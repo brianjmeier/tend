@@ -82,6 +82,8 @@ pub trait Backend: Send + Sync + 'static {
     fn commit_install(&self, permit: &Self::InstallPermit) -> Work<()>;
 }
 
+pub const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
+
 pub fn is_newer_build(than: &str, candidate: &str) -> bool {
     match (semver::Version::parse(than), semver::Version::parse(candidate)) {
         (Ok(than), Ok(candidate)) => candidate.cmp_precedence(&than).is_gt(),
@@ -160,12 +162,6 @@ enum Prepared {
 
 impl Prepared {
     fn download(&self) -> Option<&Download> {
-        match self {
-            Prepared::Fetching => None,
-            Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
-        }
-    }
-    fn into_download(self) -> Option<Download> {
         match self {
             Prepared::Fetching => None,
             Prepared::Fetched(download) | Prepared::Refused(download, _) | Prepared::Staged(download) => Some(download),
@@ -254,13 +250,23 @@ impl<B: Backend> State<B> {
         };
         self.describe();
     }
+    fn fail(&mut self, message: String) {
+        if self.asked == Asked::Person {
+            self.view.phase = Phase::Failed;
+            self.view.message = Some(message);
+        }
+    }
+    fn discard(&mut self, message: String) {
+        self.forget();
+        self.view.phase = Phase::Idle;
+        self.fail(message);
+    }
     fn after_check(&mut self, result: Result<Option<Checked<B::Artifact>>, String>, generation: u64) -> Next<B::Artifact> {
         let checked = match result {
             Err(message) => {
                 self.rest();
-                if self.candidate.is_none() && self.asked == Asked::Person {
-                    self.view.phase = Phase::Failed;
-                    self.view.message = Some(message);
+                if self.candidate.is_none() {
+                    self.fail(message);
                 }
                 return Next::Rest;
             }
@@ -317,12 +323,7 @@ impl<B: Backend> State<B> {
                 None
             }
             (Err(message), _) => {
-                self.forget();
-                self.view.phase = Phase::Idle;
-                if self.asked == Asked::Person {
-                    self.view.phase = Phase::Failed;
-                    self.view.message = Some(message);
-                }
+                self.discard(message);
                 None
             }
         }
@@ -332,7 +333,7 @@ impl<B: Backend> State<B> {
             self.rest();
             return;
         };
-        let Some(download) = std::mem::replace(&mut candidate.prepared, Prepared::Fetching).into_download() else {
+        let Some(download) = candidate.prepared.download().cloned() else {
             self.rest();
             return;
         };
@@ -345,12 +346,7 @@ impl<B: Backend> State<B> {
             Err(StageFailure::Refused(message)) => Prepared::Refused(download, sentence(message)),
             Err(StageFailure::Discarded(message)) => {
                 let message = sentence(message);
-                self.forget();
-                self.view.phase = Phase::Idle;
-                if self.asked == Asked::Person {
-                    self.view.phase = Phase::Failed;
-                    self.view.message = Some(message);
-                }
+                self.discard(message);
                 return;
             }
         };
@@ -518,9 +514,7 @@ impl<B: Backend> Updater<B> {
 
     fn progress(owner: Weak<Self>, generation: u64) -> Progress {
         Arc::new(move |downloaded, total| {
-            if downloaded > 512 * 1024 * 1024
-                || total.is_some_and(|n| n > 512 * 1024 * 1024 || downloaded > n)
-            {
+            if downloaded > ARTIFACT_CAP || total.is_some_and(|n| n > ARTIFACT_CAP || downloaded > n) {
                 return;
             }
             Self::step(&owner, generation, |state| {
@@ -535,32 +529,20 @@ impl<B: Backend> Updater<B> {
     }
 
     fn step<T>(owner: &Weak<Self>, generation: u64, update: impl FnOnce(&mut State<B>) -> T) -> Option<T> {
-        let owner = owner.upgrade()?;
+        owner.upgrade()?.apply(generation, update)
+    }
+
+    fn apply<T>(&self, generation: u64, update: impl FnOnce(&mut State<B>) -> T) -> Option<T> {
         let (view, value) = {
-            let mut state = owner.lock().ok()?;
+            let mut state = self.lock().ok()?;
             if state.generation != generation || state.advance().is_err() {
                 return None;
             }
             let value = update(&mut state);
             (state.view.clone(), value)
         };
-        (owner.emit)(view);
-        Some(value)
-    }
-
-    fn finish(&self, generation: u64, update: impl FnOnce(&mut State<B>)) {
-        let view = {
-            let Ok(mut state) = self.lock() else { return };
-            if state.generation != generation {
-                return;
-            }
-            if state.advance().is_err() {
-                return;
-            }
-            update(&mut state);
-            state.view.clone()
-        };
         (self.emit)(view);
+        Some(value)
     }
 
     pub async fn install(self: &Arc<Self>, token: &str) -> Result<Snapshot, String> {
@@ -644,14 +626,14 @@ impl<B: Backend> Updater<B> {
         let permit = match held {
             Ok(permit) => permit,
             Err(HoldFailure::Refused(message)) => {
-                this.finish(generation, |state| {
+                this.apply(generation, |state| {
                     state.rest();
                     state.view.message = Some(message);
                 });
                 return;
             }
             Err(HoldFailure::ReCheck) => {
-                this.finish(generation, State::rest);
+                this.apply(generation, State::rest);
                 tokio::spawn(async move {
                     if let Err(message) = this.check(Asked::Schedule).await {
                         eprintln!("[tend shell] the update could not be checked again: {message}");
@@ -682,31 +664,35 @@ impl<B: Backend> Updater<B> {
         drop(this);
         let result = backend.install(artifact, build, download, permit).await;
         let Some(owner) = owner.upgrade() else { return };
-        match result {
+        let incomplete = match result {
             Ok(permit) => {
                 let committed = backend.commit_install(&permit).await;
                 let Ok(mut state) = owner.lock() else { return };
                 state.installed_permit = Some(permit);
                 drop(state);
                 match committed {
-                    Ok(()) => (owner.installed)(),
-                    Err(message) => owner.finish(generation, |state| {
-                        state.view.phase = Phase::Incomplete;
-                        state.view.message = Some(format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"));
-                    }),
+                    Ok(()) => {
+                        (owner.installed)();
+                        return;
+                    }
+                    Err(message) => format!("The files were installed, but the old daemon could not complete its update handoff. Keep Tend open and check its daemon log. {message}"),
                 }
             }
-            Err(InstallFailure::Untouched(message)) => owner.finish(generation, |state| {
-                state.install_entered = false;
-                state.describe();
-                state.view.phase = Phase::Failed;
-                state.view.message = Some(message);
-            }),
-            Err(InstallFailure::Incomplete(message)) => owner.finish(generation, |state| {
-                state.view.phase = Phase::Incomplete;
-                state.view.message = Some(format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"));
-            }),
-        }
+            Err(InstallFailure::Untouched(message)) => {
+                owner.apply(generation, |state| {
+                    state.install_entered = false;
+                    state.describe();
+                    state.view.phase = Phase::Failed;
+                    state.view.message = Some(message);
+                });
+                return;
+            }
+            Err(InstallFailure::Incomplete(message)) => format!("Installation may be incomplete. Reopen Tend and check its version; if Tend is missing, reinstall it from the release page. {message}"),
+        };
+        owner.apply(generation, |state| {
+            state.view.phase = Phase::Incomplete;
+            state.view.message = Some(incomplete);
+        });
     }
 
     pub async fn cancel(&self) -> Result<Snapshot, String> {

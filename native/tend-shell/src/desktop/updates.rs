@@ -4,7 +4,7 @@ use super::daemon_identity::{HealthResponse, has_valid_health_identity, health_b
 use super::http_head::{header_end, parse_response_head};
 use super::rearm::{SLEEP_GAP, TICK, WakeDetector};
 use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
-use super::updater::{Asked, Backend, Build, Checked, Download, Hold, HoldFailure, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Waiting, Work, is_newer_build};
+use super::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, HoldFailure, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Waiting, Work, is_newer_build};
 use super::{NativeState, wire_vocabulary};
 use std::ffi::CString;
 use std::fs::File;
@@ -32,7 +32,6 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(15 * 60);
 const DOWNLOAD_IDLE: Duration = Duration::from_secs(30);
 const BUILD_ID_BOUND: Duration = Duration::from_secs(60);
 const PREPARE_BOUND: Duration = Duration::from_secs(10 * 60);
-const ARTIFACT_CAP: u64 = 512 * 1024 * 1024;
 const UNPACKED_CAP: u64 = 4 * 1024 * 1024 * 1024;
 const MIB: u64 = 1024 * 1024;
 const PROGRESS_EVERY: Duration = Duration::from_millis(200);
