@@ -963,7 +963,7 @@ describe("rollback", () => {
     expect(fixture.calls).toEqual([])
   })
 
-  test("a move that fails after the daemon is booted out leaves Tend in place, says so, and still relaunches it", async () => {
+  test("an app move that fails after the daemon is booted out leaves Tend and its document in place, says so, and still relaunches it", async () => {
     const fixture = await rollbackFixture()
     const previous = join(fixture.stateDirectory, "installs", "previous", "Tend.app")
     const io: RollbackIo = {
@@ -976,15 +976,49 @@ describe("rollback", () => {
         },
       },
     }
+    const before = await listing(fixture.stateDirectory)
 
     expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
 
     expect(fixture.err.join("")).toBe(
       `tend: tend rollback stopped part way: EACCES: permission denied, rename '${previous}' -> '${fixture.applicationPath}'. Only the steps printed above were done; Tend starts again as it stands.\n`,
     )
-    expect(fixture.out.join("")).toContain(`Restored the state document Tend ${TARGET} kept; the one Tend ${FROM} wrote is beside it as state-document.json.rolled-back-${FROM}.\n`)
+    expect(fixture.out.join("")).not.toContain("Restored")
     expect(fixture.out.join("")).not.toContain("Returned Tend")
     expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(FROM)
+    expect(await readFile(join(fixture.stateDirectory, "state-document.json"), "utf8")).toBe(document(FROM, 50))
+    expect((await listing(fixture.stateDirectory)).filter((name) => name !== "installs")).toEqual(before.filter((name) => name !== "installs"))
+    expect(fixture.calls.slice(-2)).toEqual([
+      ["launchctl", "bootstrap", "gui/501", fixture.launchAgentPath],
+      ["open", fixture.applicationPath],
+    ])
+  })
+
+  test("a document move that fails after the app is returned puts the newer app back, prints each document move it made, and still relaunches", async () => {
+    const fixture = await rollbackFixture()
+    const io: RollbackIo = {
+      ...fixture.io,
+      files: {
+        ...nodeRollbackFiles,
+        keepAlso: async (path, alias) => { throw new Error(`EACCES: permission denied, link '${path}' -> '${alias}'`) },
+      },
+    }
+
+    expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
+
+    const aside = `state-document.json.rolled-back-${FROM}`
+    expect(fixture.out.join("")).toContain(
+      `Returned Tend ${TARGET} to ${fixture.applicationPath}; Tend ${FROM} is at ${join(fixture.stateDirectory, "installs", "rolled-back", `Tend-${FROM}.app`)}.\n` +
+        `Moved state-document.json.1 aside as ${aside}.1.\n` +
+        `Moved state-document.json.2 aside as ${aside}.2.\n` +
+        `Moved state-document.json.3 aside as ${aside}.3.\n` +
+        `Put Tend ${FROM} back at ${fixture.applicationPath}.\n`,
+    )
+    expect(fixture.out.join("")).not.toContain("Restored")
+    expect(fixture.err.join("")).toContain("tend: tend rollback stopped part way: EACCES: permission denied, link")
+    expect(await readFile(join(fixture.applicationPath, "build"), "utf8")).toBe(FROM)
+    expect(await readFile(join(fixture.stateDirectory, "installs", "previous", "Tend.app", "build"), "utf8")).toBe(TARGET)
+    expect(await readFile(join(fixture.stateDirectory, "state-document.json"), "utf8")).toBe(document(FROM, 50))
     expect(fixture.calls.slice(-2)).toEqual([
       ["launchctl", "bootstrap", "gui/501", fixture.launchAgentPath],
       ["open", fixture.applicationPath],

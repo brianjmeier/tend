@@ -254,10 +254,13 @@ const restoreKeptDocument = async (io: RollbackIo, plan: MacRollback): Promise<v
   const documentPath = stateDocumentGenerationPath(io.stateDirectory, 0)
   for (const generation of KEPT_GENERATIONS) {
     const kept = stateDocumentGenerationPath(io.stateDirectory, generation)
-    if ((await io.files.modifiedAt(kept)) !== undefined) await io.files.move(kept, `${plan.aside}.${generation}`)
+    if ((await io.files.modifiedAt(kept)) === undefined) continue
+    await io.files.move(kept, `${plan.aside}.${generation}`)
+    io.stdout(`Moved ${basename(kept)} aside as ${basename(plan.aside)}.${generation}.\n`)
   }
   await io.files.keepAlso(documentPath, plan.aside)
   await io.files.move(plan.slot, documentPath)
+  io.stdout(`Restored the state document Tend ${plan.target} kept; the one Tend ${plan.from} wrote is beside it as ${basename(plan.aside)}.\n`)
 }
 
 const returnPreviousApplication = async (io: RollbackIo, plan: MacRollback): Promise<void> => {
@@ -269,14 +272,24 @@ const returnPreviousApplication = async (io: RollbackIo, plan: MacRollback): Pro
     await io.files.move(plan.rolledBackApplication, io.applicationPath)
     throw error
   }
+  io.stdout(`Returned Tend ${plan.target} to ${io.applicationPath}; Tend ${plan.from} is at ${plan.rolledBackApplication}.\n`)
+}
+
+const putNewerApplicationBack = async (io: RollbackIo, plan: MacRollback): Promise<void> => {
+  await io.files.move(io.applicationPath, plan.previousApplication)
+  await io.files.move(plan.rolledBackApplication, io.applicationPath)
+  io.stdout(`Put Tend ${plan.from} back at ${io.applicationPath}.\n`)
 }
 
 const rollBackMac = async (io: RollbackIo, plan: MacRollback): Promise<number> => {
   try {
-    await restoreKeptDocument(io, plan)
-    io.stdout(`Restored the state document Tend ${plan.target} kept; the one Tend ${plan.from} wrote is beside it as ${basename(plan.aside)}.\n`)
     await returnPreviousApplication(io, plan)
-    io.stdout(`Returned Tend ${plan.target} to ${io.applicationPath}; Tend ${plan.from} is at ${plan.rolledBackApplication}.\n`)
+    try {
+      await restoreKeptDocument(io, plan)
+    } catch (error) {
+      await putNewerApplicationBack(io, plan)
+      throw error
+    }
     await chooseRemoteDowngrades(io, plan.remotes)
     return EXIT_OK
   } catch (error) {
