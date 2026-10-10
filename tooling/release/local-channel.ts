@@ -31,7 +31,10 @@ export type LocalChannelHost = Readonly<{
   now: () => Date
   sleep: (milliseconds: number) => Promise<void>
   log: (line: string) => void
+  poke: (socket: string) => Promise<number | undefined>
 }>
+
+export type UpdateCheck = "checking" | "already-checking" | "not-running" | "not-asked"
 
 export type TestMode = "changed" | "full" | "untested"
 
@@ -48,6 +51,11 @@ export const LOCAL_UPDATES_LABEL = "dev.michiadas.tend.local-updates"
 const SIGNING_VARIABLES = ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] as const
 const LOOPBACK = new Set(["127.0.0.1", "::1"])
 const LAUNCHCTL = "/bin/launchctl"
+const UPDATE_CHECK_SOCKET = "update-check.sock"
+const UPDATE_CHECK_PATH = "/native/update-check"
+
+const updateCheckOf = (status: number | undefined): UpdateCheck =>
+  status === undefined ? "not-running" : status === 202 ? "checking" : status === 503 ? "already-checking" : "not-asked"
 
 export const devBuildConfig = () => ({
   bundle: { createUpdaterArtifacts: true },
@@ -146,12 +154,12 @@ const runStep = async (host: LocalChannelHost, command: Command, environment: En
   return output
 }
 
-export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Promise<{ buildId: string; directory: string }> => {
+export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Promise<{ buildId: string; directory: string; check: UpdateCheck }> => {
   if (host.platform !== "darwin-arm64") throw new Error(`release:local publishes darwin-aarch64 only, and this is ${host.platform}`)
   requireVariables(host, mode === "untested" ? SIGNING_VARIABLES : ["TEND_CHROMIUM", ...SIGNING_VARIABLES])
   const bun = await resolveBun(host)
   const environment = childEnvironment(host, bun)
-  const desktop = await readJson<{ version: string; plugins: { updater: { pubkey: string } } }>(host, join(host.root, "native/tend-shell/tauri.conf.json"))
+  const desktop = await readJson<{ version: string; identifier: string; plugins: { updater: { pubkey: string } } }>(host, join(host.root, "native/tend-shell/tauri.conf.json"))
   if (desktop === undefined) throw new Error(`${host.root} has no native/tend-shell/tauri.conf.json`)
   const version = desktop.version
   const directory = await updatesDirectory(host)
@@ -195,7 +203,15 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
     platforms: { "darwin-aarch64": { url: `${LOCAL_UPDATES_ORIGIN}/${asset}`, signature } },
   }
   await host.writeAtomically(join(directory, MANIFEST_NAME), JSON.stringify(manifest, null, 2) + "\n")
-  return { buildId, directory }
+  const socket = join(host.home, "Library/Application Support", desktop.identifier, UPDATE_CHECK_SOCKET)
+  return { buildId, directory, check: updateCheckOf(await host.poke(socket)) }
+}
+
+const CHECK_SENTENCES: Record<UpdateCheck, string> = {
+  "checking": "Tend is checking for it now.",
+  "already-checking": "Tend was already checking; it sees this build on its next check, within ten minutes.",
+  "not-running": "Tend is not running; it checks when it starts and every ten minutes after.",
+  "not-asked": "Tend did not take the request to check; it sees this build on its next check, within ten minutes.",
 }
 
 const SERVED_NAME = /^[A-Za-z0-9][A-Za-z0-9._+-]*$/
@@ -339,14 +355,22 @@ export const processLocalChannelHost = (root: string): LocalChannelHost => ({
   now: () => new Date(),
   sleep: (milliseconds) => Bun.sleep(milliseconds),
   log: (line) => console.log(line),
+  poke: async (socket) => {
+    try {
+      return (await fetch(`http://localhost${UPDATE_CHECK_PATH}`, { method: "POST", unix: socket })).status
+    } catch {
+      return undefined
+    }
+  },
 })
 
 if (import.meta.main) {
   const [verb, ...args] = process.argv.slice(2)
   const host = processLocalChannelHost(resolve(import.meta.dir, "../.."))
   if (verb === "release") {
-    const { buildId, directory } = await releaseLocal(host, testMode(args))
+    const { buildId, directory, check } = await releaseLocal(host, testMode(args))
     host.log(`Published ${buildId} to ${directory}`)
+    host.log(CHECK_SENTENCES[check])
   } else if (verb === "serve" && args.length === 1 && args[0] === "--install") {
     host.log(await installLocalUpdates(host))
   } else if (verb === "serve" && args.length === 1 && args[0] === "--uninstall") {

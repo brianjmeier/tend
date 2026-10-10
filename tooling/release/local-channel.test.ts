@@ -31,6 +31,7 @@ type Script = {
   changed: readonly string[]
   untracked: readonly string[]
   signedBy: "committed key" | "another key"
+  poked: number | undefined
 }
 
 const BUN = "/opt/homebrew/bin/bun"
@@ -42,13 +43,14 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
   const main = join(base, "main")
   const script: Script = {
     bun: BUN, bunVersion: "1.4.2", digest: "0123456789ab", built: "0123456789ab",
-    reflog: ["d00d00 HEAD@{1791547200}", "c0ffee HEAD@{1791450000}"], changed: [], untracked: [], signedBy: "committed key", ...overrides,
+    reflog: ["d00d00 HEAD@{1791547200}", "c0ffee HEAD@{1791450000}"], changed: [], untracked: [], signedBy: "committed key", poked: 202, ...overrides,
   }
   const committed = signer()
   const other = signer()
   await mkdir(join(root, "native/tend-shell"), { recursive: true })
-  await writeFile(join(root, "native/tend-shell/tauri.conf.json"), JSON.stringify({ version: "0.0.1-alpha.90", plugins: { updater: { pubkey: committed.pubkey } } }))
+  await writeFile(join(root, "native/tend-shell/tauri.conf.json"), JSON.stringify({ version: "0.0.1-alpha.90", identifier: "dev.example.tend", plugins: { updater: { pubkey: committed.pubkey } } }))
   const runs: Command[] = []
+  const pokes: string[] = []
   const captures: Command[] = []
   const environments: Record<string, string>[] = []
   const environment = Object.fromEntries(Object.entries({
@@ -105,6 +107,10 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
     now: () => new Date("2026-10-09T13:00:00.000Z"),
     sleep: async () => {},
     log: () => {},
+    poke: async (socket) => {
+      pokes.push(socket)
+      return script.poked
+    },
   }
   const updates = join(main, ".cache/updates")
   const manifest = async (): Promise<LocalManifest> => JSON.parse(await readFile(join(updates, "latest.json"), "utf8"))
@@ -118,13 +124,13 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
     }
   }
   const receiptCommand = () => runs.find(command => command[2] === "tooling/test-shards.ts")?.slice(3)
-  return { host, root, main, updates, runs, captures, environments, manifest, receipt, receiptCommand, committed }
+  return { host, root, main, updates, runs, pokes, captures, environments, manifest, receipt, receiptCommand, committed }
 }
 
 test("a tested build publishes its signed tarball and a manifest whose notes carry the full build id", async () => {
   const world = await fixture()
   const outcome = await releaseLocal(world.host, "changed")
-  expect(outcome).toEqual({ buildId: "0.0.1-alpha.90+0123456789ab", directory: world.updates })
+  expect(outcome).toEqual({ buildId: "0.0.1-alpha.90+0123456789ab", directory: world.updates, check: "checking" })
   const tarball = "Tend-0.0.1-alpha.90-macos-arm64.app.tar.gz"
   const signature = (await readFile(join(world.updates, `${tarball}.sig`), "utf8")).trim()
   expect(await world.manifest()).toEqual({
@@ -153,6 +159,40 @@ test("a build whose digest differs from the one the tests ran on publishes nothi
   await (await world.receipt("ba9876543210")).untested("2026-10-08T10:00:00.000Z")
   await expect(releaseLocal(world.host, "full")).rejects.toThrow("The build carries ba9876543210 but the tests ran on 0123456789ab")
   expect(await world.host.list(world.updates)).toEqual([])
+})
+
+test("after publishing, the running Tend is asked to check for the build at once", async () => {
+  const world = await fixture()
+  await releaseLocal(world.host, "changed")
+  expect(world.pokes).toEqual([join(world.host.home, "Library/Application Support/dev.example.tend/update-check.sock")])
+  expect((await releaseLocal((await fixture({ poked: 503 })).host, "changed")).check).toBe("already-checking")
+  expect((await releaseLocal((await fixture({ poked: undefined })).host, "changed")).check).toBe("not-running")
+  expect((await releaseLocal((await fixture({ poked: 404 })).host, "changed")).check).toBe("not-asked")
+})
+
+test("nothing is poked when nothing was published", async () => {
+  const world = await fixture({ signedBy: "another key" })
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("does not verify")
+  expect(world.pokes).toEqual([])
+})
+
+test("the poke reaches a socket that answers, and finds no Tend where none listens", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-poke-"))
+  scratch.push(directory)
+  const socket = join(directory, "update-check.sock")
+  const requests: string[] = []
+  const server = Bun.serve({ unix: socket, fetch: (request) => {
+    requests.push(`${request.method} ${new URL(request.url).pathname}`)
+    return new Response(null, { status: 202 })
+  } })
+  try {
+    const host = processLocalChannelHost(directory)
+    expect(await host.poke(socket)).toBe(202)
+    expect(requests).toEqual(["POST /native/update-check"])
+    expect(await host.poke(join(directory, "absent.sock"))).toBeUndefined()
+  } finally {
+    server.stop(true)
+  }
 })
 
 test("a build that reports no source digest publishes nothing", async () => {

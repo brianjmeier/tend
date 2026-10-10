@@ -112,6 +112,10 @@ this Mac, in one command:
    verifies against the committed key: `Tend-<version>-macos-arm64.app.tar.gz`,
    its `.sig`, and `latest.json` (`notes` = `<version>+<digest>`) into
    `.cache/updates/` of the main checkout, the manifest written last.
+6. A `POST /native/update-check` on the running Tend's
+   `~/Library/Application Support/dev.michiadas.tend/update-check.sock`, so it
+   checks at once instead of within ten minutes. A Tend that is not running
+   or already checking finds the build on its next check.
 
 It needs `TEND_CHROMIUM` (unless `--untested`) and both signing variables, and
 names whichever is missing. It refuses a worktree whose `node_modules` is a
