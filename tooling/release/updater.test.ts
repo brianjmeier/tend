@@ -67,6 +67,12 @@ test("the manifest carries all eight verified entries or nothing", async () => {
   for (const target of DESKTOP_TARGETS) foreign[buildIdAsset(target, "0.0.1-alpha.37")] = Buffer.from("0.0.1-alpha.36+0123456789ab\n")
   await expect(buildManifest(release("0.0.1-alpha.37", foreign), key, async name => foreign[name]!)).rejects.toThrow("is not a build of 0.0.1-alpha.37")
 
+  for (const stamp of ["0.0.1-alpha.37", "0.0.1-alpha.37+0123456789", "0.0.1-alpha.37+0123456789ab.relay"]) {
+    const undigested: Record<string, Buffer> = { ...files }
+    for (const target of DESKTOP_TARGETS) undigested[buildIdAsset(target, "0.0.1-alpha.37")] = Buffer.from(`${stamp}\n`)
+    await expect(buildManifest(release("0.0.1-alpha.37", undigested), key, async name => undigested[name]!)).rejects.toThrow("is not a build of 0.0.1-alpha.37")
+  }
+
   const short = { ...files }
   delete short["Tend-0.0.1-alpha.37-linux-arm64.rpm.sig"]
   await expect(buildManifest(release("0.0.1-alpha.37", short), key, read)).rejects.toThrow("missing updater assets: Tend-0.0.1-alpha.37-linux-arm64.rpm.sig")

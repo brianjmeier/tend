@@ -2,6 +2,7 @@ import { createHash, verify } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { isDigestedBuildOf } from "../../packages/protocol/src/wire-vocabulary"
 
 export const UPDATES_TAG = "updates"
 export const MANIFEST_NAME = "latest.json"
@@ -121,8 +122,7 @@ export async function buildManifest(
 
 async function agreedBuildId(release: ReleaseFacts, read: (asset: string) => Promise<Buffer>): Promise<string> {
   const stamps = await Promise.all(DESKTOP_TARGETS.map(async target => ({ target, buildId: (await read(buildIdAsset(target, release.version))).toString("utf8").trim() })))
-  const prefix = `${release.version}+`
-  const foreign = stamps.filter(stamp => !stamp.buildId.startsWith(prefix) || !/^[0-9a-f]{12}$/.test(stamp.buildId.slice(prefix.length)))
+  const foreign = stamps.filter(stamp => !isDigestedBuildOf(release.version, stamp.buildId))
   if (foreign.length) throw new Error(`${foreign.map(stamp => `${stamp.target} ${JSON.stringify(stamp.buildId)}`).join(", ")} is not a build of ${release.version}`)
   if (new Set(stamps.map(stamp => stamp.buildId)).size > 1) {
     throw new Error(`The desktop builds of ${release.tag} disagree on the build id: ${stamps.map(stamp => `${stamp.target} ${stamp.buildId}`).join(", ")}; rebuild the odd one out`)

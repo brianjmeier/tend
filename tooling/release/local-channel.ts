@@ -1,6 +1,7 @@
 import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
+import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
 import { compareVersions, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
@@ -180,7 +181,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const asset = updaterAsset("darwin-aarch64", version)
   await host.copy(tarball, join(directory, asset))
   await host.writeAtomically(join(directory, `${asset}.sig`), `${signature}\n`)
-  const buildId = `${version}+${built}`
+  const buildId = buildIdOf(version, built)
   const manifest: LocalManifest = {
     version,
     notes: buildId,

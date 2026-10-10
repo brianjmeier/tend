@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
+import { isSourceDigest, SOURCE_DIGEST_LENGTH } from "../../packages/protocol/src/wire-vocabulary"
 
 export type Command = readonly string[]
 export type Environment = Readonly<Record<string, string>>
@@ -20,11 +21,10 @@ export type BuildIdHost = Readonly<{
 }>
 
 const BUILD_OUTPUTS = [".cache", "dist", "binaries", ".scratch"] as const
-const DIGEST_LENGTH = 12
 
 export const buildMetadataDefine = (metadata: string | undefined): Record<string, string> => {
   if (metadata === undefined) return {}
-  if (!new RegExp(`^[0-9a-f]{${DIGEST_LENGTH}}$`).test(metadata)) {
+  if (!isSourceDigest(metadata)) {
     throw new Error(`TEND_BUILD_METADATA must be the source digest tooling/build/build-id.ts writes, not ${JSON.stringify(metadata)}.`)
   }
   return { TEND_BUILD_METADATA: JSON.stringify(metadata) }
@@ -52,7 +52,7 @@ export const sourceDigest = async (host: BuildIdHost): Promise<string> => {
     .update(lockfile)
     .update(`\nbun ${host.bunVersion}\n${rustc}\n`)
     .digest("hex")
-    .slice(0, DIGEST_LENGTH)
+    .slice(0, SOURCE_DIGEST_LENGTH)
 }
 
 export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<string> => {

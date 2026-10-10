@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
-import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
+import { buildIdOf, TEND_BUILD_ID, versionOfBuild } from "../../packages/protocol/src/wire-vocabulary"
 import { buildWithSourceDigest, processBuildIdHost } from "../build/build-id"
 import { buildIdAsset, publishUpdaterManifest, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, type DesktopTarget, type UpdaterKey } from "./updater"
 
@@ -94,7 +94,7 @@ async function build(target: Target, version: string) {
     const signing: ReleaseSigning = mac ? { kind: "macos", identity: process.env.APPLE_SIGNING_IDENTITY! } : { kind: "linux" }
     if (signing.kind === "macos" && signing.identity === "-") throw new Error("Releases require a Developer ID signing identity")
     const digest = await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(signing))])
-    await writeFile(join(output, buildIdAsset(target, version)), `${version}+${digest}\n`)
+    await writeFile(join(output, buildIdAsset(target, version)), `${buildIdOf(version, digest)}\n`)
     for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
       await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
     }
@@ -109,7 +109,7 @@ async function build(target: Target, version: string) {
 }
 
 export function assertVersionsAgree(versions: { readonly version: string; readonly cargo: string; readonly buildId: string }): void {
-  if (versions.cargo !== versions.version || versions.buildId.split("+")[0] !== versions.version) {
+  if (versions.cargo !== versions.version || versionOfBuild(versions.buildId) !== versions.version) {
     throw new Error("Desktop, Cargo and TEND_BUILD_ID versions must agree before tagging")
   }
 }

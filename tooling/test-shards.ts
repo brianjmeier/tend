@@ -1,5 +1,6 @@
 import { mkdir, readdir, rename, writeFile } from "node:fs/promises"
 import { dirname, join, relative, sep } from "node:path"
+import { isSourceDigest } from "../packages/protocol/src/wire-vocabulary"
 import { bunVersionRefusal } from "./bun-version"
 
 export { bunVersionRefusal, MINIMUM_BUN_VERSION } from "./bun-version"
@@ -188,7 +189,7 @@ export const GATE_RECEIPTS = ".cache/gate-receipts"
 export const receiptPath = (root: string, digest: string): string => join(root, GATE_RECEIPTS, `${digest}.json`)
 
 export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode: number; results: ShardResult[] }> => {
-  if (!/^[0-9a-f]{12}$/.test(options.digest)) throw new Error(`${JSON.stringify(options.digest)} is not a source digest; take it from tooling/build/build-id.ts digest`)
+  if (!isSourceDigest(options.digest)) throw new Error(`${JSON.stringify(options.digest)} is not a source digest; take it from tooling/build/build-id.ts digest`)
   if (options.plan.kind === "tested" && options.plan.shards.length === 0 && !options.plan.gate) {
     throw new Error("A tested receipt needs at least one shard or the gate; a receipt for nothing is --untested")
   }

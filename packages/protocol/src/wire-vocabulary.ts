@@ -133,8 +133,23 @@ export const TEND_BUILD_VERSION = "0.0.1-alpha.89"
 
 declare const TEND_BUILD_METADATA: string | undefined
 
-export const buildIdOf = (version: string, metadata: string | undefined): string =>
-  metadata === undefined ? version : `${version}+${metadata}`
+export const SOURCE_DIGEST_LENGTH = 12
+
+export const isSourceDigest = (value: unknown): value is string =>
+  typeof value === "string" && new RegExp(`^[0-9a-f]{${SOURCE_DIGEST_LENGTH}}$`).test(value)
+
+export const buildIdOf = (version: string, digest: string | undefined): string =>
+  digest === undefined ? version : `${version}+${digest}`
+
+export const versionOfBuild = (buildId: string): string => buildId.split("+")[0]!
+
+export const isDigestedBuildOf = (version: string, buildId: string): boolean =>
+  buildId.startsWith(`${version}+`) && isSourceDigest(buildId.slice(version.length + 1))
+
+export const BUILD_IDENTITY_MAX = 64
+
+export const withBuildMetadata = (buildId: string, identifier: string): string =>
+  `${buildId}${buildId.includes("+") ? "." : "+"}${identifier}`
 
 export const TEND_BUILD_ID = buildIdOf(
   TEND_BUILD_VERSION,
@@ -144,7 +159,7 @@ export const TEND_BUILD_ID = buildIdOf(
 export const isBuildIdentity = (value: unknown): value is string =>
   typeof value === "string" &&
   value.length > 0 &&
-  value.length <= 64 &&
+  value.length <= BUILD_IDENTITY_MAX &&
   /^[A-Za-z0-9][A-Za-z0-9._+-]*$/.test(value)
 
 
