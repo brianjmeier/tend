@@ -6763,9 +6763,10 @@ describe("carried trees", () => {
     const calls: Array<{ method: string; carry?: Record<string, unknown> }> = []
     const held = new Set<string>()
     const tree = new Map<string, string>()
-    type Opened = { readonly id: string; readonly to: string; readonly kind: string; readonly input: unknown; readonly from: unknown; pending: boolean }
+    type Opened = { readonly id: string; readonly to: string; readonly kind: string; readonly input: unknown; readonly from: unknown; pending: boolean; refused?: string }
     const requests: Opened[] = []
     const refusals: string[] = []
+    const forgetRefusals: string[] = []
     let activeFingerprint: string | null = null
     const client: DaemonChannelClient = {
       openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
@@ -6811,12 +6812,16 @@ describe("carried trees", () => {
             requests.push({ ...input, from, pending: true })
           },
           list: async (_input, from) => ({
-            requests: requests.filter(request => JSON.stringify(request.from) === JSON.stringify(from)).map(({ id, to, kind, input, from: sender, pending }) => ({
+            requests: requests.filter(request => JSON.stringify(request.from) === JSON.stringify(from)).map(({ id, to, kind, input, from: sender, pending, refused }) => ({
               id, to, kind, input, from: sender as StationRequest["from"], openedAt: "2026-10-09T00:00:00.000Z",
-              outcome: pending ? { state: "pending" as const } : { state: "settled" as const, result: null, at: "2026-10-09T00:00:01.000Z", by: { kind: "user" as const } },
+              outcome: pending ? { state: "pending" as const }
+                : refused !== undefined ? { state: "refused" as const, refusal: refused, at: "2026-10-09T00:00:01.000Z" }
+                : { state: "settled" as const, result: null, at: "2026-10-09T00:00:01.000Z", by: { kind: "user" as const } },
             })),
           }),
           forget: async ({ id }) => {
+            const refusal = forgetRefusals.shift()
+            if (refusal !== undefined) throw new Error(refusal)
             const index = requests.findIndex(request => request.id === id)
             if (index === -1 || requests[index]!.pending) throw new Error(`cannot forget ${id}`)
             requests.splice(index, 1)
@@ -6835,7 +6840,7 @@ describe("carried trees", () => {
     }
     const carryCalls = () => calls.filter(call => call.carry !== undefined).map(call => ({ method: call.method, uploaded: Array.isArray(call.carry?.files) }))
     const frame = () => merger.current().stations.find(entry => entry.id === "pantry")?.frame ?? null
-    return { coordinator, calls, carryCalls, requests, refusals, sync, frame }
+    return { coordinator, calls, carryCalls, requests, refusals, forgetRefusals, sync, frame }
   }
 
   test("a carry the host lacks is uploaded once and applied, and a new digest the host already holds is applied without sending files", async () => {
@@ -6919,6 +6924,44 @@ describe("carried trees", () => {
     expect(world.carryCalls()).toEqual([])
     expect(world.requests).toEqual([expect.objectContaining({ input: { slot: "setup", files: conflicts }, pending: true })])
     expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "1 file changed on dev-brian: pi/lessons.md" })
+    await world.coordinator.stop()
+  })
+
+  test("a conflict request the receiver refused is not asked again, and the frame names the refusal", async () => {
+    const conflicts = [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") }]
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "two" })
+    world.requests[0]!.pending = false
+    world.requests[0]!.refused = "The receiver is gone."
+    await world.sync({ "pi/lessons.md": "two" })
+    expect(world.requests).toHaveLength(1)
+    expect(world.frame()).toEqual({ kind: "carry-conflict", detail: "1 file changed on dev-brian: pi/lessons.md (workers refused the request: The receiver is gone.)" })
+    await world.coordinator.stop()
+  })
+
+  test("an earlier answered request that cannot be forgotten says so, rather than calling the receiver's answer a refusal", async () => {
+    let conflicts = [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") }]
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "two" })
+    world.requests[0]!.pending = false
+    conflicts = [{ path: "pi/lessons.md", carried: sha("three"), onMachine: sha("mine") }]
+    world.forgetRefusals.push("The request store is busy.")
+    await world.sync({ "pi/lessons.md": "three" })
+    expect(world.frame()).toEqual({ kind: "carry-conflict",
+      detail: "1 file changed on dev-brian: pi/lessons.md (the earlier request to workers could not be forgotten: The request store is busy.)" })
+    await world.coordinator.stop()
+  })
+
+  test("two syncs of one station at once carry its tree and ask its conflict set once", async () => {
+    let conflicts: { path: string; carried: string; onMachine: string }[] = []
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "one" })
+    await world.sync({ "pi/lessons.md": "one" })
+    conflicts = [{ path: "pi/lessons.md", carried: sha("two"), onMachine: sha("mine") }]
+    world.calls.length = 0
+    await Promise.all([world.sync({ "pi/lessons.md": "two" }), world.sync({ "pi/lessons.md": "two" })])
+    expect(world.carryCalls().filter(call => call.method === "host.activate")).toHaveLength(1)
+    expect(world.requests).toHaveLength(1)
     await world.coordinator.stop()
   })
 
