@@ -1,6 +1,7 @@
 import type { IconName } from "../../../protocol/src/wire-vocabulary"
 
-export type UpdatePhase = "unavailable" | "idle" | "checking" | "available" | "downloading" | "staging" | "ready" | "staged" | "waiting" | "installing" | "failed" | "incomplete"
+export const UPDATE_PHASES = ["unavailable", "idle", "checking", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"] as const
+export type UpdatePhase = typeof UPDATE_PHASES[number]
 
 export interface StagedBuild {
   readonly buildId: string
@@ -95,7 +96,6 @@ export const updateStatusOf = (snapshot: UpdateSnapshot, daemon: DaemonStanding)
     case "unavailable":
     case "idle":
     case "checking":
-    case "available":
     case "downloading":
     case "staging":
       return null

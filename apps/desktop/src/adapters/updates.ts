@@ -1,8 +1,8 @@
 import { invoke } from "@tauri-apps/api/core"
 import { listen } from "@tauri-apps/api/event"
-import type { UpdateSnapshot, UpdatesPort } from "../../../../packages/renderer/src/platform/updates"
+import { UPDATE_PHASES, type UpdateSnapshot, type UpdatesPort } from "../../../../packages/renderer/src/platform/updates"
 
-const phases = new Set(["unavailable", "idle", "checking", "downloading", "staging", "ready", "staged", "waiting", "installing", "failed", "incomplete"])
+const phases = new Set<string>(UPDATE_PHASES)
 const fields = new Set(["revision", "phase", "currentVersion", "version", "token", "downloaded", "total", "message", "notes", "staged", "waiting", "kept"])
 const stagedFields = new Set(["buildId", "untested"])
 const waitingFields = ["conversations", "remote", "deploy"]
