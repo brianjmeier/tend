@@ -1559,7 +1559,7 @@ export const createRemoteStationCoordinator = (options: {
     },
     retirePublication: stationId => {
       sourceIntents.set(stationId, (sourceIntents.get(stationId) ?? 0) + 1)
-      return admit(signal => settles(stationId, () => ownership.get(stationId) !== undefined, async () => {
+      return admit(signal => settles(stationId, () => true, async () => {
         if (!(await retireStation(stationId, signal, true))) throw new Error("The publication's previous execution host is not retired yet.")
       }),
         async () => { throw new Error("Remote publication retirement is shutting down.") })
@@ -2093,8 +2093,9 @@ export const createRemoteStationCoordinator = (options: {
       machines.get(machineId)?.supervisor.currentClient(),
     updatingTo: (machineId) => {
       const managed = machines.get(machineId)
-      const to = managed?.supervisor.updatingTo() ?? null
-      return managed === undefined || to === null ? null : { label: managed.machine.label, to }
+      if (managed === undefined) return null
+      const to = managed.supervisor.updatingTo()
+      return to === null ? null : { label: managed.machine.label, to }
     },
     connectForMachine: (machineId) => admit(async () => {
       const existing = machines.get(machineId)

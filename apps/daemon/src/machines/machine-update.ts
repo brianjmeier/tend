@@ -3,7 +3,7 @@ import type { Convergence } from "./machine-provisioner"
 
 type Phase = "deploying" | "landed" | "answered"
 
-export type MachineUpdate = {
+export type MachineUpdateTracker = {
   begin(convergence: Convergence): ConnectionState
   landed(): ConnectionState | null
   answered(): ConnectionState | null
@@ -12,7 +12,7 @@ export type MachineUpdate = {
   to(): string | null
 }
 
-export const createMachineUpdate = (ownedStations: () => readonly string[]): MachineUpdate => {
+export const createMachineUpdate = (ownedStations: () => readonly string[]): MachineUpdateTracker => {
   const settled = new Set<string>()
   let standing: { readonly convergence: Convergence; phase: Phase } | undefined
 
