@@ -4,6 +4,8 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { checkStationRules } from "./check-station-rules"
+import { analyzeClosureReads, type AnalysisInput } from "./station-rules/reads"
+import { generateReadsFile, stationOf } from "./station-rules/reads-file"
 import { readTypeScriptLibs } from "./station-rules/typescript-lib"
 
 const checker = join(import.meta.dir, "check-station-rules.ts")
@@ -117,7 +119,12 @@ const api = {
   path: "examples/stations/brian/lib/rules-engine/rules.ts",
   text: `export const rule = <F>(name: string, reason: string, holds: (subject: F) => boolean) => ({ name, reason, holds })`,
 }
-const lint = (text: string, helpers: readonly { path: string; text: string }[]) => checkStationRules(async () => ({
+const withReads = (input: AnalysisInput): AnalysisInput => {
+  const rules = analyzeClosureReads(input)
+  const stations = [...new Set(rules.map(({ via }) => stationOf(via)!))]
+  return { ...input, sources: [...input.sources, ...stations.map(station => ({ path: `${station}/rules.reads.ts`, text: generateReadsFile(rules.filter(({ via }) => stationOf(via) === station)) }))] }
+}
+const lint = (text: string, helpers: readonly { path: string; text: string }[]) => checkStationRules(async () => withReads({
   sources: [api, { path: fixture, text: `import { rule } from "../../lib/rules-engine/rules"\n${text}` }, ...helpers],
   libs,
   links: [],
@@ -214,7 +221,7 @@ export const direct = rule("direct", "held", (subject: { ready: boolean }) => de
 
 test("the checker analyzes every injected station and preserves constructor directory links", async () => {
   const other = "examples/stations/another/stations/other/rules.ts"
-  expect(await checkStationRules(async () => ({
+  expect(await checkStationRules(async () => withReads({
     sources: [api, { path: fixture, text: `import { rule } from "./lib/rules-engine/rules"
 export const ready = rule("ready", "held", (subject: boolean) => { return subject })` },
       { path: other, text: `import { rule } from "./lib/rules-engine/rules"

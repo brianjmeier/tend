@@ -89,7 +89,7 @@ const append = (base: ReadPath, key: string, terminal: boolean): ReadPath => {
   return { path: base.path === "" ? key : `${base.path}.${key}`, terminal }
 }
 
-const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules: RuleReads[]; findings: RuleFinding[] } => {
+const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "view" | "closure"): { rules: RuleReads[]; findings: RuleFinding[] } => {
   const findings: RuleFinding[] = []
   const paths = new Map(sources.map((source) => [normalize(source.path), source.path]))
   for (const entry of entries) {
@@ -351,7 +351,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules
     const globals = new Set<ts.Symbol>()
     const holds = call.arguments[definition.holds]
     const held = holds === undefined ? null : staticValue(holds, values, new Set())
-    const closure = held === null ? null : functionOf(held.expression, new Set())
+    let closure = held === null ? null : functionOf(held.expression, new Set())
     if (closure === null) {
       result.problems.push(`${position(holds ?? call)}: cannot see what ${holds?.getText() ?? "holds"} reads`)
       return result
@@ -365,6 +365,29 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules
       ts.forEachChild(node, checkClosure)
     }
     checkClosure(closure.body)
+    let closureValues = new Map([...held!.values, ...values])
+    if (root === "closure") {
+      const nameSymbol = nameArgument === undefined ? null : symbolOf(unwrap(nameArgument))
+      const forwardedName = nameSymbol !== null && values.has(nameSymbol) && (nameSymbol.declarations ?? []).some(ts.isParameter)
+      const forwarded = new Set<FunctionBody>()
+      while (!forwarded.has(closure)) {
+        forwarded.add(closure)
+        const call = returned(closure)
+        if (call === null || !ts.isCallExpression(call)) break
+        const callee = unwrap(call.expression)
+        const symbol = symbolOf(callee)
+        const bound = forwardedName && ts.isIdentifier(callee) && symbol !== null && closureValues.has(symbol) && (symbol.declarations ?? []).some(ts.isParameter)
+        const member = access(callee)
+        const owner = member === null ? null : staticValue(member.base, closureValues, new Set())
+        const ruleHolds = member !== null && member.key === "holds" && owner !== null && ts.isCallExpression(owner.expression) && ruleDefinition(owner.expression, owner.values) !== null
+        if (!bound && !ruleHolds) break
+        const target = staticValue(callee, closureValues, new Set())
+        const body = functionOf(target.expression, new Set())
+        if (body === null || forwarded.has(body)) break
+        closure = body
+        closureValues = new Map([...closureValues, ...target.values])
+      }
+    }
     const pathWithin = (expression: ts.Expression, bindings: Bindings, stack: Set<FunctionBody>): ReadPath | null => {
       const value = unwrap(expression)
       if (ts.isIdentifier(value)) {
@@ -547,7 +570,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules
     const input = closure.parameters[1]
     if (subject !== undefined) bind(subject.name, { path: "", terminal: terminalAt(subject) }, bindings)
     if (input !== undefined) bind(input.name, { path: "input", terminal: terminalAt(input) }, bindings)
-    visit(closure.body, bindings, new Map([...held!.values, ...values]), new Set([closure]))
+    visit(closure.body, bindings, closureValues, new Set([closure]))
     result.reads = [...reads].sort()
     result.problems.push(...problems)
     result.impure = [...impure]
@@ -622,9 +645,10 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules
   return { rules: results, findings }
 }
 
-export const analyzeReads = (input: AnalysisInput): RuleReads[] => analyzeRules(input).rules
+export const analyzeReads = (input: AnalysisInput): RuleReads[] => analyzeRules(input, "view").rules
+export const analyzeClosureReads = (input: AnalysisInput): RuleReads[] => analyzeRules(input, "closure").rules
 export const lintStationRules = (input: AnalysisInput): RuleFinding[] => {
   const unique = new Map<string, RuleFinding>()
-  for (const finding of analyzeRules(input).findings) unique.set(`${finding.via}\n${finding.rule}\n${finding.finding}`, finding)
+  for (const finding of analyzeRules(input, "view").findings) unique.set(`${finding.via}\n${finding.rule}\n${finding.finding}`, finding)
   return [...unique.values()]
 }

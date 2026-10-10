@@ -1,6 +1,7 @@
 import { basename, join, resolve } from "node:path"
 import { loadStationSources } from "./station-rules/load"
-import { lintStationRules, type AnalysisInput, type Source } from "./station-rules/reads"
+import { analyzeClosureReads, lintStationRules, type AnalysisInput, type Source } from "./station-rules/reads"
+import { checkReadsFiles } from "./station-rules/reads-file"
 
 export type StationSource = Source
 export type StationTree = () => Promise<AnalysisInput>
@@ -9,7 +10,7 @@ export type RuleCount = { readonly rule: string; readonly at: readonly string[] 
 type Rule = { readonly name: string; readonly pattern: RegExp; readonly appliesTo: (path: string) => boolean }
 
 const STATIONS = "examples/stations"
-const isStationSource = (path: string) => /^examples\/stations\/[^/]+\/stations\/.+\.tsx?$/.test(path) && !/\.test\.|\.d\.ts$|\/lib\//.test(path)
+const isStationSource = (path: string) => /^examples\/stations\/[^/]+\/stations\/.+\.tsx?$/.test(path) && !/\.test\.|\.d\.ts$|\/lib\/|\/rules\.reads\.ts$/.test(path)
 
 const anywhere = () => true
 const outside = (file: string) => (path: string) => basename(path) !== file
@@ -42,11 +43,12 @@ const timesOf = (count: number) => (count === 1 ? "once" : `${count} times`)
 export const checkStationRules = async (here: StationTree): Promise<readonly string[]> => {
   const now = await here()
   if (now.entries.length === 0) return [`no station sources under ${STATIONS}/*/stations/`]
-  const entryPaths = new Set(now.entries)
-  const decisions = countStationRules(now.sources.filter(({ path }) => entryPaths.has(path)))
+  const input = { ...now, entries: now.entries.filter(path => !path.endsWith("/rules.reads.ts")) }
+  const entryPaths = new Set(input.entries)
+  const decisions = countStationRules(input.sources.filter(({ path }) => entryPaths.has(path)))
     .filter((count) => count.at.length > 0)
     .map((count) => [`${count.rule} appears ${timesOf(count.at.length)}; station code reaches decisions through the rules engine:`, ...count.at.map((at) => `  ${at}`)].join("\n"))
-  return [...decisions, ...new Set(lintStationRules(now).map(({ finding }) => finding))]
+  return [...decisions, ...new Set(lintStationRules(input).map(({ finding }) => finding)), ...checkReadsFiles(analyzeClosureReads(input), input.sources)]
 }
 
 export const workingTree = (root: string): StationTree => async () => {

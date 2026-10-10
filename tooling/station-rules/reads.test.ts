@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { analyzeReads } from "./reads"
+import { analyzeClosureReads, analyzeReads } from "./reads"
 import { readTypeScriptLibs } from "./typescript-lib"
 
 const libs = await readTypeScriptLibs()
@@ -27,6 +27,46 @@ export const wait = <F, I>(name: string, reason: string, holds: Holds<F, I>) => 
 const imports = `import { rule, wait, type Holds } from "../../lib/rules-engine/rules"`
 const facts = `type Facts = { gh: { head: string; isDraft: boolean; threads: { resolved: boolean }[] }; memory: { owed: boolean } }`
 const run = (text: string, files: readonly { path: string; text: string }[]) => analyzeReads({ sources: [...api, { path: entry, text }, ...files], libs, links: [], entries: [entry] })
+
+test("closure-root reads preserve the original subject through a forwarded rule and retain mapped view reads", () => {
+  const input = { sources: [...api, { path: entry, text: `${imports}
+import { engineFor } from "../../lib/rules-engine/table"
+type PullRequest = { gh: { author: string } }
+const isMine = rule("isMine", "theirs", (pr: PullRequest, me: string) => pr.gh.author === me)
+const engine = engineFor<{ pr: PullRequest; me: string }>()
+const on = (name: string, reason: string, holds: Holds<PullRequest, string>) => engine.check(name, reason, f => holds(f.pr, f.me))
+const ruled = (source: typeof isMine) => on(source.name, source.reason, source.holds)
+export const checked = ruled(isMine)` }], libs, links: [], entries: [entry] }
+  expect(analyzeReads(input).map(({ reads }) => reads)).toEqual([["gh.author", "input"], ["me", "pr.gh.author"]])
+  expect(analyzeClosureReads(input).map(({ name, reads }) => ({ name, reads }))).toEqual([
+    { name: "isMine", reads: ["gh.author", "input"] },
+    { name: "isMine", reads: ["gh.author", "input"] },
+  ])
+})
+
+test("closure-root reads keep ordinary helper calls rooted in the holds subject", () => {
+  const input = { sources: [...api, { path: entry, text: `${imports}
+type PullRequest = { gh: { author: string } }
+const author = (gh: PullRequest["gh"]) => gh.author
+export const isMine = rule("isMine", "theirs", (pr: PullRequest, me: string) => author(pr.gh) === me)` }], libs, links: [], entries: [entry] }
+  expect(analyzeClosureReads(input).map(({ reads }) => reads)).toEqual([["gh.author", "input"]])
+})
+
+test("a factory-bound helper does not replace the rule's own holds subject", () => {
+  const input = { sources: [...api, { path: entry, text: `${imports}
+type Facts = { gh: { ready: boolean } }
+const make = (read: (gh: Facts["gh"]) => boolean) => rule("ready", "held", (pr: Facts) => read(pr.gh))
+export const ready = make(gh => gh.ready)` }], libs, links: [], entries: [entry] }
+  expect(analyzeClosureReads(input).map(({ reads }) => reads)).toEqual([["gh.ready"]])
+})
+
+test("an ordinary helper object named holds keeps reads in the rule's subject", () => {
+  const input = { sources: [...api, { path: entry, text: `${imports}
+type Facts = { gh: { ready: boolean } }
+const helper = { holds: (gh: Facts["gh"]) => gh.ready }
+export const ready = rule("ready", "held", (pr: Facts) => helper.holds(pr.gh))` }], libs, links: [], entries: [entry] }
+  expect(analyzeClosureReads(input).map(({ reads }) => reads)).toEqual([["gh.ready"]])
+})
 
 test("a rule object forwarded through a check adapter retains its literal name and mapped reads", () => {
   const definitions = run(`${imports}
