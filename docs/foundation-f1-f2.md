@@ -122,18 +122,34 @@ and after. Brian lives with it before F2 starts.
 ### F1-E · Station colours work like labels
 
 Brian, 2026-10-09: people pick their own stations, so no station owns a colour
-and none is hardcoded. Tend keeps an ordered palette of station colours and
-gives each station one deterministically, the way labels get theirs. The
-station's name always sits beside its colour, so a repeat is a cue, never an
-identity.
+and none is hardcoded. Tend keeps six palette slots and gives each station one
+deterministically, the way labels get theirs.
 
-Proposed (open for Brian): six colours — the approved sage, lavender, ochre and
-rose plus teal and slate — because these muted tones stay distinguishable up
-to six (closest pair ΔE ≈ 16) and an eighth pair (rose and berry) falls to
-ΔE 9. Assignment: the least-used colour at install, ties to the earliest,
-stored in daemon station state (not the locked source), repickable by the
-person. Roles are named by position, `station-1` … `station-6` with `-wash`
-and `-text`, never by station.
+Decided (option D, 2026-10-09): **each slot is a shape and a colour.** Colour
+alone failed two tests — simulated, sage≈rose (ΔE 10) and sage≈ochre (ΔE 12)
+for red-green colour blindness and ochre≈rose (ΔE 5) for blue-yellow, and for
+Brian the muted lavender sank into the plum-tinted dark sidebar. The shape
+carries identity; the colour adds association; the station's name always sits
+beside both.
+
+| Slot | Shape | Mark light | Mark dark |
+| --- | --- | --- | --- |
+| 1 | circle | `#668644` | `#a2c580` |
+| 2 | square | `#7a6fb1` | `#b6adf3` |
+| 3 | triangle | `#9d712d` | `#ddae6c` |
+| 4 | diamond | `#ac606d` | `#ef9ca9` |
+| 5 | hexagon | `#238b8b` | `#5ecbcb` |
+| 6 | ring | `#4280b2` | `#7fbef3` |
+
+Marks are at least 3.9:1 on light paper and 8.2:1 on dark. Chips keep the
+softer wash and text pairs of the role map (slots 1–4 sage, lavender, ochre,
+rose; 5–6 teal `#e5f4f3`/`#1d6767` and slate `#e8f1fb`/`#3b5e81` light,
+`#193131`/`#a3d8d7` and `#212e3b`/`#b2d0ef` dark), all above 4.5:1.
+
+Assignment: the least-used slot at install, ties to the earliest, stored in
+daemon station state (never the locked source) and repickable by the person
+like a label. Roles are named by slot — `station-{1…6}-{mark,wash,text}` and
+`station-{1…6}-shape` — never by station.
 
 ## F2 — The kit, family by family
 
@@ -170,7 +186,7 @@ items and what daily use surfaced, then decides whether F3 starts.
 | How the flip ships | All at once in one release; the previous alpha is the rollback |
 | Dark palette | Approved (2026-10-09) as shown on the specimen board: the role map below |
 | Board accent | B, plum: `#7a5c92` light, `#c6a9de` dark; green, amber and brick take the new status colours; selection teal and presence magenta stay |
-| Station colours | Like labels: a palette Tend rotates through deterministically; no colour belongs to a station. Count and assignment rule open (six, least-used at install, proposed) |
+| Station colours | Like labels, option D: six slots, each a shape and a vivid colour, the least-used slot at install, stored with the station and repickable |
 | Type scale | Today's scale for rows and controls, where density earns its keep, with the canvases' 12px metadata (`meta` 12.5 → 12) |
 
 The specimen review surfaced two failures in the approved light values:
