@@ -5,7 +5,7 @@ import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
 import { cargoProfileDirectory, reportedBuildDigest } from "../build/build-id"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
-import { compareVersions, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
+import { compareToChannel, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
 
 export type Command = readonly string[]
 export type Environment = Readonly<Record<string, string>>
@@ -164,7 +164,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const version = desktop.version
   const directory = await updatesDirectory(host)
   const published = await readJson<LocalManifest>(host, join(directory, MANIFEST_NAME))
-  if (published !== undefined && compareVersions(published.version, version) >= 0) {
+  if (published !== undefined && compareToChannel(published.version, version) >= 0) {
     throw new Error(`${published.version} is already published in ${join(directory, MANIFEST_NAME)} and this worktree is ${version}; bump the version in Cargo.toml, tauri.conf.json and wire-vocabulary.ts past ${published.version}`)
   }
   const modules = join(host.root, "node_modules")

@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { admitManifest, buildIdAsset, buildManifest, compareVersions, DESKTOP_TARGETS, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, verifyMinisign, type Manifest, type UpdaterKey } from "./updater"
+import { admitManifest, buildIdAsset, buildManifest, DESKTOP_TARGETS, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, verifyMinisign, type Manifest, type UpdaterKey } from "./updater"
 import { signer } from "./test-signer"
 
 const PUBLIC_KEY_LINE = "RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3"
@@ -23,13 +23,14 @@ test("a tauri signature verifies the way the plugin verifies it, in both minisig
   expect(() => minisignPublicKey(encoded("untrusted comment: nothing here"))).toThrow("minisign")
 })
 
-test("version precedence: prereleases order numerically and a release outranks its own prereleases", () => {
+test("the channel orders by version precedence: prereleases numerically, and a release outranks its own prereleases", () => {
+  const manifest = (version: string) => ({ version, notes: "", pub_date: "2026-09-16T00:00:00Z", platforms: {} }) as Manifest
   const ordered = ["0.0.1-alpha.9", "0.0.1-alpha.10", "0.0.1-alpha.36", "0.0.1-beta.1", "0.0.1-rc.1", "0.0.1", "0.0.2-alpha.1", "0.1.0", "1.0.0"]
   for (let index = 1; index < ordered.length; index++) {
-    expect(compareVersions(ordered[index - 1]!, ordered[index]!)).toBe(-1)
-    expect(compareVersions(ordered[index]!, ordered[index - 1]!)).toBe(1)
+    expect(() => admitManifest(manifest(ordered[index - 1]!), manifest(ordered[index]!))).not.toThrow()
+    expect(() => admitManifest(manifest(ordered[index]!), manifest(ordered[index - 1]!))).toThrow("newer than")
   }
-  expect(compareVersions("0.0.1-alpha.36", "0.0.1-alpha.36")).toBe(0)
+  expect(() => admitManifest(manifest("not a version"), manifest("0.0.1-alpha.37"))).toThrow("newer than")
 })
 
 function release(version: string, files: Record<string, Buffer>) {

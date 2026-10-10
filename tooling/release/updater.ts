@@ -2,6 +2,7 @@ import { createHash, verify } from "node:crypto"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { compareBuildVersions } from "../../packages/protocol/src/build-version"
 import { isDigestedBuildOf } from "../../packages/protocol/src/wire-vocabulary"
 
 export const UPDATES_TAG = "updates"
@@ -64,30 +65,7 @@ export function verifyMinisign(data: Buffer, encodedSignature: string, publicKey
   return verify(null, message, key, signature) && verify(null, Buffer.concat([signature, trusted]), key, Buffer.from(globalLine, "base64"))
 }
 
-const identifiers = (version: string) => {
-  const [main, prerelease] = version.split("-", 2)
-  return { main: main!.split(".").map(Number), prerelease: prerelease?.split(".") }
-}
-
-export function compareVersions(a: string, b: string): number {
-  const left = identifiers(a)
-  const right = identifiers(b)
-  for (let index = 0; index < 3; index++) {
-    if (left.main[index] !== right.main[index]) return left.main[index]! < right.main[index]! ? -1 : 1
-  }
-  if (!left.prerelease || !right.prerelease) return Number(!left.prerelease) - Number(!right.prerelease)
-  const length = Math.max(left.prerelease.length, right.prerelease.length)
-  for (let index = 0; index < length; index++) {
-    const [x, y] = [left.prerelease[index], right.prerelease[index]]
-    if (x === undefined || y === undefined) return x === undefined ? -1 : 1
-    if (x === y) continue
-    const numeric = /^\d+$/.test(x) && /^\d+$/.test(y)
-    if (numeric) return Number(x) < Number(y) ? -1 : 1
-    if (/^\d+$/.test(x) !== /^\d+$/.test(y)) return /^\d+$/.test(x) ? -1 : 1
-    return x < y ? -1 : 1
-  }
-  return 0
-}
+export const compareToChannel = (held: string, offered: string): -1 | 0 | 1 => compareBuildVersions(held, offered) ?? 1
 
 export type ReleaseFacts = {
   tag: string
@@ -131,7 +109,7 @@ async function agreedBuildId(release: ReleaseFacts, read: (asset: string) => Pro
 }
 
 export function admitManifest(current: Manifest | undefined, next: Manifest): void {
-  if (current && compareVersions(current.version, next.version) > 0) {
+  if (current && compareToChannel(current.version, next.version) > 0) {
     throw new Error(`The update channel already points at ${current.version}, newer than ${next.version}; leaving it`)
   }
 }
