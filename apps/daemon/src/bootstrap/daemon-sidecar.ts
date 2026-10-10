@@ -253,9 +253,10 @@ const carryRoots = Bun.argv.flatMap((argument, index) => {
 
 const runCarryStep: CarryRunner = async ({ command, cwd, environment, signal }) => {
   const child = Bun.spawn(["/bin/sh", "-c", command], {
-    cwd, env: { ...process.env, ...environment }, stdin: "ignore", stdout: "ignore", stderr: "ignore", signal,
+    cwd, env: { ...process.env, ...environment }, stdin: "ignore", stdout: "ignore", stderr: "pipe", signal,
   })
-  return { exitCode: await child.exited }
+  const [exitCode, stderr] = await Promise.all([child.exited, new Response(child.stderr).text()])
+  return { exitCode, stderr }
 }
 
 const lockPath = `${socketPath}.lock`

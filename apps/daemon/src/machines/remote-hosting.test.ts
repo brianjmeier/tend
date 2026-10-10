@@ -1489,7 +1489,7 @@ describe("carried trees", () => {
     const clock = testClock({ startsAt: 0 })
     const ran: Array<{ command: string; cwd: string; environment: Readonly<Record<string, string>> }> = []
     const { filesystem, recorded, hooks } = recordingFilesystem()
-    const run: CarryRunner = options.run ?? (async input => { ran.push({ command: input.command, cwd: input.cwd, environment: input.environment }); return { exitCode: 0 } })
+    const run: CarryRunner = options.run ?? (async input => { ran.push({ command: input.command, cwd: input.cwd, environment: input.environment }); return { exitCode: 0, stderr: "" } })
     const controller = startRemoteHostingController({ carry: { filesystem, run, timers: clock, runDeadlineMs: 60_000 },
       randomId: testIds(100), runtime, stateDirectory: world.stateDirectory, stationsRoot: world.stationsRoot,
       machineId: world.machineId, hosting: world.host, writer: world.writer, ...(options.maximumFiles === undefined ? {} : { maximumFiles: options.maximumFiles }) })
@@ -1605,8 +1605,14 @@ describe("carried trees", () => {
       { command: "true", cwd: carried.slot, environment: { TEND_CARRY_SLOT: carried.slot } },
     ])
     const attempted: string[] = []
-    const failing = await openCarried({ run: async ({ command }) => { attempted.push(command); return { exitCode: command === "bun install --frozen-lockfile" ? 1 : 0 } } })
-    expect(await failing.carry([{ path: "a.md", text: "a" }], ["bun install --frozen-lockfile", "never"])).toMatchObject({ runFailed: "bun install --frozen-lockfile (exit 1)" })
+    const failing = await openCarried({ run: async ({ command }) => {
+      attempted.push(command)
+      return command === "bun install --frozen-lockfile" ? { exitCode: 1, stderr: "resolving\nerror: lockfile had changes, but lockfile is frozen\n" } : { exitCode: 0, stderr: "" }
+    } })
+    expect(await failing.carry([{ path: "a.md", text: "a" }], ["bun install --frozen-lockfile", "never"]))
+      .toMatchObject({ runFailed: "bun install --frozen-lockfile (exit 1: error: lockfile had changes, but lockfile is frozen)" })
+    const quiet = await openCarried({ run: async () => ({ exitCode: 2, stderr: "" }) })
+    expect(await quiet.carry([{ path: "a.md", text: "a" }], ["false"])).toMatchObject({ runFailed: "false (exit 2)" })
     expect(attempted).toEqual(["bun install --frozen-lockfile"])
   })
 

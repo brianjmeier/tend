@@ -489,7 +489,7 @@ export type CarryRunner = (input: {
   readonly cwd: string
   readonly environment: Readonly<Record<string, string>>
   readonly signal: AbortSignal
-}) => Promise<{ readonly exitCode: number }>
+}) => Promise<{ readonly exitCode: number; readonly stderr: string }>
 
 export type CarryHosting = {
   readonly filesystem: CarryFilesystem
@@ -598,6 +598,8 @@ const sameCarryEntry = (left: CarryEntry | null, right: CarryEntry | null): bool
   left === null || right === null ? left === right : left.kind === right.kind && left.ino === right.ino && left.mtimeMs === right.mtimeMs
 
 const isExecutable = (entry: CarryEntry): boolean => (entry.mode & 0o100) !== 0
+
+const lastLineOf = (text: string): string => (text.trim().split("\n").at(-1) ?? "").trim().slice(0, 300)
 
 export const startRemoteHostingController = (options: {
   runtime: DaemonRuntime
@@ -1657,7 +1659,7 @@ export const startRemoteHostingController = (options: {
         const failure = await Promise.race([
           options.carry.run({ command, cwd: slotDirectory, environment: { TEND_CARRY_SLOT: slotDirectory }, signal: controller.signal })
             .then(
-              result => result.exitCode === 0 ? null : `exit ${result.exitCode}`,
+              result => result.exitCode === 0 ? null : [`exit ${result.exitCode}`, lastLineOf(result.stderr)].filter(part => part.length > 0).join(": "),
               (error: unknown) => error instanceof Error ? error.message : String(error),
             ),
           expired.promise,
