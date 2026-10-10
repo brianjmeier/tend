@@ -189,7 +189,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const buildId = buildIdOf(version, built)
   const manifest: LocalManifest = {
     version,
-    notes: buildId,
+    notes: mode === "untested" ? `${buildId} untested` : buildId,
     pub_date: host.now().toISOString(),
     platforms: { "darwin-aarch64": { url: `${LOCAL_UPDATES_ORIGIN}/${asset}`, signature } },
   }

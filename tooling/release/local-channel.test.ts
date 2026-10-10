@@ -227,6 +227,7 @@ test("--untested writes a receipt marked untested and needs no Chromium", async 
   await releaseLocal(world.host, "untested")
   expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "--untested"])
   expect(JSON.parse(await readFile(join(world.root, ".cache/gate-receipts/0123456789ab.json"), "utf8")).untested).toBe(true)
+  expect((await world.manifest()).notes).toBe("0.0.1-alpha.90+0123456789ab untested")
 })
 
 test("by default the shards whose roots changed since the last tested receipt run, then the gate", async () => {

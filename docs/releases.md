@@ -110,7 +110,8 @@ this Mac, in one command:
    `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key in `~/.tauri/tend.key`).
 5. Only if the receipt is for the digest the build carries and the tarball
    verifies against the committed key: `Tend-<version>-macos-arm64.app.tar.gz`,
-   its `.sig`, and `latest.json` (`notes` = `<version>+<digest>`) into
+   its `.sig`, and `latest.json` (`notes` = `<version>+<digest>`, followed by
+   ` untested` for an `--untested` run, which Settings shows) into
    `.cache/updates/` of the main checkout, the manifest written last.
 6. A `POST /native/update-check` on the running Tend's
    `~/Library/Application Support/dev.michiadas.tend/update-check.sock`, so it
