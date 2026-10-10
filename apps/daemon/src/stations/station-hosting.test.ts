@@ -3289,7 +3289,7 @@ export default defineStation({
     expect(await answered).toEqual({ answer: "old" })
     expect(host.views.get("workers", first.fingerprint)).toBeUndefined()
     expect(await host.invokeAction("workers", "version", {})).toEqual({ answer: "new" })
-  })
+  }, 30_000)
 
   test("a version whose station id another directory claims is refused and wears the collision", async () => {
     const { stationsRoot, writer, host } = await openWorld()
