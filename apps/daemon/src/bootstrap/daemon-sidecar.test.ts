@@ -1314,13 +1314,32 @@ const bootWithOneRemoteMachine = async (prefix: string, sshScript: string) => {
   await mkdir(join(root, "stations"))
   const bin = join(root, "bin")
   await mkdir(bin)
-  await writeFile(join(bin, "ssh"), `#!/bin/sh\n${sshScript}\n`, { mode: 0o755 })
+  await writeFile(join(bin, "ssh"), `#!/bin/sh\necho $$ >> "${join(root, "ssh-pids")}"\n${sshScript}\n`, { mode: 0o755 })
   await writeFile(join(root, "state", "remote-station-ownership-v1.json"), JSON.stringify({ version: 1, stations: [{
     stationId: "far", machineId: "tester@unreachable.invalid", host: "tester@unreachable.invalid",
     sourceDirectory: join(root, "stations", "far"), sourceName: "far", fingerprint: "f1",
     title: "Far", terminalId: "main", confirmed: true, suspended: true,
   }] }), { mode: 0o600 })
   return { root, daemon: spawnLoggedDaemon(root, [], { ...process.env, PATH: `${bin}:${process.env.PATH}` }) }
+}
+
+const sshPidsOf = async (root: string, withinMs: number): Promise<number[]> => {
+  const deadline = performance.now() + withinMs
+  for (;;) {
+    const pids = (await readFile(join(root, "ssh-pids"), "utf8").catch(() => "")).split("\n").filter((line) => line !== "").map(Number)
+    if (pids.length > 0) return pids
+    if (performance.now() > deadline) throw new Error(`The daemon ran no ssh within ${withinMs} ms.`)
+    await Bun.sleep(50)
+  }
+}
+
+const isAlive = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
 }
 
 const readyLogOf = async (daemon: ReturnType<typeof spawnLoggedDaemon>, withinMs: number): Promise<string> => {
@@ -1335,9 +1354,9 @@ const readyLogOf = async (daemon: ReturnType<typeof spawnLoggedDaemon>, withinMs
 }
 
 test.each([
-  ["never answers", "exec sleep 600"],
-  ["refuses at once", "exit 255"],
-])("a remote machine whose SSH %s does not hold the socket: /v1/health answers and ready is logged", async (_, sshScript) => {
+  ["never answers", "exec sleep 600", [true]],
+  ["refuses at once", "exit 255", [true, false]],
+] as const)("a remote machine whose SSH %s does not hold the socket: /v1/health answers, ready is logged, and SIGTERM leaves no ssh behind", async (_, sshScript, runningBeforeSigterm) => {
   const { root, daemon } = await bootWithOneRemoteMachine("tend-daemon-unreachable-", sshScript)
   try {
     const log = await readyLogOf(daemon, 15_000)
@@ -1358,8 +1377,11 @@ test.each([
     const health = await fetch("http://tend.local/v1/health", { unix: daemon.socketPath })
     expect(health.status).toBe(200)
     expect(((await health.json()) as { status: string }).status).toBe("ready")
+    const ssh = await sshPidsOf(root, 15_000)
+    expect(runningBeforeSigterm).toContain(ssh.some(isAlive))
     daemon.child.kill("SIGTERM")
     expect(await daemon.child.exited).toBe(0)
+    expect(ssh.filter(isAlive)).toEqual([])
   } finally {
     daemon.child.kill("SIGKILL")
     await daemon.child.exited.catch(() => undefined)
