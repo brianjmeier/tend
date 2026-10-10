@@ -9,7 +9,7 @@ import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf, type Hypothesis } from "./policy"
+import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
@@ -549,11 +549,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await settleDepartures()
     return core.tick()
   }
-  const explain = (n: number, hypothesis: Hypothesis) => {
+  const explain = (n: number) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(`#${n} is no longer on the board.`)
     const state = core.read()
-    return explainPr(pr, io.settings.me, state.engine, lanes, state.switches, hypothesis)
+    return explainPr(pr, io.settings.me, state.engine, lanes, state.switches)
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)

@@ -66,19 +66,39 @@ test("same-head asks arriving during an assigned review remain owed after the fi
   expect(after.outstanding.map((item) => item.id)).toEqual(["ask:ask-b"])
 })
 
-test("an explanation re-evaluates a copied press through the same checks without writing its ledger", () => {
+test("Fixing off explains exactly the two moves that open a fix with failing CI", () => {
+  const ledger = emptyLedger()
+  const pr = subject({ number: 3670, author: ME, ci: "failing" })
+  const switches = { fixing: "off" as const, reviewing: "off" as const }
+  const before = structuredClone({ pr, switches, ledger })
+  const fix = explainPr(pr, "brian", ledger, lanes, switches).lanes.fix
+  expect(fix.decision).toMatchObject({ kind: "refused", name: "isAllowed" })
+  expect(fix.outstanding.map((item) => item.id)).toEqual([`ci:${headOf(3670)}`])
+  expect(fix.wouldOpen).toEqual(["Fixing on", "Press Fix"].map((name) => ({
+    moves: [name], diff: { clearedChecks: ["isAllowed"], newBlockers: [], newlyOwed: [], noLongerOwed: [], newlyAssigned: [], newlySatisfied: [] },
+  })))
+  expect({ pr, switches, ledger }).toEqual(before)
+})
+
+test("CI green leaves no fix to open, and an already starting fix offers no moves", () => {
+  const green = subject({ number: 3670, author: ME, ci: "green" })
+  expect(explainPr(green, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" }).lanes.fix.wouldOpen).toEqual([])
+  const red = subject({ number: 3670, author: ME, ci: "failing" })
+  expect(explainPr(red, "brian", emptyLedger(), lanes, { fixing: "on", reviewing: "off" }).lanes.fix.wouldOpen).toEqual([])
+})
+
+test("an explanation can clear a question with Press Fix without writing the PR or ledger", () => {
   const ledger = emptyLedger()
   const pr = { ...subject({ number: 3670, author: ME, ci: "failing" }), memory: { ...EMPTY_MEMORY, question: { text: "Which way?", options: [] } } }
-  const switches = { fixing: "off" as const, reviewing: "off" as const }
-  const before = explainPr(pr, "brian", ledger, lanes, switches, "current")
-  const pressed = explainPr(pr, "brian", ledger, lanes, switches, "press-fix")
-  expect(before.lanes.fix.decision).toMatchObject({ kind: "refused", reason: "asks you" })
-  expect(pressed.lanes.fix.decision).toMatchObject({ kind: "start" })
-  expect(pressed.lanes.fix.outstanding.map((item) => item.id)).toEqual([`ci:${headOf(3670)}`])
-  expect(pressed.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
-    passed: true, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: true }],
+  const explanation = explainPr(pr, "brian", ledger, lanes, { fixing: "off", reviewing: "off" })
+  expect(explanation.lanes.fix.decision).toMatchObject({ kind: "refused", reason: "asks you" })
+  expect(explanation.lanes.fix.wouldOpen).toEqual([["Press Fix"], ["Fixing on", "Press Review"]].map((moves) => ({
+    moves, diff: { clearedChecks: ["hasNoOpenQuestion", "isAllowed"], newBlockers: [], newlyOwed: [], noLongerOwed: [], newlyAssigned: [], newlySatisfied: [] },
+  })))
+  expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+    passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
   })
-  expect(pressed.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+  expect(explanation.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
     passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
   })
   expect(pr.memory.question?.text).toBe("Which way?")
@@ -86,9 +106,20 @@ test("an explanation re-evaluates a copied press through the same checks without
   expect(ledger.receipts).toEqual([])
 })
 
+test("Press Review opens my self-review and another author's review, including new manual work", () => {
+  const own = subject({ number: 3670, author: ME })
+  const mine = explainPr(own, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" })
+  expect(mine.lanes["self-review"].wouldOpen.map((entry) => entry.moves)).toEqual([["Press Review"]])
+  expect(mine.lanes.review.wouldOpen).toEqual([])
+  const other = subject({ number: 3671, requestedReviewers: [ME] })
+  const theirs = explainPr(other, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" })
+  expect(theirs.lanes.review.wouldOpen.map((entry) => entry.moves)).toEqual([["Reviewing on"], ["Press Review"]])
+  expect(theirs.lanes.review.wouldOpen[1]!.diff.newlyOwed).toEqual([{ id: { mint: "manual-review:" }, reason: "you asked for another review", assignmentIds: [] }])
+})
+
 test("an explanation shows the facts holding a draft PR's fix lane and the facts that passed", () => {
   const pr = subject({ number: 3674, author: ME, isDraft: true })
-  const explanation = explainPr(pr, "brian", emptyLedger(), lanes, { fixing: "on", reviewing: "off" }, "current")
+  const explanation = explainPr(pr, "brian", emptyLedger(), lanes, { fixing: "on", reviewing: "off" })
   expect(explanation.lanes.fix.decision).toMatchObject({ kind: "refused", name: "isFixable" })
   expect(explanation.lanes.fix.checks.find((check) => check.name === "isFixable")).toMatchObject({
     passed: false,

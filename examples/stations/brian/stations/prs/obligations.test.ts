@@ -9,7 +9,7 @@ const nextHead = "e".repeat(40)
 const base = "c".repeat(40)
 const newBase = "d".repeat(40)
 const thread = (lastId: string) => [{ by: "reviewer-alpha", id: "thread-1", lastId }]
-const idsOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.explain(n, "current").lanes.fix
+const idsOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.explain(n).lanes.fix
 
 const firstWorld = () => ({ switches: { fixing: "on" as const }, prs: [{
   number: n, author: ME, remembered: { selfReviewedAtHead: true }, head, baseHead: base, hasConflicts: true, ci: "failing" as const,
@@ -26,7 +26,7 @@ test("one completed fix credits each native ID once; a new same-head event and m
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(idsOf(tend).satisfied.map((entry) => entry.id)).toEqual(initial.assigned.map((entry) => entry.id))
-  expect(tend.explain(n, "current").history.total).toBe(6)
+  expect(tend.explain(n).history.total).toBe(6)
   tend.github(n, { baseHead: newBase, changeRequestsAtHead: [{ id: "review-1", by: "reviewer-alpha" }, { id: "review-2", by: "reviewer-alpha" }], threads: thread("comment-2"), dequeuedEventId: "drop-2" })
   await tend.tick()
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual([`conflict:${newBase}`, "change:review-2", "thread:thread-1:comment-2", "drop:drop-2"])
@@ -34,9 +34,9 @@ test("one completed fix credits each native ID once; a new same-head event and m
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
-  expect(tend.explain(n, "current").history.total).toBe(10)
+  expect(tend.explain(n).history.total).toBe(10)
   await tend.tick()
-  expect(tend.explain(n, "current").history.total).toBe(10)
+  expect(tend.explain(n).history.total).toBe(10)
 })
 
 test("a question after Push stays with the held assignment until the worker can finish", async () => {
@@ -59,7 +59,7 @@ test("a question after Push stays with the held assignment until the worker can 
   tend.worker("sess-1", "resting")
   tend.github(n, { head: nextHead, ci: "running" })
   await tend.tick()
-  expect(tend.explain(n, "current").history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
 })
 
 test("a failed Push keeps its known assignment held with the failure reason until another Push succeeds", async () => {
@@ -78,14 +78,14 @@ test("a failed Push keeps its known assignment held with the failure reason unti
   expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Push", headline: "Fix ready · held: the push failed" })
   expect(idsOf(tend).satisfied[0]!.assignmentIds).toEqual([assignment])
   expect(idsOf(tend).assigned).toEqual([])
-  expect(tend.explain(n, "current").history.total).toBe(2)
+  expect(tend.explain(n).history.total).toBe(2)
   tend.gitRefusesPushOnce("the prepared commit is not in the fixer's clone")
   await tend.press.push(n)
   await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead, assignmentId: assignment, phase: "continuation" })
   tend.worker("sess-1", "resting")
   tend.github(n, { head: nextHead, ci: "running" })
   await tend.tick()
-  expect(tend.explain(n, "current").history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
 })
 
 test("ADR Push approval for held A never authorizes active B's pushed report", async () => {
@@ -104,7 +104,7 @@ test("ADR Push approval for held A never authorizes active B's pushed report", a
   tend.worker("sess-1", "resting")
   tend.github(n, { head: nextHead, ci: "running" })
   await tend.tick()
-  expect(tend.explain(n, "current").history.recent.filter((receipt) => receipt.assignmentId === newer)).toEqual([])
+  expect(tend.explain(n).history.recent.filter((receipt) => receipt.assignmentId === newer)).toEqual([])
   expect((await tend.remembered(n)).kept).toBeNull()
 })
 
@@ -128,8 +128,8 @@ test("ADR approval for A survives B's nothing report and credits only A's Push",
   tend.worker("sess-1", "resting")
   tend.github(n, { head: nextHead, ci: "running" })
   await tend.tick()
-  expect(tend.explain(n, "current").history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
-  expect(tend.explain(n, "current").history.recent.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === newer)).toEqual([])
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
+  expect(tend.explain(n).history.recent.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === newer)).toEqual([])
 })
 
 test("ready A survives newer B's nothing report and restart; Push credits only A at its reported head", async () => {
@@ -156,7 +156,7 @@ test("ready A survives newer B's nothing report and restart; Push credits only A
   tend.worker("sess-1", "resting")
   tend.github(n, { head: nextHead, ci: "running" })
   await tend.tick()
-  const receipts = tend.explain(n, "current").history.recent
+  const receipts = tend.explain(n).history.recent
   expect(receipts).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: original }))
   expect(receipts).toContainEqual(expect.objectContaining({ scope: head, id: "thread:thread-1:comment-B", assignmentId: newer }))
   expect(receipts.filter((receipt) => receipt.scope === nextHead && receipt.assignmentId === original).map((receipt) => receipt.id)).toEqual([`ci:${head}`])
@@ -175,7 +175,7 @@ test("new work wakes a held fixer without crediting the later debt before its ow
   expect(tend.happened.filter((event) => event.kind === "spoken")).toHaveLength(1)
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-2"])
   expect(idsOf(tend).satisfied[0]!.assignmentIds).toEqual([original])
-  expect(tend.explain(n, "current").history.total).toBe(2)
+  expect(tend.explain(n).history.total).toBe(2)
 })
 
 test("Push continues the held assignment and credits only its original IDs at the pushed head", async () => {
@@ -191,8 +191,8 @@ test("Push continues the held assignment and credits only its original IDs at th
   await tend.reports.fix("sess-1", { pr: n, verdict: "fixed", pushed: nextHead, assignmentId: assignment })
   tend.worker("sess-1", "resting")
   await tend.tick()
-  expect(tend.explain(n, "current").history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
-  expect(tend.explain(n, "current").lanes.fix.outstanding.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-new"])
+  expect(tend.explain(n).history.recent).toContainEqual(expect.objectContaining({ scope: nextHead, id: `ci:${head}`, assignmentId: assignment }))
+  expect(tend.explain(n).lanes.fix.outstanding.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-new"])
   await tend.tick()
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-new"])
 })
@@ -210,11 +210,11 @@ test("duplicate ready and reviewed reports acknowledge once without repeating a 
   await author.tick()
   expect(author.ledger).toHaveLength(held)
   expect(idsOf(author).satisfied[0]!.assignmentIds).toEqual([fixAssignment])
-  expect(author.explain(n, "current").history.total).toBe(2)
+  expect(author.explain(n).history.total).toBe(2)
 
   const reviewer = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
   await reviewer.tick()
-  const reviewAssignment = reviewer.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!
+  const reviewAssignment = reviewer.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
   await reviewer.reports.review("sess-1", { pr: n, assignmentId: reviewAssignment })
   reviewer.worker("sess-1", "resting")
   await reviewer.tick()
@@ -244,11 +244,11 @@ test("a report credits only the debt captured before work began; delayed A after
   await tend.tick()
   await tend.tick()
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-1"])
-  expect(tend.explain(n, "current").history.total).toBe(2)
+  expect(tend.explain(n).history.total).toBe(2)
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: assignmentB })
   tend.worker("sess-1", "resting")
   await tend.tick()
-  expect(tend.explain(n, "current").history.total).toBe(3)
+  expect(tend.explain(n).history.total).toBe(3)
 })
 
 test("receipts at an earlier head survive movement, return and cleanup without covering a different head", async () => {
@@ -260,7 +260,7 @@ test("receipts at an earlier head survive movement, return and cleanup without c
   tend.github(n, { head: nextHead })
   await tend.tick()
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual([`ci:${nextHead}`])
-  expect(tend.explain(n, "current").history.total).toBe(2)
+  expect(tend.explain(n).history.total).toBe(2)
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -269,7 +269,7 @@ test("receipts at an earlier head survive movement, return and cleanup without c
   tend.github(n, { isMerged: false, head })
   await tend.tick()
   expect(idsOf(tend).satisfied.map((entry) => entry.id)).toEqual([`ci:${head}`])
-  expect(tend.explain(n, "current").history.total).toBeGreaterThanOrEqual(2)
+  expect(tend.explain(n).history.total).toBeGreaterThanOrEqual(2)
 })
 
 test("an ask arriving during review A remains owed after A posts later at the same head", async () => {
@@ -278,15 +278,15 @@ test("an ask arriving during review A remains owed after A posts later at the sa
   await tend.tick()
   tend.github(n, { rereviewAsks: [{ id: "ask-B", at: askAt }] })
   await tend.tick()
-  expect(tend.explain(n, "current").lanes.review.outstanding.map((entry) => entry.id)).toEqual(["ask:ask-B"])
+  expect(tend.explain(n).lanes.review.outstanding.map((entry) => entry.id)).toEqual(["ask:ask-B"])
   await tend.reports.review("sess-1", { pr: n, head })
   tend.worker("sess-1", "resting")
   tend.github(n, { requestedReviewers: [], myReviewAt: head, myReviewSubmittedAt: askAt + 60_000 })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1)
-  expect(tend.explain(n, "current").lanes.review.outstanding.map((entry) => entry.id)).toEqual(["ask:ask-B"])
+  expect(tend.explain(n).lanes.review.outstanding.map((entry) => entry.id)).toEqual(["ask:ask-B"])
   await tend.tick()
-  expect(tend.explain(n, "current").lanes.review.assigned.map((entry) => entry.id)).toEqual(["ask:ask-B"])
+  expect(tend.explain(n).lanes.review.assigned.map((entry) => entry.id)).toEqual(["ask:ask-B"])
 })
 
 test("a held draft replies once per new native ask, while Post leaves later review work owed", async () => {
@@ -300,7 +300,7 @@ test("a held draft replies once per new native ask, while Post leaves later revi
   tend.github(n, { reviewRequestEvents: [{ id: "request-B", at: askAt }] })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "commented")).toHaveLength(held + 1)
-  expect(tend.explain(n, "current").lanes["held-reply"].satisfied.map((entry) => entry.id)).toEqual(["reply:request-B"])
+  expect(tend.explain(n).lanes["held-reply"].satisfied.map((entry) => entry.id)).toEqual(["reply:request-B"])
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "commented")).toHaveLength(held + 1)
   tend.github(n, { rereviewAsks: [{ id: "comment-C", at: askAt + 60_000 }] })
@@ -308,5 +308,5 @@ test("a held draft replies once per new native ask, while Post leaves later revi
   await tend.press.post(n)
   expect(tend.happened.filter((event) => event.kind === "posted")).toHaveLength(1)
   await tend.tick()
-  expect(tend.explain(n, "current").lanes.review.assigned.map((entry) => entry.id)).toContain("ask:comment-C")
+  expect(tend.explain(n).lanes.review.assigned.map((entry) => entry.id)).toContain("ask:comment-C")
 })

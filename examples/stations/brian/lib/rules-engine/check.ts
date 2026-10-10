@@ -65,7 +65,7 @@ const leavesOf = (value: unknown, path: string, into: Map<string, unknown>) => {
   return into
 }
 
-const differingLeaves = (a: unknown, b: unknown): string[] => {
+export const differingLeaves = (a: unknown, b: unknown): string[] => {
   const left = leavesOf(a, "", new Map())
   const right = leavesOf(b, "", new Map())
   return [...new Set([...left.keys(), ...right.keys()])].filter((path) => left.get(path) !== right.get(path))
@@ -86,9 +86,9 @@ export const movedPathsOf = <A, S, V>(model: Model<A, S>, states: Iterable<A>, v
   return moved
 }
 
-const isUnder = (read: string, moved: string) => read === moved || moved.startsWith(`${read}.`) || read.startsWith(`${moved}.`)
+export const pathsIntersect = (read: string, moved: string) => read === moved || moved.startsWith(`${read}.`) || read.startsWith(`${moved}.`)
 export const pinnedReadsOf = (reads: Map<string, Set<string>>, moved: Set<string>): Map<string, string[]> =>
-  new Map([...reads].map(([rule, paths]) => [rule, [...paths].filter((read) => ![...moved].some((path) => isUnder(read, path))).sort()] as const).filter(([, paths]) => paths.length > 0))
+  new Map([...reads].map(([rule, paths]) => [rule, [...paths].filter((read) => ![...moved].some((path) => pathsIntersect(read, path))).sort()] as const).filter(([, paths]) => paths.length > 0))
 
 export function* sampleOf<A, S>(model: Model<A, S>, stride: number): Generator<A> {
   let index = 0

@@ -22,7 +22,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	reads: [
 		`\`actions.${station}.overview\`: every PR as the page shows it — its attention tier, ticket and project, headline, the press it waits on, a held reason, draft, and the workers on it.`,
 		`\`actions.${station}.inspectPr\` with \`{pr}\`: one PR's row, its workers, a worker's boards and a page of its transcript. Add \`lane\` to pick the worker, and \`read\`/\`cursor\` (or \`contentId\`/\`offset\`) to page further.`,
-		`\`actions.${station}.explain\` with \`{pr, hypothesis}\`: why a PR's lanes start or wait, from the work ledger, under the current state or a switch or press you are weighing.`,
+		`\`actions.${station}.explain\` with \`{pr}\`: each PR lane's current work and checks, plus the smallest sets of switch changes or presses that would start it.`,
 		`\`actions.${station}.refresh\` reads GitHub again.`,
 	],
 	presses: [

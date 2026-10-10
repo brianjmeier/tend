@@ -1442,7 +1442,9 @@ describe("Reviewing on", () => {
 			tend.github(9, { requestedReviewers: [ME] });
 			await tend.tick();
 			expect(started(tend).map((event) => event.pr)).toEqual([7]);
-			expect(tend.explain(9, "press-review").lanes.review.checks).toContainEqual({
+			const review = tend.explain(9).lanes.review;
+			expect(review.wouldOpen).toEqual([]);
+			expect(review.checks).toContainEqual({
 				name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false,
 				reads: [
 					{ path: "providerWallUntil", kind: "value", value: failedAt + 60 * 60_000 },
@@ -2443,4 +2445,15 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 		await expect(tend.press.choose(3260, 0, "agent")).rejects.toThrow("Only a person sends a pick to a cheaper model");
 		expect(started(tend)).toHaveLength(1);
 	});
+});
+
+test("explain with only a PR lists opening moves without starting work or changing the switches", async () => {
+	const tend = await standing({ prs: [red(3675)] });
+	const before = tend.seen();
+	const fix = tend.explain(3675).lanes.fix;
+	expect(fix.wouldOpen.map((entry) => entry.moves)).toEqual([["Fixing on"], ["Press Fix"]]);
+	expect(fix.outstanding.map(idOf)).toEqual([`ci:${headOf(3675)}`]);
+	expect(tend.seen()).toEqual(before);
+	await tend.tick();
+	expect(started(tend)).toEqual([]);
 });

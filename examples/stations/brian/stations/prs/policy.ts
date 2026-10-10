@@ -1,4 +1,4 @@
-import { evaluateObligations, generationOf, minted, obligations, withReads, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, minted, obligations, withReads, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { threadsAwaitingAuthor } from "./facts"
@@ -110,30 +110,38 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
 }
 
 export type PrExplanation = ReturnType<typeof explainPr>
-export const HYPOTHESES = ["current", "fix-on", "review-on", "press-fix", "press-review"] as const
-export type Hypothesis = (typeof HYPOTHESES)[number]
+type ExplanationState = { pr: PullRequest; me: string; switches: Switches }
 
-export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: readonly Lane[], switches: Switches, hypothesis: Hypothesis) => {
-  let memory = pr.memory
-  let modes = switches
-  if (hypothesis === "fix-on") modes = { ...switches, fixing: "on" }
-  if (hypothesis === "review-on") modes = { ...switches, reviewing: "on" }
-  if (hypothesis === "press-fix") memory = presses.press(memory, "fix", null)
-  if (hypothesis === "press-review") memory = presses.press(memory, pr.gh.author === me ? "self-review" : "review", null)
-  const copied = { ...pr, memory }
+export const MOVES: readonly Move<ExplanationState>[] = [
+  { name: "Fixing on", apply: (state) => ({ ...state, switches: { ...state.switches, fixing: "on" } }) },
+  { name: "Reviewing on", apply: (state) => ({ ...state, switches: { ...state.switches, reviewing: "on" } }) },
+  { name: "Press Fix", apply: (state) => ({ ...state, pr: { ...state.pr, memory: presses.press(state.pr.memory, "fix", null) } }) },
+  { name: "Press Review", apply: (state) => ({ ...state, pr: { ...state.pr, memory: presses.press(state.pr.memory, state.pr.gh.author === state.me ? "self-review" : "review", null) } }) },
+]
+
+const starts = (evaluation: ObligationEvaluation) => evaluation.decision.kind === "start" && evaluation.outstanding.length > 0
+
+export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: readonly Lane[], switches: Switches) => {
+  const state: ExplanationState = { pr, me, switches }
   const evaluate = (laneName: LaneName) => {
     const lane = lanes.find((item) => item.name === laneName)
     if (lane === undefined) throw new Error(`Unknown PR lane: ${laneName}`)
-    const mode = lane.switch === null ? "off" : modes[lane.switch]
-    const subject = asSeenBy(copied, laneName, mode)
-    const evaluation = standingOf(subject, laneName, me, ledger, lane.rules)
-    return { ...evaluation, checks: withReads(evaluation.checks, READS, subject, me) }
+    const subjectOf = (state: ExplanationState) => asSeenBy(state.pr, laneName, lane.switch === null ? "off" : state.switches[lane.switch])
+    const evaluationOf = (state: ExplanationState) => {
+      const subject = subjectOf(state)
+      const evaluation = standingOf(subject, laneName, state.me, ledger, lane.rules)
+      return { ...evaluation, checks: withReads(evaluation.checks, READS, subject, state.me) }
+    }
+    const evaluation = evaluationOf(state)
+    return {
+      ...evaluation,
+      wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, evaluation.checks.filter((check) => !check.passed).flatMap((check) => check.reads.map((read) => read.path)), (before, after) => differingLeaves(subjectOf(before), subjectOf(after))),
+    }
   }
   const history = ledger.receipts.filter((receipt) => receipt.route.startsWith(`pr:${pr.gh.number}:`))
   return {
     number: pr.gh.number,
     head: pr.gh.head,
-    hypothesis,
     lanes: {
       fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),

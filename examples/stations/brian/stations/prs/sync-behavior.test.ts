@@ -1,6 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io"
 
 import { expect, test } from "bun:test"
+import { conversationTestKit, requestTestKit } from "tend/testing"
 import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -13,9 +14,11 @@ import { createPrsStation } from "./station"
 import { makeStore } from "./store"
 import type { PrsDraw } from "./view"
 import { EMPTY_MEMORY } from "./memory"
+import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
-import { tendOf } from "./testing/tend"
-import { DEV, headOf, ME, type World } from "./testing/world"
+import { nodeOf, tendOf } from "./testing/tend"
+import type { PrExplanation } from "./policy"
+import { DEV, headOf, ME, NOW, type World } from "./testing/world"
 import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
 
@@ -184,4 +187,43 @@ test("a PR on a bare branch files under the ticket whose builder opened it, in t
     { project: "Inbox", headed: false, prs: [2] },
     { project: null, headed: false, prs: [3] },
   ])
+})
+
+test("the explain action takes only a PR and returns current work and opening moves without writes", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-explain-")))
+  try {
+    const now = Date.parse(NOW)
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    const world: World = { prs: [{ number: 3676, author: ME, ci: "failing" }] }
+    const kit = conversationTestKit()
+    const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+    const commands: string[][] = []
+    const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+      commands.push([...argv])
+      if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    } }) } }
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    world.me = settings.me
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const draws: PrsDraw[] = []
+    const tend = { sessions: kit.sessions, requests: requests.handle("prs"), draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    await station.loop!.run(tend, ctx)
+    const before = await Bun.file(settings.statePath).text()
+    const calls = commands.length
+    const explanation = await station.actions!.explain!.run(tend, { pr: 3676 } as never, ctx) as PrExplanation
+    expect(explanation.lanes.fix.decision).toMatchObject({ kind: "refused", name: "isAllowed" })
+    expect(explanation.lanes.fix.outstanding.map((entry) => entry.id)).toEqual([`ci:${headOf(3676)}`])
+    expect(explanation.lanes.fix.wouldOpen.map((entry) => entry.moves)).toEqual([["Fixing on"], ["Press Fix"]])
+    expect(await Bun.file(settings.statePath).text()).toBe(before)
+    expect(commands).toHaveLength(calls)
+    expect(kit.props()).toEqual([])
+    expect(draws.at(-1)!.switches).toEqual({ fixing: "off", reviewing: "off" })
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
 })

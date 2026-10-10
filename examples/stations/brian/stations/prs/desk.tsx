@@ -243,7 +243,7 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 		setExplaining(true);
 		setExplainError(null);
 		try {
-			const result = await dispatchRef.current("explain", { pr: row.number, hypothesis: "current" });
+			const result = await dispatchRef.current("explain", { pr: row.number });
 			if (typeof result !== "object" || result === null || !("lanes" in result)) throw new Error("No explanation returned.");
 			setExplanation(result as PrExplanation);
 		} catch (error) {

@@ -18,13 +18,13 @@ test("a PR with many nested source pages preserves native IDs while another PR's
   ] })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
-  const review = tend.explain(40, "current").lanes.review.outstanding.map(idOf)
+  const review = tend.explain(40).lanes.review.outstanding.map(idOf)
   expect(review.filter((id) => id.startsWith("ask:"))).toHaveLength(comments.length + requests.length)
   expect(review).toContain("ask:comment-0")
   expect(review).toContain("ask:comment-142")
   expect(review).toContain("ask:request-0")
   expect(review).toContain("ask:request-136")
-  const fix = tend.explain(40, "current").lanes.fix.outstanding.map(idOf)
+  const fix = tend.explain(40).lanes.fix.outstanding.map(idOf)
   expect(fix.filter((id) => id.startsWith("change:"))).toHaveLength(changes.length)
   expect(fix.filter((id) => id.startsWith("thread:"))).toHaveLength(threads.length)
   expect(fix).toContain("change:review-0")
@@ -35,8 +35,8 @@ test("a PR with many nested source pages preserves native IDs while another PR's
   tend.github(41, { ci: "failing" })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
-  expect(tend.explain(41, "current").lanes.fix.assigned.map(idOf)).toEqual([`ci:${headOf(41)}`])
-  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
+  expect(tend.explain(41).lanes.fix.assigned.map(idOf)).toEqual([`ci:${headOf(41)}`])
+  expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
 })
 
 test("all labels are read before a large unlabeled PR chooses the ordinary fix brief", async () => {
@@ -58,7 +58,7 @@ test("missing, stalled and cyclic nested cursors fail closed instead of silently
     tend.githubBreaksNestedCursorOnce(how)
     await expect(tend.refresh()).rejects.toThrow(reason[how])
     await tend.refresh()
-    expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+    expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
   }
 })
 
@@ -73,7 +73,7 @@ test("a head changed between outer and nested pages is retried from a new comple
   expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
   await tend.refresh()
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
-  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+  expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
 })
 
 test("nested windows on a later PR page still leave its sibling's fix visible", async () => {
@@ -85,7 +85,7 @@ test("nested windows on a later PR page still leave its sibling's fix visible", 
   ] })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
-  expect(tend.explain(40, "current").lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
+  expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length + requests.length)
 })
 
 test("review pagination continues the latest-review connection without reviving superseded change debt", async () => {
@@ -133,7 +133,7 @@ test("review pagination continues the latest-review connection without reviving 
     { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
   ] }, { reviewConnections })
 
-  const changeDebt = tend.explain(40, "current").lanes.fix.outstanding
+  const changeDebt = tend.explain(40).lanes.fix.outstanding
     .filter((item) => idOf(item).startsWith("change:")).map(idOf)
   expect(changeDebt).toEqual(["change:current-change"])
   await tend.tick()

@@ -11,7 +11,6 @@ import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
 import { prMonitor, tickStation } from "../checks"
-import type { Hypothesis } from "../policy"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
@@ -718,7 +717,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
     },
     store: () => store,
-    explain: (pr: number, hypothesis: Hypothesis) => store.explain(pr, hypothesis),
+    explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)
