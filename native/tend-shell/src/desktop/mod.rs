@@ -47,6 +47,12 @@ mod stream_slots;
 #[deny(clippy::let_underscore_must_use)]
 mod uds;
 #[deny(clippy::let_underscore_must_use)]
+mod update_checks;
+#[deny(clippy::let_underscore_must_use)]
+mod update_hold;
+#[deny(clippy::let_underscore_must_use)]
+mod update_stager;
+#[deny(clippy::let_underscore_must_use)]
 mod updater;
 #[deny(clippy::let_underscore_must_use)]
 mod updates;
