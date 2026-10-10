@@ -12,7 +12,7 @@ type Bindings = Set<ts.Symbol>
 type Value = { expression: ts.Expression; values: Values }
 const elementMethods = new Set(["map", "flatMap", "filter", "find", "findIndex", "some", "every", "forEach"])
 
-const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFinding[] => {
+export const lintStationRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFinding[] => {
   const findings: RuleFinding[] = []
   const paths = new Map(sources.map(source => [normalize(source.path), source.path]))
   for (const entry of entries) if (!paths.has(normalize(entry))) throw new Error(`Entry source not found: ${entry}`)
@@ -323,11 +323,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
     if (source === undefined) throw new Error(`Entry source not found: ${entry}`)
     discover(source, new Map(), null, new Set())
   }
-  return findings
-}
-
-export const lintStationRules = (input: AnalysisInput): RuleFinding[] => {
   const unique = new Map<string, RuleFinding>()
-  for (const finding of analyzeRules(input)) unique.set(`${finding.via}\n${finding.rule}\n${finding.finding}`, finding)
+  for (const finding of findings) unique.set(`${finding.via}\n${finding.rule}\n${finding.finding}`, finding)
   return [...unique.values()]
 }

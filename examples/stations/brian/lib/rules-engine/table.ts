@@ -8,7 +8,7 @@ export type Gate<K extends string> = { kind: "open"; checks: Evidence[] } | { ki
 
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never
 type GuardOf<C> = C extends Check<any, infer G, any> ? G : never
-export type Narrowed<F, Cs extends readonly Check<F, any, any>[]> = F & UnionToIntersection<GuardOf<Cs[number]>>
+type Narrowed<F, Cs extends readonly Check<F, any, any>[]> = F & UnionToIntersection<GuardOf<Cs[number]>>
 
 export const engineFor = <F>() => {
   const check = (name: string, reason: string, holds: (f: F) => boolean): Check<F, F> =>

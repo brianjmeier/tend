@@ -36,5 +36,5 @@ const REVIEW_ROWS = [
 ] as const satisfies readonly ObligationRow<ReviewFacts>[]
 
 export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
-export const fixObligations = (pr: PullRequest, me: string) => obligations(FIX_ROWS, [], () => [])({ pr, me })
-export const reviewObligations = (pr: PullRequest, me: string, cutoff: number | null) => obligations(REVIEW_ROWS, [], () => [])({ pr, me, cutoff })
+export const fixObligations = obligations(FIX_ROWS, [], () => [])
+export const reviewObligations = obligations(REVIEW_ROWS, [], () => [])

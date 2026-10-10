@@ -24,7 +24,7 @@ export const evaluateSnapshot = <F, I>(checks: readonly Rule<F, I>[], facts: F, 
 const PASSES: Rule<unknown> = rule("passes", "", () => true)
 
 export const doesPass = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I) => evaluateSnapshot(rules, subject, input).decision.kind === "start"
-export const refusals = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I): Rule<F, I>[] => {
+const refusals = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I): Rule<F, I>[] => {
   const evidence = evaluateSnapshot(rules, subject, input).checks
   return rules.filter((_rule, index) => !evidence[index]!.passed)
 }

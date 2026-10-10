@@ -6,7 +6,7 @@ export type ReadValue =
   | { path: string; kind: "record"; size: number }
   | { path: string; kind: "absent" }
 
-export type Traced<T> = { result: T; reads: ReadValue[] }
+type Traced<T> = { result: T; reads: ReadValue[] }
 
 export const traceRule = <F, I>(check: Rule<F, I>, subject: F, input: I): Traced<boolean> => {
   const skipped = check.skip === null ? { result: false, reads: [] } : trace(check.skip.when, subject, input)
@@ -98,8 +98,10 @@ class Recorder {
             const trusted = value instanceof Date ? Reflect.get(Date.prototype, key) === inner : collection && Reflect.get(collectionPrototype, key) === inner
             if (trusted) return this.method(inner, key, path)
           }
-          if (Object.hasOwn(value, key)) this.note(join(path, String(key)), inner)
-          if (Object.hasOwn(value, key)) return this.wrap(inner, opaque ? path : join(path, String(key)), opaque)
+          if (Object.hasOwn(value, key)) {
+            this.note(join(path, String(key)), inner)
+            return this.wrap(inner, opaque ? path : join(path, String(key)), opaque)
+          }
           return inner
         }
         if (opaque) return this.wrap(inner, path, true)

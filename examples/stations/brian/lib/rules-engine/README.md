@@ -1,7 +1,8 @@
 # Authoring station rules
 
-A rule is a named check, a refusal reason and one expression over its subject
-plus the caller's input. `wait` marks a hold that can clear without a press.
+A rule is a plain pure TypeScript function with a name and a reason for a
+failed check. Its predicate is one expression over its subject and the caller's
+input. `rule` refuses work; `wait` holds work while a condition can clear.
 In PRs the subject is `PullRequest` and the input is the reader's login:
 
 ```ts
@@ -12,10 +13,16 @@ const isMine = rule<PullRequest>("isMine", "theirs", (pr, me) => pr.gh.author ==
 const isProviderUp = wait<PullRequest>("isProviderUp", "provider wall — reviews paused", (pr) => pr.providerWallUntil <= (pr.readAt ?? Infinity))
 ```
 
-Helpers hold derived values and may use local statements and branches. The
-analyzer follows resolved calls, including imported helpers. PRs' `doesOweFix`
-uses the named predicate `owesFix(pr, me)`. Reads cover reachable branches;
-arrays end a path (`gh.threads`), and the second parameter appears as `input`.
+Named helpers derive values and may use local statements and branches. The
+purity lint follows resolved calls, including imported helpers.
+The closure-level if/switch refusal is a shape rule; helpers may branch by design.
+
+A press may skip a restriction. The lane layer declares that once with
+`skipOnPress(check)` or `pressSkip(subjectOf)` for an adapted subject. Snapshot
+evaluation applies the declaration; explain marks the check `skipped: "press"`.
+The engine only knows a skip predicate and its reason. Keep a press inside a
+predicate when it is part of the meaning, as in a request for another review
+or a handover without an existing worker.
 
 Facts come onto the subject through injected IO. PRs' store supplies
 `providerWallUntil`; the lane runtime supplies `readAt`. For ledger facts,
@@ -24,75 +31,69 @@ evaluation and suspends on `specNotOwed` while spec is outstanding or assigned,
 unless Start was pressed. Supply the assignment IDs it waits on, as PRs'
 self-review suspension does.
 
+Obligation rows define events, identities and reasons for owed work. PRs'
+`FIX_ROWS` selects conflicts, failing CI, change requests, awaiting threads,
+dequeue events and promotions, then converts each event into an obligation.
+`owesFix` and the parent wait ask whether a row has events without constructing
+identities. Review admission asks whether a review is wanted; review debt uses
+the assignment's frozen cutoff. Keep those questions separate. Backlog derives
+spec debt from its source and ledger and passes that evaluation to Start.
+
 Decisions are rows and checks. `engineFor<F>()` supplies `check`, `wait`,
 `refuse`, narrowing `guard`, ordered `branch` rows and `otherwise`. `show`
 returns the selected value, matched row and passed-over evidence; `gate`
 returns open or held with every check's evidence. Row values are data or calls
-to named helpers. PRs' `LIFE` checks for a resting row with a bad gate;
-`HEADLINES` chooses the reviewed-here headline. Pantry's `failedReason`
-derives its failed row's wording. Views render the selected value and evidence.
+to named helpers. Views render the selected value and evidence.
 
-`rules.reads.ts` is generated. After editing checks or helpers, run from the
-repository root with your station directory:
+After editing checks or helpers, run the station gate from the repository root:
 
 ```sh
-bun run station-rules write examples/stations/brian/stations/prs
 bun run check-station-rules
-bun run station-rules reads examples/stations/brian/stations/prs
-bun run station-rules reading examples/stations/brian/stations/prs gh.promoteFrom
 ```
 
-`write` generates `READS`; `check-station-rules` keeps it fresh. `reads` prints
-analyzed reads and problems, including reads mapped through view adapters.
-`reading` queries intersecting paths in the committed file. `gh.promoteFrom`
-finds `doesOweFix`, `gaveUpOnMineRefused`, `isFixable`, `isLeftToYou` and
-`isNotPromoting`.
+Reads come from execution. `trace(fn, subject, input)` returns the result and
+reads that execution made; `traceRule` also records a declared skip and only
+runs the predicate when needed. Object paths are recorded as they are read;
+array evidence includes its length, and a two-parameter predicate records the
+caller input. Frozen subjects and aliases retain their behavior. Writes throw,
+and opaque values such as Date or Map are recorded as leaves. No generated
+read file or authoring language is needed.
 
-Each lint finding names a file and line. “Rule …
-must be one expression over its subject” means a block body or extra
-statements: move derived work into a named helper. “Must not contain if/switch statements” includes inline
-callbacks: express the predicate directly, extract a derived helper, or move
-a decision into table rows.
-The closure-level if/switch refusal is a shape rule; helpers may branch by design.
+Each lint finding names a file and line. "Rule … must be one expression over its subject"
+means a block body or extra statements: move derived work into a named helper.
+"Must not contain if/switch statements" includes inline callbacks and block
+IIFEs. Express the predicate directly, extract a helper, or add table rows.
 
-“Cannot see what … reads” means an unresolved call receives subject data, or
-the predicate cannot be resolved. Supply a declared helper or statically known
-rule array; bring external results onto the subject. “Rule name must be a
-string literal” means a computed name: use a literal, including factory inputs.
+"Cannot see what … reads" means a call or predicate cannot be resolved for
+purity checking. Supply a declared helper or statically known rule array;
+bring external results onto the subject. "Rule name must be a string literal"
+means a computed name: use a literal, including factory inputs.
 
-“Must not call …” names a clock or random source (`Date`, `new Date`,
-`Date.now`, `performance.now`, `Math.random`, `crypto.randomUUID`). “Must not
-read …” names an environment read (`process.env`, `Bun.env`,
-`globalThis.process.env`, `import.meta.env`). Inject these facts when building
-the subject, including facts helpers need. Deterministic `Date.parse` and
-`Date.UTC` are accepted. “Rule … must not read mutable module-level binding …”
-means the binding is not deeply immutable. Functions declared as functions or
-arrows, primitives, `as const` literals, recursively readonly literal types and
-frozen literals are accepted. Maps, sets, weak collections, mutable arrays and
-mutable object properties are refused, as are closures produced at module load
-and regular expressions with `g` or `y` flags. Let the store own shared state
+"Must not call …" names a clock or random source. "Must not read …" names an
+environment read. Inject these facts when building the subject. Deterministic
+`Date.parse` and `Date.UTC` are accepted. "Rule … must not read mutable module-level binding …"
+means the binding is not deeply immutable. Functions, primitives, `as const`
+literals, recursively readonly literal types and frozen literals are accepted.
+Mutable collections and objects, unresolved module-load closures and regular
+expressions with `g` or `y` flags are refused. Let the store own shared state
 and supply its value on the subject.
 
-“Row … value must not contain conditional expressions”, “if statements”,
-“switch statements” or “value-picking &&/||/??” means a row chooses values.
-Put decisions in rows/checks and derived wording in a named helper, as Pantry
-does. Boolean data is accepted. Returned row-value closures follow this rule.
+"Row … value must not contain conditional expressions", "if statements",
+"switch statements" or "value-picking &&/||/??" means a row chooses values.
+Put decisions in rows/checks and derived wording in a named helper. Boolean
+data is accepted. Returned row-value closures follow this rule.
 
-“Missing/stale rules.reads.ts” means run `write`. “Rule … has different
-closure-root reads” means different checks share a name: rename them. A
-forwarded check may share its original name and reads. “No station sources”
-means correct the directory or injected source input.
+"No station sources" means correct the directory or injected source input.
+"… station code reaches decisions through the rules engine" names a decision
+outside the engine or misplaced plate/press presentation. Add rows/checks.
+Keep plate decisions in `view.ts`, registries in `view-presentation.ts`, and
+consume their values in `.tsx`.
 
-“… appears …; station code reaches decisions through the rules engine” names
-a decision outside the engine (`.holds`, `SITUATIONS.find`, `?? SITUATIONS[`,
-`selectSnapshot`, `evaluateSnapshot`) or misplaced plate/press presentation.
-Add rows/checks. Keep plate decisions in `view.ts`, plate/press registries in
-`view-presentation.ts`, and consume their values in `.tsx`.
-
-PRs' `explain` takes `{ pr }` and shows lane checks with read values,
-owed/assigned/satisfied work, receipts, and matched/passed-over row evidence,
-including life and headline rows. `wouldOpen` lists minimal sets of at most
-two declared switch changes or presses that start owed work, with the checks
-and obligations they change. It evaluates copies. Only moves intersecting
-failing-check reads are tried; a lane held solely by nothing owed has no
-failing check to drive that search.
+PRs' `explain` takes `{ pr }` and shows traced lane checks, owed/assigned/satisfied
+work, receipts, and matched/passed-over row evidence. Reads describe the actual
+lane subject or row facts, including any adapter roots. `wouldOpen` searches
+state-changing move sequences up to the required depth, including moves that
+only enable a later move and lanes held solely by nothing owed. It skips
+unchanged states and sequences covered by an opening already found. It never
+prunes by read relevance. PRs supplies depth 2 for switch changes and presses;
+the result lists opening moves and the checks and obligations they change.

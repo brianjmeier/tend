@@ -52,8 +52,8 @@ const CLEANUP_OWED = obligations<OwedFacts>([
 ], [], () => [])
 
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
-  fix: (f) => fixObligations(f.pr, f.me),
-  review: (f) => reviewObligations(f.pr, f.me, cutoffOf(f)),
+  fix: fixObligations,
+  review: (f) => reviewObligations({ ...f, cutoff: cutoffOf(f) }),
   "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []) }),
   "held-reply": HELD_REPLY_OWED,
   nudge: NUDGE_OWED,
@@ -80,7 +80,7 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
 
 type ExplanationState = { pr: PullRequest; me: string; switches: Switches }
 
-export const MOVES: readonly Move<ExplanationState>[] = [
+const MOVES: readonly Move<ExplanationState>[] = [
   { name: "Fixing on", apply: (state) => ({ ...state, switches: { ...state.switches, fixing: "on" } }) },
   { name: "Reviewing on", apply: (state) => ({ ...state, switches: { ...state.switches, reviewing: "on" } }) },
   { name: "Press Fix", apply: (state) => ({ ...state, pr: { ...state.pr, memory: presses.press(state.pr.memory, "fix", null) } }) },

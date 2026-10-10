@@ -34,7 +34,7 @@ export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, i
 export const isAuthor: Holds = (pr, me) => pr.gh.author === me
 export { owesFix }
 export const isOpenForReview: Holds = (pr) => !pr.gh.isDraft && !pr.gh.isMerged
-export const isAdrCleared: Holds = (pr) => !pr.gh.isAdr
+const isAdrCleared: Holds = (pr) => !pr.gh.isAdr
 export const isCiGreenForReview: Holds = (pr) => pr.gh.isCiGreen || pr.gh.isAdr
 export const wantsReview: Holds = (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr)
 export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.reviewAsks.length > 0 || (!isReviewedAtHead(pr) && !isHandledAtHead(pr))
@@ -66,6 +66,6 @@ export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked"
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
 export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
-export const NUDGE_AFTER_MS = 30 * 60_000
+const NUDGE_AFTER_MS = 30 * 60_000
 
 export const isProviderUp = wait("isProviderUp", "provider wall — reviews paused", (pr) => pr.providerWallUntil <= (pr.readAt ?? Infinity))
