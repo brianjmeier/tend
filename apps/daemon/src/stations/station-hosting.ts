@@ -1914,6 +1914,7 @@ export const startStationHosting = (options: {
         ? [] : [claim.expectedStationId, claim.stationId]))
     const prepared: PreparedActivationCommit[] = []
     let committed = false
+    let started = false
     try {
       for (const action of actions) prepared.push(prepareActivationCommit(action.state, action.ready))
       const newActivations = new Set(prepared.flatMap(({ registryReplacement }) =>
@@ -2055,6 +2056,7 @@ export const startStationHosting = (options: {
         },
       )
       await persistActivatedPins(pinActivations)
+      started = true
       for (const activation of prepared) activation.startNext()
       for (const activation of prepared) activation.drainPrevious()
       for (const state of retiring) {
@@ -2069,7 +2071,10 @@ export const startStationHosting = (options: {
       return { document: published, receipt }
     } catch (error) {
       if (!committed) await Promise.allSettled(prepared.map(activation => activation.discard()))
-      else for (const activation of prepared) activation.drainPrevious()
+      else {
+        if (!started) for (const activation of prepared) activation.startNext()
+        for (const activation of prepared) activation.drainPrevious()
+      }
       throw error
     }
   }
@@ -2355,14 +2360,19 @@ export const startStationHosting = (options: {
     if (contested(claims, stationId) || contested(claims, ready.config.id)) return
     const attempt: NonNullable<DirectoryState["activationAttempt"]> = { from: running.versionFingerprint, to: ready.versionFingerprint }
     state.activationAttempt = attempt
+    const recorded = () => recordReload(ready.config.id, state, { author: { kind: "station", id: ready.config.id }, subject: "Reloaded on its own", body: "" })
     try {
       await publishWorld(Object.freeze({ stationId, state, directory: state.directory, ready }))
     } catch (error) {
+      if (state.activation !== running) {
+        await recorded()
+        throw error
+      }
       attempt.failure = clampDetail(`The new version would not load: ${messageOf(error)}`, "The reload failed.")
       await publishWorld()
       return
     }
-    await recordReload(ready.config.id, state, { author: { kind: "station", id: ready.config.id }, subject: "Reloaded on its own", body: "" })
+    await recorded()
   }
 
   const pass = async (mode: "local" | "full" = "full") => {

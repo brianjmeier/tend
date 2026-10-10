@@ -3207,6 +3207,27 @@ export default defineStation({
     expect(history[0]!.files).toEqual({ added: ["notes.ts"], changed: ["tend.station.ts"], removed: [], omitted: 0 })
   })
 
+  test("a version that starts on its own but whose pin cannot be kept still runs its loop and still enters History", async () => {
+    const stateDirectory = join(await temporary.create("tend-hosting-quiet-pin-"), "state")
+    const changes = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: testClock({ startsAt: 0 }) })
+    const world = await openGatedWorld(undefined, changes)
+    const directory = await writeStationDirectory(world.stationsRoot, "workers", stationSource("workers", "One", "one"))
+    await world.host.tick()
+    await eventually(() => expect(stationsOf(world.writer)[0].draw).toEqual({ mark: "one" }))
+    const pins = join(world.stateDirectory, "station-pins")
+    await chmod(pins, 0o500)
+    try {
+      await writeFile(join(directory, "tend.station.ts"), stationSource("workers", "Two", "two"))
+      await world.host.tick()
+      await quietly(world.host, STATION_QUIET_WINDOW_MS).catch(() => undefined)
+      expect(stationsOf(world.writer)[0].title).toBe("Two")
+      await eventually(() => expect(stationsOf(world.writer)[0].draw).toEqual({ mark: "two" }))
+      expect((await changes.history("workers")).map(({ subject }) => subject)).toEqual(["Reloaded on its own"])
+    } finally {
+      await chmod(pins, 0o700)
+    }
+  })
+
   test("a version whose tend.station.ts throws leaves the running version answering and wears reload-failing", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "running"))
