@@ -84,7 +84,7 @@ test("Retry asks the shell to prepare again, and a refused press says why", asyn
 
 test("the board's slot shows the row's words, publishes the line while connected, and stays empty while nothing waits", async () => {
   const world = fixture(staged)
-  const view = render(<><UpdateSlot port={world.port} daemon="running" connected /><UpdateSettings port={world.port} /></>)
+  const view = render(<><UpdateSlot port={world.port} daemon="connected" /><UpdateSettings port={world.port} /></>)
   await waitFor(() => expect(view.getAllByText("alpha.86 ready")).toHaveLength(2))
   expect(view.getByRole("status", { name: "Update" }).textContent).toContain("alpha.86 ready")
   await waitFor(() => expect(world.published).toEqual(["alpha.86 ready"]))
@@ -98,28 +98,28 @@ test("the board's slot shows the row's words, publishes the line while connected
 test("the slot republishes when the daemon comes back, and a crashed daemon on a fresh build names the kept build", async () => {
   const fresh: UpdateSnapshot = { ...idle, currentVersion: "0.0.1-alpha.86", kept: "0.0.1-alpha.85" }
   const world = fixture(fresh)
-  const view = render(<UpdateSlot port={world.port} daemon="crashed" connected={false} />)
+  const view = render(<UpdateSlot port={world.port} daemon="crashed" />)
   expect((await view.findByRole("status", { name: "Update" })).textContent).toBe("alpha.85 is kept: tend rollback")
   expect(world.published).toEqual([])
-  view.rerender(<UpdateSlot port={world.port} daemon="running" connected />)
+  view.rerender(<UpdateSlot port={world.port} daemon="connected" />)
   await waitFor(() => expect(world.published).toEqual(["alpha.86 is running"]))
   expect(view.queryByRole("status", { name: "Update" })).toBeNull()
-  view.rerender(<UpdateSlot port={world.port} daemon="running" connected={false} />)
-  view.rerender(<UpdateSlot port={world.port} daemon="running" connected />)
+  view.rerender(<UpdateSlot port={world.port} daemon="away" />)
+  view.rerender(<UpdateSlot port={world.port} daemon="connected" />)
   await waitFor(() => expect(world.published).toEqual(["alpha.86 is running", "alpha.86 is running"]))
 })
 
 test("a press the shell refuses from the board's slot says why there", async () => {
   const world = fixture(staged)
   world.port.install = async () => { throw new Error("This prepared update is no longer ready.") }
-  const view = render(<UpdateSlot port={world.port} daemon="running" connected />)
+  const view = render(<UpdateSlot port={world.port} daemon="connected" />)
   fireEvent.click(await view.findByRole("button", { name: "Refresh to install" }))
   expect((await view.findByRole("alert")).textContent).toBe("This prepared update is no longer ready.")
 })
 
 test("a slot whose shell never answered says why on the board", async () => {
   const world = fixture(idle)
-  const view = render(<UpdateSlot port={{ ...world.port, state: async () => { throw new Error("The update owner is unavailable.") } }} daemon="running" connected />)
+  const view = render(<UpdateSlot port={{ ...world.port, state: async () => { throw new Error("The update owner is unavailable.") } }} daemon="connected" />)
   expect((await view.findByRole("alert")).textContent).toBe("The update owner is unavailable.")
   expect(world.published).toEqual([])
 })

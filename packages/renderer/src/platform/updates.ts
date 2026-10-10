@@ -43,18 +43,15 @@ export const installUpdatesPort = (port?: UpdatesPort): void => { installed = po
 export const getUpdatesPort = (): UpdatesPort | undefined => installed
 
 export type UpdatePress =
-  | { readonly label: "Refresh to install"; readonly icon: IconName; readonly act: "install" }
+  | { readonly label: "Refresh to install"; readonly icon: IconName; readonly act: "install"; readonly token: string }
   | { readonly label: "Switch now"; readonly icon: IconName; readonly act: "switchNow" }
   | { readonly label: "Retry"; readonly icon: IconName; readonly act: "retry" }
 
-export interface UpdateStatus {
-  readonly words: string
-  readonly press: UpdatePress | null
-}
+export type UpdateLine =
+  | { readonly kind: "news"; readonly words: string; readonly press: UpdatePress | null }
+  | { readonly kind: "running"; readonly words: string }
 
-export type DaemonStanding = "running" | "crashed"
-
-const REFRESH: UpdatePress = { label: "Refresh to install", icon: "refresh", act: "install" }
+const refresh = (token: string): UpdatePress => ({ label: "Refresh to install", icon: "refresh", act: "install", token })
 const SWITCH_NOW: UpdatePress = { label: "Switch now", icon: "bolt", act: "switchNow" }
 const RETRY: UpdatePress = { label: "Retry", icon: "refresh", act: "retry" }
 
@@ -71,36 +68,38 @@ const waitedFor = (waiting: UpdateWaiting): string[] => [
   ...(waiting.deploy === null ? [] : [`${waiting.deploy} syncing`]),
 ]
 
-export const updateStatusOf = (snapshot: UpdateSnapshot, daemon: DaemonStanding): UpdateStatus | null => {
-  if (daemon === "crashed") return snapshot.kept === undefined ? null : { words: `${releaseName(snapshot.kept)} is kept: tend rollback`, press: null }
+const news = (words: string, press: UpdatePress | null): UpdateLine => ({ kind: "news", words, press })
+
+export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
+  const running: UpdateLine = { kind: "running", words: `${releaseName(snapshot.currentVersion)} is running` }
   const name = snapshot.version === undefined ? undefined : releaseName(snapshot.version)
   switch (snapshot.phase) {
     case "staged": {
-      if (name === undefined) return null
+      if (name === undefined || snapshot.token === undefined) return running
       const ready = snapshot.staged?.untested === true ? `${name} ready, untested` : `${name} ready`
-      return { words: snapshot.message === undefined ? ready : `${ready}: ${snapshot.message}`, press: REFRESH }
+      return news(snapshot.message === undefined ? ready : `${ready}: ${snapshot.message}`, refresh(snapshot.token))
     }
     case "waiting": {
-      if (name === undefined) return null
-      if (snapshot.waiting === undefined) return { words: `${name} waits`, press: null }
+      if (name === undefined) return running
+      if (snapshot.waiting === undefined) return news(`${name} waits`, null)
       const reasons = waitedFor(snapshot.waiting)
-      return { words: reasons.length === 0 ? `${name} waits` : `${name} waits: ${reasons.join(", ")}`, press: SWITCH_NOW }
+      return news(reasons.length === 0 ? `${name} waits` : `${name} waits: ${reasons.join(", ")}`, SWITCH_NOW)
     }
     case "installing":
-      return name === undefined ? null : { words: `Switching to ${name}`, press: null }
+      return name === undefined ? running : news(`Switching to ${name}`, null)
     case "ready":
     case "failed":
-      return snapshot.message === undefined ? null : { words: snapshot.message, press: RETRY }
+      return snapshot.message === undefined ? running : news(snapshot.message, RETRY)
     case "incomplete":
-      return snapshot.message === undefined ? null : { words: snapshot.message, press: null }
+      return snapshot.message === undefined ? running : news(snapshot.message, null)
     case "unavailable":
     case "idle":
     case "checking":
     case "downloading":
     case "staging":
-      return null
+      return running
   }
 }
 
-export const updateLineOf = (snapshot: UpdateSnapshot): string =>
-  updateStatusOf(snapshot, "running")?.words ?? `${releaseName(snapshot.currentVersion)} is running`
+export const crashLineOf = (snapshot: UpdateSnapshot): UpdateLine | null =>
+  snapshot.kept === undefined ? null : news(`${releaseName(snapshot.kept)} is kept: tend rollback`, null)

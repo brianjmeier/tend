@@ -149,7 +149,7 @@ import {
 import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
 import { getUpdatesPort } from "../platform/updates"
-import { UpdateSlot } from "./UpdateSettings"
+import { UpdateSlot, type DaemonStanding } from "./UpdateSettings"
 import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
@@ -316,6 +316,11 @@ function ArchiveTab({
       {...bar}
     />
   )
+}
+
+const daemonStandingOf = (state: TendClientState): DaemonStanding => {
+  if (state.status === "ready") return "connected"
+  return state.status === "unavailable" && state.issue.code === "daemon-crashed" ? "crashed" : "away"
 }
 
 export function Shell({
@@ -1992,7 +1997,7 @@ export function Shell({
       >
         {slideOver && (snapshot === undefined || tree === null) ? <div className="flex h-10 flex-none items-center border-b border-line px-2">{sidebarToggle}</div> : null}
         {banner}
-        {updates === undefined ? null : <UpdateSlot port={updates} daemon={lost && state.issue.code === "daemon-crashed" ? "crashed" : "running"} connected={state.status === "ready"} />}
+        {updates === undefined ? null : <UpdateSlot port={updates} daemon={daemonStandingOf(state)} />}
         <div
           className="contents"
           inert={lost ? true : undefined}
