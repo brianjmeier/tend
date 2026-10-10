@@ -49,11 +49,14 @@ const world = (inputs: Inputs, exitCodes: readonly number[] = [], stamp: Stamp =
       if (text === undefined) throw new Error(`ENOENT ${path}`)
       return new TextEncoder().encode(text)
     },
-    writeFile: async (path, text) => {
+    exists: async (path) => files.has(path),
+    withTemporaryFile: async (path, text, use) => {
       files.set(path, text)
-    },
-    removeFile: async (path) => {
-      files.delete(path)
+      try {
+        return await use()
+      } finally {
+        files.delete(path)
+      }
     },
     filesUnder: async (directory) => [...files.keys()].filter((path) => path.startsWith(`${directory}/`)),
     scratch: async (use) => use("/scratch/build-id"),
@@ -136,6 +139,41 @@ describe("the source digest", () => {
       expect(await sourceDigest(misdirected)).toBe(digest)
     } finally {
       await Promise.all([repository.dispose(), elsewhere.dispose()])
+    }
+  })
+})
+
+describe("a smoke that was killed", () => {
+  test("leaves a marker every later digest and build refuses, and the next smoke still runs", async () => {
+    const { host, files, spawned } = world(BASE)
+    files.set("/repo/.build-id-smoke", "1")
+    await expect(sourceDigest(host)).rejects.toThrow("/repo/.build-id-smoke is left from a smoke build that was killed; delete it")
+    await expect(buildWithSourceDigest(host, [])).rejects.toThrow("left from a smoke build that was killed")
+    expect(spawned).toEqual([])
+    files.delete("/repo/.build-id-smoke")
+    await smokeBuildIds(host, [])
+    expect(files.has("/repo/.build-id-smoke")).toBe(false)
+  })
+
+  test("by an interrupt removes the file it wrote before the process exits", async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-build-id-interrupt-"))
+    try {
+      const marker = join(root, "marker")
+      const child = Bun.spawn([process.execPath, "-e", `
+        const { processBuildIdHost } = await import(${JSON.stringify(join(import.meta.dir, "build-id.ts"))})
+        await processBuildIdHost(${JSON.stringify(root)}).withTemporaryFile(${JSON.stringify(marker)}, "1", async () => {
+          console.log("written")
+          await new Promise(() => {})
+        })
+      `], { stdout: "pipe", stderr: "inherit" })
+      const reader = child.stdout.getReader()
+      expect(new TextDecoder().decode((await reader.read()).value)).toContain("written")
+      expect(await Bun.file(marker).exists()).toBe(true)
+      child.kill("SIGINT")
+      expect(await child.exited).toBe(130)
+      expect(await Bun.file(marker).exists()).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
     }
   })
 })

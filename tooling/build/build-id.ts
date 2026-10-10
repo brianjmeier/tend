@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto"
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
+import { rmSync } from "node:fs"
+import { lstat, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { isSourceDigest, SOURCE_DIGEST_LENGTH } from "../../packages/protocol/src/wire-vocabulary"
@@ -13,14 +14,15 @@ export type BuildIdHost = Readonly<{
   environment: Environment
   capture: (command: Command, environment: Environment) => Promise<string>
   readFile: (path: string) => Promise<Uint8Array>
-  writeFile: (path: string, text: string) => Promise<void>
-  removeFile: (path: string) => Promise<void>
+  exists: (path: string) => Promise<boolean>
+  withTemporaryFile: <T>(path: string, text: string, use: () => Promise<T>) => Promise<T>
   filesUnder: (directory: string) => Promise<readonly string[]>
   scratch: <T>(use: (directory: string) => Promise<T>) => Promise<T>
   spawn: (command: Command, environment: Environment) => Promise<number>
 }>
 
 const BUILD_OUTPUTS = [".cache", "dist", "binaries", ".scratch"] as const
+const SMOKE_MARKER = ".build-id-smoke"
 const CONFIGURED_CARGO_TARGET = ".cache/cargo"
 
 const argumentValue = (tauriArguments: readonly string[], flags: readonly string[]): string | undefined => {
@@ -60,7 +62,7 @@ const sourceTree = (host: BuildIdHost): Promise<string> =>
     return (await host.capture(["git", "write-tree"], environment)).trim()
   })
 
-export const sourceDigest = async (host: BuildIdHost): Promise<string> => {
+const treeDigest = async (host: BuildIdHost): Promise<string> => {
   const tree = await sourceTree(host)
   const lockfile = await host.readFile(join(host.root, "bun.lock"))
   const rustc = (await host.capture(["rustc", "--version"], host.environment)).trim()
@@ -77,8 +79,13 @@ const BUILD_REPORT = "Tend build metadata "
 export const reportedBuildDigest = (output: string): string | undefined =>
   output.split("\n").filter((line) => line.startsWith(BUILD_REPORT)).map((line) => line.slice(BUILD_REPORT.length)).filter(isSourceDigest).at(-1)
 
-export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<string> => {
-  const digest = await sourceDigest(host)
+export const sourceDigest = async (host: BuildIdHost): Promise<string> => {
+  const marker = join(host.root, SMOKE_MARKER)
+  if (await host.exists(marker)) throw new Error(`${marker} is left from a smoke build that was killed; delete it, then build again`)
+  return treeDigest(host)
+}
+
+const buildWith = async (host: BuildIdHost, tauriArguments: readonly string[], digest: string): Promise<void> => {
   const environment = { ...host.environment, TEND_BUILD_METADATA: digest }
   for (const command of [
     ["bun", "run", "build:mobile"],
@@ -88,6 +95,11 @@ export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: r
     const exitCode = await host.spawn(command, environment)
     if (exitCode !== 0) throw new Error(`${command.join(" ")} exited with ${exitCode}`)
   }
+}
+
+export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<string> => {
+  const digest = await sourceDigest(host)
+  await buildWith(host, tauriArguments, digest)
   return digest
 }
 
@@ -127,15 +139,11 @@ export const smokeBuildIds = async (
   const read = (digests: readonly string[]) => Promise.all(artifacts.map((artifact) => digestsCarried(host, artifact, digests)))
   const first = await buildWithSourceDigest(host, tauriArguments)
   const firstCarried = await read([first])
-  const marker = join(host.root, ".build-id-smoke")
-  await host.writeFile(marker, "1")
-  const second = await (async () => {
-    try {
-      return await buildWithSourceDigest(host, tauriArguments)
-    } finally {
-      await host.removeFile(marker)
-    }
-  })()
+  const second = await host.withTemporaryFile(join(host.root, SMOKE_MARKER), "1", async () => {
+    const digest = await treeDigest(host)
+    await buildWith(host, tauriArguments, digest)
+    return digest
+  })
   if (first === second) throw new Error(`A one-byte source change left the source digest at ${first}.`)
   const secondCarried = await read([first, second])
   const skewed = artifacts
@@ -165,8 +173,23 @@ export const processBuildIdHost = (root: string): BuildIdHost => ({
     return stdout
   },
   readFile: async (path) => new Uint8Array(await readFile(path)),
-  writeFile: (path, text) => writeFile(path, text),
-  removeFile: (path) => rm(path, { force: true }),
+  exists: async (path) => (await lstat(path).catch(() => undefined)) !== undefined,
+  withTemporaryFile: async (path, text, use) => {
+    await writeFile(path, text)
+    const interrupted = (signal: NodeJS.Signals) => {
+      rmSync(path, { force: true })
+      process.exit(signal === "SIGINT" ? 130 : 143)
+    }
+    process.once("SIGINT", interrupted)
+    process.once("SIGTERM", interrupted)
+    try {
+      return await use()
+    } finally {
+      process.off("SIGINT", interrupted)
+      process.off("SIGTERM", interrupted)
+      await rm(path, { force: true })
+    }
+  },
   filesUnder: async (directory) =>
     (await readdir(directory, { recursive: true, withFileTypes: true }))
       .filter((entry) => entry.isFile())
@@ -190,7 +213,7 @@ if (import.meta.main) {
     console.log(`${BUILD_REPORT}${await buildWithSourceDigest(host, rest)}`)
   } else if (verb === "smoke") {
     const report = await smokeBuildIds(host, rest)
-    console.log(`Builds ${report.first} and ${report.second}: each of ${report.artifacts.join(", ")} carries its own build's digest.`)
+    console.log(`Builds ${report.first} and ${report.second}: each of ${report.artifacts.join(", ")} carries its own build's digest. They carry the digest of a tree with ${SMOKE_MARKER} in it, so run build again before installing them.`)
   } else if (verb === "digest") {
     console.log(await sourceDigest(host))
   } else {
