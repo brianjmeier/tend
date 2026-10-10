@@ -1,3 +1,5 @@
+#![allow(clippy::let_underscore_must_use, reason = "tauri::command's async return-type check expands to a module-level non-binding let")]
+
 
 use tauri::{Manager, State};
 

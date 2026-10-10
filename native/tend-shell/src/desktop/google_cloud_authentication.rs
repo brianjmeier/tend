@@ -88,7 +88,7 @@ fn sign_in_failed() -> Issue {
     )
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::ffi::OsStr;
