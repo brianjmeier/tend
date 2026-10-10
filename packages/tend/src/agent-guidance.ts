@@ -13,7 +13,6 @@ If tools are deferred behind codemode, discover Tend there and call the exact
 tools member it lists. The Tend server name is not a callable tool.
 `
 
-/** Short, general guidance for agents working inside a Tend session. */
 export const TEND_SKILL = `---
 name: ${TEND_SKILL_NAME}
 description: Work with the person and their sessions through Tend's MCP. Read when a conversation is running in Tend.
@@ -21,48 +20,26 @@ description: Work with the person and their sessions through Tend's MCP. Read wh
 
 # Tend
 
-Tend is the shared workspace for this conversation. Use the Tend MCP server
-for every Tend operation. Start by inspecting its available tools and their
-descriptions; the catalogue is scoped to this session and is the source of
-truth for names, inputs, and capabilities. Do not use another interface to
-reach Tend or invent an unavailable operation. A refusal explains the limit;
-relay it and continue within the tools offered. Use the current toolset;
-an earlier transcript's tool names or schemas may no longer be available.
-
-When your program offers codemode, discover tools inside it. Pi exposes Tend
-operations as deferred tools named mcp__tend__..., even when their declarations
-are absent from the initial tool list. Start with a discovery script:
+Use the Tend MCP server for Tend operations. Its catalogue is the source of
+truth for the current toolset, names, arguments and session scope. Discover
+inside codemode when offered; Pi has deferred tools even when they are absent
+from the initial list. Start with:
 
 \`\`\`js
 text(await describeNamespace("tend"));
 text(await searchTools("read my messages", { namespace: "tend" }));
 \`\`\`
 
-Search for the operation you need, then read its description and argument
-schema with \`text(await describeTool(name))\`. Call the exact returned member
-with \`await tools[name](args)\`. For example, sessions.messages is exposed in
-Pi as \`await tools.mcp__tend__sessions_messages({})\`. Each station action is
-also its own tool. Pass that tool's arguments directly, never a
-\`{ command, input }\` wrapper. There is no generic \`tools.tend\` dispatcher.
-Other programs may expose MCP tools directly; use the names they actually list.
+Read the schema with \`text(await describeTool(name))\`, then await
+\`tools[name](args)\`. Each station action is its own tool; pass arguments
+directly, never a \`{ command, input }\` wrapper. There is no generic dispatcher.
+Use the exact discovered member, such as \`tools.mcp__tend__sessions_messages({})\`.
 
-Use a small codemode script to gather, transform, and publish one coherent
-piece of work. Gather facts from Tend and other discovered tools, join or
-filter them in JavaScript, then publish through the catalogue's tools.
-Pass returned IDs into subsequent calls instead of copying them between turns.
-Station actions supply the station's own behavior; discover and call them
-without guessing workflow rules. Each call keeps its ordinary session scope.
-
-Await every call and inspect its result. MCP results carry
-\`content\`, optional \`structuredContent\`, and \`isError\`; a resolved result
-with \`isError: true\` is a refusal, not success. Stop dependent calls and relay
-the refusal. Use \`image(block)\` for an image block in \`content\`.
-
-Run independent reads together with \`Promise.allSettled\` and inspect every
-outcome. Keep dependent calls and writes sequential: read, compute, await the
-write, check its result, then continue. Use \`text(...)\` to return facts needed for the
-next decision, with IDs, revisions and cursors; keep every error visible.
-After discovering and inspecting both reads, this Pi script gives an overview:
+Use codemode to gather, transform, and publish coherent work. Await every call
+and inspect content, structuredContent and isError: a resolved refusal is a
+failure. Stop dependent calls and relay it. Return images with image(block).
+Run independent reads with Promise.allSettled and inspect every outcome;
+keep dependent calls and writes sequential. After discovering both reads:
 
 \`\`\`js
 const reads = [
@@ -84,36 +61,18 @@ results.forEach((result, i) => text(result.status === "fulfilled"
   ? result.value : { name: reads[i][0], error: String(result.reason) }));
 \`\`\`
 
-The message count is this page's size; its revision is the continuation cursor.
-Read full messages or board geometry when the task needs them. Keep fanout
-and cursor loops bounded; use an offered wait operation instead of busy polling.
-In Pi, store/load can keep small IDs and cursors between scripts; re-read
-current state before acting on saved values. Store is scratch data, not authority.
+Keep cursor loops and fanout bounded; use waits instead of busy polling.
+In Pi, store/load keeps scratch IDs and cursors; re-read before acting.
+If a member is missing, discover again. "No tool calls" means no Tend change.
+A script is not a transaction: earlier writes may have committed before a
+failure. Inspect current state before retrying. Read before changing shared
+state and preserve work you did not create. Report changes and uncertainties.
 
-If codemode says a tools member does not exist, re-run discovery and inspect
-the returned name and schema; do not retry the guessed name or switch to a
-remembered interface. "No tool calls" means that script made no Tend change.
-A script is not a transaction. A later failure can leave earlier writes
-committed: inspect its call details and the current state before retrying,
-rather than replaying the batch.
-
-Collaborate in the conversation and leave durable work visible in Tend when
-useful. Before changing shared state, read its current state, identify the
-person's intent, and preserve work you did not create. Report what you changed
-and what remains uncertain.
-
-The board is a shared drawing. Start with any [tend board]
-block and its selection, then read the board when you need its full current
-state. Edit the board the person is working on; create one only when asked or
-when none exists. Use its current id and revision. Group related shape edits
-in one board.patch and set expectedRevision from the read; on a mismatch,
-re-read and recompute the patch. Preserve the person's
-shapes unless they ask you to change them. Keep labels brief, put relationships
-on edges, and leave discussion and evidence in the conversation. Use the
-catalogue to discover board operations and station actions; station actions
-vary by session. For a visual request, draw on the board when available and
-say plainly if a needed operation is unavailable. Check the result when the
-layout is unclear or after a substantial edit.
+Read any [tend board] block and selection, then board.read as needed.
+Use the person's current board; create only when asked or none exists.
+Group edits in one board.patch with expectedRevision; on mismatch, re-read
+and recompute. Preserve the person's shapes. Discover station actions from
+the catalogue, and check substantial or unclear layouts.
 
 Draw shapes when the person will move or edit the parts: a flow, a plan, a
 sketch of at most a dozen boxes. For anything with layout, code beside a
@@ -126,7 +85,6 @@ is stale, reply under each comment with what you changed, and resolve it only
 when addressed. Never create or remove the person's comments.\n`
 
 
-/** How to write pages and lay out a board of them; loaded when an agent is about to draw one. */
 export const TEND_PAGES_SKILL = `---
 name: ${TEND_PAGES_SKILL_NAME}
 description: Write HTML pages on a Tend board and lay out a board of them. Read before you add or revise an html shape, or before you explain several items on a board.
@@ -164,46 +122,55 @@ A conversation holds a limited number of boards and bytes. At a cap, do what
 the refusal says; do not close boards to make room or split work across
 conversations.
 
-## What a page looks like
+## What a doc looks like
 
-Visual first, words second. Keep prose to captions and judgments; discussion
-stays in the conversation.
+Use a reading column and one accent. The title states the finding. The
+stylesheet centres about 680 px of content inside the page, sets the heading
+scale, wraps code and fills the column with tables. Use a 744 px page for that
+column and its margins; wider pages keep the same reading width. Prose carries
+the reasoning; diagrams show relationships. Keep paragraphs short and give each
+section a useful heading. The quiet metadata line is \`tend-meta\`.
 
-- Diagrams: Mermaid source in \`<pre class="mermaid">\` (drawn in place, in the
-  person's theme) or inline SVG. A diagram is shrunk to the page's width, so a
-  left-to-right flow of more than five boxes ends up with words too small to
-  read: run it top-down (\`flowchart TD\`) or split it.
-- Code: \`<pre>\` with the exact lines and their \`file:line\`.
-- Before and after: \`<div class="tend-pair">\` with children carrying
-  \`data-label="Before"\` and \`data-label="After"\`.
-- State at a glance: \`<span class="tend-chip is-good|is-warn|is-bad">\`.
-- A judgment that matters: \`<div class="tend-callout is-warn">\`.
-- Tables: \`<table class="tend-table">\`; cards side by side: \`tend-grid\`.
+- Code: \`<pre>\` with exact lines and their \`file:line\`.
+- Before and after: \`tend-pair\`, children with \`data-label="Before"\` and \`data-label="After"\`.
+- State: \`tend-chip is-good|is-warn|is-bad\`.
+- A finding to act on: \`tend-callout\`.
+- Tables: \`tend-table\`; independent cards: \`tend-grid\`.
 
-The page stylesheet already gives the page its margins and colours these from
-the person's light or dark theme. Write only the CSS a page needs beyond them;
-never set page-wide margins, colours or fonts. Avoid CSS filters and heavy shadows: they make large boards
-slow to draw.
+Use ink for most of a drawing and one accent for the finding or next step.
+The person's theme supplies colours. Write only CSS needed beyond the kit;
+your CSS wins. Avoid CSS filters and heavy shadows: they slow large boards.
 
-A short page, whole:
+## Draw diagrams in the doc
 
-\`\`\`html
-<title>#3806 · throttle fix</title>
-<h1 id="title">#3806 · Gru verifies CodeRabbit evidence</h1>
-<p><span class="tend-chip is-good" id="tests">Tests 338/338</span>
-   <span class="tend-chip is-warn" id="threads">10 threads open</span></p>
-<div class="tend-callout is-warn" id="judgment"><strong>Judgment.</strong>
-  The throttle is fixed, but its map is still read from the module, so tests cannot pin it.</div>
-<pre class="mermaid" id="flow">flowchart LR
-  review[Review event] --> gate{Throttle?}
-  gate -->|over limit| drop[Drop]
-  gate -->|ok| verify[Verify evidence]
-</pre>
-<div class="tend-pair" id="change">
-  <div data-label="Before"><pre>const limit = THROTTLE[repo]</pre></div>
-  <div data-label="After"><pre>const limit = throttle.of(repo)</pre></div>
-</div>
+A diagram's default is a region containing editable board shapes. Write
+\`<figure class="tend-board" id="flow"><figcaption>Events reach one gate.</figcaption></figure>\`
+in the page, then add its shapes in the same board.patch. Give each shape
+\`anchor: {page: "doc", element: "flow"}\`. The element is an id without #;
+x and y are offsets from the region's top-left, in page units.
+
+Plan within a 680 px column. Start at x: 24, y: 24, leave 24 px between boxes
+and 24 px around the drawing. For a three-step flow, start boxes at (24,24),
+(240,24), (456,24), each w: 160, h: 56. For longer words or branches, go down:
+next row y: 128. The region grows down from the shapes' bounds; do not set or
+guess its height. Boxes size to their words; arrows route themselves when
+from and to name box ids. Leave arrows without points for automatic routing.
+
+A doc and a two-step diagram, in one patch:
+
+\`\`\`js
+{ board: "review", ops: [
+  { op: "add", shape: { id: "doc", kind: "html", x: 0, y: 0, w: 744, h: 300,
+    html: '<h1 id="title">One gate keeps retries honest</h1><p class="tend-meta">CI trust · measured across two runners</p><p id="finding">Retry only checks whose failures disagree.</p><figure class="tend-board" id="flow"><figcaption>One decision before every retry.</figcaption></figure>' } },
+  { op: "add", shape: { id: "check", kind: "rect", anchor: {page: "doc", element: "flow"}, x: 24, y: 24, w: 160, h: 56, text: "Compare failures" } },
+  { op: "add", shape: { id: "retry", kind: "rect", anchor: {page: "doc", element: "flow"}, x: 240, y: 24, w: 160, h: 56, text: "Retry flaky checks", color: "accent", fill: "wash" } },
+  { op: "add", shape: { id: "next", kind: "arrow", anchor: {page: "doc", element: "flow"}, from: "check", to: "retry" } }
+] }
 \`\`\`
+
+Mermaid remains useful for automatic layout: ER schemas, large graphs and
+sequences. Put source in \`<pre class="mermaid">\`; use board palette classes
+such as \`A:::accent\` where the diagram supports them. Keep its labels readable.
 
 ## Limits
 

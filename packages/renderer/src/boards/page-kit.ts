@@ -6,6 +6,7 @@ export const PAGE_KIT_CLASSES = [
   "tend-chip",
   "tend-table",
   "tend-diagram",
+  "tend-meta",
 ] as const
 
 export const PAGE_KIT_TONES = ["is-good", "is-warn", "is-bad"] as const
@@ -13,10 +14,15 @@ export const PAGE_KIT_TONES = ["is-good", "is-warn", "is-bad"] as const
 const mono = "ui-monospace,SFMono-Regular,Menlo,monospace"
 
 export const PAGE_KIT_STYLE = [
-  `:where(body){padding:24px 32px 28px;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif}`,
+  `:where(body){padding:32px 32px 40px;max-width:680px;margin-inline:auto;font:16px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;overflow-wrap:break-word}`,
   `:where(body>:first-child){margin-top:0}`,
   `:where(body>:last-child){margin-bottom:0}`,
   `:where(h1,h2,h3){line-height:1.2;text-wrap:balance}`,
+  `:where(h1){font-size:32px;letter-spacing:-.025em;margin:0 0 16px}`,
+  `:where(h2){font-size:24px;letter-spacing:-.015em;margin:32px 0 12px}`,
+  `:where(h3){font-size:18px;margin:24px 0 8px}`,
+  `:where(p,ul,ol){margin-block:12px 18px}`,
+  `:where(.tend-meta){color:var(--tend-muted);font-size:13px;line-height:1.5;margin-block:0 24px}`,
   `:where(code,pre,kbd){font-family:${mono};font-size:.9em}`,
   `:where(pre){background:var(--tend-card);border:1px solid var(--tend-line);border-radius:8px;padding:10px 12px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45}`,
   `:where(.tend-callout){border:1px solid var(--tend-line-strong);border-radius:8px;padding:10px 14px;margin:12px 0;background:var(--tend-card)}`,
@@ -35,9 +41,9 @@ export const PAGE_KIT_STYLE = [
   `:where(.tend-chip.is-good){border-color:var(--tend-green);color:var(--tend-green)}`,
   `:where(.tend-chip.is-warn){border-color:var(--tend-amber);color:var(--tend-warning-text)}`,
   `:where(.tend-chip.is-bad){border-color:var(--tend-red);color:var(--tend-red)}`,
-  `:where(.tend-table){width:100%;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}`,
-  `:where(.tend-table th,.tend-table td){border:1px solid var(--tend-line);padding:6px 10px;text-align:left;vertical-align:top}`,
-  `:where(.tend-table th){background:var(--tend-card)}`,
+  `:where(table,.tend-table){width:100%;border-collapse:collapse;margin:12px 0;font-variant-numeric:tabular-nums}`,
+  `:where(th,td){border:1px solid var(--tend-line);padding:6px 10px;text-align:left;vertical-align:top}`,
+  `:where(th){background:var(--tend-card)}`,
   `:where(.tend-diagram){margin:16px 0}`,
   `:where(.tend-diagram[data-tend-diagram-error]){color:var(--tend-red);font-family:${mono};font-size:13px;white-space:pre-wrap}`,
 ].join("")

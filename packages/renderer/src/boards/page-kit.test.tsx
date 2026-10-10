@@ -67,6 +67,15 @@ describe("a Mermaid block in a page", () => {
 })
 
 describe("the page stylesheet", () => {
+  test("gives an unstyled doc a centred reading column, heading scale, quiet metadata and full-width tables", () => {
+    expect(PAGE_KIT_STYLE).toContain("max-width:680px")
+    expect(PAGE_KIT_STYLE).toContain("margin-inline:auto")
+    expect(PAGE_KIT_STYLE).toContain(":where(h1){font-size:32px")
+    expect(PAGE_KIT_STYLE).toContain(":where(h2){font-size:24px")
+    expect(PAGE_KIT_STYLE).toContain(":where(h3){font-size:18px")
+    expect(PAGE_KIT_STYLE).toContain(":where(.tend-meta){color:var(--tend-muted)")
+    expect(PAGE_KIT_STYLE).toContain(":where(table,.tend-table){width:100%")
+  })
   test("styles every documented class and tone, at low specificity so a page's own CSS wins", () => {
     for (const name of [...PAGE_KIT_CLASSES, ...PAGE_KIT_TONES]) expect(PAGE_KIT_STYLE).toContain(`.${name}`)
     expect(PAGE_KIT_STYLE.split("}").filter(Boolean).every((rule) => rule.startsWith(":where("))).toBe(true)
