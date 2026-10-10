@@ -1,6 +1,4 @@
 
-import type { Rule } from "./rules"
-
 export type Space<A> = { readonly [K in keyof A]: readonly A[K][] }
 
 export type Model<A, S> = { space: Space<A>; isPossible: (state: A) => boolean; concrete: (state: A) => S }
@@ -59,31 +57,6 @@ export const blindSpotsOf = <A, S>(model: Model<A, S>, require: (state: A) => Re
 
 
 const isTraceable = (value: unknown): value is object => typeof value === "object" && value !== null
-
-const traced = <S>(subject: S, reads: Set<string>, path = ""): S => {
-  if (!isTraceable(subject)) return subject
-  if (Array.isArray(subject)) {
-    reads.add(path)
-    return subject
-  }
-  return new Proxy(subject, {
-    get: (target, key) => {
-      const value = Reflect.get(target, key)
-      if (typeof key === "symbol") return value
-      const at = path === "" ? key : `${path}.${key}`
-      if (!isTraceable(value) || Array.isArray(value)) reads.add(at)
-      return traced(value, reads, at)
-    },
-    ownKeys: (target) => { reads.add(path); return Reflect.ownKeys(target) },
-    has: (target, key) => { if (typeof key === "string") reads.add(path === "" ? key : `${path}.${key}`); return Reflect.has(target, key) },
-  })
-}
-
-export const readsOf = <S, I>(rules: readonly Rule<S, I>[], subjects: Iterable<S>, input: NoInfer<I>): Map<string, Set<string>> => {
-  const reads = new Map(rules.map((rule) => [rule.name, new Set<string>()]))
-  for (const subject of subjects) for (const rule of rules) rule.holds(traced(subject, reads.get(rule.name)!), input)
-  return reads
-}
 
 const leavesOf = (value: unknown, path: string, into: Map<string, unknown>) => {
   if (!isTraceable(value) || Array.isArray(value)) { into.set(path, Array.isArray(value) ? JSON.stringify(value) : value); return into }

@@ -19,6 +19,8 @@ const result = evaluateSnapshot(checks, { ready: true, paused: false }, undefine
 
 `check`, `statesOf`, `blindSpotsOf` and the other finite-model tools also come from this entry. Existing `Rule`, `decide`, `stops`, `waits`, `pick` and related functions retain their lane-facing signatures, including the legacy default string input; new policies can supply any input type.
 
+Rule reads come from the static analyzer and each station's checked-in `rules.reads.ts`. Fidelity checks pair those reads with `movedPathsOf` and `pinnedReadsOf` to name paths the model holds still.
+
 ## Obligation policy
 
 The caller declares IDs and reasons from its own source facts. `route` separates independently reopened work, `scope` selects where credits apply, and `reopen` advances only the named route's generation. They are opaque strings: a PR policy can use a head as scope; a Backlog policy can use a durable ticket scope. The caller chooses and persists the ledger boundary. Routes must be unique within that ledger: the lane runtime owns one station-wide ledger, so PR/Backlog routes include the subject ID as well as the kind of work. A per-subject ledger is also valid when separately persisted; do not reuse an unqualified route across subjects sharing a ledger. The host correlates subject, session and assignment with reports; the engine neither knows nor infers a session.

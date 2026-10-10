@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from "bun:test"
 import { factsOf, mergedFactsOf, type GitHubFacts, type PullNode, type Who } from "./facts"
 import { lanes, settle, type Lane } from "./lanes"
 import { asSeenBy } from "./lib/lanes/lane"
-import { blindSpotsOf, check, movedPathsOf, pinnedReadsOf, readsOf, sampleOf, type Model, type Verdict } from "./lib/rules-engine/check"
+import { blindSpotsOf, check, movedPathsOf, pinnedReadsOf, sampleOf, type Model, type Verdict } from "./lib/rules-engine/check"
 import { emptyMemory, hasLandedAt, presses, remember } from "./lib/lanes/memory"
 import { rule, wait } from "./lib/rules-engine/rules"
 import type { PullRequest } from "./memory"
@@ -16,6 +16,7 @@ import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { rowOf } from "./view"
 import { NO_PROJECTS } from "./lib/inbox"
+import { READS } from "./rules.reads"
 
 const TODAY: Code = { factsOf, mergedFactsOf, settle, lanes, remember, presses, emptyMemory, asSeenBy }
 
@@ -117,23 +118,28 @@ describe("the review lane today", () => {
 })
 
 describe("fidelity: what the lanes read that the model holds still", () => {
-  const pinnedOf = <A>(model: Model<A, Seen>, lane: Lane, strides: { reads: number; moves: number }) => {
+  const committed: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(READS))
+  const pinnedOf = <A>(model: Model<A, Seen>, lane: Lane, stride: number) => {
     const view = (seen: Seen) => seen.forLane(lane)
-    const moved = movedPathsOf(model, sampleOf(model, strides.moves), view)
-    const reads = readsOf(lane.rules, [...sampleOf(model, strides.reads)].map((state) => view(model.concrete(state))), ME)
+    const moved = movedPathsOf(model, sampleOf(model, stride), view)
+    const reads = new Map(lane.rules.map((rule) => {
+      const paths = committed.get(rule.name)
+      if (paths === undefined) throw new Error(`${lane.name}/${rule.name}: missing committed reads`)
+      return [rule.name, new Set(paths)] as const
+    }))
     return Object.fromEntries(pinnedReadsOf(reads, moved))
   }
   const ONE_SIDE = { isCaughtUp: ["readAt"], isNotMuted: ["gh.head"], isNotGivenUp: ["gh.head", "memory.failedRetryable"] }
 
-  test("the fix and self-review lanes read only what the model moves, but the read time, the author, the head itself and a failure waking cannot fix", async () => {
+  test("the fix and self-review lanes pin the input, read time, author, head and a failure waking cannot fix", async () => {
     const model = await mineModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "fix"), { reads: 37, moves: 997 })).toEqual({ ...ONE_SIDE, isMine: ["gh.author"] })
-    expect(pinnedOf(model, laneNamed(TODAY, "self-review"), { reads: 37, moves: 997 })).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], doesOweFix: ["input"], isParentNotOwingFix: ["input"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "self-review"), 997)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author", "input"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
   }, 15_000)
 
   test("the review lane likewise", async () => {
     const model = await theirsModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "review"), { reads: 7, moves: 41 })).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "review"), 41)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author", "input"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"], isReviewWanted: ["input"], isNotClaimedByAnother: ["input"] })
   })
 })
 

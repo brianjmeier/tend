@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import { blindSpotsOf, check, movedPathsOf, pinnedReadsOf, readsOf, statesOf, type Model } from "../rules-engine/check"
+import { blindSpotsOf, check, movedPathsOf, pinnedReadsOf, statesOf, type Model } from "../rules-engine/check"
 import { decide, rule, wait } from "../rules-engine/rules"
 
 type Ticket = { owed: boolean; handled: boolean; muted: boolean; since: boolean }
@@ -62,7 +62,12 @@ describe("fidelity", () => {
   test("a rule that reads a field no dimension moves is named with the field", () => {
     const states = [...statesOf(SPACE)].filter(model.isPossible)
     const moved = movedPathsOf(model, states, (subject) => subject)
-    const reads = readsOf([...LANE, isPinnedAsAlways], states.map(model.concrete), "me")
+    const reads = new Map([
+      [isOwed.name, new Set(["facts.owed"])],
+      [isNotMuted.name, new Set(["memory.muted"])],
+      [isNotHandled.name, new Set(["memory.handled"])],
+      [isPinnedAsAlways.name, new Set(["facts.pinned"])],
+    ])
     expect([...moved].sort()).toEqual(["facts.owed", "memory.handled", "memory.muted"])
     expect(Object.fromEntries(pinnedReadsOf(reads, moved))).toEqual({ isPinnedAsAlways: ["facts.pinned"] })
   })
