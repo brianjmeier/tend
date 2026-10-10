@@ -19,7 +19,7 @@ import { StationLoadRefusedError, StationLoadPendingError } from "./station-load
 import { answerStationHistory, createStationChangeLog } from "./station-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { CarriedLoadInput, StationLoadInput, StationLoadReceipt } from "../../../../packages/tend/src/index"
-import { carriedSubtreeDigest, carryFilterOf, fingerprintCarriedTree, parseCarryManifest, readCarryManifest, sha256Hex } from "./carried-tree"
+import { carriedSubtreeDigest, carryFilterOf, fingerprintCarriedTree, parseCarryManifest, readCarryManifest, sha256Hex, nodeCarriedFiles } from "./carried-tree"
 import { captureCarriedSource, collectCarriedSource } from "./station-source-snapshot"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest, type PublicationInput } from "../machines/remote-source-publication-protocol"
@@ -935,11 +935,11 @@ const carryWorld = async (optionsFor: (stateDirectory: string) => Promise<Partia
   await writeFile(join(proposal, ".lessons-index"), "lessons.md")
   await writeFile(join(proposal, "tool.sh"), "#!/bin/sh\necho tool", { mode: 0o755 })
   await symlink(join(proposal, "lessons.md"), join(proposal, "linked.md"))
-  const tree = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
+  const tree = await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
   const owner = await setup.open(options, hosting => ({ ...hosting, carriedDeclarations: stationId => stationId === "carrier"
     ? { directoryName: "carrier", machineId: carryMachine, carries: [{ ...tree, slot: "setup", from, requestsTo: "workers" }] } : undefined }))
   const subtreeDigest = async (path: string) => {
-    const now = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
+    const now = await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
     return carriedSubtreeDigest(now.files.filter(file => file.path.startsWith(`${path}/`)).map(file => ({ path: file.path.slice(path.length + 1), sha256: file.sha256, executable: file.executable })))
   }
   const ownerFiles = async () => Object.fromEntries(await Promise.all((await readdir(from, { recursive: true, withFileTypes: true }))

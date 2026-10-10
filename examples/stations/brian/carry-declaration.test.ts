@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test"
 import { cpSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { carriedSubtreeDigest, carryListsPath, collectCarriedTree, parseCarryManifest, sha256Hex } from "../../../apps/daemon/src/stations/carried-tree"
+import { carriedSubtreeDigest, carryListsPath, collectCarriedTree, parseCarryManifest, sha256Hex, nodeCarriedFiles } from "../../../apps/daemon/src/stations/carried-tree"
 import { stationIoFixture } from "./testing/station-io"
 import { pantrySettingsOf } from "./stations/pantry/settings"
 import { createPantryStation } from "./stations/pantry/station"
@@ -42,7 +42,7 @@ test("the setup's .tend-carry lists the config that travels, never node_modules,
     "claude-code/secrets/token": "secret", "claude-code/.mcp.json": "{}", "scripts/bootstrap-machine.sh": "#!/bin/sh", "tools/ts-refactor/cli.ts": "x",
     "secrets/token": "secret", "codex/skills/frontend-design/scripts/run.sh": "x", "tend/.cache/build.js": "x",
   })) { mkdirSync(join(setup, path, ".."), { recursive: true }); writeFileSync(join(setup, path), text) }
-  const tree = await collectCarriedTree({ from: setup, manifest, previous: null, hash: sha256Hex })
+  const tree = await collectCarriedTree({ from: setup, manifest, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
   const paths = new Set(tree.files.map(file => file.path))
   for (const carried of ["pi/agent/AGENTS.md", "pi/agent/extensions/bun.lock", "pi/lessons.md", "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md", "scripts/bootstrap-machine.sh", "tools/ts-refactor/cli.ts", "tend/scripts/link-carried-setup.sh"]) {
     expect(paths.has(carried)).toBe(true)

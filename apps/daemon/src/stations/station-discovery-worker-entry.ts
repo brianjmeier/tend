@@ -10,7 +10,7 @@ import {
   StationSourceFailure,
   type DirectoryFingerprintResult,
 } from "./station-discovery"
-import { decodeCarriedTree, fingerprintCarriedTree, sha256Hex } from "./carried-tree"
+import { decodeCarriedTree, fingerprintCarriedTree, sha256Hex, nodeCarriedFiles } from "./carried-tree"
 import type {
   StationDiscoveryWorkerRequest,
   StationDiscoveryWorkerResponse,
@@ -96,7 +96,7 @@ export const runStationDiscoveryWorker = async (
     } else if (request.kind === "carried") {
       const trees = []
       for (const tree of request.trees) {
-        trees.push(await sourceResult(() => fingerprintCarriedTree({ from: tree.from, previous: tree.previous, hash: sha256Hex })))
+        trees.push(await sourceResult(() => fingerprintCarriedTree({ from: tree.from, previous: tree.previous, files: nodeCarriedFiles, hash: sha256Hex })))
       }
       response = { ok: true, value: trees }
     } else if (request.kind === "build") {

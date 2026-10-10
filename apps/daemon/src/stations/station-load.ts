@@ -13,7 +13,7 @@ import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./stat
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { CarriedTreeChangedError, openStationSourceFilesystem } from "./station-source-filesystem"
 import { captureCarriedSource, collectCarriedSource, type CapturedCarriedSource, type CapturedStationSource } from "./station-source-snapshot"
-import { CARRY_INCOMING_PREFIX, CARRY_MANIFEST_FILENAME, carryFilterOf, carryListsPath, collectCarriedTree, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf } from "./carried-tree"
+import { CARRY_INCOMING_PREFIX, CARRY_MANIFEST_FILENAME, carryFilterOf, carryListsPath, collectCarriedTree, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf, nodeCarriedFiles } from "./carried-tree"
 import { openStationSourceJournal, readStationSourceJournalAdmissions, type StationSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./station-source-journal"
 import * as format from "./station-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
@@ -303,7 +303,7 @@ export const createStationLoadService = (options: {
         }
         return receiptOf(replayed)
       }
-      const tree = await collectCarriedTree({ from: carry.from, manifest, previous: carry, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
+      const tree = await collectCarriedTree({ from: carry.from, manifest, previous: carry, files: nodeCarriedFiles, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
       const standing = standingSubtreeOf(tree, subtree)
       if (standing.digest !== expectedSourceDigest && standing.digest !== proposal.sourceDigest) throw new StationLoadRefusedError(replacementRefusal("expected-source", input))
       if (standing.digest === proposal.sourceDigest) {

@@ -8,6 +8,7 @@ import {
   sourceReadFailure,
   StationSourceFailure,
   type DiscoveryJobOptions,
+  type TransferFilesystem,
 } from "./station-discovery"
 import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatch"
 import type { CarriedRemoval, CarriedWrite } from "./station-source-filesystem"
@@ -249,6 +250,7 @@ export const collectCarriedTree = async (input: {
   readonly from: string
   readonly manifest: CarryManifest
   readonly previous: CarriedTree | null
+  readonly files: TransferFilesystem
   readonly hash: CarryHasher
 }): Promise<CarriedTree> => {
   const { entries, skipped } = await walkCarriedTree(input.from, input.manifest)
@@ -260,7 +262,11 @@ export const collectCarriedTree = async (input: {
       files.push(known)
       continue
     }
-    const contents = await readStationSource(() => readStableTransferFile(join(input.from, entry.path), maximumCarriedBytes, { open }))
+    const path = join(input.from, entry.path)
+    const contents = await readStableTransferFile(path, maximumCarriedBytes, input.files).catch((error: unknown) => {
+      const code = (error as NodeJS.ErrnoException).code
+      throw new StationSourceFailure(`${path} could not be read for the carry${typeof code === "string" ? ` (${code})` : `: ${error instanceof Error ? error.message : String(error)}`}`, { cause: error })
+    })
     files.push({ ...entry, sha256: input.hash(contents) })
   }
   files.sort((left, right) => left.path.localeCompare(right.path))
@@ -297,9 +303,12 @@ export const readCarryManifest = async (from: string): Promise<CarryManifest> =>
 export const fingerprintCarriedTree = async (input: {
   readonly from: string
   readonly previous: CarriedTree | null
+  readonly files: TransferFilesystem
   readonly hash: CarryHasher
 }): Promise<CarriedTree> =>
-  collectCarriedTree({ from: input.from, manifest: await readCarryManifest(input.from), previous: input.previous, hash: input.hash })
+  collectCarriedTree({ ...input, manifest: await readCarryManifest(input.from) })
+
+export const nodeCarriedFiles: TransferFilesystem = { open }
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string")

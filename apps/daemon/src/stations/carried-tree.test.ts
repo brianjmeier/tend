@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { chmod, mkdir, realpath, symlink, writeFile } from "node:fs/promises"
+import { chmod, mkdir, open, realpath, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { carriedSubtreeDigest, carryFilterOf, collectCarriedTree, fingerprintCarriedTree, parseCarryManifest, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf, type CarriedProposal } from "./carried-tree"
+import { carriedSubtreeDigest, carryFilterOf, collectCarriedTree, fingerprintCarriedTree, parseCarryManifest, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf, type CarriedProposal, nodeCarriedFiles } from "./carried-tree"
 import { openStationSourceFilesystem } from "./station-source-filesystem"
 import { collectCarriedSource } from "./station-source-snapshot"
-import { StationSourceFailure } from "./station-discovery"
+import { StationSourceFailure, type TransferFilesystem } from "./station-discovery"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
 const temporary = temporaryDirectories()
@@ -39,7 +39,7 @@ describe("carried trees", () => {
     })
     await chmod(join(from, "pi/bin/sync"), 0o755)
     await symlink(join(from, "notes.md"), join(from, "pi/agent/notes.md"))
-    const tree = await collectCarriedTree({ from, manifest: parseCarryManifest(await Bun.file(join(from, ".tend-carry")).text()), previous: null, hash: countingSha256().hash })
+    const tree = await collectCarriedTree({ from, manifest: parseCarryManifest(await Bun.file(join(from, ".tend-carry")).text()), previous: null, files: nodeCarriedFiles, hash: countingSha256().hash })
     expect(tree.files.map(file => [file.path, file.executable])).toEqual([
       ["claude-code/.claude/skills/review/SKILL.md", false],
       ["pi/agent/AGENTS.md", false],
@@ -55,7 +55,7 @@ describe("carried trees", () => {
     await writeTree(from, { ".tend-carry": "many/\n" })
     await mkdir(join(from, "many"))
     for (let index = 0; index < 4_097; index += 1) await writeFile(join(from, "many", `f${index}`), "")
-    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+    await expect(fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: countingSha256().hash }))
       .rejects.toThrow("4,097 files")
   }, 30_000)
 
@@ -64,7 +64,7 @@ describe("carried trees", () => {
     const elsewhere = await temporaryRoot()
     await writeTree(elsewhere, { "manifest": "pi/\n" })
     await symlink(join(elsewhere, "manifest"), join(from, ".tend-carry"))
-    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+    await expect(fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: countingSha256().hash }))
       .rejects.toThrow(`${from}/.tend-carry is a symlink; the manifest must be a file in the carried tree.`)
   })
 
@@ -73,22 +73,42 @@ describe("carried trees", () => {
     await writeTree(from, { ".tend-carry": "pi/\n", "pi/locked.md": "secret" })
     await chmod(join(from, "pi", "locked.md"), 0o000)
     try {
-      await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
-        .rejects.toBeInstanceOf(StationSourceFailure)
+      await expect(fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: countingSha256().hash }))
+        .rejects.toThrow(new StationSourceFailure(`${join(from, "pi", "locked.md")} could not be read for the carry (EACCES)`))
     } finally {
       await chmod(join(from, "pi", "locked.md"), 0o644)
     }
   })
 
+  test("a file that changes while it is read refuses its own tree, naming the file", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/steady.md": "steady", "pi/moving.md": "moving" })
+    const growing: TransferFilesystem = {
+      open: (async (path: string, flags: string) => {
+        const handle = await open(path, flags)
+        if (!path.endsWith("moving.md")) return handle
+        const read = handle.read.bind(handle)
+        return Object.assign(handle, { read: async (...args: Parameters<typeof handle.read>) => {
+          const result = await read(...args)
+          await writeFile(path, "moving, and longer now")
+          return result
+        } })
+      }) as TransferFilesystem["open"],
+    }
+    const refusal = await fingerprintCarriedTree({ from, previous: null, files: growing, hash: sha256Hex }).catch((error: unknown) => error)
+    expect(refusal).toBeInstanceOf(StationSourceFailure)
+    expect((refusal as Error).message).toBe(`${join(from, "pi", "moving.md")} could not be read for the carry: The station changed during transfer collection.`)
+  })
+
   test("a staged file a carried replace left behind is never carried", async () => {
     const from = await temporaryRoot()
     await writeTree(from, { ".tend-carry": "pi/\n", "pi/one.md": "one", "pi/.tend-carry-incoming-0123456789abcdef-0": "half a replace" })
-    expect((await fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).files.map(file => file.path)).toEqual(["pi/one.md"])
+    expect((await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: countingSha256().hash })).files.map(file => file.path)).toEqual(["pi/one.md"])
   })
 
   test("a tree without a .tend-carry is refused, naming the manifest", async () => {
     const from = await temporaryRoot()
-    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).rejects.toThrow(".tend-carry")
+    await expect(fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: countingSha256().hash })).rejects.toThrow(".tend-carry")
   })
 
   test("the same bytes digest the same whatever order they were written in", async () => {
@@ -97,26 +117,26 @@ describe("carried trees", () => {
     await writeTree(first, { ".tend-carry": "a/\nb/\n", "a/one": "1", "b/two": "2", "a/z/three": "3" })
     await writeTree(second, { "a/z/three": "3", "b/two": "2", "a/one": "1", ".tend-carry": "a/\nb/\n" })
     const hash = countingSha256().hash
-    expect((await fingerprintCarriedTree({ from: first, previous: null, hash })).digest)
-      .toBe((await fingerprintCarriedTree({ from: second, previous: null, hash })).digest)
+    expect((await fingerprintCarriedTree({ from: first, previous: null, files: nodeCarriedFiles, hash })).digest)
+      .toBe((await fingerprintCarriedTree({ from: second, previous: null, files: nodeCarriedFiles, hash })).digest)
   })
 
   test("an unmoved tree is read by lstat alone across polls, and a change rehashes only the changed file and the digest", async () => {
     const from = await temporaryRoot()
     await writeTree(from, { ".tend-carry": "pi/\n", "pi/one.md": "one", "pi/two.md": "two", "pi/three.md": "three" })
     const sha = countingSha256()
-    const first = await fingerprintCarriedTree({ from, previous: null, hash: sha.hash })
+    const first = await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: sha.hash })
     expect(sha.calls).toBe(4)
     sha.calls = 0
-    const polled = await fingerprintCarriedTree({ from, previous: first, hash: sha.hash })
-    expect(await fingerprintCarriedTree({ from, previous: polled, hash: sha.hash })).toBe(first)
+    const polled = await fingerprintCarriedTree({ from, previous: first, files: nodeCarriedFiles, hash: sha.hash })
+    expect(await fingerprintCarriedTree({ from, previous: polled, files: nodeCarriedFiles, hash: sha.hash })).toBe(first)
     expect(sha.calls).toBe(0)
     await writeFile(join(from, "pi/two.md"), "two, changed")
-    const changed = await fingerprintCarriedTree({ from, previous: first, hash: sha.hash })
+    const changed = await fingerprintCarriedTree({ from, previous: first, files: nodeCarriedFiles, hash: sha.hash })
     expect(sha.calls).toBe(2)
     expect(changed.digest).not.toBe(first.digest)
     sha.calls = 0
-    expect(await fingerprintCarriedTree({ from, previous: changed, hash: sha.hash })).toBe(changed)
+    expect(await fingerprintCarriedTree({ from, previous: changed, files: nodeCarriedFiles, hash: sha.hash })).toBe(changed)
     expect(sha.calls).toBe(0)
   })
 
@@ -139,7 +159,7 @@ describe("carried trees", () => {
     await symlink(join(from, "loose.keep"), join(from, "pi/agent/linked.md"))
     await symlink(join(from, "pi/agent/deep"), join(from, "pi/agent/linked-dir"))
     await symlink(join(from, "loose.keep"), join(from, "claude/.claude/skills/drafts/linked.md"))
-    const tree = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
+    const tree = await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
     const manifest = await readCarryManifest(from)
     const filesystem = openStationSourceFilesystem()
     try {

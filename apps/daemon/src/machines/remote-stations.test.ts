@@ -40,7 +40,7 @@ import {
   StationSourceFailure,
   type StationTransferFile,
 } from "../stations/station-discovery"
-import { carriedTreeDigest, fingerprintCarriedTree, sha256Hex } from "../stations/carried-tree"
+import { carriedTreeDigest, fingerprintCarriedTree, sha256Hex, nodeCarriedFiles } from "../stations/carried-tree"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { bootTestHosting, collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
@@ -6989,7 +6989,7 @@ export default defineStation({ id: "workers", title: "Pantry", machine: ssh({ ho
 `).toString("base64") }],
     })
     const sync = async () => {
-      const tree = await fingerprintCarriedTree({ from: setup, previous: null, hash: sha256Hex })
+      const tree = await fingerprintCarriedTree({ from: setup, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
       await coordinator.syncStation({ directoryName: "pantry", directory: "/stations/pantry", stationId: "workers", title: "Pantry", host: "dev-brian", terminalId: "fake",
         fingerprint: "a".repeat(64), carries: [{ ...tree, slot: "setup", from: setup, requestsTo: "workers" }] })
     }
