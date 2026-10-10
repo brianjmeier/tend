@@ -4,6 +4,7 @@ import { isAbsolute, normalize } from "node:path"
 import { getSystemErrorName } from "node:util"
 import { decodeCapturedStationSource, createStationSourceManifest, type CapturedStationSource } from "./station-source-snapshot"
 import { digestEncodedStationTransferFiles } from "./station-transfer"
+import type { CarriedTreeFilter } from "./carried-tree"
 
 export type SourceDirectoryIdentity = { readonly device: string; readonly inode: string }
 export type OwnedSourceTree = { readonly name: string }
@@ -43,11 +44,6 @@ export class SourceTreeCreationError extends Error {
 
 export type CarriedSourceFile = { readonly path: string; readonly bytes: Uint8Array; readonly executable: boolean }
 export type InspectedCarriedTree = { readonly files: readonly CarriedSourceFile[]; readonly skipped: readonly string[] }
-export type CarriedTreeFilter = {
-  readonly visits: (directory: string) => boolean
-  readonly lists: (file: string) => boolean
-  readonly names: (symlink: string) => boolean
-}
 export type CarriedWrite = CarriedSourceFile & { readonly standing: string | null }
 export type CarriedRemoval = { readonly path: string; readonly standing: string }
 export type CarriedWritePlan = {

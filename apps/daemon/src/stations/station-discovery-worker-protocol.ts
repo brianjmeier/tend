@@ -1,6 +1,6 @@
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
 import type { CapturedStationSource } from "./station-source-snapshot"
-import type { CarriedTree } from "./station-discovery"
+import type { CarriedTree } from "./carried-tree"
 
 export const STATION_DISCOVERY_WORKER_FLAG =
   "--tend-station-discovery-worker"

@@ -19,7 +19,7 @@ afterRuntime(async () => {
 })
 import { describe, expect, test } from "bun:test"
 import { createHash } from "node:crypto"
-import { carryDigestOf, nodeCarryFilesystem, startRemoteHostingController } from "./remote-hosting"
+import { nodeCarryFilesystem, startRemoteHostingController } from "./remote-hosting"
 import {
   chmod,
   mkdir,
@@ -38,10 +38,9 @@ import {
 } from "../transport/daemon-channel-client"
 import {
   StationSourceFailure,
-  fingerprintCarriedTree,
-  sha256Hex,
   type StationTransferFile,
 } from "../stations/station-discovery"
+import { carriedTreeDigest, fingerprintCarriedTree, sha256Hex } from "../stations/carried-tree"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { bootTestHosting, collectTestTransferFiles, collectTestTransferSnapshot, testFingerprinter } from "../test-support/test-daemon"
@@ -6756,7 +6755,7 @@ describe("carried trees", () => {
   type Tree = Readonly<Record<string, string>>
   const carryOf = (tree: Tree, run: readonly string[] = []) => {
     const files = Object.entries(tree).map(([path, text]) => ({ path, sha256: sha(text), executable: false }))
-    return { slot: "setup", from: "/owner/setup", requestsTo: "workers", digest: carryDigestOf(files, run), files, run }
+    return { slot: "setup", from: "/owner/setup", requestsTo: "workers", digest: carriedTreeDigest(files, run, sha256Hex), files, run }
   }
   type HostReply = { readonly conflicts?: readonly { path: string; carried: string | null; onMachine: string | null }[]; readonly runFailed?: string | null }
 

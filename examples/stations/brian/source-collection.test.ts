@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test"
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
-import { carryListsPath, collectStationTransferSnapshotInProcess, parseCarryManifest } from "../../../apps/daemon/src/stations/station-discovery"
+import { collectStationTransferSnapshotInProcess } from "../../../apps/daemon/src/stations/station-discovery"
+import { carryListsPath, parseCarryManifest } from "../../../apps/daemon/src/stations/carried-tree"
 
 test("the Workers station collects a self-contained source snapshot", async () => {
   const snapshot = await collectStationTransferSnapshotInProcess(join(import.meta.dir, "stations", "workers"))

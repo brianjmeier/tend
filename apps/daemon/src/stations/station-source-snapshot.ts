@@ -1,7 +1,8 @@
 import { digestEncodedStationTransferFiles } from "./station-transfer"
 import { STATION_ENTRY_FILENAMES, stationEntryNameIn } from "./station-discovery"
+import { carriedSubtreeDigest, type CarriedTreeFilter } from "./carried-tree"
 import type { CarriedLoadManifest } from "../../../../packages/tend/src/index"
-import type { CarriedSourceFile, CarriedTreeFilter, StationSourceDirectory, StationSourceFilesystem } from "./station-source-filesystem"
+import type { CarriedSourceFile, StationSourceDirectory, StationSourceFilesystem } from "./station-source-filesystem"
 
 export type StationSourceManifest = {
   readonly version: 1
@@ -118,9 +119,6 @@ export type CapturedCarriedSource = {
 
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 const byPath = <Entry extends { readonly path: string }>(left: Entry, right: Entry): number => left.path < right.path ? -1 : left.path > right.path ? 1 : 0
-
-export const carriedSubtreeDigest = (files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean }[]): string =>
-  sha256Of(Buffer.from(JSON.stringify({ files: [...files].sort(byPath).map(file => [file.path, file.sha256, file.executable]) })))
 
 const invalidCarried = (why: string): never => { throw new Error(`The carried source manifest is invalid: ${why}.`) }
 const carriedPathParts = (path: string): readonly string[] => {

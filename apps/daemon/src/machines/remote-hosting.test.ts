@@ -36,7 +36,8 @@ import { basename, dirname, join } from "node:path"
 import type { StationHost } from "../stations/station-hosting"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { stationChangeLimits, createStationChangeLog } from "../stations/station-change-log"
-import { carryDigestOf, DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, nodeCarryFilesystem, startRemoteHostingController, type CarryFilesystem, type CarryRunner, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
+import { DEFAULT_MAXIMUM_HOSTED_BYTES, DEFAULT_MAXIMUM_HOSTED_FILES, nodeCarryFilesystem, startRemoteHostingController, type CarryFilesystem, type CarryRunner, type HostedDecoder, type HostedFilesystem } from "./remote-hosting"
+import { carriedTreeDigest, sha256Hex } from "../stations/carried-tree"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 
@@ -1455,7 +1456,7 @@ describe("carried trees", () => {
     const listed = files.map(file => ({ path: file.path, sha256: sha(file.text), executable: file.executable === true }))
     return {
       slot,
-      digest: carryDigestOf(listed, run),
+      digest: carriedTreeDigest(listed, run, sha256Hex),
       run,
       files: files.map(file => ({ path: file.path, contents: Buffer.from(file.text).toString("base64"), executable: file.executable === true })),
     }

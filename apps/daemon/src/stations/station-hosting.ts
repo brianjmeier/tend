@@ -13,13 +13,12 @@ import {
   discoverStationDirectories,
   fingerprintStationDirectories,
   fingerprintOverlayDirectory,
-  inspectCarriedTrees,
   inspectStationDirectories,
-  type CarriedTree,
   StationSourceFailure,
   type DirectoryFingerprint,
   type DiscoveredStationDirectory,
 } from "./station-discovery"
+import { inspectCarriedTrees, type CarriedTree } from "./carried-tree"
 import { narrateCondition } from "./condition-narration"
 import type { ProgramPreflight } from "./program-preflight"
 import { foreignPromise } from "../runtime/foreign-work"

@@ -20,6 +20,7 @@ import { decodePublicationProvision, type PublicationProvision } from "./remote-
 import type { StationHost } from "../stations/station-hosting"
 import { digestStationTransferBytes } from "../stations/station-transfer"
 import { stationEntryNameIn } from "../stations/station-discovery"
+import { CARRY_INCOMING_PREFIX, carriedTreeDigest } from "../stations/carried-tree"
 import { filename } from "../stations/station-source-journal-format"
 import { decodeStationSourceManifest } from "../stations/station-source-snapshot"
 import type { StateWriter } from "../state/state-writer"
@@ -531,12 +532,8 @@ type StagedCarryFile = { readonly path: string; readonly byteLength: number; rea
 type StagedCarry = { readonly version: 1; readonly digest: string; readonly run: readonly string[]; readonly files: readonly StagedCarryFile[] }
 type LedgerEntry = { readonly path: string; readonly byteLength: number; readonly sha256: string }
 
-const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
 const CARRY_STAGING = ".staging"
 const sha256Of = (bytes: Uint8Array): string => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
-
-export const carryDigestOf = (files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean }[], run: readonly string[]): string =>
-  sha256Of(Buffer.from(JSON.stringify({ files: files.map(file => [file.path, file.sha256, file.executable]), run })))
 
 const decodeCarryPath = (path: unknown): string[] => {
   if (
@@ -569,7 +566,7 @@ const decodeStagedCarry = (value: unknown, digest: string): StagedCarry => {
     decodeCarryPath(file.path)
     return { path: file.path, byteLength: file.byteLength as number, sha256: file.sha256, executable: file.executable }
   })
-  if (carryDigestOf(files, value.run as string[]) !== digest) throw refused()
+  if (carriedTreeDigest(files, value.run as string[], sha256Of) !== digest) throw refused()
   return { version: 1, digest, run: value.run as string[], files }
 }
 
@@ -1520,7 +1517,7 @@ export const startRemoteHostingController = (options: {
         run: upload.run,
         files: upload.files.map(file => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: file.sha256, executable: file.executable })),
       }
-      if (carryDigestOf(staged.files, staged.run) !== digest) throw refused()
+      if (carriedTreeDigest(staged.files, staged.run, sha256Of) !== digest) throw refused()
       const incomingName = `${CARRY_INCOMING_PREFIX}${options.randomId()}`
       const incoming = join(places.staging, incomingName)
       try {

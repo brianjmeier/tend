@@ -1,0 +1,165 @@
+import { describe, expect, test } from "bun:test"
+import { chmod, mkdir, realpath, symlink, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { carryFilterOf, collectCarriedTree, fingerprintCarriedTree, parseCarryManifest, readCarryManifest, sha256Hex } from "./carried-tree"
+import { openStationSourceFilesystem } from "./station-source-filesystem"
+import { collectCarriedSource } from "./station-source-snapshot"
+import { StationSourceFailure } from "./station-discovery"
+import { temporaryDirectories } from "../test-support/temporary-directories"
+
+const temporary = temporaryDirectories()
+const temporaryRoot = () => temporary.create("tend-carried-")
+
+describe("carried trees", () => {
+  const countingSha256 = () => {
+    const counter = { calls: 0, hash: (bytes: Uint8Array): string => {
+      counter.calls += 1
+      return new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
+    } }
+    return counter
+  }
+  const writeTree = async (root: string, files: Record<string, string>) => {
+    for (const [path, contents] of Object.entries(files)) {
+      await mkdir(dirname(join(root, path)), { recursive: true })
+      await writeFile(join(root, path), contents)
+    }
+  }
+
+  test("the manifest's listed subtrees are the carried set: a listed dot-directory travels, an excluded node_modules and anything unlisted stay, a symlink is skipped by name, and +x is kept", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, {
+      ".tend-carry": "# the setup\npi/\nclaude-code/.claude/skills/\n!**/node_modules/\nrun: bun install --frozen-lockfile\n",
+      "pi/agent/AGENTS.md": "agents",
+      "pi/agent/node_modules/dep/index.js": "dep",
+      "pi/bin/sync": "#!/bin/sh\n",
+      "claude-code/.claude/skills/review/SKILL.md": "skill",
+      "claude-code/.claude/projects/session.jsonl": "runtime state",
+      "claude-code/.claude/CLAUDE.md": "unlisted",
+      "notes.md": "unlisted",
+    })
+    await chmod(join(from, "pi/bin/sync"), 0o755)
+    await symlink(join(from, "notes.md"), join(from, "pi/agent/notes.md"))
+    const tree = await collectCarriedTree({ from, manifest: parseCarryManifest(await Bun.file(join(from, ".tend-carry")).text()), previous: null, hash: countingSha256().hash })
+    expect(tree.files.map(file => [file.path, file.executable])).toEqual([
+      ["claude-code/.claude/skills/review/SKILL.md", false],
+      ["pi/agent/AGENTS.md", false],
+      ["pi/bin/sync", true],
+    ])
+    expect(tree.skipped).toEqual(["pi/agent/notes.md"])
+    expect(tree.run).toEqual(["bun install --frozen-lockfile"])
+    expect(tree.digest).toMatch(/^[0-9a-f]{64}$/)
+  })
+
+  test("a tree listing more than 4,096 files is refused with its count", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "many/\n" })
+    await mkdir(join(from, "many"))
+    for (let index = 0; index < 4_097; index += 1) await writeFile(join(from, "many", `f${index}`), "")
+    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+      .rejects.toThrow("4,097 files")
+  }, 30_000)
+
+  test("a .tend-carry that is a symlink is refused rather than followed", async () => {
+    const from = await temporaryRoot()
+    const elsewhere = await temporaryRoot()
+    await writeTree(elsewhere, { "manifest": "pi/\n" })
+    await symlink(join(elsewhere, "manifest"), join(from, ".tend-carry"))
+    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+      .rejects.toThrow(`${from}/.tend-carry is a symlink; the manifest must be a file in the carried tree.`)
+  })
+
+  test("an unreadable file in a listed directory is refused as a station source failure", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/locked.md": "secret" })
+    await chmod(join(from, "pi", "locked.md"), 0o000)
+    try {
+      await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash }))
+        .rejects.toBeInstanceOf(StationSourceFailure)
+    } finally {
+      await chmod(join(from, "pi", "locked.md"), 0o644)
+    }
+  })
+
+  test("a staged file a carried replace left behind is never carried", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/one.md": "one", "pi/.tend-carry-incoming-0123456789abcdef-0": "half a replace" })
+    expect((await fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).files.map(file => file.path)).toEqual(["pi/one.md"])
+  })
+
+  test("a tree without a .tend-carry is refused, naming the manifest", async () => {
+    const from = await temporaryRoot()
+    await expect(fingerprintCarriedTree({ from, previous: null, hash: countingSha256().hash })).rejects.toThrow(".tend-carry")
+  })
+
+  test("the same bytes digest the same whatever order they were written in", async () => {
+    const first = await temporaryRoot()
+    const second = await temporaryRoot()
+    await writeTree(first, { ".tend-carry": "a/\nb/\n", "a/one": "1", "b/two": "2", "a/z/three": "3" })
+    await writeTree(second, { "a/z/three": "3", "b/two": "2", "a/one": "1", ".tend-carry": "a/\nb/\n" })
+    const hash = countingSha256().hash
+    expect((await fingerprintCarriedTree({ from: first, previous: null, hash })).digest)
+      .toBe((await fingerprintCarriedTree({ from: second, previous: null, hash })).digest)
+  })
+
+  test("an unmoved tree is read by lstat alone across polls, and a change rehashes only the changed file and the digest", async () => {
+    const from = await temporaryRoot()
+    await writeTree(from, { ".tend-carry": "pi/\n", "pi/one.md": "one", "pi/two.md": "two", "pi/three.md": "three" })
+    const sha = countingSha256()
+    const first = await fingerprintCarriedTree({ from, previous: null, hash: sha.hash })
+    expect(sha.calls).toBe(4)
+    sha.calls = 0
+    const polled = await fingerprintCarriedTree({ from, previous: first, hash: sha.hash })
+    expect(await fingerprintCarriedTree({ from, previous: polled, hash: sha.hash })).toBe(first)
+    expect(sha.calls).toBe(0)
+    await writeFile(join(from, "pi/two.md"), "two, changed")
+    const changed = await fingerprintCarriedTree({ from, previous: first, hash: sha.hash })
+    expect(sha.calls).toBe(2)
+    expect(changed.digest).not.toBe(first.digest)
+    sha.calls = 0
+    expect(await fingerprintCarriedTree({ from, previous: changed, hash: sha.hash })).toBe(changed)
+    expect(sha.calls).toBe(0)
+  })
+
+  test("the tree a carry sends and the subtree a carry-back collects are the same files and the same skipped symlinks", async () => {
+    const from = await realpath(await temporaryRoot())
+    await writeTree(from, {
+      ".tend-carry": "pi/\n!pi/**/node_modules/\npi/**/cache/\n!pi/**/*.log\n*.keep\nclaude/.claude/skills/\n!claude/.claude/skills/drafts\n",
+      "pi/agent/AGENTS.md": "agents",
+      "pi/agent/.hidden/notes.md": "dot",
+      "pi/agent/node_modules/dep/index.js": "dep",
+      "pi/agent/run.log": "log",
+      "pi/agent/cache/one": "cache",
+      "pi/agent/deep/x.keep": "keep",
+      "claude/.claude/skills/review/SKILL.md": "skill",
+      "claude/.claude/skills/drafts/idea.md": "draft",
+      "claude/.claude/projects/session.jsonl": "runtime",
+      "loose.keep": "keep",
+    })
+    await symlink(join(from, "loose.keep"), join(from, "pi/agent/linked.md"))
+    await symlink(join(from, "pi/agent/deep"), join(from, "pi/agent/linked-dir"))
+    await symlink(join(from, "loose.keep"), join(from, "claude/.claude/skills/drafts/linked.md"))
+    const tree = await fingerprintCarriedTree({ from, previous: null, hash: sha256Hex })
+    const manifest = await readCarryManifest(from)
+    const filesystem = openStationSourceFilesystem()
+    try {
+      for (const subtree of ["pi", "pi/agent", "claude/.claude/skills"]) {
+        const root = filesystem.openRoot(join(from, subtree))
+        try {
+          const collected = collectCarriedSource(filesystem, root, carryFilterOf(manifest, subtree))
+          const prefix = `${subtree}/`
+          expect([collected.manifest.files.map(file => `${prefix}${file.path}`), collected.skipped.map(path => `${prefix}${path}`)])
+            .toEqual([tree.files.map(file => file.path).filter(path => path.startsWith(prefix)), tree.skipped.filter(path => path.startsWith(prefix))])
+        } finally { root.close() }
+      }
+    } finally { filesystem.close() }
+    expect(tree.files.map(file => file.path)).toEqual([
+      "claude/.claude/skills/review/SKILL.md",
+      "loose.keep",
+      "pi/agent/.hidden/notes.md",
+      "pi/agent/AGENTS.md",
+      "pi/agent/cache/one",
+      "pi/agent/deep/x.keep",
+    ])
+    expect(tree.skipped).toEqual(["pi/agent/linked-dir", "pi/agent/linked.md"])
+  })
+})

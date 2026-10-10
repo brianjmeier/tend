@@ -3,7 +3,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, realpathSync, symlinkSyn
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { openStationSourceFilesystem, type StationSourceFilesystem } from "./station-source-filesystem"
-import { captureCarriedSource, captureStationSource, carriedSubtreeDigest, collectCarriedSource, createStationSourceManifest, decodeCapturedCarriedSource, decodeCapturedStationSource, decodeCarriedSourceManifest } from "./station-source-snapshot"
+import { captureCarriedSource, captureStationSource, collectCarriedSource, createStationSourceManifest, decodeCapturedCarriedSource, decodeCapturedStationSource, decodeCarriedSourceManifest } from "./station-source-snapshot"
+import { carriedSubtreeDigest } from "./carried-tree"
 
 const roots: string[] = []
 const owners: StationSourceFilesystem[] = []

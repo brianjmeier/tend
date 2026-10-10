@@ -56,7 +56,7 @@ const STATION_VIEW_EXTERNAL_SPECIFIERS = new Set(
 const sitsOut = (name: string): boolean =>
   name.startsWith(".") || name.toLowerCase().endsWith(".bak")
 
-const isMissingOrLinkCycle = (error: unknown): boolean => {
+export const isMissingOrLinkCycle = (error: unknown): boolean => {
   const code = (error as NodeJS.ErrnoException)?.code
   return code === "ENOENT" || code === "ELOOP"
 }
@@ -216,7 +216,7 @@ export type DirectoryFingerprint = {
 
 export class StationSourceFailure extends Error {}
 
-const sourceReadFailure = (error: unknown): StationSourceFailure | undefined => {
+export const sourceReadFailure = (error: unknown): StationSourceFailure | undefined => {
   if (error instanceof StationSourceFailure) return error
   if (!(error instanceof Error)) return undefined
   const code = (error as NodeJS.ErrnoException).code
@@ -224,7 +224,7 @@ const sourceReadFailure = (error: unknown): StationSourceFailure | undefined => 
   return Object.assign(new StationSourceFailure(error.message, { cause: error }), { code })
 }
 
-const readStationSource = async <T>(read: () => Promise<T>): Promise<T> => {
+export const readStationSource = async <T>(read: () => Promise<T>): Promise<T> => {
   try { return await read() }
   catch (error) { throw sourceReadFailure(error) ?? error }
 }
@@ -284,7 +284,7 @@ const transferChanged = (): Error =>
 
 export type TransferFilesystem = { readonly open: typeof open }
 
-const readStableTransferFile = async (
+export const readStableTransferFile = async (
   path: string,
   remainingBytes: number,
   files: TransferFilesystem,
@@ -334,232 +334,6 @@ const readStableTransferFile = async (
   }
 }
 
-export const CARRY_MANIFEST_FILENAME = ".tend-carry"
-
-type CarryRule = {
-  readonly negate: boolean
-  readonly directoryOnly: boolean
-  readonly segments: readonly string[]
-  readonly glob: Bun.Glob
-}
-
-export type CarryManifest = { readonly rules: readonly CarryRule[]; readonly run: readonly string[] }
-
-export type CarriedFile = {
-  readonly path: string
-  readonly size: number
-  readonly modifiedMs: number
-  readonly inode: number
-  readonly executable: boolean
-  readonly sha256: string
-}
-
-export type CarriedTree = {
-  readonly digest: string
-  readonly files: readonly CarriedFile[]
-  readonly skipped: readonly string[]
-  readonly run: readonly string[]
-}
-
-export type CarryHasher = (bytes: Uint8Array) => string
-
-export const sha256Hex: CarryHasher = (bytes) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
-
-const manifestRefusal = (line: number, why: string): StationSourceFailure =>
-  new StationSourceFailure(`${CARRY_MANIFEST_FILENAME} line ${line} ${why}.`)
-
-export const parseCarryManifest = (text: string): CarryManifest => {
-  const rules: CarryRule[] = []
-  const run: string[] = []
-  for (const [index, raw] of text.split(/\r?\n/).entries()) {
-    const line = raw.trim()
-    if (line.length === 0 || line.startsWith("#")) continue
-    if (line.startsWith("run:")) {
-      const command = line.slice("run:".length).trim()
-      if (command.length === 0) throw manifestRefusal(index + 1, "names no command after run:")
-      run.push(command)
-      continue
-    }
-    const negate = line.startsWith("!")
-    const unnegated = negate ? line.slice(1) : line
-    const directoryOnly = unnegated.endsWith("/")
-    const trimmed = unnegated.replace(/\/+$/, "")
-    const anchored = trimmed.startsWith("/") || trimmed.includes("/")
-    const pattern = trimmed.replace(/^\/+/, "")
-    const segments = (anchored ? pattern : `**/${pattern}`).split("/")
-    if (pattern.length === 0 || segments.some(segment => segment.length === 0 || segment === "." || segment === "..")) {
-      throw manifestRefusal(index + 1, `is not a path under the carried tree: ${JSON.stringify(line)}`)
-    }
-    rules.push({ negate, directoryOnly, segments, glob: new Bun.Glob(segments.join("/")) })
-  }
-  return { rules, run }
-}
-
-const listedBy = (manifest: CarryManifest, path: string, isDirectory: boolean, inherited: boolean): { readonly listed: boolean; readonly excluded: boolean } => {
-  let listed = inherited
-  let excluded = false
-  for (const rule of manifest.rules) {
-    if (rule.directoryOnly && !isDirectory) continue
-    if (!rule.glob.match(path)) continue
-    listed = !rule.negate
-    excluded = rule.negate
-  }
-  return { listed, excluded }
-}
-
-const mayListBelow = (manifest: CarryManifest, path: string): boolean => {
-  const directory = path.split("/")
-  return manifest.rules.some(rule => {
-    if (rule.negate) return false
-    for (const [index, segment] of directory.entries()) {
-      const pattern = rule.segments[index]
-      if (pattern === undefined) return false
-      if (pattern === "**") return true
-      if (!new Bun.Glob(pattern).match(segment)) return false
-    }
-    return rule.segments.length > directory.length
-  })
-}
-
-const inheritedBelow = (manifest: CarryManifest, directory: string): boolean | undefined => {
-  if (directory.length === 0) return false
-  const parts = directory.split("/")
-  let inherited = false
-  for (let index = 1; index <= parts.length; index++) {
-    const ancestor = parts.slice(0, index).join("/")
-    const decision = listedBy(manifest, ancestor, true, inherited)
-    if (!decision.listed && (decision.excluded || !mayListBelow(manifest, ancestor))) return undefined
-    inherited = decision.listed
-  }
-  return inherited
-}
-
-const parentOf = (path: string): string => path.split("/").slice(0, -1).join("/")
-
-export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean => {
-  const inherited = inheritedBelow(manifest, parentOf(path))
-  return inherited !== undefined && listedBy(manifest, path, isDirectory, inherited).listed
-}
-
-export const carryFilterOf = (manifest: CarryManifest, subtree: string) => {
-  const within = (path: string) => `${subtree}/${path}`
-  return {
-    visits: (path: string) => inheritedBelow(manifest, within(path)) !== undefined,
-    lists: (path: string) => carryListsPath(manifest, within(path), false),
-    names: (path: string) => carryListsPath(manifest, within(path), true) || carryListsPath(manifest, within(path), false),
-  }
-}
-
-export const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
-
-const maximumCarriedFiles = 4_096
-const maximumCarriedBytes = 64 * 1024 * 1024
-
-type CarriedEntry = Omit<CarriedFile, "sha256">
-
-const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
-  const entries: CarriedEntry[] = []
-  const skipped: string[] = []
-  let bytes = 0
-  const visit = async (directory: string, prefix: string, inherited: boolean): Promise<void> => {
-    const names = (await readStationSource(() => readdir(directory))).sort()
-    for (const name of names) {
-      if (name.startsWith(CARRY_INCOMING_PREFIX)) continue
-      const path = prefix.length === 0 ? name : `${prefix}/${name}`
-      const stats = await lstat(join(directory, name)).catch((error) => {
-        if (isMissingOrLinkCycle(error)) return undefined
-        throw sourceReadFailure(error) ?? error
-      })
-      if (stats === undefined) continue
-      if (stats.isSymbolicLink()) {
-        if (listedBy(manifest, path, true, inherited).listed || listedBy(manifest, path, false, inherited).listed) skipped.push(path)
-        continue
-      }
-      if (stats.isDirectory()) {
-        const decision = listedBy(manifest, path, true, inherited)
-        if (decision.listed || (!decision.excluded && mayListBelow(manifest, path))) {
-          await visit(join(directory, name), path, decision.listed)
-        }
-        continue
-      }
-      if (!stats.isFile() || !listedBy(manifest, path, false, inherited).listed) continue
-      bytes += stats.size
-      entries.push({ path, size: stats.size, modifiedMs: stats.mtimeMs, inode: stats.ino, executable: (stats.mode & 0o111) !== 0 })
-    }
-  }
-  await visit(from, "", false)
-  if (entries.length > maximumCarriedFiles) {
-    throw new StationSourceFailure(`${from} lists ${entries.length.toLocaleString("en-US")} files to carry; a carried tree holds at most 4,096.`)
-  }
-  if (bytes > maximumCarriedBytes) {
-    throw new StationSourceFailure(`${from} lists ${(bytes / 1024 / 1024).toFixed(1)} MiB to carry; a carried tree holds at most 64 MiB.`)
-  }
-  return { entries, skipped }
-}
-
-const sameEntry = (entry: CarriedEntry, file: CarriedFile | undefined): file is CarriedFile =>
-  file !== undefined && file.size === entry.size && file.modifiedMs === entry.modifiedMs &&
-  file.inode === entry.inode && file.executable === entry.executable
-
-export const collectCarriedTree = async (input: {
-  readonly from: string
-  readonly manifest: CarryManifest
-  readonly previous: CarriedTree | null
-  readonly hash: CarryHasher
-}): Promise<CarriedTree> => {
-  const { entries, skipped } = await walkCarriedTree(input.from, input.manifest)
-  const before = new Map(input.previous?.files.map(file => [file.path, file]))
-  const files: CarriedFile[] = []
-  for (const entry of entries) {
-    const known = before.get(entry.path)
-    if (sameEntry(entry, known)) {
-      files.push(known)
-      continue
-    }
-    const contents = await readStationSource(() => readStableTransferFile(join(input.from, entry.path), maximumCarriedBytes, { open }))
-    files.push({ ...entry, sha256: input.hash(contents) })
-  }
-  files.sort((left, right) => left.path.localeCompare(right.path))
-  const previous = input.previous
-  if (
-    previous !== null &&
-    files.length === previous.files.length &&
-    files.every((file, index) => file === previous.files[index]) &&
-    sameList(skipped, previous.skipped) &&
-    sameList(input.manifest.run, previous.run)
-  ) {
-    return previous
-  }
-  const digest = input.hash(Buffer.from(JSON.stringify({
-    files: files.map(file => [file.path, file.sha256, file.executable]),
-    run: input.manifest.run,
-  })))
-  return { digest, files, skipped, run: input.manifest.run }
-}
-
-const sameList = (left: readonly string[], right: readonly string[]): boolean =>
-  left.length === right.length && left.every((entry, index) => entry === right[index])
-
-export const readCarryManifest = async (from: string): Promise<CarryManifest> => {
-  const manifestPath = join(from, CARRY_MANIFEST_FILENAME)
-  const missingManifest = (error: unknown): never => {
-    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
-      throw new StationSourceFailure(`${from} has no ${CARRY_MANIFEST_FILENAME} listing what to carry.`)
-    }
-    throw sourceReadFailure(error) ?? error
-  }
-  if ((await lstat(manifestPath).catch(missingManifest)).isSymbolicLink()) {
-    throw new StationSourceFailure(`${manifestPath} is a symlink; the manifest must be a file in the carried tree.`)
-  }
-  return parseCarryManifest(await readFile(manifestPath, "utf8").catch(missingManifest))
-}
-
-export const fingerprintCarriedTree = async (input: {
-  readonly from: string
-  readonly previous: CarriedTree | null
-  readonly hash: CarryHasher
-}): Promise<CarriedTree> =>
-  collectCarriedTree({ from: input.from, manifest: await readCarryManifest(input.from), previous: input.previous, hash: input.hash })
 
 type ResolvedGraph = {
   readonly success: boolean
@@ -1795,7 +1569,7 @@ const decodeSnapshot = (value: unknown): StationTransferSnapshot => {
   })
 }
 
-const decodeSourceResult = <T>(
+export const decodeSourceResult = <T>(
   value: unknown,
   decode: (value: unknown) => T,
 ): { readonly ok: true; readonly value: T } | { readonly ok: false; readonly message: string } => {
@@ -1808,27 +1582,6 @@ const decodeSourceResult = <T>(
   throw new Error("The station discovery worker returned an invalid source result.")
 }
 
-const isFiniteNumber = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value)
-const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(entry => typeof entry === "string")
-
-export const decodeCarriedTree = (value: unknown): CarriedTree => {
-  const refuse = (): never => { throw new Error("The station discovery worker returned an invalid carried tree.") }
-  if (typeof value !== "object" || value === null) return refuse()
-  const tree = value as Record<string, unknown>
-  if (typeof tree.digest !== "string" || !Array.isArray(tree.files) || !isStringList(tree.skipped) || !isStringList(tree.run)) return refuse()
-  const files = tree.files.map((candidate: unknown): CarriedFile => {
-    if (typeof candidate !== "object" || candidate === null) return refuse()
-    const file = candidate as Record<string, unknown>
-    if (
-      typeof file.path !== "string" || !isFiniteNumber(file.size) || !isFiniteNumber(file.modifiedMs) ||
-      !isFiniteNumber(file.inode) || typeof file.executable !== "boolean" || typeof file.sha256 !== "string"
-    ) return refuse()
-    return Object.freeze({ path: file.path, size: file.size, modifiedMs: file.modifiedMs, inode: file.inode, executable: file.executable, sha256: file.sha256 })
-  })
-  return Object.freeze({ digest: tree.digest, files: Object.freeze(files), skipped: Object.freeze([...tree.skipped]), run: Object.freeze([...tree.run]) })
-}
-
-export type CarriedTreeResult = { readonly ok: true; readonly value: CarriedTree } | { readonly ok: false; readonly message: string }
 
 export type DiscoveryJobOptions = {
   readonly runtime: DaemonRuntime
@@ -1890,15 +1643,3 @@ export const makeDirectoryFingerprinter = (runtime: DaemonRuntime, worker?: Stat
   async (directory) =>
     (await fingerprintStationDirectories([directory], { runtime, worker }))[0]!
 
-export const inspectCarriedTrees = async (
-  trees: readonly { readonly from: string; readonly previous: CarriedTree | null }[],
-  options: DiscoveryJobOptions,
-): Promise<readonly CarriedTreeResult[]> => {
-  if (trees.length === 0) return Object.freeze([])
-  const { worker = invokeStationDiscoveryWorker, ...job } = options
-  const value = await worker({ kind: "carried", trees }, job)
-  if (!Array.isArray(value) || value.length !== trees.length) {
-    throw new Error("The station discovery worker returned invalid carried trees.")
-  }
-  return Object.freeze(value.map(result => decodeSourceResult(result, decodeCarriedTree)))
-}

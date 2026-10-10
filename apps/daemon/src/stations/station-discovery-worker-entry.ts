@@ -7,12 +7,10 @@ import { CapturedSourceBuildFailure } from "./station-discovery-worker-protocol"
 import { decodeCapturedStationSource } from "./station-source-snapshot"
 import {
   collectStationTransferSnapshotInProcess,
-  decodeCarriedTree,
-  fingerprintCarriedTree,
-  sha256Hex,
   StationSourceFailure,
   type DirectoryFingerprintResult,
 } from "./station-discovery"
+import { decodeCarriedTree, fingerprintCarriedTree, sha256Hex } from "./carried-tree"
 import type {
   StationDiscoveryWorkerRequest,
   StationDiscoveryWorkerResponse,
