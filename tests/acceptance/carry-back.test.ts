@@ -53,7 +53,7 @@ const hosting=startStationHosting({timers:realTimers,recentViews:MAXIMUM_RECENT_
 loadStation:(stationId,input,lease)=>loads.load({kind:"station",stationId},input,lease)});
 runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify,changes});
-const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50});
+const relay=createSourcePublicationRelay({idleIntervalMs: 15_000, runtime,authority,machines:remote,loads,pollIntervalMs:50});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
 const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
 "test.tick":async()=>{await hosting.tick();return {}},

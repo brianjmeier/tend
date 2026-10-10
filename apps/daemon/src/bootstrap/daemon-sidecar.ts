@@ -551,7 +551,7 @@ const boot = bootDaemonWithRollback({
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
     if (machineId === "local") stationLoads = createStationLoadService({ timers: realTimers, runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
       verifyPublication: publicationAuthority.verify, remoteExecution: remoteStations !== undefined })
-    const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ runtime, authority: publicationAuthority,
+    const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ pollIntervalMs: 1000, idleIntervalMs: 15_000, runtime, authority: publicationAuthority,
       machines: remoteStations, loads: stationLoads }) : undefined
 
     const remoteHosting =

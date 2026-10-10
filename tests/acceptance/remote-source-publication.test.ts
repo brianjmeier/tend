@@ -64,7 +64,7 @@ runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify});
 const pauseFor=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)return reject(signal.reason);const abort=()=>{clearTimeout(timer);reject(signal.reason)},timer=setTimeout(()=>{signal.removeEventListener("abort",abort);resolve()},ms);signal.addEventListener("abort",abort,{once:true})});
 const relayWait=async(ms,signal)=>{await pauseFor(ms,signal);if(!existsSync(paths.holdRelay))return;await writeFile(paths.relayHeld,"between-passes");try{while(existsSync(paths.holdRelay))await pauseFor(5,signal)}finally{await unlink(paths.relayHeld).catch(()=>{})}};
-const relay=createSourcePublicationRelay({runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});
+const relay=createSourcePublicationRelay({idleIntervalMs: 15_000, runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
 const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
 "test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});

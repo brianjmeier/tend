@@ -42,13 +42,13 @@ export const createSourcePublicationRelay = (options: {
   loads: { loadPublication(peerMachineId: string, request: unknown, capture?: CapturedStationSource | CapturedCarriedSource): Promise<StationLoadReceipt | CarriedLoadReceipt>;
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
-  pollIntervalMs?: number
-  idleIntervalMs?: number
+  pollIntervalMs: number
+  idleIntervalMs: number
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
   report?: (message: string, error: unknown) => void
 }) => {
   const abort = new AbortController(), scope = options.runtime.scope("services").child(() => abort.abort())
-  const interval = options.pollIntervalMs ?? 1000, idleInterval = options.idleIntervalMs ?? 15_000
+  const interval = options.pollIntervalMs, idleInterval = options.idleIntervalMs
   const report = reporterOf(options.report)
   if (!Number.isSafeInteger(interval) || interval < 0 || !Number.isSafeInteger(idleInterval) || idleInterval < interval) throw new Error("The publication relay interval is invalid.")
   let active: Promise<void> | undefined, started = false, failure: unknown, busy = false

@@ -68,7 +68,7 @@ const ownerRelay = (world: Awaited<ReturnType<typeof hostedWorld>>) => {
   const receiptOf = (requestId: string) => ({ requestId, stationId: "prs", sourceDigest: draftDigest, destinationName: "prs",
     activation: { machine: "local", fingerprint: "e798c542280f", revision: 2 }, viewStatus: "built" as const })
   const settled: string[] = []
-  const relay = createSourcePublicationRelay({ runtime: world.macRuntime, authority: world.owner,
+  const relay = createSourcePublicationRelay({ idleIntervalMs: 15_000, runtime: world.macRuntime, authority: world.owner,
     machines: { machineIds: () => [peer], linkGeneration: () => 1, clientForMachine: () => client, publicationAuthorityReferenceDigest: () => ownerGeneration, withPublicationAuthorityGate: (_machine, run) => run(published) },
     loads: { loadPublication: async (machine, raw) => {
       const request = world.owner.verify(machine, raw)
