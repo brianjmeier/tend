@@ -1,6 +1,6 @@
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import type { StationRequest } from "../../../../packages/tend/src/index"
-import { realClock } from "../runtime/timers"
+import { realClock, type Clock } from "../runtime/timers"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
@@ -303,7 +303,7 @@ const carriedGateway = (options: {
 /** Exercise the real gateway, pool, provisioner, admission and private client.
  * The runner supplies an already-owned persistent unit's exact protocol facts;
  * its forwards terminate at a disposable private HTTP fixture, never SSH. */
-const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "existing") => {
+const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "existing", clock: Clock = realClock) => {
   const directory = await mkdtemp("/tmp/tend-private-phone-gateway-")
   const stateDirectory = join(directory, "state")
   await mkdir(stateDirectory, { mode: 0o700 })
@@ -434,7 +434,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "ex
       return { exited: complete.promise, kill: finish, releaseStdin: finish }
     },
   }
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, runtime, timers: realClock, now: realClock.now, runner,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, runtime, timers: clock, now: clock.now, runner,
     uid: process.getuid?.() ?? 0, runtimeDirectory: join(directory, "ssh"), stateDirectory, endpointLedgers,
     linuxRuntimePath: runtimePath, linuxDaemonBundlePath: bundlePath, linuxArtifactDescriptorPath: artifactPath,
     automaticPhoneActivation: true, canActivateMachinePhone: () => allowActivation,
@@ -593,6 +593,22 @@ test("optional public proof coalesces across aliases and shutdown joins its reti
     expect(world.publicCalls()).toBe(1)
     await expect(alias.deployDaemon(() => {})).rejects.toBeInstanceOf(MachineUnavailable)
     expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
+  } finally { await world.close() }
+})
+
+test("a phone proof that fails is tried again on its own 5 s later, with no hosting pass", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const world = await privatePhoneGatewayFixture("existing", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    await machine.deployDaemon(() => {})
+    await world.publicStarted
+    world.refusePublic(new Error("owned relay unavailable"))
+    await waitPrivateFixture(() => clock.pending().includes(5_000))
+    expect(world.publicCalls()).toBe(1)
+    await clock.advance(5_000)
+    await waitPrivateFixture(() => world.publicCalls() === 2)
+    await waitPrivateFixture(() => clock.pending().includes(15_000))
   } finally { await world.close() }
 })
 

@@ -80,6 +80,7 @@ import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
 import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
 import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
+import { createPhoneReconcileRetry, type PhoneReconcileRetry } from "./phone-reconcile-retry"
 import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
 import { recoverManagedPhoneInsideTransition } from "./managed-phone-activation-recovery-ssh"
 import { existingMachinePhoneRouteProofCommand } from "./remote-maintenance-commands"
@@ -326,7 +327,7 @@ export const createSshMachineGateway = (options: {
       readonly grantSync: () => ReturnType<typeof createHomeMachineGrantSync> | undefined
       readonly admission: ReturnType<typeof createManagedClientAdmission>
       readonly retireClient: () => void
-      readonly reconcilePhone: () => Promise<ManagedPhoneOutcome>
+      readonly phoneRetry: PhoneReconcileRetry<ManagedPhoneOutcome>
     }
   >()
   const activatedMachines = new Set<string>()
@@ -335,7 +336,10 @@ export const createSshMachineGateway = (options: {
   const phoneAbort = new AbortController()
   let phoneWork: DaemonScope
   const scope = options.runtime.scope("services").child(beginShutdown, () => phoneWork?.close())
-  phoneWork = scope.child(() => phoneAbort.abort())
+  phoneWork = scope.child(() => {
+    phoneAbort.abort()
+    for (const { phoneRetry } of machines.values()) phoneRetry.stop()
+  })
   const resolutions = scope.child()
   const phoneTransitions = createManagedPhoneTransitionGate({ scope })
   let provisionerStops: Promise<ShutdownOutcome[]> | undefined
@@ -372,12 +376,12 @@ export const createSshMachineGateway = (options: {
   }
   const changed = (): void => {
     if (!phoneWork.accepting) return
-    for (const { grantSync, reconcilePhone } of machines.values()) {
+    for (const { grantSync, phoneRetry } of machines.values()) {
       const sync = grantSync()
       if (sync === undefined) continue
       void sync.synchronize().then(outcome => {
         if (outcome.state === "pending") defaultReport(`[tend] device grants remain pending at revision ${outcome.revision}.`)
-        else return reconcilePhone()
+        else return phoneRetry.run()
       }).catch(error => defaultReport("[tend] device grants could not be reconciled:", error))
     }
   }
@@ -668,6 +672,8 @@ export const createSshMachineGateway = (options: {
       ), () => reply.reject(unavailable(connection.id)))
       return started
     }
+    const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, reconcile: reconcilePhone,
+      report: error => defaultReport(`[tend] phone access for "${connection.id}" remains pending:`, error) })
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,
@@ -755,14 +761,14 @@ export const createSshMachineGateway = (options: {
           const outcome = await grantSync.onReconnect()
           if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
           else if (phoneReconciliation === undefined) {
-            void reconcilePhone().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
+            void phoneRetry.run().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
           }
         } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
       }
       if (client === undefined || !admission.isOpen()) throw unavailable(connection.id)
       return client
     }
-    machines.set(connection.id, { handle: machine, label: host, provisioner, grantSync: () => grantSync, admission, reconcilePhone,
+    machines.set(connection.id, { handle: machine, label: host, provisioner, grantSync: () => grantSync, admission, phoneRetry,
       retireClient: () => { client = undefined; grantSync = undefined } })
     return machine
   }
@@ -774,12 +780,12 @@ export const createSshMachineGateway = (options: {
       const managed = machines.get(machineId)
       if (managed === undefined) return
       activatedMachines.add(machineId)
-      void managed.reconcilePhone().catch(error => defaultReport(`[tend] phone access for "${machineId}" remains pending:`, error))
+      void managed.phoneRetry.run().catch(error => defaultReport(`[tend] phone access for "${machineId}" remains pending:`, error))
     },
     rearmPhoneAccess: () => {
       if (!phoneWork.accepting) return
       for (const managed of machines.values()) {
-        void managed.reconcilePhone().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+        void managed.phoneRetry.run().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
       }
     },
     prepare,
@@ -805,8 +811,9 @@ export const createSshMachineGateway = (options: {
         throw new Error("A different home grant lease is already installed.")
       }
       homeGrantLease = lease
+      if (lease === undefined) for (const { phoneRetry } of machines.values()) phoneRetry.cancel()
       if (lease !== undefined) for (const managed of machines.values()) {
-        void managed.reconcilePhone().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+        void managed.phoneRetry.run().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
       }
     },
     withHomeGrantLease: async (expected, publish) => {
