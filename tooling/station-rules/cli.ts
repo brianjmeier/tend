@@ -18,7 +18,7 @@ export const writeCommand = async (input: AnalysisInput, station: string, save: 
   return "written"
 }
 
-export const readsCommand = async (root: string, station: string, write: (line: string) => void): Promise<number> => {
+const readsCommand = async (root: string, station: string, write: (line: string) => void): Promise<number> => {
   const started = performance.now()
   const rules = analyzeReads(await loadStationSources(root, station))
   for (const rule of rules) {

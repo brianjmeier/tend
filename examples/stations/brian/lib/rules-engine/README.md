@@ -1,48 +1,91 @@
-# Rules Engine
+# Authoring station rules
 
-Pure TypeScript for decisions over arbitrary facts and for optional obligation accounting. Import from `lib/rules-engine`. The library does not schedule work, read sources, keep sessions, or persist state.
-
-## Snapshot policy
-
-A snapshot policy needs only named checks and the caller's own facts and input. The first failed check refuses; `wait` marks a refusal that can resolve without a press. Evidence includes **every** check, in policy order, whether it passed, and its reason. For a policy without a caller input, pass `undefined` explicitly.
+A rule is a named check, a refusal reason and one expression over its subject
+plus the caller's input. `wait` marks a hold that can clear without a press.
+In PRs the subject is `PullRequest` and the input is the reader's login:
 
 ```ts
-import { evaluateSnapshot, rule, wait } from "./index"
+import { rule, wait } from "./lib/rules-engine"
+import type { PullRequest } from "./memory"
 
-type Facts = { ready: boolean; paused: boolean }
-const checks = [
-  rule<Facts, undefined>("ready", "not ready", (facts) => facts.ready),
-  wait<Facts, undefined>("awake", "paused", (facts) => !facts.paused),
-]
-const result = evaluateSnapshot(checks, { ready: true, paused: false }, undefined)
+const isMine = rule<PullRequest>("isMine", "theirs", (pr, me) => pr.gh.author === me)
+const isProviderUp = wait<PullRequest>("isProviderUp", "provider wall — reviews paused", (pr) => pr.providerWallUntil <= (pr.readAt ?? Infinity))
 ```
 
-`check`, `statesOf`, `blindSpotsOf` and the other finite-model tools also come from this entry. Existing `Rule`, `decide`, `stops`, `waits`, `pick` and related functions retain their lane-facing signatures, including the legacy default string input; new policies can supply any input type.
+Helpers hold derived values and may use local statements and branches. The
+analyzer follows resolved calls, including imported helpers. PRs' `doesOweFix`
+uses the named predicate `owesFix(pr, me)`. Reads cover reachable branches;
+arrays end a path (`gh.threads`), and the second parameter appears as `input`.
 
-Rule reads come from the static analyzer and each station's checked-in `rules.reads.ts`. Fidelity checks pair those reads with `movedPathsOf` and `pinnedReadsOf` to name paths the model holds still.
+Facts come onto the subject through injected IO. PRs' store supplies
+`providerWallUntil`; the lane runtime supplies `readAt`. For ledger facts,
+pass the evaluation into obligations: Backlog's `START_OWED` receives the spec
+evaluation and suspends on `specNotOwed` while spec is outstanding or assigned,
+unless Start was pressed. Supply the assignment IDs it waits on, as PRs'
+self-review suspension does.
 
-## Obligation policy
+Decisions are rows and checks. `engineFor<F>()` supplies `check`, `wait`,
+`refuse`, narrowing `guard`, ordered `branch` rows and `otherwise`. `show`
+returns the selected value, matched row and passed-over evidence; `gate`
+returns open or held with every check's evidence. Row values are data or calls
+to named helpers. PRs' `LIFE` checks for a resting row with a bad gate;
+`HEADLINES` chooses the reviewed-here headline. Pantry's `failedReason`
+derives its failed row's wording. Views render the selected value and evidence.
 
-The caller declares IDs and reasons from its own source facts. `route` separates independently reopened work, `scope` selects where credits apply, and `reopen` advances only the named route's generation. They are opaque strings: a PR policy can use a head as scope; a Backlog policy can use a durable ticket scope. The caller chooses and persists the ledger boundary. Routes must be unique within that ledger: the lane runtime owns one station-wide ledger, so PR/Backlog routes include the subject ID as well as the kind of work. A per-subject ledger is also valid when separately persisted; do not reuse an unqualified route across subjects sharing a ledger. The host correlates subject, session and assignment with reports; the engine neither knows nor infers a session.
+`rules.reads.ts` is generated. After editing checks or helpers, run from the
+repository root with your station directory:
 
-```ts
-import { begin, complete, emptyLedger, evaluateObligations, rule, type ObligationPolicy } from "./index"
-
-type Facts = { allowed: boolean; pending: string[] }
-const policy: ObligationPolicy<Facts, undefined> = {
-  checks: [rule<Facts, undefined>("allowed", "not allowed", (facts) => facts.allowed)],
-  obligations: (facts) => facts.pending.map((id) => ({ id, reason: `Handle ${id}` })),
-}
-const at = { route: "item:7:handle", scope: "current" }
-const facts = { allowed: true, pending: ["a"] }
-const initial = emptyLedger()
-const evaluation = evaluateObligations(policy, facts, undefined, initial, at)
-const { state, assignment } = begin(initial, { ...at, ids: evaluation.outstanding.map((item) => item.id) })
-const finished = complete(state, { route: at.route, assignmentId: assignment.id, scope: at.scope })
+```sh
+bun run station-rules write examples/stations/brian/stations/prs
+bun run check-station-rules
+bun run station-rules reads examples/stations/brian/stations/prs
+bun run station-rules reading examples/stations/brian/stations/prs gh.promoteFrom
 ```
 
-`outstanding`, `assigned` and `satisfied` carry IDs, reasons and associated assignment IDs. `idle` means no unassigned debt remains after the checks pass. The snapshot and obligation result use the same check evaluator. Include only actual source obligations in the declaration; station policy owns identity, exclusions, and its legacy migration.
+`write` generates `READS`; `check-station-rules` keeps it fresh. `reads` prints
+analyzed reads and problems, including reads mapped through view adapters.
+`reading` queries intersecting paths in the committed file. `gh.promoteFrom`
+finds `doesOweFix`, `gaveUpOnMineRefused`, `isFixable`, `isLeftToYou` and
+`isNotPromoting`.
 
-An assignment freezes route, generation, source scope and captured IDs. It receives the ledger's next durable integer ID; IDs are unique **within that persisted ledger**, including across reopen and JSON restart. `complete` unions exactly those captured IDs into the explicit completion scope, not the IDs currently present in facts. It returns the same state on duplicate, unknown, wrong-route, abandoned, or old-generation completion. An obligation that arrived during a run stays outstanding. `abandon(state, { route, assignmentId })` ends an assigned run without any credit: its identity and captured IDs remain in history, its reservation ends, and the work becomes outstanding again. A delayed completion of that abandoned assignment cannot credit it. Repeated abandonment and attempts to abandon a completed assignment do nothing. `continueCredit` explicitly projects a **completed, known, current-generation** assignment's frozen IDs to a later scope, for continuations such as ready-to-Push. Repeating that projection is idempotent. Neither completion, abandonment nor continuation changes earlier scopes or erases historical receipts. `reopen` retains all history but makes old-generation receipts inapplicable.
+Each lint finding names a file and line. “Rule … is one expression over its
+subject” means a block body or extra statements: move derived work into a
+named helper. “Must not contain if/switch statements” includes inline
+callbacks: express the predicate directly, extract a derived helper, or move
+a decision into table rows.
 
-The runtime must evaluate against its **current** ledger and source facts, call `begin` on that current ledger, persist the result in its serialized durable commit, and only then dispatch work. A report must identify its assignment before any external effects: do not use the current session's newest assignment to credit a delayed report. Apply `complete`, `continueCredit` and `reopen` to the latest committed state, never to a saved pre-run snapshot. Serialize with `JSON.stringify`; on restore, call `decodeLedger(JSON.parse(contents))`. The decoder rejects malformed receipts, duplicate or reused assignment IDs, and invalid counters instead of silently manufacturing a fresh ledger. Legacy execution identity must be a domain-owned explicit migration path, never a fallback for absent modern assignment IDs.
+“Cannot see what … reads” means an unresolved call receives subject data, or
+the predicate cannot be resolved. Supply a declared helper or statically known
+rule array; bring external results onto the subject. “Rule name must be a
+string literal” means a computed name: use a literal, including factory inputs.
+
+“Must not call …” names a clock or random source (`Date`, `new Date`,
+`Date.now`, `performance.now`, `Math.random`, `crypto.randomUUID`). “Must not
+read process.env” names an environment read. Inject these facts when building
+the subject, including facts helpers need. Deterministic `Date.parse` and
+`Date.UTC` are accepted. “Reads module-level let/var …” means shared mutable
+state: let the store own it and supply its value on the subject.
+
+“Row … value must not contain conditional expressions”, “if statements”,
+“switch statements” or “value-picking &&/||/??” means a row chooses values.
+Put decisions in rows/checks and derived wording in a named helper, as Pantry
+does. Boolean data is accepted. Returned row-value closures follow this rule.
+
+“Missing/stale rules.reads.ts” means run `write`. “Rule … has different
+closure-root reads” means different checks share a name: rename them. A
+forwarded check may share its original name and reads. “No station sources”
+means correct the directory or injected source input.
+
+“… appears …; station code reaches decisions through the rules engine” names
+a decision outside the engine (`.holds`, `SITUATIONS.find`, `?? SITUATIONS[`,
+`selectSnapshot`, `evaluateSnapshot`) or misplaced plate/press presentation.
+Add rows/checks. Keep plate decisions in `view.ts`, plate/press registries in
+`view-presentation.ts`, and consume their values in `.tsx`.
+
+PRs' `explain` takes `{ pr }` and shows lane checks with read values,
+owed/assigned/satisfied work, receipts, and matched/passed-over row evidence,
+including life and headline rows. `wouldOpen` lists minimal sets of at most
+two declared switch changes or presses that start owed work, with the checks
+and obligations they change. It evaluates copies. Only moves intersecting
+failing-check reads are tried; a lane held solely by nothing owed has no
+failing check to drive that search.

@@ -1,90 +1,19 @@
 import ts from "typescript"
+import { normalize, programOf, type Source, type DirectoryLink } from "./program"
+import { access, definitionsOf, propertyName, unwrap, type Constructor, type FunctionBody, type Values } from "./definitions"
+import { readFindings, rowLintOf, ruleShapeFindings } from "./findings"
 
-export type Source = { readonly path: string; readonly text: string }
-export type DirectoryLink = { readonly from: string; readonly to: string }
+export type { Source, DirectoryLink } from "./program"
 export type RuleReads = { name: string; at: string; via: string; reads: string[]; problems: string[]; impure: string[]; mutable: string[] }
 
 export type AnalysisInput = { sources: readonly Source[]; libs: readonly Source[]; links: readonly DirectoryLink[]; entries: readonly string[] }
 export type RuleFinding = { rule: string; via: string; finding: string }
 
-type FunctionBody = ts.FunctionLikeDeclaration & { body: ts.ConciseBody }
 type ReadPath = { path: string; terminal: boolean }
 type Bindings = Map<ts.Symbol, ReadPath>
-type Value = { expression: ts.Expression; values: Values }
-type Values = Map<ts.Symbol, Value>
-type Constructor = { name: number; holds: number }
-type ConstructorKind = "check" | "value"
 
-const rulesFile = "examples/stations/brian/lib/rules-engine/rules.ts"
-const tableFile = "examples/stations/brian/lib/rules-engine/table.ts"
-const methodOwners = new Set(["Array", "ReadonlyArray", "String", "Number", "Boolean", "Map", "ReadonlyMap", "Set", "ReadonlySet"])
 const elementMethods = new Set(["map", "flatMap", "filter", "find", "findIndex", "some", "every", "forEach"])
 
-const normalize = (path: string) => {
-  const parts: string[] = []
-  for (const part of path.replaceAll("\\", "/").split("/")) {
-    if (part === "..") parts.pop()
-    else if (part !== "" && part !== ".") parts.push(part)
-  }
-  return `/${parts.join("/")}`
-}
-const programOf = (sources: readonly Source[], libs: readonly Source[], links: readonly DirectoryLink[]) => {
-  const aliases = links.map(({ from, to }) => ({ from: normalize(from), to: normalize(to) })).sort((a, b) => b.from.length - a.from.length)
-  const canonical = (path: string): string => {
-    let current = normalize(path)
-    const seen = new Set<string>()
-    while (!seen.has(current)) {
-      seen.add(current)
-      const alias = aliases.find(({ from }) => current === from || current.startsWith(`${from}/`))
-      if (alias === undefined) return current
-      current = normalize(`${alias.to}${current.slice(alias.from.length)}`)
-    }
-    throw new Error(`Directory alias cycle: ${path}`)
-  }
-  const files = new Map([...sources, ...libs].map((source) => [normalize(source.path), ts.createSourceFile(source.path, source.text, ts.ScriptTarget.Latest, true)]))
-  const directories = new Set<string>()
-  for (const path of files.keys()) {
-    let directory = path.slice(0, path.lastIndexOf("/"))
-    while (directory !== "") {
-      directories.add(directory)
-      directory = directory.slice(0, directory.lastIndexOf("/"))
-    }
-  }
-  const firstLib = libs[0]
-  const libDirectory = firstLib === undefined ? "/" : normalize(firstLib.path).slice(0, normalize(firstLib.path).lastIndexOf("/"))
-  const host: ts.CompilerHost = {
-    getSourceFile: (path) => files.get(canonical(path)),
-    getDefaultLibFileName: () => `${libDirectory}/lib.es2022.d.ts`,
-    getDefaultLibLocation: () => libDirectory,
-    writeFile: () => {},
-    getCurrentDirectory: () => "/",
-    getDirectories: () => [],
-    directoryExists: (path) => path === "/" || directories.has(canonical(path)),
-    fileExists: (path) => files.has(canonical(path)),
-    readFile: (path) => files.get(canonical(path))?.text,
-    getCanonicalFileName: canonical,
-    realpath: canonical,
-    useCaseSensitiveFileNames: () => true,
-    getNewLine: () => "\n",
-  }
-  return ts.createProgram({ rootNames: sources.map((source) => normalize(source.path)), options: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, strict: true, lib: libs.map((source) => normalize(source.path)), types: [], noEmit: true }, host })
-}
-const unwrap = (expression: ts.Expression): ts.Expression => {
-  if (ts.isParenthesizedExpression(expression) || ts.isAsExpression(expression) || ts.isTypeAssertionExpression(expression) || ts.isNonNullExpression(expression) || ts.isSatisfiesExpression(expression)) return unwrap(expression.expression)
-  return expression
-}
-const propertyName = (node: ts.Node): string | null => {
-  if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) return node.text
-  return null
-}
-const access = (expression: ts.Expression): { base: ts.Expression; key: string | null } | null => {
-  if (ts.isPropertyAccessExpression(expression)) return { base: expression.expression, key: expression.name.text }
-  if (ts.isElementAccessExpression(expression)) {
-    const key = expression.argumentExpression
-    return { base: expression.expression, key: ts.isStringLiteral(key) || ts.isNumericLiteral(key) ? key.text : null }
-  }
-  return null
-}
 const append = (base: ReadPath, key: string, terminal: boolean): ReadPath => {
   if (base.terminal) return base
   return { path: base.path === "" ? key : `${base.path}.${key}`, terminal }
@@ -103,331 +32,9 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     const source = node.getSourceFile()
     return `${paths.get(normalize(source.fileName)) ?? source.fileName}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`
   }
-  const symbolOf = (node: ts.Node) => {
-    const symbol = ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
-      ? checker.getShorthandAssignmentValueSymbol(node.parent)
-      : checker.getSymbolAtLocation(node)
-    if (symbol === undefined) return null
-    return symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
-  }
-  const isArray = (type: ts.Type): boolean => {
-    if (type.isUnionOrIntersection()) return type.types.some(isArray)
-    return checker.isArrayType(type) || checker.isTupleType(type)
-  }
-  const isPrimitive = (type: ts.Type): boolean => {
-    if (type.isUnionOrIntersection()) return type.types.every(isPrimitive)
-    return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
-  }
-  const isOpaqueValue = (type: ts.Type): boolean => {
-    if (type.isUnion()) return type.types.every(isOpaqueValue)
-    return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
-  }
-  const terminalAt = (node: ts.Node) => {
-    const type = checker.getTypeAtLocation(node)
-    return isArray(type) || isPrimitive(type)
-  }
-  const functionOf = (expression: ts.Expression, seen: Set<ts.Symbol>): FunctionBody | null => {
-    const value = unwrap(expression)
-    if (ts.isArrowFunction(value) || ts.isFunctionExpression(value)) return value
-    const symbol = symbolOf(value)
-    if (symbol === null || seen.has(symbol)) return null
-    const next = new Set([...seen, symbol])
-    for (const declaration of symbol.declarations ?? []) {
-      if (ts.isFunctionDeclaration(declaration) || ts.isMethodDeclaration(declaration)) {
-        if (declaration.body !== undefined) return declaration as FunctionBody
-      }
-      if (ts.isVariableDeclaration(declaration) || ts.isPropertyAssignment(declaration)) {
-        if (declaration.initializer !== undefined) {
-          const body = functionOf(declaration.initializer, next)
-          if (body !== null) return body
-        }
-      }
-    }
-    return null
-  }
-  const returned = (body: FunctionBody): ts.Expression | null => {
-    if (!ts.isBlock(body.body)) return unwrap(body.body)
-    const statement = body.body.statements.find(ts.isReturnStatement)
-    return statement?.expression === undefined ? null : unwrap(statement.expression)
-  }
-  const memberOf = (value: Value, key: string, seen: Set<ts.Node>): Value | null => {
-    const resolved = staticValue(value.expression, value.values, seen)
-    const expression = resolved.expression
-    if (ts.isObjectLiteralExpression(expression)) {
-      for (const property of expression.properties) {
-        if (ts.isPropertyAssignment(property) && propertyName(property.name) === key) return staticValue(property.initializer, resolved.values, seen)
-        if (ts.isShorthandPropertyAssignment(property) && property.name.text === key) return staticValue(property.name, resolved.values, seen)
-      }
-    }
-    if (ts.isCallExpression(expression)) {
-      const body = calledBody(expression, resolved.values)
-      if (body === null) return null
-      const definition = constructorOf(body, new Set(), "check")
-      if (definition !== null) {
-        let index: number
-        if (key === "name") index = definition.name
-        else if (key === "holds") index = definition.holds
-        else return null
-        const argument = expression.arguments[index]
-        if (argument !== undefined) return staticValue(argument, resolved.values, seen)
-      } else {
-        const result = returned(body)
-        if (result !== null && !seen.has(body)) return memberOf({ expression: result, values: argumentsOf(body, expression, resolved.values) }, key, new Set([...seen, body]))
-      }
-    }
-    return null
-  }
-  const staticValue = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value => {
-    const value = unwrap(expression)
-    const unresolved = { expression: value, values }
-    if (seen.has(value)) return unresolved
-    const next = new Set([...seen, value])
-    if (ts.isIdentifier(value)) {
-      const symbol = symbolOf(value)
-      if (symbol === null) return unresolved
-      const bound = values.get(symbol)
-      if (bound !== undefined) return staticValue(bound.expression, bound.values, next)
-      for (const declaration of symbol.declarations ?? []) {
-        if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && ts.isVariableDeclarationList(declaration.parent) && (declaration.parent.flags & ts.NodeFlags.Const)) return staticValue(declaration.initializer, values, next)
-        if (ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent) && ts.isVariableDeclaration(declaration.parent.parent)) {
-          const owner = declaration.parent.parent
-          const key = propertyName(declaration.propertyName ?? declaration.name)
-          if (owner.initializer !== undefined && key !== null && ts.isVariableDeclarationList(owner.parent) && (owner.parent.flags & ts.NodeFlags.Const)) return memberOf({ expression: owner.initializer, values }, key, next) ?? unresolved
-        }
-      }
-    }
-    const parts = access(value)
-    if (parts !== null && parts.key !== null) return memberOf({ expression: parts.base, values }, parts.key, next) ?? unresolved
-    return unresolved
-  }
-  const valueOf = (expression: ts.Expression, values: Values): ts.Expression => {
-    const value = unwrap(expression)
-    if (ts.isIdentifier(value)) {
-      const symbol = symbolOf(value)
-      const bound = symbol === null ? undefined : values.get(symbol)
-      if (bound !== undefined) return staticValue(bound.expression, bound.values, new Set()).expression
-    }
-    if (access(value) !== null) return staticValue(value, values, new Set()).expression
-    return value
-  }
-  const calledBody = (call: ts.CallExpression, values: Values): FunctionBody | null => {
-    const expression = staticValue(call.expression, values, new Set()).expression
-    const resolved = functionOf(expression, new Set())
-    if (resolved !== null) return resolved
-    const declaration = checker.getResolvedSignature(call)?.declaration
-    if (declaration !== undefined && "body" in declaration && declaration.body !== undefined) return declaration as FunctionBody
-    return functionOf(expression, new Set())
-  }
-  const argumentsOf = (body: FunctionBody, call: ts.CallExpression, values: Values): Values => {
-    const local = new Map(values)
-    for (let index = 0; index < body.parameters.length; index++) {
-      const parameter = body.parameters[index]!
-      const argument = call.arguments[index]
-      const symbol = symbolOf(parameter.name)
-      if (symbol !== null && argument !== undefined) local.set(symbol, staticValue(argument, values, new Set()))
-    }
-    return local
-  }
-  const builtinDeclaration = (call: ts.CallExpression | ts.NewExpression) => {
-    const declaration = checker.getResolvedSignature(call)?.declaration
-    if (declaration === undefined || !libPaths.has(normalize(declaration.getSourceFile().fileName))) return null
-    if (!ts.isInterfaceDeclaration(declaration.parent)) return null
-    return { owner: declaration.parent.name.text, name: "name" in declaration && declaration.name !== undefined ? propertyName(declaration.name) : null }
-  }
-  const builtinMethod = (call: ts.CallExpression) => {
-    const declaration = builtinDeclaration(call)
-    return declaration !== null && methodOwners.has(declaration.owner)
-  }
-  const pureBuiltin = (call: ts.CallExpression) => {
-    const declaration = builtinDeclaration(call)
-    if (declaration === null) return false
-    const { owner, name } = declaration
-    if (owner === "ObjectConstructor") return name !== null && ["keys", "values", "entries"].includes(name)
-    if (owner === "JSON") return name === "stringify"
-    if (owner === "DateConstructor") return name === "parse" || name === "UTC"
-    if (["NumberConstructor", "StringConstructor", "BooleanConstructor"].includes(owner)) return true
-    return owner === "Math" && name !== "random"
-  }
-  const impureBuiltin = (call: ts.CallExpression | ts.NewExpression): string | null => {
-    const declaration = builtinDeclaration(call)
-    if (declaration === null) return null
-    if (declaration.owner === "Math" && declaration.name === "random") return "Math.random"
-    if (declaration.owner === "Performance" && declaration.name === "now") return "performance.now"
-    if (declaration.owner === "Crypto" && declaration.name === "randomUUID") return "crypto.randomUUID"
-    if (declaration.owner !== "DateConstructor") return null
-    if (ts.isNewExpression(call)) return "new Date"
-    if (declaration.name === null) return "Date"
-    return declaration.name === "now" ? "Date.now" : null
-  }
-  const argumentOf = (name: string) => {
-    if (name === "refuse") return 3
-    if (name === "otherwise") return 1
-    return 2
-  }
-  const baseConstructor = (body: FunctionBody, kind: ConstructorKind): Constructor | null => {
-    const path = normalize(body.getSourceFile().fileName)
-    const owner = body.parent
-    if (!ts.isVariableDeclaration(owner) || !ts.isIdentifier(owner.name)) return null
-    const name = owner.name.text
-    if (kind === "check" && path.endsWith(`/${rulesFile}`) && ["rule", "wait"].includes(name) && ts.isSourceFile(owner.parent.parent.parent)) return { name: 0, holds: 2 }
-    const names = kind === "check" ? ["check", "wait", "refuse", "guard"] : ["branch", "otherwise"]
-    if (!path.endsWith(`/${tableFile}`) || !names.includes(name)) return null
-    let ancestor: ts.Node = owner
-    while (!ts.isSourceFile(ancestor)) {
-      if (ts.isVariableDeclaration(ancestor) && ts.isIdentifier(ancestor.name) && ancestor.name.text === "engineFor" && ts.isSourceFile(ancestor.parent.parent.parent)) return { name: 0, holds: argumentOf(name) }
-      ancestor = ancestor.parent
-    }
-    return null
-  }
-  const constructors = { check: new Map<FunctionBody, Constructor | null>(), value: new Map<FunctionBody, Constructor | null>() }
-  const constructorOf = (body: FunctionBody, stack: Set<FunctionBody>, kind: ConstructorKind): Constructor | null => {
-    const base = baseConstructor(body, kind)
-    if (base !== null) return base
-    if (constructors[kind].has(body)) return constructors[kind].get(body)!
-    if (stack.has(body)) return null
-    let forwarded: ts.Expression | undefined
-    if (!ts.isBlock(body.body)) forwarded = unwrap(body.body)
-    else {
-      const returned = body.body.statements.find(ts.isReturnStatement)
-      if (returned !== undefined && returned.expression !== undefined) forwarded = unwrap(returned.expression)
-    }
-    let result: Constructor | null = null
-    if (forwarded !== undefined && ts.isCallExpression(forwarded)) {
-      const target = calledBody(forwarded, new Map())
-      const definition = target === null ? null : constructorOf(target, new Set([...stack, body]), kind)
-      if (definition !== null) {
-        const indexOf = (index: number) => {
-          const argument = forwarded.arguments[index]
-          if (argument === undefined) return -1
-          const symbol = symbolOf(unwrap(argument))
-          return body.parameters.findIndex((parameter) => symbol !== null && symbolOf(parameter.name) === symbol)
-        }
-        const name = indexOf(definition.name)
-        const holds = indexOf(definition.holds)
-        if (name >= 0 && holds >= 0) result = { name, holds }
-      }
-    }
-    constructors[kind].set(body, result)
-    return result
-  }
-  const ruleDefinition = (call: ts.CallExpression, values: Values): Constructor | null => {
-    const body = calledBody(call, values)
-    return body === null ? null : constructorOf(body, new Set(), "check")
-  }
-  const rowDefinition = (call: ts.CallExpression, values: Values): Constructor | null => {
-    const body = calledBody(call, values)
-    return body === null ? null : constructorOf(body, new Set(), "value")
-  }
-  const isBoolean = (type: ts.Type): boolean => {
-    if (type.isUnion()) return type.types.every(isBoolean)
-    return (type.flags & ts.TypeFlags.BooleanLike) !== 0
-  }
-  const lintRow = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): void => {
-    const argument = call.arguments[definition.holds]
-    const nameArgument = call.arguments[definition.name]
-    const nameValue = nameArgument === undefined ? null : valueOf(nameArgument, values)
-    const name = nameValue !== null && ts.isStringLiteral(nameValue) ? nameValue.text : nameArgument?.getText() ?? "row"
-    const refuse = (node: ts.Node, decision: string) => findings.push({ rule: name, via, finding: `${position(node)}: row ${name} value must not contain ${decision}` })
-    const inspect = (node: ts.Node): void => {
-      if (ts.isTypeNode(node)) return
-      if (ts.isConditionalExpression(node)) refuse(node, "conditional expressions")
-      if (ts.isIfStatement(node)) refuse(node, "if statements")
-      if (ts.isSwitchStatement(node)) refuse(node, "switch statements")
-      if (ts.isBinaryExpression(node) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind) && !isBoolean(checker.getTypeAtLocation(node))) refuse(node, `value-picking ${node.operatorToken.getText()}`)
-      ts.forEachChild(node, inspect)
-    }
-    const returnsOf = (body: FunctionBody): ts.Expression[] => {
-      if (!ts.isBlock(body.body)) return [unwrap(body.body)]
-      const expressions: ts.Expression[] = []
-      const visit = (node: ts.Node): void => {
-        if (ts.isFunctionLike(node)) return
-        if (ts.isReturnStatement(node) && node.expression !== undefined) expressions.push(node.expression)
-        else ts.forEachChild(node, visit)
-      }
-      visit(body.body)
-      return expressions
-    }
-    const inspected = new Set<FunctionBody>()
-    const resolveClosure = (expression: ts.Expression, values: Values, stack: Set<FunctionBody>): void => {
-      const resolved = staticValue(expression, values, new Set())
-      const value = unwrap(resolved.expression)
-      const closure = functionOf(value, new Set())
-      if (closure !== null) {
-        if (inspected.has(closure)) return
-        inspected.add(closure)
-        inspect(closure.body)
-        for (const result of returnsOf(closure)) resolveClosure(result, resolved.values, new Set([...stack, closure]))
-        return
-      }
-      if (ts.isCallExpression(value)) {
-        const body = calledBody(value, resolved.values)
-        if (body === null || stack.has(body)) return
-        for (const result of returnsOf(body)) resolveClosure(result, argumentsOf(body, value, resolved.values), new Set([...stack, body]))
-        return
-      }
-      ts.forEachChild(value, child => { if (ts.isExpression(child)) resolveClosure(child, resolved.values, stack) })
-    }
-    if (argument !== undefined) resolveClosure(argument, values, new Set())
-  }
-  const bindValue = (name: ts.BindingName, value: Value, values: Values): void => {
-    if (ts.isIdentifier(name)) {
-      const symbol = symbolOf(name)
-      if (symbol !== null) values.set(symbol, value)
-      return
-    }
-    for (const element of name.elements) {
-      if (ts.isOmittedExpression(element)) continue
-      const key = propertyName(element.propertyName ?? element.name)
-      if (key === null || element.dotDotDotToken !== undefined) continue
-      const member = memberOf(value, key, new Set())
-      if (member !== null) bindValue(element.name, member, values)
-    }
-  }
-  const staticArray = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] | null => {
-    const resolved = staticValue(expression, values, new Set())
-    const value = resolved.expression
-    if (!ts.isArrayLiteralExpression(value) || seen.has(value)) return null
-    const next = new Set([...seen, value])
-    const elements: Value[] = []
-    for (const element of value.elements) {
-      if (ts.isSpreadElement(element)) {
-        const spread = staticArray(element.expression, resolved.values, next)
-        if (spread === null) return null
-        elements.push(...spread)
-      } else {
-        elements.push(staticValue(element, resolved.values, new Set()))
-      }
-    }
-    return elements
-  }
-  const possibleValues = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] => {
-    const resolved = staticValue(expression, values, new Set())
-    const value = resolved.expression
-    if (seen.has(value)) return [resolved]
-    const next = new Set([...seen, value])
-    if (ts.isConditionalExpression(value)) return [...possibleValues(value.whenTrue, resolved.values, next), ...possibleValues(value.whenFalse, resolved.values, next)]
-    if (ts.isBinaryExpression(value) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(value.operatorToken.kind)) return [...possibleValues(value.left, resolved.values, next), ...possibleValues(value.right, resolved.values, next)]
-    const parts = access(value)
-    if (parts !== null) {
-      const elements = staticArray(parts.base, resolved.values, new Set())
-      if (elements !== null && ts.isElementAccessExpression(value)) return elements
-      if (parts.key !== null) return possibleValues(parts.base, resolved.values, next).map(owner => memberOf(owner, parts.key!, new Set()) ?? resolved)
-    }
-    if (ts.isCallExpression(value)) {
-      const method = access(value.expression)
-      const builtin = builtinDeclaration(value)
-      if (method !== null && builtin !== null && ["Array", "ReadonlyArray"].includes(builtin.owner) && builtin.name === "find") {
-        const elements = staticArray(method.base, resolved.values, new Set())
-        if (elements !== null) return elements
-      }
-      const body = calledBody(value, resolved.values)
-      if (body !== null && !seen.has(body)) {
-        const result = returned(body)
-        if (result !== null) return possibleValues(result, argumentsOf(body, value, resolved.values), new Set([...next, body]))
-      }
-    }
-    return [resolved]
-  }
+  const definitions = definitionsOf(checker, libPaths)
+  const { symbolOf, terminalAt, isOpaqueValue, functionOf, returned, staticValue, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues } = definitions
+  const lintRow = rowLintOf(checker, definitions, position)
   const analyze = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): RuleReads => {
     const nameArgument = call.arguments[definition.name]
     const name = nameArgument === undefined ? undefined : valueOf(nameArgument, values)
@@ -439,22 +46,14 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     const impure = new Set<string>()
     const mutable = new Set<string>()
     const globals = new Set<ts.Symbol>()
-    const holds = call.arguments[definition.holds]
+    const holds = call.arguments[definition.closure]
     const held = holds === undefined ? null : staticValue(holds, values, new Set())
     let closure = held === null ? null : functionOf(held.expression, new Set())
     if (closure === null) {
       result.problems.push(`${position(holds ?? call)}: cannot see what ${holds?.getText() ?? "holds"} reads`)
       return result
     }
-    const expressionBody = !ts.isBlock(closure.body) || (!ts.isArrowFunction(closure) && closure.body.statements.length === 1 && ts.isReturnStatement(closure.body.statements[0]!) && closure.body.statements[0]!.expression !== undefined)
-    if (!expressionBody) findings.push({ rule: result.name, via, finding: `${position(closure)}: rule ${result.name} is one expression over its subject` })
-    const checkClosure = (node: ts.Node): void => {
-      if (ts.isTypeNode(node)) return
-      if (ts.isIfStatement(node)) findings.push({ rule: result.name, via, finding: `${position(node)}: rule ${result.name} must not contain if statements` })
-      if (ts.isSwitchStatement(node)) findings.push({ rule: result.name, via, finding: `${position(node)}: rule ${result.name} must not contain switch statements` })
-      ts.forEachChild(node, checkClosure)
-    }
-    checkClosure(closure.body)
+    findings.push(...ruleShapeFindings(closure, result.name, via, position))
     let closureValues = new Map([...held!.values, ...values])
     if (root === "closure") {
       const nameSymbol = nameArgument === undefined ? null : symbolOf(unwrap(nameArgument))
@@ -711,20 +310,12 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
       if (definition !== null) {
         const rule = analyze(node, definition, values, via ?? position(node))
         results.push(rule)
-        for (const finding of rule.problems) findings.push({ rule: rule.name, via: rule.via, finding })
-        for (const impurity of rule.impure) {
-          const separator = impurity.lastIndexOf(": ")
-          const at = impurity.slice(0, separator)
-          const name = impurity.slice(separator + 2)
-          const action = name === "process.env" ? "read" : "call"
-          findings.push({ rule: rule.name, via: rule.via, finding: `${at}: rule ${rule.name} must not ${action} ${name}` })
-        }
-        for (const finding of rule.mutable) findings.push({ rule: rule.name, via: rule.via, finding: finding.replace(": reads ", `: rule ${rule.name} reads `) })
+        findings.push(...readFindings(rule))
         return
       }
       const row = rowDefinition(node, values)
       if (row !== null) {
-        lintRow(node, row, values, via ?? position(node))
+        findings.push(...lintRow(node, row, values, via ?? position(node)))
         ts.forEachChild(node, (child) => discover(child, values, via, stack))
         return
       }
