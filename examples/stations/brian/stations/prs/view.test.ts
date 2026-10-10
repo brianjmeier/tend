@@ -56,12 +56,13 @@ test("the PR explanation carries the board row and actual PR-root and Facts-root
   const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger()) }
   expect(explanation.row.matched).toBe("Later")
   expect(explanation.row.passedOver.find(entry => entry.row === "Muted")?.failed.reads).toEqual([
-    { path: "gh.head", kind: "value", value: headOf(3802) },
-    { path: "memory.mutedAt", kind: "value", value: null },
+    { path: "me", kind: "value", value: DEV },
+    { path: "pr.gh.head", kind: "value", value: headOf(3802) },
+    { path: "pr.memory.mutedAt", kind: "value", value: null },
   ])
   expect(explanation.row.passedOver.find(entry => entry.row === "Yours")?.failed.reads).toEqual([
-    { path: "gh.author", kind: "value", value: "reviewer-alpha" },
-    { path: "input", kind: "value", value: DEV },
+    { path: "me", kind: "value", value: DEV },
+    { path: "pr.gh.author", kind: "value", value: "reviewer-alpha" },
   ])
   for (const entry of explanation.row.passedOver) expect(Array.isArray(entry.failed.reads)).toBe(true)
 })
@@ -111,7 +112,7 @@ test("copied PR checks carry their evidence root into a view table", () => {
     const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
     const explanation = explainRow(pr!, DEV, switches, emptyLedger())
     expect(explanation.matched).toBe("Yours")
-    expect(explanation.checks.flatMap(check => check.reads)).toContainEqual({ path: "gh.author", kind: "value", value: DEV })
+    expect(explanation.checks.flatMap(check => check.reads)).toContainEqual({ path: "pr.gh.author", kind: "value", value: DEV })
     expect(explanation.checks.flatMap(check => check.reads).some(read => read.kind === "absent")).toBe(false)
   } finally {
     SITUATIONS.rows = original

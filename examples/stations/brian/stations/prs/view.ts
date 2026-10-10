@@ -8,9 +8,8 @@ import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect } from "./lib/lanes/memory"
-import { engineFor, withReads, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
+import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
-import { READS } from "./rules.reads"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
@@ -243,9 +242,7 @@ const saysNext: Says = (pr, me) => {
 
 type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation }
 const prs = engineFor<Facts>()
-const on = (name: string, reason: string, holds: Holds): Check<Facts> => ({
-  ...prs.check(name, reason, (f) => holds(f.pr, f.me)), readSubject: (f) => f.pr,
-})
+const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
@@ -327,9 +324,10 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {
   const matched = table.rows.find(row => row.name === shown.matched) ?? table.otherwise
-  const readsOf = (check: Check<F, F, string>, passed: boolean) => withReads([
-    { name: check.name, reason: check.reason, doesWait: check.waits, passed },
-  ], READS, check.readSubject(facts), facts.me)[0]!
+  const readsOf = (check: Check<F, F, string>, passed: boolean) => ({
+    name: check.name, reason: check.reason, doesWait: check.waits, passed,
+    reads: trace(check.holds, facts, facts.me).reads,
+  })
   return {
     matched: shown.matched,
     checks: matched.checks.map(check => readsOf(check, true)),

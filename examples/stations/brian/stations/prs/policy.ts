@@ -1,10 +1,9 @@
-import { differingLeaves, evaluateObligations, generationOf, minted, obligations, withReads, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, minted, obligations, trace, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { threadsAwaitingAuthor } from "./facts"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
-import { READS } from "./rules.reads"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 
@@ -126,15 +125,13 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     const lane = lanes.find((item) => item.name === laneName)
     if (lane === undefined) throw new Error(`Unknown PR lane: ${laneName}`)
     const subjectOf = (state: ExplanationState) => asSeenBy(state.pr, laneName, lane.switch === null ? "off" : state.switches[lane.switch])
-    const evaluationOf = (state: ExplanationState) => {
-      const subject = subjectOf(state)
-      const evaluation = standingOf(subject, laneName, state.me, ledger, lane.rules)
-      return { ...evaluation, checks: withReads(evaluation.checks, READS, subject, state.me) }
-    }
+    const evaluationOf = (state: ExplanationState) => standingOf(subjectOf(state), laneName, state.me, ledger, lane.rules)
+    const subject = subjectOf(state)
     const evaluation = evaluationOf(state)
     return {
       ...evaluation,
-      wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, evaluation.checks.filter((check) => !check.passed).flatMap((check) => READS[check.name as keyof typeof READS]), (before, after) => differingLeaves(subjectOf(before), subjectOf(after))),
+      checks: evaluation.checks.map((check, index) => ({ ...check, reads: trace(lane.rules[index]!.holds, subject, me).reads })),
+      wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, (before, after) => differingLeaves(subjectOf(before), subjectOf(after)), 2),
     }
   }
   const history = ledger.receipts.filter((receipt) => receipt.route.startsWith(`pr:${pr.gh.number}:`))

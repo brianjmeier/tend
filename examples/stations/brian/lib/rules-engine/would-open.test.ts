@@ -50,19 +50,17 @@ test("diff follows a real assignment from outstanding to assigned to satisfied",
   expect(diff(during, after)).toEqual({ ...emptyDiff, newlySatisfied: after.satisfied })
 })
 
-test("wouldOpen skips unrelated leaves and no-op moves before evaluating them", () => {
-  const seen: State[] = []
+test("wouldOpen offers opening moves without unrelated or unchanged moves", () => {
   const moves: Move<State>[] = [
     { name: "Unrelated", apply: (s) => ({ ...s, other: true }) },
     { name: "Unchanged", apply: (s) => s },
     { name: "Allow", apply: (s) => ({ ...s, allowed: true }) },
   ]
-  const results = wouldOpen(initial, moves, (s) => { seen.push(s); return evaluate(s, [work], emptyLedger()) }, starts, ["allowed"], differingLeaves)
+  const results = wouldOpen(initial, moves, (s) => evaluate(s, [work], emptyLedger()), starts, differingLeaves, 2)
   expect(results).toEqual([{ moves: ["Allow"], diff: { ...emptyDiff, clearedChecks: ["allowed"] } }])
-  expect(seen).toEqual([initial, { ...initial, allowed: true }])
 })
 
-test("wouldOpen returns single moves then pairs only among moves that do not open alone", () => {
+test("wouldOpen returns single moves, then pairs that do not contain an opening set", () => {
   const state = { a: false, b: false, both: false, third: false }
   const moves: Move<typeof state>[] = [
     { name: "Both", apply: (s) => ({ ...s, both: true }) },
@@ -73,41 +71,74 @@ test("wouldOpen returns single moves then pairs only among moves that do not ope
   const results = wouldOpen(state, moves, (s) => evaluateObligations({
     checks: [rule<typeof state>("ready", "waiting", (s) => s.both || (s.a && s.b))],
     obligations: () => ({ owed: [work], suspended: null }),
-  }, s, "me", emptyLedger(), at), starts, ["a", "b", "both", "third"], differingLeaves)
+  }, s, "me", emptyLedger(), at), starts, differingLeaves, 2)
   expect(results.map((result) => result.moves)).toEqual([["Both"], ["A", "B"]])
   for (const result of results) expect(result.diff).toEqual({ ...emptyDiff, clearedChecks: ["ready"] })
 })
 
-test("wouldOpen does not search past two moves or offer moves when already starting or nothing is owed", () => {
+test("wouldOpen finds a sequence whose first move only matters because a later move needs it", () => {
+  const state = { gate: false, key: false }
+  const moves: Move<typeof state>[] = [
+    { name: "Key", apply: (s) => (s.gate ? s : { ...s, key: true }) },
+    { name: "Gate", apply: (s) => ({ ...s, gate: true }) },
+  ]
+  const results = wouldOpen(state, moves, (s) => evaluateObligations({
+    checks: [rule<typeof state>("ready", "waiting", (s) => s.gate && s.key)],
+    obligations: () => ({ owed: [work], suspended: null }),
+  }, s, "me", emptyLedger(), at), starts, differingLeaves, 2)
+  expect(results.map((result) => result.moves)).toEqual([["Key", "Gate"]])
+})
+
+test("wouldOpen stops at its depth and offers nothing when already starting or nothing is owed", () => {
   const state = { a: false, b: false, c: false }
   const moves: Move<typeof state>[] = [
     { name: "A", apply: (s) => ({ ...s, a: true }) },
     { name: "B", apply: (s) => ({ ...s, b: true }) },
     { name: "C", apply: (s) => ({ ...s, c: true }) },
   ]
-  expect(wouldOpen(state, moves, (s) => evaluateObligations({
+  const threeOf = (s: typeof state) => evaluateObligations({
     checks: [rule<typeof state>("ready", "waiting", (s) => s.a && s.b && s.c)],
     obligations: () => ({ owed: [work], suspended: null }),
-  }, s, "me", emptyLedger(), at), starts, ["a", "b", "c"], differingLeaves)).toEqual([])
+  }, s, "me", emptyLedger(), at)
+  expect(wouldOpen(state, moves, threeOf, starts, differingLeaves, 2)).toEqual([])
+  expect(wouldOpen(state, moves, threeOf, starts, differingLeaves, 3).map((result) => result.moves)).toEqual([["A", "B", "C"]])
   const allow: Move<State> = { name: "Allow", apply: (s) => ({ ...s, allowed: true }) }
-  expect(wouldOpen(initial, [allow], (s) => evaluate(s, [], emptyLedger()), starts, ["allowed"], differingLeaves)).toEqual([])
-  let evaluations = 0
-  expect(wouldOpen({ ...initial, allowed: true }, [allow], (s) => { evaluations += 1; return evaluate(s, [work], emptyLedger()) }, starts, [], differingLeaves)).toEqual([])
-  expect(evaluations).toBe(1)
+  expect(wouldOpen(initial, [allow], (s) => evaluate(s, [], emptyLedger()), starts, differingLeaves, 2)).toEqual([])
+  expect(wouldOpen({ ...initial, allowed: true }, [allow], (s) => evaluate(s, [work], emptyLedger()), starts, differingLeaves, 2)).toEqual([])
 })
 
-test.each([
-  { reads: [""], changed: ["allowed"], opens: true },
-  { reads: ["allowed"], changed: [""], opens: true },
-  { reads: ["memory"], changed: ["memory.mode"], opens: true },
-  { reads: ["memory.mode"], changed: ["memory"], opens: true },
-  { reads: ["memory.mode"], changed: ["memory.modes"], opens: false },
-])("wouldOpen intersects dotted paths: %j", ({ reads, changed, opens }) => {
-  const results = wouldOpen(initial, [{ name: "Allow", apply: (s) => ({ ...s, allowed: true }) }], (s) => evaluate(s, [work], emptyLedger()), starts, reads, () => changed)
-  expect(results.map((result) => result.moves)).toEqual(opens ? [["Allow"]] : [])
+test("wouldOpen finds work created by a move when no check fails", () => {
+  const state = { requested: false }
+  const evaluationOf = (s: typeof state) => evaluateObligations({
+    checks: [], obligations: () => ({ owed: s.requested ? [work] : [], suspended: null }),
+  }, s, "me", emptyLedger(), at)
+  const before = structuredClone(state)
+  const results = wouldOpen(state, [{ name: "Request", apply: (s) => ({ ...s, requested: true }) }], evaluationOf, starts, differingLeaves, 2)
+  expect(results).toEqual([{ moves: ["Request"], diff: { ...emptyDiff, newlyOwed: [{ ...work, assignmentIds: [] }] } }])
+  expect(state).toEqual(before)
 })
 
-test("a failing whole-subject read tries every move even when no changed leaf is reported", () => {
-  const results = wouldOpen(initial, [{ name: "Allow", apply: s => ({ ...s, allowed: true }) }], s => evaluate(s, [work], emptyLedger()), starts, [""], () => [])
-  expect(results.map(result => result.moves)).toEqual([["Allow"]])
+test("wouldOpen may repeat a move that changes the state again", () => {
+  const state = { count: 0 }
+  const evaluationOf = (s: typeof state) => evaluateObligations({
+    checks: [rule<typeof state>("ready", "waiting", (s) => s.count === 2)],
+    obligations: () => ({ owed: [work], suspended: null }),
+  }, s, "me", emptyLedger(), at)
+  expect(wouldOpen(state, [{ name: "Increment", apply: (s) => ({ count: s.count + 1 }) }], evaluationOf, starts, differingLeaves, 2).map((entry) => entry.moves)).toEqual([["Increment", "Increment"]])
+})
+
+
+test("opening coverage counts repeated moves", () => {
+  const state = { count: 0, alternative: false }
+  const evaluationOf = (s: typeof state) => evaluateObligations({
+    checks: [rule<typeof state>("ready", "waiting", (s) => s.count === 2 || (s.count === 1 && s.alternative))],
+    obligations: () => ({ owed: [work], suspended: null }),
+  }, s, "me", emptyLedger(), at)
+  const moves: Move<typeof state>[] = [
+    { name: "Increment", apply: (s) => ({ ...s, count: s.count + 1 }) },
+    { name: "Alternative", apply: (s) => ({ ...s, alternative: true }) },
+  ]
+  expect(wouldOpen(state, moves, evaluationOf, starts, differingLeaves, 2).map(entry => entry.moves)).toEqual([
+    ["Increment", "Increment"], ["Increment", "Alternative"],
+  ])
 })

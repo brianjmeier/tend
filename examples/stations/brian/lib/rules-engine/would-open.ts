@@ -1,4 +1,3 @@
-import { pathsIntersect } from "./check"
 import type { ObligationEvaluation, ObligationId, Standing } from "./ledger"
 
 export type EvaluationDiff = {
@@ -28,26 +27,30 @@ export const diff = (before: ObligationEvaluation, after: ObligationEvaluation):
 export type Move<S> = { name: string; apply: (state: S) => S }
 export type Opening = { moves: string[]; diff: EvaluationDiff }
 
-export const wouldOpen = <S, E extends ObligationEvaluation>(state: S, moves: readonly Move<S>[], evaluate: (state: S) => E, starts: (evaluation: E) => boolean, failingReads: readonly string[], changedPaths: (before: S, after: S) => readonly string[]): Opening[] => {
-  const before = evaluate(state)
-  if (starts(before)) return []
-  const relevant = moves.map((move) => ({ move, state: move.apply(state) })).filter((entry) =>
-    failingReads.includes("") || changedPaths(state, entry.state).some((path) => failingReads.some((read) => pathsIntersect(read, path))),
-  )
+type Reached<S, E> = { state: S; moves: string[]; evaluation: E }
+
+export const wouldOpen = <S, E extends ObligationEvaluation>(state: S, moves: readonly Move<S>[], evaluate: (state: S) => E, starts: (evaluation: E) => boolean, changedPaths: (before: S, after: S) => readonly string[], depth: number): Opening[] => {
+  const start: Reached<S, E> = { state, moves: [], evaluation: evaluate(state) }
+  if (starts(start.evaluation)) return []
   const openings: Opening[] = []
-  const held: typeof relevant = []
-  for (const entry of relevant) {
-    const after = evaluate(entry.state)
-    if (starts(after)) openings.push({ moves: [entry.move.name], diff: diff(before, after) })
-    else held.push(entry)
-  }
-  for (let left = 0; left < held.length; left += 1) {
-    for (let right = left + 1; right < held.length; right += 1) {
-      const first = held[left]!
-      const second = held[right]!
-      const after = evaluate(second.move.apply(first.state))
-      if (starts(after)) openings.push({ moves: [first.move.name, second.move.name], diff: diff(before, after) })
+  const isCovered = (taken: readonly string[]) => openings.some((opening) => opening.moves.every((name) => taken.filter((move) => move === name).length >= opening.moves.filter((move) => move === name).length))
+  let frontier = [start]
+  for (let step = 0; step < depth; step += 1) {
+    const next: Reached<S, E>[] = []
+    for (const at of frontier) {
+      for (const move of moves) {
+        const taken = [...at.moves, move.name]
+        if (!isCovered(taken)) {
+          const after = move.apply(at.state)
+          if (changedPaths(at.state, after).length > 0) {
+            const reached = { state: after, moves: taken, evaluation: evaluate(after) }
+            if (starts(reached.evaluation)) openings.push({ moves: taken, diff: diff(start.evaluation, reached.evaluation) })
+            else next.push(reached)
+          }
+        }
+      }
     }
+    frontier = next
   }
   return openings
 }
