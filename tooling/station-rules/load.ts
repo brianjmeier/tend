@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile, readlink, stat } from "node:fs/promises"
 import { dirname, relative, resolve } from "node:path"
-import type { DirectoryLink, Source } from "./reads"
+import type { DirectoryLink, Source } from "./program"
 import { readTypeScriptLibs } from "./typescript-lib"
 
 export const loadStationSources = async (root: string, station: string) => {
@@ -21,7 +21,7 @@ export const loadStationSources = async (root: string, station: string) => {
   }
   await visit(resolve(root, "examples/stations"))
   const directory = relative(root, resolve(root, station))
-  const entries = sources.filter(({ path }) => path.startsWith(`${directory}/`) && !path.endsWith("/rules.reads.ts")).map(({ path }) => path)
+  const entries = sources.filter(({ path }) => path.startsWith(`${directory}/`)).map(({ path }) => path)
   if (entries.length === 0) throw new Error(`No station sources: ${station}`)
   return { sources, links, entries, libs: await readTypeScriptLibs() }
 }

@@ -1,6 +1,6 @@
 import ts from "typescript"
 import { unwrap, type Constructor, type Definitions, type FunctionBody, type Values } from "./definitions"
-import type { RuleFinding, RuleReads } from "./reads"
+import type { RuleFinding, RuleLint } from "./lint"
 
 export const rowLintOf = (checker: ts.TypeChecker, definitions: Definitions, position: (node: ts.Node) => string) => {
   const { valueOf, staticValue, functionOf, calledBody, argumentsOf } = definitions
@@ -66,6 +66,10 @@ export const ruleShapeFindings = (closure: FunctionBody, rule: string, via: stri
   if (!expressionBody) findings.push({ rule, via, finding: `${position(closure)}: rule ${rule} must be one expression over its subject` })
   const inspect = (node: ts.Node): void => {
     if (ts.isTypeNode(node)) return
+    if (ts.isCallExpression(node)) {
+      const invoked = unwrap(node.expression)
+      if ((ts.isArrowFunction(invoked) || ts.isFunctionExpression(invoked)) && ts.isBlock(invoked.body)) findings.push({ rule, via, finding: `${position(invoked)}: rule ${rule} must be one expression over its subject` })
+    }
     if (ts.isIfStatement(node)) findings.push({ rule, via, finding: `${position(node)}: rule ${rule} must not contain if statements` })
     if (ts.isSwitchStatement(node)) findings.push({ rule, via, finding: `${position(node)}: rule ${rule} must not contain switch statements` })
     ts.forEachChild(node, inspect)
@@ -74,7 +78,7 @@ export const ruleShapeFindings = (closure: FunctionBody, rule: string, via: stri
   return findings
 }
 
-export const readFindings = (rule: RuleReads): RuleFinding[] => [
+export const purityFindings = (rule: RuleLint): RuleFinding[] => [
   ...rule.problems.map(finding => ({ rule: rule.name, via: rule.via, finding })),
   ...rule.impure.map(impurity => {
     const separator = impurity.lastIndexOf(": ")

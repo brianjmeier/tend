@@ -36,21 +36,9 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     if (symbol === undefined) return null
     return symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
   }
-  const isArray = (type: ts.Type): boolean => {
-    if (type.isUnionOrIntersection()) return type.types.some(isArray)
-    return checker.isArrayType(type) || checker.isTupleType(type)
-  }
-  const isPrimitive = (type: ts.Type): boolean => {
-    if (type.isUnionOrIntersection()) return type.types.every(isPrimitive)
-    return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
-  }
   const isOpaqueValue = (type: ts.Type): boolean => {
     if (type.isUnion()) return type.types.every(isOpaqueValue)
     return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
-  }
-  const terminalAt = (node: ts.Node) => {
-    const type = checker.getTypeAtLocation(node)
-    return isArray(type) || isPrimitive(type)
   }
   const functionOf = (expression: ts.Expression, seen: Set<ts.Symbol>): FunctionBody | null => {
     const value = unwrap(expression)
@@ -250,11 +238,13 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
       return
     }
     for (const element of name.elements) {
-      if (ts.isOmittedExpression(element)) continue
-      const key = propertyName(element.propertyName ?? element.name)
-      if (key === null || element.dotDotDotToken !== undefined) continue
-      const member = memberOf(value, key, new Set())
-      if (member !== null) bindValue(element.name, member, values)
+      if (!ts.isOmittedExpression(element)) {
+        const key = propertyName(element.propertyName ?? element.name)
+        if (key !== null && element.dotDotDotToken === undefined) {
+          const member = memberOf(value, key, new Set())
+          if (member !== null) bindValue(element.name, member, values)
+        }
+      }
     }
   }
   const staticArray = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] | null => {
@@ -302,7 +292,7 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     }
     return [resolved]
   }
-  return { symbolOf, terminalAt, isOpaqueValue, functionOf, returned, staticValue, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues }
+  return { symbolOf, isOpaqueValue, functionOf, returned, staticValue, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues }
 }
 
 export type Definitions = ReturnType<typeof definitionsOf>

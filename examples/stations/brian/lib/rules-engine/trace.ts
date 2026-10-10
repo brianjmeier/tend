@@ -1,4 +1,8 @@
-import type { ReadValue } from "./reads"
+export type ReadValue =
+  | { path: string; kind: "value"; value: string | number | boolean | null }
+  | { path: string; kind: "list"; length: number }
+  | { path: string; kind: "record"; size: number }
+  | { path: string; kind: "absent" }
 
 export type Traced<T> = { result: T; reads: ReadValue[] }
 

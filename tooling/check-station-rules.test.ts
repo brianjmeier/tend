@@ -4,8 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { checkStationRules } from "./check-station-rules"
-import { analyzeClosureReads, type AnalysisInput } from "./station-rules/reads"
-import { generateReadsFile, stationOf } from "./station-rules/reads-file"
+import type { AnalysisInput } from "./station-rules/lint"
 import { readTypeScriptLibs } from "./station-rules/typescript-lib"
 
 const checker = join(import.meta.dir, "check-station-rules.ts")
@@ -119,12 +118,7 @@ const api = {
   path: "examples/stations/brian/lib/rules-engine/rules.ts",
   text: `export const rule = <F>(name: string, reason: string, holds: (subject: F) => boolean) => ({ name, reason, holds })`,
 }
-const withReads = (input: AnalysisInput): AnalysisInput => {
-  const rules = analyzeClosureReads(input)
-  const stations = [...new Set(rules.map(({ via }) => stationOf(via)!))]
-  return { ...input, sources: [...input.sources, ...stations.map(station => ({ path: `${station}/rules.reads.ts`, text: generateReadsFile(rules.filter(({ via }) => stationOf(via) === station)) }))] }
-}
-const lint = (text: string, helpers: readonly { path: string; text: string }[]) => checkStationRules(async () => withReads({
+const lint = (text: string, helpers: readonly { path: string; text: string }[]) => checkStationRules(async () => ({
   sources: [api, { path: fixture, text: `import { rule } from "../../lib/rules-engine/rules"\n${text}` }, ...helpers],
   libs,
   links: [],
@@ -221,7 +215,7 @@ export const direct = rule("direct", "held", (subject: { ready: boolean }) => de
 
 test("the checker analyzes every injected station and preserves constructor directory links", async () => {
   const other = "examples/stations/another/stations/other/rules.ts"
-  expect(await checkStationRules(async () => withReads({
+  expect(await checkStationRules(async () => ({
     sources: [api, { path: fixture, text: `import { rule } from "./lib/rules-engine/rules"
 export const ready = rule("ready", "held", (subject: boolean) => { return subject })` },
       { path: other, text: `import { rule } from "./lib/rules-engine/rules"
@@ -359,5 +353,13 @@ export const ready = engine.otherwise("Ready", shown(true))`)).toEqual([
 test("a boolean-or-null result still picks a value", async () => {
   expect(await lintRows(`export const ready = engine.otherwise("Ready", f => f.text && f.ready)`)).toEqual([
     `${fixture}:3: row Ready value must not contain value-picking &&`,
+  ])
+})
+
+
+test("an immediately invoked block cannot hide statements inside a rule", async () => {
+  expect(await lint(`export const ready = rule("ready", "held", (subject: { ready: boolean }) =>
+  (() => { const value = subject.ready; return value })())`, [])).toEqual([
+    `${fixture}:3: rule ready must be one expression over its subject`,
   ])
 })

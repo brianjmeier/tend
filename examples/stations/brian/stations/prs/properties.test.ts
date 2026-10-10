@@ -16,7 +16,7 @@ import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { rowOf } from "./view"
 import { NO_PROJECTS } from "./lib/inbox"
-import { READS } from "./rules.reads"
+import { trace } from "./lib/rules-engine/trace"
 
 const TODAY: Code = { factsOf, mergedFactsOf, settle, lanes, remember, presses, emptyMemory, asSeenBy }
 
@@ -118,15 +118,14 @@ describe("the review lane today", () => {
 })
 
 describe("fidelity: what the lanes read that the model holds still", () => {
-  const committed: ReadonlyMap<string, readonly string[]> = new Map(Object.entries(READS))
   const pinnedOf = <A>(model: Model<A, Seen>, lane: Lane, stride: number) => {
     const view = (seen: Seen) => seen.forLane(lane)
     const moved = movedPathsOf(model, sampleOf(model, stride), view)
-    const reads = new Map(lane.rules.map((rule) => {
-      const paths = committed.get(rule.name)
-      if (paths === undefined) throw new Error(`${lane.name}/${rule.name}: missing committed reads`)
-      return [rule.name, new Set(paths)] as const
-    }))
+    const reads = new Map(lane.rules.map(rule => [rule.name, new Set<string>()]))
+    for (const state of sampleOf(model, stride)) {
+      const subject = view(model.concrete(state))
+      for (const rule of lane.rules) for (const read of trace(rule.holds, subject, ME).reads) reads.get(rule.name)!.add(read.path)
+    }
     return Object.fromEntries(pinnedReadsOf(reads, moved))
   }
   const ONE_SIDE = { isCaughtUp: ["readAt"], isNotMuted: ["gh.head"], isNotGivenUp: ["gh.head", "memory.failedRetryable"] }

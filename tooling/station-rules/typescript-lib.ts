@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import ts from "typescript"
-import type { Source } from "./reads"
+import type { Source } from "./program"
 
 export const readTypeScriptLibs = async (): Promise<readonly Source[]> => {
   const directory = dirname(ts.getDefaultLibFilePath({ target: ts.ScriptTarget.ES2022 }))
