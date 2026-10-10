@@ -23,6 +23,12 @@ const BEFORE_SLOT_PREFIX = `${STATE_DOCUMENT_FILENAME}.before-`
 export const stateDocumentBeforeSlotPath = (stateDirectory: string, writtenBy: string): string =>
   join(stateDirectory, `${BEFORE_SLOT_PREFIX}${writtenBy}`)
 
+export const stateDocumentBeforeSlotBuild = (name: string): string | undefined =>
+  name.startsWith(BEFORE_SLOT_PREFIX) ? name.slice(BEFORE_SLOT_PREFIX.length) : undefined
+
+export const stateDocumentRolledBackPath = (stateDirectory: string, writtenBy: string): string =>
+  join(stateDirectory, `${STATE_DOCUMENT_FILENAME}.rolled-back-${writtenBy}`)
+
 export type StateDocumentLog = Pick<DaemonLog, "info" | "warn" | "error">
 
 export const stateDocumentGenerationPath = (stateDirectory: string, generation: number): string =>

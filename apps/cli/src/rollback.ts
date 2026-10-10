@@ -3,6 +3,13 @@ import { homedir, userInfo } from "node:os"
 import { basename, dirname, join } from "node:path"
 
 import { downgradeChoiceFor } from "../../daemon/src/machines/remote-downgrade-choice"
+import {
+  STATE_DOCUMENT_KEPT_GENERATIONS,
+  stateDocumentBeforeSlotBuild,
+  stateDocumentBeforeSlotPath,
+  stateDocumentGenerationPath,
+  stateDocumentRolledBackPath,
+} from "../../daemon/src/state/state-document-store"
 import { isRemoteMachineId } from "../../daemon/src/machines/machine-id"
 import { relateBuilds } from "../../../packages/protocol/src/build-version"
 import { isBuildIdentity, isRecord } from "../../../packages/protocol/src/wire-vocabulary"
@@ -10,9 +17,7 @@ import { EXIT_OK, EXIT_REFUSED, EXIT_USAGE } from "./tend-api"
 
 const BUNDLE_IDENTIFIER = "dev.michiadas.tend"
 const DAEMON_LABEL = `${BUNDLE_IDENTIFIER}.daemon`
-const DOCUMENT = "state-document.json"
-const BEFORE_PREFIX = `${DOCUMENT}.before-`
-const KEPT_GENERATIONS = [1, 2, 3] as const
+const KEPT_GENERATIONS = Array.from({ length: STATE_DOCUMENT_KEPT_GENERATIONS }, (_, index) => index + 1)
 const RELEASE_POLL_MS = 100
 const RELEASE_PATIENCE_MS = 30_000
 
@@ -169,23 +174,22 @@ const newerRemotesThan = async (io: RollbackIo, target: string): Promise<readonl
 
 const planRollback = async (io: RollbackIo): Promise<RollbackPlan> => {
   const state = io.stateDirectory
-  const slots = (await io.files.list(state)).filter((name) => name.startsWith(BEFORE_PREFIX))
+  const slots = (await io.files.list(state)).filter((name) => stateDocumentBeforeSlotBuild(name) !== undefined)
   if (slots.length > 1) {
     throw new RollbackRefusal(`${state} keeps more than one earlier state document (${slots.join(", ")}); keep the one to return to.`)
   }
-  const documentPath = join(state, DOCUMENT)
+  const documentPath = stateDocumentGenerationPath(state, 0)
   const current = factsOf(documentPath, await io.files.readText(documentPath))
-  const slotName = slots[0]
-  if (slotName === undefined || relateBuilds(slotName.slice(BEFORE_PREFIX.length), current.buildId) !== "remote-newer") {
+  const target = slots[0] === undefined ? undefined : stateDocumentBeforeSlotBuild(slots[0])
+  if (target === undefined || relateBuilds(target, current.buildId) !== "remote-newer") {
     const remotes = await newerRemotesThan(io, current.buildId)
     if (remotes.length > 0) return { kind: "remotes", target: current.buildId, remotes }
-    if (slotName === undefined) {
+    if (target === undefined) {
       throw new RollbackRefusal(`${state} keeps no state document from an earlier build; there is nothing to roll back to.`)
     }
-    throw new RollbackRefusal(`The state document was written by Tend ${current.buildId}, which is not newer than ${slotName.slice(BEFORE_PREFIX.length)}; there is nothing to roll back.`)
+    throw new RollbackRefusal(`The state document was written by Tend ${current.buildId}, which is not newer than ${target}; there is nothing to roll back.`)
   }
-  const slot = join(state, slotName)
-  const target = slotName.slice(BEFORE_PREFIX.length)
+  const slot = stateDocumentBeforeSlotPath(state, target)
   const kept = factsOf(slot, await io.files.readText(slot))
   if (kept.buildId !== target) {
     throw new RollbackRefusal(`${slot} was written by Tend ${kept.buildId}, not ${target}.`)
@@ -203,7 +207,7 @@ const planRollback = async (io: RollbackIo): Promise<RollbackPlan> => {
   }
   const aside = await freeName(
     io,
-    (cycle) => join(state, `${DOCUMENT}.rolled-back-${from}${cycleSuffix(cycle)}`),
+    (cycle) => `${stateDocumentRolledBackPath(state, from)}${cycleSuffix(cycle)}`,
     (name) => [name, ...KEPT_GENERATIONS.map((generation) => `${name}.${generation}`)],
   )
   const rolledBackApplication = await freeName(
@@ -255,9 +259,9 @@ const waitForDaemonRelease = async (io: RollbackIo, service: string): Promise<bo
 }
 
 const restoreKeptDocument = async (io: RollbackIo, plan: MacRollback): Promise<void> => {
-  const documentPath = join(io.stateDirectory, DOCUMENT)
+  const documentPath = stateDocumentGenerationPath(io.stateDirectory, 0)
   for (const generation of KEPT_GENERATIONS) {
-    const kept = `${documentPath}.${generation}`
+    const kept = stateDocumentGenerationPath(io.stateDirectory, generation)
     if ((await io.files.modifiedAt(kept)) !== undefined) await io.files.move(kept, `${plan.aside}.${generation}`)
   }
   await io.files.keepAlso(documentPath, plan.aside)
