@@ -897,7 +897,6 @@ test("an updating machine keeps its last rows, frozen under the updating words, 
   })
 
   machine.setState(updatingTo86)
-  machine.setState("reconnecting")
 
   expect(merger.current().stations).toMatchObject([{
     id: "workers",

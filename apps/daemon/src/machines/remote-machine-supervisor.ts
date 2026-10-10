@@ -37,6 +37,7 @@ export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   connect(): Promise<DaemonChannelClient | undefined>
   stationSettled(stationId: string): void
+  unreachable(): void
   rearm(): void
   stop(): Promise<void>
 }
@@ -129,7 +130,7 @@ export const createRemoteMachineSupervisor = (options: {
   let lastReason: ConnectionFailureReason | undefined
   const settled = new Set<string>()
   let updating: { readonly convergence: Convergence; landed: boolean; fresh: boolean } | undefined
-  const setState = (state: ConnectionState): void => {
+  const setState = (state: ConnectionState | "reconnecting"): void => {
     if (!stopped && updating === undefined) options.snapshots.setState(state)
   }
   const publishUpdate = (): void => {
@@ -184,7 +185,7 @@ export const createRemoteMachineSupervisor = (options: {
       lastReason = reason
       setState({ kind: "reconnecting", attempt: attempts + 1, reason })
     } else {
-      options.snapshots.setState("reconnecting")
+      setState("reconnecting")
     }
   }
 
@@ -383,6 +384,7 @@ export const createRemoteMachineSupervisor = (options: {
       settled.add(stationId)
       publishUpdate()
     },
+    unreachable: () => setState("reconnecting"),
     rearm: () => {
       if (stopped) return
       backoff.reset()

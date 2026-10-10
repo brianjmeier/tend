@@ -1370,3 +1370,67 @@ test("an update whose stations all loaded waits for the new remote's first snaps
   expect(snapshots.connectionState()).toEqual({ kind: "connected" })
   await supervisor.stop()
 })
+
+test("a call that finds an updating machine unreachable keeps the updating words, and after the update it reads reconnecting", async () => {
+  const client = streamingClient()
+  const deploying = Promise.withResolvers<void>()
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: {
+      id: machineId,
+      deployDaemon: async (converging) => {
+        converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+        await deploying.promise
+        return client
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+  })
+
+  const connected = supervisor.connect()
+  await waitFor(() => snapshots.connectionState().kind === "updating")
+  supervisor.unreachable()
+  expect(snapshots.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
+  deploying.resolve()
+  await connected
+  await waitFor(() => client.opened())
+  supervisor.stationSettled("workers")
+  expect(snapshots.connectionState()).toEqual({ kind: "connected" })
+  supervisor.unreachable()
+  expect(snapshots.connectionState().kind).toBe("reconnecting")
+  await supervisor.stop()
+})
+
+test("an update whose stream closes before it opens, for the reason that last failed it, stops saying updating", async () => {
+  const waits = controlledWait()
+  let deployments = 0
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async ({ onClosed }) => { onClosed() },
+  }
+  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => ["workers"],
+    machine: {
+      id: machineId,
+      deployDaemon: async (converging) => {
+        deployments += 1
+        if (deployments === 1) throw unavailable()
+        converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+        return client
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  await waitFor(() => waits.waits.length === 1)
+  waits.waits[0]!.release()
+  await waitFor(() => deployments === 2 && waits.waits.length === 2)
+  expect(snapshots.connectionState().kind).not.toBe("updating")
+  await supervisor.stop()
+})

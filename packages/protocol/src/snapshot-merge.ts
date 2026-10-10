@@ -576,7 +576,6 @@ export const createSnapshotMerger = (options: {
         setState: (nextState) => {
           let connection = state.connection
           let standing: MachineState["state"]
-          if (nextState === "reconnecting" && state.state === "updating") return
           if (nextState === "provisioning") {
             standing = "provisioning"
           } else if (nextState === "ready") {

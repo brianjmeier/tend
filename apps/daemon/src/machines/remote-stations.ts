@@ -1040,6 +1040,7 @@ export const createRemoteStationCoordinator = (options: {
     const owner = ownership.get(stationId)?.machine.id
     if (!stopped && owner !== undefined) machines.get(owner)?.supervisor.stationSettled(stationId)
   }
+  const unreachable = (machineId: string): void => machines.get(machineId)?.supervisor.unreachable()
   const settles = async (stationId: string, current: () => boolean, sync: () => Promise<void>): Promise<void> => {
     try {
       await sync()
@@ -1359,7 +1360,7 @@ export const createRemoteStationCoordinator = (options: {
       } catch (error) {
         if (stopped || !current()) return false
         if (!isUnavailable(managed.machine.id, error)) throw error
-        managed.snapshots.setState("reconnecting")
+        managed.supervisor.unreachable()
         return false
       }
       ownership.recordRetirement(generation)
@@ -1497,7 +1498,7 @@ export const createRemoteStationCoordinator = (options: {
       } catch (error) {
         if (stopped) return
         if (isUnavailable(machine.id, error)) {
-          snapshots.setState("reconnecting")
+          unreachable(machine.id)
           return
         }
         standing.set(carry.slot, {
@@ -1707,7 +1708,7 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(resolved.machine.id, error)) {
-            resolved.snapshots.setState("reconnecting")
+            unreachable(resolved.machine.id)
             if (publicationSync) throw error
             return
           }
@@ -1761,7 +1762,7 @@ export const createRemoteStationCoordinator = (options: {
       } catch (error) {
         if (stopped || !current()) return
         if (isUnavailable(machine.id, error)) {
-          if (!isUploading) snapshots.setState("reconnecting")
+          if (!isUploading) unreachable(machine.id)
           if (publicationSync) throw error
           return
         }
@@ -1813,7 +1814,7 @@ export const createRemoteStationCoordinator = (options: {
         } catch (error) {
           if (stopped || !current()) return
           if (isUnavailable(machine.id, error)) {
-            snapshots.setState("reconnecting")
+            unreachable(machine.id)
             if (publicationSync) throw error
             return
           }
