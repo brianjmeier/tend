@@ -301,7 +301,7 @@ need to be uninstalled before installing the first release-key build.
 
 1. Commit the desired version consistently in `native/tend-shell/tauri.conf.json`,
    `native/tend-shell/Cargo.toml` (and its lockfile), and
-   `packages/protocol/src/wire-vocabulary.ts` (`TEND_BUILD_ID`).
+   `packages/protocol/src/wire-vocabulary.ts` (`TEND_BUILD_VERSION`).
 2. Set the numeric marketing version in `tauri.android.conf.json` and
    `tauri.ios.conf.json`. Increase Android `bundle.android.versionCode` and iOS
    `bundle.iOS.bundleVersion` together, above the last released counter. They are

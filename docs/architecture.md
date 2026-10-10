@@ -353,9 +353,12 @@ rather than outliving it.
 Three identities deliberately answer different questions. `protocolVersion`
 says only that the wire envelope has a compatible shape. `TEND_BUILD_ID` in
 [`packages/protocol/src/wire-vocabulary.ts`](../packages/protocol/src/wire-vocabulary.ts) identifies the Tend
-product build carried by health and `hello`; today it is pinned to the app
-version, so it detects version skew but cannot distinguish two rebuilds of the
-same version. An optional `artifactGeneration` identifies the exact Linux
+product build carried by health and `hello`: `<version>+<digest>`, where the
+version is `TEND_BUILD_VERSION` and the digest is the twelve-hex source digest
+`tooling/build/build-id.ts` hands every bundler, so two rebuilds of one version
+differ. The relay joins its deploy stamp after the digest with a dot
+(`<version>+<digest>.<stamp>`); a build made outside `build-id.ts` is the bare
+version. Ordering reads the version alone (`build-version.ts`). An optional `artifactGeneration` identifies the exact Linux
 runtime-and-daemon-bundle pair deployed on a remote host. Local daemons omit
 it. Remote daemons capture it from their active manifest once at startup and
 reuse it on health and `hello`. Generation is private deployment identity, not
@@ -760,7 +763,8 @@ The desktop modules retain narrow responsibilities:
   one `climb_retirement` ladder for upgrade and shutdown retirement alike.
 - `src/desktop/wire_vocabulary.rs` — includes
   `packages/protocol/src/wire-vocabulary.ts`; the shell's build identity is
-  parsed from the same line the daemon exports. Tests pin the version ring
+  `TEND_BUILD_VERSION`, parsed from the same line the daemon exports, joined
+  with the digest cargo was built with. Tests pin the version ring
   across that constant, `Cargo.toml`, and `tauri.conf.json`.
 
 Platform composition is explicit in `apps/desktop/src/main.tsx` and

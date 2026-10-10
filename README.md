@@ -31,7 +31,7 @@ draw, your station code can draw, and the other way round.
 
 ## Status
 
-The current alpha is `TEND_BUILD_ID` in
+The current alpha is `TEND_BUILD_VERSION` in
 `packages/protocol/src/wire-vocabulary.ts`, and a build matches its daemon and
 SDK exactly (see [Versions](#versions-and-installing-an-older-build)). The
 earlier `0.1.x` development builds precede this reset.
@@ -292,7 +292,7 @@ build in [`apps/mobile/README.md`](apps/mobile/README.md).
 ## Versions and installing an older build
 
 The public version is SemVer, beginning with `0.0.1-alpha.1`. Its exact value
-is shared by `TEND_BUILD_ID` in `packages/protocol/src/wire-vocabulary.ts`,
+is shared by `TEND_BUILD_VERSION` in `packages/protocol/src/wire-vocabulary.ts`,
 `native/tend-shell/Cargo.toml` (and its lockfile entry), and the base
 `native/tend-shell/tauri.conf.json`. Keep them aligned for every release.
 
