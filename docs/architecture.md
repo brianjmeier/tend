@@ -182,7 +182,19 @@ adapter can vary; they are not themselves a measure of depth.
   file as itself and a first sighting is stamped exactly once. Every
   refusal, quarantine and migration is a `daemonLog` line a person can
   read; a permission or I/O failure on the current file is still a boot
-  failure, not a quarantine.
+  failure, not a quarantine. Opening a document another build wrote keeps
+  its bytes as `state-document.json.before-<that build>` (own inode, any
+  older slot removed); the generations rotate past it. `tend-daemon
+  --prepare --state-directory <dir>` restores a private copy of the first
+  generation present under this build and exits 0, or 1 with the refusing
+  sentence, before the lock or any migration (`bootstrap/daemon-prepare.ts`).
+  `tend rollback` (`apps/cli/src/rollback.ts`) sets the newer document and
+  its generations aside as `state-document.json.rolled-back-<build>`
+  (`.~N~` when that name is taken), moves the slot back over the document
+  and the previous app back from `installs/previous/`, and chooses the
+  downgrade of every remote whose last deployed build is newer; the next
+  deploy to that remote does the same with the remote's own slot
+  (`machines/remote-downgrade.ts`).
 - `apps/daemon/src/state/state-writer.ts` — the deep module at the durable-mutation seam.
   Modules that own asynchronous effects (terminal calls, remote calls,
   teardown) perform those effects outside the writer; every accepted document
@@ -271,7 +283,8 @@ reader-owned ledger.
 
 | File | Truth it holds |
 |---|---|
-| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`) | that daemon's own hosted canvas: stations, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, and any file the daemon refused set aside by name |
+| `state-document.json` (+ `.1`…`.3`, `.rejected-<stamp>`, `.before-<build>`, `.rolled-back-<build>[.~N~]`) | that daemon's own hosted canvas: stations, sessions (launch + token + terminal id + mailbox + lifecycle owner), draws, conditions, archive, invocation store — under a `schemaVersion`/`buildId` envelope; the three previous accepted documents beside it, any file the daemon refused set aside by name, the document the build before this one wrote, and the documents `tend rollback` set aside |
+| `machines/<id>/downgrade` + `machines/<id>/remote-build` | the reading daemon's per-remote downgrade choice (`tend rollback` writes it, the next deploy spends it) and the build that remote last ran |
 | `remote-station-ownership-v1.json` | the reading daemon's durable SSH declarations, including pending/unconfirmed ownership and confirmed activations (§6) |
 | `hosted-staging/` + `hosted-stations/` | station source this hosting daemon was handed, staged and promoted |
 | `program-adapters-v1/` | the materialized pi shim + extension (§5) |

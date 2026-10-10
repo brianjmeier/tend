@@ -22,6 +22,7 @@ bin/tend prompt <session> --delivery queue|steer <message…>
 bin/tend action <station> <name> [--input <json>] [k=v…]
 bin/tend draw <station> --input <json>
 bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --export adds the trace capture
+bin/tend rollback [--yes]                    return this Mac and its remotes to the build before the last install
 ```
 
 - **Where it talks:** `--socket <path>`, else `TEND_SOCKET`, else this
@@ -64,6 +65,18 @@ bin/tend diagnose [--lines <n>] [--export <file>]  the daemon log's tail; --expo
   bounded TEL-01 trace ring). `--export <file>` writes both as one JSON
   bundle, mode 0600. A dead daemon is a line on stderr; exit 2 only when
   there is neither a log nor a daemon.
+- **Rollback:** `rollback`, like `diagnose`, needs no daemon and runs only
+  on the Mac. Without `--yes` it says what goes back and what is lost (the
+  kept document's revision, the time it was kept, each remote that returns)
+  and changes nothing. With `--yes` it quits Tend, boots the daemon out and
+  waits for launchd to let go, returns the previous app from
+  `installs/previous/` (the newer one goes to `installs/rolled-back/`),
+  restores the kept `state-document.json.before-<build>` with the newer
+  document set aside as `.rolled-back-<build>`, chooses the downgrade of
+  every remote that runs a newer build, and opens Tend again. Each step is
+  printed as it is done; a step that fails stops there and Tend starts as it
+  stands. Run again once the Mac is back, it chooses the downgrade of the
+  remotes that are still newer and touches nothing else.
 - **Importing an existing pi session** into a conversation is a documented
   sequence of these commands (spawn, archive, copy the JSONL, restore,
   revive): see [`docs/import-pi-session.md`](import-pi-session.md).
