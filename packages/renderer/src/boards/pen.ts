@@ -697,7 +697,7 @@ export type PenWorld = {
   readonly reach?: number
   readonly slop?: number
   readonly snap?: { readonly targets: readonly SnapTarget[]; readonly scale: number }
-}
+} & ({ readonly pick?: never } | { readonly pick: (shapes: readonly BoardShape[], at: BoardPoint, reach: number) => BoardShape | undefined })
 
 const snapExtent = (targets: readonly SnapTarget[], ids: readonly string[]): Box | undefined => {
   const selected = new Set(ids)
@@ -740,7 +740,7 @@ const constrainedSnap = (
   return { to: { x: anchor.x + sx * width, y: anchor.y + sy * height }, guides: axis === "x" ? [x!] : [y!], bypass }
 }
 
-export const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => hitShape(world.shapes, at, world.ends, world.reach)
+export const hitIn = (world: PenWorld, at: BoardPoint): BoardShape | undefined => world.pick === undefined ? hitShape(world.shapes, at, world.ends, world.reach) : world.pick(world.shapes, at, world.reach ?? REACH_PX.mouse)
 
 type PickedUnit = { readonly shape: BoardShape; readonly ids: readonly string[] }
 

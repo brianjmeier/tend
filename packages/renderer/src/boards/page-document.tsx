@@ -24,7 +24,7 @@ type PageMirror = {
   readonly watched: () => readonly string[]
 }
 
-export const pageMirrorOf = (watch: (selectors: readonly string[]) => void, anchorAt: HtmlFrame["anchorAt"]): PageMirror => {
+export const pageMirrorOf = (watch: (selectors: readonly string[]) => void, anchorAt: HtmlFrame["anchorAt"], scrollRegion: HtmlFrame["scrollRegion"]): PageMirror => {
   let boxes: ReadonlyMap<string, PageBox | null> = new Map()
   let targets: readonly (BoardTarget | undefined)[] = []
   let held: HeldPress | null = null
@@ -50,6 +50,7 @@ export const pageMirrorOf = (watch: (selectors: readonly string[]) => void, anch
     flush()
   }
   const frame: HtmlFrame = {
+    scrollRegion,
     anchorAt,
     locate: (selector) => {
       want(selector)
@@ -117,6 +118,7 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   const bridge = useRef<PageBridge | null>(null)
   const mirror = useRef<ReturnType<typeof pageMirrorOf> | null>(null)
   const picks = useRef(new Map<number, { readonly answer: (pick: PageAnchorPick | null) => void; readonly stop: () => void }>())
+  const scrolls = useRef(new Map<number, { readonly answer: (dx: number) => void; readonly stop: () => void; readonly dx: number }>())
   const nextPick = useRef(0)
   const ready = useRef(false)
   const revision = useRef(0)
@@ -124,7 +126,7 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   const news = useRef(onNews)
   news.current = onNews
   const latest = (): HtmlShapeHooks => hooks.current!
-  const { picking, picked, goes, drawings } = latest()
+  const { picking, picked, goes, drawings, regions, regionView } = latest()
 
   const send = (order: PageOrder) => {
     if (ready.current) bridge.current?.send(order)
@@ -150,6 +152,7 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
       stopWaiting.current = null
       revision.current += 1
       bridge.current?.send(pageOrder(html, revision.current, latest().picking, latest().picked ?? null))
+      send({ kind: "regions", regions: latest().regions, view: latest().regionView })
       if (held.watched().length > 0) bridge.current?.send({ kind: "watch", selectors: held.watched() })
       return
     }
@@ -157,6 +160,15 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
     const view = element.ownerDocument.defaultView
     if (view === null) return
     switch (event.kind) {
+      case "region-scrolled": {
+        const pending = scrolls.current.get(event.request)
+        if (pending !== undefined) {
+          scrolls.current.delete(event.request)
+          pending.stop()
+          pending.answer(event.dx)
+        }
+        return
+      }
       case "anchor-pick": {
         const pending = picks.current.get(event.request)
         if (pending !== undefined) {
@@ -167,9 +179,11 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
         return
       }
       case "height":
+        if (!latest().frames.visible(element)) return
         if (event.px > 0) news.current(nonce, { kind: "height", px: event.px })
         return
       case "boxes":
+        if (!latest().frames.visible(element)) return
         held.boxes(event.boxes)
         news.current(nonce, { kind: "frame", frame: held.frame })
         return
@@ -227,6 +241,8 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   }
 
   const close = () => {
+    for (const pending of scrolls.current.values()) { pending.stop(); pending.answer(pending.dx) }
+    scrolls.current.clear()
     for (const pending of picks.current.values()) {
       pending.stop()
       pending.answer(null)
@@ -254,6 +270,14 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
         picks.current.set(request, { answer, stop })
         send({ kind: "anchor-at", request, at })
       })
+    }, (at, dx) => {
+      if (!ready.current) return Promise.resolve(dx)
+      const request = ++nextPick.current
+      return new Promise(answer => {
+        const stop = latest().frames.wait(PAGE_READY_MS, () => { scrolls.current.delete(request); answer(dx) })
+        scrolls.current.set(request, { answer, stop, dx })
+        send({ kind: "region-scroll", request, at, dx })
+      })
     })
     mirror.current = held
     try {
@@ -279,6 +303,9 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   useEffect(() => {
     send({ kind: "drawings", hits: drawings })
   }, [drawings])
+  useEffect(() => {
+    send({ kind: "regions", regions, view: regionView })
+  }, [regions, regionView])
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
     const observer = new MutationObserver(() => send({ kind: "tokens", tokens: tokens() }))

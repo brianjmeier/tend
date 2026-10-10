@@ -28,3 +28,17 @@ test("layout treats each anchored element as its own drawing surface", () => {
 test("ids in comments, removed elements and quoted attributes cannot hold a mark", () => {
   expect([...pageIds(`<!-- <p id="comment"> --><script><p id="script"></script><div data-html="<p id='fake'>" id="real">Words</div>`)]).toEqual(["real"])
 })
+
+test("an automatic arrow between two doc elements routes in board coordinates after measurement", () => {
+  const source: BoardRecord = { revision: 1, shapes: [
+    { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 900, html: '<figure id="first"></figure><figure id="second"></figure>' },
+    { id: "a", kind: "rect", x: 24, y: 32, w: 100, h: 40, anchor: { page: "doc", element: "first" }, placement: { x: 32, y: 180, scale: 1 } },
+    { id: "b", kind: "rect", x: 240, y: 40, w: 160, h: 56, anchor: { page: "doc", element: "second" }, placement: { x: 32, y: 480, scale: 1 } },
+    { id: "obstacle", kind: "rect", x: 250, y: 500, w: 100, h: 160 },
+    { id: "link", kind: "arrow", from: "a", to: "b", route: "auto" },
+  ] }
+  const arrow = layoutAnchoredBoard(source).shapes[4]!
+  if (arrow.kind !== "arrow") throw new Error("Expected an arrow")
+  expect(arrow.points?.[0]!.x).toBeGreaterThan(100)
+  expect(arrow.points?.at(-1)!.y).toBeGreaterThan(600)
+})

@@ -82,6 +82,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var childrenOf = getter(E, "children");
   var appendChild = method(N, "appendChild");
   var removeChild = method(N, "removeChild");
+  var insertBefore = method(N, "insertBefore");
+  var scrollLeftOf = getter(E, "scrollLeft");
+  var scrollLeftTo = setter(E, "scrollLeft");
   var childNodesOf = getter(N, "childNodes");
   var nodeTypeOf = getter(N, "nodeType");
   var dataOf = getter(w.CharacterData.prototype, "data");
@@ -175,6 +178,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var pendingPick = null;
   var drawings = [];
   var drawingPress = null;
+  var regionSpecs = [];
+  var regionView = null;
+  var regions = [];
   var gestureScale = 1;
 
   var send = function (message) { if (port !== null) portPost(port, message); };
@@ -277,6 +283,81 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var rect = rectOf(element);
     return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
   };
+  var regionOf = function (element) {
+    for (var i = 0; i < regions.length; i += 1) if (regions[i].element === element) return regions[i];
+    return null;
+  };
+  var measuredBox = function (element) {
+    var box = boxOf(element);
+    var region = regionOf(element);
+    if (region === null) return box;
+    var clip = boxOf(region.viewport);
+    box.region = { origin: { x: clip.x - region.x0 * region.scale - region.scroll, y: clip.y - region.y0 * region.scale }, scale: region.scale, clip: clip };
+    return box;
+  };
+  var applyRegions = function () {
+    if (regionView === null) return;
+    var found = all(doc, "figure.tend-board[id]");
+    var next = [];
+    for (var i = 0; i < found.length; i += 1) {
+      var element = found[i];
+      var region = regionOf(element);
+      if (region === null) {
+        var viewport = createElement(doc, "div");
+        var surface = createElement(doc, "div");
+        setAttribute(viewport, "data-tend-region", "");
+        appendChild(viewport, surface);
+        insertBefore(element, viewport, childNodesOf(element)[0] || null);
+        region = { element: element, viewport: viewport, surface: surface, x0: 0, y0: 0, width: 0, height: 0, scale: 1, scroll: 0 };
+        (function (held) {
+          listen(held.viewport, "scroll", function () { held.scroll = scrollLeftOf(held.viewport); reportBoxes(); }, { passive: true });
+        })(region);
+      }
+      var spec = null;
+      for (var j = 0; j < regionSpecs.length; j += 1) if (regionSpecs[j].element === idOf(element)) spec = regionSpecs[j];
+      var bounds = spec === null ? { x: 0, y: 0, w: 0, h: 0 } : spec.bounds;
+      region.x0 = MathMin(0, bounds.x);
+      region.y0 = MathMin(0, bounds.y);
+      region.width = MathMax(0, bounds.x + bounds.w) - region.x0 + 24;
+      region.height = MathMax(0, bounds.y + bounds.h) - region.y0 + 24;
+      region.scale = 1;
+      if (regionView.phone) {
+        var fit = MathMin(1, boxOf(element).w / region.width);
+        var floor = spec === null || spec.minimumLabel === null ? 0 : 10.5 / (spec.minimumLabel * regionView.screenScale);
+        region.scale = MathMax(fit, floor);
+      }
+      var style = styleOf(region.viewport);
+      setProperty(style, "width", "100%");
+      setProperty(style, "height", region.height * region.scale + "px");
+      setProperty(style, "overflow-x", "auto");
+      setProperty(style, "overflow-y", "hidden");
+      setProperty(style, "touch-action", "pan-x");
+      setProperty(style, "overscroll-behavior-x", "contain");
+      setProperty(styleOf(region.surface), "width", region.width * region.scale + "px");
+      setProperty(styleOf(region.surface), "height", region.height * region.scale + "px");
+      var limit = MathMax(0, region.width * region.scale - boxOf(region.viewport).w);
+      region.scroll = MathMin(limit, MathMax(0, region.scroll));
+      scrollLeftTo(region.viewport, region.scroll);
+      put(next, region);
+    }
+    regions = next;
+  };
+  var scrollRegion = function (at, dx) {
+    if (regionView === null || dx === 0) return dx;
+    for (var i = regions.length - 1; i >= 0; i -= 1) {
+      var held = regions[i], box = boxOf(held.element);
+      if (at.x >= box.x && at.x <= box.x + box.w && at.y >= box.y && at.y <= box.y + box.h) {
+        var clip = boxOf(held.viewport);
+        var limit = MathMax(0, held.width * held.scale - clip.w);
+        var before = held.scroll;
+        held.scroll = MathMin(limit, MathMax(0, before + dx / regionView.screenScale));
+        scrollLeftTo(held.viewport, held.scroll);
+        reportBoxes();
+        return dx - (held.scroll - before) * regionView.screenScale;
+      }
+    }
+    return dx;
+  };
   var targetOf = function (element) {
     var parts = [];
     var current = element;
@@ -332,8 +413,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var boxes = [];
     for (var i = 0; i < watched.length; i += 1) {
       var element = findOne(watched[i]);
-      var box = element === null ? null : boxOf(element);
-      put(boxes, { selector: watched[i], box: box === null ? null : { x: box.x, y: box.y, w: box.w, h: box.h, text: wordsOf(element) } });
+      var box = element === null ? null : measuredBox(element);
+      put(boxes, { selector: watched[i], box: box === null ? null : O.assign({}, box, { text: wordsOf(element) }) });
     }
     send({ kind: "boxes", boxes: boxes });
   };
@@ -438,6 +519,15 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var order = msgData(event);
     if (order === null || typeof order !== "object") return;
     switch (order.kind) {
+      case "regions":
+        regionSpecs = order.regions;
+        regionView = order.view;
+        applyRegions();
+        reportLayout();
+        return;
+      case "region-scroll":
+        send({ kind: "region-scrolled", request: order.request, dx: scrollRegion(order.at, order.dx) });
+        return;
       case "drawings":
         drawings = order.hits;
         return;
@@ -452,6 +542,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
           send({ kind: "broken", reason: refused instanceof w.Error ? apply(strSlice, refused.message, [0, 300]) : "The page could not be placed." });
           return;
         }
+        regions = [];
+        applyRegions();
         applyTokens(order.tokens);
         applyMarks();
         hovered = null;
@@ -492,7 +584,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
           if (candidate !== "" && count === 1) element = candidate;
           else anchored = parentElementOf(anchored);
         }
-        send({ kind: "anchor-pick", request: order.request, pick: element === "" ? null : { element: element, text: wordsOf(anchored), box: boxOf(anchored) } });
+        send({ kind: "anchor-pick", request: order.request, pick: element === "" ? null : { element: element, text: wordsOf(anchored), box: measuredBox(anchored) } });
         return;
       }
       case "clear-selection":
@@ -515,7 +607,15 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   listen(w, "wheel", function (event) {
     prevent(event);
     if (!isTrusted(event)) return;
-    send({ kind: "wheel", dx: deltaXOf(event), dy: deltaYOf(event), mode: deltaModeOf(event), zoom: ctrlOf(event) || metaOf(event), x: clientX(event), y: clientY(event) });
+    var dx = deltaXOf(event), dy = deltaYOf(event), mode = deltaModeOf(event), zoom = ctrlOf(event) || metaOf(event);
+    if (!zoom && regions.length > 0) {
+      if (shiftOf(event)) { if (dx === 0) dx = dy; dy = 0; }
+      var unit = 1;
+      if (mode === 1) unit = 16;
+      if (mode === 2) unit = regionView.wheelPage;
+      if (unit > 0) dx = scrollRegion({ x: clientX(event), y: clientY(event) }, dx * unit) / unit;
+    }
+    if (dx !== 0 || dy !== 0) send({ kind: "wheel", dx: dx, dy: dy, mode: mode, zoom: zoom, x: clientX(event), y: clientY(event) });
   }, { capture: true, passive: false });
   listen(w, "gesturestart", function (event) {
     prevent(event);
@@ -535,6 +635,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var hitsDrawing = function (x, y) {
     for (var i = 0; i < drawings.length; i += 1) {
       var hit = drawings[i];
+      var allowed = hit.clip === undefined || (x >= hit.clip.x && x <= hit.clip.x + hit.clip.w && y >= hit.clip.y && y <= hit.clip.y + hit.clip.h);
+      if (allowed) {
       if (hit.kind === "stroke") {
         for (var j = 1; j < hit.points.length; j += 1) {
           var a = hit.points[j - 1], b = hit.points[j];
@@ -544,10 +646,13 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
           if (MathHypot(x - a.x - t * dx, y - a.y - t * dy) <= hit.width / 2) return true;
         }
       } else if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) {
-        if (hit.kind === "box") return true;
+        if (hit.kind === "box" && (hit.filled || MathMin(x - hit.x, hit.x + hit.w - x, y - hit.y, hit.y + hit.h - y) <= 6)) return true;
         var nx = (x - hit.x - hit.w / 2) / (hit.w / 2), ny = (y - hit.y - hit.h / 2) / (hit.h / 2);
-        if (hit.kind === "ellipse" && nx * nx + ny * ny <= 1) return true;
-        if (hit.kind === "diamond" && MathAbs(nx) + MathAbs(ny) <= 1) return true;
+        var radius = MathMin(hit.w, hit.h) / 2;
+        var ellipse = MathHypot(nx, ny), diamond = MathAbs(nx) + MathAbs(ny);
+        if (hit.kind === "ellipse" && ellipse <= 1 && (hit.filled || (1 - ellipse) * radius <= 6)) return true;
+        if (hit.kind === "diamond" && diamond <= 1 && (hit.filled || (1 - diamond) * radius <= 6)) return true;
+      }
       }
     }
     return false;

@@ -1,4 +1,4 @@
-import { measureBoardAnchor, layoutAnchoredBoard } from "../../../boards/src/board-anchors"
+import { measureBoardAnchor, layoutAnchoredBoard, routeAcrossAnchors } from "../../../boards/src/board-anchors"
 
 import { isBoxKind, linkOf, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
 import { fitBoxToText } from "../../../boards/src/board-text"
@@ -106,7 +106,7 @@ export const applyOpsLocally = (
     touched.size === 0
       ? held
       : { ...held, shapes: held.shapes.map((shape) => (touched.has(shape.id) ? settled(shape) : shape)) }
-  const routed = geometry ? layoutAnchoredBoard(fitted) : fitted
+  const routed = geometry ? layoutAnchoredBoard(fitted) : routeAcrossAnchors(fitted)
   return { ...routed, revision: held.revision + 1 }
 }
 

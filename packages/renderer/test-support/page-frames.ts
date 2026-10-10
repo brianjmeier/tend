@@ -8,7 +8,7 @@ export type PagePoint = { readonly x: number; readonly y: number }
 export type PageLayout = {
   readonly elementAt: (doc: Document, at: PagePoint) => Element | null
   readonly height: number
-}
+} & ({ readonly bounds?: never } | { readonly bounds: (element: Element) => { readonly x: number; readonly y: number; readonly w: number; readonly h: number } })
 
 export type PageKeys = { readonly metaKey?: boolean; readonly ctrlKey?: boolean; readonly shiftKey?: boolean; readonly altKey?: boolean }
 
@@ -48,6 +48,7 @@ export const bridgedPages = (layout: PageLayout) => {
   const waiting: { readonly at: number; readonly then: () => void }[] = []
   const parent = { name: "the board" }
   const frames: PageFrames = {
+    visible: () => true,
     nonce: () => `nonce-${(serial += 1)}`,
     wait: (ms, then) => {
       const entry = { at: clock + ms, then }
@@ -73,6 +74,10 @@ export const bridgedPages = (layout: PageLayout) => {
       const measure = win.Element.prototype.getBoundingClientRect
       win.Element.prototype.getBoundingClientRect = function (this: Element) {
         const rect = measure.call(this)
+        if (layout.bounds !== undefined && this !== root) {
+          const box = layout.bounds(this)
+          return { ...rect, x: box.x, y: box.y, left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h, width: box.w, height: box.h, toJSON: () => box } as DOMRect
+        }
         return this === root ? ({ ...rect, height, bottom: height, toJSON: () => ({}) } as DOMRect) : rect
       }
       win.Document.prototype.elementFromPoint = function (this: Document, x: number, y: number) {

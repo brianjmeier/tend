@@ -1144,8 +1144,8 @@ export const boardElementSelector = (element: string): string => {
   return `[id="${quoted}"]`
 }
 
-export const shiftBoardShape = (shape: BoardShape, delta: BoardPoint): BoardShape => {
-  const point = (at: BoardPoint) => ({ ...at, x: at.x + delta.x, y: at.y + delta.y })
+export const transformBoardShape = (shape: BoardShape, origin: BoardPoint, scale: number): BoardShape => {
+  const point = (at: BoardPoint) => ({ ...at, x: origin.x + at.x * scale, y: origin.y + at.y * scale })
   if (shape.kind === "path") return { ...shape, points: shape.points.map(point) }
   if (shape.kind === "arrow" || shape.kind === "line") {
     const from = typeof shape.from === "string" ? shape.from : point(shape.from)
@@ -1153,11 +1153,14 @@ export const shiftBoardShape = (shape: BoardShape, delta: BoardPoint): BoardShap
     if (shape.kind === "arrow" && shape.points !== undefined) return { ...shape, from, to, points: shape.points.map(point) }
     return { ...shape, from, to }
   }
-  return { ...shape, ...point(shape) }
+  if (shape.kind === "text") return { ...shape, ...point(shape), ...(shape.wrapWidth === undefined ? {} : { wrapWidth: shape.wrapWidth * scale }) }
+  return { ...shape, ...point(shape), w: shape.w * scale, h: shape.h * scale }
 }
 
-export const freeBoardShape = (shape: BoardShape, origin: BoardPoint): BoardShape => {
-  const free: Record<string, unknown> = { ...shiftBoardShape(shape, origin) }
+export const shiftBoardShape = (shape: BoardShape, delta: BoardPoint): BoardShape => transformBoardShape(shape, delta, 1)
+
+export const freeBoardShape = (shape: BoardShape, origin: BoardPoint, scale: number): BoardShape => {
+  const free: Record<string, unknown> = { ...transformBoardShape(shape, origin, scale) }
   if (shape.kind === "arrow" || shape.kind === "line") {
     if (typeof shape.from !== "string" && shape.from.anchor !== undefined) free.from = shape.from
     if (typeof shape.to !== "string" && shape.to.anchor !== undefined) free.to = shape.to

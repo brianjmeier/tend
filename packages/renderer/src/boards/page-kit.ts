@@ -7,6 +7,7 @@ export const PAGE_KIT_CLASSES = [
   "tend-table",
   "tend-diagram",
   "tend-meta",
+  "tend-board",
 ] as const
 
 export const PAGE_KIT_TONES = ["is-good", "is-warn", "is-bad"] as const
@@ -34,6 +35,8 @@ export const PAGE_KIT_STYLE = [
   `:where(.tend-pair){display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin:12px 0}`,
   `:where(.tend-pair>*){min-width:0;border:1px solid var(--tend-line);border-radius:8px;padding:10px 12px}`,
   `:where(.tend-pair>[data-label])::before{content:attr(data-label);display:block;font:600 11px/1 ${mono};letter-spacing:.08em;text-transform:uppercase;color:var(--tend-muted);margin-bottom:8px}`,
+  `:where(figure.tend-board){width:100%;min-width:0;margin:16px 0}` ,
+  `:where(figure.tend-board>figcaption){color:var(--tend-muted);font-size:13px;line-height:1.5;margin-top:6px}` ,
   `:where(.tend-figure){margin:16px 0}`,
   `:where(.tend-figure>figcaption){color:var(--tend-muted);font-size:13px;margin-top:6px}`,
   `:where(.tend-figure svg,.tend-diagram svg){display:block;max-width:100%;height:auto;margin:0 auto}`,

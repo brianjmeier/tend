@@ -1,6 +1,6 @@
 import { layoutBoardText } from "./board-layout"
-import { routeBoard } from "./board-route"
-import { freeBoardShape, type BoardAnchor, type BoardAttachment, type BoardElementAnchor, type BoardPlacement, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
+import { routeBoard, routeArrow } from "./board-route"
+import { freeBoardShape, transformBoardShape, type BoardAnchor, type BoardAttachment, type BoardElementAnchor, type BoardPlacement, type BoardPoint, type BoardRecord, type BoardShape } from "./board-geometry"
 
 export type BoardAnchorMeasure = { id: string; part: "shape" | "from" | "to"; anchor: BoardElementAnchor; placement: BoardPlacement; gone: boolean }
 export type BoardAnchorReport = { id: string; element: string; gone: boolean }
@@ -73,7 +73,7 @@ const detachPart = (shape: BoardShape, part: BoardAnchorMeasure["part"], board: 
   const page = boardPageOrigin(board, value.anchor.page, new Set())
   const placement = value.placement
   const origin = { x: page.x + (placement?.x ?? 0), y: page.y + (placement?.y ?? 0) }
-  if (part === "shape") return freeBoardShape(shape, origin)
+  if (part === "shape") return freeBoardShape(shape, origin, placement?.scale ?? 1)
   if (shape.kind !== "arrow" && shape.kind !== "line") return shape
   const endpoint = shape[part]
   if (typeof endpoint === "string") return shape
@@ -103,6 +103,47 @@ export const settleBoardAnchors = (board: BoardRecord, before: BoardRecord): { b
   return { board: { ...board, shapes }, reports }
 }
 
+export const projectedAnchorShape = (shape: BoardShape, board: BoardRecord): BoardShape => {
+  const place = (value: { anchor: BoardElementAnchor; placement: BoardPlacement | undefined }) => {
+    const page = boardPageOrigin(board, value.anchor.page, new Set())
+    return { origin: { x: page.x + (value.placement?.x ?? 0), y: page.y + (value.placement?.y ?? 0) }, scale: value.placement?.scale ?? 1 }
+  }
+  let shown = shape
+  if (shape.anchor !== undefined) {
+    const pose = place({ anchor: shape.anchor, placement: shape.placement })
+    shown = transformBoardShape(shape, pose.origin, pose.scale)
+  }
+  if ((shown.kind === "arrow" || shown.kind === "line") && (shape.kind === "arrow" || shape.kind === "line")) {
+    const point = (raw: BoardAnchor, projected: BoardAnchor): BoardAnchor => {
+      if (typeof raw === "string" || raw.anchor === undefined) return projected
+      const pose = place({ anchor: raw.anchor, placement: raw.placement })
+      return { ...raw, x: pose.origin.x + raw.x * pose.scale, y: pose.origin.y + raw.y * pose.scale }
+    }
+    return { ...shown, from: point(shape.from, shown.from), to: point(shape.to, shown.to) }
+  }
+  return shown
+}
+
+export const lineAnchorPages = (shape: Extract<BoardShape, { kind: "arrow" | "line" }>, shapes: readonly BoardShape[]): ReadonlySet<string> => new Set([shape.from, shape.to].flatMap(end => {
+  const anchor = typeof end === "string" ? shapes.find(shape => shape.id === end)?.anchor : end.anchor
+  return anchor === undefined ? [] : [anchor.page]
+}))
+
+export const routeAcrossAnchors = (board: BoardRecord): BoardRecord => {
+  const lines = board.shapes.filter(shape => shape.kind === "arrow" && shape.route === "auto" && shape.anchor === undefined && lineAnchorPages(shape, board.shapes).size > 0)
+  if (lines.length === 0) return board
+  const scene = board.shapes.map(shape => projectedAnchorShape(shape, board))
+  return { ...board, shapes: board.shapes.map(shape => {
+    if (shape.kind !== "arrow" || !lines.some(line => line.id === shape.id)) return shape
+    const pages = lineAnchorPages(shape, board.shapes)
+    const shown = scene.find(candidate => candidate.id === shape.id)
+    if (shown?.kind !== "arrow") return shape
+    const points = routeArrow(shown, scene.filter(shape => shape.kind !== "html" || !pages.has(shape.id)))
+    if (points === undefined) return shape
+    return { ...shape, points }
+  }) }
+}
+
 export const layoutAnchoredBoard = (board: BoardRecord): BoardRecord => {
   const groups = new Map<string, BoardShape[]>()
   for (const shape of board.shapes) {
@@ -112,5 +153,5 @@ export const layoutAnchoredBoard = (board: BoardRecord): BoardRecord => {
     groups.set(key, held)
   }
   const fitted = new Map([...groups.values()].flatMap(shapes => routeBoard(layoutBoardText({ ...board, shapes })).shapes.map(shape => [shape.id, shape] as const)))
-  return { ...board, shapes: board.shapes.map(shape => fitted.get(shape.id)!) }
+  return routeAcrossAnchors({ ...board, shapes: board.shapes.map(shape => fitted.get(shape.id)!) })
 }

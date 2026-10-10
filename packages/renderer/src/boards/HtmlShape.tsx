@@ -5,7 +5,7 @@ import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geomet
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
-import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
+import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageRegion, type PageRegionView, type PageBox, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
 import { PageDocument, type PageDocumentNews } from "./page-document"
 import { PAGE_KIT_STYLE } from "./page-kit"
 
@@ -16,8 +16,9 @@ export type HtmlElementTarget = BoardCommentElement
 export type HtmlPoint = PagePoint
 
 export type HtmlFrame = {
+  readonly scrollRegion: (at: HtmlPoint, dx: number) => Promise<number>
   readonly anchorAt: (at: HtmlPoint) => Promise<PageAnchorPick | null>
-  readonly locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
+  readonly locate: (selector: string) => PageBox | undefined
   readonly measures: (selector: string) => boolean
   readonly pick: (at: HtmlPoint) => HtmlElementTarget | undefined
   readonly linkAt: (at: HtmlPoint) => BoardTarget | undefined
@@ -144,6 +145,8 @@ export function HtmlPageStandIn({ box, outline }: {
 }
 
 export type HtmlShapeHooks = {
+  readonly regions: readonly PageRegion[]
+  readonly regionView: PageRegionView
   readonly drawings: readonly PageHit[]
   readonly goes: (to: BoardTarget) => BoardGoMark
   readonly picking: boolean

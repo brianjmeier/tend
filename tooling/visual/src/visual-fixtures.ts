@@ -1004,7 +1004,7 @@ const DOC_PAGE = `<title>One gate keeps retries honest</title>
 <h1 id="title">One gate keeps retries honest</h1>
 <p class="tend-meta" id="metadata">CI trust · two runners · evidence from three attempts</p>
 <p id="finding">Retry only checks whose failures disagree. A repeated failure needs a fix, and a flaky failure needs another observation.</p>
-<section id="flow" style="height:240px"><h2>One decision before every retry</h2></section>
+<figure class="tend-board" id="flow"><figcaption>One decision before every retry</figcaption></figure>
 <h2 id="evidence">Both runners agree on the failure</h2>
 <table><tr><th>Check</th><th>Runner A</th><th>Runner B</th></tr><tr id="row-3806"><td>Throttle</td><td>Failed</td><td>Failed</td></tr><tr id="row-3810"><td>Cache</td><td>Passed</td><td>Failed</td></tr></table>
 <div class="tend-callout" id="decision">Keep the throttle failure visible; retry the cache check.</div>
@@ -1024,6 +1024,16 @@ const docsStations = (): readonly TendBoardStation[] =>
           { id: "wide-doc", kind: "html", x: 1240, y: 40, w: 1040, h: 700, html: DOC_PAGE },
         ] } } } }
       : session) }))
+
+const phoneDocsStations = (): readonly TendBoardStation[] => docsStations().map(station => ({ ...station, sessions: station.sessions.map(session => {
+  const board = session.conversation?.boards?.review
+  if (session.id !== "w-extract" || session.conversation === undefined || board === undefined) return session
+  return { ...session, conversation: { ...session.conversation, boards: { review: { ...board, shapes: board.shapes.filter(shape => shape.id !== "narrow-doc" && shape.id !== "wide-doc").map(shape => {
+    if (shape.kind === "html") return { ...shape, w: 360 }
+    if (shape.id === "row-mark" && shape.kind === "ellipse") return { ...shape, w: 304 }
+    return shape
+  }) } } } }
+}) }))
 
 const htmlPagesBoard = (): BoardRecord => ({
   name: "Pages and shapes",
@@ -2666,6 +2676,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "html-pages-dark": ready(htmlPagesStations(), "dark", s2Pins),
   "docs": ready(docsStations(), "light", s2Pins),
   "docs-dark": ready(docsStations(), "dark", s2Pins),
+  "docs-phone": ready(phoneDocsStations(), "light", s2Pins),
   "html-pages-many": ready(manyPagesStations(), "light", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
@@ -3027,6 +3038,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "html-pages": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "docs": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "docs-phone": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "docs-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-many": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },

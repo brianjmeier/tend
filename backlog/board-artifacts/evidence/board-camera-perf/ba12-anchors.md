@@ -44,3 +44,27 @@ is the successful run after that fix, not an inference from the failed runs.
 
 The fixture doubles the production client port. This establishes renderer
 frame cost on this machine, not daemon persistence or physical device input.
+
+## Recheck with visible drawing surfaces
+
+Slice 3's screenshot review found WebKit painting its live iframes above the
+ordinary SVG marks. The cap was rechecked after the drawing surfaces made the
+marks visibly paint over the pages, with the same fixture, viewport and
+ordinary script preparation:
+
+```sh
+HEADED=1 node backlog/board-artifacts/evidence/board-camera-perf/wk-frames.mjs 5211 ba12-2000-visible
+```
+
+| Gesture | Frame gap p50 / p95 / max, ms | Main-thread render p50 / p95 / max, ms | Frames |
+| --- | --- | --- | --- |
+| Pan at 100% | 17 / 19 / 27 | 0 / 1 / 2 | 80 |
+| Zoom at 100% | 17 / 19 / 21 | 1 / 1 / 2 | 50 |
+| Pan at 35% | 17 / 19 / 25 | 1 / 2 / 7 | 80 |
+| Zoom at 35% | 17 / 19 / 40 | 4 / 6 / 7 | 53 |
+| Pan at 10% | 17 / 19 / 60 | 1 / 4 / 5 | 80 |
+| Zoom at 10% | 17 / 19 / 22 | 1 / 2 / 3 | 48 |
+
+All observed gaps remain below 100 ms with the marks visible. The cap remains
+2,000. The first table is the earlier geometry/input proof; this recheck also
+covers the corrected paint path. Raw output is `.cache/ba12/wk-2000-visible.log`.

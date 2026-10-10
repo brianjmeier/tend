@@ -1,4 +1,4 @@
-import { layoutAnchoredBoard, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, pageIds, sameElementAnchor, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
+import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, pageIds, sameElementAnchor, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
   BOARD_MAX_BYTES,
@@ -818,6 +818,7 @@ export const applyBoardPatch = (
     }
   }
   if (moved) board = layoutAnchoredBoard(board)
+  else board = routeAcrossAnchors(board)
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = bytesOf(next)
   measured.set(next, bytes)

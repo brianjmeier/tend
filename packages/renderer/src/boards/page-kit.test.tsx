@@ -21,6 +21,8 @@ const drawing = (theme: string, calls: string[]): PageDiagrams => ({
 const pages = () => bridgedPages({ elementAt: () => null, height: 300 })
 
 const page = (diagrams: PageDiagrams, frames = pages()): HtmlShapeHooks & { readonly docOf: () => Document | undefined } => ({
+  regions: [],
+  regionView: { phone: false, screenScale: 1, wheelPage: 800 },
   drawings: [],
   goes: PLAIN_GOES,
   picking: false,

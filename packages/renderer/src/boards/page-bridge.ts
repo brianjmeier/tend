@@ -16,13 +16,19 @@ export type PageLinkAttributes = {
   readonly shape: string | null
 }
 
-export type PageBox = BoardCommentBox & { readonly text: string }
+export type PageRegion = { readonly element: string; readonly bounds: BoardCommentBox; readonly minimumLabel: number | null }
+export type PageRegionView = { readonly phone: boolean; readonly screenScale: number; readonly wheelPage: number }
+export type PageMeasuredBox = BoardCommentBox & ({ readonly region?: never } | { readonly region: { readonly origin: PagePoint; readonly scale: number; readonly clip: BoardCommentBox } })
+export type PageBox = PageMeasuredBox & { readonly text: string }
 
-export type PageHit = ({ readonly kind: "box" | "ellipse" | "diamond" } & BoardCommentBox) | { readonly kind: "stroke"; readonly points: readonly PagePoint[]; readonly width: number }
+type PageHitArea = ({ readonly kind: "box" | "ellipse" | "diamond"; readonly filled: boolean } & BoardCommentBox) | { readonly kind: "stroke"; readonly points: readonly PagePoint[]; readonly width: number }
 
-export type PageAnchorPick = { readonly element: string; readonly text: string; readonly box: BoardCommentBox }
+export type PageHit = PageHitArea & ({ readonly clip?: never } | { readonly clip: BoardCommentBox })
+
+export type PageAnchorPick = { readonly element: string; readonly text: string; readonly box: PageMeasuredBox }
 
 export type PageEvent =
+  | { readonly kind: "region-scrolled"; readonly request: number; readonly dx: number }
   | { readonly kind: "pointer"; readonly id: number; readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel"; readonly at: PagePoint; readonly pointer: PagePointer; readonly keys: PageKeys }
   | { readonly kind: "anchor-pick"; readonly request: number; readonly pick: PageAnchorPick | null }
   | { readonly kind: "height"; readonly px: number }
@@ -43,6 +49,8 @@ export type PageDrawn = { readonly svg: string } | { readonly reason: string }
 export type PagePolicy = { readonly elements: readonly string[]; readonly attributes: readonly string[] }
 
 export type PageOrder =
+  | { readonly kind: "regions"; readonly regions: readonly PageRegion[]; readonly view: PageRegionView }
+  | { readonly kind: "region-scroll"; readonly request: number; readonly at: PagePoint; readonly dx: number }
   | { readonly kind: "drawings"; readonly hits: readonly PageHit[] }
   | { readonly kind: "page"; readonly revision: number; readonly html: string; readonly policy: PagePolicy; readonly tokens: Readonly<Record<string, string>>; readonly picking: boolean; readonly picked: string | null }
   | { readonly kind: "tokens"; readonly tokens: Readonly<Record<string, string>> }
@@ -54,6 +62,7 @@ export type PageOrder =
   | { readonly kind: "clear-selection" }
 
 export type PageFrames = {
+  readonly visible: (frame: HTMLIFrameElement) => boolean
   readonly open: (frame: HTMLIFrameElement, port: MessagePort) => void
   readonly now: () => number
   readonly nonce: () => string
@@ -97,6 +106,18 @@ const boxOf = (value: unknown): BoardCommentBox | null => {
   return { x: value.x, y: value.y, w: value.w, h: value.h }
 }
 
+const regionBoxOf = (value: unknown): PageMeasuredBox | null => {
+  const box = boxOf(value)
+  if (box === null || !record(value)) return null
+  if (!Object.hasOwn(value, "region")) return box
+  const region = value.region
+  if (!record(region) || !exactly(region, "clip,origin,scale") || !record(region.origin) || !exactly(region.origin, "x,y") || !finite(region.scale, 1000) || region.scale <= 0) return null
+  const origin = pointOf(region.origin)
+  const clip = boxOf(region.clip)
+  if (origin === null || clip === null || !record(region.clip) || !exactly(region.clip, "h,w,x,y")) return null
+  return { ...box, region: { origin, clip, scale: region.scale } }
+}
+
 const keysOf = (value: unknown): PageKeys | null => {
   if (!record(value) || !exactly(value, "alt,ctrl,meta,shift")) return null
   const { meta, ctrl, shift, alt } = value
@@ -115,7 +136,7 @@ const POINTERS: ReadonlySet<unknown> = new Set(["mouse", "pen", "touch"])
 
 const measuredOf = (value: unknown): PageBox | null | undefined => {
   if (value === null) return null
-  const box = boxOf(value)
+  const box = regionBoxOf(value)
   if (box === null || !record(value) || !text(value.text, TEXT_MAX_CHARS)) return undefined
   return { ...box, text: value.text }
 }
@@ -155,8 +176,13 @@ export const decodePageEvent = (value: unknown): PageEvent | null => {
       if (value.pick === null) return { kind: "anchor-pick", request: value.request as number, pick: null }
       const pick = value.pick
       if (!record(pick) || !exactly(pick, "box,element,text") || !text(pick.element, SELECTOR_MAX_CHARS) || pick.element.length === 0 || !text(pick.text, TEXT_MAX_CHARS)) return null
-      const box = boxOf(pick.box)
+      const box = regionBoxOf(pick.box)
       return box === null ? null : { kind: "anchor-pick", request: value.request as number, pick: { element: pick.element, text: pick.text, box } }
+    }
+    case "region-scrolled": {
+      const { request, dx } = value
+      if (!exactly(value, "dx,kind,request") || typeof request !== "number" || !Number.isSafeInteger(request) || request < 0 || !finite(dx, DELTA_MAX)) return null
+      return { kind: "region-scrolled", request, dx }
     }
     case "height":
       return exactly(value, "kind,px") && finite(value.px, COORDINATE_MAX) && value.px >= 0 ? { kind: "height", px: value.px } : null
@@ -225,6 +251,7 @@ export type PageBridge = {
 export const PAGE_PORT_HANDOFF = { kind: "tend-page-port" } as const
 
 export const browserPageFrames: PageFrames = {
+  visible: frame => { const box = frame.getBoundingClientRect(); return box.width > 0 && box.height > 0 },
   open: (frame, port) => {
     const receiver = frame.contentWindow
     if (receiver === null) throw new Error("The page frame has no receiving window.")

@@ -156,6 +156,13 @@ next row y: 128. The region grows down from the shapes' bounds; do not set or
 guess its height. Boxes size to their words; arrows route themselves when
 from and to name box ids. Leave arrows without points for automatic routing.
 
+A region keeps the column width. On desktop its drawing keeps its units and
+scrolls sideways; a sideways swipe or shift-wheel pans the board after the
+region reaches its edge. On a phone Tend scales the drawing to fit until the
+smallest label is 10.5 px on screen, then scrolls. Tend also preserves that
+floor at smaller board zooms, which may enlarge the region. Keep the same
+coordinates; do not author a second scaled diagram.
+
 A doc and a two-step diagram, in one patch:
 
 \`\`\`js
