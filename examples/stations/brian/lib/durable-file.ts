@@ -87,22 +87,22 @@ export const loadDurableFileSync = <T>(
 export const saveDurableFile = <T>(path: string, value: T): Promise<void> =>
 	oneSaveAtATime(path, async () => {
 		const paths = pathsFor(path);
-		await mkdir(paths.directory, { recursive: true });
+		await mkdir(paths.directory, { recursive: true, mode: 0o700 });
 		try {
 			await copyFile(path, paths.backup);
 		} catch {
 		}
-		await writeFile(paths.temporary, serialized(value), "utf8");
+		await writeFile(paths.temporary, serialized(value), { encoding: "utf8", mode: 0o600 });
 		await rename(paths.temporary, path);
 	});
 
 export const saveDurableFileSync = <T>(path: string, value: T): void => {
 	const paths = pathsFor(path);
-	mkdirSync(paths.directory, { recursive: true });
+	mkdirSync(paths.directory, { recursive: true, mode: 0o700 });
 	try {
 		copyFileSync(path, paths.backup);
 	} catch {
 	}
-	writeFileSync(paths.temporary, serialized(value), "utf8");
+	writeFileSync(paths.temporary, serialized(value), { encoding: "utf8", mode: 0o600 });
 	renameSync(paths.temporary, path);
 };
