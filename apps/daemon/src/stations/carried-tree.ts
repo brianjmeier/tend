@@ -20,7 +20,8 @@ export const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
 type CarryRule = {
   readonly negate: boolean
   readonly directoryOnly: boolean
-  readonly segments: readonly string[]
+  readonly segments: readonly Bun.Glob[]
+  readonly anyDepth: readonly boolean[]
   readonly glob: Bun.Glob
 }
 
@@ -89,8 +90,8 @@ export const planCarriedReplace = (standing: StandingSubtree, proposal: CarriedP
   const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
     .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
   const removed = standing.files.filter(file => !proposed.has(file.path))
-  const shown = new Set(proposal.manifest.files.flatMap(file => directoriesOf(file.path)))
-  const unseen = removed.filter(file => !directoriesOf(file.path).slice(-1).every(directory => shown.has(directory))).map(file => file.path)
+  const shown = new Set(["", ...proposal.manifest.files.flatMap(file => directoriesOf(file.path))])
+  const unseen = removed.filter(file => !shown.has(parentOf(file.path))).map(file => file.path)
   if (unseen.length > 0) return { kind: "unseen", paths: unseen }
   return { kind: "replace", write, remove: removed.map(file => ({ path: file.path, standing: file.sha256 })) }
 }
@@ -120,7 +121,7 @@ export const parseCarryManifest = (text: string): CarryManifest => {
     if (pattern.length === 0 || segments.some(segment => segment.length === 0 || segment === "." || segment === "..")) {
       throw manifestRefusal(index + 1, `is not a path under the carried tree: ${JSON.stringify(line)}`)
     }
-    rules.push({ negate, directoryOnly, segments, glob: new Bun.Glob(segments.join("/")) })
+    rules.push({ negate, directoryOnly, segments: segments.map(segment => new Bun.Glob(segment)), anyDepth: segments.map(segment => segment === "**"), glob: new Bun.Glob(segments.join("/")) })
   }
   return { rules, run }
 }
@@ -144,32 +145,34 @@ const mayListBelow = (manifest: CarryManifest, path: string): boolean => {
     for (const [index, segment] of directory.entries()) {
       const pattern = rule.segments[index]
       if (pattern === undefined) return false
-      if (pattern === "**") return true
-      if (!new Bun.Glob(pattern).match(segment)) return false
+      if (rule.anyDepth[index]) return true
+      if (!pattern.match(segment)) return false
     }
     return rule.segments.length > directory.length
   })
 }
 
-const inheritedBelow = (manifest: CarryManifest, directory: string): boolean | undefined => {
-  if (directory.length === 0) return false
-  const parts = directory.split("/")
-  let inherited = false
-  for (let index = 1; index <= parts.length; index++) {
-    const ancestor = parts.slice(0, index).join("/")
-    const decision = listedBy(manifest, ancestor, true, inherited)
-    if (!decision.listed && (decision.excluded || !mayListBelow(manifest, ancestor))) return undefined
-    inherited = decision.listed
-  }
-  return inherited
-}
-
 const parentOf = (path: string): string => path.split("/").slice(0, -1).join("/")
 
-export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean => {
-  const inherited = inheritedBelow(manifest, parentOf(path))
-  return inherited !== undefined && listedBy(manifest, path, isDirectory, inherited).listed
+const carryReading = (manifest: CarryManifest) => {
+  const below = new Map<string, boolean | undefined>([["", false]])
+  const inheritedBelow = (directory: string): boolean | undefined => {
+    if (below.has(directory)) return below.get(directory)
+    const parent = inheritedBelow(parentOf(directory))
+    const decision = parent === undefined ? undefined : listedBy(manifest, directory, true, parent)
+    const inherited = decision === undefined || (!decision.listed && (decision.excluded || !mayListBelow(manifest, directory))) ? undefined : decision.listed
+    below.set(directory, inherited)
+    return inherited
+  }
+  const lists = (path: string, isDirectory: boolean): boolean => {
+    const inherited = inheritedBelow(parentOf(path))
+    return inherited !== undefined && listedBy(manifest, path, isDirectory, inherited).listed
+  }
+  return { inheritedBelow, lists }
 }
+
+export const carryListsPath = (manifest: CarryManifest, path: string, isDirectory: boolean): boolean =>
+  carryReading(manifest).lists(path, isDirectory)
 
 export type CarriedTreeFilter = {
   readonly visits: (directory: string) => boolean
@@ -187,10 +190,11 @@ const unlessStaged = (filter: CarriedTreeFilter): CarriedTreeFilter => ({
 
 export const carryFilterOf = (manifest: CarryManifest, subtree: string): CarriedTreeFilter => {
   const within = (path: string) => subtree.length === 0 ? path : `${subtree}/${path}`
+  const reading = carryReading(manifest)
   return unlessStaged({
-    visits: path => inheritedBelow(manifest, within(path)) !== undefined,
-    lists: path => carryListsPath(manifest, within(path), false),
-    names: path => carryListsPath(manifest, within(path), true) || carryListsPath(manifest, within(path), false),
+    visits: path => reading.inheritedBelow(within(path)) !== undefined,
+    lists: path => reading.lists(within(path), false),
+    names: path => reading.lists(within(path), true) || reading.lists(within(path), false),
   })
 }
 
