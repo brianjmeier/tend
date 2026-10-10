@@ -781,7 +781,7 @@ describe("a station's desk", () => {
     )
 
   test("two settles in flight cannot land out of order: the desk written last is the desk that is kept", async () => {
-    gatheredTreeLeftAs(["d:reviews/session:sess-c1"])
+    gatheredTreeLeftAs(["d:reviews/#7"])
     const written: Array<string | null> = []
     const addressed: string[] = []
     const held: Array<() => void> = []
@@ -1031,7 +1031,7 @@ describe("a station's desk", () => {
   test("a view with no Desk of its own answers a key naming a session with the session itself", async () => {
     gatheredTreeLeftAs(["d:planner/session:sess-p1"])
     const view = renderBoard(deskClient())
-    await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("region", { name: "Q3 roadmap on stage" })).toBeDefined())
     expect(view.queryByText(/exports no desk/i)).toBeNull()
     expect(view.getByRole("tab", { name: /Q3 roadmap/ })).toBeDefined()
     expect(view.getAllByRole("button", { name: "More" }).length).toBeGreaterThan(0)
@@ -1055,7 +1055,7 @@ describe("a station's desk", () => {
         },
       ),
     )
-    await waitFor(() => expect(view.getByRole("region", { name: /Q3 roadmap/ })).toBeDefined())
+    await waitFor(() => expect(view.getByRole("region", { name: "Q3 roadmap on stage" })).toBeDefined())
     expect(view.queryByText(/desk failed/i)).toBeNull()
   })
 
@@ -1111,62 +1111,39 @@ describe("a station's desk", () => {
     fireEvent.click(view.getByRole("menuitem", { name: /^Open board/ }))
   }
 
-  test("⋯ → Open board on a row whose view draws its own desk asks THAT desk for its board, and never toggles the shell's sheet (DK-09)", async () => {
-    const patches: unknown[] = []
+  test("Open board always opens the kit Desk even when the station exports its own session desk", async () => {
+    const drawn = { ...conversation, conversation: { ...conversation.conversation!, boards: { sketch: { name: "Sketch", revision: 1, shapes: [] } } } }
+    const held = { ...aStation("reviews", "Reviews", [drawn]), view: { href: "/v1/views/reviews/deskasked", fingerprint: "deskasked" } }
     gatheredTreeLeftAs(["reviews"])
-    const view = renderBoard(
-      createFakeTendClient(
-        ready([{ ...aStation("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskasked", fingerprint: "deskasked" } }]),
-        {
-          chat,
-          fetchViewBundle: async () => boardAskedSource,
-          patchBoard: async (input) => {
-            patches.push(input)
-          },
-        },
-      ),
-    )
+    const view = renderBoard(createFakeTendClient(ready([held]), { chat, fetchViewBundle: async () => boardAskedSource }))
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
     openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
-    const desk = await waitFor(() => {
-      const drawn = view.container.querySelector("[data-asked-desk='session:sess-c1']")
-      expect(drawn).not.toBeNull()
-      return drawn as HTMLElement
-    })
-    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1"))
-    expect(patches).toEqual([])
-    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    expect(desk.getAttribute("data-board-requests")).toBe("1")
+    await waitFor(() => expect(view.container.querySelector('[data-session-desk="sess-c1"]')).not.toBeNull())
+    expect(view.container.querySelector("[data-asked-desk]")).toBeNull()
+    expect(view.getByRole("region", { name: "Board" })).toBeDefined()
+    expect(view.getByRole("textbox", { name: "Message" })).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Board · B" }))
+    await waitFor(() => expect(view.queryByRole("region", { name: "Board" })).toBeNull())
     openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
-    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("1,2"))
+    await waitFor(() => expect(view.getByRole("region", { name: "Board" })).toBeDefined())
   })
 
-  test("a request for a session that leaves the board before its desk is drawn goes with it — the session restored later is not handed a press made for a desk that is gone (DK-09)", async () => {
+  test("a chat opens the kit Desk while its authored view is still loading and keeps the draft when that view arrives", async () => {
     const pending = new Map<string, (source: string) => void>()
-    const reviews = { ...aStation("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/deskgone", fingerprint: "deskgone" } }
-    const client = createFakeTendClient(ready([reviews]), {
-      chat,
-      fetchViewBundle: (href) => new Promise<string>((resolve) => pending.set(href, resolve)),
-    })
+    const held = { ...aStation("reviews", "Reviews", [conversation]), view: { href: "/v1/views/reviews/desk-loading", fingerprint: "desk-loading" } }
+    const client = createFakeTendClient(ready([held]), { chat, fetchViewBundle: href => new Promise(resolve => pending.set(href, resolve)) })
     gatheredTreeLeftAs(["reviews"])
     const view = renderBoard(client)
     await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
-    openBoardFrom(sidebarRow(view, /^Fixing #7/), view)
-    await waitFor(() => expect(pending.has("/v1/views/reviews/deskgone")).toBe(true))
-    expect(view.container.querySelector("[data-asked-desk]")).toBeNull()
-    client.publish(ready([{ ...reviews, sessions: [] }]))
-    await waitFor(() => expect(within(view.getByRole("complementary", { name: "Sidebar" })).queryByRole("button", { name: /^Fixing #7/ })).toBeNull())
-    client.publish(ready([reviews]))
-    await waitFor(() => expect(sidebarRow(view, /^Fixing #7/)).toBeDefined())
-    pending.get("/v1/views/reviews/deskgone")!(boardAskedSource)
     fireEvent.click(sidebarRow(view, /^Fixing #7/))
-    const desk = await waitFor(() => {
-      const drawn = view.container.querySelector("[data-asked-desk='session:sess-c1']")
-      expect(drawn).not.toBeNull()
-      return drawn as HTMLElement
-    })
-    openBoardFrom(view.getByRole("tab", { name: /Fixing #7/ }), view)
-    await waitFor(() => expect(desk.getAttribute("data-board-requests")).toBe("2"))
+    const editor = await view.findByRole("textbox", { name: "Message" })
+    fireEvent.input(editor, { target: { textContent: "Keep this draft" } })
+    expect(view.container.querySelector('[data-session-desk="sess-c1"]')).not.toBeNull()
+    await waitFor(() => expect(pending.has(held.view.href)).toBe(true))
+    await act(async () => pending.get(held.view.href)!(boardAskedSource))
+    expect(view.container.querySelector("[data-asked-desk]")).toBeNull()
+    expect(view.getByRole("textbox", { name: "Message" })).toBe(editor)
+    expect(editor.textContent).toBe("Keep this draft")
   })
 
   test("⋯ → Open board on a row whose view has no desk lands on the session surface, which opens its sheet — and leaves one already open alone (DK-09)", async () => {

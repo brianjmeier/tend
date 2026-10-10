@@ -20,6 +20,7 @@ export type DeskRegion = {
   readonly key: string
   /** The word on the stub, in the tooltip, and above it when stacked. */
   readonly name: string
+  readonly label?: string
   readonly icon: IconName
   /** The key that brings it back, drawn on the stub (e.g. `⌘P`). */
   readonly keyLabel?: string
@@ -275,7 +276,7 @@ export function RegionRow({
       <section
         key={region.key}
         {...(isTucked ? { hidden: true, "data-region-held": region.key } : { "data-region": region.key })}
-        aria-label={region.name}
+        aria-label={region.label ?? region.name}
         style={isTucked || stacked ? undefined : { flexGrow: shareOf(layout, region.key) }}
         className={cx(
           "relative min-h-0 min-w-0 flex-col",

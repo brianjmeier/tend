@@ -8,7 +8,7 @@ import { act, cleanup, render, waitFor } from "../../test-support/render"
 
 import { fireEvent } from "@testing-library/react"
 
-import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences, setSheetShare } from "./board-preferences"
+import { installBoardStorePort, readBoardPreferences, reloadBoardPreferences } from "./board-preferences"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import { Stage } from "./Stage"
 import { preloadBoardCanvas } from "./LazyBoardCanvas"
@@ -55,8 +55,8 @@ const stage = (held: TendBoardSession, boards = true) =>
     />,
   )
 
-describe("the Stage 2 pane (h4)", () => {
-  test("with the shell's chat the sheet stands beside it on the divider; a session without boards is the chat alone", async () => {
+describe("the kit Desk on the stage", () => {
+  test("every conversation opens chat and board in the kit Desk, including one with no drawing yet", async () => {
     const held = session({ plan: { name: "rollout", revision: 1, shapes: [] } })
     const view = render(
       <Stage
@@ -70,20 +70,20 @@ describe("the Stage 2 pane (h4)", () => {
     )
     const room = view.getByLabelText("Planner on stage")
     expect(room.hasAttribute("data-board")).toBe(true)
-    expect(room.querySelector("[data-sheet-split]")).not.toBeNull()
-    expect(view.getByRole("separator", { name: "Sheet divider" })).toBeDefined()
+    expect(room.querySelector("[data-desk-surface]")).not.toBeNull()
+    expect(view.getByRole("separator", { name: "Resize Board" })).toBeDefined()
     await waitFor(() => expect(room.querySelector('[aria-label="Board"]')).not.toBeNull())
-    expect(room.querySelector("[data-chat-side] [data-the-chat]")).not.toBeNull()
+    expect(room.querySelector('[data-region="chat"] [data-the-chat]')).not.toBeNull()
     expect(room.querySelector(".chat-panel")).toBeNull()
     view.rerender(
       <Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} stations={[]} visible renderChat={() => <div data-the-chat="" />} />,
     )
-    expect(view.queryByRole("separator", { name: "Sheet divider" })).toBeNull()
-    expect(view.container.querySelector('[aria-label="Board"]')).toBeNull()
+    expect(view.getByRole("separator", { name: "Resize Board" })).toBeDefined()
+    await waitFor(() => expect(view.container.querySelector('[data-sheet]')).not.toBeNull())
     expect(view.container.querySelector("[data-the-chat]")).not.toBeNull()
   })
 
-  test("with the sheet out in a window the pane is the chat and the dock, its tooltip naming the display", () => {
+  test("a board carried into a window keeps chat on the Desk and names where the board went", () => {
     let back = 0
     const held = session({ plan: { name: "diagram-proof", revision: 1, shapes: [] } })
     const windows: BoardWindowsPort = {
@@ -108,10 +108,9 @@ describe("the Stage 2 pane (h4)", () => {
     const room = view.getByLabelText("Planner on stage")
     expect(room.hasAttribute("data-sheet-out")).toBe(true)
     expect(room.querySelector('[aria-label="Board"]')).toBeNull()
-    expect(view.queryByRole("separator", { name: "Sheet divider" })).toBeNull()
-    const press = view.getByRole("button", { name: "diagram-proof · Display 2 · click to bring back" })
-    fireEvent.pointerEnter(press.parentElement!)
-    expect(view.getByRole("tooltip").textContent).toBe("diagram-proof · Display 2 · click to bring back")
+    expect(view.getByRole("separator", { name: "Resize Board" })).toBeDefined()
+    expect(view.getByRole("status").textContent).toContain("diagram-proof · Display 2")
+    const press = view.getByRole("button", { name: "Bring back" })
     fireEvent.click(press)
     expect(back).toBe(1)
   })
@@ -129,7 +128,7 @@ describe("the desktop's hand on a board", () => {
         ...held.conversation!,
         boardViewers: {
           plan: [
-            { kind: "desktop", name: "Mac", since: "2026-08-29T00:00:00.000Z" },
+            { kind: "desktop", name: "brians-mac", since: "2026-08-29T00:00:00.000Z" },
             { kind: "tablet", name: "iPad", since: "2026-08-29T00:00:01.000Z" },
           ],
         },
@@ -153,7 +152,7 @@ describe("the desktop's hand on a board", () => {
         renderChat={() => <div data-the-chat="" />}
       />,
     )
-    await Promise.resolve()
+    await waitFor(() => expect(calls).toHaveLength(1))
     expect(calls).toEqual([
       {
         session: "sess-plan",
@@ -162,7 +161,7 @@ describe("the desktop's hand on a board", () => {
       },
     ])
     const chips = view.getByLabelText("Also on this board")
-    expect([...chips.querySelectorAll("[data-board-viewer]")].map((chip) => chip.textContent)).toEqual(["tablet"])
+    await waitFor(() => expect([...chips.querySelectorAll("[data-board-viewer]")].map((chip) => chip.textContent)).toEqual(["tablet"]))
     expect(chips.querySelector("[data-board-viewer]")?.getAttribute("title")).toBe("iPad")
   })
 
@@ -173,7 +172,7 @@ describe("the desktop's hand on a board", () => {
       const held = session({
         plan: { name: "rollout", revision: 1, shapes: [] },
       })
-      render(
+      const view = render(
         <Stage
           boards={false}
           client={createFakeTendClient({ status: "ready" } as never, {
@@ -196,7 +195,7 @@ describe("the desktop's hand on a board", () => {
       await Promise.resolve()
       expect(calls).toEqual([])
       expect(document.querySelector("[data-board]")).toBeNull()
-      expect(document.querySelector('[aria-label="Board"]')).toBeNull()
+      expect(view.queryByRole("region", { name: "Board" })).toBeNull()
     } finally {
       delete document.documentElement.dataset.shell
     }
@@ -227,49 +226,16 @@ test("a warmed board opens immediately without mounting its presence while close
   expect(presence).toEqual(["present", "absent"])
 })
 
-test("phone board tools clear the measured chat drawer as it grows, expands, and hides", async () => {
+test("phone Desk stacks chat and board, with board tools inset inside their own region", async () => {
   setScreenWidth(390)
-  const OriginalObserver = globalThis.ResizeObserver
-  const originalRect = HTMLElement.prototype.getBoundingClientRect
-  let height = 181
-  const observations = new Map<Element, () => void>()
-  class ObservedResize {
-    private elements = new Set<Element>()
-    constructor(private readonly callback: ResizeObserverCallback) {}
-    observe(element: Element) { this.elements.add(element); observations.set(element, () => this.callback([], this as unknown as ResizeObserver)) }
-    unobserve(element: Element) { this.elements.delete(element); observations.delete(element) }
-    disconnect() { for (const element of this.elements) observations.delete(element); this.elements.clear() }
-  }
-  globalThis.ResizeObserver = ObservedResize as unknown as typeof ResizeObserver
-  HTMLElement.prototype.getBoundingClientRect = function () {
-    const rect = originalRect.call(this)
-    return this.hasAttribute("data-chat-side") ? { ...rect, height, bottom: height, toJSON: () => ({}) } : rect
-  }
   try {
-    const view = render(<Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session({ plan: { name: "plan", revision: 1, shapes: [] } })} stations={[]} visible renderChat={(_class, drawer) => <button onClick={drawer?.onToggle}>Toggle chat</button>} />)
+    const view = stage(session({ plan: { name: "plan", revision: 1, shapes: [] } }))
     const tools = await view.findByRole("toolbar", { name: "Tools" })
-    expect(tools.style.bottom).toBe("193px")
-    const drawer = view.container.querySelector("[data-chat-side]")!
-    height = 246
-    act(() => observations.get(drawer)!())
-    expect(tools.style.bottom).toBe("258px")
-    height = 490
-    fireEvent.click(view.getByRole("button", { name: "Toggle chat" }))
-    expect(tools.style.bottom).toBe("502px")
-    act(() => setSheetShare(1))
     expect(tools.style.bottom).toBe("12px")
-    expect(observations.has(drawer)).toBe(false)
-    height = 181
-    fireEvent.click(view.getByRole("button", { name: "Show chat" }))
-    expect(tools.style.bottom).toBe("193px")
-    const queued = observations.get(drawer)!
-    view.unmount()
-    expect(observations.has(drawer)).toBe(false)
-    act(() => queued())
+    expect(view.container.querySelector("[data-region-row]")?.getAttribute("data-region-row")).toBe("stacked")
+    expect(view.container.querySelector('[data-region="chat"] [data-the-chat]')).not.toBeNull()
+    expect(view.container.querySelector("[data-sheet-split]")).toBeNull()
   } finally {
-    cleanup()
-    globalThis.ResizeObserver = OriginalObserver
-    HTMLElement.prototype.getBoundingClientRect = originalRect
     setScreenWidth(1440)
   }
 })

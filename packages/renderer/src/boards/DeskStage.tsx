@@ -11,16 +11,17 @@ import {
 import { BoardCanvas } from "./LazyBoardCanvas"
 import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
-import { nextBoardName, startBoard } from "./board-commands"
-import { useMintId } from "../platform/ids"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
+import { Desk as KitDesk, Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { sessionOfKey } from "../../../kit/src/session-key"
 import { loadView, regionPropsOf, type ViewModule } from "../stations/RegionView"
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
+import { rememberDeskFor } from "./desk-memory"
+import { useFirstBoard } from "./use-first-board"
+import { useInDesk } from "../../../kit/src/desk"
 
 export const DESK_LOADING_WORDS = "Opening the desk…"
 
@@ -65,7 +66,10 @@ export const conversationFor = (
   machinePins: () => ReadonlyMap<string, TendBoardMachinePin> | undefined,
   active: () => boolean,
 ): DeskProps["Conversation"] =>
-  function Conversation({ sessionId, attach, head, composerLead, presentation, onPrompt }) {
+  function Conversation({ sessionId, attach, head, composerLead, presentation, onPrompt, boardRequest }) {
+    const inDesk = useInDesk()
+    const Boards = useMemo(() => boardsFor(client, stations), [client])
+    const rememberDesk = useMemo(() => rememberDeskFor(client), [client])
     const deskStation = useStationView()
     const owner = deskStation.sessions.some(
       (candidate) => candidate.id === sessionId,
@@ -79,7 +83,7 @@ export const conversationFor = (
     const all = stations()
     const navigation = stage()
     const sshHost = fileLinkHostOf(machinePins()?.get(owner.id))
-    return (
+    const chat = (
       <SessionSurface
         key={session.id}
         client={client}
@@ -97,9 +101,21 @@ export const conversationFor = (
         {...(recents() === undefined ? {} : { recents: recents()! })}
       />
     )
+    if (inDesk) return chat
+    return (
+      <KitDesk
+        key={session.id}
+        label={session.displayName || session.id}
+        sessionId={session.id}
+        remembered={session.desk}
+        revision={session.conversation?.revision}
+        onRemember={(bytes) => rememberDesk(session.id, bytes)}
+        {...(boardRequest === undefined ? {} : { boardRequest })}
+        board={<Boards address={{ session: session.id }} focus={null} />}
+        chat={chat}
+      />
+    )
   }
-
-const firstBoardsInFlight = new Set<string>()
 
 export const boardsFor = (
   client: TendClientPort,
@@ -114,22 +130,7 @@ export const boardsFor = (
       "session" in address
         ? all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === address.session)
         : undefined
-    const conversation = session?.conversation
-    const boardless = conversation !== undefined && Object.keys(conversation.boards ?? {}).length === 0
-    const firstBoardFor = boardless ? session?.id : undefined
-    const started = useRef(false)
-    const mint = useMintId()
-    const [refusal, setRefusal] = useState<string>()
-    useEffect(() => {
-      if (firstBoardFor === undefined || started.current || firstBoardsInFlight.has(firstBoardFor)) return
-      started.current = true
-      firstBoardsInFlight.add(firstBoardFor)
-      startBoard(client, firstBoardFor, mint, nextBoardName([]))
-        .done.catch((error: unknown) => {
-          setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "The board could not be started.")
-        })
-        .finally(() => firstBoardsInFlight.delete(firstBoardFor))
-    }, [firstBoardFor, client])
+    const refusal = useFirstBoard(client, session)
     if ("session" in address && session === undefined) return null
     const resolveSession = (id: string) =>
       all.flatMap((candidate) => candidate.sessions).find((candidate) => candidate.id === id)
@@ -160,23 +161,6 @@ export const boardsFor = (
     )
   }
 
-type DeskWrite = { flying: boolean; waiting?: string | null }
-const deskWriteQueues = new WeakMap<object, Map<string, DeskWrite>>()
-
-const deskWriteQueue = (client: object, session: string): DeskWrite => {
-  let queues = deskWriteQueues.get(client)
-  if (queues === undefined) {
-    queues = new Map()
-    deskWriteQueues.set(client, queues)
-  }
-  let held = queues.get(session)
-  if (held === undefined) {
-    held = { flying: false }
-    queues.set(session, held)
-  }
-  return held
-}
-
 export function DeskStage({
   recents,
   client,
@@ -204,7 +188,8 @@ export function DeskStage({
   readonly boardRequest?: { readonly id: number }
   readonly consumeBoardRequest?: (id: number) => void
 }) {
-  const href = station.view?.href ?? null
+  const staffed = sessionOfKey(staged) ?? (station.sessions.some((held) => held.id === staged) ? staged : null)
+  const href = staffed === null ? station.view?.href ?? null : null
   const [module, setModule] = useState<{
     readonly href: string
     readonly module: ViewModule
@@ -244,33 +229,21 @@ export function DeskStage({
     [client],
   )
 
-  const staffed = sessionOfKey(staged)
-  const sessionDesk = () => session?.() ?? <DeskNote>This session left the board.</DeskNote>
-
-  const rememberDesk = useMemo(
-    () => (session: string, desk: string | null) => {
-      const held = deskWriteQueue(client, session)
-      held.waiting = desk
-      if (held.flying) return
-      held.flying = true
-      void (async () => {
-        while (held.waiting !== undefined) {
-          const next = held.waiting
-          held.waiting = undefined
-          await client.sessions.desk(session, next).catch(() => {})
-        }
-        held.flying = false
-      })()
-    },
-    [client],
-  )
+  const sessionDesk = () => {
+    if (session !== undefined) return session()
+    if (staffed !== null && stations.some((owner) => owner.sessions.some((held) => held.id === staffed))) {
+      return <Conversation sessionId={staffed} {...(boardRequest === undefined ? {} : { boardRequest })} />
+    }
+    return <DeskNote>This session left the board.</DeskNote>
+  }
+  const rememberDesk = useMemo(() => rememberDeskFor(client), [client])
 
   const label = `${station.title} · ${staged} on stage`
   const Desk = href !== null && failure === null && module !== null && module.href === href ? module.module.Desk : null
   const boardRequestId = boardRequest?.id
   const consumeRef = useRef(consumeBoardRequest)
   consumeRef.current = consumeBoardRequest
-  const deskDrawn = Desk !== null
+  const deskDrawn = Desk !== null || (staffed !== null && session === undefined)
   useEffect(() => {
     if (deskDrawn && boardRequestId !== undefined) consumeRef.current?.(boardRequestId)
   }, [deskDrawn, boardRequestId])
@@ -317,7 +290,7 @@ export function DeskStage({
       </DeskErrorBoundary>
     )
   })()
-  const own = staffed !== null && (href === null || (failure === null && module !== null && module.href === href && Desk === null))
+  const own = staffed !== null
   return (
     <section className="flex h-full min-h-0 min-w-0 flex-auto flex-col overflow-hidden" aria-label={label} data-desk="">
       {own ? null : header}

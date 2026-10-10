@@ -271,7 +271,7 @@ describe("the sidebar and the panes", () => {
       expect(inSight("workers")).toBe(false)
       expect(getComputedStyle(panel("workers")).display).not.toBe("flex")
 
-      fireEvent.click(within(view.getByRole("tablist")).getByRole("button", { name: "Back" }))
+      fireEvent.click(within(view.container.querySelector("[data-pane-strip]") as HTMLElement).getByRole("button", { name: "Back" }))
       expect(inSight("workers")).toBe(true)
       expect(inSight("d:workers/session:w1")).toBe(false)
 
@@ -842,7 +842,10 @@ describe("the sidebar and the panes", () => {
     expect(chip.textContent).toBe("diagram-proof › rank by project")
     fireEvent.click(chip)
     await waitFor(() => expect(tabIds(view)).toEqual(["s:w2", "d:workers/session:w1"]))
-    expect(patches).toEqual([{ session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] }])
+    expect(patches).toEqual([
+      { session: "w2", board: expect.any(String), create: true, ops: [{ op: "clear" }, { op: "rename", name: "Board 1" }] },
+      { session: "w1", board: "proof", ops: [{ op: "select", ids: ["c1"] }] },
+    ])
   })
 
   test("Delegate… on a box opens the station's intake beside the sheet with the authored prefill: the box's words and { session, board, shape } exactly (WB-01)", async () => {
