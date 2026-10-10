@@ -734,15 +734,7 @@ mod tests {
         let counted = restarts.clone();
         let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(move || { counted.fetch_add(1, Ordering::SeqCst); }));
         owner.check(Asked::Person).await.unwrap();
-        let staged = tokio::time::timeout(Duration::from_secs(5), async {
-            loop {
-                let state = owner.read().unwrap();
-                if !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
-                    return state;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        }).await.unwrap();
+        let staged = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
         assert_eq!(staged.phase, Phase::Staged, "{staged:?}");
         assert_eq!(staged.downloaded, Some(backend.tarball.len() as u64));
         assert!(backend.installed_after_clone.lock().unwrap().is_empty());

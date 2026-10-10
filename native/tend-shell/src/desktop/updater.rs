@@ -933,11 +933,11 @@ mod tests {
             restarts,
         )
     }
-    async fn phase<B: Backend>(owner: &Updater<B>, expected: Phase) -> Snapshot {
+    async fn until<B: Backend>(owner: &Updater<B>, done: impl Fn(&Snapshot) -> bool) -> Snapshot {
         tokio::time::timeout(std::time::Duration::from_secs(2), async {
             loop {
                 let state = owner.read().unwrap();
-                if state.phase == expected {
+                if done(&state) {
                     return state;
                 }
                 tokio::task::yield_now().await;
@@ -946,19 +946,15 @@ mod tests {
         .await
         .unwrap()
     }
+    async fn phase<B: Backend>(owner: &Updater<B>, expected: Phase) -> Snapshot {
+        until(owner, |state| state.phase == expected).await
+    }
+    async fn settled_on<B: Backend>(owner: &Arc<Updater<B>>, asked: Asked) -> Snapshot {
+        owner.check(asked).await.unwrap();
+        until(owner, |state| !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging)).await
+    }
     async fn settled<B: Backend>(owner: &Arc<Updater<B>>) -> Snapshot {
-        owner.check(Asked::Person).await.unwrap();
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            loop {
-                let state = owner.read().unwrap();
-                if !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
-                    return state;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap()
+        settled_on(owner, Asked::Person).await
     }
     async fn staged(owner: &Arc<Updater<Fake>>) -> String {
         let staged = settled(owner).await;
@@ -1096,21 +1092,6 @@ mod tests {
         owner.shutdown().await.unwrap();
     }
 
-    async fn settled_on_schedule(owner: &Arc<Updater<Fake>>) -> Snapshot {
-        owner.check(Asked::Schedule).await.unwrap();
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            loop {
-                let state = owner.read().unwrap();
-                if !matches!(state.phase, Phase::Checking | Phase::Downloading | Phase::Staging) {
-                    return state;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap()
-    }
-
     #[tokio::test]
     async fn a_scheduled_check_keeps_a_refused_preparation_and_only_a_person_retries_it() {
         let (owner, backend, _) = world(false);
@@ -1118,7 +1099,7 @@ mod tests {
         let sentence = "Could not prepare alpha.86: The state document is from a newer build.";
         assert_eq!(settled(&owner).await.message.as_deref(), Some(sentence));
         *backend.refuse_stage.lock().unwrap() = None;
-        let scheduled = settled_on_schedule(&owner).await;
+        let scheduled = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((scheduled.phase, scheduled.message.as_deref()), (Phase::Ready, Some(sentence)));
         assert_eq!(backend.stages.lock().unwrap().len(), 1);
         assert_eq!(settled(&owner).await.phase, Phase::Staged);
@@ -1131,11 +1112,11 @@ mod tests {
     async fn a_scheduled_check_or_download_that_fails_with_nothing_staged_says_nothing() {
         let (owner, backend, _) = world(false);
         *backend.refuse_check.lock().unwrap() = Some("The update channel could not be reached: offline".into());
-        let unreachable = settled_on_schedule(&owner).await;
+        let unreachable = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((unreachable.phase, unreachable.message), (Phase::Idle, None));
         *backend.refuse_check.lock().unwrap() = None;
         *backend.refuse_download.lock().unwrap() = Some("The download stalled and was stopped. Try again.".into());
-        let stalled = settled_on_schedule(&owner).await;
+        let stalled = settled_on(&owner, Asked::Schedule).await;
         assert_eq!((stalled.phase, stalled.message, stalled.token), (Phase::Idle, None, None));
         let asked = settled(&owner).await;
         assert_eq!((asked.phase, asked.message.as_deref()), (Phase::Failed, Some("The download stalled and was stopped. Try again.")));
@@ -1177,17 +1158,7 @@ mod tests {
     }
 
     async fn rested_after_waiting(owner: &Arc<Updater<Fake>>) -> Snapshot {
-        tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            loop {
-                let state = owner.read().unwrap();
-                if state.phase != Phase::Waiting {
-                    return state;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap()
+        until(owner, |state| state.phase != Phase::Waiting).await
     }
 
     #[tokio::test]
@@ -1220,17 +1191,7 @@ mod tests {
         backend.hold_gate.held.store(true, Ordering::SeqCst);
         *backend.hold_waits.lock().unwrap() = Some(Waiting { conversations: 1, remote: 0, deploy: None });
         owner.install(&token).await.unwrap();
-        let waiting = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            loop {
-                let state = owner.read().unwrap();
-                if state.waiting.is_some() {
-                    return state;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
+        let waiting = until(&owner, |state| state.waiting.is_some()).await;
         assert_eq!(waiting.phase, Phase::Waiting);
         *backend.hold_waits.lock().unwrap() = None;
         let switched = owner.switch_now().await.unwrap();
@@ -1261,17 +1222,7 @@ mod tests {
         let pressed = owner.install(&token).await.unwrap();
         assert_eq!(pressed.phase, Phase::Waiting);
         assert_eq!(pressed.staged.as_ref().unwrap().build_id, "2.0.0-alpha.86+aaaaaaaaaaaa");
-        let waiting = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-            loop {
-                let state = owner.read().unwrap();
-                if state.waiting.is_some() {
-                    return state;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
+        let waiting = until(&owner, |state| state.waiting.is_some()).await;
         assert_eq!(waiting.waiting, Some(reason));
         assert!(owner.check(Asked::Schedule).await.unwrap_err().contains("already active"));
         assert!(owner.install(&token).await.is_err());
@@ -1302,7 +1253,7 @@ mod tests {
         })
         .await
         .unwrap();
-        let again = settled_on_schedule(&owner).await;
+        let again = settled_on(&owner, Asked::Schedule).await;
         assert_eq!(again.phase, Phase::Staged);
         assert!(backend.installs.lock().unwrap().is_empty());
         assert_eq!(restarts.load(Ordering::SeqCst), 0);
