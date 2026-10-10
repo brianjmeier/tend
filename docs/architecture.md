@@ -807,9 +807,11 @@ A station directory
 appears → a disposable worker fingerprints the complete discovery batch →
 build → validate → activate; the file's top level runs once per activation,
 and each activation gets a fresh managed-work scope. Edit the entry graph →
-rebuild, validate, atomically swap
-activations (replacement publication never waits for old teardown; the old
-scope drains bounded). Edit only the view → rebundle without reactivating.
+rebuild, validate, and once the directory has stood still for two seconds
+(`STATION_QUIET_WINDOW_MS`) atomically swap activations on their own, with a
+`Reloaded on its own` History entry (replacement publication never waits for
+old teardown; the old activation drains its in-flight actions). A remote
+station has no window of its own: its owner activates whatever synced. Edit only the view → rebundle without reactivating.
 Break the build → last working version keeps running under
 `reload-failing`.
 
@@ -1206,7 +1208,20 @@ counts as `reconnect-failed{attempt, reason}` and the next one as
 `reconnecting{attempt}`; past the five-minute grace (`RECONNECT_GRACE_MS`)
 the same failure reads as `exhausted{attempts}` while the redial keeps its
 cap — the redial never stops; a deployment whose daemon never came up reads
-`daemon-not-running`. `rearm()` cuts the pause between attempts and starts
+`daemon-not-running`. A deployment the provisioner judges `converge` (the
+machine runs another build) reads `updating{from, to, loading}` instead:
+`dev-brian · updating to alpha.86` while it deploys, then
+`dev-brian · alpha.86 · loading 3 of 7 stations` as each station the machine
+owns settles there, and live once all have settled and the new remote has
+published its first snapshot (`machine-update.ts`). While the update stands
+the supervisor keeps those words against any reconnect a call meets; a failed
+deployment or a lost stream drops it for the failure's own state. The merger
+keeps the machine's last snapshot under the updating frame, and routing
+refuses every action and change on it with `dev-brian is updating to
+alpha.86`; the reads in `READS_WHILE_UPDATING` (messages, transcripts, boards,
+requests, station source and history, listings) still pass, and
+`sessions.attach` does not, because an attached terminal takes typing.
+`rearm()` cuts the pause between attempts and starts
 the ladder and the count over: the coordinator re-arms every machine when the
 shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`),
 which the native shell does on a wake from sleep — read off the clocks: the
@@ -1265,8 +1280,9 @@ conversation stream today (the reader re-anchors on the stream's own epoch and
 revision). Per-stream sequence numbers with replay are a decision recorded on
 CS-03, not a mechanism. During one reader lifetime a broken stream
 keeps the last-good cards, draws, and sessions. After a reader restart while the
-host is still unreachable, the ledger restores declarations and frames, but no
-old remote snapshot bytes exist to restore until reconnection.
+host is still unreachable, the ledger restores declarations and frames, and the
+last snapshot each machine published, retained beside the ledger, shows its rows
+under `Connecting to dev-brian…` until the first fresh one arrives.
 
 Reading-daemon restore may perform bounded local `ssh -G` resolution to reduce
 persisted aliases to canonical machine identities. It does not deploy, connect,

@@ -94,8 +94,8 @@ lands. Read with `spec.md` and the ticket in `issues/`.
 4. `open /Applications/Tend.app`; wait for `Tend daemon ready.` in
    `daemon.log` (55–80 s today — S1 removes it); dev-brian re-provisions on
    its own (~150 s until its stations are back).
-5. Reload every station whose `pendingVersion` is set (until S6):
-   `tend board | jq '.stations[] | select(.pendingVersion) | …'`, then POST
+5. Nothing waits for a Reload since S6: a station version that builds
+   activates on its own. A station wearing `reload-failing` takes one: POST
    `/v1/rpc/host.reload` over the unix socket
    (`fetch(..., { unix: <state>/tend.sock })`) with
    `{stationId, expectedFingerprint}`.

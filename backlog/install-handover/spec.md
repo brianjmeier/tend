@@ -312,7 +312,7 @@ standing activation is the reload body (`:3705-3790`): `admitReload`
 (`:2165-2174`, re-discovers the directory), the duplicate-claim check
 (`contested(collectClaims())`, `:3712`, `:1434-1438`), `publishWorld` with
 one `reloadTarget`, `persistActivatedPins` (`:3716`), `recordReload`
-(`:3783`). So S6 is one function, `activateReady(state)`, that runs that
+(`:3783`). So S6 is one function, `activateWhenQuiet(state)`, that runs that
 body for a directory whose `ready` differs from its `activation` after a
 **2 s quiet window** since the last change; REL-06's
 `reloadFailingRunningVersions` (`:2182-2210`) is subsumed and deleted (it
@@ -345,7 +345,10 @@ its in-flight run; sessions keep their station id.
 `reload-failing` station offers. Remote: the owner calls `host.activate`
 whenever `sync.activeFingerprint !== input.fingerprint`
 (`remote-stations.ts:1603`; `remote-hosting.ts:1099` stops consulting a
-pending record); the hosting daemon's own `activateReady` is the same gate.
+pending record). The hosting daemon runs no quiet window of its own: a synced
+version activates when the owner asks. A version that machine refused to start
+wears `reload-failing` and is not asked again until a newer version, a move to
+another machine, or Reload.
 The Workers land flow already activates at land (`installingReservedSource`,
 `:2861`), so nothing there changes.
 
@@ -594,7 +597,7 @@ Four days. Shipping S3 before S5 means the devbox rows are blank for the
 `remote-machine-supervisor.ts`, `remote-stations.ts`, `snapshot-merge.ts:196-199`
 + retained last snapshot, `remote-routing.ts` words. One to two days.
 
-**S6 — A version that builds activates.** `station-hosting.ts` (`activateReady`
+**S6 — A version that builds activates.** `station-hosting.ts` (`activateWhenQuiet`
 over the reload body `:3705-3790`, quiet window, delete `:2182-2210`, `ready`
 with a failed view `:2495-2516`, `startNext`/`drainPrevious` in `commit`
 `:766-791`, `pruneViewHistory` `:1375-1382`, drop `pendingVersion`

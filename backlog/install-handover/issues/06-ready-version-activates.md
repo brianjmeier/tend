@@ -44,7 +44,7 @@ one that does not keeps the running version and shows why;
 
 ## How
 
-- `station-hosting.ts`: `activateReady(state)` runs the reload body
+- `station-hosting.ts`: `activateWhenQuiet(state)` runs the reload body
   (`:3705-3790`: `admitReload` `:2165-2174`, `contested(collectClaims())`
   `:3712`/`:1434-1438`, `publishWorld` with one `reloadTarget`,
   `persistActivatedPins` `:3716`, `recordReload` `:3783`) for a directory
@@ -73,8 +73,9 @@ one that does not keeps the running version and shows why;
   go; Reload stays only on a `reload-failing` row), the CLI listing.
 - Remote: `remote-stations.ts:1603` calls `host.activate` whenever
   `sync.activeFingerprint !== input.fingerprint`; `remote-hosting.ts:1099`
-  stops consulting a pending record; the hosting daemon's own
-  `activateReady` is the same gate there.
+  stops consulting a pending record; the hosting daemon runs no quiet
+  window of its own, and a version that machine refused waits for a newer
+  version, a move or Reload.
 - The Workers land flow (`installingReservedSource`, `:2861, :3600`) already
   activates at land — unchanged.
 

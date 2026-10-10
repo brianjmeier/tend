@@ -5,10 +5,11 @@ Status: accepted, 2026-09-05.
 Authored contexts may publish an optional nonempty opaque `configurationKey`.
 The renderer offers `applyContextConfiguration` for a caller to request exact
 `{contextId, key}` targets. It succeeds only after the active presented keys
-match; a saved source file, a reload receipt, or a vanished pending version is
-not success. The renderer uses existing reload admission for pending versions,
-observes both stream and presenter changes without polling, bounds the wait,
-and reports disconnects and unavailable targets.
+match; a saved source file or a reload receipt is not success. A ready version
+activates on its own once its directory is quiet, so the renderer only waits
+for it: it observes both stream and presenter changes without polling, bounds
+the wait, and reports a target that fails to load, disconnects and unavailable
+targets.
 
 The core never interprets a key or names a profile, provider, repository,
 machine policy, or authentication mechanism. It has no hidden-context or
