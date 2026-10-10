@@ -9,7 +9,7 @@ import { rule, wait } from "./lib/rules-engine/rules"
 import type { PullRequest } from "./memory"
 import { ME, mineModel, theirsModel, type Code, type Mine, type Seen, type Theirs } from "./testing/model"
 import { fixRequirement, laneNamed, mineProperties, theirsProperties } from "./testing/properties"
-import { doesOweFix, isHandledAtHead, resetProviderWall } from "./rules"
+import { doesOweFix, isHandledAtHead } from "./rules"
 import { begin, emptyLedger } from "./lib/rules-engine"
 import { pullsOf } from "./testing/board"
 import { countingLedger } from "./testing/ledger"
@@ -47,7 +47,6 @@ const named = <A>(verdicts: Verdict<A>[], property: string): Verdict<A> => {
 let today: Verdict<Mine>[]
 let theirs: Verdict<Theirs>[]
 beforeAll(async () => {
-  resetProviderWall()
   today = check(await mineModel(TODAY), mineProperties(TODAY, PRESS_HOLDS_FIX))
   theirs = check(await theirsModel(TODAY), theirsProperties(TODAY, PRESS_HOLDS_REVIEW))
 }, 15_000)
@@ -129,12 +128,12 @@ describe("fidelity: what the lanes read that the model holds still", () => {
   test("the fix and self-review lanes read only what the model moves, but the read time, the author, the head itself and a failure waking cannot fix", async () => {
     const model = await mineModel(TODAY)
     expect(pinnedOf(model, laneNamed(TODAY, "fix"), { reads: 37, moves: 997 })).toEqual({ ...ONE_SIDE, isMine: ["gh.author"] })
-    expect(pinnedOf(model, laneNamed(TODAY, "self-review"), { reads: 37, moves: 997 })).toEqual({ ...ONE_SIDE, isProviderUp: ["readAt"], isMine: ["gh.author"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "self-review"), { reads: 37, moves: 997 })).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
   }, 15_000)
 
   test("the review lane likewise", async () => {
     const model = await theirsModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "review"), { reads: 7, moves: 41 })).toEqual({ ...ONE_SIDE, isProviderUp: ["readAt"], isNotMine: ["gh.author"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "review"), { reads: 7, moves: 41 })).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"] })
   })
 })
 

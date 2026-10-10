@@ -69,8 +69,4 @@ export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its 
 
 export const NUDGE_AFTER_MS = 30 * 60_000
 
-const PROVIDER_WALL_MS = 60 * 60_000
-let providerWallUntil = 0
-export const noteProviderWall = (now: number) => { providerWallUntil = now + PROVIDER_WALL_MS }
-export const resetProviderWall = () => { providerWallUntil = 0 }
-export const isProviderUp = wait("isProviderUp", "provider wall — reviews paused", (pr) => providerWallUntil <= (pr.readAt ?? Infinity))
+export const isProviderUp = wait("isProviderUp", "provider wall — reviews paused", (pr) => pr.providerWallUntil <= (pr.readAt ?? Infinity))

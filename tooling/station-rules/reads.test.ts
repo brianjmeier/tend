@@ -28,6 +28,66 @@ const imports = `import { rule, wait, type Holds } from "../../lib/rules-engine/
 const facts = `type Facts = { gh: { head: string; isDraft: boolean; threads: { resolved: boolean }[] }; memory: { owed: boolean } }`
 const run = (text: string, files: readonly { path: string; text: string }[]) => analyzeReads({ sources: [...api, { path: entry, text }, ...files], libs, links: [], entries: [entry] })
 
+test("a rule object forwarded through a check adapter retains its literal name and mapped reads", () => {
+  const definitions = run(`${imports}
+import { engineFor } from "../../lib/rules-engine/table"
+${facts}
+const original = rule("author", "theirs", (pr: Facts, me: string) => pr.gh.head === me)
+const engine = engineFor<{ pr: Facts; me: string }>()
+const adapt = (name: string, reason: string, holds: Holds<Facts, string>) => engine.check(name, reason, f => holds(f.pr, f.me))
+const lift = (source: typeof original) => adapt(source.name, source.reason, source.holds)
+export const checked = lift(original)`, [])
+  expect(definitions).toEqual([
+    { name: "author", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head", "input"], problems: [], impure: [], mutable: [] },
+    { name: "author", at: `${entry}:6`, via: `${entry}:8`, reads: ["me", "pr.gh.head"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("static rule arrays with spreads and const object properties union mapped holds reads", () => {
+  const definitions = run(`${imports}
+${facts}
+const published = rule("published", "draft", (pr: Facts) => !pr.gh.isDraft)
+const named = rule("named", "empty", (pr: Facts, me: string) => pr.gh.head === me)
+const base = [published] as const
+const lane = { rules: [...base, named] }
+const evaluate = (rules: readonly (typeof named)[], pr: Facts, me: string) => rules.map(({ holds }) => holds(pr, me)).every(Boolean)
+const forward = (rules: readonly (typeof named)[], pr: Facts, me: string) => evaluate(rules, pr, me)
+export const ready = rule("ready", "held", (f: { pr: Facts; me: string }) => forward(lane.rules, f.pr, f.me))`, [])
+  expect(definitions.at(-1)).toEqual({ name: "ready", at: `${entry}:9`, via: `${entry}:9`, reads: ["me", "pr.gh.head", "pr.gh.isDraft"], problems: [], impure: [], mutable: [] })
+})
+
+test("an unresolved rule object or array keeps the dynamic holds problem", () => {
+  const definitions = run(`${imports}
+${facts}
+declare const original: { name: string; reason: string; holds: Holds<Facts, string> }
+declare const rules: readonly (typeof original)[]
+const evaluate = (checks: typeof rules, pr: Facts, me: string) => checks.map(item => item.holds(pr, me)).every(Boolean)
+export const ready = rule("ready", "held", (pr: Facts, me: string) => original.holds(pr, me) && evaluate(rules, pr, me))`, [])
+  expect(definitions[0]!.problems).toEqual([`${entry}:6: cannot see what original.holds reads`, `${entry}:5: cannot see what item.holds reads`])
+})
+
+test("a known array of factory rules reads a copied subject through element properties", () => {
+  const definitions = run(`${imports}
+${facts}
+const make = (headOf: (pr: Facts) => string) => ({ named: rule("named", "empty", (pr: Facts) => headOf(pr) !== "") })
+const { named } = make(pr => pr.gh.head)
+const lane = { rules: [named] }
+const copy = (pr: Facts) => ({ ...pr, memory: { ...pr.memory, owed: true } })
+const evaluate = (rules: readonly (typeof named)[], pr: Facts) => rules.some(item => item.holds(pr))
+export const ready = rule("ready", "held", (f: { pr: Facts }) => evaluate(lane.rules, copy(f.pr)))`, [])
+  expect(definitions.at(-1)).toEqual({ name: "ready", at: `${entry}:8`, via: `${entry}:8`, reads: ["pr", "pr.gh.head", "pr.memory"], problems: [], impure: [], mutable: [] })
+})
+
+test("a partly unresolved array cannot hide a dynamic holds call", () => {
+  const definitions = run(`${imports}
+${facts}
+const named = rule("named", "empty", (pr: Facts) => pr.gh.head !== "")
+declare const unknown: typeof named
+const rules = [named, unknown]
+export const ready = rule("ready", "held", (pr: Facts, me: string) => rules.every(({ holds }) => holds(pr, me)))`, [])
+  expect(definitions.at(-1)!.problems).toEqual([`${entry}:6: cannot see what holds reads`])
+})
+
 test("direct reads use sorted unique dotted paths and definition positions", () => {
   expect(run(`${imports}
 ${facts}

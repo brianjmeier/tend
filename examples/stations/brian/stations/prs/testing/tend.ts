@@ -3,7 +3,6 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, PR_BOARD, type Armed, type Memory as StoredMemory, type QuestionOption, type Report, type Session } from "../memory"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
-import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
@@ -197,7 +196,6 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
 
 export const tendOf = async (world: World, options: TendFixtureOptions = {}) => {
   const dev = world.me ?? DEV
-  resetProviderWall()
   let nowMs = Date.parse(world.now ?? NOW)
   const ejectedCommits = new Map<number, { head: string; at: number }>()
   const committedAtOf = (pull: WorldPull): number => {

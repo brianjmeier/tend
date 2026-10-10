@@ -14,7 +14,7 @@ test("an incomplete label page cannot make an ADR eligible for an ordinary auto-
 	const labels = { nodes: Array.from({ length: 20 }, (_, index) => ({ name: `other-${index}` })), pageInfo: { hasNextPage: true } };
 	const facts = factsOf({ ...node, labels }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
 	expect(facts.isAdr).toBe(true);
-	expect(fixBrief({ gh: facts, memory: EMPTY_MEMORY, parent: null }, "brian", FLAKY_TICKETS)).toContain("commit locally, do not push or undraft");
+	expect(fixBrief({ gh: facts, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }, "brian", FLAKY_TICKETS)).toContain("commit locally, do not push or undraft");
 	expect(PULLS_QUERY).toContain("labels(first: 20) { pageInfo { hasNextPage endCursor }");
 });
 
@@ -60,7 +60,7 @@ test("source freshness changes when the same head gains a new native ask or repl
     comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
     reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [{ id: "comment-2", author: { login: "reviewer-alpha" } }] } })) },
   }, who);
-  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null }]));
+  expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }]));
 });
 
 test("an unidentifiable current review or unresolved thread fails the source read", () => {

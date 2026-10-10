@@ -7,12 +7,14 @@ export type RuleReads = { name: string; at: string; via: string; reads: string[]
 type FunctionBody = ts.FunctionLikeDeclaration & { body: ts.ConciseBody }
 type ReadPath = { path: string; terminal: boolean }
 type Bindings = Map<ts.Symbol, ReadPath>
-type Values = Map<ts.Symbol, ts.Expression>
+type Value = { expression: ts.Expression; values: Values }
+type Values = Map<ts.Symbol, Value>
 type Constructor = { name: number; holds: number }
 
 const rulesFile = "examples/stations/brian/lib/rules-engine/rules.ts"
 const tableFile = "examples/stations/brian/lib/rules-engine/table.ts"
 const methodOwners = new Set(["Array", "ReadonlyArray", "String", "Number", "Boolean", "Map", "ReadonlyMap", "Set", "ReadonlySet"])
+const elementMethods = new Set(["map", "flatMap", "filter", "find", "findIndex", "some", "every", "forEach"])
 
 const normalize = (path: string) => {
   const parts: string[] = []
@@ -132,22 +134,75 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     }
     return null
   }
-  const valueOf = (expression: ts.Expression, values: Values): ts.Expression => {
-    let value = unwrap(expression)
-    const seen = new Set<ts.Symbol>()
-    while (ts.isIdentifier(value)) {
-      const symbol = symbolOf(value)
-      if (symbol === null || seen.has(symbol)) break
-      seen.add(symbol)
-      const bound = values.get(symbol)
-      if (bound === undefined) break
-      value = unwrap(bound)
+  const returned = (body: FunctionBody): ts.Expression | null => {
+    if (!ts.isBlock(body.body)) return unwrap(body.body)
+    const statement = body.body.statements.find(ts.isReturnStatement)
+    return statement?.expression === undefined ? null : unwrap(statement.expression)
+  }
+  const memberOf = (value: Value, key: string, seen: Set<ts.Node>): Value | null => {
+    const resolved = staticValue(value.expression, value.values, seen)
+    const expression = resolved.expression
+    if (ts.isObjectLiteralExpression(expression)) {
+      for (const property of expression.properties) {
+        if (ts.isPropertyAssignment(property) && propertyName(property.name) === key) return staticValue(property.initializer, resolved.values, seen)
+        if (ts.isShorthandPropertyAssignment(property) && property.name.text === key) return staticValue(property.name, resolved.values, seen)
+      }
     }
+    if (ts.isCallExpression(expression)) {
+      const body = calledBody(expression, resolved.values)
+      if (body === null) return null
+      const definition = constructorOf(body, new Set())
+      if (definition !== null) {
+        let index: number
+        if (key === "name") index = definition.name
+        else if (key === "holds") index = definition.holds
+        else return null
+        const argument = expression.arguments[index]
+        if (argument !== undefined) return staticValue(argument, resolved.values, seen)
+      } else {
+        const result = returned(body)
+        if (result !== null && !seen.has(body)) return memberOf({ expression: result, values: argumentsOf(body, expression, resolved.values) }, key, new Set([...seen, body]))
+      }
+    }
+    return null
+  }
+  const staticValue = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value => {
+    const value = unwrap(expression)
+    const unresolved = { expression: value, values }
+    if (seen.has(value)) return unresolved
+    const next = new Set([...seen, value])
+    if (ts.isIdentifier(value)) {
+      const symbol = symbolOf(value)
+      if (symbol === null) return unresolved
+      const bound = values.get(symbol)
+      if (bound !== undefined) return staticValue(bound.expression, bound.values, next)
+      for (const declaration of symbol.declarations ?? []) {
+        if (ts.isVariableDeclaration(declaration) && declaration.initializer !== undefined && ts.isVariableDeclarationList(declaration.parent) && (declaration.parent.flags & ts.NodeFlags.Const)) return staticValue(declaration.initializer, values, next)
+        if (ts.isBindingElement(declaration) && ts.isObjectBindingPattern(declaration.parent) && ts.isVariableDeclaration(declaration.parent.parent)) {
+          const owner = declaration.parent.parent
+          const key = propertyName(declaration.propertyName ?? declaration.name)
+          if (owner.initializer !== undefined && key !== null && ts.isVariableDeclarationList(owner.parent) && (owner.parent.flags & ts.NodeFlags.Const)) return memberOf({ expression: owner.initializer, values }, key, next) ?? unresolved
+        }
+      }
+    }
+    const parts = access(value)
+    if (parts !== null && parts.key !== null) return memberOf({ expression: parts.base, values }, parts.key, next) ?? unresolved
+    return unresolved
+  }
+  const valueOf = (expression: ts.Expression, values: Values): ts.Expression => {
+    const value = unwrap(expression)
+    if (ts.isIdentifier(value)) {
+      const symbol = symbolOf(value)
+      const bound = symbol === null ? undefined : values.get(symbol)
+      if (bound !== undefined) return staticValue(bound.expression, bound.values, new Set()).expression
+    }
+    if (access(value) !== null) return staticValue(value, values, new Set()).expression
     return value
   }
   const calledBody = (call: ts.CallExpression, values: Values): FunctionBody | null => {
-    const expression = valueOf(call.expression, values)
-    if (expression !== unwrap(call.expression)) return functionOf(expression, new Set())
+    const expression = staticValue(call.expression, values, new Set()).expression
+    const resolved = functionOf(expression, new Set())
+    if (resolved !== null) return resolved
     const declaration = checker.getResolvedSignature(call)?.declaration
     if (declaration !== undefined && "body" in declaration && declaration.body !== undefined) return declaration as FunctionBody
     return functionOf(expression, new Set())
@@ -158,7 +213,7 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
       const parameter = body.parameters[index]!
       const argument = call.arguments[index]
       const symbol = symbolOf(parameter.name)
-      if (symbol !== null && argument !== undefined) local.set(symbol, valueOf(argument, values))
+      if (symbol !== null && argument !== undefined) local.set(symbol, staticValue(argument, values, new Set()))
     }
     return local
   }
@@ -239,6 +294,39 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     const body = calledBody(call, values)
     return body === null ? null : constructorOf(body, new Set())
   }
+  const bindValue = (name: ts.BindingName, value: Value, values: Values): void => {
+    if (ts.isIdentifier(name)) {
+      const symbol = symbolOf(name)
+      if (symbol !== null) values.set(symbol, value)
+      return
+    }
+    for (const element of name.elements) {
+      if (ts.isOmittedExpression(element)) continue
+      const key = propertyName(element.propertyName ?? element.name)
+      if (key === null || element.dotDotDotToken !== undefined) continue
+      const member = memberOf(value, key, new Set())
+      if (member !== null) bindValue(element.name, member, values)
+    }
+  }
+  const ruleArray = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] | null => {
+    const resolved = staticValue(expression, values, new Set())
+    const value = resolved.expression
+    if (!ts.isArrayLiteralExpression(value) || seen.has(value)) return null
+    const next = new Set([...seen, value])
+    const rules: Value[] = []
+    for (const element of value.elements) {
+      if (ts.isSpreadElement(element)) {
+        const spread = ruleArray(element.expression, resolved.values, next)
+        if (spread === null) return null
+        rules.push(...spread)
+      } else {
+        const rule = staticValue(element, resolved.values, new Set())
+        if (!ts.isCallExpression(rule.expression) || ruleDefinition(rule.expression, rule.values) === null) return null
+        rules.push(rule)
+      }
+    }
+    return rules
+  }
   const analyze = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): RuleReads => {
     const nameArgument = call.arguments[definition.name]
     const name = nameArgument === undefined ? undefined : valueOf(nameArgument, values)
@@ -251,12 +339,13 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     const mutable = new Set<string>()
     const globals = new Set<ts.Symbol>()
     const holds = call.arguments[definition.holds]
-    const closure = holds === undefined ? null : functionOf(valueOf(holds, values), new Set())
+    const held = holds === undefined ? null : staticValue(holds, values, new Set())
+    const closure = held === null ? null : functionOf(held.expression, new Set())
     if (closure === null) {
       result.problems.push(`${position(holds ?? call)}: cannot see what ${holds?.getText() ?? "holds"} reads`)
       return result
     }
-    const pathOf = (expression: ts.Expression, bindings: Bindings): ReadPath | null => {
+    const pathWithin = (expression: ts.Expression, bindings: Bindings, stack: Set<FunctionBody>): ReadPath | null => {
       const value = unwrap(expression)
       if (ts.isIdentifier(value)) {
         const symbol = symbolOf(value)
@@ -264,17 +353,36 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
       }
       const parts = access(value)
       if (parts !== null) {
-        const base = pathOf(parts.base, bindings)
+        const base = pathWithin(parts.base, bindings, stack)
         if (base === null) return null
         if (base.terminal) return base
         return parts.key === null ? base : append(base, parts.key, terminalAt(value))
       }
       if (ts.isCallExpression(value)) {
         const method = access(value.expression)
-        if (method !== null && builtinMethod(value)) return pathOf(method.base, bindings)
+        if (method !== null && builtinMethod(value)) return pathWithin(method.base, bindings, stack)
+        const body = calledBody(value, new Map())
+        if (body === null || stack.has(body)) return null
+        const next = new Set([...stack, body])
+        const local = new Map(bindings)
+        for (let index = 0; index < body.parameters.length; index++) {
+          const argument = value.arguments[index]
+          if (argument === undefined) continue
+          const path = pathWithin(argument, bindings, next)
+          if (path !== null) bind(body.parameters[index]!.name, path, local)
+        }
+        const result = returned(body)
+        if (result === null) return null
+        if (ts.isObjectLiteralExpression(result)) {
+          const spreads = result.properties.filter(ts.isSpreadAssignment)
+          if (spreads.length !== 1 || result.properties[0] !== spreads[0]) return null
+          return pathWithin(spreads[0]!.expression, local, next)
+        }
+        return pathWithin(result, local, next)
       }
       return null
     }
+    const pathOf = (expression: ts.Expression, bindings: Bindings) => pathWithin(expression, bindings, new Set())
     const bind = (name: ts.BindingName, path: ReadPath, bindings: Bindings) => {
       if (ts.isIdentifier(name)) {
         const symbol = symbolOf(name)
@@ -314,7 +422,25 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
         const body = calledBody(node, values)
         const method = access(node.expression)
         const receiver = method === null ? null : pathOf(method.base, bindings)
+        const builtin = builtinDeclaration(node)
+        const iterates = builtin !== null && ["Array", "ReadonlyArray"].includes(builtin.owner) && builtin.name !== null && elementMethods.has(builtin.name)
+        const rules = method === null || !iterates ? null : ruleArray(method.base, values, new Set())
+        if (rules !== null) {
+          for (const argument of node.arguments) {
+            const callback = functionOf(argument, new Set())
+            if (callback === null) visit(argument, bindings, values, stack)
+            else for (const rule of rules) {
+              const local = new Map(values)
+              const parameter = callback.parameters[0]
+              if (parameter !== undefined) bindValue(parameter.name, rule, local)
+              if (!stack.has(callback)) visit(callback.body, new Map(bindings), local, new Set([...stack, callback]))
+            }
+          }
+          return
+        }
         if (body !== null) {
+          const target = staticValue(node.expression, values, new Set())
+          const context = new Map([...target.values, ...values])
           const local = new Map(bindings)
           for (let index = 0; index < node.arguments.length; index++) {
             const argument = node.arguments[index]!
@@ -326,7 +452,7 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
             } else visit(argument, bindings, values, stack)
           }
           if (method !== null) visit(method.base, bindings, values, stack)
-          if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, values), new Set([...stack, body]))
+          if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
         } else {
           const paths = node.arguments.map((argument) => pathOf(argument, bindings)).filter((path) => path !== null)
           const pure = pureBuiltin(node) || builtinMethod(node)
@@ -340,7 +466,10 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
       if (ts.isVariableDeclaration(node)) {
         if (node.initializer === undefined) return
         const path = pathOf(node.initializer, bindings)
-        if (path === null) visit(node.initializer, bindings, values, stack)
+        if (path === null) {
+          bindValue(node.name, staticValue(node.initializer, values, new Set()), values)
+          visit(node.initializer, bindings, values, stack)
+        }
         else {
           visitOrigins(node.initializer, bindings, values, stack)
           bind(node.name, path, bindings)
@@ -378,7 +507,7 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     const input = closure.parameters[1]
     if (subject !== undefined) bind(subject.name, { path: "", terminal: terminalAt(subject) }, bindings)
     if (input !== undefined) bind(input.name, { path: "input", terminal: terminalAt(input) }, bindings)
-    visit(closure.body, bindings, values, new Set([closure]))
+    visit(closure.body, bindings, new Map([...held!.values, ...values]), new Set([closure]))
     result.reads = [...reads].sort()
     result.problems.push(...problems)
     result.impure = [...impure]

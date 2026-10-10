@@ -13,8 +13,10 @@ import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf, type Hyp
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
-import { isAuthor, isClaimedByUs, noteProviderWall } from "./rules"
+import { isAuthor, isClaimedByUs } from "./rules"
 import { rowOf, type Row } from "./view"
+
+const PROVIDER_WALL_MS = 60 * 60_000
 
 const UNSENT_SELF_REVIEW = "Could not send the self-review to a worker:"
 
@@ -61,8 +63,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -221,6 +223,7 @@ const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
+  let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let index: ProjectIndex = NO_PROJECTS
   let builtTicketOf = (_number: number): TicketKey | null => null
@@ -364,10 +367,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
-    build: withParents,
+    build: (facts, memories) => withParents(facts, memories, wallUntil),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil }),
     fingerprint: fingerprintOf,
     label: (number) => `#${number}`,
     order: stackOrder,
@@ -459,7 +462,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
-      if (category === "budget" || category === "authentication") noteProviderWall(io.now())
+      if (category === "budget" || category === "authentication") {
+        wallUntil = io.now() + PROVIDER_WALL_MS
+        for (const subject of core.read().subjects) core.amend(subject.gh.number, (current) => ({ ...current, providerWallUntil: wallUntil }))
+      }
       if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
     handoff: wokenOnItsSide,

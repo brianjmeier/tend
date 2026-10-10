@@ -60,7 +60,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => {},
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
-  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], refreshedAt: 100 })
   await store.actions.review(1, null, "user")
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
   await store.tick()
@@ -71,7 +71,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
-  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null }], refreshedAt: 100 })
+  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], refreshedAt: 100 })
   await own.actions.setDraft(1, true)
   expect(own.rows()[0]).toMatchObject({ isDraft: true, plate: "yourDrafts" })
   await own.actions.setDraft(1, false)
@@ -100,7 +100,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
-  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null }, { gh: two, memory: EMPTY_MEMORY, parent: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
   expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")

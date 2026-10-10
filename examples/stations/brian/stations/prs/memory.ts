@@ -38,7 +38,7 @@ export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ??
 /** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. */
 export type Departure = { sessionId: string; by: "person" | "fixer"; reason: string | null }
 
-export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; readAt?: number }
+export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; readAt?: number }
 
 export { PR_BOARD } from "./view-presentation"
 export const CHECKS_SHAPE = "pr-checks"

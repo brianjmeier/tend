@@ -9,7 +9,7 @@ import { lanes } from "./lanes"
 import { factsOf } from "./testing/board"
 import { headOf, ME, type WorldPull } from "./testing/world"
 
-const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null })
+const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 })
 
 const completed = (pull: WorldPull, lane: "fix" | "review" | "self-review", ledger = emptyLedger()) => {
   const first = standingOf(subject(pull), lane, "brian", ledger, [])
