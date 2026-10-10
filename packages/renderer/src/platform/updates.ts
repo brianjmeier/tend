@@ -14,20 +14,28 @@ export interface UpdateWaiting {
   readonly deploy: string | null
 }
 
-export interface UpdateSnapshot {
+interface UpdateBasis {
   readonly revision: number
-  readonly phase: UpdatePhase
   readonly currentVersion: string
-  readonly version?: string
-  readonly token?: string
   readonly downloaded?: number
   readonly total?: number
   readonly message?: string
   readonly notes?: string
   readonly staged?: StagedBuild
-  readonly waiting?: UpdateWaiting
   readonly kept?: string
 }
+
+interface Offered { readonly version: string; readonly token: string }
+
+export type UpdateSnapshot = UpdateBasis & (
+  | { readonly phase: "unavailable" | "idle" | "checking" | "incomplete"; readonly version?: string; readonly token?: string }
+  | ({ readonly phase: "downloading" | "staging" } & Offered)
+  | ({ readonly phase: "staged"; readonly staged: StagedBuild } & Offered)
+  | ({ readonly phase: "waiting"; readonly waiting?: UpdateWaiting } & Offered)
+  | ({ readonly phase: "ready"; readonly message: string } & Offered)
+  | { readonly phase: "installing"; readonly version: string; readonly token?: string }
+  | { readonly phase: "failed"; readonly message: string; readonly version?: string }
+)
 
 export interface UpdatesPort {
   state(): Promise<UpdateSnapshot>
@@ -68,36 +76,37 @@ const waitedFor = (waiting: UpdateWaiting): string[] => [
   ...(waiting.deploy === null ? [] : [`${waiting.deploy} syncing`]),
 ]
 
+const runningLineOf = (snapshot: UpdateSnapshot): UpdateLine => ({ kind: "running", words: `${releaseName(snapshot.currentVersion)} is running` })
+
 const news = (words: string, press: UpdatePress | null): UpdateLine => ({ kind: "news", words, press })
 
 export const updateLineOf = (snapshot: UpdateSnapshot): UpdateLine => {
-  const running: UpdateLine = { kind: "running", words: `${releaseName(snapshot.currentVersion)} is running` }
-  const name = snapshot.version === undefined ? undefined : releaseName(snapshot.version)
   switch (snapshot.phase) {
     case "staged": {
-      if (name === undefined || snapshot.token === undefined) return running
-      const ready = snapshot.staged?.untested === true ? `${name} ready, untested` : `${name} ready`
+      const name = releaseName(snapshot.version)
+      const ready = snapshot.staged.untested ? `${name} ready, untested` : `${name} ready`
       return news(snapshot.message === undefined ? ready : `${ready}: ${snapshot.message}`, refresh(snapshot.token))
     }
     case "waiting": {
-      if (name === undefined) return running
+      const name = releaseName(snapshot.version)
       if (snapshot.waiting === undefined) return news(`${name} waits`, null)
       const reasons = waitedFor(snapshot.waiting)
       return news(reasons.length === 0 ? `${name} waits` : `${name} waits: ${reasons.join(", ")}`, SWITCH_NOW)
     }
     case "installing":
-      return name === undefined ? running : news(`Switching to ${name}`, null)
+      return news(`Switching to ${releaseName(snapshot.version)}`, null)
     case "ready":
     case "failed":
-      return snapshot.message === undefined ? running : news(snapshot.message, RETRY)
+      return news(snapshot.message, RETRY)
     case "incomplete":
-      return snapshot.message === undefined ? running : news(snapshot.message, null)
+      if (snapshot.message !== undefined) return news(snapshot.message, null)
+      return runningLineOf(snapshot)
     case "unavailable":
     case "idle":
     case "checking":
     case "downloading":
     case "staging":
-      return running
+      return runningLineOf(snapshot)
   }
 }
 

@@ -6,8 +6,8 @@ import { UpdateSettings, UpdateSlot } from "./UpdateSettings"
 afterEach(cleanup)
 
 const idle: UpdateSnapshot = { revision: 1, phase: "idle", currentVersion: "0.0.1-alpha.85" }
-const staged: UpdateSnapshot = { ...idle, revision: 2, phase: "staged", version: "0.0.1-alpha.86", token: "staged-86", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } }
-const waiting: UpdateSnapshot = { ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } }
+const staged = { revision: 2, phase: "staged", currentVersion: "0.0.1-alpha.85", version: "0.0.1-alpha.86", token: "staged-86", staged: { buildId: "0.0.1-alpha.86+cccccccccccc", untested: false } } as const satisfies UpdateSnapshot
+const waiting = { ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } } as const satisfies UpdateSnapshot
 
 function fixture(initial: UpdateSnapshot) {
   let current = initial

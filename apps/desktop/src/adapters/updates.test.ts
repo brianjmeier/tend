@@ -31,8 +31,8 @@ test("a staged build names its build, a refused preparation says why, and a fail
 
 test("a hold that waits names what it waits for", () => {
   const waiting = { ...staged, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } } as const
-  expect(decodeUpdateSnapshot(waiting).waiting).toEqual({ conversations: 1, remote: 0, deploy: "dev-brian" })
-  expect(decodeUpdateSnapshot({ ...waiting, waiting: { conversations: 0, remote: 2, deploy: null } }).waiting?.deploy).toBeNull()
+  expect(decodeUpdateSnapshot(waiting)).toMatchObject({ waiting: { conversations: 1, remote: 0, deploy: "dev-brian" } })
+  expect(decodeUpdateSnapshot({ ...waiting, waiting: { conversations: 0, remote: 2, deploy: null } })).toMatchObject({ waiting: { deploy: null } })
   expect(decodeUpdateSnapshot({ ...staged, phase: "waiting" }).phase).toBe("waiting")
   for (const value of [{ ...waiting, waiting: { conversations: -1, remote: 0, deploy: null } }, { ...waiting, waiting: { conversations: 0, remote: 0 } },
     { ...waiting, waiting: { conversations: 0, remote: 0, deploy: "" } }, { ...waiting, waiting: { conversations: 0, remote: 0, deploy: null, why: "x" } },
@@ -78,7 +78,7 @@ test("the snapshot's phases reach the port as the shell sent them: staged, waiti
   let listener: ((value: unknown) => void) | undefined
   const port = createTauriUpdatesPort({ ...quiet, listen: async callback => { listener = callback; return () => {} } })
   const seen: unknown[] = []
-  await port.subscribe(value => seen.push([value.phase, value.waiting ?? value.staged?.buildId ?? value.message ?? value.version]))
+  await port.subscribe(value => seen.push([value.phase, ("waiting" in value ? value.waiting : undefined) ?? value.staged?.buildId ?? value.message ?? value.version]))
   listener!({ ...staged, revision: 2 })
   listener!({ ...staged, revision: 3, phase: "waiting", waiting: { conversations: 1, remote: 0, deploy: null } })
   listener!({ ...idle, revision: 4, phase: "installing", version: "0.0.1-alpha.90" })
