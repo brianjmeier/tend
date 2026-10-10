@@ -114,11 +114,11 @@ export const createRemoteDowngrade = (options: {
     return true
   }
 
-  const inspect = async (stateDirectory: string, keeps: string): Promise<{ written: string; befores: readonly string[] }> => {
+  const inspect = async (stateDirectory: string, unread: string): Promise<{ written: string; befores: readonly string[] }> => {
     const answer = await options.run(["sh", "-c", INSPECT_STATE_BEFORE_SLOT, "tend-state-before-inspect", stateDirectory])
     const lines = answer.stdout.split("\n").filter((line) => line.length > 0)
     if (answer.exitCode !== 0 || lines[0] !== "state-before-v1" || !lines[1]?.startsWith("written-by ")) {
-      log.warn(`Could not read which Tend wrote the state document on ${label}; it keeps Tend ${keeps}.`)
+      log.warn(`Could not read which Tend wrote the state document on ${label}; ${unread}`)
       throw options.unavailable()
     }
     return {
@@ -142,7 +142,8 @@ export const createRemoteDowngrade = (options: {
       const aside = /^restored-v1 (state-document\.json\.rolled-back-[A-Za-z0-9._+~-]+)\n$/.exec(restored.stdout)?.[1]
       if (restored.exitCode !== 0 || aside === undefined) {
         log.warn(
-          `Could not restore the state document Tend ${kept} kept on ${label}; Tend ${buildId} will refuse the one Tend ${written} wrote.`,
+          `Could not restore the state document Tend ${kept} kept on ${label}; Tend ${buildId} will refuse the one Tend ${written} wrote. ` +
+            `Run tend rollback again to choose the downgrade once more, or on ${label} move state-document.json.before-${kept} over state-document.json.`,
         )
         throw options.unavailable()
       }
@@ -172,10 +173,21 @@ export const createRemoteDowngrade = (options: {
         prepareDocument: async (stateDirectory) => {
           if (judged.kind === "kept") return nothing
           if (judged.kind === "downgraded") {
-            const { written, befores } = await inspect(stateDirectory, judged.from)
+            const { written, befores } = await inspect(stateDirectory, `it keeps Tend ${judged.from}. Run tend rollback again to choose the downgrade once more.`)
             return isNewer(written) ? restoreFrom(stateDirectory, written, befores) : nothing
           }
-          return nothing
+          if (choice === undefined) return nothing
+          let chosen: string | undefined
+          try {
+            chosen = await choice.read()
+          } catch (error) {
+            log.warn(`The downgrade choice at ${choice.path} could not be read.`, error)
+            return nothing
+          }
+          if (chosen === undefined || !isNewer(chosen)) return nothing
+          const { written, befores } = await inspect(stateDirectory, `the downgrade from Tend ${chosen} chosen in ${choice.path} waits for the next deploy.`)
+          if (written !== chosen || !(await spend(written))) return nothing
+          return restoreFrom(stateDirectory, written, befores)
         },
       }
     },

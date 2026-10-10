@@ -3064,6 +3064,8 @@ export const createRemoteDaemonProvisioner = (options: {
               ...daemonPlan.process.argv,
             ]))
             await restoreStateBeforeSlot()
+          } else if (initial === "missing") {
+            await (await downgrade.prepareDocument(daemonPlan.stateDirectory))()
           }
           await runActivePairTransaction(activePair)
           const started = await runRemote([

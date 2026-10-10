@@ -3401,7 +3401,7 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 
     expect(fake.calls.some((call) => call.argv[3] === "tend-retire")).toBe(false)
     expect(log.lines.map((line) => line.message)).toContain(
-      "Could not read which Tend wrote the state document on dev-brian; it keeps Tend 0.1.9.",
+      "Could not read which Tend wrote the state document on dev-brian; it keeps Tend 0.1.9. Run tend rollback again to choose the downgrade once more.",
     )
   })
 
@@ -3432,6 +3432,103 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 
     expect(await readFile(join(stateDirectory, STATE_DOCUMENT), "utf8")).toBe(restored)
     expect(fake.calls.some((call) => call.argv[3] === "tend-state-before-restore")).toBe(false)
+  })
+
+  const missingDaemon = (
+    stateDirectory: string,
+    log: ReturnType<typeof recordingLog>,
+    chosen: string | undefined,
+  ) => {
+    let started = false
+    let consumed = 0
+    const fake = fakeConnection((argv) => {
+      if (argv[3]?.startsWith("tend-state-before-")) return localStateCommands(stateDirectory)(argv)
+      if (argv[0] === "uname" && argv[1] === "-s") return result(0, "Linux\n")
+      if (argv[0] === "uname" && argv[1] === "-m") return result(0, "x86_64\n")
+      if (argv[0] === "id" && argv[1] === "-u") return result(0, "1000\n")
+      if (argv[0] === "curl") return started ? result(0, health("0.1.8")) : result(7)
+      if (argv[0] === "test") return result(1)
+      if (argv[3] === "tend-start") started = true
+      return result(0)
+    })
+    const provisioner = createRemoteDaemonProvisioner({
+      ...options(fake.connection, async () => new Uint8Array([1])),
+      log,
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => (consumed === 0 ? chosen : undefined),
+        consume: async () => { consumed += 1 },
+        noteRemoteBuild: async () => {},
+      },
+    })
+    return { fake, provisioner, consumed: () => consumed }
+  }
+
+  test("a downgrade chosen again while no daemon answers restores the kept document before the old daemon starts", async () => {
+    const pre = stateWrittenBy("0.1.8", 40)
+    const newer = stateWrittenBy("0.1.9", 44)
+    const stateDirectory = await remoteStateDirectory({
+      [STATE_DOCUMENT]: newer,
+      [`${STATE_DOCUMENT}.before-0.1.8`]: pre,
+    })
+    const log = recordingLog()
+    const { fake, provisioner, consumed } = missingDaemon(stateDirectory, log, "0.1.9")
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(await filesIn(stateDirectory)).toEqual({
+      [STATE_DOCUMENT]: pre,
+      [`${STATE_DOCUMENT}.rolled-back-0.1.9`]: newer,
+    })
+    expect(consumed()).toBe(1)
+    const order = fake.calls.map((call) => call.argv[3])
+    expect(order.indexOf("tend-state-before-restore")).toBeLessThan(order.indexOf("tend-start"))
+    expect(log.lines.map((line) => line.message)).toContain(
+      "Downgrading dev-brian from Tend 0.1.9 to 0.1.8, as chosen in /choice.",
+    )
+  })
+
+  test("a missing daemon with no downgrade chosen never inspects the remote's kept documents", async () => {
+    const newer = stateWrittenBy("0.1.9", 44)
+    const stateDirectory = await remoteStateDirectory({ [STATE_DOCUMENT]: newer })
+    const { fake, provisioner, consumed } = missingDaemon(stateDirectory, recordingLog(), undefined)
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(fake.calls.some((call) => call.argv[3]?.startsWith("tend-state-before-"))).toBe(false)
+    expect(consumed()).toBe(0)
+    expect(await filesIn(stateDirectory)).toEqual({ [STATE_DOCUMENT]: newer })
+  })
+
+  test("a missing daemon whose chosen downgrade names another build than the document's leaves the choice and the document alone", async () => {
+    const restored = stateWrittenBy("0.1.8", 40)
+    const stateDirectory = await remoteStateDirectory({
+      [STATE_DOCUMENT]: restored,
+      [`${STATE_DOCUMENT}.before-0.1.7`]: stateWrittenBy("0.1.7", 30),
+    })
+    const { fake, provisioner, consumed } = missingDaemon(stateDirectory, recordingLog(), "0.1.9")
+
+    await expect(provisioner.deploy()).resolves.toBeDefined()
+
+    expect(consumed()).toBe(0)
+    expect(fake.calls.some((call) => call.argv[3] === "tend-state-before-restore")).toBe(false)
+    expect(await readFile(join(stateDirectory, STATE_DOCUMENT), "utf8")).toBe(restored)
+  })
+
+  test("a restore that fails after the newer daemon is retired says how to finish by hand or choose the downgrade again", async () => {
+    const stateDirectory = await remoteStateDirectory({
+      [STATE_DOCUMENT]: stateWrittenBy("0.1.9", 44),
+      [`${STATE_DOCUMENT}.before-0.1.8`]: stateWrittenBy("0.1.8", 40),
+    })
+    const log = recordingLog()
+    const { provisioner } = legacyDowngrade(stateDirectory, log, (argv) =>
+      argv[3] === "tend-state-before-restore" ? result(1) : localStateCommands(stateDirectory)(argv))
+
+    await expect(provisioner.deploy()).rejects.toBeDefined()
+
+    expect(log.lines.map((line) => line.message)).toContain(
+      `Could not restore the state document Tend 0.1.8 kept on dev-brian; Tend 0.1.8 will refuse the one Tend 0.1.9 wrote. Run tend rollback again to choose the downgrade once more, or on dev-brian move ${STATE_DOCUMENT}.before-0.1.8 over ${STATE_DOCUMENT}.`,
+    )
   })
 
   test("an upgrade never inspects the remote's kept documents", async () => {
