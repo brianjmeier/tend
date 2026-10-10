@@ -1485,6 +1485,23 @@ test("each station sync logs one line naming the station, the bytes it uploaded 
   await world.coordinator.stop()
 })
 
+test("a sync whose recovering activation the host refused says so on its sync line", async () => {
+  const world = fakeWorld(["fp-1"], { rpcMs: 7, activateRefusal: () => new Error("The host refused the activation.") })
+  await world.coordinator.syncStation({
+    directoryName: "workers-home",
+    directory: "/stations/workers-home",
+    stationId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake", carries: [],
+    fingerprint: "fp-1",
+  })
+  expect(world.logged.filter((line) => line.includes("station \"workers\""))).toEqual([
+    `Synced station "workers" to brian@dev.internal: ${"tend.station.ts".length + "Ynl0ZXM=".length} bytes in 21 ms, but the host refused to activate it.`,
+  ])
+  await world.coordinator.stop()
+})
+
 test("a generation the host holds but has not activated is asked about, never uploaded again", async () => {
   let refused = true
   const world = fakeWorld(["fp-0", "fp-0"], { activateRefusal: () => refused ? new Error("The host refused the activation.") : null })

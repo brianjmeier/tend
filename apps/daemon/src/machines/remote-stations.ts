@@ -1008,8 +1008,8 @@ export const createRemoteStationCoordinator = (options: {
   readonly log: Pick<DaemonLog, "info">
   readonly carries: CarryOwner
 }): RemoteStationCoordinator => {
-  const stampSync = (stationId: string, machineId: string, bytes: number, startedAt: number): void =>
-    options.log.info(`Synced station "${stationId}" to ${machineId}: ${bytes} bytes in ${options.clock.now() - startedAt} ms.`)
+  const stampSync = (stationId: string, machineId: string, bytes: number, startedAt: number, activation: "settled" | "refused"): void =>
+    options.log.info(`Synced station "${stationId}" to ${machineId}: ${bytes} bytes in ${options.clock.now() - startedAt} ms${activation === "refused" ? ", but the host refused to activate it" : ""}.`)
   const machineActivationCommitted = (machineId: string): void => {
     try {
       (options.gateway as RemoteMachineGateway & Partial<Pick<ManagedSshMachinePhonePorts, "activationCommitted">>).activationCommitted?.(machineId)
@@ -1687,7 +1687,7 @@ export const createRemoteStationCoordinator = (options: {
             if (stopped || !current()) return
             if (ownership.get(input.stationId) !== resolved.declaration) return
           }
-          stampSync(input.stationId, resolved.machine.id, 0, syncStartedAt)
+          stampSync(input.stationId, resolved.machine.id, 0, syncStartedAt, "settled")
           stations.set(input.stationId, {
             ...input,
             machine: resolved.machine,
@@ -1780,6 +1780,7 @@ export const createRemoteStationCoordinator = (options: {
             revision: number
           }
         | undefined
+      let activation: "settled" | "refused" = "settled"
       const recoveringReceipt =
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
@@ -1823,11 +1824,12 @@ export const createRemoteStationCoordinator = (options: {
             snapshots.setCondition(input.stationId, "reload-failing", detail)
             return
           }
+          activation = "refused"
         }
         if (stopped) return
         if (ownership.get(input.stationId) !== declaration) return
       }
-      stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt)
+      stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt, activation)
       stations.set(input.stationId, hosted)
       if (activated === undefined) {
         await ownership.persist()
