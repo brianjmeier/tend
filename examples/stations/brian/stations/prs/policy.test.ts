@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { complete, emptyLedger } from "./lib/rules-engine"
+import { complete, doesPass, emptyLedger, traceRule } from "./lib/rules-engine"
 import { captureAssignment } from "./lib/lanes/bridge"
 import { idOf } from "./testing/ledger"
 import { EMPTY_MEMORY } from "./memory"
@@ -8,6 +8,7 @@ import { assignmentOf, explainPr, obligationsOf, standingOf } from "./policy"
 import { lanes } from "./lanes"
 import { factsOf } from "./testing/board"
 import { headOf, ME, type WorldPull } from "./testing/world"
+import { doesOweFix, isParentNotOwingFix } from "./rules"
 
 const subject = (pull: WorldPull) => ({ gh: factsOf(pull, { prs: [pull] }), memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 })
 
@@ -36,6 +37,18 @@ test("fix identities distinguish a moving base tip, native review/thread/drop ev
     `conflict:${"d".repeat(40)}`, "thread:thread-1:comment-2", "drop:drop-2",
   ])
   expect(standingOf(subject({ ...original, ci: "failing" }), "fix", "brian", ledger, []).outstanding).toEqual([])
+})
+
+test("fix admission and parent waits read the obligation events", () => {
+  const parent = subject({ number: 3662, author: ME, changesRequestedBy: ["reviewer-alpha"] })
+  const child = { ...subject({ number: 3663, author: ME, ci: "failing" }), parent }
+  expect(doesPass([doesOweFix], parent, ME)).toBe(true)
+  expect(doesPass([isParentNotOwingFix], child, ME)).toBe(false)
+  const fixReads = traceRule(doesOweFix, parent, ME).reads.map(read => read.path)
+  expect(fixReads).toContain("gh.changeRequestsAtHead")
+  expect(fixReads).not.toContain("gh.hasChangesRequested")
+  expect(traceRule(isParentNotOwingFix, child, ME).reads.map(read => read.path)).toContain("parent.gh.changeRequestsAtHead")
+  expect(obligationsOf(parent, "fix", ME, emptyLedger()).owed.map(entry => entry.reason)).toEqual(["changes requested"])
 })
 
 test("a managed review freezes earlier external coverage without losing an ask during its run", () => {

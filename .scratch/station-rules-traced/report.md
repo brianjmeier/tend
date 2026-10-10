@@ -488,3 +488,143 @@ and retry suffixes. The pre-existing workspace observer race remains open;
 both final full gates passed its unchanged assertions. Slice 4 may proceed.
 The plan remains unchanged; no push, install, external mutation or installed-app
 access occurred.
+
+## Slice 4 — implemented, stopped at genuine behavior failures (2026-10-10)
+
+Current status: slice 2 is committed as `c1dbb4515`, slice 3 as `ba739f0e4`.
+Slice 4 is uncommitted. Slice 5 has not started. This entry supersedes the old
+not-started entries. Brian's explicit rule applies: “stop and report any genuine
+behavior-test failure.” No implementation fix, expectation edit, further gate
+or later slice was performed after detecting these behavior failures.
+
+### Implementation and decisions
+
+New `stations/prs/obligations.ts` owns readonly `FIX_ROWS` and `REVIEW_ROWS`,
+their event identities/reasons, and manual-review obligations. Policy calls the
+same exported pure evaluators rather than repeating those definitions. `owesFix`
+derives whether fix obligations exist; `isParentNotOwingFix` uses that same
+source. `wantsReview` was derived from review obligations with the current
+external review timestamp as its cutoff. This latter unification is not accepted:
+the failures below show that admission and ledger debt have different contexts.
+
+The change-request representation has no observed native-facts divergence:
+`facts.ts:207` derives `hasChangesRequested` directly from
+`changeRequestsAtHead.length > 0`. Fix admission now reads the events rather than
+that duplicated boolean. The new public regression checks fix admission, parent
+waiting, traced event reads and obligation reasons. It failed first because the
+old predicate read `gh.hasChangesRequested`; it then passed without edits.
+
+Backlog audit: no separate “owes” predicate duplicates its obligations.
+`evaluateWork` consults the spec source/ledger, `START_OWED` consumes that same
+spec evaluation, and `factsOf` derives `isSpecced` from it. No Backlog production
+change was needed in this slice. Its effect-time press adapter remains intact.
+
+### Gates and required stop
+
+Commands ran strictly sequentially with `CLAUDECODE` unset. Focused policy/view
+tests passed: 26 pass, 0 fail, 172 assertions, 0.24 s. The first full gate for
+this slice was the station gate; it failed in 74.49 s:
+2,119 pass, 4 existing skips, **4 fail**, 9,363 assertions.
+
+| Existing assertion | Contract | Slice-4 result |
+|---|---|---|
+| `prs/obligations.test.ts:289`, ask B arriving during review A | B remains owed after A posts later, then becomes assigned (`["ask:ask-B"]`) | B remains outstanding but no assignment starts (`[]`) |
+| `prs/page.test.ts:306`, unasked PR that gave up | Later, no press, headline `failed 4 times at this head · not asked`, tone `bad` | Later, no press, headline `not asked`, tone `none` |
+| `prs/properties.test.ts:135`, fix fidelity | `doesOweFix` pins only `input` | Also pins `gh.head` |
+| `prs/properties.test.ts:141`, review fidelity | `isReviewWanted` pins only `input` | Also pins `gh.head` |
+
+The first two are genuine behavioral changes, independently confirmed by
+read-only review. After A posts at a time later than B's ask, the new rule uses
+the latest `myLastReviewSubmittedAt` and filters B out. Policy correctly keeps
+B through the cutoff frozen in the captured assignment. Admission then refuses
+“not asked” even while the ledger owes B. In the gave-up case, the view tests a
+hypothetical press; the shared manual-review row makes admission pass without
+an ask, so the old failed/refused row no longer matches.
+
+The fidelity changes come from computing obligation identities (including
+`gh.head`) inside the derived checks. Expectations and all 15 s gates remain
+unchanged. The sampled behavioral PR properties and their historical comparison
+tests passed; the two fidelity assertions failed. No timeout failed. The second
+self-review fidelity assertion was not reached after the fix fidelity failure.
+
+Library/tooling/checker gate, `check-station-rules`, `check-types:examples` and
+`check-deps` were **not run for slice 4** after the required stop. Slice 4 has
+not passed the commit gates and must not be committed. The workspace-spares
+assertions passed in this station run; these failures are unrelated to the
+earlier Git launch race.
+
+Logs: `/tmp/tend-traced-slice4-{red,focused,1}.log`.
+
+### Changed paths, tests and resume point
+
+Uncommitted paths: new `examples/stations/brian/stations/prs/obligations.ts`,
+`prs/rules.ts`, `prs/policy.ts`, `prs/policy.test.ts`, and this appended report.
+Code/tests: 57 added lines, 40 deleted lines; no complete files deleted. The
+35-line source replaces definitions removed from policy (148 → 118 lines).
+The only new test is the fix/parent trace regression; no existing behavior or
+fidelity expectation was changed. No changes were made after the checkpoint
+apart from read-only diagnosis and this report.
+
+Open resume questions: preserve the existing review admission restriction
+while sharing its authored request source, or explicitly accept different
+manual-review admission? How should admission receive the frozen review cutoff
+without re-deriving ledger state? Should deriving a check from full obligations
+also change the two public fidelity pins to include event-identity reads, or
+should checks avoid constructing identities? These need reconciliation with
+the fixed plan and unchanged behavior before slice 4 resumes. Slice 5's
+simplification/docs work remains pending and was not stacked on this red slice.
+
+The plan hash is still `7a51f177723307909b0fae629628cbff4e122c6f2d3082dd9bfab21c09386b16`.
+No push, install, external mutation or access to `~/.config/tend/` occurred.
+
+## Resume — slice 4 accepted (2026-10-10)
+
+Brian supplied Claude's reviewer ruling: review admission and review debt are
+different questions. `wantsReview` and `isReviewWanted` now exactly match HEAD;
+neither derives admission from manual review obligations or a live cutoff.
+`REVIEW_ROWS` remains the single definition of review debt, evaluated against
+the cutoff policy freezes in the assignment.
+
+Each fix row now owns an event selector and the conversion from one event to
+its obligation id and reason. `owesFix` asks whether any row has events;
+`isParentNotOwingFix` uses that predicate. Neither constructs identities or
+reads `gh.head`. The existing change-request event regression remains as written.
+No tests, expectations, sampling or time limits were edited during this resume.
+The four reported failures were reproduced first, then all four passed in the
+unchanged focused suite: 127 pass, 0 fail, 402 assertions, 36.36 s.
+
+Independent read-only review confirmed the admission/debt split, all six fix
+identity formats and reasons, review debt and frozen cutoff capture. Missing
+promotion occurrences still throw during debt conversion while admission tests
+only the promotion event. One malformed synthetic edge differs: an orphan
+`promoteOccurrence` with `promoteFrom: null` now emits no promotion debt.
+Native facts, the store and both models always set and clear those fields
+together; no supported producer of that invalid pair was found.
+Backlog's prior audit stands: its owed work already derives from the source and
+ledger, with no separate duplicated owes predicate to remove.
+
+Every gate ran sequentially with `CLAUDECODE` unset:
+
+| Gate | Accepted slice 4 result | Elapsed |
+|---|---|---:|
+| Library/tooling/checker tests | 766 pass, 0 fail | 136.00 s |
+| PRs/Backlog/Pantry/Workers tests | 2,123 pass, 4 existing skips, 0 fail | 80.57 s |
+| `check-station-rules` | Pass | 2.71 s |
+| `check-types:examples` | Pass | 9.12 s |
+| `check-deps` (including runtime ownership) | Pass | 1.31 s |
+
+The PR property suite's fidelity assertions at lines 135 and 141 and all
+existing 15 s gates passed unchanged. The pre-existing workspace observer race
+did not fail either full gate. No retry or workaround was needed.
+
+Changed code/test paths: `stations/prs/{obligations,rules,policy}.ts` and
+`policy.test.ts`; this report is appended separately. Relative to slice 3:
+61 added lines, 39 deleted lines, no complete files deleted. The new obligations
+module is 40 lines; policy is 148 → 118 lines. Commit:
+`refactor(prs): derive fix admission from obligation events`, with the required
+co-author trailer; hash recorded in the closing entry.
+
+Logs: `/tmp/tend-traced-slice4-resume-{red,focused}.log` and
+`/tmp/tend-traced-slice4-sequential-{0,1,2,3,4}.log`.
+Slice 5 may proceed. The plan is unchanged. No push, install, external mutation
+or installed-app access occurred.

@@ -1,7 +1,7 @@
-import { differingLeaves, evaluateObligations, generationOf, minted, obligations, traceRule, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, obligations, traceRule, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { threadsAwaitingAuthor } from "./facts"
+import { fixObligations, manualReview, reviewObligations } from "./obligations"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
@@ -11,24 +11,6 @@ export const routeOf = (number: number, lane: LaneName): string => `pr:${number}
 
 type OwedFacts = { pr: PullRequest; me: string; ledger: Ledger }
 type SelfReviewFacts = OwedFacts & { fix: ObligationEvaluation }
-
-const manualReview = (lane: LaneName): ObligationRow<OwedFacts> => ({
-  name: "pressed", when: (f) => f.pr.memory.pressed && f.pr.memory.pressedFor === lane, owed: () => [{ id: minted("manual-review:"), reason: "you asked for another review" }],
-})
-
-const promotionOf = (f: OwedFacts) => {
-  if (f.pr.gh.promoteFrom !== null && !f.pr.gh.promoteOccurrence) throw new Error(`PR #${f.pr.gh.number} has no promotion occurrence`)
-  return f.pr.gh.promoteOccurrence
-}
-
-const FIX_OWED = obligations<OwedFacts>([
-  { name: "promotion", when: (f) => promotionOf(f) !== null, owed: (f) => [{ id: `promotion:${promotionOf(f)}`, reason: "stack rebase" }] },
-  { name: "conflict", when: (f) => f.pr.gh.hasConflicts, owed: (f) => [{ id: `conflict:${f.pr.gh.baseHead}`, reason: "conflict with base" }] },
-  { name: "ci", when: (f) => f.pr.gh.isCiFailing, owed: (f) => [{ id: `ci:${f.pr.gh.head}`, reason: "failing CI" }] },
-  { name: "changes", when: () => true, owed: (f) => f.pr.gh.changeRequestsAtHead.map((review) => ({ id: `change:${review.id}`, reason: "changes requested" })) },
-  { name: "threads", when: () => true, owed: (f) => threadsAwaitingAuthor(f.pr.gh, f.me).map((thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })) },
-  { name: "drop", when: () => true, owed: (f) => (f.pr.gh.dequeued === null ? [] : [{ id: `drop:${f.pr.gh.dequeued.id}`, reason: "removed from merge queue" }]) },
-], [], () => [])
 
 const cutoffOf = (f: OwedFacts): number | null => {
   const { gh } = f.pr
@@ -40,18 +22,6 @@ const cutoffOf = (f: OwedFacts): number | null => {
   if (!Number.isSafeInteger(parsed) || parsed < 0 || frozen !== `${EXTERNAL_CUTOFF}${parsed}`) throw new Error(`PR #${gh.number} has an invalid external review cutoff`)
   return parsed
 }
-const wantsReview = (f: OwedFacts) => f.pr.gh.requestedReviewers.includes(f.me) || f.pr.gh.approvalsShort > 0 || f.pr.gh.myLastVerdict?.state === "CHANGES_REQUESTED"
-const asksOwed = (f: OwedFacts) => {
-  const cutoff = cutoffOf(f)
-  return f.pr.gh.reviewAsks.filter((ask) => cutoff === null || ask.createdAt > cutoff)
-}
-
-const REVIEW_OWED = obligations<OwedFacts>([
-  { name: "wanted", when: (f) => wantsReview(f) && f.pr.gh.myLastReviewAt !== f.pr.gh.head, owed: (f) => [{ id: `review-head:${f.pr.gh.head}`, reason: "review wanted" }] },
-  { name: "asks", when: () => true, owed: (f) => asksOwed(f).map((ask) => ({ id: `ask:${ask.id}`, reason: "review asked again" })) },
-  manualReview("review"),
-], [], () => [])
-
 const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => boolean) => {
   const route = routeOf(f.pr.gh.number, lane)
   return f.ledger.receipts.some((receipt) => receipt.route === route && receipt.generation === generationOf(f.ledger, route) && scope(receipt.scope))
@@ -82,8 +52,8 @@ const CLEANUP_OWED = obligations<OwedFacts>([
 ], [], () => [])
 
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
-  fix: FIX_OWED,
-  review: REVIEW_OWED,
+  fix: (f) => fixObligations(f.pr, f.me),
+  review: (f) => reviewObligations(f.pr, f.me, cutoffOf(f)),
   "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []) }),
   "held-reply": HELD_REPLY_OWED,
   nudge: NUDGE_OWED,

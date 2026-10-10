@@ -1,5 +1,6 @@
 
-import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
+import { CLAIM_TTL_MS } from "./facts"
+import { owesFix } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -26,14 +27,12 @@ export const isClaimedByAnother = (pr: PullRequest, me: string) => {
 }
 export const isClaimedByUs = (pr: PullRequest, me: string) => liveClaimerOf(pr) === me
 const isReviewedAtHead = (pr: PullRequest) => pr.gh.myLastReviewAt === pr.gh.head
-const wasDequeued = (pr: PullRequest) => pr.gh.dequeued !== null
 export const hasMyChangeRequest = (pr: PullRequest) => pr.gh.myLastVerdict !== null && pr.gh.myLastVerdict.state === "CHANGES_REQUESTED"
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotWaitingOnSubWorker, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<PullRequest, LaneName>(headOf, "GitHub")
 
 export const isAuthor: Holds = (pr, me) => pr.gh.author === me
-export const owesFix: Holds = (pr, me) =>
-  pr.gh.promoteFrom !== null || pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0
+export { owesFix }
 export const isOpenForReview: Holds = (pr) => !pr.gh.isDraft && !pr.gh.isMerged
 export const isAdrCleared: Holds = (pr) => !pr.gh.isAdr
 export const isCiGreenForReview: Holds = (pr) => pr.gh.isCiGreen || pr.gh.isAdr
