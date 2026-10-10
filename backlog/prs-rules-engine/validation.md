@@ -49,7 +49,7 @@ Fictional snapshots live in `$ROOT/external/github.json` and `linear.json`. Chan
 | Actual uncertain phone controls | Both 390px notices/buttons, negative then positive Verify, width equals scroll width, zero console/page errors | `recovery-phone-final-34`, corrected metadata `recovery-checks-final-35` |
 | Post-rebase integration | Six real factories, eight-file byte-matched Build/Check nodes, authenticated PR/Backlog reports, Build→Check→Workers; no duplicate stay/edge/receipt after daemon restart | `post-rebase-final-37/evidence/` |
 | Post-rebase custody/stop | Six live sessions explicitly `runKind=conversation`, zero terminal registrations; authenticated stop daemon 0, null owner/drain errors, socket/lock/proxy/port gone | `post-rebase-final-37/stopped.json` and `post-rebase-conversation-custody.json` |
-| Optional offline Prolog | Actual pinned SWI, safe fixed queries, bounded data/output and exact child kill/join | [Prolog contract](prolog-notes.md); 8 actual-runtime behavior tests |
+| Retired offline Prolog | Actual pinned SWI, safe fixed queries, bounded data/output and exact child kill/join | Historical run: 8 actual-runtime behavior tests; explainer and setup notes removed in S1 |
 
 [PR phone](evidence/pr-verify-phone.png) and [Backlog phone](evidence/backlog-verify-phone.png) are actual private-daemon screenshots. Older desktop recovery screenshots show the then-broken fictional check-read header; the corrected phone source uses native check projection. The old clipped phone explanation image remains explicitly failed evidence, not a responsive pass.
 

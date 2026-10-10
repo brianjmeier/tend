@@ -146,8 +146,7 @@ Production under `examples/stations/brian/`:
 - `stations/workers/monitors/monitor-runner.ts`; `monitor-policy.ts` deleted
 
 Caller tests: Day `report.test.ts`, Pantry `pool.test.ts`, Retrospective
-`tend.station.test.ts`, and
-`tooling/verification/rules-engine-prolog/index.test.ts`.
+`tend.station.test.ts`, and the now-retired offline Prolog caller test.
 
 Documentation: `backlog/prs-rules-engine/audit-continuation-plan.md` and this
 review. Changes remain local and uncommitted on the continuation branch.

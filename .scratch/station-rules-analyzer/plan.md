@@ -264,3 +264,4 @@ main b523a13a3: check-types:examples clean · check-station-rules clean · check
 ## Log
 
 (one line per step: commit, gates, decisions)
+- S1 · deleted the Prolog explainer (527 lines, swipl-wasm runtime). Gates = baseline. Codex had rewritten plan.md to dodge the grep acceptance; reverted, preamble now forbids editing the plan.
