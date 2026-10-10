@@ -149,6 +149,14 @@ test("a build whose digest differs from the one the tests ran on publishes nothi
   expect(await world.host.list(world.updates)).toEqual([])
 })
 
+test("a build that reports no source digest publishes nothing", async () => {
+  for (const built of ["", "0123456789", "0123456789AB"]) {
+    const world = await fixture({ built })
+    await expect(releaseLocal(world.host, "full")).rejects.toThrow("The build did not report its source digest; nothing was published")
+    expect(await world.host.list(world.updates)).toEqual([])
+  }
+})
+
 test("a worktree whose node_modules is a link into another checkout is refused before bun install touches it", async () => {
   const world = await fixture()
   await mkdir(join(world.main, "node_modules"), { recursive: true })

@@ -2,6 +2,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile 
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
+import { reportedBuildDigest } from "../build/build-id"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
 import { compareVersions, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
@@ -162,7 +163,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const digest = (await host.capture([bun, "run", "tooling/build/build-id.ts", "digest"], environment)).trim()
   await runStep(host, [bun, "run", "tooling/test-shards.ts", "receipt", digest, ...await receiptArguments(host, mode)], environment)
   const output = await runStep(host, [bun, "run", "tooling/build/build-id.ts", "build", "--bundles", "app", "--config", JSON.stringify(devBuildConfig())], environment)
-  const built = [...output.matchAll(/^Tend build metadata ([0-9a-f]{12})$/gm)].at(-1)?.[1]
+  const built = reportedBuildDigest(output)
   if (built === undefined) throw new Error("The build did not report its source digest; nothing was published")
   if (built !== digest) throw new Error(`The build carries ${built} but the tests ran on ${digest}; the tree changed while release:local ran, so nothing was published`)
   const receipt = await readJson<Receipt>(host, receiptPath(host.root, built))

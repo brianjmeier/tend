@@ -55,6 +55,11 @@ export const sourceDigest = async (host: BuildIdHost): Promise<string> => {
     .slice(0, SOURCE_DIGEST_LENGTH)
 }
 
+const BUILD_REPORT = "Tend build metadata "
+
+export const reportedBuildDigest = (output: string): string | undefined =>
+  output.split("\n").filter((line) => line.startsWith(BUILD_REPORT)).map((line) => line.slice(BUILD_REPORT.length)).filter(isSourceDigest).at(-1)
+
 export const buildWithSourceDigest = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<string> => {
   const digest = await sourceDigest(host)
   const environment = { ...host.environment, TEND_BUILD_METADATA: digest }
@@ -167,7 +172,7 @@ if (import.meta.main) {
   const [verb, ...rest] = process.argv.slice(2)
   const host = processBuildIdHost(resolve(import.meta.dir, "../.."))
   if (verb === "build") {
-    console.log(`Tend build metadata ${await buildWithSourceDigest(host, rest)}`)
+    console.log(`${BUILD_REPORT}${await buildWithSourceDigest(host, rest)}`)
   } else if (verb === "smoke") {
     const report = await smokeBuildIds(host, rest)
     console.log(`Builds ${report.first} and ${report.second}: each of ${report.artifacts.join(", ")} carries its own build's digest.`)
