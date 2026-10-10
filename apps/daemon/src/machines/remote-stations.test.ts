@@ -303,7 +303,7 @@ const carriedGateway = (options: {
 /** Exercise the real gateway, pool, provisioner, admission and private client.
  * The runner supplies an already-owned persistent unit's exact protocol facts;
  * its forwards terminate at a disposable private HTTP fixture, never SSH. */
-const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert" = "existing", clock: Clock = realClock) => {
+const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", clock: Clock) => {
   const directory = await mkdtemp("/tmp/tend-private-phone-gateway-")
   const stateDirectory = join(directory, "state")
   await mkdir(stateDirectory, { mode: 0o700 })
@@ -459,7 +459,7 @@ const waitPrivateFixture = async (ready: () => boolean): Promise<void> => {
 }
 
 test("the gateway names the machine whose deploy is in flight and no machine once it lands", async () => {
-  const world = await privatePhoneGatewayFixture()
+  const world = await privatePhoneGatewayFixture("existing", testClock({ startsAt: 0 }))
   try {
     const machine = await world.gateway.resolve("dev")
     expect(world.gateway.deploying()).toBeNull()
@@ -473,7 +473,7 @@ test("the gateway names the machine whose deploy is in flight and no machine onc
 })
 
 test("private SSH deployment and reads do not await a slow optional public phone proof", async () => {
-  const world = await privatePhoneGatewayFixture()
+  const world = await privatePhoneGatewayFixture("existing", testClock({ startsAt: 0 }))
   try {
     const machine = await world.gateway.resolve("dev")
     const deployment = machine.deployDaemon(() => {})
@@ -492,7 +492,7 @@ test("private SSH deployment and reads do not await a slow optional public phone
 })
 
 test("optional phone activation leaves a busy real gateway RPC and reader in their private epoch", async () => {
-  const world = await privatePhoneGatewayFixture("inert")
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
     const machine = await world.gateway.resolve("dev")
     const client = await machine.deployDaemon(() => {})
@@ -513,7 +513,7 @@ test("optional phone activation leaves a busy real gateway RPC and reader in the
 })
 
 test("a home without its own machine greeting capability keeps optional activation inert and SSH usable", async () => {
-  const world = await privatePhoneGatewayFixture("inert")
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
     world.preventActivation()
     const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon(() => {})
@@ -528,7 +528,7 @@ test("a home without its own machine greeting capability keeps optional activati
 })
 
 test("new home machine capability rearms one optional cutover without a reconnect or grant change", async () => {
-  const world = await privatePhoneGatewayFixture("inert")
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
     world.preventActivation()
     const machine = await world.gateway.resolve("dev"), client = await machine.deployDaemon(() => {})
@@ -553,7 +553,7 @@ test("new home machine capability rearms one optional cutover without a reconnec
 })
 
 test("failed optional activation reissues only a newly proved private client after exact inert recovery", async () => {
-  const world = await privatePhoneGatewayFixture("inert")
+  const world = await privatePhoneGatewayFixture("inert", testClock({ startsAt: 0 }))
   try {
     const machine = await world.gateway.resolve("dev"), old = await machine.deployDaemon(() => {})
     world.failFirstStop()
@@ -574,7 +574,7 @@ test("failed optional activation reissues only a newly proved private client aft
 })
 
 test("optional public proof coalesces across aliases and shutdown joins its retired callback", async () => {
-  const world = await privatePhoneGatewayFixture()
+  const world = await privatePhoneGatewayFixture("existing", testClock({ startsAt: 0 }))
   try {
     const first = await world.gateway.resolve("dev"), alias = await world.gateway.resolve("alias")
     expect(alias).toBe(first)
