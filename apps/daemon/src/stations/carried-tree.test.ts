@@ -201,4 +201,13 @@ describe("landing a carried subtree", () => {
     const standing = standingSubtreeOf(tree({ "s/link.md": "file", "s/dir/inner.md": "inner", "s/kept.md": "kept" }), "s")
     expect(planCarriedReplace(standing, proposalOf({ "kept.md": "kept" }), ["link.md", "dir"])).toEqual({ kind: "shadowed", paths: ["link.md", "dir/inner.md"] })
   })
+
+  test("an owner file in a directory where the proposal holds no file is unseen rather than removed, since the machine could hold that directory as a symlink", () => {
+    const standing = standingSubtreeOf(tree({ "s/top.md": "top", "s/a/sub/x.md": "x", "s/b/y.md": "y", "s/b/z.md": "z" }), "s")
+    expect(planCarriedReplace(standing, proposalOf({ "b/y.md": "y" }), [])).toEqual({ kind: "unseen", paths: ["a/sub/x.md"] })
+    expect(planCarriedReplace(standing, proposalOf({ "b/y.md": "y", "a/other.md": "o" }), [])).toEqual({ kind: "unseen", paths: ["a/sub/x.md"] })
+    const plan = planCarriedReplace(standing, proposalOf({ "b/y.md": "y", "a/sub/other.md": "o" }), [])
+    expect(plan.kind === "replace" && plan.remove.map(entry => entry.path)).toEqual(["top.md", "a/sub/x.md", "b/z.md"])
+  })
 })
+

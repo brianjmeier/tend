@@ -316,6 +316,11 @@ export const createStationLoadService = (options: {
         const shadowed = plan.paths.map(path => `${prefix}${path}`)
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${listedPaths(shadowed)} ${shadowed.length === 1 ? "is a symlink" : "are symlinks"} on the machine and ${shadowed.length === 1 ? "a file" : "files"} on the owner; a carried replace does not carry symlinks.`)
       }
+      if (plan.kind === "unseen") {
+        const unseen = plan.paths.map(path => `${prefix}${path}`)
+        const one = unseen.length === 1
+        throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: the machine shows no file beside ${listedPaths(unseen)}, so ${one ? "it" : "they"} could be under a symlink there; remove ${one ? "it" : "them"} on the owner if ${one ? "it" : "they"} should go.`)
+      }
       assertOpen(); lease?.assertLive()
       if (standing.digest !== proposal.sourceDigest) {
         try {

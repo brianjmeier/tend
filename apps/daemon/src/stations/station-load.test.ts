@@ -19,9 +19,8 @@ import { StationLoadRefusedError, StationLoadPendingError } from "./station-load
 import { answerStationHistory, createStationChangeLog } from "./station-change-log"
 import { reconcileDaemonBeforeServing } from "../bootstrap/daemon-boot"
 import type { CarriedLoadInput, StationLoadInput, StationLoadReceipt } from "../../../../packages/tend/src/index"
-import { carryFilterOf, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./carried-tree"
+import { carriedSubtreeDigest, carryFilterOf, fingerprintCarriedTree, parseCarryManifest, readCarryManifest, sha256Hex } from "./carried-tree"
 import { captureCarriedSource, collectCarriedSource } from "./station-source-snapshot"
-import { carriedSubtreeDigest } from "./carried-tree"
 import { openSourcePublicationAuthority } from "../machines/remote-source-publication-relay"
 import { createPublicationRequest, type PublicationInput } from "../machines/remote-source-publication-protocol"
 import { writeStationSourceBundle } from "../../../../tooling/build/station-source-bundle"
@@ -1038,6 +1037,23 @@ test("a carried replace is refused on a create, outside the manifest's listed su
   await writeFile(join(from, "pi", "agent", "linked.md"), "a regular file on the Mac")
   await expect(owner.loads.load(user, await request("over-a-symlink"), live)).rejects.toThrow("pi/agent/linked.md is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
   expect(await ownerFiles()).toEqual({ ...before, "pi/agent/linked.md": "a regular file on the Mac" })
+  expect(await owner.changes.history("carrier")).toEqual([])
+}, 30_000)
+
+test("a carried replace captured against an expected manifest refuses to remove owner files under a directory the machine never showed, rather than deleting them past a symlink", async () => {
+  const { setup, owner, from, proposal, ownerFiles, request } = await carryWorld()
+  await mkdir(join(from, "pi", "agent", "a", "sub"), { recursive: true })
+  await writeFile(join(from, "pi", "agent", "a", "sub", "kept.md"), "only the Mac holds this")
+  await mkdir(join(proposal, "a"))
+  await mkdir(join(setup.root, "elsewhere"))
+  await symlink(join(setup.root, "elsewhere"), join(proposal, "a", "sub"))
+  const before = await ownerFiles()
+  const input = await request("past-a-symlink")
+  const filesystem = openStationSourceFilesystem(), directory = filesystem.openRoot(proposal)
+  const expectedManifest = (() => { try { return collectCarriedSource(filesystem, directory, carryFilterOf(parseCarryManifest("pi/\n"), "pi/agent")).manifest } finally { directory.close(); filesystem.close() } })()
+  await expect(owner.loads.load(user, { ...input, source: { ...input.source, expectedManifest } }, live))
+    .rejects.toThrow("Station load past-a-symlink was refused: the machine shows no file beside pi/agent/a/sub/kept.md, so it could be under a symlink there; remove it on the owner if it should go.")
+  expect(await ownerFiles()).toEqual(before)
   expect(await owner.changes.history("carrier")).toEqual([])
 }, 30_000)
 

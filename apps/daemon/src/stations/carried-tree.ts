@@ -50,6 +50,9 @@ type DigestedFile = { readonly path: string; readonly sha256: string; readonly e
 export const carriedTreeDigest = (files: readonly DigestedFile[], run: readonly string[], hash: CarryHasher): string =>
   hash(Buffer.from(JSON.stringify({ files: files.map(file => [file.path, file.sha256, file.executable]), run })))
 
+const directoriesOf = (path: string): readonly string[] =>
+  path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))
+
 const byPath = (left: DigestedFile, right: DigestedFile): number => left.path < right.path ? -1 : left.path > right.path ? 1 : 0
 
 export const carriedSubtreeDigest = (files: readonly DigestedFile[]): string =>
@@ -73,6 +76,7 @@ export type CarriedProposal = {
 
 export type CarriedReplacePlan =
   | { readonly kind: "shadowed"; readonly paths: readonly string[] }
+  | { readonly kind: "unseen"; readonly paths: readonly string[] }
   | { readonly kind: "replace"; readonly write: readonly CarriedWrite[]; readonly remove: readonly CarriedRemoval[] }
 
 export const planCarriedReplace = (standing: StandingSubtree, proposal: CarriedProposal, skipped: readonly string[]): CarriedReplacePlan => {
@@ -83,8 +87,11 @@ export const planCarriedReplace = (standing: StandingSubtree, proposal: CarriedP
   const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
   const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
     .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
-  const remove = standing.files.filter(file => !proposed.has(file.path)).map(file => ({ path: file.path, standing: file.sha256 }))
-  return { kind: "replace", write, remove }
+  const removed = standing.files.filter(file => !proposed.has(file.path))
+  const shown = new Set(proposal.manifest.files.flatMap(file => directoriesOf(file.path)))
+  const unseen = removed.filter(file => !directoriesOf(file.path).slice(-1).every(directory => shown.has(directory))).map(file => file.path)
+  if (unseen.length > 0) return { kind: "unseen", paths: unseen }
+  return { kind: "replace", write, remove: removed.map(file => ({ path: file.path, standing: file.sha256 })) }
 }
 
 const manifestRefusal = (line: number, why: string): StationSourceFailure =>
@@ -188,7 +195,7 @@ export const carryFilterOf = (manifest: CarryManifest, subtree: string): Carried
 
 export const listedFilesFilter = (files: readonly { readonly path: string }[]): CarriedTreeFilter => {
   const listed = new Set(files.map(file => file.path))
-  const directories = new Set(files.flatMap(file => file.path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))))
+  const directories = new Set(files.flatMap(file => directoriesOf(file.path)))
   return unlessStaged({ visits: path => directories.has(path), lists: path => listed.has(path), names: () => true })
 }
 
