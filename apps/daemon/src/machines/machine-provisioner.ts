@@ -1072,7 +1072,7 @@ export const createRemoteDaemonProvisioner = (options: {
   /** Existing enrollment comes only from the home-owned endpoint ledger. */
   readonly readManagedPhoneEndpoint?: () => Promise<ManagedPhoneEndpoint | undefined>
   readonly sleep?: (milliseconds: number) => Promise<void>
-  readonly now?: () => number
+  readonly now: () => number
   readonly label?: string
   readonly downgradeChoice?: DowngradeChoice
   readonly openUpdateHold?: typeof openRemoteForcedUpdateHold
@@ -1082,7 +1082,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly leaseOpen: () => boolean
 }): RemoteDaemonProvisioner => {
   const sleep = options.sleep ?? Bun.sleep
-  const now = options.now ?? Date.now
+  const now = options.now
   const log = options.log ?? daemonLog
   const label = options.label ?? options.connection.host
   let adoptedSkew: BuildSkew | undefined

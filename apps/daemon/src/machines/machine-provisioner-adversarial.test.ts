@@ -3523,8 +3523,10 @@ done
     const make = (connection: SshConnection, buildId: string) => {
       const artifacts = testArtifacts(buildId)
       artifactsByBuild.set(buildId, artifacts)
+      const clock = testClock({ startsAt: 0 })
       return createRemoteDaemonProvisioner({ converging: () => {}, leaseOpen: () => false,
-        timers: testClock({ startsAt: 0 }).timers,
+        timers: clock.timers,
+        now: clock.now,
         scope: provisionerScope,
         connection,
         buildId,

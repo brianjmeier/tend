@@ -440,6 +440,7 @@ export const bootstrapRemoteOverSsh = async (options: {
         provisioner = createRemoteDaemonProvisioner({
           leaseOpen: () => false,
           timers: realTimers,
+          now: realClock.now,
           scope,
           connection,
           buildId: TEND_BUILD_ID,
@@ -497,6 +498,7 @@ export const bootstrapRemoteOverSsh = async (options: {
         const restorer = createRemoteDaemonProvisioner({
           leaseOpen: () => false,
           timers: realTimers,
+          now: realClock.now,
           scope,
           connection,
           buildId: TEND_BUILD_ID,
