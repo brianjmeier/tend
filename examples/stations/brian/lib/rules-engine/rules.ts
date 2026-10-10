@@ -5,14 +5,14 @@ export type Rule<F, I = string> = { readonly name: string; readonly reason: stri
 export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, doesWait: false, skip: null })
 export const wait = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ ...rule(name, reason, holds), doesWait: true })
 
-export type CheckEvidence = { name: string; reason: string; doesWait: boolean; passed: boolean; skipped?: string }
+export type CheckEvidence = { name: string; reason: string; doesWait: boolean; passed: boolean; skipped: string | null }
 export type SnapshotDecision = { kind: "start" } | { kind: "refused"; name: string; reason: string; doesWait: boolean }
 export type SnapshotEvaluation = { decision: SnapshotDecision; checks: CheckEvidence[] }
 
 export const evaluateSnapshot = <F, I>(checks: readonly Rule<F, I>[], facts: F, input: I): SnapshotEvaluation => {
   const evidence = checks.map(({ name, reason, doesWait, holds, skip }) => {
     if (skip !== null && skip.when(facts)) return { name, reason, doesWait, passed: true, skipped: skip.reason }
-    return { name, reason, doesWait, passed: holds(facts, input) }
+    return { name, reason, doesWait, passed: holds(facts, input), skipped: null }
   })
   const refusal = evidence.find((entry) => !entry.passed)
   return {

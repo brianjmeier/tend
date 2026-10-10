@@ -154,7 +154,7 @@ export const lintStationRules = ({ sources, libs, links, entries }: AnalysisInpu
         if (body !== null && targets.every(target => target.body === null)) targets = [{ target: staticValue(node.expression, values, new Set()), body }]
         for (const { target, body } of targets) {
           if (body !== null) {
-            const context = new Map([...target.values, ...values])
+            const bound = new Map([...target.values, ...values])
             const local = new Set(bindings)
             for (let index = 0; index < node.arguments.length; index++) {
               const argument = node.arguments[index]!
@@ -167,7 +167,7 @@ export const lintStationRules = ({ sources, libs, links, entries }: AnalysisInpu
             }
             if (method !== null) visit(method.base, bindings, values, stack)
             else visit(node.expression, bindings, values, stack)
-            if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
+            if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, bound), new Set([...stack, body]))
           } else {
             const derived = node.arguments.filter((argument) => bindingOf(argument, bindings))
             if (method !== null && receiver) derived.push(method.base)

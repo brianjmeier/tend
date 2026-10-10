@@ -1445,7 +1445,7 @@ describe("Reviewing on", () => {
 			const review = tend.explain(9).lanes.review;
 			expect(review.wouldOpen).toEqual([]);
 			expect(review.checks).toContainEqual({
-				name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false,
+				name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false, skipped: null,
 				reads: [
 					{ path: "providerWallUntil", kind: "value", value: failedAt + 60 * 60_000 },
 					{ path: "readAt", kind: "value", value: tend.now() },
