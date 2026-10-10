@@ -26,13 +26,13 @@ export const wait = <F, I>(name: string, reason: string, holds: Holds<F, I>) => 
 ]
 const imports = `import { rule, wait, type Holds } from "../../lib/rules-engine/rules"`
 const facts = `type Facts = { gh: { head: string; isDraft: boolean; threads: { resolved: boolean }[] }; memory: { owed: boolean } }`
-const run = (text: string, files: readonly { path: string; text: string }[]) => analyzeReads({ sources: [...api, { path: entry, text }, ...files], libs, entries: [entry] })
+const run = (text: string, files: readonly { path: string; text: string }[]) => analyzeReads({ sources: [...api, { path: entry, text }, ...files], libs, links: [], entries: [entry] })
 
 test("direct reads use sorted unique dotted paths and definition positions", () => {
   expect(run(`${imports}
 ${facts}
 export const ready = rule("ready", "held", (pr: Facts) => pr.gh.head === "a" && !pr["gh"].isDraft && pr.gh.head !== "b")`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["gh.head", "gh.isDraft"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.head", "gh.isDraft"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -42,7 +42,7 @@ ${facts}
 import { published } from "./helpers"
 export const ready = rule("ready", "held", (pr: Facts) => published(pr.gh))`, [
     { path: entry.replace("rules.ts", "helpers.ts"), text: `export function published(gh: { head: string; isDraft: boolean }) { return gh.head !== "" && !gh.isDraft }` },
-  ])).toEqual([{ name: "ready", at: `${entry}:4`, reads: ["gh.head", "gh.isDraft"], problems: [], impure: [] }])
+  ])).toEqual([{ name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head", "gh.isDraft"], problems: [], impure: [], mutable: [] }])
 })
 
 test("nested helpers re-root parameters across calls and aliases", () => {
@@ -52,7 +52,7 @@ const named = (head: string) => head.length > 0
 const published = (gh: Facts["gh"]) => named(gh.head)
 const ready = (pr: Facts) => published(pr.gh)
 export const check = rule("ready", "held", (pr: Facts) => ready(pr))`, [])).toEqual([
-    { name: "ready", at: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -60,7 +60,7 @@ test("array methods, indexes, and length end the path at the array", () => {
   expect(run(`${imports}
 ${facts}
 export const ready = rule("ready", "held", (pr: Facts) => pr.gh.threads.some(thread => thread.resolved) && pr.gh.threads.length > 0 && pr.gh.threads[0].resolved)`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["gh.threads"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.threads"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -69,8 +69,8 @@ test("the second parameter reads input and its properties", () => {
 ${facts}
 export const author = rule("author", "held", (pr: Facts, me: string) => pr.gh.head === me)
 export const owner = wait("owner", "held", (pr: Facts, me: { x: string }) => pr.gh.head === me.x)`, [])).toEqual([
-    { name: "author", at: `${entry}:3`, reads: ["gh.head", "input"], problems: [], impure: [] },
-    { name: "owner", at: `${entry}:4`, reads: ["gh.head", "input.x"], problems: [], impure: [] },
+    { name: "author", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.head", "input"], problems: [], impure: [], mutable: [] },
+    { name: "owner", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head", "input.x"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -81,8 +81,8 @@ const owesFix: Holds<Facts, string> = (pr, me) => pr.memory.owed && pr.gh.head =
 function published(pr: Facts) { return !pr.gh.isDraft }
 export const owed = rule("doesOweFix", "nothing owed", owesFix)
 export const visible = wait("published", "draft", published)`, [])).toEqual([
-    { name: "doesOweFix", at: `${entry}:5`, reads: ["gh.head", "input", "memory.owed"], problems: [], impure: [] },
-    { name: "published", at: `${entry}:6`, reads: ["gh.isDraft"], problems: [], impure: [] },
+    { name: "doesOweFix", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.head", "input", "memory.owed"], problems: [], impure: [], mutable: [] },
+    { name: "published", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.isDraft"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -93,8 +93,8 @@ const ready = ({ gh: { head }, memory }: Facts, { x }: { x: string }) => head ==
 const published = (pr: Facts) => { const { gh: status } = pr; return !status.isDraft }
 export const named = rule("named", "held", ready)
 export const visible = rule("visible", "held", published)`, [])).toEqual([
-    { name: "named", at: `${entry}:5`, reads: ["gh.head", "input.x", "memory.owed"], problems: [], impure: [] },
-    { name: "visible", at: `${entry}:6`, reads: ["gh.isDraft"], problems: [], impure: [] },
+    { name: "named", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.head", "input.x", "memory.owed"], problems: [], impure: [], mutable: [] },
+    { name: "visible", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.isDraft"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -107,10 +107,10 @@ export const ready = verify("ready", "held", pr => !pr.gh.isDraft)
 export const named = guard("named", "held", (pr): pr is Facts & { named: true } => pr.gh.head !== "")
 export const waiting = engine.wait("waiting", "held", pr => pr.memory.owed)
 export const refused = engine.refuse("refused", "missing", "held", pr => pr.gh.head === "")`, [])).toEqual([
-    { name: "ready", at: `${entry}:5`, reads: ["gh.isDraft"], problems: [], impure: [] },
-    { name: "named", at: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [] },
-    { name: "waiting", at: `${entry}:7`, reads: ["memory.owed"], problems: [], impure: [] },
-    { name: "refused", at: `${entry}:8`, reads: ["gh.head"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.isDraft"], problems: [], impure: [], mutable: [] },
+    { name: "named", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
+    { name: "waiting", at: `${entry}:7`, via: `${entry}:7`, reads: ["memory.owed"], problems: [], impure: [], mutable: [] },
+    { name: "refused", at: `${entry}:8`, via: `${entry}:8`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -129,7 +129,7 @@ export const ready = renamed("ready", "held", (pr: Facts) => !pr.gh.isDraft)`, [
     { path: entry.replace("rules.ts", "helpers.ts"), text: `${imports}
 export { rule as renamed } from "../../lib/rules-engine/rules"
 export const hidden = rule("hidden", "held", (pr: { secret: boolean }) => pr.secret)` },
-  ])).toEqual([{ name: "ready", at: `${entry}:3`, reads: ["gh.isDraft"], problems: [], impure: [] }])
+  ])).toEqual([{ name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.isDraft"], problems: [], impure: [], mutable: [] }])
 })
 
 test("a factory's function-valued parameter reports the call's source position", () => {
@@ -138,7 +138,7 @@ ${facts}
 export const factory = (headOf: (pr: Facts) => string) =>
   rule("ready", "held", (pr: Facts) =>
     headOf(pr) !== "")`, [])).toEqual([
-    { name: "ready", at: `${entry}:4`, reads: [""], problems: [`${entry}:5: cannot see what headOf reads`], impure: [] },
+    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: [""], problems: [`${entry}:5: cannot see what headOf reads`], impure: [], mutable: [] },
   ])
 })
 
@@ -148,9 +148,9 @@ ${facts}
 declare const opaque: { check: (gh: Facts["gh"]) => boolean }
 declare const unknown: any
 export const ready = rule("ready", "held", (pr: Facts) => opaque.check(pr.gh) && unknown(pr.memory))`, [])).toEqual([
-    { name: "ready", at: `${entry}:5`, reads: ["gh", "memory"], problems: [
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh", "memory"], problems: [
       `${entry}:5: cannot see what opaque.check reads`, `${entry}:5: cannot see what unknown reads`,
-    ], impure: [] },
+    ], impure: [], mutable: [] },
   ])
 })
 
@@ -158,7 +158,7 @@ test("whole-object operations and pure primitive methods read their source paths
   expect(run(`${imports}
 ${facts}
 export const ready = rule("ready", "held", (pr: Facts) => Object.keys(pr.memory).length > 0 && Object.values(pr.memory).length > 0 && Object.entries(pr.memory).length > 0 && JSON.stringify(pr.gh) !== "" && ({ ...pr.gh }).head !== "" && pr.gh.head.toLowerCase().includes("a") && Number.isFinite(pr.gh.head.length))`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["gh", "gh.head", "memory"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh", "gh.head", "memory"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -167,7 +167,7 @@ test("local functions shadowing builtins are analyzed by their own declarations"
 ${facts}
 const Object = { keys: (gh: Facts["gh"]) => gh.head }
 export const ready = rule("ready", "held", (pr: Facts) => Object.keys(pr.gh) !== "")`, [])).toEqual([
-    { name: "ready", at: `${entry}:4`, reads: ["gh.head"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -177,7 +177,7 @@ ${facts}
 function ready(pr: Facts): boolean { return pr.memory.owed || published(pr) }
 function published(pr: Facts): boolean { return !pr.gh.isDraft && ready(pr) }
 export const check = rule("ready", "held", (pr: Facts) => ready(pr))`, [])).toEqual([
-    { name: "ready", at: `${entry}:5`, reads: ["gh.isDraft", "memory.owed"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.isDraft", "memory.owed"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -187,7 +187,7 @@ ${facts}
 const name = "ready"
 export const ready = rule(
   name, "held", (pr: Facts) => !pr.gh.isDraft)`, [])).toEqual([
-    { name: "name", at: `${entry}:4`, reads: ["gh.isDraft"], problems: [`${entry}:5: rule name must be a string literal`], impure: [] },
+    { name: "name", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.isDraft"], problems: [`${entry}:5: rule name must be a string literal`], impure: [], mutable: [] },
   ])
 })
 
@@ -196,8 +196,8 @@ test("absolute source paths retain their supplied positions and API identity", (
   expect(analyzeReads({ sources: [
     ...api.map((source) => ({ path: `${root}${source.path}`, text: source.text })),
     { path: `${root}${entry}`, text: `${imports}\n${facts}\nexport const ready = rule("ready", "held", (pr: Facts) => pr.memory.owed)` },
-  ], libs, entries: [`${root}${entry}`] })).toEqual([
-    { name: "ready", at: `${root}${entry}:3`, reads: ["memory.owed"], problems: [], impure: [] },
+  ], libs, links: [], entries: [`${root}${entry}`] })).toEqual([
+    { name: "ready", at: `${root}${entry}:3`, via: `${root}${entry}:3`, reads: ["memory.owed"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -205,7 +205,7 @@ test("array chains and readonly arrays keep the array boundary", () => {
   expect(run(`${imports}
 type Facts = { gh: { threads: readonly { resolved: boolean }[] } }
 export const ready = rule("ready", "held", (pr: Facts) => pr.gh.threads.filter(thread => thread.resolved).some(thread => thread.resolved))`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["gh.threads"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.threads"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -216,9 +216,9 @@ const nonempty = (threads: Facts["gh"]["threads"]) => threads.length > 0
 export const direct = rule("direct", "held", (pr: Facts) => pr.gh.threads.filter(thread => thread.resolved && pr.memory.owed).some(thread => thread.resolved))
 export const helper = rule("helper", "held", (pr: Facts) => nonempty(pr.gh.threads.filter(thread => thread.resolved && pr.memory.owed)))
 export const alias = rule("alias", "held", (pr: Facts) => { const threads = pr.gh.threads.filter(thread => thread.resolved && pr.memory.owed); return threads.length > 0 })`, [])).toEqual([
-    { name: "direct", at: `${entry}:4`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [] },
-    { name: "helper", at: `${entry}:5`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [] },
-    { name: "alias", at: `${entry}:6`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [] },
+    { name: "direct", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [], mutable: [] },
+    { name: "helper", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [], mutable: [] },
+    { name: "alias", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.threads", "memory.owed"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -226,7 +226,7 @@ test("a computed index retains its own subject and input reads", () => {
   expect(run(`${imports}
 ${facts}
 export const indexed = rule("indexed", "held", (pr: Facts, me: { index: number }) => pr.gh.threads[me.index].resolved)`, [])).toEqual([
-    { name: "indexed", at: `${entry}:3`, reads: ["gh.threads", "input.index"], problems: [], impure: [] },
+    { name: "indexed", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.threads", "input.index"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -240,7 +240,7 @@ export const check = rule("ready", "held", (pr: Facts) => ready(pr.gh))`, [
 export const ready = (gh: { head: string }) =>
   probe(gh.head)` },
   ])).toEqual([
-    { name: "ready", at: `${entry}:4`, reads: ["gh.head"], problems: [`${helper}:3: cannot see what probe reads`], impure: [] },
+    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head"], problems: [`${helper}:3: cannot see what probe reads`], impure: [], mutable: [] },
   ])
 })
 
@@ -248,7 +248,7 @@ test("clock and randomness retain nearby subject reads and are recorded as impur
   expect(run(`${imports}
 ${facts}
 export const ready = rule("ready", "held", (pr: Facts) => Math.max(Number(pr.gh.head), Date.now(), Math.random(), Number(new Date()), Number(new Date(pr.gh.head))) > 0)`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["gh.head"], problems: [], impure: [
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.head"], problems: [], mutable: [], impure: [
       `${entry}:3: Date.now`, `${entry}:3: Math.random`, `${entry}:3: new Date`,
     ] },
   ])
@@ -258,7 +258,7 @@ test("Map and Set methods read the subject collection without a problem", () => 
   expect(run(`${imports}
 type Facts = { memory: { byId: Map<string, boolean>; seen: Set<string> }; id: string }
 export const ready = rule("ready", "held", (pr: Facts) => pr.memory.byId.get(pr.id) === true && pr.memory.seen.has(pr.id))`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["id", "memory.byId", "memory.seen"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["id", "memory.byId", "memory.seen"], problems: [], impure: [], mutable: [] },
   ])
 })
 
@@ -266,13 +266,13 @@ test("standard utility types preserve the array read boundary", () => {
   expect(run(`${imports}
 type Facts = { memory: Record<string, Awaited<Promise<{ resolved: boolean }[]>>> }
 export const ready = rule("ready", "held", (pr: Facts) => pr.memory.pending.some(item => item.resolved))`, [])).toEqual([
-    { name: "ready", at: `${entry}:3`, reads: ["memory.pending"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["memory.pending"], problems: [], impure: [], mutable: [] },
   ])
 })
 
 test("an entry missing from the supplied sources throws an Error naming it", () => {
   const missing = entry.replace("rules.ts", "missing.ts")
-  expect(() => analyzeReads({ sources: api, libs, entries: [missing] })).toThrow(new Error(`Entry source not found: ${missing}`))
+  expect(() => analyzeReads({ sources: api, libs, links: [], entries: [missing] })).toThrow(new Error(`Entry source not found: ${missing}`))
 })
 
 test("builtin names on opaque objects do not conceal unresolved calls", () => {
@@ -281,9 +281,9 @@ ${facts}
 declare const Math: { max: (value: unknown) => boolean }
 declare const Object: { keys: (value: unknown) => boolean }
 export const ready = rule("ready", "held", (pr: Facts) => Math.max(pr.gh) && Object.keys(pr.memory))`, [])).toEqual([
-    { name: "ready", at: `${entry}:5`, reads: ["gh", "memory"], problems: [
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh", "memory"], problems: [
       `${entry}:5: cannot see what Math.max reads`, `${entry}:5: cannot see what Object.keys reads`,
-    ], impure: [] },
+    ], impure: [], mutable: [] },
   ])
 })
 
@@ -301,7 +301,7 @@ const random = Math.random
 const Clock = Date
 export const sample = (head: string) => now() + random() + Number(new Clock(head))` },
   ])).toEqual([
-    { name: "ready", at: `${entry}:7`, reads: ["gh.head", "memory"], problems: [], impure: [
+    { name: "ready", at: `${entry}:7`, via: `${entry}:7`, reads: ["gh.head", "memory"], problems: [], mutable: [], impure: [
       `${helper}:4: Date.now`, `${helper}:4: Math.random`, `${helper}:4: new Date`,
     ] },
   ])
@@ -313,6 +313,104 @@ ${facts}
 const Math = { random: (gh: Facts["gh"]) => gh.isDraft }
 const Date = { now: (memory: Facts["memory"]) => memory.owed }
 export const ready = rule("ready", "held", (pr: Facts) => Math.random(pr.gh) && Date.now(pr.memory))`, [])).toEqual([
-    { name: "ready", at: `${entry}:5`, reads: ["gh.isDraft", "memory.owed"], problems: [], impure: [] },
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.isDraft", "memory.owed"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+
+test("directory aliases resolve imports to canonical constructor declarations", () => {
+  const alias = "examples/stations/brian/stations/fixture/lib"
+  expect(analyzeReads({ sources: [...api, { path: entry, text: `import { rule } from "./lib/rules-engine/rules"
+${facts}
+export const ready = rule("ready", "held", (pr: Facts) => pr.gh.head !== "")` }], libs, links: [{ from: alias, to: "examples/stations/brian/lib" }], entries: [entry] })).toEqual([
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("transitive constructor wrappers map reordered name and holds parameters", () => {
+  expect(run(`${imports}
+${facts}
+const wrap = (holds: Holds<Facts, string>, name: string) => rule(name, "held", holds)
+const again = (name: string, holds: Holds<Facts, string>) => wrap(holds, name)
+export const ready = again("ready", (pr) => pr.memory.owed)`, [])).toEqual([
+    { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["memory.owed"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("called factories bind function parameters and report definitions once per entry call", () => {
+  const helper = entry.replace("rules.ts", "helpers.ts")
+  expect(run(`${imports}
+${facts}
+import { make } from "./helpers"
+const headOf = (pr: Facts) => pr.gh.head
+const draftOf = (pr: Facts) => String(pr.gh.isDraft)
+export const { ready } = make(headOf, "ready")
+export const other = make(draftOf, "other")`, [{ path: helper, text: `${imports}
+${facts}
+export const make = (headOf: (pr: Facts) => string, name: string) => ({
+  ready: rule(name, "held", (pr: Facts) => headOf(pr) !== ""),
+})` }])).toEqual([
+    { name: "ready", at: `${helper}:4`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
+    { name: "other", at: `${helper}:4`, via: `${entry}:7`, reads: ["gh.isDraft"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("unresolvable factory arguments remain problems at the read site", () => {
+  const helper = entry.replace("rules.ts", "helpers.ts")
+  expect(run(`${imports}
+${facts}
+import { make } from "./helpers"
+declare const opaque: (pr: Facts) => string
+export const ready = make(opaque)`, [{ path: helper, text: `${imports}
+${facts}
+export const make = (headOf: (pr: Facts) => string) =>
+  rule("ready", "held", (pr: Facts) => headOf(pr) !== "")` }])).toEqual([
+    { name: "ready", at: `${helper}:4`, via: `${entry}:5`, reads: [""], problems: [`${helper}:4: cannot see what headOf reads`], impure: [], mutable: [] },
+  ])
+})
+
+test("mutable module state reached through helpers and constant aliases is reported", () => {
+  expect(run(`${imports}
+${facts}
+let wall = 0
+const alias = wall
+const up = (pr: Facts) => alias < Number(pr.gh.head)
+export const ready = rule("ready", "held", up)`, [])).toEqual([
+    { name: "ready", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [`${entry}:3: reads module-level let wall`] },
+  ])
+})
+
+test("optional access includes the nullable base read even when the chain continues", () => {
+  expect(run(`${imports}
+type Facts = { memory: { landing: { by: string; stamp: string } | null } }
+export const ready = rule("ready", "held", (pr: Facts) => pr.memory.landing?.by === "fix" && pr.memory.landing.stamp === "a")`, [])).toEqual([
+    { name: "ready", at: `${entry}:3`, via: `${entry}:3`, reads: ["memory.landing", "memory.landing.by", "memory.landing.stamp"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("local factories forwarded through another factory emit only bound entry instances", () => {
+  expect(run(`${imports}
+${facts}
+const make = (headOf: (pr: Facts) => string, name: string) => rule(name, "held", (pr: Facts) => headOf(pr) !== "")
+const forward = (headOf: (pr: Facts) => string, name: string) => make(headOf, name)
+const headOf = (pr: Facts) => pr.gh.head
+export const ready = forward(headOf, "ready")`, [])).toEqual([
+    { name: "ready", at: `${entry}:3`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
+test("a factory-bound function remains visible when a read helper forwards it", () => {
+  const helper = entry.replace("rules.ts", "helpers.ts")
+  expect(run(`${imports}
+${facts}
+import { make } from "./helpers"
+const headOf = (pr: Facts) => pr.gh.head
+export const ready = make(headOf)`, [{ path: helper, text: `${imports}
+${facts}
+const read = (subject: Facts, get: (pr: Facts) => string) => get(subject)
+export const make = (headOf: (pr: Facts) => string) => ({
+  ready: rule("ready", "held", (pr: Facts) => read(pr, headOf)),
+})` }])).toEqual([
+    { name: "ready", at: `${helper}:5`, via: `${entry}:5`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
   ])
 })

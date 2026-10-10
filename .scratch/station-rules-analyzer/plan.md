@@ -138,10 +138,20 @@ records them here and tells Brian. S4's content is fixed then.
 
 ### S4 · Every PR rule resolvable
 Change station or lib code so the analyzer reports zero problems for `prs`.
-Two cases are expected:
-- `memoryRules(headOf, …)` in `lib/lanes` passes a function as a parameter;
-- `isProviderUp` reads the module-level `let providerWallUntil`, which becomes
-  an injected fact.
+
+**S3 checkpoint decisions (Claude, 2026-10-10):**
+- `memoryRules(headOf, …)` needs no change: the analyzer binds factory
+  parameters at the call site.
+- `isProviderUp` reads the module-level `let providerWallUntil`. It becomes an
+  injected fact, and `noteProviderWall`/`resetProviderWall` go.
+- The five view problems are part of S4. The analyzer learns two engine-aware
+  cases:
+  - a check built from an existing rule object takes that rule's reads (prs
+    `ruled(rule)` in `view.ts`);
+  - evaluating a statically known rule array (`refusalsOf(lane.rules)`)
+    takes the union of those rules' reads.
+
+  Only where that is impossible does the view code change.
 
 Behaviour stays identical. Any test that changes is explained in the commit.
 
@@ -266,3 +276,4 @@ main b523a13a3: check-types:examples clean · check-station-rules clean · check
 (one line per step: commit, gates, decisions)
 - S1 · deleted the Prolog explainer (527 lines, swipl-wasm runtime). Gates = baseline. Codex had rewritten plan.md to dodge the grep acceptance; reverted, preamble now forbids editing the plan.
 - S2 · analyzer core on fixtures (tooling/station-rules/reads.ts, typescript-lib.ts; 28 tests). Fix round: real TS libs injected instead of a hand-written lib, missing entry throws, impure calls recorded. Gates = baseline (the 3 workspace-spare tests fail only inside Codex's sandbox). Real PRs run: 0 rules found — the ./lib symlink and local rule wrappers/factories are not recognised yet; moved into S3.
+- S3 · analyzer sees the real station (lib symlinks injected as links, rule wrappers, factories bound at call site), `bun run station-rules reads`, soundness test vs the Proxy over all 7 lanes (static ⊇ traced). 75 rule instances in 1.2 s. Problems: 5, all in view.ts (`ruled(rule)` forwarding, `refusalsOf` over lane rule arrays). Mutable state: providerWallUntil. Findings in s3-findings.md. Gates = baseline.
