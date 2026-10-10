@@ -1,9 +1,10 @@
-import { evaluateObligations, generationOf, minted, obligations, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
+import { evaluateObligations, generationOf, minted, obligations, withReads, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { threadsAwaitingAuthor } from "./facts"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
+import { READS } from "./rules.reads"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 
@@ -124,7 +125,9 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     const lane = lanes.find((item) => item.name === laneName)
     if (lane === undefined) throw new Error(`Unknown PR lane: ${laneName}`)
     const mode = lane.switch === null ? "off" : modes[lane.switch]
-    return standingOf(asSeenBy(copied, laneName, mode), laneName, me, ledger, lane.rules)
+    const subject = asSeenBy(copied, laneName, mode)
+    const evaluation = standingOf(subject, laneName, me, ledger, lane.rules)
+    return { ...evaluation, checks: withReads(evaluation.checks, READS, subject, me) }
   }
   const history = ledger.receipts.filter((receipt) => receipt.route.startsWith(`pr:${pr.gh.number}:`))
   return {

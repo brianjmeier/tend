@@ -1438,10 +1438,17 @@ describe("Reviewing on", () => {
 			await tend.tick();
 			tend.worker("sess-1", "failed", { category: "budget", message: "budget exhausted", retryable: false, httpStatus: 429 });
 			await tend.tick();
+			const failedAt = tend.now();
 			tend.github(9, { requestedReviewers: [ME] });
 			await tend.tick();
 			expect(started(tend).map((event) => event.pr)).toEqual([7]);
-			expect(tend.explain(9, "press-review").lanes.review.checks).toContainEqual({ name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false });
+			expect(tend.explain(9, "press-review").lanes.review.checks).toContainEqual({
+				name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false,
+				reads: [
+					{ path: "providerWallUntil", kind: "value", value: failedAt + 60 * 60_000 },
+					{ path: "readAt", kind: "value", value: tend.now() },
+				],
+			});
 			await other.tick();
 			expect(started(other).map((event) => event.pr)).toEqual([11]);
 			await tend.reboot();

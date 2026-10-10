@@ -75,9 +75,41 @@ test("an explanation re-evaluates a copied press through the same checks without
   expect(before.lanes.fix.decision).toMatchObject({ kind: "refused", reason: "asks you" })
   expect(pressed.lanes.fix.decision).toMatchObject({ kind: "start" })
   expect(pressed.lanes.fix.outstanding.map((item) => item.id)).toEqual([`ci:${headOf(3670)}`])
+  expect(pressed.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+    passed: true, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: true }],
+  })
+  expect(pressed.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+    passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
+  })
   expect(pr.memory.question?.text).toBe("Which way?")
   expect(ledger.assignments).toEqual([])
   expect(ledger.receipts).toEqual([])
+})
+
+test("an explanation shows the facts holding a draft PR's fix lane and the facts that passed", () => {
+  const pr = subject({ number: 3674, author: ME, isDraft: true })
+  const explanation = explainPr(pr, "brian", emptyLedger(), lanes, { fixing: "on", reviewing: "off" }, "current")
+  expect(explanation.lanes.fix.decision).toMatchObject({ kind: "refused", name: "isFixable" })
+  expect(explanation.lanes.fix.checks.find((check) => check.name === "isFixable")).toMatchObject({
+    passed: false,
+    reads: [
+      { path: "gh.isDraft", kind: "value", value: true },
+      { path: "gh.isMerged", kind: "value", value: false },
+      { path: "gh.promoteFrom", kind: "value", value: null },
+    ],
+  })
+  expect(explanation.lanes.fix.checks.find((check) => check.name === "isMine")).toMatchObject({
+    passed: true,
+    reads: [{ path: "gh.author", kind: "value", value: "brian" }, { path: "input", kind: "value", value: "brian" }],
+  })
+  expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+    passed: true,
+    reads: [{ path: "memory.mode", kind: "value", value: "on" }, { path: "memory.pressed", kind: "value", value: false }],
+  })
+  for (const evaluation of Object.values(explanation.lanes)) {
+    expect(evaluation.checks.length).toBeGreaterThan(0)
+    for (const check of evaluation.checks) expect(Array.isArray(check.reads)).toBe(true)
+  }
 })
 
 test("an explicit second Review owns one stable manual identity until its report completes", () => {
