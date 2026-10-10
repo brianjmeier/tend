@@ -86,4 +86,11 @@ describe("the page stylesheet", () => {
     expect(own).toContain(".tend-callout.is-warn")
     expect(PAGE_KIT_STYLE).not.toMatch(/#[0-9a-f]{3,6}\b/i)
   })
+
+  test("keeps content off the frame and wraps what a static page could never scroll sideways", () => {
+    expect(PAGE_KIT_STYLE).toMatch(/:where\(body\)\{padding:\d+px \d+px/)
+    expect(PAGE_KIT_STYLE).toContain(":where(pre){")
+    expect(PAGE_KIT_STYLE).toContain("white-space:pre-wrap")
+    expect(PAGE_KIT_STYLE).not.toContain("overflow-x:auto")
+  })
 })

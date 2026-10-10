@@ -170,7 +170,9 @@ Visual first, words second. Keep prose to captions and judgments; discussion
 stays in the conversation.
 
 - Diagrams: Mermaid source in \`<pre class="mermaid">\` (drawn in place, in the
-  person's theme) or inline SVG.
+  person's theme) or inline SVG. A diagram is shrunk to the page's width, so a
+  left-to-right flow of more than five boxes ends up with words too small to
+  read: run it top-down (\`flowchart TD\`) or split it.
 - Code: \`<pre>\` with the exact lines and their \`file:line\`.
 - Before and after: \`<div class="tend-pair">\` with children carrying
   \`data-label="Before"\` and \`data-label="After"\`.
@@ -178,9 +180,9 @@ stays in the conversation.
 - A judgment that matters: \`<div class="tend-callout is-warn">\`.
 - Tables: \`<table class="tend-table">\`; cards side by side: \`tend-grid\`.
 
-The page stylesheet already colours these from the person's light or dark
-theme. Write only the CSS a page needs beyond them; never set page-wide
-colours or fonts. Avoid CSS filters and heavy shadows: they make large boards
+The page stylesheet already gives the page its margins and colours these from
+the person's light or dark theme. Write only the CSS a page needs beyond them;
+never set page-wide margins, colours or fonts. Avoid CSS filters and heavy shadows: they make large boards
 slow to draw.
 
 A short page, whole:
