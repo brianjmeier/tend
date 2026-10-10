@@ -1025,7 +1025,25 @@ export const createRemoteStationCoordinator = (options: {
   >()
   const viewSources = new Map<string, string>()
   const sourceIntents = new Map<string, number>()
-  const refusedActivations = new Map<string, { fingerprint: string; detail: string }>()
+  const refusedActivations = new Map<string, { readonly machineId: string; readonly fingerprint: string; readonly detail: string }>()
+  const refusalOf = (stationId: string, machineId: string, fingerprint: string): string | undefined => {
+    const refused = refusedActivations.get(stationId)
+    return refused?.machineId === machineId && refused.fingerprint === fingerprint ? refused.detail : undefined
+  }
+  const refuseActivation = (stationId: string, machineId: string, fingerprint: string, error: unknown): void => {
+    const detail = clampDetail(
+      `The new version would not load: ${error instanceof Error ? error.message : String(error)}`,
+      "The new version would not load.",
+    )
+    refusedActivations.set(stationId, { machineId, fingerprint, detail })
+    machines.get(machineId)?.snapshots.setCondition(stationId, "reload-failing", detail)
+  }
+  const forgetRefusal = (stationId: string): void => {
+    const refused = refusedActivations.get(stationId)
+    if (refused === undefined) return
+    refusedActivations.delete(stationId)
+    machines.get(refused.machineId)?.snapshots.setCondition(stationId, "reload-failing", null)
+  }
   const carried = new Map<string, ReadonlyMap<string, CarryStanding>>()
   let stopped = false
   let shutdownDrain: Promise<void> | undefined
@@ -1314,6 +1332,7 @@ export const createRemoteStationCoordinator = (options: {
 
   const retireStation = async (stationId: string, signal: AbortSignal, retain = false): Promise<boolean> => {
     carried.delete(stationId)
+    forgetRefusal(stationId)
     if (stopped) return false
     const declaration = ownership.get(stationId)
     const retained = ownership.suspended(stationId)
@@ -1745,6 +1764,7 @@ export const createRemoteStationCoordinator = (options: {
         ...(input.source === undefined ? {} : { source: input.source }),
         ...(input.history === undefined ? {} : { history: input.history }),
       }
+      if (refusalOf(input.stationId, machine.id, input.fingerprint) === undefined) forgetRefusal(input.stationId)
       let isUploading = false
       const syncStartedAt = options.clock.now()
       try {
@@ -1789,13 +1809,10 @@ export const createRemoteStationCoordinator = (options: {
       const recoveringReceipt =
         sync.activeFingerprint === input.fingerprint &&
         declaration?.confirmed !== true
-      const refused = refusedActivations.get(input.stationId)
-      if (refused !== undefined && refused.fingerprint !== input.fingerprint) {
-        refusedActivations.delete(input.stationId)
-      }
-      if (refused?.fingerprint === input.fingerprint && !recoveringReceipt) {
+      const refused = refusalOf(input.stationId, machine.id, input.fingerprint)
+      if (refused !== undefined && sync.activeFingerprint !== input.fingerprint) {
         stations.set(input.stationId, hosted)
-        snapshots.setCondition(input.stationId, "reload-failing", refused.detail)
+        snapshots.setCondition(input.stationId, "reload-failing", refused)
         return
       }
       if (sync.activeFingerprint !== input.fingerprint || recoveringReceipt) {
@@ -1821,12 +1838,7 @@ export const createRemoteStationCoordinator = (options: {
           if (!recoveringReceipt) {
             stations.set(input.stationId, hosted)
             if (publicationSync) throw error
-            const detail = clampDetail(
-              `The new version would not load: ${error instanceof Error ? error.message : String(error)}`,
-              "The new version would not load.",
-            )
-            refusedActivations.set(input.stationId, { fingerprint: input.fingerprint, detail })
-            snapshots.setCondition(input.stationId, "reload-failing", detail)
+            refuseActivation(input.stationId, machine.id, input.fingerprint, error)
             return
           }
           activation = "refused"
@@ -1835,6 +1847,7 @@ export const createRemoteStationCoordinator = (options: {
         if (ownership.get(input.stationId) !== declaration) return
       }
       stampSync(input.stationId, machine.id, isUploading ? transferBytes(files) : 0, syncStartedAt, activation)
+      forgetRefusal(input.stationId)
       stations.set(input.stationId, hosted)
       if (activated === undefined) {
         await ownership.persist()
@@ -1977,7 +1990,12 @@ export const createRemoteStationCoordinator = (options: {
                 invocationId: retainedInvocationId,
                 retainAnswer: true,
               }),
-        }, { signal }),
+        }, { signal }).catch((error: unknown) => {
+          if (!stopped && currentIntent() && !isUnavailable(hosted.machine.id, error) && refusalOf(stationId, hosted.machine.id, expectedFingerprint) !== undefined) {
+            refuseActivation(stationId, hosted.machine.id, expectedFingerprint, error)
+          }
+          throw error
+        }),
         expectedFingerprint,
         hosted.transferDigest,
       )
@@ -2026,9 +2044,7 @@ export const createRemoteStationCoordinator = (options: {
       }
       if (confirmed && ownership.isCurrentGeneration(generation)) {
         hosted.activeFingerprint = receipt.fingerprint
-        if (refusedActivations.delete(stationId)) {
-          declaration?.snapshots.setCondition(stationId, "reload-failing", null)
-        }
+        forgetRefusal(stationId)
         machineActivationCommitted(hosted.machine.id)
         pruneViewSources(hosted.machine.id, stationId)
       }

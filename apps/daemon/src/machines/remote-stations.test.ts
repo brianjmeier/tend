@@ -3556,6 +3556,116 @@ test("a version the host refuses to start stays a station outcome: it says why, 
   await coordinator.stop()
 })
 
+describe("a version a host refused to start", () => {
+  const refusingWorld = () => {
+    const calls: Array<{ machine: string; name: string; fingerprint: unknown; removed: boolean }> = []
+    const running = new Map<string, string | null>([["a", null], ["b", null]])
+    const refusals = new Map<string, string>()
+    const unreachableUploads = new Set<string>()
+    const clientOf = (machine: string): DaemonChannelClient => ({
+      openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+      rpc: async (name, input) => {
+        const removed = input.removed === true
+        calls.push({ machine, name, fingerprint: input.fingerprint, removed })
+        if (name === "host.sync") {
+          if (unreachableUploads.has(String(input.fingerprint))) {
+            if (input.files === undefined) throw new TransferNotHeld()
+            throw new MachineUnavailable({ machineId: `${machine}@dev.internal` })
+          }
+          return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: removed ? input.fingerprint : running.get(machine) }
+        }
+        const refusal = refusals.get(`${machine}\0${String(input.fingerprint)}`)
+        if (refusal !== undefined) throw new Error(refusal)
+        if (!removed) running.set(machine, input.fingerprint as string)
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 3 }
+      },
+      view: async () => "",
+      readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
+        onOpen({ daemonInstanceId: machine, streamId: "stream" })
+        await onSnapshot({ revision: 1, stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }] })
+        await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+      },
+    })
+    const handleOf = (machine: string): RemoteMachineHandle => ({
+      id: `${machine}@dev.internal`, label: `dev-${machine}`, deployDaemon: async () => clientOf(machine), wrapAttach: command => command,
+    })
+    const machines = { a: handleOf("a"), b: handleOf("b") }
+    const merger = createSnapshotMerger({ local: empty })
+    const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+      gateway: { resolve: async (host) => host === "dev-b" ? machines.b : machines.a, stop: async () => {} },
+      merger,
+      collectFiles: async () => [...transferredFiles],
+    })
+    const frame = () => merger.current().stations.find(station => station.id === "workers")?.frame ?? null
+    return { calls, running, refusals, unreachableUploads, coordinator, frame }
+  }
+  const workers = (fingerprint: string, host = "dev-a") => ({
+    directoryName: "workers", directory: "/stations/workers", stationId: "workers", title: "Workers", host, terminalId: "fake", carries: [], fingerprint,
+  })
+  const refusedFp2 = async (world: ReturnType<typeof refusingWorld>) => {
+    await world.coordinator.syncStation(workers("fp-1"))
+    world.refusals.set("a\0fp-2", "loop setup failed")
+    await world.coordinator.syncStation(workers("fp-2"))
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.frame()).toEqual({ kind: "reload-failing", detail: "The new version would not load: loop setup failed" })
+    world.calls.length = 0
+  }
+
+  test("moved to another machine, the same version is started there", async () => {
+    const world = refusingWorld()
+    await refusedFp2(world)
+    await world.coordinator.syncStation(workers("fp-2", "dev-b"))
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.calls.filter(({ machine, removed }) => machine === "b" && !removed).map(({ name }) => name)).toEqual(["host.sync", "host.activate"])
+    expect(world.running.get("b")).toBe("fp-2")
+    expect(world.frame()).toBeNull()
+    await world.coordinator.stop()
+  })
+
+  test("released and added again, the same version is tried again", async () => {
+    const world = refusingWorld()
+    await refusedFp2(world)
+    await world.coordinator.releaseStation("workers")
+    world.refusals.clear()
+    await world.coordinator.syncStation(workers("fp-2"))
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.running.get("a")).toBe("fp-2")
+    expect(world.frame()).toBeNull()
+    await world.coordinator.stop()
+  })
+
+  test("a newer version whose upload finds the machine unreachable no longer wears the older version's refusal", async () => {
+    const world = refusingWorld()
+    await refusedFp2(world)
+    world.unreachableUploads.add("fp-3")
+    await world.coordinator.syncStation(workers("fp-3"))
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.frame()).toBeNull()
+    await world.coordinator.stop()
+  })
+
+  test("once the host runs that version after all, the refusal is gone", async () => {
+    const world = refusingWorld()
+    await refusedFp2(world)
+    world.refusals.clear()
+    world.running.set("a", "fp-2")
+    await world.coordinator.syncStation(workers("fp-2"))
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.frame()).toBeNull()
+    await world.coordinator.stop()
+  })
+
+  test("a Reload the host refuses again for another reason wears the new reason", async () => {
+    const world = refusingWorld()
+    await refusedFp2(world)
+    world.refusals.set("a\0fp-2", "the loop throws now")
+    await expect(world.coordinator.activate("workers", null)).rejects.toThrow("the loop throws now")
+    world.coordinator.setReloadFailure("workers", null)
+    expect(world.frame()).toEqual({ kind: "reload-failing", detail: "The new version would not load: the loop throws now" })
+    await world.coordinator.stop()
+  })
+})
+
 test("a lost activation response is exactly re-confirmed after restart", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-remote-confirm-"))
   const machineId = "brian@dev.internal"
