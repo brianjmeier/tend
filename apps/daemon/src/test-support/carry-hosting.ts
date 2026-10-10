@@ -1,6 +1,6 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { nodeCarryFilesystem, type CarryHosting } from "../machines/remote-hosting"
-import type { CarryOwner } from "../machines/remote-stations"
+import type { CarryOwner } from "../machines/remote-carries"
 
 export const carryHostingWithoutSteps = (): CarryHosting => ({
   filesystem: nodeCarryFilesystem,
