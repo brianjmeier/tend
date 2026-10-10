@@ -558,7 +558,7 @@ describe("defineStation", () => {
       .toEqual([carry("../setup", "setup"), carry("/home/me/notes", "notes.v2")])
     expect(() => defineStation({ ...minimalConfig(), carries: [carry("../setup", "setup")] }))
       .toThrow("carries needs an ssh machine")
-    for (const slot of ["", ".hidden", "a/b", "..", "a".repeat(65)]) {
+    for (const slot of ["", ".hidden", "a/b", "..", "a".repeat(65), "setup.ledger.json", "setup.ledger.journal"]) {
       expect(() => defineStation({ ...remote, carries: [carry("../setup", slot)] })).toThrow("A carry's slot is a name")
     }
     expect(() => defineStation({ ...remote, carries: [carry("a", "setup"), carry("b", "setup")] }))

@@ -96,7 +96,7 @@ const expectCarries = (carries: unknown, machine: MachineDeclaration): void => {
       speakably("A carry's from is a path on this machine: one trimmed line.")
     }
     if (typeof carry.slot !== "string" || !CARRY_SLOT.test(carry.slot)) {
-      speakably(`A carry's slot is a name: a letter or digit, then letters, digits, dots, hyphens or underscores, at most 64 — got ${JSON.stringify(carry.slot)}.`)
+      speakably(`A carry's slot is a name: a letter or digit, then letters, digits, dots, hyphens or underscores, at most 64, not ending in .ledger.json or .ledger.journal, which name a slot's ledger on the machine — got ${JSON.stringify(carry.slot)}.`)
     }
     if (!isStationId(carry.requestsTo)) {
       speakably(`A carry's requestsTo is the id of the station a file changed on the machine is asked of — got ${JSON.stringify(carry.requestsTo)}.`)
