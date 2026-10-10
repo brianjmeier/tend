@@ -113,7 +113,7 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(readlinkSync(join(home, ".claude", "CLAUDE.md"))).toBe(join(slot, "claude-code", "CLAUDE.md"))
 })
 
-test("the run: step moves a real file the machine holds aside before it links, keeping it under pre-carry, and never fails for it", () => {
+test("the run: step moves a real file the machine holds aside before it links, keeping it under pre-carry, adds the lessons only the machine held to the carried lessons so they travel back, and never fails for it", () => {
   const root = temp()
   const slot = join(root, "tend-state", "carried", "pantry", "setup")
   const home = join(root, "home")
@@ -123,7 +123,7 @@ test("the run: step moves a real file the machine holds aside before it links, k
   for (const path of ["pi/agent/settings.json", "pi/agent/AGENTS.md", "pi/lessons.md"]) { mkdirSync(join(slot, path, ".."), { recursive: true }); writeFileSync(join(slot, path), "from the Mac") }
   mkdirSync(join(home, ".pi", "agent"), { recursive: true })
   writeFileSync(join(home, ".pi", "agent", "settings.json"), "REAL-DEVBOX")
-  writeFileSync(join(home, ".pi", "lessons.md"), "lessons only the devbox holds")
+  writeFileSync(join(home, ".pi", "lessons.md"), "from the Mac\nlessons only the devbox holds\n")
   mkdirSync(join(kept, ".pi"), { recursive: true })
   writeFileSync(join(kept, ".pi", "lessons.md"), "an earlier move")
   const environment = { HOME: home, TEND_CARRY_SLOT: slot }
@@ -134,12 +134,13 @@ test("the run: step moves a real file the machine holds aside before it links, k
   expect(readlinkSync(join(home, ".pi", "lessons.md"))).toBe(join(slot, "pi", "lessons.md"))
   expect(readFileSync(join(kept, ".pi", "agent", "settings.json"), "utf8")).toBe("REAL-DEVBOX")
   expect(readFileSync(join(kept, ".pi", "lessons.md"), "utf8")).toBe("an earlier move")
-  expect(readFileSync(join(kept, ".pi", "lessons.md.2"), "utf8")).toBe("lessons only the devbox holds")
-  expect(readFileSync(join(slot, "pi", "lessons.md"), "utf8")).toBe("from the Mac")
+  expect(readFileSync(join(kept, ".pi", "lessons.md.2"), "utf8")).toBe("from the Mac\nlessons only the devbox holds\n")
+  expect(readFileSync(join(slot, "pi", "lessons.md"), "utf8")).toBe("from the Mac\nlessons only the devbox holds\n")
   expect(readlinkSync(join(home, ".pi", "agent", "AGENTS.md"))).toBe(join(slot, "pi", "agent", "AGENTS.md"))
 
   expect(runLine("sh tend/scripts/link-carried-setup.sh", environment, slot).exitCode).toBe(0)
   expect(lstatSync(join(kept, ".pi", "lessons.md.3"), { throwIfNoEntry: false })).toBeUndefined()
+  expect(readFileSync(join(slot, "pi", "lessons.md"), "utf8")).toBe("from the Mac\nlessons only the devbox holds\n")
 })
 
 test("a machine bootstrapped with real Claude agents and a real lessons file still gets the carried extensions installed after every run: line", () => {

@@ -15,6 +15,12 @@ move_aside() {
 	mkdir -p "$(dirname "$kept")" && mv "$1" "$kept" && echo "moved $1 to $kept to link it to the carried setup" >&2
 }
 
+keep_machine_lessons() {
+	[ -f "$2" ] && [ ! -L "$2" ] && [ -f "$1" ] || return 0
+	[ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ] && echo >> "$1"
+	grep -vxF -f "$1" "$2" >> "$1" || true
+}
+
 link() {
 	[ "$1" -ef "$2" ] && [ ! -L "$2" ] && return
 	if [ -e "$2" ] && [ ! -L "$2" ]; then
@@ -35,7 +41,7 @@ for entry in AGENTS.md AGENTS.tend.md mcp.json model-profiles.json models.json p
 	[ -e "$slot/pi/agent/$entry" ] && link "$slot/pi/agent/$entry" "$HOME/.pi/agent/$entry"
 done
 [ -d "$slot/pi/tools" ] && link "$slot/pi/tools" "$HOME/.pi/tools"
-[ -f "$slot/pi/lessons.md" ] && link "$slot/pi/lessons.md" "$HOME/.pi/lessons.md"
+[ -f "$slot/pi/lessons.md" ] && keep_machine_lessons "$slot/pi/lessons.md" "$HOME/.pi/lessons.md" && link "$slot/pi/lessons.md" "$HOME/.pi/lessons.md"
 
 [ -f "$slot/claude-code/CLAUDE.md" ] && link "$slot/claude-code/CLAUDE.md" "$HOME/.claude/CLAUDE.md"
 for kind in skills agents; do

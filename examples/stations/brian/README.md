@@ -33,7 +33,9 @@ every carry — `scripts/link-carried-setup.sh` links `~/.pi` (its `agent`
 entries, `tools` and `lessons.md`) and `~/.claude` entry by entry into the
 slot, moves a real file or directory it would replace aside to
 `~/.local/state/tend/pre-carry/` (under its path from `~`, numbered when an
-earlier move holds the name) so nothing the machine held is lost, drops
+earlier move holds the name) so nothing the machine held is lost, first
+adds the lines only the devbox's own `lessons.md` held to the carried one so
+they come back to the Mac as a `carry-conflict` like any devbox edit, drops
 its links to Claude skills and agents the setup no longer has, and links the
 slot itself at `~/.local/state/tend/carried/pantry/setup`, and
 `scripts/install-carried-dependencies.sh` runs `bun install
