@@ -176,8 +176,12 @@ export const runShards = async (options: RunOptions): Promise<RunOutcome> => {
   return { results, exitCode: results.some((result) => result.exitCode !== 0) ? 1 : 0, empty: [] }
 }
 
-export type Receipt = { digest: string; shards: readonly ShardName[]; gate: boolean; untested: boolean; at: string }
-export type ReceiptPlan = { kind: "untested" } | { kind: "tested"; shards: readonly ShardName[]; gate: boolean }
+export type ShardSelection = "changes" | "hand"
+export type Receipt = { digest: string; at: string } & (
+  | { untested: true; shards: readonly []; gate: false }
+  | { untested: false; shards: readonly ShardName[]; gate: boolean; selectedBy: ShardSelection }
+)
+export type ReceiptPlan = { kind: "untested" } | { kind: "tested"; shards: readonly ShardName[]; gate: boolean; selectedBy: ShardSelection }
 export type ReceiptOptions = Omit<RunOptions, "targets"> & {
   digest: string
   plan: ReceiptPlan
@@ -208,7 +212,7 @@ export const recordReceipt = async (options: ReceiptOptions): Promise<{ exitCode
   }
   const receipt: Receipt = options.plan.kind === "untested"
     ? { digest: options.digest, shards: [], gate: false, untested: true, at: startedAt }
-    : { digest: options.digest, shards: options.plan.shards, gate: options.plan.gate, untested: false, at: startedAt }
+    : { digest: options.digest, shards: options.plan.shards, gate: options.plan.gate, untested: false, selectedBy: options.plan.selectedBy, at: startedAt }
   await options.write(receiptPath(options.root, options.digest), JSON.stringify(receipt, null, 2) + "\n")
   return { exitCode: 0, results }
 }
@@ -242,10 +246,11 @@ export const bunSpawn: Spawn = ({ command, cwd }) => {
 const receiptCommand = async (root: string, args: readonly string[]): Promise<number> => {
   const [digest, ...rest] = args
   const untested = rest.includes("--untested")
-  const named = rest.filter((argument) => argument !== "--untested")
+  const selectedByChanges = rest.includes("--selected-by-changes")
+  const named = rest.filter((argument) => argument !== "--untested" && argument !== "--selected-by-changes")
   const unknown = named.filter((argument) => !(TARGETS as readonly string[]).includes(argument))
-  if (digest === undefined || unknown.length > 0 || (untested && named.length > 0)) {
-    console.error(`usage: bun run tooling/test-shards.ts receipt <digest> (--untested | [${TARGETS.join(" | ")}]…)`)
+  if (digest === undefined || unknown.length > 0 || (untested && (named.length > 0 || selectedByChanges))) {
+    console.error(`usage: bun run tooling/test-shards.ts receipt <digest> (--untested | [--selected-by-changes] [${TARGETS.join(" | ")}]…)`)
     return 2
   }
   const refusal = bunVersionRefusal(Bun.version)
@@ -256,7 +261,7 @@ const receiptCommand = async (root: string, args: readonly string[]): Promise<nu
   const assignment = assign(await discoverTestFiles(root))
   const plan: ReceiptPlan = untested
     ? { kind: "untested" }
-    : { kind: "tested", shards: SHARD_TARGETS.filter((name) => named.includes(name)), gate: named.includes("gate") }
+    : { kind: "tested", shards: SHARD_TARGETS.filter((name) => named.includes(name)), gate: named.includes("gate"), selectedBy: selectedByChanges ? "changes" : "hand" }
   const { exitCode, results } = await recordReceipt({
     root,
     digest,

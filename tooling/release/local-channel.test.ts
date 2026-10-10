@@ -86,7 +86,11 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (command[2] === "tooling/test-shards.ts") {
         const [, , , , digest, ...rest] = command
         await mkdir(join(root, ".cache/gate-receipts"), { recursive: true })
-        await writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards: rest.filter(name => name !== "gate" && name !== "--untested"), gate: rest.includes("gate"), untested: rest.includes("--untested"), at: "2026-10-09T12:00:00.000Z" }))
+        const shards = rest.filter(name => !["gate", "--untested", "--selected-by-changes"].includes(name))
+        const receipt = rest.includes("--untested")
+          ? { digest, shards: [], gate: false, untested: true, at: "2026-10-09T12:00:00.000Z" }
+          : { digest, shards, gate: rest.includes("gate"), untested: false, selectedBy: rest.includes("--selected-by-changes") ? "changes" : "hand", at: "2026-10-09T12:00:00.000Z" }
+        await writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify(receipt))
       }
       if (command[3] === "build") {
         const bundle = join(root, ".cache/cargo/release/bundle/macos")
@@ -107,7 +111,9 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
   const receipt = async (digest: string) => {
     await mkdir(join(root, ".cache/gate-receipts"), { recursive: true })
     return {
-      tested: (at: string) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards: ["core"], gate: true, untested: false, at })),
+      tested: (at: string) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards: ["core"], gate: true, untested: false, selectedBy: "changes", at })),
+      byHand: (at: string, shards: readonly string[]) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards, gate: true, untested: false, selectedBy: "hand", at })),
+      beforeSelection: (at: string, shards: readonly string[]) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards, gate: true, untested: false, at })),
       untested: (at: string) => writeFile(join(root, ".cache/gate-receipts", `${digest}.json`), JSON.stringify({ digest, shards: [], gate: false, untested: true, at })),
     }
   }
@@ -186,29 +192,54 @@ test("--untested writes a receipt marked untested and needs no Chromium", async 
 test("by default the shards whose roots changed since the last tested receipt run, then the gate", async () => {
   const fresh = await fixture()
   await releaseLocal(fresh.host, "changed")
-  expect(fresh.receiptCommand()).toEqual(["receipt", "0123456789ab", "core", "stations", "machines", "ui", "examples", "gate"])
+  expect(fresh.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"])
 
   const world = await fixture({ changed: ["packages/kit/src/primitives.tsx", "apps/daemon/src/machines/remote-stations.ts"], untracked: ["packages/renderer/src/stations/New.tsx"] })
   await (await world.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
   await (await world.receipt("bbbbbbbbbbbb")).untested("2026-10-09T09:00:00.000Z")
   await releaseLocal(world.host, "changed")
-  expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "machines", "ui", "gate"])
+  expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "machines", "ui", "gate"])
   expect(world.captures.map(command => command.join(" "))).toContain("git diff --name-only --no-renames c0ffee")
 
   const quiet = await fixture()
   await (await quiet.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
   await releaseLocal(quiet.host, "changed")
-  expect(quiet.receiptCommand()).toEqual(["receipt", "0123456789ab", "gate"])
+  expect(quiet.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "gate"])
 
   const forgotten = await fixture({ reflog: ["d00d00 HEAD@{1791547200}"], changed: ["packages/kit/src/primitives.tsx"] })
   await (await forgotten.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
   await releaseLocal(forgotten.host, "changed")
-  expect(forgotten.receiptCommand()).toEqual(["receipt", "0123456789ab", "core", "stations", "machines", "ui", "examples", "gate"])
+  expect(forgotten.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"])
 
   const full = await fixture()
   await (await full.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
   await releaseLocal(full.host, "full")
-  expect(full.receiptCommand()).toEqual(["receipt", "0123456789ab", "core", "stations", "machines", "ui", "examples", "gate"])
+  expect(full.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"])
+})
+
+test("a receipt whose shards were named by hand is no baseline unless it ran every shard", async () => {
+  const everyShard = ["receipt", "0123456789ab", "--selected-by-changes", "core", "stations", "machines", "ui", "examples", "gate"]
+  const spot = await fixture()
+  await (await spot.receipt("aaaaaaaaaaaa")).tested("2026-10-08T10:00:00.000Z")
+  await (await spot.receipt("bbbbbbbbbbbb")).byHand("2026-10-09T09:00:00.000Z", [])
+  await releaseLocal(spot.host, "changed")
+  expect(spot.captures.map(command => command.join(" "))).toContain("git diff --name-only --no-renames c0ffee")
+  expect(spot.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "gate"])
+
+  const alone = await fixture({ changed: ["packages/kit/src/primitives.tsx"] })
+  await (await alone.receipt("bbbbbbbbbbbb")).byHand("2026-10-08T10:00:00.000Z", ["core"])
+  await releaseLocal(alone.host, "changed")
+  expect(alone.receiptCommand()).toEqual(everyShard)
+
+  const older = await fixture({ changed: ["packages/kit/src/primitives.tsx"] })
+  await (await older.receipt("bbbbbbbbbbbb")).beforeSelection("2026-10-08T10:00:00.000Z", ["core"])
+  await releaseLocal(older.host, "changed")
+  expect(older.receiptCommand()).toEqual(everyShard)
+
+  const complete = await fixture({ changed: ["packages/kit/src/primitives.tsx"] })
+  await (await complete.receipt("bbbbbbbbbbbb")).byHand("2026-10-08T10:00:00.000Z", ["core", "stations", "machines", "ui", "examples"])
+  await releaseLocal(complete.host, "changed")
+  expect(complete.receiptCommand()).toEqual(["receipt", "0123456789ab", "--selected-by-changes", "ui", "gate"])
 })
 
 test("a missing variable is named before anything runs", async () => {
@@ -318,10 +349,10 @@ test("a commit dated before the last tested receipt that arrived after it still 
   await git(repo, ["update-ref", "refs/heads/elsewhere", elsewhere], "2026-10-08T09:00:00Z")
   await rm(join(repo, "packages"), { recursive: true, force: true })
   await mkdir(join(repo, ".cache/gate-receipts"), { recursive: true })
-  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["machines"], gate: true, untested: false, at: "2026-10-08T10:00:00.000Z" }))
+  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["machines"], gate: true, untested: false, selectedBy: "changes", at: "2026-10-08T10:00:00.000Z" }))
   await git(repo, ["merge", "-q", "--ff-only", "elsewhere"], "2026-10-08T11:00:00Z")
   const host: LocalChannelHost = { ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", GIT_CONFIG_NOSYSTEM: "1" } }
-  expect(await receiptArguments(host, "changed")).toEqual(["ui", "gate"])
+  expect(await receiptArguments(host, "changed")).toEqual(["--selected-by-changes", "ui", "gate"])
 })
 
 test("a file moved out of a shard since the last tested receipt runs the shard it left", async () => {
@@ -334,12 +365,12 @@ test("a file moved out of a shard since the last tested receipt runs the shard i
   await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
   await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
   await mkdir(join(repo, ".cache/gate-receipts"), { recursive: true })
-  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["ui"], gate: true, untested: false, at: "2026-10-08T10:00:00.000Z" }))
+  await writeFile(join(repo, ".cache/gate-receipts/aaaaaaaaaaaa.json"), JSON.stringify({ digest: "aaaaaaaaaaaa", shards: ["ui"], gate: true, untested: false, selectedBy: "changes", at: "2026-10-08T10:00:00.000Z" }))
   await mkdir(join(repo, "apps/daemon/src"), { recursive: true })
   await git(repo, ["mv", "packages/kit/src/moved.ts", "apps/daemon/src/moved.ts"], "2026-10-08T11:00:00Z")
   await git(repo, ["commit", "-q", "-m", "move"], "2026-10-08T11:00:00Z")
   const host: LocalChannelHost = { ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", GIT_CONFIG_NOSYSTEM: "1" } }
-  expect(await receiptArguments(host, "changed")).toEqual(["core", "ui", "gate"])
+  expect(await receiptArguments(host, "changed")).toEqual(["--selected-by-changes", "core", "ui", "gate"])
 })
 
 test("uninstalling boots the agent out, waits until launchd lets it go, and removes the plist", async () => {

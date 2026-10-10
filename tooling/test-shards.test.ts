@@ -401,30 +401,33 @@ const receiptRun = (exitCodes: Partial<Record<TargetName, number>>) => {
 
 test("a receipt is written only after its shards and then the gate pass, and records what ran", async () => {
   const run = receiptRun({})
-  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true } })
+  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true, selectedBy: "changes" } })
   expect(outcome.exitCode).toBe(0)
   expect(run.spawned).toEqual([["./tooling/t.test.ts"], ["./packages/kit/k.test.ts"], ["./tooling/verification/x.gate.ts"]])
   expect(run.written.map(({ path }) => path)).toEqual([receiptPath("/repo", "0123456789ab")])
   expect(receiptPath("/repo", "0123456789ab")).toBe("/repo/.cache/gate-receipts/0123456789ab.json")
-  expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: ["core", "ui"], gate: true, untested: false, at: "2026-10-09T12:00:00.000Z" })
+  expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: ["core", "ui"], gate: true, untested: false, selectedBy: "changes", at: "2026-10-09T12:00:00.000Z" })
+  const byHand = receiptRun({})
+  await recordReceipt({ ...byHand.options, plan: { kind: "tested", shards: ["core"], gate: false, selectedBy: "hand" } })
+  expect(JSON.parse(byHand.written[0]!.text).selectedBy).toBe("hand")
 })
 
 test("a receipt is stamped with the time its run started, so a HEAD move during the run is diffed next time", async () => {
   const run = receiptRun({})
   const clock = () => new Date(run.spawned.length === 0 ? "2026-10-09T12:00:00.000Z" : "2026-10-09T12:30:00.000Z")
-  const outcome = await recordReceipt({ ...run.options, clock, plan: { kind: "tested", shards: ["core"], gate: true } })
+  const outcome = await recordReceipt({ ...run.options, clock, plan: { kind: "tested", shards: ["core"], gate: true, selectedBy: "changes" } })
   expect(outcome.exitCode).toBe(0)
   expect(JSON.parse(run.written[0]!.text).at).toBe("2026-10-09T12:00:00.000Z")
 })
 
 test("a failing shard writes no receipt and never starts the gate", async () => {
   const run = receiptRun({ ui: 1 })
-  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true } })
+  const outcome = await recordReceipt({ ...run.options, plan: { kind: "tested", shards: ["core", "ui"], gate: true, selectedBy: "changes" } })
   expect(outcome.exitCode).toBe(1)
   expect(run.spawned).toEqual([["./tooling/t.test.ts"], ["./packages/kit/k.test.ts"]])
   expect(run.written).toEqual([])
   const gateFails = receiptRun({ gate: 1 })
-  expect((await recordReceipt({ ...gateFails.options, plan: { kind: "tested", shards: [], gate: true } })).exitCode).toBe(1)
+  expect((await recordReceipt({ ...gateFails.options, plan: { kind: "tested", shards: [], gate: true, selectedBy: "changes" } })).exitCode).toBe(1)
   expect(gateFails.written).toEqual([])
 })
 
@@ -435,5 +438,5 @@ test("an untested receipt runs nothing and says so", async () => {
   expect(run.spawned).toEqual([])
   expect(JSON.parse(run.written[0]!.text)).toEqual({ digest: "0123456789ab", shards: [], gate: false, untested: true, at: "2026-10-09T12:00:00.000Z" })
   await expect(recordReceipt({ ...run.options, digest: "../escape", plan: { kind: "untested" } })).rejects.toThrow("not a source digest")
-  await expect(recordReceipt({ ...run.options, plan: { kind: "tested", shards: [], gate: false } })).rejects.toThrow("a receipt for nothing is --untested")
+  await expect(recordReceipt({ ...run.options, plan: { kind: "tested", shards: [], gate: false, selectedBy: "hand" } })).rejects.toThrow("a receipt for nothing is --untested")
 })

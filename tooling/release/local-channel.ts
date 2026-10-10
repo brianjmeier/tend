@@ -96,13 +96,17 @@ const readJson = async <T>(host: LocalChannelHost, path: string): Promise<T | un
   return text === undefined ? undefined : JSON.parse(text) as T
 }
 
-const lastTestedReceipt = async (host: LocalChannelHost): Promise<Receipt | undefined> => {
+const isBaseline = (receipt: Receipt | undefined): receipt is Receipt =>
+  receipt !== undefined && !receipt.untested &&
+  (receipt.selectedBy === "changes" || SHARD_TARGETS.every(shard => receipt.shards.includes(shard)))
+
+const lastBaseline = async (host: LocalChannelHost): Promise<Receipt | undefined> => {
   const directory = join(host.root, GATE_RECEIPTS)
   const receipts = await Promise.all((await host.list(directory))
     .filter(name => name.endsWith(".json"))
     .map(name => readJson<Receipt>(host, join(directory, name))))
   return receipts
-    .filter((receipt): receipt is Receipt => receipt !== undefined && !receipt.untested)
+    .filter(isBaseline)
     .sort((left, right) => left.at.localeCompare(right.at))
     .at(-1)
 }
@@ -120,7 +124,7 @@ const commitHeadHeldAt = async (host: LocalChannelHost, at: string): Promise<str
 }
 
 const changedShards = async (host: LocalChannelHost): Promise<readonly TargetName[]> => {
-  const receipt = await lastTestedReceipt(host)
+  const receipt = await lastBaseline(host)
   if (receipt === undefined) return SHARD_TARGETS
   const commit = await commitHeadHeldAt(host, receipt.at)
   if (commit === undefined) return SHARD_TARGETS
@@ -133,7 +137,7 @@ const changedShards = async (host: LocalChannelHost): Promise<readonly TargetNam
 
 export const receiptArguments = async (host: LocalChannelHost, mode: TestMode): Promise<readonly string[]> => {
   if (mode === "untested") return ["--untested"]
-  return [...(mode === "full" ? SHARD_TARGETS : await changedShards(host)), "gate"]
+  return ["--selected-by-changes", ...(mode === "full" ? SHARD_TARGETS : await changedShards(host)), "gate"]
 }
 
 const runStep = async (host: LocalChannelHost, command: Command, environment: Environment): Promise<string> => {

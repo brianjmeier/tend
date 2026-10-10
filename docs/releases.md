@@ -98,10 +98,11 @@ this Mac, in one command:
    that arrived later still counts (every shard when there is no tested
    receipt, when the reflog does not reach back that far, or when a
    root-level file such as `bun.lock` changed), then `test:gate`. A moved
-   file counts in both the shard it left and the one it joined. The last
-   tested receipt is trusted to have run the shards its own diff selected, so
-   a hand-written `test-shards.ts receipt <digest> gate` that skipped them
-   hides those changes from the next run; follow it with `--full`.
+   file counts in both the shard it left and the one it joined. Only a
+   receipt release:local wrote (`selectedBy: "changes"`) or one that ran all
+   five shards counts as the last tested receipt; a hand-run
+   `test-shards.ts receipt <digest> gate` records `selectedBy: "hand"` and
+   hides nothing from the next run.
    `--full` runs all five shards and the gate; `--untested` runs nothing and
    writes a receipt marked `untested: true`.
 4. `build-id.ts build --bundles app` with the `dev` channel and
