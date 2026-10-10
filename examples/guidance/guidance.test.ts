@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { pi, TEND_SKILL } from "tend/agents"
+import { pi, TEND_PAGES_SKILL, TEND_SKILL } from "tend/agents"
 
 import authoring from "./authoring"
 import pairing from "./pairing"
@@ -21,10 +21,10 @@ test("each optional authored preference source has a distinct name outside Tend'
 
 test("Tend's general guidance is always present beside optional authored preferences", () => {
   for (const source of Object.values(sources)) {
-    expect(pi({ guidance: { source } }).skills).toEqual({ tend: TEND_SKILL, [nameOf(source)!]: source })
+    expect(pi({ guidance: { source } }).skills).toEqual({ tend: TEND_SKILL, "tend-pages": TEND_PAGES_SKILL, [nameOf(source)!]: source })
   }
-  expect(pi({ guidance: false }).skills).toEqual({ tend: TEND_SKILL })
-  expect(Object.keys(pi().skills!)).toEqual(["tend"])
+  expect(pi({ guidance: false }).skills).toEqual({ tend: TEND_SKILL, "tend-pages": TEND_PAGES_SKILL })
+  expect(Object.keys(pi().skills!)).toEqual(["tend", "tend-pages"])
 })
 
 test("no source grants a tool or SDK authority", () => {

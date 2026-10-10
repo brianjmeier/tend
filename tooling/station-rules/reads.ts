@@ -255,7 +255,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
         if (body !== null && targets.every(target => target.body === null)) targets = [{ target: staticValue(node.expression, values, new Set()), body }]
         for (const { target, body } of targets) {
           if (body !== null) {
-            const context = new Map([...target.values, ...values])
+            const bound = new Map([...target.values, ...values])
             const local = new Map(bindings)
             for (let index = 0; index < node.arguments.length; index++) {
               const argument = node.arguments[index]!
@@ -268,7 +268,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
             }
             if (method !== null) visit(method.base, bindings, values, stack)
             else visit(node.expression, bindings, values, stack)
-            if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
+            if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, bound), new Set([...stack, body]))
           } else {
             const derived = node.arguments.filter((argument) => bindingOf(argument, bindings) !== null)
             if (method !== null && receiver !== null) derived.push(method.base)
