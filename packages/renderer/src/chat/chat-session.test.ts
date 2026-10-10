@@ -1496,6 +1496,48 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a reconnect after the banner goes live once the conversation answers a read, though an idle conversation sends no snapshot", async () => {
+    const w = world({ productionReconnect: true })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("still here")]))
+    w.flush()
+
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(w.controller.getModel().connection).toBe("lost")
+
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 1 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(w.controller.getModel().connection).toBe("live")
+    w.controller.stop()
+  })
+
+  test("a reconnect that drops again before its read answers stays behind the banner", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const w = world({ productionReconnect: true, transcript: () => new Promise(resolve => { answer = resolve }) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("still here")]))
+    w.flush()
+
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 1 })
+    w.close()
+    w.flush()
+    answer({})
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(w.controller.getModel().connection).toBe("lost")
+    w.controller.stop()
+  })
+
   test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })

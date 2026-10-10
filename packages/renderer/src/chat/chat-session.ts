@@ -1284,6 +1284,19 @@ export const createChatController = (
       })
   }
 
+  const confirmReconnected = (): void => {
+    const fence = readFence
+    const failures = consecutiveFailures
+    void boundedRead({ read: "recent" })
+      .then(() => {
+        if (stopped || fence !== readFence || failures !== consecutiveFailures || model.connection !== "lost") return
+        consecutiveFailures = 0
+        model = { ...model, connection: "live" }
+        publish()
+      })
+      .catch(() => {})
+  }
+
   let unsubscribe: () => void = () => {}
   let retryTimer: unknown = null
   let consecutiveFailures = 0
@@ -1308,6 +1321,7 @@ export const createChatController = (
                   : "live",
               epoch: line.epoch,
             }
+            if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) confirmReconnected()
             publish()
           }
           return
