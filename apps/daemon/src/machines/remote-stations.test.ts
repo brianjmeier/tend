@@ -151,8 +151,9 @@ for (const publicationSync of [true, false] as const) test(`unavailable confirme
   })
   const input = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint: "a".repeat(64) }
   await coordinator.syncStation(input)
-  if (publicationSync) await expect(coordinator.syncStation(input, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
-  else await expect(coordinator.syncStation(input)).resolves.toBeUndefined()
+  const reread = { ...input, history: [] }
+  if (publicationSync) await expect(coordinator.syncStation(reread, undefined, true)).rejects.toBeInstanceOf(MachineUnavailable)
+  else await expect(coordinator.syncStation(reread)).resolves.toBeUndefined()
   expect(activations).toBe(2)
   await coordinator.stop()
 })
@@ -185,7 +186,7 @@ test("publication deployment binds each active generation and returns the actual
   const declaration = { directoryName: "builder", directory: "/stations/builder", stationId: "builder", title: "Builder", host: "dev-brian", terminalId: "fake", carries: [], fingerprint }
   await coordinator.syncStation(declaration)
   await coordinator.syncStation(declaration)
-  expect(provisions).toEqual([provision, provision])
+  expect(provisions).toEqual([provision])
   await expect(coordinator.publicationReceipt("builder", fingerprint, "publication-proof")).resolves.toEqual({ fingerprint, revision: 41, machine: peer, viewStatus: "failed" })
   expect(requests.at(-2)).toMatchObject({ publicationReceipt: true, publication: provision, invocationId: "publication-proof", retainAnswer: true })
   expect(requests.at(-1)).toEqual({ invocationId: "publication-proof", acknowledgeAnswer: true })
@@ -1355,9 +1356,13 @@ const fakeWorld = (
     update?: { readonly convergence: Convergence; readonly landed: Promise<void> }
     activateRefusal?: (stationId: unknown) => Error | null
     snapshot?: WireSnapshot
+    opensStreams?: true
   },
 ) => {
   let instant = 0
+  let streamOpens = 0
+  let dropStream: (() => void) | undefined
+  const openWaiters: Array<{ readonly opens: number; readonly resolve: () => void }> = []
   const logged: string[] = []
   const calls: Array<{ name: string; input: Record<string, unknown> }> = []
   const deadlines: Array<{ name: string; deadlineMs: number | undefined; lane?: "bulk" }> = []
@@ -1405,6 +1410,20 @@ const fakeWorld = (
         onClosed()
         return
       }
+      if (options?.opensStreams === true) {
+        streamOpens += 1
+        onOpen({ daemonInstanceId: `daemon-${streamOpens}`, streamId: `stream-${streamOpens}` })
+        for (const waiter of openWaiters.filter((entry) => entry.opens <= streamOpens)) {
+          openWaiters.splice(openWaiters.indexOf(waiter), 1)
+          waiter.resolve()
+        }
+        const dropped = await new Promise<boolean>((resolve) => {
+          dropStream = () => resolve(true)
+          signal?.addEventListener("abort", () => resolve(false), { once: true })
+        })
+        if (dropped) onClosed()
+        return
+      }
       if (options?.snapshot !== undefined) {
         onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
         await onSnapshot(options.snapshot)
@@ -1413,6 +1432,14 @@ const fakeWorld = (
         signal?.addEventListener("abort", () => resolve(), { once: true }),
       )
     },
+  }
+  const streamOpened = (opens: number): Promise<void> => streamOpens >= opens
+    ? Promise.resolve()
+    : new Promise((resolve) => { openWaiters.push({ opens, resolve }) })
+  const reconnect = (): Promise<void> => {
+    const next = streamOpens + 1
+    dropStream?.()
+    return streamOpened(next)
   }
   const machine: RemoteMachineHandle = {
     id: "brian@dev.internal",
@@ -1438,7 +1465,7 @@ const fakeWorld = (
     collectFiles: options?.collectFiles ?? (async () => [...transferredFiles]),
     sleep: async () => {},
   })
-  return { calls, deadlines, coordinator, merger, logged }
+  return { calls, deadlines, coordinator, merger, logged, streamOpened, reconnect }
 }
 
 test("a source transfer rides the upload deadline, not the control-command budget", async () => {
@@ -1475,10 +1502,58 @@ test("each station sync logs one line naming the station, the bytes it uploaded 
   }
   await world.coordinator.syncStation(input)
   await world.coordinator.syncStation(input)
+  await world.coordinator.syncStation({ ...input, fingerprint: "fp-2" })
   expect(world.logged).toEqual([
     `Synced station "workers" to brian@dev.internal: ${"tend.station.ts".length + "Ynl0ZXM=".length} bytes in 21 ms.`,
-    `Synced station "workers" to brian@dev.internal: 0 bytes in 7 ms.`,
+    `Synced station "workers" to brian@dev.internal: ${"tend.station.ts".length + "Ynl0ZXM=".length} bytes in 21 ms.`,
   ])
+  await world.coordinator.stop()
+})
+
+test("a confirmed station whose version, bytes and shipped source are unchanged sends its machine nothing on later passes", async () => {
+  const world = fakeWorld([null])
+  await world.coordinator.syncStation(workersInput)
+  const settled = world.calls.length
+  for (let pass = 0; pass < 5; pass += 1) await world.coordinator.syncStation(workersInput)
+  expect(world.calls.slice(settled)).toEqual([])
+  expect(world.logged).toHaveLength(1)
+  expect(world.merger.machineForStation("workers")).toBe("brian@dev.internal")
+  await world.coordinator.stop()
+})
+
+test("a machine that reconnects has its unchanged station activated again once, then left alone", async () => {
+  const world = fakeWorld([null], { opensStreams: true })
+  await world.coordinator.syncStation(workersInput)
+  await world.streamOpened(1)
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls).toEqual([])
+
+  await world.reconnect()
+  await world.coordinator.syncStation(workersInput)
+  await world.coordinator.syncStation(workersInput)
+  await world.coordinator.syncStation(workersInput)
+  expect(world.calls.map((call) => call.name)).toEqual(["host.activate"])
+  await world.coordinator.stop()
+})
+
+test("a station whose version changed syncs once to its machine, then is left alone", async () => {
+  const world = fakeWorld([null, null])
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  for (let pass = 0; pass < 3; pass += 1) await world.coordinator.syncStation({ ...workersInput, fingerprint: "fp-2" })
+  expect(world.calls.map((call) => call.name)).toEqual(["host.sync", "host.sync", "host.activate"])
+  await world.coordinator.stop()
+})
+
+test("a station whose shipped source reading changed ships it once without a new version", async () => {
+  const world = fakeWorld([null])
+  await world.coordinator.syncStation(workersInput)
+  world.calls.length = 0
+  const reading = { ...workersInput, history: [] }
+  for (let pass = 0; pass < 3; pass += 1) await world.coordinator.syncStation(reading)
+  expect(world.calls.map((call) => call.name)).toEqual(["host.activate"])
   await world.coordinator.stop()
 })
 
@@ -2072,11 +2147,14 @@ test("a suspended then resumed source cannot complete its older activation over 
   await coordinator.stop()
 })
 
-test("confirmed unchanged ownership restores an active generation lost with the remote hosted root", async () => {
+test("confirmed unchanged ownership restores an active generation lost with the remote hosted root once the machine reconnects", async () => {
   let activeFingerprint: string | null = null
   let stagedFingerprint: string | null = null
   let durableEntries: readonly RemoteStationOwnership[] = []
   const calls: string[] = []
+  let opens = 0
+  let drop: (() => void) | undefined
+  let opened = Promise.withResolvers<void>()
   const client: DaemonChannelClient = {
     openConversationStream: async () => {
       throw new Error("no conversation stream in this fixture")
@@ -2108,13 +2186,19 @@ test("confirmed unchanged ownership restores an active generation lost with the 
       }
     },
     view: async () => "",
-    readSnapshots: async ({ signal }) => {
-      await new Promise<void>((resolve) =>
-        signal?.addEventListener("abort", () => resolve(), { once: true }),
-      )
+    readSnapshots: async ({ signal, onOpen, onClosed }) => {
+      opens += 1
+      onOpen({ daemonInstanceId: `daemon-${opens}`, streamId: `stream-${opens}` })
+      opened.resolve()
+      const dropped = await new Promise<boolean>((resolve) => {
+        drop = () => resolve(true)
+        signal?.addEventListener("abort", () => resolve(false), { once: true })
+      })
+      if (dropped) onClosed()
     },
   }
   const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    sleep: async () => {},
     gateway: {
       resolve: async () => ({
         id: "brian@dev.internal",
@@ -2150,14 +2234,18 @@ test("confirmed unchanged ownership restores an active generation lost with the 
   expect(durableEntries).toEqual([
     expect.objectContaining({ stationId: "workers", confirmed: true }),
   ])
+  await opened.promise
+  await coordinator.syncStation(declaration)
   calls.length = 0
 
   await coordinator.syncStation(declaration)
-  expect(calls).toEqual(["host.activate"])
-  calls.length = 0
+  expect(calls).toEqual([])
 
   activeFingerprint = null
   stagedFingerprint = null
+  opened = Promise.withResolvers<void>()
+  drop?.()
+  await opened.promise
   await coordinator.syncStation(declaration)
 
   expect(calls).toEqual(["host.activate", "host.sync", "host.activate"])
@@ -6863,6 +6951,23 @@ describe("carried trees", () => {
     expect(world.carryCalls()).toEqual([
       { method: "host.sync", uploaded: false },
       { method: "host.activate", uploaded: false },
+    ])
+    await world.coordinator.stop()
+  })
+
+  test("an unchanged station and carry send nothing on later passes, and a changed carry sends only the carry", async () => {
+    const world = openCarryWorld()
+    await world.sync({ "pi/AGENTS.md": "one" })
+    await world.sync({ "pi/AGENTS.md": "one" })
+    world.calls.length = 0
+    for (let pass = 0; pass < 4; pass += 1) await world.sync({ "pi/AGENTS.md": "one" })
+    expect(world.calls).toEqual([])
+    await world.sync({ "pi/AGENTS.md": "two" })
+    await world.sync({ "pi/AGENTS.md": "two" })
+    expect(world.calls.map(call => ({ method: call.method, carried: call.carry !== undefined }))).toEqual([
+      { method: "host.sync", carried: true },
+      { method: "host.sync", carried: true },
+      { method: "host.activate", carried: true },
     ])
     await world.coordinator.stop()
   })

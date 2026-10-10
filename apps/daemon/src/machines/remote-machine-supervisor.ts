@@ -36,6 +36,7 @@ const createRequest = (): Request => {
 
 export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
+  linkGeneration(): number
   connect(): Promise<DaemonChannelClient | undefined>
   stationSettled(stationId: string): void
   updatingTo(): string | null
@@ -81,6 +82,7 @@ export const createRemoteMachineSupervisor = (options: {
   let abortStream: (() => void) | undefined
   let abortWait: (() => void) | undefined
   let failedOpens = 0
+  let linkGeneration = 0
   const backoff = convergenceBackoff()
   let stopped = false
   let stopping: Promise<void> | undefined
@@ -254,6 +256,7 @@ export const createRemoteMachineSupervisor = (options: {
       onOpen: ({ daemonInstanceId, streamId }) => {
         if (stopped || signal.aborted) return
         opened = true
+        linkGeneration += 1
         failedOpens = 0
         backoff.reset()
         publisher = options.snapshots.beginStream(daemonInstanceId, streamId)
@@ -341,6 +344,7 @@ export const createRemoteMachineSupervisor = (options: {
 
   return {
     currentClient: () => adoptedClient,
+    linkGeneration: () => linkGeneration,
     connect: () => {
       if (stopped) return Promise.resolve(undefined)
       if (adoptedClient !== undefined) return Promise.resolve(adoptedClient)

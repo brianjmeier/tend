@@ -971,6 +971,12 @@ export const createRemoteStationCoordinator = (options: {
   }
 
   const stations = new Map<string, HostedStation>()
+  const assertedSyncs = new Map<string, { readonly key: string; readonly client: DaemonChannelClient; readonly linkGeneration: number }>()
+  const assertedKeyOf = (input: RemoteStationInput, transferDigest: string, publication: PublicationProvision | undefined): string => {
+    const { carries: _carries, ...shipped } = input
+    return publicationHash({ shipped, transferDigest, publication: publication ?? null })
+  }
+  const linkGenerationOf = (machineId: string): number => machines.get(machineId)!.supervisor.linkGeneration()
   const machines = new Map<
     string,
     {
@@ -1289,6 +1295,7 @@ export const createRemoteStationCoordinator = (options: {
 
   const retireStation = async (stationId: string, signal: AbortSignal, retain = false): Promise<boolean> => {
     carries.forget(stationId)
+    assertedSyncs.delete(stationId)
     forgetRefusal(stationId)
     if (stopped) return false
     const declaration = ownership.get(stationId)
@@ -1522,9 +1529,26 @@ export const createRemoteStationCoordinator = (options: {
         previous?.confirmed === true &&
         previous.fingerprint === input.fingerprint &&
         previous.machine.id === candidateMachine.id
+      const assertedKey = assertedKeyOf(input, transferDigest, publication)
+      const asserted = assertedSyncs.get(input.stationId)
+      const managed = machines.get(candidateMachine.id)
+      const hostedBefore = stations.get(input.stationId)
+      if (
+        confirmedUnchanged && publicationSync !== true && hostedBefore !== undefined && managed !== undefined &&
+        asserted?.key === assertedKey &&
+        asserted.linkGeneration === managed.supervisor.linkGeneration() &&
+        asserted.client === hostedBefore.client &&
+        asserted.client === managed.supervisor.currentClient()
+      ) {
+        stations.set(input.stationId, { ...hostedBefore, ...input })
+        await carries.carryTrees(input, hostedBefore.machine, asserted.client, managed.snapshots, signal)
+        return
+      }
+      assertedSyncs.delete(input.stationId)
       if (confirmedUnchanged) {
         const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
         if (stopped || resolved === undefined) return
+        const linkGeneration = linkGenerationOf(resolved.machine.id)
         const syncStartedAt = options.clock.now()
         try {
           decodeActivation(
@@ -1561,6 +1585,7 @@ export const createRemoteStationCoordinator = (options: {
             transferDigest,
             activeFingerprint: input.fingerprint,
           })
+          assertedSyncs.set(input.stationId, { key: assertedKey, client: resolved.client, linkGeneration })
           machineActivationCommitted(resolved.machine.id)
           pruneViewSources(resolved.machine.id, input.stationId)
           await carries.carryTrees(input, resolved.machine, resolved.client, resolved.snapshots, signal)
@@ -1592,6 +1617,7 @@ export const createRemoteStationCoordinator = (options: {
       const resolved = await resolveMachine(input, candidateMachine, current, publicationSync)
       if (resolved === undefined) return
       const { machine, client, snapshots, declaration } = resolved
+      const linkGeneration = linkGenerationOf(machine.id)
       let sync: {
         fingerprint: string
         transferDigest: string
@@ -1709,6 +1735,9 @@ export const createRemoteStationCoordinator = (options: {
         }
       }
       if (stopped) return
+      if (activation === "settled" && hosted.activeFingerprint === input.fingerprint && ownership.get(input.stationId)?.confirmed === true) {
+        assertedSyncs.set(input.stationId, { key: assertedKey, client, linkGeneration })
+      }
       pruneViewSources(machine.id, input.stationId)
       await carries.carryTrees(input, machine, client, snapshots, signal)
       }), async () => {})
@@ -1737,6 +1766,7 @@ export const createRemoteStationCoordinator = (options: {
       return admit(async () => {
       await ready
       carries.forget(stationId)
+      assertedSyncs.delete(stationId)
       const declaration = await ownership.suspend(stationId)
       if (declaration === undefined) return
       stations.delete(stationId)
@@ -1798,6 +1828,7 @@ export const createRemoteStationCoordinator = (options: {
       const currentIntent = () =>
         (sourceIntents.get(stationId) ?? 0) === intent
       return admit(async signal => {
+      assertedSyncs.delete(stationId)
       const hosted = stations.get(stationId)
       const declaration = ownership.get(stationId)
       const expectedFingerprint = requestedFingerprint ?? hosted?.syncedFingerprint
