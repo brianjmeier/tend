@@ -45,7 +45,6 @@ pub struct UpdatesState<R: Runtime = tauri::Wry> {
 
 pub struct PluginBackend<R: Runtime = tauri::Wry> {
     app: AppHandle<R>,
-    executable: Option<PathBuf>,
     running_build_id: String,
     stager: Result<Arc<Stager>, String>,
 }
@@ -630,17 +629,16 @@ impl<R: Runtime> Backend for PluginBackend<R> {
 
     fn check(&self) -> Work<Option<Checked<Update>>> {
         let app = self.app.clone();
-        let executable = self.executable.clone();
+        let executable = self.stager.as_ref().map(|stager| stager.layout.executable.clone()).map_err(String::clone);
         let running = self.running_build_id.clone();
         Box::pin(async move {
-            let mut builder = app
+            let updater = app
                 .updater_builder()
                 .timeout(CHECK_TIMEOUT)
-                .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()));
-            if let Some(executable) = executable {
-                builder = builder.executable_path(executable);
-            }
-            let updater = builder.build().map_err(words)?;
+                .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()))
+                .executable_path(executable?)
+                .build()
+                .map_err(words)?;
             match updater.check().await {
                 Ok(Some(update)) => {
                     let build = update
@@ -904,7 +902,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let owner = Updater::new(
         current,
         kept,
-        Arc::new(PluginBackend { app: app.clone(), executable: None, running_build_id, stager }),
+        Arc::new(PluginBackend { app: app.clone(), running_build_id, stager }),
         unavailable,
         Arc::new(move |snapshot: Snapshot| {
             if let Err(error) = announcer.emit(UPDATE_STATE_EVENT, snapshot) {
@@ -1794,7 +1792,6 @@ mod tests {
             None,
             Arc::new(PluginBackend {
                 app: app.handle().clone(),
-                executable: Some(std::env::current_exe().unwrap()),
                 running_build_id: app.package_info().version.to_string(),
                 stager: Ok(Arc::new(world.stager())),
             }),
