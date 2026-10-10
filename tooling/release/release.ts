@@ -2,7 +2,7 @@ import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { buildIdOf, TEND_BUILD_ID, versionOfBuild } from "../../packages/protocol/src/wire-vocabulary"
-import { buildWithSourceDigest, processBuildIdHost } from "../build/build-id"
+import { buildWithSourceDigest, cargoProfileDirectory, processBuildIdHost } from "../build/build-id"
 import { buildIdAsset, publishUpdaterManifest, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, type DesktopTarget, type UpdaterKey } from "./updater"
 
 const root = resolve(import.meta.dir, "../..")
@@ -66,10 +66,10 @@ function requireEnv(...names: string[]) {
   if (missing.length) throw new Error(`Missing release credentials: ${missing.join(", ")}. See docs/releases.md`)
 }
 
-async function collect(pattern: string, destination: string) {
-  const matches = await Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: root, absolute: true, onlyFiles: true }))
-  if (matches.length !== 1) throw new Error(`Expected one ${pattern}; found ${matches.length}. Use a clean build checkout`)
-  if ((await stat(matches[0]!)).size === 0) throw new Error(`Empty build artifact: ${pattern}`)
+async function collect(directory: string, pattern: string, destination: string) {
+  const matches = await Array.fromAsync(new Bun.Glob(pattern).scan({ cwd: directory, absolute: true, onlyFiles: true }))
+  if (matches.length !== 1) throw new Error(`Expected one ${pattern} in ${directory}; found ${matches.length}. Use a clean build checkout`)
+  if ((await stat(matches[0]!)).size === 0) throw new Error(`Empty build artifact: ${pattern} in ${directory}`)
   await copyFile(matches[0]!, join(output, destination))
 }
 
@@ -93,16 +93,19 @@ async function build(target: Target, version: string) {
     if (mac) requireEnv("APPLE_CERTIFICATE", "APPLE_CERTIFICATE_PASSWORD", "APPLE_SIGNING_IDENTITY", "APPLE_ID", "APPLE_PASSWORD", "APPLE_TEAM_ID")
     const signing: ReleaseSigning = mac ? { kind: "macos", identity: process.env.APPLE_SIGNING_IDENTITY! } : { kind: "linux" }
     if (signing.kind === "macos" && signing.identity === "-") throw new Error("Releases require a Developer ID signing identity")
-    const digest = await buildWithSourceDigest(processBuildIdHost(root), ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(signing))])
+    const builder = processBuildIdHost(root)
+    const buildArguments = ["--ci", "--bundles", mac ? "app,dmg" : "appimage,deb,rpm", "--config", JSON.stringify(releaseBuildConfig(signing))]
+    const digest = await buildWithSourceDigest(builder, buildArguments)
     await writeFile(join(output, buildIdAsset(target, version)), `${buildIdOf(version, digest)}\n`)
+    const bundle = join(cargoProfileDirectory(root, builder.environment, buildArguments), "bundle")
     for (const extension of mac ? ["dmg", "app.tar.gz", "app.tar.gz.sig"] : ["AppImage", "deb", "rpm", "AppImage.sig", "deb.sig", "rpm.sig"]) {
-      await collect(`.cache/cargo/release/bundle/**/*.${extension}`, `${prefix}${target}.${extension}`)
+      await collect(bundle, `**/*.${extension}`, `${prefix}${target}.${extension}`)
     }
   } else {
     if (target === "ios") requireEnv("APPLE_DEVELOPMENT_TEAM", "IOS_CERTIFICATE", "IOS_CERTIFICATE_PASSWORD", "IOS_MOBILE_PROVISION")
     else requireEnv("ANDROID_KEYSTORE", "ANDROID_KEY_ALIAS", "ANDROID_KEYSTORE_PASSWORD", "ANDROID_KEY_PASSWORD")
     await run(["bash", "tooling/release/mobile.sh", target])
-    await collect(target === "ios" ? "native/tend-shell/gen/apple/build/arm64/Tend.ipa"
+    await collect(root, target === "ios" ? "native/tend-shell/gen/apple/build/arm64/Tend.ipa"
       : "native/tend-shell/gen/android/app/build/outputs/apk/universal/release/app-universal-release.apk",
     `${prefix}${target === "ios" ? "ios-arm64.ipa" : "android-universal.apk"}`)
   }

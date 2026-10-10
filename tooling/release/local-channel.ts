@@ -2,7 +2,7 @@ import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile 
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
-import { reportedBuildDigest } from "../build/build-id"
+import { cargoProfileDirectory, reportedBuildDigest } from "../build/build-id"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
 import { compareVersions, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
@@ -162,7 +162,8 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   await runStep(host, [bun, "install", "--frozen-lockfile"], environment)
   const digest = (await host.capture([bun, "run", "tooling/build/build-id.ts", "digest"], environment)).trim()
   await runStep(host, [bun, "run", "tooling/test-shards.ts", "receipt", digest, ...await receiptArguments(host, mode)], environment)
-  const output = await runStep(host, [bun, "run", "tooling/build/build-id.ts", "build", "--bundles", "app", "--config", JSON.stringify(devBuildConfig())], environment)
+  const buildArguments = ["--bundles", "app", "--config", JSON.stringify(devBuildConfig())]
+  const output = await runStep(host, [bun, "run", "tooling/build/build-id.ts", "build", ...buildArguments], environment)
   const built = reportedBuildDigest(output)
   if (built === undefined) throw new Error("The build did not report its source digest; nothing was published")
   if (built !== digest) throw new Error(`The build carries ${built} but the tests ran on ${digest}; the tree changed while release:local ran, so nothing was published`)
@@ -170,7 +171,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   if (receipt === undefined || receipt.digest !== built || receipt.untested !== (mode === "untested")) {
     throw new Error(`${receiptPath(host.root, built)} is not the receipt this run wrote for ${built}; nothing was published`)
   }
-  const bundle = join(resolve(host.root, host.environment.CARGO_TARGET_DIR ?? ".cache/cargo"), "release/bundle/macos")
+  const bundle = join(cargoProfileDirectory(host.root, environment, buildArguments), "bundle/macos")
   const tarballs = (await host.list(bundle)).filter(name => name.endsWith(".app.tar.gz"))
   if (tarballs.length !== 1) throw new Error(`Expected one .app.tar.gz in ${bundle}; found ${tarballs.length}`)
   const tarball = join(bundle, tarballs[0]!)

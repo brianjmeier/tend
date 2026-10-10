@@ -21,6 +21,23 @@ export type BuildIdHost = Readonly<{
 }>
 
 const BUILD_OUTPUTS = [".cache", "dist", "binaries", ".scratch"] as const
+const CONFIGURED_CARGO_TARGET = ".cache/cargo"
+
+const argumentValue = (tauriArguments: readonly string[], flags: readonly string[]): string | undefined => {
+  for (const [index, argument] of tauriArguments.entries()) {
+    if (flags.includes(argument)) return tauriArguments[index + 1]
+    const inline = flags.find((flag) => argument.startsWith(`${flag}=`))
+    if (inline !== undefined) return argument.slice(inline.length + 1)
+  }
+  return undefined
+}
+
+export const cargoProfileDirectory = (root: string, environment: Environment, tauriArguments: readonly string[]): string => {
+  const target = resolve(root, environment.CARGO_TARGET_DIR ?? environment.CARGO_BUILD_TARGET_DIR ?? CONFIGURED_CARGO_TARGET)
+  const triple = argumentValue(tauriArguments, ["--target", "-t"])
+  const profile = tauriArguments.includes("--debug") || tauriArguments.includes("-d") ? "debug" : "release"
+  return join(target, ...(triple === undefined ? [] : [triple]), profile)
+}
 
 export const buildMetadataDefine = (metadata: string | undefined): Record<string, string> => {
   if (metadata === undefined) return {}
@@ -79,8 +96,6 @@ type Artifact = Readonly<{ name: string; paths: () => Promise<readonly string[]>
 const builtArtifacts = async (host: BuildIdHost, tauriArguments: readonly string[]): Promise<readonly Artifact[]> => {
   const triple = (await host.capture(["rustc", "--print", "host-tuple"], host.environment)).trim()
   const binaries = join(host.root, "native/tend-shell/binaries")
-  const cargoTarget = resolve(host.root, host.environment.CARGO_TARGET_DIR ?? ".cache/cargo")
-  const profile = tauriArguments.includes("--debug") ? "debug" : "release"
   const file = (name: string, path: string): Artifact => ({ name, paths: async () => [path] })
   const bundle = (name: string): Artifact => ({
     name,
@@ -90,7 +105,7 @@ const builtArtifacts = async (host: BuildIdHost, tauriArguments: readonly string
     file("tend-daemon", join(binaries, `tend-daemon-${triple}`)),
     file("tend", join(binaries, `tend-${triple}`)),
     file("tend-daemon-linux-x64.mjs", join(binaries, "tend-daemon-linux-x64.mjs")),
-    file("tend-native", join(cargoTarget, profile, "tend-native")),
+    file("tend-native", join(cargoProfileDirectory(host.root, host.environment, tauriArguments), "tend-native")),
     bundle("apps/desktop/dist"),
     bundle("apps/mobile/web/dist"),
   ]

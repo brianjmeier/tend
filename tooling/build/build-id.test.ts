@@ -6,6 +6,7 @@ import { join } from "node:path"
 import {
   buildMetadataDefine,
   buildWithSourceDigest,
+  cargoProfileDirectory,
   processBuildIdHost,
   smokeBuildIds,
   sourceDigest,
@@ -210,5 +211,20 @@ describe("the build smoke", () => {
     const { host } = world(BASE)
     const elsewhere: BuildIdHost = { ...host, environment: { ...host.environment, CARGO_TARGET_DIR: "/cargo" } }
     await expect(smokeBuildIds(elsewhere, ["--debug"])).rejects.toThrow("ENOENT /cargo/debug/tend-native")
+  })
+
+  test("reads tend-native from CARGO_BUILD_TARGET_DIR, and from the triple directory a --target build writes", async () => {
+    const { host } = world(BASE)
+    const configured: BuildIdHost = { ...host, environment: { ...host.environment, CARGO_BUILD_TARGET_DIR: "/configured" } }
+    await expect(smokeBuildIds(configured, [])).rejects.toThrow("ENOENT /configured/release/tend-native")
+    const both: BuildIdHost = { ...host, environment: { ...host.environment, CARGO_BUILD_TARGET_DIR: "/configured", CARGO_TARGET_DIR: "/cargo" } }
+    await expect(smokeBuildIds(both, [])).rejects.toThrow("ENOENT /cargo/release/tend-native")
+    await expect(smokeBuildIds(host, ["--target", "x86_64-apple-darwin"])).rejects.toThrow("ENOENT /repo/.cache/cargo/x86_64-apple-darwin/release/tend-native")
+    await expect(smokeBuildIds(host, ["--target=universal-apple-darwin", "--debug"])).rejects.toThrow("ENOENT /repo/.cache/cargo/universal-apple-darwin/debug/tend-native")
+  })
+
+  test("reads the cargo target directory the repository's cargo configuration names", async () => {
+    const configuration = Bun.TOML.parse(await Bun.file(join(import.meta.dir, "../../.cargo/config.toml")).text()) as { build: { "target-dir": string } }
+    expect(cargoProfileDirectory("/repo", {}, [])).toBe(join("/repo", configuration.build["target-dir"], "release"))
   })
 })
