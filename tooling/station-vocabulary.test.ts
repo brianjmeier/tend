@@ -18,7 +18,7 @@ const FILES: readonly (readonly [RegExp, string])[] = [
   [/^packages\/tend\/src\/aliases\.test\.ts$/, "the one-alpha aliases"],
   [/^examples\/stations\/pr-(babysitters|reviewers)\/github[a-z.-]*\.ts$/, "GitHub's status contexts"],
   [/^examples\/stations\/github-data\.test\.ts$/, "GitHub's status contexts"],
-  [/^tooling\/visual\/(board-fullscreen\.mjs|board-proof\/proof\.ts|mermaid-types\.gate\.ts|a11y-audit\.mjs)$/, "Playwright's browser context"],
+  [/^tooling\/visual\/(board-fullscreen\.mjs|board-proof\/proof\.ts|mermaid-types\.gate\.ts|a11y-audit\.mjs|a11y-deep\.mjs)$/, "Playwright's browser context"],
   [/^native\/tend-shell\/src\/desktop\/updates\.rs$/, "tauri's mock context"],
   [/^apps\/daemon\/src\/agents\/pi-extension(\.test)?\.ts$/, "Pi's extension context and its context files"],
   [/^apps\/mobile\/bootstrap\/launcher\.js$/, "the pairing draft's context"],
