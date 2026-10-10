@@ -1,11 +1,9 @@
 import { expect, test } from "bun:test"
 import { explainRow, rowOf, SITUATIONS } from "./view"
-import { lanes } from "./lanes"
 import { emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
 import { NO_PROJECTS } from "./lib/inbox"
 import { DEV, NOW, headOf } from "./testing/world"
 import { pullsOf } from "./testing/board"
-import { explainPr } from "./policy"
 
 import type { PullRequest, Switches } from "./memory"
 const switches: Switches = { fixing: "off", reviewing: "off" }
@@ -55,7 +53,7 @@ test("a reviewed head with a new ask keeps its queued headline while review work
 
 test("the PR explanation carries the board row and actual PR-root and Facts-root read values", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV], ci: "failing" }] })
-  const explanation = explainPr(pr!, DEV, emptyLedger(), lanes, switches)
+  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger()) }
   expect(explanation.row.matched).toBe("Later")
   expect(explanation.row.passedOver.find(entry => entry.row === "Muted")?.failed.reads).toEqual([
     { path: "gh.head", kind: "value", value: headOf(3802) },
@@ -70,7 +68,7 @@ test("the PR explanation carries the board row and actual PR-root and Facts-root
 
 test("a shown review row explains outstanding work from the Facts root", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV] }] })
-  const explanation = explainPr(pr!, DEV, emptyLedger(), lanes, switches)
+  const explanation = { row: explainRow(pr!, DEV, switches, emptyLedger()) }
   expect(explanation.row.matched).toBe("Asked you")
   expect(explanation.row.checks.find(check => check.name === "owesReview")?.reads).toEqual([
     { path: "review.outstanding", kind: "list", length: 1 },
@@ -83,7 +81,7 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { number: 3801, author: DEV, isDraft: true, ci: "failing" },
     { number: 3802, myReviewAt: headOf(3802) },
   ] })
-  const broken = explainPr(own!, DEV, emptyLedger(), lanes, switches).row.life
+  const broken = explainRow(own!, DEV, switches, emptyLedger()).life
   expect(broken.matched).toBe("Broken")
   expect(broken.checks[0]?.reads).toEqual(expect.arrayContaining([
     { path: "state", kind: "value", value: "resting" },
@@ -91,7 +89,7 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { path: "pr.gh.author", kind: "value", value: DEV },
     { path: "me", kind: "value", value: DEV },
   ]))
-  const reviewed = explainPr(other!, DEV, emptyLedger(), lanes, switches).row.headline
+  const reviewed = explainRow(other!, DEV, switches, emptyLedger()).headline
   expect(reviewed.matched).toBe("Reviewed here")
   expect(reviewed.checks[0]?.reads).toEqual([
     { path: "plate", kind: "value", value: "later" },
@@ -99,7 +97,23 @@ test("explain includes the facts choosing broken and reviewed-here presentation 
     { path: "pr.gh.myLastReviewAt", kind: "value", value: headOf(3802) },
     { path: "review.outstanding", kind: "list", length: 0 },
   ])
-  expect(explainPr(own!, DEV, emptyLedger(), lanes, switches).row.headline.passedOver[0]?.failed.reads).toEqual(expect.arrayContaining([
+  expect(explainRow(own!, DEV, switches, emptyLedger()).headline.passedOver[0]?.failed.reads).toEqual(expect.arrayContaining([
     { path: "plate", kind: "value", value: "yourDrafts" },
   ]))
+})
+
+
+test("copied PR checks carry their evidence root into a view table", () => {
+  const original = SITUATIONS.rows
+  const yours = original.find(row => row.name === "Yours")!
+  SITUATIONS.rows = [{ ...yours, checks: yours.checks.map(check => ({ ...check })) }]
+  try {
+    const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
+    const explanation = explainRow(pr!, DEV, switches, emptyLedger())
+    expect(explanation.matched).toBe("Yours")
+    expect(explanation.checks.flatMap(check => check.reads)).toContainEqual({ path: "gh.author", kind: "value", value: DEV })
+    expect(explanation.checks.flatMap(check => check.reads).some(read => read.kind === "absent")).toBe(false)
+  } finally {
+    SITUATIONS.rows = original
+  }
 })

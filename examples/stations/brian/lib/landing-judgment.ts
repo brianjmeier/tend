@@ -24,4 +24,4 @@ export const HELD_FOR = {
   "question-open": "a question is open",
 } as const
 export type HeldFor = keyof typeof HELD_FOR
-export const HELD_FOR_NAMES = Object.keys(HELD_FOR) as HeldFor[]
+export const HELD_FOR_NAMES = Object.keys(HELD_FOR) as readonly HeldFor[]

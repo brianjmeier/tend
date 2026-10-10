@@ -211,7 +211,11 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     if (base !== null) return base
     if (constructors[kind].has(body)) return constructors[kind].get(body)!
     if (stack.has(body)) return null
-    const forwarded = returned(body)
+    let forwarded = returned(body)
+    if (forwarded !== null && ts.isObjectLiteralExpression(forwarded)) {
+      const spread = forwarded.properties.find(ts.isSpreadAssignment)
+      if (spread !== undefined) forwarded = unwrap(spread.expression)
+    }
     let result: Constructor | null = null
     if (forwarded !== null && ts.isCallExpression(forwarded)) {
       const target = calledBody(forwarded, new Map())

@@ -5,7 +5,6 @@ import { threadsAwaitingAuthor } from "./facts"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 import { READS } from "./rules.reads"
-import { explainRow } from "./view"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 
@@ -110,7 +109,6 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
   return { route: evaluation.route, scope: evaluation.scope, ids }
 }
 
-export type PrExplanation = ReturnType<typeof explainPr>
 type ExplanationState = { pr: PullRequest; me: string; switches: Switches }
 
 export const MOVES: readonly Move<ExplanationState>[] = [
@@ -136,14 +134,13 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     const evaluation = evaluationOf(state)
     return {
       ...evaluation,
-      wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, evaluation.checks.filter((check) => !check.passed).flatMap((check) => check.reads.map((read) => read.path)), (before, after) => differingLeaves(subjectOf(before), subjectOf(after))),
+      wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, evaluation.checks.filter((check) => !check.passed).flatMap((check) => READS[check.name as keyof typeof READS]), (before, after) => differingLeaves(subjectOf(before), subjectOf(after))),
     }
   }
   const history = ledger.receipts.filter((receipt) => receipt.route.startsWith(`pr:${pr.gh.number}:`))
   return {
     number: pr.gh.number,
     head: pr.gh.head,
-    row: explainRow(pr, me, switches, ledger),
     lanes: {
       fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),

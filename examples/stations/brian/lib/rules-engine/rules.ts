@@ -1,5 +1,5 @@
 export type Holds<F, I = string> = (facts: F, input: I) => boolean
-export type Rule<F, I = string> = { name: string; reason: string; holds: Holds<F, I>; doesWait: boolean }
+export type Rule<F, I = string> = { readonly name: string; readonly reason: string; readonly holds: Holds<F, I>; readonly doesWait: boolean }
 
 export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, doesWait: false })
 export const wait = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ ...rule(name, reason, holds), doesWait: true })

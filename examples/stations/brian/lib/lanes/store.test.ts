@@ -178,9 +178,9 @@ const noted = (scope: string, credit: "confirm" | "complete"): Effect<LaneIo<Rep
 })
 
 describe("lane runtime commits and assignments", () => {
-  test("a manual effect uses the pressed bypass while automatic work remains suspended and no press is stored", async () => {
+  test("a station can choose an effect bypass while automatic work remains suspended and no press is stored", async () => {
     if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
-    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine) => subject.memory.pressed ? defaultAccounting.assignment(subject, lane, engine) : null })
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine, use) => subject.memory.pressed || use === "effect" ? defaultAccounting.assignment(subject, lane, engine, use) : null })
     const store = setup.create()
     await store.refresh()
     await store.actions.setSwitch("working", "on")
@@ -1012,7 +1012,7 @@ describe("lane runtime commits and assignments", () => {
 
   test("an explicit identity lane executes cleanup beside obligation lanes without capturing debt", async () => {
     if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
-    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine) => lane === "cleanup" ? { kind: "identity" } : defaultAccounting.assignment(subject, lane, engine) }, false, true)
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine) => lane === "cleanup" ? { kind: "identity" } : defaultAccounting.assignment(subject, lane, engine, "work") }, false, true)
     setup.setFacts([{ id: "one", scope: "head-a", ids: [] }])
     const store = setup.create()
     await store.refresh()

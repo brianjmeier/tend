@@ -8,7 +8,7 @@ export type Accounting<S, D, L extends string, C extends string, R> =
   | { kind: "identity" }
   | {
       kind: "obligations"
-      assignment: (subject: S, lane: L, ledger: Ledger) => AccountingSelection
+      assignment: (subject: S, lane: L, ledger: Ledger, use: "work" | "effect") => AccountingSelection
       reportIdentity: (report: R) => ReportIdentity
       outcome: (subject: S, outcome: Outcome<D, L, C>, assignment: Assignment) =>
         | { kind: "complete"; scope: string }

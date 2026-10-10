@@ -134,12 +134,12 @@ const lint = (text: string, helpers: readonly { path: string; text: string }[]) 
 test("unresolvable subject reads fail at the call", async () => {
   expect(await lint(`declare const opaque: (subject: { ready: boolean }) => boolean
 export const ready = rule("ready", "held", (subject: { ready: boolean }) =>
-  opaque(subject))`, [])).toEqual([`${fixture}:4: cannot see what opaque reads`])
+  opaque(subject))`, [])).toEqual([`${fixture}:4: cannot see what opaque reads`, `${fixture}:2: rule ready must not read mutable module-level binding opaque`])
 })
 
 test("a block arrow is refused even with one return", async () => {
   expect(await lint(`export const ready = rule("ready", "held",
-  (subject: { ready: boolean }) => { return subject.ready })`, [])).toEqual([`${fixture}:3: rule ready is one expression over its subject`])
+  (subject: { ready: boolean }) => { return subject.ready })`, [])).toEqual([`${fixture}:3: rule ready must be one expression over its subject`])
 })
 
 test("a function holds with derived statements is refused", async () => {
@@ -147,7 +147,7 @@ test("a function holds with derived statements is refused", async () => {
   const value = subject.ready
   return value
 }
-export const checked = rule("ready", "held", ready)`, [])).toEqual([`${fixture}:2: rule ready is one expression over its subject`])
+export const checked = rule("ready", "held", ready)`, [])).toEqual([`${fixture}:2: rule ready must be one expression over its subject`])
 })
 
 test("if and switch in the holds closure are refused at their statements", async () => {
@@ -156,7 +156,7 @@ test("if and switch in the holds closure are refused at their statements", async
   switch (subject.ready) { default: return false }
 }
 export const checked = rule("ready", "held", ready)`, [])).toEqual([
-    `${fixture}:2: rule ready is one expression over its subject`,
+    `${fixture}:2: rule ready must be one expression over its subject`,
     `${fixture}:3: rule ready must not contain if statements`,
     `${fixture}:4: rule ready must not contain switch statements`,
   ])
@@ -192,7 +192,7 @@ test("environment reads through a constant alias fail at the read", async () => 
 export const ready = rule("ready", "held", (subject: { ready: boolean }) => derived(subject))`, [
     { path: helper, text: `const env = process.env
 export const derived = (subject: { ready: boolean }) => subject.ready && env.READY === "yes"` },
-  ])).toEqual([`${helper}:1: rule ready must not read process.env`])
+  ])).toEqual([`${helper}:1: rule ready must not read process.env`, `${helper}:1: rule ready must not read mutable module-level binding env`])
 })
 
 for (const kind of ["let", "var"]) {
@@ -203,7 +203,7 @@ export const ready = rule("ready", "held", (subject: { ready: boolean }) => deri
       { path: helper, text: `${kind} enabled = true
 const alias = enabled
 export const derived = (subject: { ready: boolean }) => subject.ready && alias` },
-    ])).toEqual([`${helper}:1: rule ready reads module-level ${kind} enabled`])
+    ])).toEqual([`${helper}:1: rule ready must not read mutable module-level binding enabled`])
   })
 }
 
@@ -233,8 +233,8 @@ export const other = rule("other", "held", (subject: boolean) => { return subjec
     ],
     entries: [fixture, other],
   }))).toEqual([
-    `${fixture}:2: rule ready is one expression over its subject`,
-    `${other}:2: rule other is one expression over its subject`,
+    `${fixture}:2: rule ready must be one expression over its subject`,
+    `${other}:2: rule other must be one expression over its subject`,
   ])
 })
 
@@ -242,20 +242,20 @@ test("mutable module functions and destructured state remain impure", async () =
   expect(await lint(`let predicate = (subject: boolean) => subject
 var { enabled } = { enabled: true }
 export const ready = rule("ready", "held", (subject: boolean) => predicate(subject) && enabled)`, [])).toEqual([
-    `${fixture}:2: rule ready reads module-level let predicate`,
-    `${fixture}:3: rule ready reads module-level var { enabled }`,
+    `${fixture}:2: rule ready must not read mutable module-level binding predicate`,
+    `${fixture}:3: rule ready must not read mutable module-level binding { enabled }`,
   ])
 })
 
 test("destructuring the environment still reads process.env", async () => {
   expect(await lint(`const { env } = process
-export const ready = rule("ready", "held", (subject: boolean) => subject && env.READY === "yes")`, [])).toEqual([`${fixture}:2: rule ready must not read process.env`])
+export const ready = rule("ready", "held", (subject: boolean) => subject && env.READY === "yes")`, [])).toEqual([`${fixture}:2: rule ready must not read process.env`, `${fixture}:2: rule ready must not read mutable module-level binding { env }`])
 })
 
 test("local names shadowing process and impure builtins are clean", async () => {
-  expect(await lint(`const process = { env: { READY: "yes" } }
-const performance = { now: () => 1 }
-const crypto = { randomUUID: () => "fixed" }
+  expect(await lint(`const process = { env: { READY: "yes" } } as const
+const performance = { now: () => 1 } as const
+const crypto = { randomUUID: () => "fixed" } as const
 export const ready = rule("ready", "held", (subject: boolean) => subject && process.env.READY === "yes" && performance.now() > 0 && crypto.randomUUID() === "fixed")`, [])).toEqual([])
 })
 
@@ -265,7 +265,7 @@ const derived = (subject: boolean) => {
   const { env } = system
   return subject && env.READY === "yes"
 }
-export const ready = rule("ready", "held", (subject: boolean) => derived(subject))`, [])).toEqual([`${fixture}:4: rule ready must not read process.env`])
+export const ready = rule("ready", "held", (subject: boolean) => derived(subject))`, [])).toEqual([`${fixture}:4: rule ready must not read process.env`, `${fixture}:2: rule ready must not read mutable module-level binding system`])
 })
 
 test("deterministic date parsing and UTC construction do not call the clock", async () => {

@@ -97,10 +97,17 @@ test("wouldOpen does not search past two moves or offer moves when already start
 })
 
 test.each([
+  { reads: [""], changed: ["allowed"], opens: true },
+  { reads: ["allowed"], changed: [""], opens: true },
   { reads: ["memory"], changed: ["memory.mode"], opens: true },
   { reads: ["memory.mode"], changed: ["memory"], opens: true },
   { reads: ["memory.mode"], changed: ["memory.modes"], opens: false },
 ])("wouldOpen intersects dotted paths: %j", ({ reads, changed, opens }) => {
   const results = wouldOpen(initial, [{ name: "Allow", apply: (s) => ({ ...s, allowed: true }) }], (s) => evaluate(s, [work], emptyLedger()), starts, reads, () => changed)
   expect(results.map((result) => result.moves)).toEqual(opens ? [["Allow"]] : [])
+})
+
+test("a failing whole-subject read tries every move even when no changed leaf is reported", () => {
+  const results = wouldOpen(initial, [{ name: "Allow", apply: s => ({ ...s, allowed: true }) }], s => evaluate(s, [work], emptyLedger()), starts, [""], () => [])
+  expect(results.map(result => result.moves)).toEqual([["Allow"]])
 })

@@ -78,7 +78,7 @@ export const makeStore = (outer: Io) => {
     settle, handoff: fresh(), pace: { afterAct: "read" },
     accounting: {
       kind: "obligations",
-      assignment: (subject, lane, engine) => assignmentFor(subject, lane, engine, outer.settings.me),
+      assignment: (subject, lane, engine, use) => assignmentFor(use === "effect" ? pressed(subject) : subject, lane, engine, outer.settings.me),
       reportIdentity: reportIdentityOf,
       outcome: (subject, outcome, assignment) => {
         if (outcome.kind === "cleared" && assignment.route === routeOf(subject, "start")) return { kind: "reopen", routes: [routeOf(subject, "spec"), routeOf(subject, "start")], nextLane: "spec" }

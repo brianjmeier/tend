@@ -1,4 +1,4 @@
-export type Check<F, G extends F = F, K extends string = "refused"> = { name: string; reason: string; hold: K; waits: boolean; holds: (f: F) => f is G }
+export type Check<F, G extends F = F, K extends string = "refused"> = { readonly name: string; readonly reason: string; readonly hold: K; readonly waits: boolean; readonly holds: (f: F) => f is G; readonly readSubject: (f: F) => unknown }
 export type Refusal<K extends string> = { name: string; hold: K; reason: string }
 export type Evidence = { name: string; reason: string; passed: boolean }
 export type Branch<F, R> = { name: string; checks: readonly Check<F, F, string>[]; value: (f: F) => R }
@@ -12,13 +12,13 @@ export type Narrowed<F, Cs extends readonly Check<F, any, any>[]> = F & UnionToI
 
 export const engineFor = <F>() => {
   const check = (name: string, reason: string, holds: (f: F) => boolean): Check<F, F> =>
-    ({ name, reason, hold: "refused", waits: false, holds: holds as (f: F) => f is F })
+    ({ name, reason, hold: "refused", waits: false, holds: holds as (f: F) => f is F, readSubject: (f) => f })
   const wait = (name: string, reason: string, holds: (f: F) => boolean): Check<F, F> =>
-    ({ name, reason, hold: "refused", waits: true, holds: holds as (f: F) => f is F })
+    ({ name, reason, hold: "refused", waits: true, holds: holds as (f: F) => f is F, readSubject: (f) => f })
   const refuse = <K extends string>(name: string, hold: K, reason: string, holds: (f: F) => boolean): Check<F, F, K> =>
-    ({ name, reason, hold, waits: false, holds: holds as (f: F) => f is F })
+    ({ name, reason, hold, waits: false, holds: holds as (f: F) => f is F, readSubject: (f) => f })
   const guard = <G extends F>(name: string, reason: string, holds: (f: F) => f is G): Check<F, G> =>
-    ({ name, reason, hold: "refused", waits: false, holds })
+    ({ name, reason, hold: "refused", waits: false, holds, readSubject: (f) => f })
   const branch = <const Cs extends readonly Check<F, any, any>[], R>(name: string, checks: Cs, value: (f: Narrowed<F, Cs>) => R): Branch<F, R> =>
     ({ name, checks, value: value as unknown as (f: F) => R })
   const otherwise = <R>(name: string, value: (f: F) => R): Branch<F, R> => ({ name, checks: [], value })

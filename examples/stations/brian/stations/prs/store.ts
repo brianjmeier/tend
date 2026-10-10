@@ -14,7 +14,7 @@ import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { rowOf, type Row } from "./view"
+import { explainRow, rowOf, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
@@ -553,7 +553,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(`#${n} is no longer on the board.`)
     const state = core.read()
-    return explainPr(pr, io.settings.me, state.engine, lanes, state.switches)
+    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -923,3 +923,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
 }
+
+export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

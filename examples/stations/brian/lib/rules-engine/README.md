@@ -48,11 +48,12 @@ analyzed reads and problems, including reads mapped through view adapters.
 finds `doesOweFix`, `gaveUpOnMineRefused`, `isFixable`, `isLeftToYou` and
 `isNotPromoting`.
 
-Each lint finding names a file and line. “Rule … is one expression over its
-subject” means a block body or extra statements: move derived work into a
-named helper. “Must not contain if/switch statements” includes inline
+Each lint finding names a file and line. “Rule …
+must be one expression over its subject” means a block body or extra
+statements: move derived work into a named helper. “Must not contain if/switch statements” includes inline
 callbacks: express the predicate directly, extract a derived helper, or move
 a decision into table rows.
+The closure-level if/switch refusal is a shape rule; helpers may branch by design.
 
 “Cannot see what … reads” means an unresolved call receives subject data, or
 the predicate cannot be resolved. Supply a declared helper or statically known
@@ -61,10 +62,16 @@ string literal” means a computed name: use a literal, including factory inputs
 
 “Must not call …” names a clock or random source (`Date`, `new Date`,
 `Date.now`, `performance.now`, `Math.random`, `crypto.randomUUID`). “Must not
-read process.env” names an environment read. Inject these facts when building
+read …” names an environment read (`process.env`, `Bun.env`,
+`globalThis.process.env`, `import.meta.env`). Inject these facts when building
 the subject, including facts helpers need. Deterministic `Date.parse` and
-`Date.UTC` are accepted. “Reads module-level let/var …” means shared mutable
-state: let the store own it and supply its value on the subject.
+`Date.UTC` are accepted. “Rule … must not read mutable module-level binding …”
+means the binding is not deeply immutable. Functions declared as functions or
+arrows, primitives, `as const` literals, recursively readonly literal types and
+frozen literals are accepted. Maps, sets, weak collections, mutable arrays and
+mutable object properties are refused, as are closures produced at module load
+and regular expressions with `g` or `y` flags. Let the store own shared state
+and supply its value on the subject.
 
 “Row … value must not contain conditional expressions”, “if statements”,
 “switch statements” or “value-picking &&/||/??” means a row chooses values.

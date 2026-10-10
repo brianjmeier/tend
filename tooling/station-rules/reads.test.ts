@@ -10,16 +10,16 @@ const api = [
   {
     path: `${lib}/rules.ts`,
     text: `export type Holds<F, I> = (facts: F, input: I) => boolean
-export const rule = <F, I>(name: string, reason: string, holds: Holds<F, I>) => ({ name, reason, holds })
-export const wait = <F, I>(name: string, reason: string, holds: Holds<F, I>) => ({ name, reason, holds })`,
+export const rule = <F, I>(name: string, reason: string, holds: Holds<F, I>) => ({ name, reason, holds } as const)
+export const wait = <F, I>(name: string, reason: string, holds: Holds<F, I>) => ({ name, reason, holds } as const)`,
   },
   {
     path: `${lib}/table.ts`,
     text: `export const engineFor = <F>() => {
-  const check = (name: string, reason: string, holds: (facts: F) => boolean) => ({ name, reason, holds })
-  const wait = (name: string, reason: string, holds: (facts: F) => boolean) => ({ name, reason, holds })
+  const check = (name: string, reason: string, holds: (facts: F) => boolean) => ({ name, reason, holds } as const)
+  const wait = (name: string, reason: string, holds: (facts: F) => boolean) => ({ name, reason, holds } as const)
   const refuse = <K extends string>(name: string, hold: K, reason: string, holds: (facts: F) => boolean) => ({ name, hold, reason, holds })
-  const guard = <G extends F>(name: string, reason: string, holds: (facts: F) => facts is G) => ({ name, reason, holds })
+  const guard = <G extends F>(name: string, reason: string, holds: (facts: F) => facts is G) => ({ name, reason, holds } as const)
   return { check, wait, refuse, guard }
 }`,
   },
@@ -31,11 +31,11 @@ const run = (text: string, files: readonly { path: string; text: string }[]) => 
 test("nested plain gate tables retain predicate and selected-value helper reads", () => {
   const definitions = run(`${imports}
 type Facts = { gh: { failing: boolean; conflicts: boolean; head: string }; me: string }
-type Gate = { tone: string; holds: (gh: Facts["gh"], me: string) => boolean; says: (gh: Facts["gh"], me: string) => string }
+type Gate = { readonly tone: string; readonly holds: (gh: Facts["gh"], me: string) => boolean; readonly says: (gh: Facts["gh"], me: string) => string }
 const gate = (tone: string, holds: Gate["holds"], says: Gate["says"]): Gate => ({ tone, holds, says })
-const CI = [gate("bad", gh => gh.failing, gh => gh.head), gate("ok", gh => true, gh => "green")]
-const REBASE = [gate("bad", (gh, me) => gh.conflicts && me !== "", gh => "conflict")]
-const GATES = [{ id: "ci", table: CI }, { id: "rebase", table: REBASE }]
+const CI = [gate("bad", gh => gh.failing, gh => gh.head), gate("ok", gh => true, gh => "green")] as const
+const REBASE = [gate("bad", (gh, me) => gh.conflicts && me !== "", gh => "conflict")] as const
+const GATES = [{ id: "ci", table: CI }, { id: "rebase", table: REBASE }] as const
 const pick = (table: readonly Gate[], gh: Facts["gh"], me: string) => table.find(entry => entry.holds(gh, me)) ?? table[table.length - 1]!
 const gatesOf = (gh: Facts["gh"], me: string) => GATES.map(({ id, table }) => {
   const picked = pick(table, gh, me)
@@ -108,7 +108,7 @@ ${facts}
 const published = rule("published", "draft", (pr: Facts) => !pr.gh.isDraft)
 const named = rule("named", "empty", (pr: Facts, me: string) => pr.gh.head === me)
 const base = [published] as const
-const lane = { rules: [...base, named] }
+const lane = { rules: [...base, named] } as const
 const evaluate = (rules: readonly (typeof named)[], pr: Facts, me: string) => rules.map(({ holds }) => holds(pr, me)).every(Boolean)
 const forward = (rules: readonly (typeof named)[], pr: Facts, me: string) => evaluate(rules, pr, me)
 export const ready = rule("ready", "held", (f: { pr: Facts; me: string }) => forward(lane.rules, f.pr, f.me))`, [])
@@ -128,13 +128,13 @@ export const ready = rule("ready", "held", (pr: Facts, me: string) => original.h
 test("a known array of factory rules reads a copied subject through element properties", () => {
   const definitions = run(`${imports}
 ${facts}
-const make = (headOf: (pr: Facts) => string) => ({ named: rule("named", "empty", (pr: Facts) => headOf(pr) !== "") })
+const make = (headOf: (pr: Facts) => string) => ({ named: rule("named", "empty", (pr: Facts) => headOf(pr) !== "") } as const)
 const { named } = make(pr => pr.gh.head)
-const lane = { rules: [named] }
+const lane = { rules: [named] } as const
 const copy = (pr: Facts) => ({ ...pr, memory: { ...pr.memory, owed: true } })
 const evaluate = (rules: readonly (typeof named)[], pr: Facts) => rules.some(item => item.holds(pr))
 export const ready = rule("ready", "held", (f: { pr: Facts }) => evaluate(lane.rules, copy(f.pr)))`, [])
-  expect(definitions.at(-1)).toEqual({ name: "ready", at: `${entry}:8`, via: `${entry}:8`, reads: ["pr", "pr.gh.head", "pr.memory"], problems: [], impure: [], mutable: [] })
+  expect(definitions.at(-1)).toEqual({ name: "ready", at: `${entry}:8`, via: `${entry}:8`, reads: ["pr.gh.head"], problems: [], impure: [], mutable: [] })
 })
 
 test("a partly unresolved array cannot hide a dynamic holds call", () => {
@@ -269,7 +269,7 @@ declare const unknown: any
 export const ready = rule("ready", "held", (pr: Facts) => opaque.check(pr.gh) && unknown(pr.memory))`, [])).toEqual([
     { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh", "memory"], problems: [
       `${entry}:5: cannot see what opaque.check reads`, `${entry}:5: cannot see what unknown reads`,
-    ], impure: [], mutable: [] },
+    ], impure: [], mutable: [`${entry}:3: reads mutable module-level binding opaque`, `${entry}:4: reads mutable module-level binding unknown`] },
   ])
 })
 
@@ -336,7 +336,7 @@ export const ready = rule("ready", "held", (pr: Facts) => Object.keys(pr.memory)
 test("local functions shadowing builtins are analyzed by their own declarations", () => {
   expect(run(`${imports}
 ${facts}
-const Object = { keys: (gh: Facts["gh"]) => gh.head }
+const Object = { keys: (gh: Facts["gh"]) => gh.head } as const
 export const ready = rule("ready", "held", (pr: Facts) => Object.keys(pr.gh) !== "")`, [])).toEqual([
     { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head"], problems: [], impure: [], mutable: [] },
   ])
@@ -411,7 +411,7 @@ export const check = rule("ready", "held", (pr: Facts) => ready(pr.gh))`, [
 export const ready = (gh: { head: string }) =>
   probe(gh)` },
   ])).toEqual([
-    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh"], problems: [`${helper}:3: cannot see what probe reads`], impure: [], mutable: [] },
+    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh"], problems: [`${helper}:3: cannot see what probe reads`], impure: [], mutable: [`${helper}:1: reads mutable module-level binding probe`] },
   ])
 })
 
@@ -454,7 +454,7 @@ declare const Object: { keys: (value: unknown) => boolean }
 export const ready = rule("ready", "held", (pr: Facts) => Math.max(pr.gh) && Object.keys(pr.memory))`, [])).toEqual([
     { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh", "memory"], problems: [
       `${entry}:5: cannot see what Math.max reads`, `${entry}:5: cannot see what Object.keys reads`,
-    ], impure: [], mutable: [] },
+    ], impure: [], mutable: [`${entry}:3: reads mutable module-level binding Math`, `${entry}:4: reads mutable module-level binding Object`] },
   ])
 })
 
@@ -481,8 +481,8 @@ export const sample = (head: string) => now() + random() + Number(new Clock(head
 test("local clock and randomness names follow their bodies without being marked impure", () => {
   expect(run(`${imports}
 ${facts}
-const Math = { random: (gh: Facts["gh"]) => gh.isDraft }
-const Date = { now: (memory: Facts["memory"]) => memory.owed }
+const Math = { random: (gh: Facts["gh"]) => gh.isDraft } as const
+const Date = { now: (memory: Facts["memory"]) => memory.owed } as const
 export const ready = rule("ready", "held", (pr: Facts) => Math.random(pr.gh) && Date.now(pr.memory))`, [])).toEqual([
     { name: "ready", at: `${entry}:5`, via: `${entry}:5`, reads: ["gh.isDraft", "memory.owed"], problems: [], impure: [], mutable: [] },
   ])
@@ -547,7 +547,7 @@ let wall = 0
 const alias = wall
 const up = (pr: Facts) => alias < Number(pr.gh.head)
 export const ready = rule("ready", "held", up)`, [])).toEqual([
-    { name: "ready", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [`${entry}:3: reads module-level let wall`] },
+    { name: "ready", at: `${entry}:6`, via: `${entry}:6`, reads: ["gh.head"], problems: [], impure: [], mutable: [`${entry}:3: reads mutable module-level binding wall`] },
   ])
 })
 

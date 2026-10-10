@@ -610,3 +610,22 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		await expect(tend.press.toWorkers(3462)).rejects.toThrow("#3462 has no fixer to send to Workers.");
 	});
 });
+
+test("a manual effect after an earlier Review press credits no fresh manual review", async () => {
+  const tend = await standing({ switches: { reviewing: "on" }, prs: [theirs()] });
+  await tend.press.review(3462);
+  await tend.tick();
+  await tend.reports.review("sess-1", { pr: 3462 });
+  tend.worker("sess-1", "resting");
+  await tend.tick();
+  const before = tend.explain(3462).history.recent.length;
+  tend.github(3462, { head: REVIEWED_HEAD });
+  await tend.refresh();
+  await tend.tick();
+  await tend.reports.review("sess-1", { pr: 3462, hold: true });
+  await tend.tick();
+  await tend.press.post(3462);
+  const receipts = tend.explain(3462).history.recent.slice(before);
+  expect(receipts.filter(receipt => receipt.id.startsWith("manual-review:"))).toEqual([]);
+  expect(posted(tend)).toHaveLength(2);
+})

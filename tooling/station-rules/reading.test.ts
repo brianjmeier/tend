@@ -36,3 +36,8 @@ test("the committed PR reads pin the rules reading gh.promoteFrom", () => {
     { name: "isNotPromoting", reads: ["gh.promoteFrom"] },
   ])
 })
+
+test("whole-subject rules are listed for every queried path", () => {
+  expect(rulesReading({ whole: [""] }, "gh.head")).toEqual([{ name: "whole", reads: [""] }])
+  expect(rulesReading({ whole: [""] }, "missing.path")).toEqual([{ name: "whole", reads: [""] }])
+})

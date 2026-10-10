@@ -86,7 +86,7 @@ export const movedPathsOf = <A, S, V>(model: Model<A, S>, states: Iterable<A>, v
   return moved
 }
 
-export const pathsIntersect = (read: string, moved: string) => read === moved || moved.startsWith(`${read}.`) || read.startsWith(`${moved}.`)
+export const pathsIntersect = (read: string, moved: string) => read === "" || moved === "" || read === moved || moved.startsWith(`${read}.`) || read.startsWith(`${moved}.`)
 export const pinnedReadsOf = (reads: Map<string, Set<string>>, moved: Set<string>): Map<string, string[]> =>
   new Map([...reads].map(([rule, paths]) => [rule, [...paths].filter((read) => ![...moved].some((path) => pathsIntersect(read, path))).sort()] as const).filter(([, paths]) => paths.length > 0))
 

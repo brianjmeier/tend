@@ -32,7 +32,7 @@ export const wouldOpen = <S, E extends ObligationEvaluation>(state: S, moves: re
   const before = evaluate(state)
   if (starts(before)) return []
   const relevant = moves.map((move) => ({ move, state: move.apply(state) })).filter((entry) =>
-    changedPaths(state, entry.state).some((path) => failingReads.some((read) => pathsIntersect(read, path))),
+    failingReads.includes("") || changedPaths(state, entry.state).some((path) => failingReads.some((read) => pathsIntersect(read, path))),
   )
   const openings: Opening[] = []
   const held: typeof relevant = []

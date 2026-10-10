@@ -82,7 +82,7 @@ const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null &
 type OnFacts = (gh: GitHubFacts, me: string) => boolean
 const always: OnFacts = () => true
 
-type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+type GateRule = { readonly tone: Tone; readonly holds: OnFacts; readonly says: (gh: GitHubFacts, me: string) => string }
 const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
 const mentions = (logins: string[]) => logins.map((login) => `@${login}`).join(", ")
 const threadsReason = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
@@ -97,12 +97,12 @@ const rereviewWaitReason = (gh: GitHubFacts) => {
     ...(reasked.length > 0 ? [`re-review asked of ${mentions(reasked)}`] : []),
   ].join(" · ")
 }
-const CI: GateRule[] = [
+const CI: readonly GateRule[] = [
   gate("bad", (gh) => gh.isCiFailing, () => "✕ failing"),
   gate("ok", (gh) => gh.isCiGreen, () => "✓ green"),
   gate("warn", always, () => "running"),
 ]
-const REVIEW: GateRule[] = [
+const REVIEW: readonly GateRule[] = [
   gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
   gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsReason),
   gate("warn", hasStaleChangeRequest, rereviewWaitReason),
@@ -110,18 +110,18 @@ const REVIEW: GateRule[] = [
   gate("warn", (gh) => gh.requestedReviewers.length > 0, asksReason),
   gate("warn", always, () => "waiting for a review"),
 ]
-const REBASE: GateRule[] = [
+const REBASE: readonly GateRule[] = [
   gate("bad", (gh) => gh.hasConflicts, (gh) => `${gh.headRef} → ${gh.baseRef} · conflict`),
   gate("ok", always, (gh) => `${gh.headRef} → ${gh.baseRef}`),
 ]
-const LAND: GateRule[] = [
+const LAND: readonly GateRule[] = [
   gate("bad", wasDequeued, (gh) => `dropped from the merge queue · ${gh.dequeued?.reason}`),
   gate("ok", (gh) => gh.isQueued, () => "in the merge queue"),
   gate("ok", (gh) => gh.isAutoMergeOn, () => "auto merge on"),
   gate("warn", isReadyToLand, () => "ready"),
   gate("none", always, () => "auto merge off"),
 ]
-const GATES: { id: GateId; table: GateRule[] }[] = [{ id: "ci", table: CI }, { id: "review", table: REVIEW }, { id: "rebase", table: REBASE }, { id: "land", table: LAND }]
+const GATES: readonly { readonly id: GateId; readonly table: readonly GateRule[] }[] = [{ id: "ci", table: CI }, { id: "review", table: REVIEW }, { id: "rebase", table: REBASE }, { id: "land", table: LAND }]
 
 export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
   GATES.map(({ id, table }) => {
@@ -243,12 +243,9 @@ const saysNext: Says = (pr, me) => {
 
 type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation }
 const prs = engineFor<Facts>()
-const PR_CHECKS = new WeakSet<object>()
-const on = (name: string, reason: string, holds: Holds): Check<Facts> => {
-  const check = prs.check(name, reason, (f) => holds(f.pr, f.me))
-  PR_CHECKS.add(check)
-  return check
-}
+const on = (name: string, reason: string, holds: Holds): Check<Facts> => ({
+  ...prs.check(name, reason, (f) => holds(f.pr, f.me)), readSubject: (f) => f.pr,
+})
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
@@ -332,7 +329,7 @@ const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, fac
   const matched = table.rows.find(row => row.name === shown.matched) ?? table.otherwise
   const readsOf = (check: Check<F, F, string>, passed: boolean) => withReads([
     { name: check.name, reason: check.reason, doesWait: check.waits, passed },
-  ], READS, PR_CHECKS.has(check) ? facts.pr : facts, facts.me)[0]!
+  ], READS, check.readSubject(facts), facts.me)[0]!
   return {
     matched: shown.matched,
     checks: matched.checks.map(check => readsOf(check, true)),

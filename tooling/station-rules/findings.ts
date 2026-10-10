@@ -63,7 +63,7 @@ export const rowLintOf = (checker: ts.TypeChecker, definitions: Definitions, pos
 export const ruleShapeFindings = (closure: FunctionBody, rule: string, via: string, position: (node: ts.Node) => string): RuleFinding[] => {
   const findings: RuleFinding[] = []
   const expressionBody = !ts.isBlock(closure.body) || (!ts.isArrowFunction(closure) && closure.body.statements.length === 1 && ts.isReturnStatement(closure.body.statements[0]!) && closure.body.statements[0]!.expression !== undefined)
-  if (!expressionBody) findings.push({ rule, via, finding: `${position(closure)}: rule ${rule} is one expression over its subject` })
+  if (!expressionBody) findings.push({ rule, via, finding: `${position(closure)}: rule ${rule} must be one expression over its subject` })
   const inspect = (node: ts.Node): void => {
     if (ts.isTypeNode(node)) return
     if (ts.isIfStatement(node)) findings.push({ rule, via, finding: `${position(node)}: rule ${rule} must not contain if statements` })
@@ -80,8 +80,8 @@ export const readFindings = (rule: RuleReads): RuleFinding[] => [
     const separator = impurity.lastIndexOf(": ")
     const at = impurity.slice(0, separator)
     const name = impurity.slice(separator + 2)
-    const action = name === "process.env" ? "read" : "call"
+    const action = name.endsWith(".env") ? "read" : "call"
     return { rule: rule.name, via: rule.via, finding: `${at}: rule ${rule.name} must not ${action} ${name}` }
   }),
-  ...rule.mutable.map(finding => ({ rule: rule.name, via: rule.via, finding: finding.replace(": reads ", `: rule ${rule.name} reads `) })),
+  ...rule.mutable.map(finding => ({ rule: rule.name, via: rule.via, finding: finding.replace(": reads ", `: rule ${rule.name} must not read `) })),
 ]

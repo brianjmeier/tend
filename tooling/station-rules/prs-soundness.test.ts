@@ -61,11 +61,11 @@ test("analyzed and committed reads cover Proxy reads for every PR lane on the fi
       expect(candidates.length, `${name}/${rule.name}: missing or repeated static rule`).toBe(1)
       const staticRule = candidates[0]!
       expect(staticRule.problems, `${name}/${rule.name}`).toEqual([])
-      const uncovered = [...traced.get(rule.name)!].filter((path) => !staticRule.reads.some((read) => path === read || path.startsWith(`${read}.`)))
+      const uncovered = [...traced.get(rule.name)!].filter((path) => !staticRule.reads.some((read) => read === "" || path === read || path.startsWith(`${read}.`)))
       expect(uncovered, `${name}/${rule.name}: static ${staticRule.reads.join(", ")}`).toEqual([])
       const paths = committed.get(rule.name)
       if (paths === undefined) throw new Error(`${name}/${rule.name}: missing committed reads`)
-      const uncommitted = [...traced.get(rule.name)!].filter((path) => !paths.some((read) => path === read || path.startsWith(`${read}.`)))
+      const uncommitted = [...traced.get(rule.name)!].filter((path) => !paths.some((read) => read === "" || path === read || path.startsWith(`${read}.`)))
       expect(uncommitted, `${name}/${rule.name}: committed ${paths.join(", ")}`).toEqual([])
     }
   }

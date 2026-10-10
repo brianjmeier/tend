@@ -45,6 +45,6 @@ export const b = rule("ready", "held", (s: { b: boolean }) => s.b)`)
 test("write refuses analyzer findings without writing", async () => {
   const files: string[] = []
   const tree = input(`export const ready = rule("ready", "held", (s: { ready: boolean }) => { return s.ready })`)
-  await expect(writeCommand(tree, station, async path => { files.push(path) })).rejects.toThrow(`${entry}:2: rule ready is one expression over its subject`)
+  await expect(writeCommand(tree, station, async path => { files.push(path) })).rejects.toThrow(`${entry}:2: rule ready must be one expression over its subject`)
   expect(files).toEqual([])
 })

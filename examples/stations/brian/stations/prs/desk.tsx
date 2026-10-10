@@ -14,7 +14,7 @@ import { PrAuthor } from "./PrFilters";
 import { prAge, prStateWord } from "./presentation";
 import { GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";
-import type { PrExplanation } from "./policy";
+import type { PrExplanation } from "./store";
 import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
