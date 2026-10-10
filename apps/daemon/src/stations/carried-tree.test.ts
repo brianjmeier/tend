@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { chmod, mkdir, realpath, symlink, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { carryFilterOf, collectCarriedTree, fingerprintCarriedTree, parseCarryManifest, readCarryManifest, sha256Hex } from "./carried-tree"
+import { carriedSubtreeDigest, carryFilterOf, collectCarriedTree, fingerprintCarriedTree, parseCarryManifest, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf, type CarriedProposal } from "./carried-tree"
 import { openStationSourceFilesystem } from "./station-source-filesystem"
 import { collectCarriedSource } from "./station-source-snapshot"
 import { StationSourceFailure } from "./station-discovery"
@@ -162,5 +162,43 @@ describe("carried trees", () => {
       "pi/agent/deep/x.keep",
     ])
     expect(tree.skipped).toEqual(["pi/agent/linked-dir", "pi/agent/linked.md"])
+  })
+})
+
+describe("landing a carried subtree", () => {
+  const file = (path: string, contents: string, executable = false) =>
+    ({ path, byteLength: Buffer.byteLength(contents), sha256: sha256Hex(Buffer.from(contents)), executable })
+  const proposalOf = (files: Record<string, string>, executable: readonly string[] = []): CarriedProposal => ({
+    manifest: { files: Object.entries(files).map(([path, contents]) => file(path, contents, executable.includes(path))) },
+    files: Object.entries(files).map(([path, contents]) => ({ path, contents: Buffer.from(contents).toString("base64") })),
+  })
+  const tree = (files: Record<string, string>) => ({
+    digest: "unused",
+    files: Object.entries(files).map(([path, contents], inode) => ({ path, size: Buffer.byteLength(contents), modifiedMs: 0, inode, executable: false, sha256: sha256Hex(Buffer.from(contents)) })),
+    skipped: [],
+    run: [],
+  })
+
+  test("the standing subtree is the tree's files under it, relative, digested like a proposal", () => {
+    const standing = standingSubtreeOf(tree({ "pi/agent/a.md": "a", "pi/agent/b/c.md": "c", "pi/other.md": "o", "pi/agentic.md": "x" }), "pi/agent")
+    expect(standing.files.map(entry => entry.path)).toEqual(["a.md", "b/c.md"])
+    expect(standing.digest).toBe(carriedSubtreeDigest(proposalOf({ "b/c.md": "c", "a.md": "a" }).manifest.files))
+  })
+
+  test("a proposal writes what changed bytes or mode and removes what it no longer holds, naming what each replaces", () => {
+    const standing = standingSubtreeOf(tree({ "s/same.md": "same", "s/edited.md": "before", "s/mode.sh": "run", "s/gone.md": "gone" }), "s")
+    const plan = planCarriedReplace(standing, proposalOf({ "same.md": "same", "edited.md": "after", "mode.sh": "run", "new.md": "new" }, ["mode.sh"]), [])
+    if (plan.kind !== "replace") throw new Error(plan.kind)
+    expect(plan.write.map(entry => [entry.path, Buffer.from(entry.bytes).toString(), entry.executable, entry.standing])).toEqual([
+      ["edited.md", "after", false, sha256Hex(Buffer.from("before"))],
+      ["mode.sh", "run", true, sha256Hex(Buffer.from("run"))],
+      ["new.md", "new", false, null],
+    ])
+    expect(plan.remove).toEqual([{ path: "gone.md", standing: sha256Hex(Buffer.from("gone")) }])
+  })
+
+  test("an owner file the machine holds as a symlink, or under one, is shadowed rather than removed", () => {
+    const standing = standingSubtreeOf(tree({ "s/link.md": "file", "s/dir/inner.md": "inner", "s/kept.md": "kept" }), "s")
+    expect(planCarriedReplace(standing, proposalOf({ "kept.md": "kept" }), ["link.md", "dir"])).toEqual({ kind: "shadowed", paths: ["link.md", "dir/inner.md"] })
   })
 })

@@ -10,6 +10,7 @@ import {
   type DiscoveryJobOptions,
 } from "./station-discovery"
 import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatch"
+import type { CarriedRemoval, CarriedWrite } from "./station-source-filesystem"
 
 export const CARRY_MANIFEST_FILENAME = ".tend-carry"
 
@@ -53,6 +54,38 @@ const byPath = (left: DigestedFile, right: DigestedFile): number => left.path < 
 
 export const carriedSubtreeDigest = (files: readonly DigestedFile[]): string =>
   sha256Hex(Buffer.from(JSON.stringify({ files: [...files].sort(byPath).map(file => [file.path, file.sha256, file.executable]) })))
+
+export type CarriedSubtreeFile = DigestedFile & { readonly byteLength: number }
+
+export type StandingSubtree = { readonly digest: string; readonly files: readonly CarriedSubtreeFile[] }
+
+export const standingSubtreeOf = (tree: CarriedTree, subtree: string): StandingSubtree => {
+  const prefix = `${subtree}/`
+  const files = tree.files.filter(file => file.path.startsWith(prefix))
+    .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable }))
+  return { digest: carriedSubtreeDigest(files), files }
+}
+
+export type CarriedProposal = {
+  readonly manifest: { readonly files: readonly CarriedSubtreeFile[] }
+  readonly files: readonly { readonly path: string; readonly contents: string }[]
+}
+
+export type CarriedReplacePlan =
+  | { readonly kind: "shadowed"; readonly paths: readonly string[] }
+  | { readonly kind: "replace"; readonly write: readonly CarriedWrite[]; readonly remove: readonly CarriedRemoval[] }
+
+export const planCarriedReplace = (standing: StandingSubtree, proposal: CarriedProposal, skipped: readonly string[]): CarriedReplacePlan => {
+  const shadowed = standing.files.filter(file => skipped.some(link => file.path === link || file.path.startsWith(`${link}/`))).map(file => file.path)
+  if (shadowed.length > 0) return { kind: "shadowed", paths: shadowed }
+  const before = new Map(standing.files.map(file => [file.path, file]))
+  const proposed = new Set(proposal.manifest.files.map(file => file.path))
+  const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
+  const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
+    .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
+  const remove = standing.files.filter(file => !proposed.has(file.path)).map(file => ({ path: file.path, standing: file.sha256 }))
+  return { kind: "replace", write, remove }
+}
 
 const manifestRefusal = (line: number, why: string): StationSourceFailure =>
   new StationSourceFailure(`${CARRY_MANIFEST_FILENAME} line ${line} ${why}.`)

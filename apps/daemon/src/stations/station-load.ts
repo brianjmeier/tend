@@ -13,7 +13,7 @@ import { CapturedSourceBuildFailure, prepareCapturedStationSource } from "./stat
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
 import { CarriedTreeChangedError, openStationSourceFilesystem } from "./station-source-filesystem"
 import { captureCarriedSource, collectCarriedSource, type CapturedCarriedSource, type CapturedStationSource } from "./station-source-snapshot"
-import { CARRY_INCOMING_PREFIX, CARRY_MANIFEST_FILENAME, carriedSubtreeDigest, carryFilterOf, carryListsPath, fingerprintCarriedTree, readCarryManifest, sha256Hex } from "./carried-tree"
+import { CARRY_INCOMING_PREFIX, CARRY_MANIFEST_FILENAME, carryFilterOf, carryListsPath, collectCarriedTree, planCarriedReplace, readCarryManifest, sha256Hex, standingSubtreeOf } from "./carried-tree"
 import { openStationSourceJournal, readStationSourceJournalAdmissions, type StationSourceAdmissionSummary, type CreationResult, type ReplacementResult } from "./station-source-journal"
 import * as format from "./station-source-journal-format"
 import { publicationHash, validatePublicationCapture, type PublicationRequest } from "../machines/remote-source-publication-protocol"
@@ -289,7 +289,7 @@ export const createStationLoadService = (options: {
         })
       const skipped = proposal.skipped.filter(filter.names)
       assertOpen(); lease?.assertLive()
-      const unlisted = proposal.manifest.files.map(file => `${subtree}/${file.path}`).filter(path => !carryListsPath(manifest, path, false))
+      const unlisted = proposal.manifest.files.filter(file => !filter.lists(file.path)).map(file => `${subtree}/${file.path}`)
       if (unlisted.length > 0) {
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${CARRY_MANIFEST_FILENAME} at ${carry.from} does not list ${listedPaths(unlisted)}.`, "invalid-source")
       }
@@ -303,31 +303,24 @@ export const createStationLoadService = (options: {
         }
         return receiptOf(replayed)
       }
-      const tree = await fingerprintCarriedTree({ from: carry.from, previous: carry, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
-      const prefix = `${subtree}/`
-      const standing = tree.files.filter(file => file.path.startsWith(prefix))
-        .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable }))
-      const currentDigest = carriedSubtreeDigest(standing)
-      if (currentDigest !== expectedSourceDigest && currentDigest !== proposal.sourceDigest) throw new StationLoadRefusedError(replacementRefusal("expected-source", input))
-      if (currentDigest === proposal.sourceDigest) {
+      const tree = await collectCarriedTree({ from: carry.from, manifest, previous: carry, hash: sha256Hex }).catch((error: unknown) => { throw invalidSource(input, error) })
+      const standing = standingSubtreeOf(tree, subtree)
+      if (standing.digest !== expectedSourceDigest && standing.digest !== proposal.sourceDigest) throw new StationLoadRefusedError(replacementRefusal("expected-source", input))
+      if (standing.digest === proposal.sourceDigest) {
         const landed = (await changes.history(stationId)).find(entry => entry.to === proposal.sourceDigest && entry.carried?.slot === slot && entry.carried.path === subtree)
         if (landed !== undefined) return receiptOf(landed)
       }
-      const shadowed = standing.filter(file => skipped.some(link => file.path === link || file.path.startsWith(`${link}/`))).map(file => `${prefix}${file.path}`)
-      if (shadowed.length > 0) {
+      const plan = planCarriedReplace(standing, proposal, skipped)
+      const prefix = `${subtree}/`
+      if (plan.kind === "shadowed") {
+        const shadowed = plan.paths.map(path => `${prefix}${path}`)
         throw new StationLoadRefusedError(`Station load ${input.requestId} was refused: ${listedPaths(shadowed)} ${shadowed.length === 1 ? "is a symlink" : "are symlinks"} on the machine and ${shadowed.length === 1 ? "a file" : "files"} on the owner; a carried replace does not carry symlinks.`)
       }
       assertOpen(); lease?.assertLive()
-      if (currentDigest !== proposal.sourceDigest) {
-        const before = new Map(standing.map(file => [file.path, file]))
-        const proposed = new Set(proposal.manifest.files.map(file => file.path))
-        const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
-        const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
-          .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
-        const remove = standing.filter(file => !proposed.has(file.path)).map(file => ({ path: file.path, standing: file.sha256 }))
+      if (standing.digest !== proposal.sourceDigest) {
         try {
           const root = filesystem.openRoot(carry.from)
-          try { filesystem.writeCarriedFiles(root, { subtree, write, remove, incoming: `${CARRY_INCOMING_PREFIX}${format.hash(input.requestId).slice(0, 16)}` }) }
+          try { filesystem.writeCarriedFiles(root, { subtree, write: plan.write, remove: plan.remove, incoming: `${CARRY_INCOMING_PREFIX}${format.hash(input.requestId).slice(0, 16)}` }) }
           finally { root.close() }
         } catch (error) {
           throw error instanceof CarriedTreeChangedError ? new StationLoadRefusedError(replacementRefusal("expected-source", input)) : invalidSource(input, error)
@@ -337,7 +330,7 @@ export const createStationLoadService = (options: {
         manifest: { version: 1 as const, files: files.map(file => ({ path: `${prefix}${file.path}`, byteLength: file.byteLength, sha256: file.sha256 })) } satisfies StationLoadManifest })
       return receiptOf(await changes.record({ stationId, requestId: input.requestId, author: change.author,
         subject: change.subject, body: change.body, carried,
-        from: reading(currentDigest, standing), to: reading(proposal.sourceDigest, proposal.manifest.files) }))
+        from: reading(standing.digest, standing.files), to: reading(proposal.sourceDigest, proposal.manifest.files) }))
     })()
     active = run.then(() => {}, () => {})
     try { return await run } finally { active = undefined }
