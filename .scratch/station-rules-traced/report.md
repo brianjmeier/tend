@@ -628,3 +628,137 @@ Logs: `/tmp/tend-traced-slice4-resume-{red,focused}.log` and
 `/tmp/tend-traced-slice4-sequential-{0,1,2,3,4}.log`.
 Slice 5 may proceed. The plan is unchanged. No push, install, external mutation
 or installed-app access occurred.
+
+
+## Slice 5 — simplified and documented (2026-10-10)
+
+Commit: `bf53da6c1` — `refactor(rules-engine): simplify traced rules and document authoring`.
+Slice 4 is committed as `9e51d26fb`. Both have the required co-author trailer.
+
+Fix and review debt evaluators now capture their rows once. The fix policy
+uses its evaluator directly, removing a forwarding closure and repeated
+constructor setup. The review adapter still supplies the ledger's frozen
+cutoff. Six unconsumed exports are private: `MOVES`, `isAdrCleared`,
+`NUDGE_AFTER_MS`, `Traced`, `Narrowed` and `refusals`. The purity lint's internal
+analysis wrapper is merged into its public entry point with the same finding
+order and deduplication key. The tracer checks a callable member's ownership
+once before recording and wrapping it.
+
+The closing export sweep retains the public engine contracts `diff`, `decide`
+and `statesOf`, and the predicate `isHandledAtHead` used by the historical PR
+property comparison. No test was rewritten to reach a different interface.
+The ambient-IO sweep found no clock, random, environment or cwd reads in the
+engine or authored PR/Backlog policy predicates. Tooling source loading remains
+in its existing filesystem adapters. No further generated-read machinery or
+unused helper requiring deletion was found in scope.
+
+Updated `examples/stations/brian/lib/rules-engine/README.md` and
+`docs/agents/station-rules.md`: plain pure predicates, reasons, wait/refuse,
+declared press skips, event-derived fix admission, separate review admission
+and cutoff debt, traced explain evidence and bounded unpruned search. Removed
+obsolete generation/CLI/pruning instructions and corrected the manual-review
+owner and provider-wall recipe. Existing documentation assertions and the
+executable TypeScript example remain unchanged and pass.
+
+### Review, correction and gates
+
+Initial focused cleanup tests passed: 117 tests, 310 assertions, 0 failures,
+4.28 s. Engine/documentation tests passed: 51 tests, 241 assertions, 0 failures,
+0.734 s. Independent read-only review confirmed debt/cutoff preservation,
+purity-lint equivalence and documentation accuracy.
+
+The first full library gate failed only at module loading: the cleanup had
+removed `statesOf`, which `lib/lanes/check.test.ts:3,31,63` imports directly.
+Result: 761 pass, 1 fail, 1 error, 143.87 s. The independent export audit had
+missed that consumer; its conclusion was corrected. Restored the export and
+re-audited the other six removals with narrow searches including tests. The
+unchanged lane property tests passed: 5 tests, 9 assertions, 0 failures,
+0.183 s. No behavioral assertion mismatch was observed, and no test file,
+expectation, sample or timeout was edited. The entire library gate was rerun
+before starting any later gate.
+
+Every accepted gate ran sequentially with `CLAUDECODE` unset:
+
+| Gate | Accepted slice 5 result | Elapsed |
+|---|---|---:|
+| Library/tooling/checker tests | 766 pass, 0 fail | 141.06 s |
+| PRs/Backlog/Pantry/Workers tests | 2,123 pass, 4 existing skips, 0 fail | 79.90 s |
+| `check-station-rules` | Pass | 2.73 s |
+| `check-types:examples` | Pass | 9.17 s |
+| `check-deps` (including runtime ownership) | Pass | 1.27 s |
+
+Full-model native/traced parity took 77.86 s; unread-leaf purity took 33.14 s.
+The final PR fidelity comparisons took 4.15 and 0.83 s. All original PR property
+assertions and 15 s gates passed, including the four assertions from the
+slice-4 stop. The workspace observer race did not occur in either accepted
+full gate.
+
+Changed code paths: `lib/rules-engine/{rules,table,trace}.ts`,
+`stations/prs/{obligations,policy,rules}.ts`, `tooling/station-rules/lint.ts`;
+plus the two authoring documents. Code: 16 added, 18 deleted lines. Documents:
+101 added, 72 deleted lines. Total slice 5: 117 added, 90 deleted lines across
+9 paths; no complete files deleted. Lint is 333 → 329 lines; trace is 189 → 191.
+No test files changed in this slice.
+
+Logs: `/tmp/tend-traced-slice5-{focused,docs-focused,export-focused}.log`,
+`/tmp/tend-traced-slice5-sequential-0.log` (rejected import failure),
+`/tmp/tend-traced-slice5-sequential-0-retry.log`, and
+`/tmp/tend-traced-slice5-sequential-{1,2,3,4}.log`.
+
+## Final summary of the whole change
+
+All five slices are complete. This entry supersedes every earlier stop or
+not-started status. The commits are:
+
+| Slice | Commit | Result |
+|---|---|---|
+| 1 | `de85f250d` | Runtime tracer, traced explain and bounded unpruned opening search |
+| 2 | `c1dbb4515` | Generated reads and CLI retired; purity/shape lint retained |
+| 3 | `ba739f0e4` | Press skips declared once and applied by snapshot evaluation |
+| 4 | `9e51d26fb` | Fix admission and parent waits use obligation events; review admission preserved |
+| 5 | `bf53da6c1` | Remaining setup/exports simplified and authoring documentation updated |
+
+The final layout keeps workflow meaning in authored station code. The generic
+engine owns snapshots, ledgers, tracing and bounded search. The lane layer owns
+the meaning of a press. PRs' `obligations.ts` owns fix event selection and debt
+conversion plus review debt; `policy.ts` owns cutoff capture and ledger context.
+Backlog already consumes source/ledger evaluations for its owed work. Tooling
+checks shape and purity without extracting or generating runtime read paths.
+
+Across the whole change from `25926f52b`, code/tests/documents span 49 paths:
+1,367 added lines, 1,988 deleted lines, net 621 fewer lines. Fifteen complete
+files were deleted, totaling 1,614 lines: four generated station read files,
+the engine reads module/tests and the generator/query/CLI machinery and tests.
+This appended report is excluded from those counts. Largest affected production
+files: PR view 508 → 507 lines; policy 151 → 118; the old 433-line read analyzer
+is replaced by 329-line lint; definition resolution 308 → 313. New tracer:
+191 lines. New PR obligation module: 40. Opening search: 53 → 56.
+
+The accepted explain contract changes were the two reviewer-authorized
+facts-rooted evidence assertions in slice 1. List evidence remains a list with
+its length. Generated-path and CLI tests retired with their machinery; retained
+purity assertions migrated to lint tests. Newly written regressions and their
+review corrections are recorded in the slice entries. No existing station
+behavior or PR fidelity expectation was edited to accept the rejected slice-4
+changes, and every test stayed unedited during slices 4's resume and 5.
+
+Decisions are settled: press-skipping restrictions are declared once; presses
+that request work retain their meaning in predicates. Fix admission reads
+native events without debt identities. Review admission stays as on HEAD and
+review debt uses the frozen cutoff. Backlog's effect-time press accounting is
+preserved. Opening search is bounded and unpruned by read relevance, including
+moves with preconditions and repeated state-changing moves.
+
+No plan decision remains open. Follow-ups/limits: the pre-existing workspace
+observer race remains outside this plan's paths; orphan promotion occurrences
+are malformed synthetic facts that supported producers do not create; the
+tracer remains an authoring diagnostic rather than a sandbox for arbitrary
+closures or custom objects with private/internal slots. No installed-app or
+external-service verification was performed; the real station integration,
+model, purity and boundary gates above are the verification evidence.
+
+The fixed plan remains byte-identical, SHA-256
+`7a51f177723307909b0fae629628cbff4e122c6f2d3082dd9bfab21c09386b16`.
+No push, dependency installation, external mutation or access to
+`~/.config/tend/` occurred. The final report is committed separately after
+slice 5 so both slice commit hashes are recorded accurately.
