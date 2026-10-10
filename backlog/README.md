@@ -473,7 +473,7 @@ Installs that never block: the Mac daemon serves before it reaches the devbox, t
 | [IH-07a — A station declares the trees it carries; the owner collects and fences them (S8)](install-handover/issues/07a-carries-declaration-fence-collection.md) | task | done |
 | [IH-07b — The carried tree reaches its slot on the machine and is applied without overwriting what the machine changed (S8)](install-handover/issues/07b-carry-transfer-apply.md) | task | done |
 | [IH-07c — A carried file the machine changed travels back through the station update tool (S8)](install-handover/issues/07c-carry-back-station-load.md) | task | done |
-| [IH-07d — Brian's setup declares its carry (S8)](install-handover/issues/07d-setup-declares-its-carry.md) | task | ready-for-agent |
+| [IH-07d — Brian's setup declares its carry (S8)](install-handover/issues/07d-setup-declares-its-carry.md) | task | done |
 
 ## Workflow visualization
 
