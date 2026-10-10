@@ -2326,14 +2326,7 @@ export const startStationHosting = (options: {
       return run()
     })
 
-  const awaitQuiet = (state: DirectoryState): void => {
-    if (machineId !== "local") return
-    const running = state.activation
-    const ready = state.ready
-    const whole = state.fingerprint?.whole
-    if (running === undefined || ready === undefined || whole === undefined) return
-    if (ready.versionFingerprint !== whole || ready.versionFingerprint === running.versionFingerprint) return
-    if (state.quiet?.whole === whole) return
+  const armQuiet = (state: DirectoryState, whole: string): void => {
     if (state.quiet !== undefined) timers.clearTimeout(state.quiet.timer)
     const quiet: NonNullable<DirectoryState["quiet"]> = { whole, settled: false, timer: undefined }
     quiet.timer = timers.setTimeout(() => {
@@ -2344,11 +2337,16 @@ export const startStationHosting = (options: {
     state.quiet = quiet
   }
 
-  const activateReady = async (state: DirectoryState): Promise<void> => {
+  const activateWhenQuiet = async (state: DirectoryState): Promise<void> => {
     const running = state.activation
     const ready = state.ready
     if (running === undefined || ready === undefined || ready.versionFingerprint === running.versionFingerprint) return
-    if (ready.versionFingerprint !== state.fingerprint?.whole || state.quiet?.whole !== ready.versionFingerprint || !state.quiet.settled) return
+    if (ready.versionFingerprint !== state.fingerprint?.whole) return
+    if (state.quiet?.whole !== ready.versionFingerprint) {
+      if (machineId === "local") armQuiet(state, ready.versionFingerprint)
+      return
+    }
+    if (!state.quiet.settled) return
     if (state.owner !== undefined || sourceReservations.has(state.name)) return
     const tried = state.activationAttempt
     if (tried?.from === running.versionFingerprint && tried.to === ready.versionFingerprint) return
@@ -2750,8 +2748,7 @@ export const startStationHosting = (options: {
     )
     for (const state of [...directories.values()]) {
       if (stopped) return
-      awaitQuiet(state)
-      await activateReady(state)
+      await activateWhenQuiet(state)
     }
     for (const state of directories.values()) {
       if (!sourceReservations.has(state.name)) pruneViewHistory(state)
