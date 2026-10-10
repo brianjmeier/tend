@@ -14,6 +14,7 @@ import { reporterOf, type Report } from "../runtime/report"
 import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import type { Convergence } from "./machine-provisioner"
+import { createMachineUpdate } from "./machine-update"
 
 type AttemptResult =
   | { readonly client: DaemonChannelClient | undefined }
@@ -37,6 +38,7 @@ export type RemoteMachineSupervisor = {
   currentClient(): DaemonChannelClient | undefined
   connect(): Promise<DaemonChannelClient | undefined>
   stationSettled(stationId: string): void
+  updatingTo(): string | null
   unreachable(): void
   rearm(): void
   stop(): Promise<void>
@@ -128,32 +130,18 @@ export const createRemoteMachineSupervisor = (options: {
   let attempts = 0
   let disconnectedSince: number | undefined
   let lastReason: ConnectionFailureReason | undefined
-  const settled = new Set<string>()
-  let updating: { readonly convergence: Convergence; landed: boolean; fresh: boolean } | undefined
+  const update = createMachineUpdate(options.ownedStations)
   const setState = (state: ConnectionState | "reconnecting"): void => {
-    if (!stopped && updating === undefined) options.snapshots.setState(state)
+    if (!stopped && update.to() === null) options.snapshots.setState(state)
   }
-  const publishUpdate = (): void => {
-    if (stopped || updating === undefined) return
-    const { convergence: { from, to }, landed, fresh } = updating
-    const owned = options.ownedStations()
-    const loaded = owned.filter((stationId) => settled.has(stationId)).length
-    if (landed && loaded < owned.length) {
-      options.snapshots.setState({ kind: "updating", from, to, loading: { activated: loaded, of: owned.length } })
-      return
-    }
-    if (!landed || !fresh) {
-      options.snapshots.setState({ kind: "updating", from, to, loading: null })
-      return
-    }
-    updating = undefined
-    options.snapshots.setState({ kind: "connected" })
+  const publishUpdate = (state: ConnectionState | null): void => {
+    if (!stopped && state !== null) options.snapshots.setState(state)
   }
   const reasonOf = (error: unknown): ConnectionFailureReason =>
     error instanceof MachineUnavailable && error.reason !== undefined ? error.reason : "transport"
   const failed = (error?: unknown): void => {
     if (stopped) return
-    updating = undefined
+    update.drop()
     disconnectedSince ??= now()
     attempts += 1
     if (error !== undefined) lastReason = reasonOf(error)
@@ -176,7 +164,7 @@ export const createRemoteMachineSupervisor = (options: {
   }
   const reconnecting = (reason: ConnectionFailureReason = "transport"): void => {
     if (stopped) return
-    updating = undefined
+    update.drop()
     if (disconnectedSince === undefined) {
       disconnectedSince = now()
       lastReason = reason
@@ -228,15 +216,13 @@ export const createRemoteMachineSupervisor = (options: {
     deploying = true
     attempting()
     const deployed = yield* Effect.either(owned(() => options.machine.deployDaemon((convergence) => {
-      if (stopped) return
-      updating = { convergence, landed: false, fresh: false }
-      publishUpdate()
+      if (!stopped) publishUpdate(update.begin(convergence))
     }))).pipe(
       Effect.ensuring(Effect.sync(() => { deploying = false })),
     )
     if (stopped) return
     if (Either.isLeft(deployed)) {
-      updating = undefined
+      update.drop()
       if (isMachineUnavailable(deployed.left, options.machine.id)) {
         failed(deployed.left)
         yield* deliver({ client: undefined })
@@ -247,10 +233,7 @@ export const createRemoteMachineSupervisor = (options: {
       return
     }
     adoptedClient = deployed.right
-    if (updating !== undefined) {
-      updating.landed = true
-      publishUpdate()
-    }
+    publishUpdate(update.landed())
     parked = undefined
     failedOpens = 0
     backoff.reset()
@@ -286,10 +269,7 @@ export const createRemoteMachineSupervisor = (options: {
         if (stopped || signal.aborted) return
         activePublisher.publish(snapshot)
         afterPublish?.()
-        if (updating?.landed === true && !updating.fresh) {
-          updating.fresh = true
-          publishUpdate()
-        }
+        publishUpdate(update.answered())
       },
       onClosed: reason => { closed = true; closeReason = reason; reconnecting(reason) },
     }), (abort) => { abortStream = abort }, (error) => {
@@ -380,10 +360,8 @@ export const createRemoteMachineSupervisor = (options: {
       }
       return request.promise
     },
-    stationSettled: (stationId) => {
-      settled.add(stationId)
-      publishUpdate()
-    },
+    stationSettled: (stationId) => publishUpdate(update.settled(stationId)),
+    updatingTo: () => update.to(),
     unreachable: () => setState("reconnecting"),
     rearm: () => {
       if (stopped) return

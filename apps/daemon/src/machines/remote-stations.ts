@@ -2077,10 +2077,8 @@ export const createRemoteStationCoordinator = (options: {
       machines.get(machineId)?.supervisor.currentClient(),
     updatingTo: (machineId) => {
       const managed = machines.get(machineId)
-      const state = managed?.snapshots.connectionState()
-      return managed === undefined || state?.kind !== "updating"
-        ? null
-        : { label: managed.machine.label, to: state.to }
+      const to = managed?.supervisor.updatingTo() ?? null
+      return managed === undefined || to === null ? null : { label: managed.machine.label, to }
     },
     connectForMachine: (machineId) => admit(async () => {
       const existing = machines.get(machineId)
