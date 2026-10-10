@@ -1,4 +1,5 @@
 export const TEND_SKILL_NAME = "tend"
+export const TEND_PAGES_SKILL_NAME = "tend-pages"
 export const TEND_BOARD_DELTA_HEADER = "[tend board]"
 export const TEND_BOARD_COMMENTS_HEADER = "[tend board comments]"
 
@@ -114,30 +115,122 @@ vary by session. For a visual request, draw on the board when available and
 say plainly if a needed operation is unavailable. Check the result when the
 layout is unclear or after a substantial edit.
 
-Draw shapes when the person will move or edit the parts: a flow, a plan,
-a quick sketch, a diagram of at most a dozen boxes. Write a page, an
-html shape, when any one of these holds: the parts need layout or typography
-a shape cannot give; a diagram needs code or notes beside it; it is a mockup
-or static prototype; several items each need detail, then write one page per
-item and an index page, all on one board. A page is visual, not an essay:
-diagrams as Mermaid in <pre class="mermaid"> or inline SVG, code in <pre>,
-tables, before and after side by side. Its stylesheet already has tend-
-classes for callouts, grids, pairs and chips (board.patch lists them).
-Keep its prose to captions and judgments; discussion stays in the
-conversation. A page is static, and board.patch answers which of its
-scripts, links or remote images were removed; fix those. Tend draws a page
-as tall as its content, so never measure pixels; choose its width. Pages
-stand side by side, never one under another; one board holds one piece of
-work, and its index page links to each page. At a cap, do what the refusal
-says. Link a box to the board holding its work with link {id, to}, or a
-page element with data-board-link and data-board-session or
-data-board-station, rather than saying where it is. Give each part the person may comment on a stable id, and revise the
-same page with a set of its html field rather than adding another.
+Draw shapes when the person will move or edit the parts: a flow, a plan, a
+sketch of at most a dozen boxes. For anything with layout, code beside a
+diagram, a mockup, or several items that each need detail, write pages:
+read the ${TEND_PAGES_SKILL_NAME} skill before you draw or write one.
 
 Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision
 is stale, reply under each comment with what you changed, and resolve it only
 when addressed. Never create or remove the person's comments.\n`
+
+
+/** How to write pages and lay out a board of them; loaded when an agent is about to draw one. */
+export const TEND_PAGES_SKILL = `---
+name: ${TEND_PAGES_SKILL_NAME}
+description: Write HTML pages on a Tend board and lay out a board of them. Read before you add or revise an html shape, or before you explain several items on a board.
+---
+
+# Pages on a Tend board
+
+A page is an html shape on the board: \`{id, kind: "html", x, y, w, h, html}\`,
+added with board.patch \`add\` and revised with \`set\` of its \`html\` field. The
+person reads it in place, selects and copies its text, and comments on its
+elements. board.patch's description lists every detail; this is how to use them.
+
+## Shapes or a page
+
+Draw native shapes when the person will move or edit the parts: a flow, a
+plan, a quick sketch, a diagram of at most a dozen boxes. Write a page when any
+one of these holds:
+
+- the parts need layout or typography a shape cannot give;
+- a diagram needs code or notes beside it;
+- it is a mockup or a static prototype;
+- several items each need detail: write one page per item and an index page.
+
+## One board per piece of work
+
+Put a piece of work on one board: an index page first, then one page per item
+beside it, left to right, never stacked one under another. The index lists
+every item with its one-line verdict and a link to its page. Link a page
+element to another board with \`data-board-link="<board>"\` plus
+\`data-board-session\` or \`data-board-station\` (and \`data-board-shape\` for one
+page on it), or link a box with board.patch \`link {id, to}\`. Never write where
+something is in words when a link can take the person there.
+
+A conversation holds a limited number of boards and bytes. At a cap, do what
+the refusal says; do not close boards to make room or split work across
+conversations.
+
+## What a page looks like
+
+Visual first, words second. Keep prose to captions and judgments; discussion
+stays in the conversation.
+
+- Diagrams: Mermaid source in \`<pre class="mermaid">\` (drawn in place, in the
+  person's theme) or inline SVG.
+- Code: \`<pre>\` with the exact lines and their \`file:line\`.
+- Before and after: \`<div class="tend-pair">\` with children carrying
+  \`data-label="Before"\` and \`data-label="After"\`.
+- State at a glance: \`<span class="tend-chip is-good|is-warn|is-bad">\`.
+- A judgment that matters: \`<div class="tend-callout is-warn">\`.
+- Tables: \`<table class="tend-table">\`; cards side by side: \`tend-grid\`.
+
+The page stylesheet already colours these from the person's light or dark
+theme. Write only the CSS a page needs beyond them; never set page-wide
+colours or fonts. Avoid CSS filters and heavy shadows: they make large boards
+slow to draw.
+
+A short page, whole:
+
+\`\`\`html
+<title>#3806 · throttle fix</title>
+<h1 id="title">#3806 · Gru verifies CodeRabbit evidence</h1>
+<p><span class="tend-chip is-good" id="tests">Tests 338/338</span>
+   <span class="tend-chip is-warn" id="threads">10 threads open</span></p>
+<div class="tend-callout is-warn" id="judgment"><strong>Judgment.</strong>
+  The throttle is fixed, but its map is still read from the module, so tests cannot pin it.</div>
+<pre class="mermaid" id="flow">flowchart LR
+  review[Review event] --> gate{Throttle?}
+  gate -->|over limit| drop[Drop]
+  gate -->|ok| verify[Verify evidence]
+</pre>
+<div class="tend-pair" id="change">
+  <div data-label="Before"><pre>const limit = THROTTLE[repo]</pre></div>
+  <div data-label="After"><pre>const limit = throttle.of(repo)</pre></div>
+</div>
+\`\`\`
+
+## Limits
+
+- A page is static: scripts, event handlers, links, forms, remote images and
+  fonts and \`@import\` are removed. board.patch answers with what a page lost
+  (\`pages\`); fix those in the same page. Embed images and fonts as \`data:\`
+  URIs or draw them in SVG.
+- Tend draws a page as tall as its content at the width you give. Choose the
+  width (720–1100 for reading); \`h\` only frames it at first. Never measure
+  or guess pixel heights, and never split one page into several to fit.
+- A page holds at most 131072 characters. If one item needs more, it is two
+  items: give each its own page and link them from the index.
+
+## Revising and comments
+
+Give every part the person may comment on a stable \`id\`, and keep ids across
+revisions. Revise a page with \`set\` of its \`html\` field rather than adding a
+new page beside it. A \`[tend board comments]\` message names each element by
+selector and quotes its text: read the comment, change that element on the
+same page, reply under the comment with what you changed, and resolve it.
+
+## What not to do
+
+- An essay on a page: long paragraphs where a diagram, a pair or a table would show it.
+- Height files, placement scripts or page chunks to work around sizing.
+- One board per item past the cap, or closing boards to make room.
+- A native-shape table standing in for a page, with its links written as text.
+- A second page for a revision of the first.
+`
 
 const legacySkill = (name: string): string => TEND_SKILL.replace(/^name: tend$/m, `name: ${name}`)
 const generalGuidance = TEND_SKILL.replace(/^---\n[\s\S]*?\n---\n/, "").trim()

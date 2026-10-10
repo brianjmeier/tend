@@ -12,7 +12,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_SKILL } from "../../../../packages/tend/src/agent-guidance"
+import { TEND_BOARD_COMMENTS_HEADER, TEND_BOARD_DELTA_HEADER, TEND_PAGES_SKILL, TEND_SKILL } from "../../../../packages/tend/src/agent-guidance"
 
 import {
   assertEmbeddedProgramAdapterSources,
@@ -161,6 +161,8 @@ exit 23
         `arg=<${materialized.piExtensionPath}>`,
         "arg=<--skill>",
         `arg=<${materialized.tendSkillDirectory}>`,
+        "arg=<--skill>",
+        `arg=<${materialized.pagesSkillDirectory}>`,
         "arg=<--no-extensions>",
         "arg=<work now>",
         "stdin=<from-stdin>",
@@ -290,6 +292,11 @@ describe("the Tend skill", () => {
     expect(written).toBe(TEND_SKILL)
     expect(readFileSync(join(materialized.binDirectory, "pi"), "utf8")).toContain(
       '--skill "$adapter_directory/skills/tend"',
+    )
+    expect(materialized.pagesSkillDirectory).toBe(join(stateDirectory, "program-adapters-v1", "skills", "tend-pages"))
+    expect(readFileSync(join(materialized.pagesSkillDirectory, "SKILL.md"), "utf8")).toBe(TEND_PAGES_SKILL)
+    expect(readFileSync(join(materialized.binDirectory, "pi"), "utf8")).toContain(
+      '--skill "$adapter_directory/skills/tend-pages"',
     )
     expect(written.startsWith("---\nname: tend\ndescription: ")).toBe(true)
     expect(written).toContain("Use the Tend MCP server")

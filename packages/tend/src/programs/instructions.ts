@@ -1,10 +1,10 @@
-import { TEND_SKILL, TEND_SKILL_NAME } from "../agent-guidance"
+import { TEND_PAGES_SKILL, TEND_PAGES_SKILL_NAME, TEND_SKILL, TEND_SKILL_NAME } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillNameOf, validSkill, type Skills } from "../skills"
 
-/** The required Tend skill plus an optional authored program skill. */
+/** The required Tend skills plus an optional authored program skill. */
 export const skillsOf = (program: string, selection: unknown): Skills => {
-  const skills: Record<string, string> = { [TEND_SKILL_NAME]: TEND_SKILL }
+  const skills: Record<string, string> = { [TEND_SKILL_NAME]: TEND_SKILL, [TEND_PAGES_SKILL_NAME]: TEND_PAGES_SKILL }
   if (selection === undefined || selection === false) return Object.freeze(skills)
   const selected = typeof selection === "object" && selection !== null && Object.keys(selection).every((key) => key === "source")
     ? (selection as { source?: unknown }).source : undefined
@@ -12,8 +12,8 @@ export const skillsOf = (program: string, selection: unknown): Skills => {
     ? `---\nname: authored-guidance\ndescription: The author's standing instructions for this program. Read before your first reply.\n---\n\n${selected}`
     : selected
   const name = typeof source === "string" ? skillNameOf(source) : undefined
-  if (name === undefined || name === TEND_SKILL_NAME) {
-    speakably(`${program}(...) guidance needs a SKILL.md source with name and description frontmatter, named other than "tend" — or false.`)
+  if (name === undefined || Object.hasOwn(skills, name)) {
+    speakably(`${program}(...) guidance needs a SKILL.md source with name and description frontmatter, named other than "${TEND_SKILL_NAME}" or "${TEND_PAGES_SKILL_NAME}" — or false.`)
   }
   skills[name!] = validSkill(name!, source as string)
   return Object.freeze(skills)

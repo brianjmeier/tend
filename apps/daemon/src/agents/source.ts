@@ -8,7 +8,7 @@ import {
 } from "node:fs/promises"
 import { isAbsolute, join, normalize } from "node:path"
 
-import { TEND_SKILL, TEND_SKILL_NAME } from "../../../../packages/tend/src/agent-guidance"
+import { TEND_PAGES_SKILL, TEND_PAGES_SKILL_NAME, TEND_SKILL, TEND_SKILL_NAME } from "../../../../packages/tend/src/agent-guidance"
 
 import { writeOwnerFile } from "../state/owner-file"
 
@@ -41,13 +41,14 @@ if [ "\${TEND_PI_GUIDANCE_SUPPLIED-}" = "1" ]; then
   exec pi --extension "$adapter_directory/pi-extension.ts" "$@"
 fi
 unset TEND_PI_GUIDANCE_SUPPLIED
-exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_SKILL_NAME}" "$@"
+exec pi --extension "$adapter_directory/pi-extension.ts" --skill "$adapter_directory/skills/${TEND_SKILL_NAME}" --skill "$adapter_directory/skills/${TEND_PAGES_SKILL_NAME}" "$@"
 `
 
 export type MaterializedProgramAdapters = {
   readonly binDirectory: string
   readonly piExtensionPath: string
   readonly tendSkillDirectory: string
+  readonly pagesSkillDirectory: string
 }
 
 export type ProgramAdapterPathPolicy = {
@@ -194,6 +195,12 @@ export const materializeProgramAdapters = async (options: {
   if (!(await hasExactPrivateContents(tendSkillPath, TEND_SKILL, 0o600))) {
     await writeOwnerFile(tendSkillPath, TEND_SKILL, 0o600)
   }
+  const pagesSkillDirectory = join(skillsDirectory, TEND_PAGES_SKILL_NAME)
+  await ensurePrivateDirectory(pagesSkillDirectory)
+  const pagesSkillPath = join(pagesSkillDirectory, "SKILL.md")
+  if (!(await hasExactPrivateContents(pagesSkillPath, TEND_PAGES_SKILL, 0o600))) {
+    await writeOwnerFile(pagesSkillPath, TEND_PAGES_SKILL, 0o600)
+  }
   if (options.cliLaunch !== undefined) {
     const tendLauncherPath = join(binDirectory, "tend")
     const launcher = cliLauncherScript(options.cliLaunch)
@@ -201,7 +208,7 @@ export const materializeProgramAdapters = async (options: {
       await writeOwnerFile(tendLauncherPath, launcher, 0o700)
     }
   }
-  return { binDirectory, piExtensionPath, tendSkillDirectory }
+  return { binDirectory, piExtensionPath, tendSkillDirectory, pagesSkillDirectory }
 }
 
 export const assertEmbeddedProgramAdapterSources = () => {

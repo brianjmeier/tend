@@ -23,15 +23,16 @@ const PROGRAMS = [
   { name: "opencode", make: (guidance?: false | { source: string }) => opencode(guidance === undefined ? undefined : { guidance }), },
 ] as const
 
-test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s always carries Tend's skill and can add authored guidance", (_name, { make }) => {
+test.each(PROGRAMS.map((program) => [program.name, program] as const))("%s always carries Tend's skills and can add authored guidance", (_name, { make }) => {
   const custom = "---\nname: my-pairing\ndescription: My pairing preferences.\n---\nAsk before drawing.\n"
-  expect(Object.keys(make().skills!)).toEqual(["tend"])
-  expect(Object.keys(make(false).skills!)).toEqual(["tend"])
+  expect(Object.keys(make().skills!)).toEqual(["tend", "tend-pages"])
+  expect(Object.keys(make(false).skills!)).toEqual(["tend", "tend-pages"])
   expect(make(false).skills!.tend).toBe(make().skills!.tend)
   expect(make({ source: custom }).skills!["my-pairing"]).toBe(custom)
-  expect(Object.keys(make({ source: custom }).skills!).sort()).toEqual(["my-pairing", "tend"])
+  expect(Object.keys(make({ source: custom }).skills!).sort()).toEqual(["my-pairing", "tend", "tend-pages"])
   expect(() => make({ source: "" })).toThrow(/frontmatter/)
-  expect(() => make({ source: custom.replace("my-pairing", "tend") })).toThrow(/other than "tend"/)
+  expect(() => make({ source: custom.replace("my-pairing", "tend") })).toThrow(/other than "tend" or "tend-pages"/)
+  expect(() => make({ source: custom.replace("my-pairing", "tend-pages") })).toThrow(/other than "tend" or "tend-pages"/)
 })
 
 test.each(SHIPPED_AGENT_CATALOG.map((program) => [program.id, program] as const))("the launch's skills reach %s by its own route, and none reach it without them", (_id, program) => {
@@ -284,7 +285,7 @@ test.each([
   expect(program.skills?.["authored-guidance"]).toEndWith(source)
   expect(Object.values(program.files ?? {}).join("\n")).not.toContain("Keep worker notes.")
   expect(program.skills?.tend).toContain("Use the Tend MCP server")
-  expect(Object.keys(program.skills!).sort()).toEqual(["authored-guidance", "tend"])
+  expect(Object.keys(program.skills!).sort()).toEqual(["authored-guidance", "tend", "tend-pages"])
   const ruled = "---\n\n# Authored notes\n\nKeep worker notes."
   expect(make({ guidance: { source: ruled } }).skills?.["authored-guidance"]).toEndWith(ruled)
 })

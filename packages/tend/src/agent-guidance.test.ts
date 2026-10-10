@@ -6,6 +6,8 @@ import {
   TEND_BOARD_COMMENTS_HEADER,
   TEND_BOARD_DELTA_HEADER,
   TEND_PRESENCE,
+  TEND_PAGES_SKILL,
+  TEND_PAGES_SKILL_NAME,
   TEND_SKILL,
   TEND_SKILL_NAME,
 } from "./agent-guidance"
@@ -36,29 +38,32 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL.length).toBeLessThan(7_200)
   })
 
-  it("teaches when to draw shapes and when to write a page", () => {
+  it("keeps the always-loaded skill to the shapes-or-page rule and sends page work to tend-pages", () => {
     const plain = TEND_SKILL.replace(/\s+/g, " ")
+    expect(plain).toContain("Draw shapes when the person will move or edit the parts")
+    expect(plain).toContain(`read the ${TEND_PAGES_SKILL_NAME} skill before you draw or write one`)
+    expect(plain).not.toContain("tend-callout")
+  })
+
+  it("teaches pages and boards of pages in its own loadable skill", () => {
+    expect(validSkills({ [TEND_PAGES_SKILL_NAME]: TEND_PAGES_SKILL })).toEqual({ [TEND_PAGES_SKILL_NAME]: TEND_PAGES_SKILL })
+    const plain = TEND_PAGES_SKILL.replace(/\s+/g, " ")
     for (const phrase of [
-      "Draw shapes when the person will move or edit the parts",
-      "a diagram of at most a dozen boxes",
       "when any one of these holds",
-      "one page per item and an index page, all on one board",
-      "A page is visual, not an essay",
-      'Mermaid in <pre class="mermaid"> or inline SVG',
-      "tend- classes for callouts, grids, pairs and chips",
-      "discussion stays in the conversation",
-      "board.patch answers which of its scripts, links or remote images were removed",
-      "Tend draws a page as tall as its content, so never measure pixels",
-      "stable id",
-      "a set of its html field",
-      "Pages stand side by side, never one under another",
-      "one board holds one piece of work",
-      "its index page links to each page",
+      "one page per item and an index page",
+      "never stacked one under another",
+      "data-board-link",
+      "link {id, to}",
       "At a cap, do what the refusal says",
-      "Link a box to the board holding its work with link {id, to}, or a page element with data-board-link and data-board-session or data-board-station, rather than saying where it is",
+      'Mermaid source in `<pre class="mermaid">`',
+      "tend-pair",
+      "tend-chip is-good|is-warn|is-bad",
+      "Avoid CSS filters",
+      "Never measure or guess pixel heights",
+      "fix those in the same page",
+      "stable `id`",
+      "Height files, placement scripts or page chunks",
     ]) expect(plain).toContain(phrase)
-    expect(plain).not.toContain("more than a screen of prose")
-    expect(plain).not.toMatch(/chunk|height file|close (a |the )?boards? to make room/i)
   })
 
   it("teaches composition, bounded work, and guarded writes", () => {
