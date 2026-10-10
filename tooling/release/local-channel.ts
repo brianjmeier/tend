@@ -7,7 +7,6 @@ import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
 import { compareToChannel, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_ORIGIN, LOCAL_UPDATES_PORT, MANIFEST_NAME, type Manifest, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
 
-
 export type LocalChannelHost = Readonly<{
   root: string
   home: string
