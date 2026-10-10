@@ -407,12 +407,12 @@ test("replacing an isolated view retires the previous frame's action port", asyn
   expect(dispatched).toEqual([])
 })
 
-test("an isolated view of a frozen row answers its action with the updating words and never reaches the port", async () => {
+test("an isolated view of an updating machine's row answers its action with the daemon's refusal verbatim", async () => {
   const station = aStation("workers", "frozen-module", { frame: { kind: "provisioning", detail: "dev-brian · updating to alpha.86" } })
   const dispatched: string[] = []
   const client = {
     fetchViewBundle: async () => { throw new Error("parent import attempted") },
-    dispatchAction: async (_station: string, action: string) => { dispatched.push(action); return {} },
+    dispatchAction: async (_station: string, action: string) => { dispatched.push(action); throw new Error("dev-brian is updating to alpha.86") },
     stationPrograms: noStationPrograms,
     isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
   }
@@ -422,8 +422,8 @@ test("an isolated view of a frozen row answers its action with the updating word
   const port = client.isolatedViews.portFor(target)
   const answer = new Promise<unknown>(resolve => { port.onmessage = event => resolve(event.data) })
   port.postMessage({ kind: "action", id: 1, name: "fix", input: {} })
-  expect(await answer).toEqual({ kind: "action-error", id: 1, message: "dev-brian · updating to alpha.86" })
-  expect(dispatched).toEqual([])
+  expect(await answer).toEqual({ kind: "action-error", id: 1, message: "dev-brian is updating to alpha.86" })
+  expect(dispatched).toEqual(["fix"])
 })
 
 const failureOf = (root: ParentNode) => {
@@ -1120,7 +1120,7 @@ describe("RegionView", () => {
     )
   })
 
-  test("a frozen row of an updating machine is read-only: its press answers the updating words and never reaches the port", async () => {
+  test("a press on an updating machine's row goes to the daemon, and its refusal is what the row shows", async () => {
     const world = recordingClient(() =>
       Promise.resolve(
         globalsReactSource(
@@ -1137,13 +1137,17 @@ describe("RegionView", () => {
       ),
     )
     const frozen = aStation("frozen-dispatch", "fp1", { frame: { kind: "provisioning", detail: "dev-brian · updating to alpha.86" } })
-    const view = renderRegion(frozen, world.client)
+    const refused: string[] = []
+    const view = renderRegion(frozen, { ...world.client, dispatchAction: async (_stationId: string, action: string) => {
+      refused.push(action)
+      throw new Error("dev-brian is updating to alpha.86")
+    } })
 
     await waitFor(() => expect(view.getByText("Go")).toBeDefined())
     fireEvent.click(view.getByText("Go"))
 
-    await waitFor(() => expect(view.getByText("dev-brian · updating to alpha.86")).toBeDefined())
-    expect(world.dispatched).toEqual([])
+    await waitFor(() => expect(view.getByText("dev-brian is updating to alpha.86")).toBeDefined())
+    expect(refused).toEqual(["do-thing"])
   })
 
   test("a spawn the daemon refuses for a missing program or terminal prints the daemon's sentence verbatim — quotes, dash and install words intact (C2)", async () => {

@@ -142,11 +142,8 @@ type QueuedRun = { readonly begin: () => void; readonly cancel: () => void }
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
   typeof value === "object" && value !== null && typeof (value as { then?: unknown }).then === "function"
 
-const frozenDetailOf = (frame: TendBoardStation["frame"]): string | null =>
-  frame?.kind === "provisioning" ? frame.detail : null
-
 export const useRegionStart = (
-  station: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon" | "frame">,
+  station: Pick<TendBoardStation, "id" | "agent" | "agentLabel" | "agentIcon">,
   client: Pick<TendClientPort, "dispatchAction" | "stationPrograms">,
 ): { readonly dispatch: RegionProps["dispatch"]; readonly start: RegionStart | undefined } => {
   const standing = useRef<StandingRun | null>(null)
@@ -160,15 +157,13 @@ export const useRegionStart = (
     }
   }, [])
   const stationId = station.id
-  const frozen = frozenDetailOf(station.frame)
   const { agent, agentLabel, agentIcon } = station
   const dispatch = useCallback<RegionProps["dispatch"]>(
     (action, input) => {
-      if (frozen !== null) return Promise.reject(new Error(frozen))
       const program = standing.current?.program ?? null
       return client.dispatchAction(stationId, action, input, program === null ? undefined : { program })
     },
-    [client, stationId, frozen],
+    [client, stationId],
   )
   const start = useMemo<RegionStart | undefined>(
     () =>
@@ -666,8 +661,6 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
   const sentHref = useRef<string | null>(null)
   const settled = useRef(onPresentationSettled)
   settled.current = onPresentationSettled
-  const frozen = useRef(frozenDetailOf(station.frame))
-  frozen.current = frozenDetailOf(station.frame)
   const failedRevision = useRef<number | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
@@ -749,9 +742,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
           }
           if (frame.current === null) return
           try {
-            const dispatchUnlessFrozen: typeof client.dispatchAction = (stationId, action, input, options) =>
-              frozen.current === null ? client.dispatchAction(stationId, action, input, options) : Promise.reject(new Error(frozen.current))
-            channel.current = openIsolatedViewChannel(frame.current, station.id, dispatchUnlessFrozen, isolated.postFrame, status => {
+            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.postFrame, status => {
               if (status.kind === "error") retire(status.message)
               else { setError(null); if (station.view !== null) settled.current?.(station.view.fingerprint) }
             })
