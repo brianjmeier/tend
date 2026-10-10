@@ -10,7 +10,7 @@ import {
   stateDocumentGenerationPath,
   stateDocumentRolledBackPath,
 } from "../../daemon/src/state/state-document-store"
-import { isRemoteMachineId } from "../../daemon/src/machines/machine-id"
+import { decodeRemoteOwnershipLedger, REMOTE_OWNERSHIP_FILENAME } from "../../daemon/src/machines/remote-ownership"
 import { relateBuilds } from "../../../packages/protocol/src/build-version"
 import { isBuildIdentity, isRecord } from "../../../packages/protocol/src/wire-vocabulary"
 import { EXIT_OK, EXIT_REFUSED, EXIT_USAGE } from "./tend-api"
@@ -129,21 +129,13 @@ type RemotesRollback = {
 
 type RollbackPlan = MacRollback | RemotesRollback
 
-const invalidLedger = (): never => {
-  throw new RollbackRefusal("The remote station ownership ledger is invalid.")
-}
-
 const remoteMachinesOf = (ledger: string | undefined): readonly string[] => {
   if (ledger === undefined) return []
-  let parsed: unknown
   try {
-    parsed = JSON.parse(ledger)
-  } catch {
-    return invalidLedger()
+    return [...new Set(decodeRemoteOwnershipLedger(ledger).map((station) => station.machineId))]
+  } catch (error) {
+    throw new RollbackRefusal(error instanceof Error ? error.message : String(error))
   }
-  if (!isRecord(parsed) || !Array.isArray(parsed.stations)) return invalidLedger()
-  return [...new Set(parsed.stations.map((station: unknown) =>
-    isRecord(station) && isRemoteMachineId(station.machineId) ? station.machineId : invalidLedger()))]
 }
 
 const BUNDLE_VERSION = /<key>CFBundleShortVersionString<\/key>\s*<string>([^<]*)<\/string>/
@@ -164,7 +156,7 @@ const cycleSuffix = (cycle: number): string => (cycle === 1 ? "" : `.~${cycle}~`
 
 const newerRemotesThan = async (io: RollbackIo, target: string): Promise<readonly RemoteDowngrade[]> => {
   const remotes: RemoteDowngrade[] = []
-  const ledger = await io.files.readText(join(io.stateDirectory, "remote-station-ownership-v1.json"))
+  const ledger = await io.files.readText(join(io.stateDirectory, REMOTE_OWNERSHIP_FILENAME))
   for (const machineId of remoteMachinesOf(ledger)) {
     const buildId = await downgradeChoiceFor(io.stateDirectory, machineId).lastRemoteBuild()
     if (buildId !== undefined && relateBuilds(target, buildId) === "remote-newer") remotes.push({ machineId, buildId })

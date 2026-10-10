@@ -991,6 +991,18 @@ describe("rollback", () => {
     ])
   })
 
+  test("a remote station ownership ledger the daemon would refuse stops the rollback before anything moves", async () => {
+    const fixture = await rollbackFixture()
+    const ledger = join(fixture.stateDirectory, "remote-station-ownership-v1.json")
+    const valid = JSON.parse(await readFile(ledger, "utf8"))
+    await writeFile(ledger, JSON.stringify({ ...valid, stations: [...valid.stations, valid.stations[0]] }))
+
+    expect(await runTendRollback(["--yes"], fixture.io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe("tend: The remote station ownership ledger is invalid.\n")
+    expect(fixture.calls).toEqual([])
+  })
+
   test("off the Mac it refuses", async () => {
     const fixture = await rollbackFixture()
 

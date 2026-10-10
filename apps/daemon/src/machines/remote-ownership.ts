@@ -16,7 +16,7 @@ import { decodeSnapshot } from "../transport/daemon-channel-client"
 import type { WireSnapshot } from "../state/state-document"
 import { isRemoteMachineId } from "./machine-id"
 
-const OWNERSHIP_FILENAME = "remote-station-ownership-v1.json"
+export const REMOTE_OWNERSHIP_FILENAME = "remote-station-ownership-v1.json"
 const MAXIMUM_LEDGER_BYTES = 512 * 1024
 const MAXIMUM_OWNERSHIPS = 1_024
 const MAXIMUM_INTERRUPTED_WRITES = 64
@@ -95,7 +95,7 @@ const decodeEntry = (value: unknown): RemoteStationOwnership => {
   return entry as unknown as RemoteStationOwnership
 }
 
-const decodeLedger = (source: string): RemoteStationOwnership[] => {
+export const decodeRemoteOwnershipLedger = (source: string): RemoteStationOwnership[] => {
   let value: unknown
   try {
     value = JSON.parse(source)
@@ -245,11 +245,11 @@ export const openRemoteOwnershipLedger = async (options: {
   await Promise.all(
     interrupted.map((name) => removeIfPresent(join(options.stateDirectory, name))),
   )
-  const path = join(options.stateDirectory, OWNERSHIP_FILENAME)
+  const path = join(options.stateDirectory, REMOTE_OWNERSHIP_FILENAME)
   let entries: RemoteStationOwnership[] = []
   let ledgerPresent = true
   try {
-    entries = decodeLedger(await readLedgerFile(files, path, uid, MAXIMUM_LEDGER_BYTES))
+    entries = decodeRemoteOwnershipLedger(await readLedgerFile(files, path, uid, MAXIMUM_LEDGER_BYTES))
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
     ledgerPresent = false
@@ -297,7 +297,7 @@ export const openRemoteOwnershipLedger = async (options: {
     replace: async (nextEntries) => {
       const previousEntries = entries
       const previousLedgerPresent = ledgerPresent
-      const ordered = decodeLedger(
+      const ordered = decodeRemoteOwnershipLedger(
         JSON.stringify({ version: 1, stations: nextEntries }),
       ).sort((left, right) =>
         left.stationId.localeCompare(right.stationId),
