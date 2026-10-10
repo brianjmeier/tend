@@ -498,6 +498,7 @@ const boot = bootDaemonWithRollback({
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
     const updateLine = machineId === "local" ? createUpdateLine() : createRemoteUpdateLine(machineId)
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
+    const proceduresServed = Promise.withResolvers<ReturnType<typeof buildProcedures>>()
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
       leaseOpen: () => conversations.leaseOpen(),
       runtime,
@@ -529,10 +530,10 @@ const boot = bootDaemonWithRollback({
       },
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
-      readLogGroups: async () => decodeLogGroupListing(await (routedProcedures?.procedures ?? localProcedures)["logs.groups"]!({})),
+      readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
       reports: {
         file: (stationId, input) => reports.fileByStation(stationId, input),
-        list: async () => decodeReportListing(await (routedProcedures?.procedures ?? localProcedures)["reports.list"]!({})),
+        list: async () => decodeReportListing(await (await proceduresServed.promise)["reports.list"]!({})),
       },
       readStationSource: async (_stationId, input) => {
         if (stationLoads) return stationLoads.source(input)
@@ -754,6 +755,7 @@ const boot = bootDaemonWithRollback({
             },
           })
         : undefined
+    proceduresServed.resolve(routedProcedures?.procedures ?? localProcedures)
 
     const updates = createUpdateHolds({
       conversations,
