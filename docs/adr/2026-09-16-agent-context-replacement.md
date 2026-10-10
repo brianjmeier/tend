@@ -77,3 +77,22 @@ move was to guess — a hunt for the repository on GitHub.
   same history. The app lists it under the context's ⋯ as *History*.
 - Creating a context from an agent, and loading a source from a machine other
   than the one the fronting context runs on, stay refused.
+
+## Amendment 2026-10-09: a replace can land in a carried tree
+
+A station that carries a tree to its machine (IH-07) takes changes made there
+back through the same press. `stations.load` with `operation: { kind:
+"replace", expectedStationId, expectedSourceDigest, carried: { slot, path } }`
+replaces one subtree the slot's `.tend-carry` lists, under that slot's
+resolved `from` on the owner, and the station itself does not reactivate.
+One proposal is one listed subtree, and `expectedSourceDigest` is that
+subtree's carry digest, so a one-line edit does not travel as the whole tree.
+The owner applies the carry's own filter: a proposed file the manifest does
+not list is refused, and a staged replace file is never listed. Symlinks are
+named only where the carry lists them; an owner file the machine holds as a
+symlink, or under one, is refused rather than removed, and so is an owner
+file in a directory where the proposal shows no file, since a capture against
+an expected manifest never looks inside such a directory. Only the machine
+the carry goes to, or the person, lands a carried replace. History records it
+with `carried: { slot, path, from }`; the rest of this decision — one press,
+the message, the refusal words — is unchanged.
