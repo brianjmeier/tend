@@ -5,6 +5,7 @@ import { threadsAwaitingAuthor } from "./facts"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 import { READS } from "./rules.reads"
+import { explainRow } from "./view"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 
@@ -142,6 +143,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
   return {
     number: pr.gh.number,
     head: pr.gh.head,
+    row: explainRow(pr, me, switches, ledger),
     lanes: {
       fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),

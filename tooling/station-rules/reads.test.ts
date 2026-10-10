@@ -28,6 +28,25 @@ const imports = `import { rule, wait, type Holds } from "../../lib/rules-engine/
 const facts = `type Facts = { gh: { head: string; isDraft: boolean; threads: { resolved: boolean }[] }; memory: { owed: boolean } }`
 const run = (text: string, files: readonly { path: string; text: string }[]) => analyzeReads({ sources: [...api, { path: entry, text }, ...files], libs, links: [], entries: [entry] })
 
+test("nested plain gate tables retain predicate and selected-value helper reads", () => {
+  const definitions = run(`${imports}
+type Facts = { gh: { failing: boolean; conflicts: boolean; head: string }; me: string }
+type Gate = { tone: string; holds: (gh: Facts["gh"], me: string) => boolean; says: (gh: Facts["gh"], me: string) => string }
+const gate = (tone: string, holds: Gate["holds"], says: Gate["says"]): Gate => ({ tone, holds, says })
+const CI = [gate("bad", gh => gh.failing, gh => gh.head), gate("ok", gh => true, gh => "green")]
+const REBASE = [gate("bad", (gh, me) => gh.conflicts && me !== "", gh => "conflict")]
+const GATES = [{ id: "ci", table: CI }, { id: "rebase", table: REBASE }]
+const pick = (table: readonly Gate[], gh: Facts["gh"], me: string) => table.find(entry => entry.holds(gh, me)) ?? table[table.length - 1]!
+const gatesOf = (gh: Facts["gh"], me: string) => GATES.map(({ id, table }) => {
+  const picked = pick(table, gh, me)
+  return { id, tone: picked.tone, facts: [picked.says(gh, me)] }
+})
+export const broken = rule("broken", "no bad gate", (f: Facts) => gatesOf(f.gh, f.me).some(gate => gate.tone === "bad"))`, [])
+  expect(definitions).toEqual([
+    { name: "broken", at: `${entry}:13`, via: `${entry}:13`, reads: ["gh.conflicts", "gh.failing", "gh.head", "me"], problems: [], impure: [], mutable: [] },
+  ])
+})
+
 test("closure-root reads preserve the original subject through a forwarded rule and retain mapped view reads", () => {
   const input = { sources: [...api, { path: entry, text: `${imports}
 import { engineFor } from "../../lib/rules-engine/table"

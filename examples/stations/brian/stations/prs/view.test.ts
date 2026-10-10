@@ -1,0 +1,105 @@
+import { expect, test } from "bun:test"
+import { explainRow, rowOf, SITUATIONS } from "./view"
+import { lanes } from "./lanes"
+import { emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
+import { NO_PROJECTS } from "./lib/inbox"
+import { DEV, NOW, headOf } from "./testing/world"
+import { pullsOf } from "./testing/board"
+import { explainPr } from "./policy"
+
+import type { PullRequest, Switches } from "./memory"
+const switches: Switches = { fixing: "off", reviewing: "off" }
+const render = (pr: PullRequest, ledger: Ledger) => rowOf(pr, DEV, switches, Date.parse(NOW), ledger, NO_PROJECTS, () => null, null)
+
+test("an additional Facts-rooted row check explains its values without separate root registration", () => {
+  const engine = engineFor<Parameters<typeof SITUATIONS.otherwise.value>[0]>()
+  const check = engine.check("owesFix", "nothing owed", f => f.fix.outstanding.length > 0)
+  const rows = SITUATIONS.rows
+  SITUATIONS.rows = [engine.branch("Additional Facts check", [check], SITUATIONS.otherwise.value), ...rows]
+  try {
+    const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, ci: "failing" }] })
+    const explanation = explainRow(pr!, DEV, switches, emptyLedger())
+    expect(explanation.matched).toBe("Additional Facts check")
+    expect(explanation.checks[0]?.reads).toEqual([{ path: "fix.outstanding", kind: "list", length: 1 }])
+    const [clear] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV }] })
+    expect(explainRow(clear!, DEV, switches, emptyLedger()).passedOver[0]?.failed.reads).toEqual([
+      { path: "fix.outstanding", kind: "list", length: 0 },
+    ])
+  } finally {
+    SITUATIONS.rows = rows
+  }
+})
+
+for (const fault of [{ ci: "failing" as const }, { hasConflicts: true }, { changesRequestedBy: ["reviewer-alpha"] }, { threads: [{ by: "reviewer-alpha" }] }, { dequeuedReason: "CI failed" }]) {
+  test(`a resting own draft with ${JSON.stringify(fault)} is broken without changing its headline or press`, () => {
+    const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, isDraft: true, ...fault }] })
+    expect(render(pr!, emptyLedger())).toMatchObject({ plate: "yourDrafts", press: null, state: "broken", headline: "draft", headlineTone: "none" })
+  })
+}
+
+test("a fix that needs the person stays needs even with a bad gate", () => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3801, author: DEV, ci: "failing" }] })
+  expect(render(pr!, emptyLedger())).toMatchObject({ plate: "needsYou", press: "fix", state: "needs", headline: "failing", headlineTone: "bad" })
+})
+
+test("a later PR reviewed here says the verdict even when the usual headline is a failed review", () => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, myReviewAt: headOf(3802), myVerdictAt: headOf(3802), myVerdict: "CHANGES_REQUESTED", isDraft: true, remembered: { hasGivenUpAtHead: true } }] })
+  expect(render(pr!, emptyLedger())).toMatchObject({ plate: "later", state: "resting", press: null, headline: "requested changes at this head", headlineTone: "bad" })
+})
+
+test("a reviewed head with a new ask keeps its queued headline while review work remains owed", () => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, myReviewAt: headOf(3802), rereviewAsks: [{ id: "again", at: Date.parse(NOW) }] }] })
+  const modes: Switches = { fixing: "off", reviewing: "on" }
+  expect(rowOf(pr!, DEV, modes, Date.parse(NOW), emptyLedger(), NO_PROJECTS, () => null, null)).toMatchObject({ plate: "later", headline: "automatic review queued", headlineTone: "none" })
+})
+
+test("the PR explanation carries the board row and actual PR-root and Facts-root read values", () => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV], ci: "failing" }] })
+  const explanation = explainPr(pr!, DEV, emptyLedger(), lanes, switches)
+  expect(explanation.row.matched).toBe("Later")
+  expect(explanation.row.passedOver.find(entry => entry.row === "Muted")?.failed.reads).toEqual([
+    { path: "gh.head", kind: "value", value: headOf(3802) },
+    { path: "memory.mutedAt", kind: "value", value: null },
+  ])
+  expect(explanation.row.passedOver.find(entry => entry.row === "Yours")?.failed.reads).toEqual([
+    { path: "gh.author", kind: "value", value: "reviewer-alpha" },
+    { path: "input", kind: "value", value: DEV },
+  ])
+  for (const entry of explanation.row.passedOver) expect(Array.isArray(entry.failed.reads)).toBe(true)
+})
+
+test("a shown review row explains outstanding work from the Facts root", () => {
+  const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, requestedReviewers: [DEV] }] })
+  const explanation = explainPr(pr!, DEV, emptyLedger(), lanes, switches)
+  expect(explanation.row.matched).toBe("Asked you")
+  expect(explanation.row.checks.find(check => check.name === "owesReview")?.reads).toEqual([
+    { path: "review.outstanding", kind: "list", length: 1 },
+  ])
+})
+
+
+test("explain includes the facts choosing broken and reviewed-here presentation rows", () => {
+  const [own, other] = pullsOf({ now: NOW, prs: [
+    { number: 3801, author: DEV, isDraft: true, ci: "failing" },
+    { number: 3802, myReviewAt: headOf(3802) },
+  ] })
+  const broken = explainPr(own!, DEV, emptyLedger(), lanes, switches).row.life
+  expect(broken.matched).toBe("Broken")
+  expect(broken.checks[0]?.reads).toEqual(expect.arrayContaining([
+    { path: "state", kind: "value", value: "resting" },
+    { path: "pr.gh.isCiFailing", kind: "value", value: true },
+    { path: "pr.gh.author", kind: "value", value: DEV },
+    { path: "me", kind: "value", value: DEV },
+  ]))
+  const reviewed = explainPr(other!, DEV, emptyLedger(), lanes, switches).row.headline
+  expect(reviewed.matched).toBe("Reviewed here")
+  expect(reviewed.checks[0]?.reads).toEqual([
+    { path: "plate", kind: "value", value: "later" },
+    { path: "pr.gh.head", kind: "value", value: headOf(3802) },
+    { path: "pr.gh.myLastReviewAt", kind: "value", value: headOf(3802) },
+    { path: "review.outstanding", kind: "list", length: 0 },
+  ])
+  expect(explainPr(own!, DEV, emptyLedger(), lanes, switches).row.headline.passedOver[0]?.failed.reads).toEqual(expect.arrayContaining([
+    { path: "plate", kind: "value", value: "yourDrafts" },
+  ]))
+})

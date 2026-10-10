@@ -271,3 +271,93 @@ export const ready = rule("ready", "held", (subject: boolean) => derived(subject
 test("deterministic date parsing and UTC construction do not call the clock", async () => {
   expect(await lint(`export const ready = rule("ready", "held", (subject: { at: string }) => Date.parse(subject.at) > Date.UTC(2020, 0, 1))`, [])).toEqual([])
 })
+
+const tableApi = {
+  path: "examples/stations/brian/lib/rules-engine/table.ts",
+  text: `export const engineFor = <F>() => {
+  const branch = <R>(name: string, checks: unknown[], value: (f: F) => R) => ({ name, checks, value })
+  const otherwise = <R>(name: string, value: (f: F) => R) => ({ name, value })
+  return { branch, otherwise }
+}`,
+}
+const lintRows = (text: string) => checkStationRules(async () => ({
+  sources: [tableApi, { path: fixture, text: `import { engineFor } from "../../lib/rules-engine/table"
+const engine = engineFor<{ ready: boolean; text: string | null; count: number }>()
+${text}` }],
+  libs, links: [], entries: [fixture],
+}))
+
+for (const [body, decision] of [
+  ['f.ready ? "ready" : "waiting"', "conditional expressions"],
+  ['{ if (f.ready) return "ready"; return "waiting" }', "if statements"],
+  ['{ switch (f.ready) { default: return "waiting" } }', "switch statements"],
+  ['f.ready && "ready"', "value-picking &&"],
+  ['f.text || "waiting"', "value-picking ||"],
+  ['f.text ?? "waiting"', "value-picking ??"],
+]) {
+  for (const constructor of ["branch", "otherwise"]) {
+    test(`${constructor} values refuse ${decision}`, async () => {
+      const checks = constructor === "branch" ? "[], " : ""
+      expect(await lintRows(`export const row = engine.${constructor}("Ready", ${checks}f => ${body})`)).toEqual([
+        `${fixture}:3: row Ready value must not contain ${decision}`,
+      ])
+    })
+  }
+}
+
+test("row factories and their returned closures cannot hide display decisions", async () => {
+  expect(await lintRows(`const shown = (text: string) => (f: { ready: boolean }) => ({ text: f.ready ? text : "waiting" })
+const row = (name: string, text: string) => engine.branch(name, [], shown(text))
+export const ready = row("Ready", "ready")`)).toEqual([
+    `${fixture}:3: row Ready value must not contain conditional expressions`,
+  ])
+})
+
+test("a returned closure referenced through an alias is still a row value", async () => {
+  expect(await lintRows(`const shown = () => {
+  const value = (f: { text: string | null }) => f.text ?? "waiting"
+  return value
+}
+export const ready = engine.otherwise("Ready", shown())`)).toEqual([
+    `${fixture}:4: row Ready value must not contain value-picking ??`,
+  ])
+})
+
+test("row callbacks cannot hide value picking", async () => {
+  expect(await lintRows(`export const ready = engine.otherwise("Ready", f => [f.text].map(text => text || "waiting"))`)).toEqual([
+    `${fixture}:3: row Ready value must not contain value-picking ||`,
+  ])
+})
+
+test("row values allow boolean logic, data, and calls to named derived helpers", async () => {
+  expect(await lintRows(`const headline = (f: { text: string | null }) => f.text ?? "waiting"
+export const ready = engine.branch("Ready", [], f => ({ text: headline(f), ready: f.ready && f.count > 0, held: f.ready || f.count === 0, fallback: f.ready ?? false }))
+export const waiting = engine.otherwise("Waiting", f => headline(f))`)).toEqual([])
+})
+
+
+test("every closure a value factory can return is linted", async () => {
+  expect(await lintRows(`const shown = (ready: boolean) => {
+  if (ready) return (f: { text: string | null }) => f.text ?? "waiting"
+  return (f: { text: string | null }) => f.text
+}
+export const ready = engine.otherwise("Ready", shown(true))`)).toEqual([
+    `${fixture}:4: row Ready value must not contain value-picking ??`,
+  ])
+})
+
+test("a factory returning a conditional pair of closures cannot hide their decisions", async () => {
+  expect(await lintRows(`const shown = (ready: boolean) => ready
+  ? (f: { text: string | null }) => f.text ?? "ready"
+  : (f: { text: string | null }) => f.text || "waiting"
+export const ready = engine.otherwise("Ready", shown(true))`)).toEqual([
+    `${fixture}:4: row Ready value must not contain value-picking ??`,
+    `${fixture}:5: row Ready value must not contain value-picking ||`,
+  ])
+})
+
+test("a boolean-or-null result still picks a value", async () => {
+  expect(await lintRows(`export const ready = engine.otherwise("Ready", f => f.text && f.ready)`)).toEqual([
+    `${fixture}:3: row Ready value must not contain value-picking &&`,
+  ])
+})

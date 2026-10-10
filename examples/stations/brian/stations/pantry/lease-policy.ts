@@ -49,9 +49,11 @@ const hasFailed = readiness.guard("hasFailed", "The database has not failed.", (
 const isReady = readiness.guard("isReady", "The database is still starting.", (database): database is Instance & { state: "ready" } => database !== null && database.state === "ready");
 const hasConnection = readiness.guard("hasConnection", "The database has not supplied its connection yet.", (database): database is Instance & { connect: DatabaseConnect } => database !== null && database.connect !== undefined);
 
+const failedReason = (database: Instance): string => database.error === undefined ? LOST : `The database failed to start: ${database.error}`;
+
 const READINESS = readiness.table<Readiness>([
 	readiness.branch("lost", [isLost], () => ({ kind: "refuse", reason: LOST })),
-	readiness.branch("failed", [hasFailed], (database) => ({ kind: "refuse", reason: database.error === undefined ? LOST : `The database failed to start: ${database.error}` })),
+	readiness.branch("failed", [hasFailed], (database) => ({ kind: "refuse", reason: failedReason(database) })),
 	readiness.branch("ready", [isReady, hasConnection], (database) => ({ kind: "ready", instance: database, connection: database.connect })),
 ], readiness.otherwise("wait", () => ({ kind: "wait" })));
 

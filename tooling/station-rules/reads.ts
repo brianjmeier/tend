@@ -13,6 +13,7 @@ type Bindings = Map<ts.Symbol, ReadPath>
 type Value = { expression: ts.Expression; values: Values }
 type Values = Map<ts.Symbol, Value>
 type Constructor = { name: number; holds: number }
+type ConstructorKind = "check" | "value"
 
 const rulesFile = "examples/stations/brian/lib/rules-engine/rules.ts"
 const tableFile = "examples/stations/brian/lib/rules-engine/table.ts"
@@ -103,7 +104,9 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     return `${paths.get(normalize(source.fileName)) ?? source.fileName}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`
   }
   const symbolOf = (node: ts.Node) => {
-    const symbol = checker.getSymbolAtLocation(node)
+    const symbol = ts.isIdentifier(node) && ts.isShorthandPropertyAssignment(node.parent)
+      ? checker.getShorthandAssignmentValueSymbol(node.parent)
+      : checker.getSymbolAtLocation(node)
     if (symbol === undefined) return null
     return symbol.flags & ts.SymbolFlags.Alias ? checker.getAliasedSymbol(symbol) : symbol
   }
@@ -159,7 +162,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     if (ts.isCallExpression(expression)) {
       const body = calledBody(expression, resolved.values)
       if (body === null) return null
-      const definition = constructorOf(body, new Set())
+      const definition = constructorOf(body, new Set(), "check")
       if (definition !== null) {
         let index: number
         if (key === "name") index = definition.name
@@ -256,25 +259,31 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     if (declaration.name === null) return "Date"
     return declaration.name === "now" ? "Date.now" : null
   }
-  const baseConstructor = (body: FunctionBody): Constructor | null => {
+  const argumentOf = (name: string) => {
+    if (name === "refuse") return 3
+    if (name === "otherwise") return 1
+    return 2
+  }
+  const baseConstructor = (body: FunctionBody, kind: ConstructorKind): Constructor | null => {
     const path = normalize(body.getSourceFile().fileName)
     const owner = body.parent
     if (!ts.isVariableDeclaration(owner) || !ts.isIdentifier(owner.name)) return null
     const name = owner.name.text
-    if (path.endsWith(`/${rulesFile}`) && ["rule", "wait"].includes(name) && ts.isSourceFile(owner.parent.parent.parent)) return { name: 0, holds: 2 }
-    if (!path.endsWith(`/${tableFile}`) || !["check", "wait", "refuse", "guard"].includes(name)) return null
+    if (kind === "check" && path.endsWith(`/${rulesFile}`) && ["rule", "wait"].includes(name) && ts.isSourceFile(owner.parent.parent.parent)) return { name: 0, holds: 2 }
+    const names = kind === "check" ? ["check", "wait", "refuse", "guard"] : ["branch", "otherwise"]
+    if (!path.endsWith(`/${tableFile}`) || !names.includes(name)) return null
     let ancestor: ts.Node = owner
     while (!ts.isSourceFile(ancestor)) {
-      if (ts.isVariableDeclaration(ancestor) && ts.isIdentifier(ancestor.name) && ancestor.name.text === "engineFor" && ts.isSourceFile(ancestor.parent.parent.parent)) return { name: 0, holds: name === "refuse" ? 3 : 2 }
+      if (ts.isVariableDeclaration(ancestor) && ts.isIdentifier(ancestor.name) && ancestor.name.text === "engineFor" && ts.isSourceFile(ancestor.parent.parent.parent)) return { name: 0, holds: argumentOf(name) }
       ancestor = ancestor.parent
     }
     return null
   }
-  const constructors = new Map<FunctionBody, Constructor | null>()
-  const constructorOf = (body: FunctionBody, stack: Set<FunctionBody>): Constructor | null => {
-    const base = baseConstructor(body)
+  const constructors = { check: new Map<FunctionBody, Constructor | null>(), value: new Map<FunctionBody, Constructor | null>() }
+  const constructorOf = (body: FunctionBody, stack: Set<FunctionBody>, kind: ConstructorKind): Constructor | null => {
+    const base = baseConstructor(body, kind)
     if (base !== null) return base
-    if (constructors.has(body)) return constructors.get(body)!
+    if (constructors[kind].has(body)) return constructors[kind].get(body)!
     if (stack.has(body)) return null
     let forwarded: ts.Expression | undefined
     if (!ts.isBlock(body.body)) forwarded = unwrap(body.body)
@@ -285,7 +294,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
     let result: Constructor | null = null
     if (forwarded !== undefined && ts.isCallExpression(forwarded)) {
       const target = calledBody(forwarded, new Map())
-      const definition = target === null ? null : constructorOf(target, new Set([...stack, body]))
+      const definition = target === null ? null : constructorOf(target, new Set([...stack, body]), kind)
       if (definition !== null) {
         const indexOf = (index: number) => {
           const argument = forwarded.arguments[index]
@@ -298,12 +307,67 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
         if (name >= 0 && holds >= 0) result = { name, holds }
       }
     }
-    constructors.set(body, result)
+    constructors[kind].set(body, result)
     return result
   }
   const ruleDefinition = (call: ts.CallExpression, values: Values): Constructor | null => {
     const body = calledBody(call, values)
-    return body === null ? null : constructorOf(body, new Set())
+    return body === null ? null : constructorOf(body, new Set(), "check")
+  }
+  const rowDefinition = (call: ts.CallExpression, values: Values): Constructor | null => {
+    const body = calledBody(call, values)
+    return body === null ? null : constructorOf(body, new Set(), "value")
+  }
+  const isBoolean = (type: ts.Type): boolean => {
+    if (type.isUnion()) return type.types.every(isBoolean)
+    return (type.flags & ts.TypeFlags.BooleanLike) !== 0
+  }
+  const lintRow = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): void => {
+    const argument = call.arguments[definition.holds]
+    const nameArgument = call.arguments[definition.name]
+    const nameValue = nameArgument === undefined ? null : valueOf(nameArgument, values)
+    const name = nameValue !== null && ts.isStringLiteral(nameValue) ? nameValue.text : nameArgument?.getText() ?? "row"
+    const refuse = (node: ts.Node, decision: string) => findings.push({ rule: name, via, finding: `${position(node)}: row ${name} value must not contain ${decision}` })
+    const inspect = (node: ts.Node): void => {
+      if (ts.isTypeNode(node)) return
+      if (ts.isConditionalExpression(node)) refuse(node, "conditional expressions")
+      if (ts.isIfStatement(node)) refuse(node, "if statements")
+      if (ts.isSwitchStatement(node)) refuse(node, "switch statements")
+      if (ts.isBinaryExpression(node) && [ts.SyntaxKind.AmpersandAmpersandToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken].includes(node.operatorToken.kind) && !isBoolean(checker.getTypeAtLocation(node))) refuse(node, `value-picking ${node.operatorToken.getText()}`)
+      ts.forEachChild(node, inspect)
+    }
+    const returnsOf = (body: FunctionBody): ts.Expression[] => {
+      if (!ts.isBlock(body.body)) return [unwrap(body.body)]
+      const expressions: ts.Expression[] = []
+      const visit = (node: ts.Node): void => {
+        if (ts.isFunctionLike(node)) return
+        if (ts.isReturnStatement(node) && node.expression !== undefined) expressions.push(node.expression)
+        else ts.forEachChild(node, visit)
+      }
+      visit(body.body)
+      return expressions
+    }
+    const inspected = new Set<FunctionBody>()
+    const resolveClosure = (expression: ts.Expression, values: Values, stack: Set<FunctionBody>): void => {
+      const resolved = staticValue(expression, values, new Set())
+      const value = unwrap(resolved.expression)
+      const closure = functionOf(value, new Set())
+      if (closure !== null) {
+        if (inspected.has(closure)) return
+        inspected.add(closure)
+        inspect(closure.body)
+        for (const result of returnsOf(closure)) resolveClosure(result, resolved.values, new Set([...stack, closure]))
+        return
+      }
+      if (ts.isCallExpression(value)) {
+        const body = calledBody(value, resolved.values)
+        if (body === null || stack.has(body)) return
+        for (const result of returnsOf(body)) resolveClosure(result, argumentsOf(body, value, resolved.values), new Set([...stack, body]))
+        return
+      }
+      ts.forEachChild(value, child => { if (ts.isExpression(child)) resolveClosure(child, resolved.values, stack) })
+    }
+    if (argument !== undefined) resolveClosure(argument, values, new Set())
   }
   const bindValue = (name: ts.BindingName, value: Value, values: Values): void => {
     if (ts.isIdentifier(name)) {
@@ -319,24 +383,50 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
       if (member !== null) bindValue(element.name, member, values)
     }
   }
-  const ruleArray = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] | null => {
+  const staticArray = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] | null => {
     const resolved = staticValue(expression, values, new Set())
     const value = resolved.expression
     if (!ts.isArrayLiteralExpression(value) || seen.has(value)) return null
     const next = new Set([...seen, value])
-    const rules: Value[] = []
+    const elements: Value[] = []
     for (const element of value.elements) {
       if (ts.isSpreadElement(element)) {
-        const spread = ruleArray(element.expression, resolved.values, next)
+        const spread = staticArray(element.expression, resolved.values, next)
         if (spread === null) return null
-        rules.push(...spread)
+        elements.push(...spread)
       } else {
-        const rule = staticValue(element, resolved.values, new Set())
-        if (!ts.isCallExpression(rule.expression) || ruleDefinition(rule.expression, rule.values) === null) return null
-        rules.push(rule)
+        elements.push(staticValue(element, resolved.values, new Set()))
       }
     }
-    return rules
+    return elements
+  }
+  const possibleValues = (expression: ts.Expression, values: Values, seen: Set<ts.Node>): Value[] => {
+    const resolved = staticValue(expression, values, new Set())
+    const value = resolved.expression
+    if (seen.has(value)) return [resolved]
+    const next = new Set([...seen, value])
+    if (ts.isConditionalExpression(value)) return [...possibleValues(value.whenTrue, resolved.values, next), ...possibleValues(value.whenFalse, resolved.values, next)]
+    if (ts.isBinaryExpression(value) && [ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.AmpersandAmpersandToken].includes(value.operatorToken.kind)) return [...possibleValues(value.left, resolved.values, next), ...possibleValues(value.right, resolved.values, next)]
+    const parts = access(value)
+    if (parts !== null) {
+      const elements = staticArray(parts.base, resolved.values, new Set())
+      if (elements !== null && ts.isElementAccessExpression(value)) return elements
+      if (parts.key !== null) return possibleValues(parts.base, resolved.values, next).map(owner => memberOf(owner, parts.key!, new Set()) ?? resolved)
+    }
+    if (ts.isCallExpression(value)) {
+      const method = access(value.expression)
+      const builtin = builtinDeclaration(value)
+      if (method !== null && builtin !== null && ["Array", "ReadonlyArray"].includes(builtin.owner) && builtin.name === "find") {
+        const elements = staticArray(method.base, resolved.values, new Set())
+        if (elements !== null) return elements
+      }
+      const body = calledBody(value, resolved.values)
+      if (body !== null && !seen.has(body)) {
+        const result = returned(body)
+        if (result !== null) return possibleValues(result, argumentsOf(body, value, resolved.values), new Set([...next, body]))
+      }
+    }
+    return [resolved]
   }
   const analyze = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): RuleReads => {
     const nameArgument = call.arguments[definition.name]
@@ -477,45 +567,48 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
         const receiver = method === null ? null : pathOf(method.base, bindings)
         const builtin = builtinDeclaration(node)
         const iterates = builtin !== null && ["Array", "ReadonlyArray"].includes(builtin.owner) && builtin.name !== null && elementMethods.has(builtin.name)
-        const rules = method === null || !iterates ? null : ruleArray(method.base, values, new Set())
-        if (rules !== null) {
+        const elements = method === null || !iterates ? null : staticArray(method.base, values, new Set())
+        if (elements !== null) {
           for (const argument of node.arguments) {
             const callback = functionOf(argument, new Set())
             if (callback === null) visit(argument, bindings, values, stack)
-            else for (const rule of rules) {
+            else for (const element of elements) {
               const local = new Map(values)
               const parameter = callback.parameters[0]
-              if (parameter !== undefined) bindValue(parameter.name, rule, local)
+              if (parameter !== undefined) bindValue(parameter.name, element, local)
               if (!stack.has(callback)) visit(callback.body, new Map(bindings), local, new Set([...stack, callback]))
             }
           }
           return
         }
-        if (body !== null) {
-          const target = staticValue(node.expression, values, new Set())
-          const context = new Map([...target.values, ...values])
-          const local = new Map(bindings)
-          for (let index = 0; index < node.arguments.length; index++) {
-            const argument = node.arguments[index]!
-            const path = pathOf(argument, bindings)
-            const parameter = body.parameters[index]
-            if (path !== null && parameter !== undefined) {
-              visitOrigins(argument, bindings, values, stack)
-              bind(parameter.name, path, local)
-            } else visit(argument, bindings, values, stack)
+        let targets = possibleValues(node.expression, values, new Set()).map(target => ({ target, body: functionOf(target.expression, new Set()) }))
+        if (body !== null && targets.every(target => target.body === null)) targets = [{ target: staticValue(node.expression, values, new Set()), body }]
+        for (const { target, body } of targets) {
+          if (body !== null) {
+            const context = new Map([...target.values, ...values])
+            const local = new Map(bindings)
+            for (let index = 0; index < node.arguments.length; index++) {
+              const argument = node.arguments[index]!
+              const path = pathOf(argument, bindings)
+              const parameter = body.parameters[index]
+              if (path !== null && parameter !== undefined) {
+                visitOrigins(argument, bindings, values, stack)
+                bind(parameter.name, path, local)
+              } else visit(argument, bindings, values, stack)
+            }
+            if (method !== null) visit(method.base, bindings, values, stack)
+            else visit(node.expression, bindings, values, stack)
+            if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
+          } else {
+            const derived = node.arguments.filter((argument) => pathOf(argument, bindings) !== null)
+            if (method !== null && receiver !== null) derived.push(method.base)
+            const hidden = derived.some((argument) => !isOpaqueValue(checker.getTypeAtLocation(argument)))
+            const pure = pureBuiltin(node) || builtinMethod(node)
+            if (hidden && !pure && callee === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
+            if (method !== null) visit(method.base, bindings, values, stack)
+            else visit(node.expression, bindings, values, stack)
+            for (const argument of node.arguments) visit(argument, bindings, values, stack)
           }
-          if (method !== null) visit(method.base, bindings, values, stack)
-          else visit(node.expression, bindings, values, stack)
-          if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
-        } else {
-          const derived = node.arguments.filter((argument) => pathOf(argument, bindings) !== null)
-          if (method !== null && receiver !== null) derived.push(method.base)
-          const hidden = derived.some((argument) => !isOpaqueValue(checker.getTypeAtLocation(argument)))
-          const pure = pureBuiltin(node) || builtinMethod(node)
-          if (hidden && !pure && callee === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
-          if (method !== null) visit(method.base, bindings, values, stack)
-          else visit(node.expression, bindings, values, stack)
-          for (const argument of node.arguments) visit(argument, bindings, values, stack)
         }
         return
       }
@@ -579,13 +672,13 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
   }
   const factories = new Map<FunctionBody, boolean>()
   const isFactory = (body: FunctionBody, stack: Set<FunctionBody>): boolean => {
-    if (constructorOf(body, new Set()) !== null || stack.has(body)) return false
+    if (constructorOf(body, new Set(), "check") !== null || stack.has(body)) return false
     if (factories.has(body)) return factories.get(body)!
     let found = false
     const visit = (node: ts.Node) => {
       if (found || ts.isTypeNode(node)) return
       if (ts.isCallExpression(node)) {
-        if (ruleDefinition(node, new Map()) !== null) { found = true; return }
+        if (ruleDefinition(node, new Map()) !== null || rowDefinition(node, new Map()) !== null) { found = true; return }
         const target = calledBody(node, new Map())
         if (target !== null && isFactory(target, new Set([...stack, body]))) { found = true; return }
       }
@@ -611,7 +704,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
   const discover = (node: ts.Node, values: Values, via: string | null, stack: Set<FunctionBody>): void => {
     if (ts.isTypeNode(node)) return
     if (ts.isFunctionDeclaration(node) || ts.isArrowFunction(node) || ts.isFunctionExpression(node)) {
-      if (node.body !== undefined && (constructorOf(node as FunctionBody, new Set()) !== null || invoked.has(node as FunctionBody))) return
+      if (node.body !== undefined && (constructorOf(node as FunctionBody, new Set(), "check") !== null || constructorOf(node as FunctionBody, new Set(), "value") !== null || invoked.has(node as FunctionBody))) return
     }
     if (ts.isCallExpression(node)) {
       const definition = ruleDefinition(node, values)
@@ -629,9 +722,16 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput, root: "v
         for (const finding of rule.mutable) findings.push({ rule: rule.name, via: rule.via, finding: finding.replace(": reads ", `: rule ${rule.name} reads `) })
         return
       }
+      const row = rowDefinition(node, values)
+      if (row !== null) {
+        lintRow(node, row, values, via ?? position(node))
+        ts.forEachChild(node, (child) => discover(child, values, via, stack))
+        return
+      }
       const body = calledBody(node, values)
       if (body !== null && !stack.has(body) && isFactory(body, new Set())) {
         discover(body.body, argumentsOf(body, node, values), via ?? position(node), new Set([...stack, body]))
+        for (const argument of node.arguments) discover(argument, values, via, stack)
         return
       }
     }
