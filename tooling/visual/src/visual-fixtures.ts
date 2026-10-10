@@ -991,7 +991,7 @@ const KIT_PAGE = `<title>PR #3806 · throttle fix</title>
 <pre class="mermaid" id="kit-flow">flowchart LR
   review[Review event] --> gate{Throttle?}
   gate -->|over limit| drop[Drop]
-  gate -->|ok| verify[Verify evidence]
+  gate -->|ok| verify[Verify evidence]:::accent
 </pre>
 <div class="tend-pair" id="kit-change"><div data-label="Before"><pre>const limit = THROTTLE[repo]</pre></div><div data-label="After"><pre>const limit = throttle.of(repo)</pre></div></div>
 <table class="tend-table" id="kit-table"><tr><th>Check</th><th>State</th></tr><tr><td>Unit tests</td><td>338/338</td></tr><tr><td>Threads</td><td>10 open</td></tr></table>`
