@@ -47,7 +47,8 @@ old owner's grants on a move. `access: "all"` makes an action eligible for
 cross-context publication, but does not itself grant any session authority.
 The tool menu filters by current grants; each call checks them again. The
 agent keeps only its own-card draw, self-archive, own-mail read, wait, and its
-own station's model catalogue (`stations.models`) as a base. A station loop
+own station's model catalogue (`stations.models`) and Tend's update line
+(`updates.status`) as a base. A station loop
 never has to provision or repair grants explicitly.
 
 An action may declare `delegable: true` next to `access: "user"`. This is an
@@ -87,15 +88,24 @@ act outside Tend's authenticated procedure boundary.
   daemon grant state on every call.
 - Each invocation journal entry is a daemon fact, not agent-supplied state.
 
-## Amendment 2026-09-30: `stations.models` is base reach
-## Amendment 2026-09-30
+## Amendment 2026-09-30: reviewed grants
 
 A grant may carry `review: "issuer"`: each call admitted under it is first
 judged by the issuing station's `grantReview`, transparently to the grantee,
 failing closed. See [reviewed grants](2026-09-30-reviewed-grants.md).
+
+## Amendment 2026-09-30: `stations.models` is base reach
+
 An agent reads its own station's cached model catalogue without a grant
 (`isAgentBaseCall` in `packages/tend/src/catalogue.ts`). The procedure itself
 still refuses any other station's models to an agent credential, so the
 widening is the one read a session needs to choose its own model or name a
 fallback; nothing crosses a station boundary. Ruling 4 of the agent-policy
 build; see `docs/adr/2026-09-30-agent-policy.md`.
+
+## Amendment 2026-10-09: `updates.status` is base reach
+
+An agent reads Tend's update line (`updates.status`, the words the board and
+Settings show) without a grant. It names no station, session or workflow and
+carries nothing an agent could act on. Only the daemon on the computer that
+runs the Tend app holds the line; a remote machine's daemon refuses it.
