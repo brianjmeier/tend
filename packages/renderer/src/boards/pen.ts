@@ -1,3 +1,4 @@
+import { boardBoxShape, boardLineShape } from "../../../boards/src/board-geometry"
 
 import {
   BOARD_MAX_PATH_POINTS,
@@ -362,7 +363,7 @@ const closedShape = (
     { kind: "diamond" as const, error: diamondError(points, box), limit: 0.18 },
   ].filter((candidate) => candidate.error <= candidate.limit)
   const best = candidates.sort((a, b) => a.error - b.error)[0]
-  return best === undefined ? undefined : { id, kind: best.kind, ...box }
+  return best === undefined ? undefined : boardBoxShape({ id, kind: best.kind, ...box })
 }
 
 export const recognizeSmartStroke = (points: readonly BoardPoint[], id: string): BoardShape => {
@@ -1071,7 +1072,7 @@ export const penUp = (
       const match = still && world.snap !== undefined ? snapBounds(raw, world.snap.targets, world.snap.scale, new Set(), gesture.snap?.bypass ?? false) : undefined
       const box = match === undefined ? raw : { ...raw, x: raw.x + match.delta.x, y: raw.y + match.delta.y }
       const made = id()
-      return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, ...box } }], select: [made] }
+      return { kind: "patch", ops: [{ op: "add", shape: boardBoxShape({ id: made, kind: gesture.tool, ...box }) }], select: [made] }
     }
     case "line": {
       if (!traveled(gesture.from, at)) {
@@ -1083,7 +1084,7 @@ export const penUp = (
       const to: BoardAnchor = under?.id ?? lineEnd(gesture, at)
       if (typeof from === "string" && from === to) return { kind: "none" }
       const made = id()
-      return { kind: "patch", ops: [{ op: "add", shape: { id: made, kind: gesture.tool, from, to } }], select: [made] }
+      return { kind: "patch", ops: [{ op: "add", shape: boardLineShape({ id: made, kind: gesture.tool, from, to }) }], select: [made] }
     }
     case "stroke": {
       if (stillStroke(gesture.points, at)) {
@@ -1174,15 +1175,14 @@ export const penCancel = (_gesture: Gesture): Gesture => IDLE
 export const previewOf = (gesture: Gesture, world: PenWorld): BoardShape[] => {
   switch (gesture.kind) {
     case "box":
-      return [{ id: "preview", kind: gesture.tool, ...boxOf(gesture, gesture.snap?.to ?? gesture.to) }]
+      return [boardBoxShape({ id: "preview", kind: gesture.tool, ...boxOf(gesture, gesture.snap?.to ?? gesture.to) })]
     case "line":
       return [
-        {
-          id: "preview",
-          kind: gesture.tool,
+        boardLineShape({
+          id: "preview", kind: gesture.tool,
           from: gesture.fromShape ?? gesture.from,
           to: gesture.toShape ?? lineEnd(gesture, gesture.to),
-        },
+        }),
       ]
     case "stroke":
       return [{ id: "preview", kind: "path", points: gesture.points }]

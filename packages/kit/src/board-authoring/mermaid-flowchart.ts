@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../boards/src/board-geometry"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { boardShapeBounds } from "../../../boards/src/board-layout"
@@ -47,7 +48,7 @@ function sizeOf(node: Graph["nodes"][number]): { w: number; h: number } {
   const line = boardTextWidth(node.text)
   const label = Math.min(line, BOX_MAX_WIDTH - 2 * BOARD_BOX_TEXT_INSET_PX)
   const w = Math.max(BOX_MIN.w, Math.ceil(label * ROOM[node.kind]) + 2 * BOARD_BOX_TEXT_INSET_PX)
-  const fitted = fitBoxToText({ id: node.id, kind: node.kind, x: 0, y: 0, w, h: BOX_MIN.h, text: node.text })
+  const fitted = fitBoxToText(boardBoxShape({ id: node.id, kind: node.kind, x: 0, y: 0, w, h: BOX_MIN.h, text: node.text }))
   return { w: fitted.w, h: fitted.h }
 }
 
@@ -68,7 +69,7 @@ export function layoutBoxes(graph: Graph, origin: Point, nodeId: (id: string) =>
     const x = origin.x + at.get(node.id)!.x
     const y = origin.y + at.get(node.id)!.y
     if (!isFinitePlace(x, y, x + w, y + h)) refuse("layout coordinates overflow.")
-    return [node.id, { id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w, h }]
+    return [node.id, boardBoxShape({ id: reserve(nodeId(node.id)), kind: node.kind, text: node.text, x, y, w, h })]
   }))
 }
 

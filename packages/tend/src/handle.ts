@@ -1,3 +1,4 @@
+import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
 
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
@@ -1123,6 +1124,7 @@ export interface Tend<Region = unknown, Card = unknown> {
 /** One stroke on a board (§board-geometry). `set` merges plain fields over
  *  a shape — never its id, kind, or link; those have their own ops. */
 export type BoardOp =
+  | ({ op: "measure" } & BoardAnchorMeasure)
   | { op: "add"; shape: BoardShape; at?: number }
   | { op: "set"; id: string; fields: Record<string, unknown> }
   | { op: "replace"; shape: BoardShape }
@@ -1286,6 +1288,7 @@ export type BoardCardReach = {
  *  refusal. It reports, so the hand that drew a card learns at once that it
  *  is one the person will not be able to open. */
 export type BoardPatchAnswer = {
+  anchors?: BoardAnchorReport[]
   /** One per file card this patch added or replaced. Absent where the patch
    *  carried none, and for a STATION board, which is not on one machine and
    *  so has nothing to say about this. */

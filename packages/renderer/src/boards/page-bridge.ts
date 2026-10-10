@@ -18,7 +18,13 @@ export type PageLinkAttributes = {
 
 export type PageBox = BoardCommentBox & { readonly text: string }
 
+export type PageHit = ({ readonly kind: "box" | "ellipse" | "diamond" } & BoardCommentBox) | { readonly kind: "stroke"; readonly points: readonly PagePoint[]; readonly width: number }
+
+export type PageAnchorPick = { readonly element: string; readonly text: string; readonly box: BoardCommentBox }
+
 export type PageEvent =
+  | { readonly kind: "pointer"; readonly id: number; readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel"; readonly at: PagePoint; readonly pointer: PagePointer; readonly keys: PageKeys }
+  | { readonly kind: "anchor-pick"; readonly request: number; readonly pick: PageAnchorPick | null }
   | { readonly kind: "height"; readonly px: number }
   | { readonly kind: "boxes"; readonly boxes: ReadonlyMap<string, PageBox | null> }
   | { readonly kind: "links"; readonly links: readonly PageLinkAttributes[] }
@@ -37,12 +43,14 @@ export type PageDrawn = { readonly svg: string } | { readonly reason: string }
 export type PagePolicy = { readonly elements: readonly string[]; readonly attributes: readonly string[] }
 
 export type PageOrder =
+  | { readonly kind: "drawings"; readonly hits: readonly PageHit[] }
   | { readonly kind: "page"; readonly revision: number; readonly html: string; readonly policy: PagePolicy; readonly tokens: Readonly<Record<string, string>>; readonly picking: boolean; readonly picked: string | null }
   | { readonly kind: "tokens"; readonly tokens: Readonly<Record<string, string>> }
   | { readonly kind: "marks"; readonly picking: boolean; readonly picked: string | null }
   | { readonly kind: "link-marks"; readonly marks: readonly (PageLinkMark | null)[] }
   | { readonly kind: "diagrams"; readonly revision: number; readonly drawn: readonly PageDrawn[] }
   | { readonly kind: "watch"; readonly selectors: readonly string[] }
+  | { readonly kind: "anchor-at"; readonly request: number; readonly at: PagePoint }
   | { readonly kind: "clear-selection" }
 
 export type PageFrames = {
@@ -52,7 +60,7 @@ export type PageFrames = {
   readonly wait: (ms: number, then: () => void) => () => void
 }
 
-export const PAGE_WATCH_MAX = 256
+export const PAGE_WATCH_MAX = 6000
 export const PAGE_LINKS_MAX = 256
 export const PAGE_DIAGRAMS_MAX = 32
 export const PAGE_MESSAGES_PER_SECOND = 400
@@ -142,6 +150,14 @@ const decodeLinks = (value: unknown): PageEvent | null => {
 export const decodePageEvent = (value: unknown): PageEvent | null => {
   if (!record(value)) return null
   switch (value.kind) {
+    case "anchor-pick": {
+      if (!exactly(value, "kind,pick,request") || !Number.isSafeInteger(value.request) || (value.request as number) < 0) return null
+      if (value.pick === null) return { kind: "anchor-pick", request: value.request as number, pick: null }
+      const pick = value.pick
+      if (!record(pick) || !exactly(pick, "box,element,text") || !text(pick.element, SELECTOR_MAX_CHARS) || pick.element.length === 0 || !text(pick.text, TEXT_MAX_CHARS)) return null
+      const box = boxOf(pick.box)
+      return box === null ? null : { kind: "anchor-pick", request: value.request as number, pick: { element: pick.element, text: pick.text, box } }
+    }
     case "height":
       return exactly(value, "kind,px") && finite(value.px, COORDINATE_MAX) && value.px >= 0 ? { kind: "height", px: value.px } : null
     case "boxes":
@@ -160,6 +176,15 @@ export const decodePageEvent = (value: unknown): PageEvent | null => {
       if (!exactly(value, "dx,dy,kind,mode,x,y,zoom") || at === null || !finite(dx, DELTA_MAX) || !finite(dy, DELTA_MAX) || typeof zoom !== "boolean") return null
       if (mode !== 0 && mode !== 1 && mode !== 2) return null
       return { kind: "wheel", dx, dy, mode, zoom, at }
+    }
+    case "pointer": {
+      const at = pointOf(value)
+      const keys = keysOf(value.keys)
+      const { type, pointer, id } = value
+      if (!exactly(value, "id,keys,kind,pointer,type,x,y") || at === null || keys === null || (pointer !== "mouse" && pointer !== "pen" && pointer !== "touch")) return null
+      if (typeof id !== "number" || !Number.isSafeInteger(id) || id < 0 || id > 2147483647) return null
+      if (type !== "pointerdown" && type !== "pointermove" && type !== "pointerup" && type !== "pointercancel") return null
+      return { kind: "pointer", id, type, at, pointer, keys }
     }
     case "press": {
       const at = pointOf(value)

@@ -1,3 +1,4 @@
+import { boardBoxShape } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -523,7 +524,7 @@ describe("ports and channels (BD-28)", () => {
     const kinds = ["rect", "ellipse", "diamond"] as const
     for (const from of kinds) for (const to of kinds) for (let dy = 0; dy < 200; dy += 37) {
       const shapes: BoardShape[] = [
-        { id: "a", kind: from, x: 0, y: 0, w: 100, h: 60 }, { id: "b", kind: to, x: 300, y: dy, w: 90, h: 50 },
+        boardBoxShape({ id: "a", kind: from, x: 0, y: 0, w: 100, h: 60 }), boardBoxShape({ id: "b", kind: to, x: 300, y: dy, w: 90, h: 50 }),
         auto("a", "b", "ab"), auto("b", "a", "ba"),
       ]
       const board = routeBoard({ revision: 1, shapes })

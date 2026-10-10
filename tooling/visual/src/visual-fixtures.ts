@@ -905,11 +905,11 @@ const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
   shapes: [...HTML_COMMENTS_SHAPES],
   ...(comments.length === 0 ? {} : { comments: [...comments] }),
 })
-const manyPagesChart = (seed: number): string =>
-  `<svg viewBox="0 0 200 40" width="100%" height="40">${Array.from({ length: 40 }, (_, bar) => {
-    const tall = 4 + ((seed * 31 + bar * 17) % 34)
-    return `<rect x="${bar * 5}" y="${40 - tall}" width="4" height="${tall}" rx="1" fill="${bar % 7 === 0 ? "#d9534f" : "#5b8def"}"/>`
-  }).join("")}</svg>`
+const manyPagesChart = (seed: number): string => {
+  const bars = Array.from({ length: 40 }, (_, bar) => ({ bar, tall: 4 + ((seed * 31 + bar * 17) % 34) }))
+  const path = (red: boolean) => bars.filter(({ bar }) => (bar % 7 === 0) === red).map(({ bar, tall }) => `M${bar * 5 + 2},40v-${tall}`).join("")
+  return `<svg viewBox="0 0 200 40" width="100%" height="40"><path d="${path(false)}" fill="none" stroke="#5b8def" stroke-width="4"/><path d="${path(true)}" fill="none" stroke="#d9534f" stroke-width="4"/></svg>`
+}
 const manyPagesCard = (page: number, section: number, card: number): string =>
   `<div class="card"><h3>job-${page}-${section}-${card}</h3>${manyPagesChart(page * 97 + section * 13 + card)}` +
   `<p>Attempt ${card + 1} of ${section + 2}: ${card % 3 === 0 ? "<b class=flaky>flaky</b> — passed on retry after the cache warmed" : "<b class=real>real</b> — the same assertion failed on both runners"}.</p></div>`
@@ -929,6 +929,10 @@ const manyPagesHtml = (page: number): string =>
 const MANY_PAGES_SHAPES: BoardRecord["shapes"] = Array.from({ length: 16 }, (_, page) => ({
   id: `page-${page + 1}`, kind: "html" as const, x: (page % 4) * 760, y: Math.floor(page / 4) * 5600, w: 720, h: 3000, html: manyPagesHtml(page),
 }))
+const MANY_PAGES_MARKS: BoardRecord["shapes"] = Array.from({ length: 1984 }, (_, index) => ({
+  id: `many-mark-${index}`, kind: "rect", x: 12 + (index % 12) * 52, y: 40 + Math.floor((index % 124) / 12) * 28, w: 44, h: 24,
+  text: `${index}`, anchor: { page: `page-${Math.floor(index / 124) + 1}`, element: `p${Math.floor(index / 124)}-s0` },
+}))
 const MANY_PAGES_COMMENTS: readonly BoardComment[] = [
   {
     id: "bc-many-1", target: { shape: "page-1", element: { selector: "#title", text: "CI trust report 1" }, at: { x: 40, y: 40 }, box: { x: 0, y: 0, w: 720, h: 3000 } },
@@ -944,7 +948,7 @@ const manyPagesStations = (): readonly TendBoardStation[] =>
           sessions: held.sessions.map((session) =>
             session.id !== "w-extract" || session.conversation === undefined
               ? session
-              : { ...session, conversation: { ...session.conversation, boards: { review: { name: "CI & agent trust", revision: 1, shapes: [...MANY_PAGES_SHAPES], comments: [...MANY_PAGES_COMMENTS] } } } },
+              : { ...session, conversation: { ...session.conversation, boards: { review: { name: "CI & agent trust", revision: 1, shapes: [...MANY_PAGES_SHAPES, ...MANY_PAGES_MARKS], comments: [...MANY_PAGES_COMMENTS] } } } },
           ),
         },
   )
@@ -1000,6 +1004,7 @@ const DOC_PAGE = `<title>One gate keeps retries honest</title>
 <h1 id="title">One gate keeps retries honest</h1>
 <p class="tend-meta" id="metadata">CI trust · two runners · evidence from three attempts</p>
 <p id="finding">Retry only checks whose failures disagree. A repeated failure needs a fix, and a flaky failure needs another observation.</p>
+<section id="flow" style="height:240px"><h2>One decision before every retry</h2></section>
 <h2 id="evidence">Both runners agree on the failure</h2>
 <table><tr><th>Check</th><th>Runner A</th><th>Runner B</th></tr><tr id="row-3806"><td>Throttle</td><td>Failed</td><td>Failed</td></tr><tr id="row-3810"><td>Cache</td><td>Passed</td><td>Failed</td></tr></table>
 <div class="tend-callout" id="decision">Keep the throttle failure visible; retry the cache check.</div>
@@ -1011,6 +1016,10 @@ const docsStations = (): readonly TendBoardStation[] =>
     session.id === "w-extract" && session.conversation !== undefined
       ? { ...session, conversation: { ...session.conversation, boards: { review: { name: "Docs on boards", revision: 1, shapes: [
           { id: "doc", kind: "html", x: 40, y: 40, w: 744, h: 700, html: DOC_PAGE },
+          { id: "compare", kind: "rect", x: 24, y: 40, w: 160, h: 56, text: "Compare failures", anchor: { page: "doc", element: "flow" } },
+          { id: "retry", kind: "rect", x: 240, y: 40, w: 160, h: 56, text: "Retry flaky checks", color: "accent", fill: "wash", anchor: { page: "doc", element: "flow" } },
+          { id: "next", kind: "arrow", from: "compare", to: "retry", anchor: { page: "doc", element: "flow" } },
+          { id: "row-mark", kind: "ellipse", x: -4, y: -4, w: 670, h: 48, anchor: { page: "doc", element: "row-3806" }, color: "brick" },
           { id: "narrow-doc", kind: "html", x: 840, y: 40, w: 360, h: 900, html: DOC_PAGE },
           { id: "wide-doc", kind: "html", x: 1240, y: 40, w: 1040, h: 700, html: DOC_PAGE },
         ] } } } }

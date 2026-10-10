@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../packages/boards/src/board-geometry"
 import { expect, test } from "bun:test"
 import { arrowRoute } from "../../../packages/renderer/src/boards/BoardCanvas"
 import { boardArrowRoute, type BoardPoint, type BoardShape } from "../../../packages/boards/src/board-geometry"
@@ -18,7 +19,7 @@ test("an offset pair into a rect, an ellipse or a diamond: the canvas points eac
   const kinds = ["rect", "ellipse", "diamond"] as const
   for (const from of kinds) for (const to of kinds) for (let dy = 0; dy < 200; dy += 37) {
     const shapes: BoardShape[] = [
-      { id: "a", kind: from, x: 0, y: 0, w: 100, h: 60 }, { id: "b", kind: to, x: 300, y: dy, w: 90, h: 50 },
+      boardBoxShape({ id: "a", kind: from, x: 0, y: 0, w: 100, h: 60 }), boardBoxShape({ id: "b", kind: to, x: 300, y: dy, w: 90, h: 50 }),
       auto("a", "b", "ab"), auto("b", "a", "ba"),
     ]
     const board = routeBoard({ revision: 1, shapes })
@@ -44,7 +45,7 @@ test("on seeded boards of mixed boxes, every routed head on the canvas follows t
       const w = 80 + Math.floor(next() * 80), h = 40 + Math.floor(next() * 50)
       const x = Math.floor(next() * 700), y = Math.floor(next() * 500)
       if (boxes.some((o) => x < o.x + o.w + 30 && o.x < x + w + 30 && y < o.y + o.h + 30 && o.y < y + h + 30)) continue
-      boxes.push({ id: `n${boxes.length}`, kind: kinds[Math.floor(next() * 3)]!, x, y, w, h })
+      boxes.push(boardBoxShape({ id: `n${boxes.length}`, kind: kinds[Math.floor(next() * 3)]!, x, y, w, h }))
     }
     const arrows: BoardShape[] = []
     for (let index = 0; index < 7; index += 1) {

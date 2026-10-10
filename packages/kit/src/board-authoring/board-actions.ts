@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../boards/src/board-geometry"
 import type { BoardReadBoard } from "../../../tend/src/handle";
 import type { InferActionInput } from "../../../tend/src/action-schema";
 import type { ActionProps, Tend } from "../../../tend/src/index";
@@ -356,7 +357,7 @@ export const boardActions = {
 			const { target, board } = await readDestination(tend, input, ctx);
 			if (board.shapes.some((shape) => shape.id === input.id)) throw new Error("The new shape ID already exists.");
 			const { basedOnRevision, side, ...geometry } = placeBeside(board, { ...input, alignment: input.alignment ?? "start", size: { w: input.w, h: input.h } });
-			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: { id: input.id, kind: input.kind, text: input.text, ...geometry } }] });
+			const result = await tend.board.patch({ ...target, ops: [{ op: "add", shape: boardBoxShape({ id: input.id, kind: input.kind, text: input.text, ...geometry }) }] });
 			return { basedOnRevision, side, result };
 		},
 	},

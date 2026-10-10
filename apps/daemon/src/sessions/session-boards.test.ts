@@ -2246,3 +2246,31 @@ afterRuntime(() => runtime.dispose())
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
+
+test("an anchored mark keeps its last measured board position on removal and the patch reports it", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "anchored" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row 3806</p>' } },
+    { op: "add", shape: { id: "mark", kind: "rect", x: 4, y: 8, w: 120, h: 40, anchor: { page: "doc", element: "row" } } },
+  ] }, user)
+  await boards.patch({ ...on, ops: [{ op: "measure", id: "mark", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }] }, user)
+  const answer = await boards.patch({ ...on, ops: [{ op: "set", id: "doc", fields: { html: '<p id="replacement">Replacement</p>' } }] }, own)
+  expect(answer.anchors).toEqual([{ id: "mark", element: "row", gone: true }])
+  expect(boardsOf("sess-plan")!.anchored!.shapes[1]).toEqual({ id: "mark", kind: "rect", x: 136, y: 388, w: 120, h: 40 })
+})
+
+test("anchors require an HTML page, and only the person supplies guarded measurements", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "anchor-validation" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row</p>' } },
+    { op: "add", shape: { id: "mark", kind: "path", points: [{ x: 4, y: 8 }, { x: 40, y: 8 }], anchor: { page: "doc", element: "row" } } },
+  ] }, own)
+  await expect(boards.patch({ ...on, ops: [{ op: "set", id: "mark", fields: { anchor: { page: "mark", element: "row" } } }] }, own)).rejects.toThrow("must be an HTML shape")
+  await expect(boards.patch({ ...on, ops: [{ op: "measure", id: "mark", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }] }, own)).rejects.toThrow("Only the person")
+  await boards.patch({ ...on, ops: [{ op: "set", id: "mark", fields: { anchor: null, points: [{ x: 400, y: 500 }, { x: 420, y: 500 }] } }] }, user)
+  const before = boardsOf("sess-plan")!["anchor-validation"]
+  await boards.patch({ ...on, ops: [{ op: "measure", id: "mark", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }] }, user)
+  expect(boardsOf("sess-plan")!["anchor-validation"]!.shapes).toEqual(before!.shapes)
+})

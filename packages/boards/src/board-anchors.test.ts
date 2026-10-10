@@ -1,0 +1,30 @@
+import { expect, test } from "bun:test"
+import { settleBoardAnchors, measureBoardAnchor, layoutAnchoredBoard, pageIds } from "./board-anchors"
+import type { BoardRecord } from "./board-geometry"
+const board: BoardRecord = { revision: 1, shapes: [
+  { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 700, html: '<h1 id="title">Finding</h1><p id="row">Row 3806</p>' },
+  { id: "ink", kind: "path", anchor: { page: "doc", element: "row" }, points: [{ x: 4, y: 5 }, { x: 40, y: 5 }] },
+] }
+test("a measured mark follows its page and retains its last board position when its element disappears", () => {
+  const measured = measureBoardAnchor(board, { id: "ink", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: false })
+  const revised = { ...measured, shapes: measured.shapes.map(shape => shape.kind === "html" ? { ...shape, x: 300, html: '<h1 id="title">Revised</h1>' } : shape) }
+  const settled = settleBoardAnchors(revised, measured)
+  expect(settled.reports).toEqual([{ id: "ink", element: "row", gone: true }])
+  expect(settled.board.shapes[1]).toEqual({ id: "ink", kind: "path", points: [{ x: 336, y: 385 }, { x: 372, y: 385 }] })
+})
+test("a stale measurement cannot attach a freed or retargeted mark", () => {
+  const free: BoardRecord = { ...board, shapes: board.shapes.filter(shape => shape.id !== "ink") }
+  expect(measureBoardAnchor(free, { id: "ink", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 3, y: 4, scale: 1 }, gone: false })).toBe(free)
+})
+
+test("layout treats each anchored element as its own drawing surface", () => {
+  const source: BoardRecord = { revision: 1, shapes: [
+    { id: "doc", kind: "html", x: 0, y: 0, w: 744, h: 900, html: '<figure id="flow"></figure>' },
+    { id: "label", kind: "text", x: 24, y: 32, text: "Finding", anchor: { page: "doc", element: "flow" } },
+  ] }
+  expect(layoutAnchoredBoard(source).shapes[1]).toEqual(source.shapes[1])
+})
+
+test("ids in comments, removed elements and quoted attributes cannot hold a mark", () => {
+  expect([...pageIds(`<!-- <p id="comment"> --><script><p id="script"></script><div data-html="<p id='fake'>" id="real">Words</div>`)]).toEqual(["real"])
+})

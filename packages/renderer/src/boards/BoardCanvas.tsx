@@ -1,3 +1,4 @@
+import { boardAnchorParts, boardPageOrigin, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames } from "./page-bridge"
@@ -52,6 +53,12 @@ import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type BoardsHeld, t
 import { useLinkHistory } from "./use-link-history"
 
 import {
+  decodeBoardShape,
+  type BoardPlacement,
+  boardElementSelector,
+  shiftBoardShape,
+  freeBoardShape,
+  type BoardElementAnchor,
   BOARD_PATH_WIDTH_DEFAULT,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_PATH_WIDTH_MAX,
@@ -378,8 +385,9 @@ export const arrowRoute = (
   return renderedArrowRoute(shape, ends.from, ends.to)
 }
 
-export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardShape[] = shapes): Box | undefined => {
-  const byId = new Map(board.map((shape) => [shape.id, shape]))
+export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardShape[] = shapes): Box | undefined => boundsIn(shapes, board, new Map(board.map(shape => [shape.id, shape])))
+
+const boundsIn = (shapes: readonly BoardShape[], board: readonly BoardShape[], byId: ReadonlyMap<string, BoardShape>): Box | undefined => {
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
@@ -1022,6 +1030,154 @@ const shapeOfCard = (id: string, card: CarriedCard, at: { x: number; y: number }
   ...(card.revision === undefined ? {} : { revision: card.revision }),
 })
 
+const attachment = (shape: BoardShape | BoardAnchor): { anchor: BoardElementAnchor; placement: BoardPlacement | undefined } | undefined => {
+  if (typeof shape === "string" || shape.anchor === undefined) return undefined
+  return { anchor: shape.anchor, placement: "placement" in shape ? shape.placement : undefined }
+}
+
+const anchorBox = (anchor: BoardElementAnchor, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): Box | undefined => {
+  const page = board.shapes.find(shape => shape.id === anchor.page && shape.kind === "html")
+  if (page === undefined || page.kind !== "html") return undefined
+  const box = frames.get(page.id)?.locate(boardElementSelector(anchor.element))
+  if (box === undefined) return undefined
+  const at = boardPageOrigin(board, page.id, new Set())
+  return { x: at.x + box.x, y: at.y + box.y, w: box.w, h: box.h }
+}
+
+const anchorOrigin = (at: { anchor: BoardElementAnchor; placement: BoardPlacement | undefined }, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardPoint => {
+  const box = anchorBox(at.anchor, board, frames)
+  if (box !== undefined) return { x: box.x, y: box.y }
+  const page = boardPageOrigin(board, at.anchor.page, new Set())
+  if (at.placement !== undefined) return { x: page.x + at.placement.x, y: page.y + at.placement.y }
+  return page
+}
+
+const anchorPaintOrder = (shapes: readonly BoardShape[]): BoardShape[] => {
+  const shown: BoardShape[] = []
+  const seen = new Set<string>()
+  const byId = new Map(shapes.map(shape => [shape.id, shape]))
+  const place = (shape: BoardShape) => {
+    if (seen.has(shape.id)) return
+    seen.add(shape.id)
+    const page = shape.anchor === undefined ? undefined : byId.get(shape.anchor.page)
+    if (page !== undefined) place(page)
+    shown.push(shape)
+  }
+  for (const shape of shapes) place(shape)
+  return shown
+}
+
+export const anchoredBoard = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardRecord => ({
+  ...board,
+  shapes: anchorPaintOrder(board.shapes).map(shape => {
+    const at = attachment(shape)
+    const shown = at === undefined ? shape : shiftBoardShape(shape, anchorOrigin(at, board, frames))
+    if ((shown.kind !== "arrow" && shown.kind !== "line") || (shape.kind !== "arrow" && shape.kind !== "line")) return shown
+    const endpoint = (raw: BoardAnchor, placed: BoardAnchor): BoardAnchor => {
+      const held = attachment(raw)
+      if (typeof raw === "string" || held === undefined) return placed
+      const origin = anchorOrigin(held, board, frames)
+      return { ...raw, x: raw.x + origin.x, y: raw.y + origin.y }
+    }
+    return { ...shown, from: endpoint(shape.from, shown.from), to: endpoint(shape.to, shown.to) }
+  }),
+})
+
+export const anchoredEdits = (ops: readonly BoardOp[], board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardOp[] => {
+  const local = (shape: BoardShape, anchor: BoardElementAnchor): BoardShape => {
+    const at = { anchor, placement: shape.placement }
+    const origin = anchorOrigin(at, board, frames)
+    return shiftBoardShape(shape, { x: -origin.x, y: -origin.y })
+  }
+  return ops.map(op => {
+    if (op.op === "add" || op.op === "replace") {
+      let stored = op.shape.anchor === undefined ? op.shape : local(op.shape, op.shape.anchor)
+      if ((stored.kind === "arrow" || stored.kind === "line") && (op.shape.kind === "arrow" || op.shape.kind === "line")) {
+        const endpoint = (point: BoardAnchor): BoardAnchor => {
+          if (typeof point === "string" || point.anchor === undefined) return point
+          const origin = anchorOrigin({ anchor: point.anchor, placement: point.placement }, board, frames)
+          return { ...point, x: point.x - origin.x, y: point.y - origin.y }
+        }
+        stored = { ...stored, from: endpoint(op.shape.from), to: endpoint(op.shape.to) }
+      }
+      return { ...op, shape: stored }
+    }
+    if (op.op !== "set") return op
+    const shape = board.shapes.find(shape => shape.id === op.id)
+    if (shape === undefined) return op
+    const fields: Record<string, unknown> = { ...op.fields }
+    const shown = anchoredBoard(board, frames).shapes.find(held => held.id === shape.id)!
+    const at = attachment(shape)
+    const geometryKeys = ["x", "y", "points", "from", "to"]
+    if (at !== undefined && geometryKeys.some(key => key in fields)) {
+      const moved = decodeBoardShape({ ...shown, ...fields }, "moving shape", reason => { throw new Error(reason) })
+      const box = boundsOf([moved], anchoredBoard(board, frames).shapes)
+      const region = anchorBox(at.anchor, board, frames)
+      const inside = box === undefined || region === undefined || (box.x + box.w / 2 >= region.x && box.x + box.w / 2 <= region.x + region.w && box.y + box.h / 2 >= region.y && box.y + box.h / 2 <= region.y + region.h)
+      if (inside) {
+        const stored = local(moved, at.anchor)
+        for (const key of geometryKeys) if (key in fields && key in stored) fields[key] = Reflect.get(stored, key)
+      } else fields.anchor = null
+    }
+    if (shape.kind === "arrow" || shape.kind === "line") {
+      for (const part of ["from", "to"] as const) {
+        const raw = shape[part]
+        const edited = op.fields[part]
+        if (typeof raw !== "string" && raw.anchor !== undefined && typeof edited === "object" && edited !== null && "x" in edited && "y" in edited && typeof edited.x === "number" && typeof edited.y === "number") {
+          const origin = anchorOrigin({ anchor: raw.anchor, placement: raw.placement }, board, frames)
+          const box = anchorBox(raw.anchor, board, frames)
+          const inside = box !== undefined && edited.x >= box.x && edited.x <= box.x + box.w && edited.y >= box.y && edited.y <= box.y + box.h
+          fields[part] = inside ? { ...raw, x: edited.x - origin.x, y: edited.y - origin.y } : { x: edited.x, y: edited.y }
+        }
+      }
+    }
+    return { ...op, fields }
+  })
+}
+
+export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): Promise<BoardShape> => {
+  const pick = async (at: BoardPoint) => {
+    for (const page of [...board.shapes].reverse()) {
+      if (page.kind === "html" && at.x >= page.x && at.x <= page.x + page.w && at.y >= page.y && at.y <= page.y + page.h) {
+        const found = await frames.get(page.id)?.anchorAt({ x: at.x - page.x, y: at.y - page.y })
+        if (found !== null && found !== undefined) return { anchor: { page: page.id, element: found.element }, placement: { x: found.box.x, y: found.box.y, scale: 1 }, page }
+      }
+    }
+    return undefined
+  }
+  if (shape.kind === "arrow" || shape.kind === "line") {
+    const endpoint = async (point: BoardAnchor): Promise<BoardAnchor> => {
+      if (typeof point === "string") return point
+      const found = await pick(point)
+      return found === undefined ? point : { ...point, anchor: found.anchor, placement: found.placement }
+    }
+    const from = await endpoint(shape.from)
+    const to = await endpoint(shape.to)
+    if (typeof from === "string" && typeof to === "string") {
+      const a = board.shapes.find(candidate => candidate.id === from)?.anchor
+      const b = board.shapes.find(candidate => candidate.id === to)?.anchor
+      if (a !== undefined && b !== undefined && sameElementAnchor(a, b)) return { ...shape, anchor: a }
+    }
+    return { ...shape, from, to }
+  }
+  if (shape.kind === "file" || shape.kind === "html" || shape.kind === "mermaid" || shape.anchor !== undefined) return shape
+  const bounds = boundsOf([shape], board.shapes)
+  if (bounds === undefined) return shape
+  const found = await pick({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 })
+  return found === undefined ? shape : { ...shape, anchor: found.anchor, placement: found.placement }
+}
+
+export const anchorMeasurements = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardAnchorMeasure[] => board.shapes.flatMap(shape => boardAnchorParts(shape).flatMap(({ part, value }) => {
+  if (value.anchor === undefined) return []
+  const frame = frames.get(value.anchor.page)
+  const selector = boardElementSelector(value.anchor.element)
+  const box = frame?.locate(selector)
+  if (frame === undefined || !frame.measures(selector)) return []
+  const placement = box === undefined ? value.placement ?? { x: 0, y: 0, scale: 1 } : { x: box.x, y: box.y, scale: 1 }
+  if (box !== undefined && value.placement?.x === placement.x && value.placement.y === placement.y && value.placement.scale === placement.scale) return []
+  return [{ id: shape.id, part, anchor: value.anchor, placement, gone: box === undefined }]
+}))
+
 type Painted = { readonly shapes: readonly BoardShape[]; readonly byId: ReadonlyMap<string, BoardShape> }
 
 const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: new Map(shapes.map((shape) => [shape.id, shape])) })
@@ -1029,6 +1185,7 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 const NO_SHAPES: readonly BoardShape[] = []
 
 const STILL_PAGE: HtmlShapeHooks = {
+  drawings: [],
   goes: PLAIN_GOES,
   picking: false,
   live: false,
@@ -1769,12 +1926,30 @@ export function BoardCanvas({
   const [paint] = useState(() => boardPainter())
   const [, setRouteFrame] = useState(0)
   const [liveRouter] = useState(() =>
-    frameRouter({ route: routeArrow, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
+    frameRouter({ route: (arrow, shapes) => {
+      const pages = new Set([arrow.anchor?.page])
+      for (const end of [arrow.from, arrow.to]) {
+        if (typeof end === "string") pages.add(shapes.find(shape => shape.id === end)?.anchor?.page)
+      }
+      return routeArrow(arrow, shapes.filter(shape => shape.kind !== "html" || !pages.has(shape.id)))
+    }, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
   )
   useEffect(() => () => liveRouter.dispose(), [liveRouter])
   const [pageHeights, setPageHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const painting = paint(stored, pending, activeId)
-  const board = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
+  const fitted = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
+  const board = useMemo(() => fitted === undefined ? undefined : anchoredBoard(fitted, htmlFrames.current), [fitted, htmlTick])
+  const measuring = useRef(false)
+  useEffect(() => {
+    if (fitted === undefined || activeId === undefined || measuring.current) return
+    const measures = anchorMeasurements(fitted, htmlFrames.current).slice(0, 200)
+    if (measures.length === 0) return
+    measuring.current = true
+    void client.patchBoard({ ...selector, board: activeId, expectedRevision: fitted.revision, ops: measures.map(measure => ({ op: "measure", ...measure })) }).then(
+      () => { measuring.current = false; setHtmlTick(tick => tick + 1) },
+      error => { measuring.current = false; if (!(error instanceof Error && error.message.includes("revision"))) setRefusal(error instanceof Error ? error.message : String(error)) },
+    )
+  }, [fitted, activeId, htmlTick])
   const shapes = board?.shapes ?? NO_SHAPES
   const alignmentTargets = useMemo(() => snapTargets(shapes), [shapes])
   const undrafted = useMemo(() => paintedOf(shapes), [shapes])
@@ -2012,9 +2187,9 @@ export function BoardCanvas({
     setRefusal(undefined)
     touch()
     if (remembered === "record" && onBoard === activeId && seen !== undefined && !legacyDeletion) {
-      setHistory(onBoard, record(history, seen, ops))
+      setHistory(onBoard, record(history, fitted ?? seen, anchoredEdits(ops, fitted ?? seen, htmlFrames.current)))
     }
-    const sent = [...ops]
+    const sent = remembered === "record" && onBoard === activeId && fitted !== undefined ? anchoredEdits(ops, fitted, htmlFrames.current) : [...ops]
     const standing = boardFrom(boards, onBoard)
     const inFlight = pending.filter((entry) => entry.board === onBoard)
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
@@ -2470,7 +2645,7 @@ export function BoardCanvas({
       }
       case "place":
         if (standing.value.trim().length === 0) return
-        patch(coloured([{ op: "add", shape: { id: standing.id, kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
+        patchDrawing(coloured([{ op: "add", shape: { id: standing.id, kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
         setTool("select")
         return
       case "tab": {
@@ -2708,6 +2883,11 @@ export function BoardCanvas({
     if (gestureRef.current.kind === "idle") return
     paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey, event.metaKey || event.ctrlKey))
   }
+  const patchDrawing = (ops: readonly BoardOp[]) => {
+    const additions = ops.filter(op => op.op === "add")
+    if (board === undefined || htmlFrames.current.size === 0 || additions.length === 0) { patch(ops); return }
+    void Promise.all(ops.map(async op => op.op === "add" ? { ...op, shape: await anchorDrawing(op.shape, board, htmlFrames.current) } : op)).then(patch, error => setRefusal(error instanceof Error ? error.message : String(error)))
+  }
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
     if (pen) penDownId.current = null
@@ -2763,7 +2943,7 @@ export function BoardCanvas({
             : effect.ops.map((op) =>
                 op.op === "add" && op.shape.kind === "path" ? { ...op, shape: { ...op.shape, width } } : op,
               )
-        patch(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
+        patchDrawing(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
         if (held !== "select" && held !== "path" && held !== "smart" && held !== "eraser") setTool("select")
         return
       }
@@ -3104,14 +3284,32 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
+  const pageDrawings = useMemo(() => new Map(shapes.flatMap((page, index) => {
+    if (page.kind !== "html") return []
+    const hits = shapes.slice(index + 1).flatMap((shape): import("./page-bridge").PageHit[] => {
+      if (shape.kind === "html") return []
+      const box = boundsIn([shape], shapes, byId)
+      if (box === undefined || box.x > page.x + page.w || box.x + box.w < page.x || box.y > page.y + page.h || box.y + box.h < page.y) return []
+      if (shape.kind === "path" || shape.kind === "arrow" || shape.kind === "line") {
+        const points = shape.kind === "path" ? shape.points : arrowRoute(shape, byId)
+        if (points === undefined) return []
+        return [{ kind: "stroke", points: points.map(point => ({ x: point.x - page.x, y: point.y - page.y })), width: 12 }]
+      }
+      const kind = shape.kind === "ellipse" || shape.kind === "diamond" ? shape.kind : "box"
+      return [{ kind, x: box.x - page.x, y: box.y - page.y, w: box.w, h: box.h }]
+    })
+    return [[page.id, hits] as const]
+  })), [shapes, byId])
   const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE && handleHand === "fine" && !touchUi && !spaceDown
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
+    const drawings = pageDrawings.get(shape.id) ?? STILL_PAGE.drawings
     const live = pagesLive && pageShowingOf(shape) === "live"
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames) return held
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
+      drawings,
       goes,
       diagrams: pageDiagrams,
       picking: commenting,
@@ -3215,7 +3413,7 @@ export function BoardCanvas({
                 ))}
               </g>
             ) : null}
-            {paintedShapes.map((standing) => {
+            {paintedShapes.filter(shape => shape.anchor === undefined || pagesShowing.get(shape.anchor.page) === "live").map((standing) => {
               const following = live?.touched.has(standing.id) === true
               const shape = following ? (livePainted.byId.get(standing.id) ?? standing) : standing
               const glance = glanceFor(shape)

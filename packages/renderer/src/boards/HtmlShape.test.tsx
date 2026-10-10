@@ -42,6 +42,7 @@ const byRows: PageLayout = {
 type Heard = { heights: number[]; frames: (HtmlFrame | undefined)[] }
 
 const hooksOf = (frames: PageFrames, heard: Heard = { heights: [], frames: [] }, more: Partial<HtmlShapeHooks> = {}): HtmlShapeHooks => ({
+  drawings: [],
   goes: PLAIN_GOES,
   picking: false,
   live: true,
@@ -471,4 +472,23 @@ describe("a page's outline, what stands in for it when it is shown small", () =>
     expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
     expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
   })
+})
+
+test("a drawing pick reports the innermost id and its words without giving the parent access to the document", async () => {
+  const { heard } = await mount('<section id="outer"><p id="row"><span>Row 3806</span></p></section>', {
+    height: 300,
+    elementAt: doc => doc.querySelector("span"),
+  })
+  const picked = await lastFrame(heard).anchorAt({ x: 10, y: 20 })
+  expect(picked?.element).toBe("row")
+  expect(picked?.text).toBe("Row 3806")
+  expect(picked?.box).toEqual({ x: 0, y: 0, w: 0, h: 0 })
+})
+
+test("a drag on a drawing above a live page reaches the board through the private bridge", async () => {
+  const { frame, page } = await mount('<p id="row">A finding</p>', byRows, { drawings: [{ kind: "box", x: 0, y: 0, w: 100, h: 100 }] })
+  const heard: string[] = []
+  for (const type of ["pointerdown", "pointermove", "pointerup"]) frame.addEventListener(type, () => heard.push(type))
+  page.press({ x: 20, y: 20 }, { to: { x: 40, y: 30 } })
+  await waitFor(() => expect(heard).toEqual(["pointerdown", "pointermove", "pointerup"]))
 })

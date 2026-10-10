@@ -1,3 +1,4 @@
+import { boardLineShape } from "../../../boards/src/board-geometry"
 
 import { describe, expect, test } from "bun:test"
 
@@ -650,7 +651,7 @@ describe("the pen", () => {
 
   test("connector labels remain selectable away from the shaft and move with their connector", () => {
     for (const kind of ["arrow", "line"] as const) {
-      const connector: Extract<BoardShape, { kind: "arrow" | "line" }> = { id: "labelled", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
+      const connector: Extract<BoardShape, { kind: "arrow" | "line" }> = boardLineShape({ id: "labelled", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" })
       const obstacle: BoardShape = { id: "obstacle", kind: "rect", x: 60, y: 50, w: 80, h: 100 }
       const held: PenWorld = { shapes: [obstacle, connector], selection: new Set([connector.id]), ends: () => ({ from: { x: 0, y: 100 }, to: { x: 200, y: 100 } }) }
       const ends = held.ends(connector)!

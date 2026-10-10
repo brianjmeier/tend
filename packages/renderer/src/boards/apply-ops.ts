@@ -1,14 +1,11 @@
+import { measureBoardAnchor, layoutAnchoredBoard } from "../../../boards/src/board-anchors"
 
 import { isBoxKind, linkOf, mergeShapeFields, type BoardRecord, type BoardShape } from "../../../boards/src/board-geometry"
-import { layoutBoardText } from "../../../boards/src/board-layout"
-import { routeBoard } from "../../../boards/src/board-route"
 import { fitBoxToText } from "../../../boards/src/board-text"
 import type { BoardOp } from "../../../tend/src/index"
 
-type BoxShape = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
-
 const settled = (shape: BoardShape): BoardShape => {
-  if (isBoxKind(shape.kind)) return fitBoxToText(shape as BoxShape)
+  if (shape.kind === "rect" || shape.kind === "ellipse" || shape.kind === "diamond") return fitBoxToText(shape)
   if (
     shape.kind === "arrow" &&
     typeof shape.from === "string" &&
@@ -30,6 +27,9 @@ export const applyOpsLocally = (
   let geometry = false
   for (const op of ops) {
     switch (op.op) {
+      case "measure":
+        held = measureBoardAnchor(held, op)
+        break
       case "add": {
         touched.add(op.shape.id)
         geometry = true
@@ -106,7 +106,7 @@ export const applyOpsLocally = (
     touched.size === 0
       ? held
       : { ...held, shapes: held.shapes.map((shape) => (touched.has(shape.id) ? settled(shape) : shape)) }
-  const routed = geometry ? routeBoard(layoutBoardText(fitted)) : fitted
+  const routed = geometry ? layoutAnchoredBoard(fitted) : fitted
   return { ...routed, revision: held.revision + 1 }
 }
 

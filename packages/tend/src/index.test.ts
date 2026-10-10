@@ -437,7 +437,7 @@ test("board comments: a session is served list, reply and resolve with nothing i
 test("the board.patch description names every board cap and the pattern that fits under them", () => {
   const patch = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "board.patch")!.description
   expect(patch).toContain(
-    "A board holds 1 MiB and 500 shapes and a page 131072 characters; a conversation holds 64 boards whose open boards share 2 MiB, and a station's boards share 16 MiB. At a cap, put the work on one board as pages behind an index page, as the refusal says.",
+    "A board holds 1 MiB and 2000 shapes and a page 131072 characters; a conversation holds 64 boards whose open boards share 2 MiB, and a station's boards share 16 MiB. At a cap, put the work on one board as pages behind an index page, as the refusal says.",
   )
 })
 

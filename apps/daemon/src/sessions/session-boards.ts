@@ -1,3 +1,4 @@
+import { layoutAnchoredBoard, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, pageIds, sameElementAnchor, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
   BOARD_MAX_BYTES,
@@ -10,6 +11,7 @@ import {
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
+  decodeBoardPlacement,
   mergeShapeFields,
   isBoxKind,
   isFramedKind,
@@ -30,7 +32,6 @@ import {
 } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawing } from "../../../../packages/boards/src/board-comments"
 import { fitBoxToText } from "../../../../packages/boards/src/board-text"
-import { routeBoard } from "../../../../packages/boards/src/board-route"
 import type { MailCaller } from "./session-mail"
 import type {
   StationRecord,
@@ -56,7 +57,6 @@ import {
   type BoardReadBoard,
   type SpawnLink,
 } from "../../../../packages/tend/src/index"
-import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
 import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src/page-policy"
 import { boardToImage } from "../boards/board-image"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -132,6 +132,14 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
     if (!isRecord(entry)) speakably(`ops[${index}] must be an object.`)
     const where = `ops[${index}] (${String(entry.op)})`
     switch (entry.op) {
+      case "measure": {
+        only(entry, ["id", "part", "anchor", "placement", "gone"], where)
+        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
+        if (typeof entry.gone !== "boolean") speakably(`${where}.gone must be a boolean.`)
+        const probe = decodeBoardShape({ id: "probe", kind: "text", x: 0, y: 0, text: "", anchor: entry.anchor }, where, refuse)
+        if (probe.anchor === undefined) speakably(`${where} needs an anchor.`)
+        return { op: "measure", id: id(entry.id, `${where}.id`), part: entry.part, anchor: probe.anchor, placement: decodeBoardPlacement(entry.placement, where, refuse), gone: entry.gone }
+      }
       case "add": {
         for (const key of Object.keys(entry)) {
           if (!["op", "shape", "at"].includes(key)) speakably(`${where} does not take "${key}".`)
@@ -594,6 +602,7 @@ export const applyBoardPatch = (
     shelf?: Shelf
     create?: boolean
     boardTarget?: BoardTargetCheck
+    anchorReports?: BoardAnchorReport[]
   } = {},
 ): BoardsRecord | undefined => {
   const {
@@ -638,6 +647,13 @@ export const applyBoardPatch = (
     }
     const where = `ops[${at}] (${op.op})`
     switch (op.op) {
+      case "measure": {
+        if (selector !== "user") speakably("Only the person measures page anchors.")
+        const next = measureBoardAnchor(board, op)
+        if (next !== board && op.gone) options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
+        board = next
+        return
+      }
       case "add": {
         if (op.shape.kind === "mermaid") {
           speakably(`${where}: new Mermaid blocks are unavailable; convert supported Mermaid with boardMermaid to editable shapes.`)
@@ -773,7 +789,35 @@ export const applyBoardPatch = (
       }),
     }
   }
-  if (moved) board = routeBoard(layoutBoardText(board))
+  for (const shape of board.shapes) {
+    for (const { value } of boardAnchorParts(shape)) {
+      if (value.anchor !== undefined) {
+        const page = board.shapes.find(candidate => candidate.id === value.anchor!.page)
+        const prior = existing?.shapes.find(candidate => candidate.id === value.anchor!.page)
+        if (page?.kind !== "html" && !(page === undefined && prior?.kind === "html")) speakably(`Shape ${shape.id} anchor page ${value.anchor.page} must be an HTML shape.`)
+      }
+    }
+  }
+  const settledAnchors = settleBoardAnchors(board, existing ?? board)
+  board = settledAnchors.board
+  options.anchorReports?.push(...settledAnchors.reports)
+  for (const shape of board.shapes) {
+    for (const part of boardAnchorParts(shape)) {
+      if (part.value.anchor !== undefined) {
+        const anchor = part.value.anchor
+        const page = board.shapes.find(candidate => candidate.id === anchor.page)
+        if (page?.kind !== "html") speakably(`Shape ${shape.id} anchor page ${anchor.page} must be an HTML shape.`)
+        const seen = new Set([shape.id])
+        let parent: BoardShape | undefined = page
+        while (parent?.anchor !== undefined) {
+          if (seen.has(parent.id)) speakably(`Shape ${shape.id} has a cyclic page anchor.`)
+          seen.add(parent.id)
+          parent = board.shapes.find(candidate => candidate.id === parent!.anchor!.page)
+        }
+      }
+    }
+  }
+  if (moved) board = layoutAnchoredBoard(board)
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = bytesOf(next)
   measured.set(next, bytes)
@@ -898,6 +942,7 @@ export const createSessionBoards = (options: {
       speakably(missing)
     }
     const ops = decodeOps(decoded.ops as unknown[])
+    const anchorReports: BoardAnchorReport[] = []
     const create = decoded.create === true
     const expectedRevision = decoded.expectedRevision as number | undefined
     if (
@@ -935,6 +980,7 @@ export const createSessionBoards = (options: {
             shelf: stationShelf(station.id),
             create,
             boardTarget: boardTargetCheck(document, caller),
+            anchorReports,
           },
         )
         const { boards: _old, ...rest } = station
@@ -1004,6 +1050,7 @@ export const createSessionBoards = (options: {
           },
           create,
           boardTarget: boardTargetCheck(document, caller),
+            anchorReports,
         },
       )
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
@@ -1040,6 +1087,7 @@ export const createSessionBoards = (options: {
       answer = revised.answer
       return { document: revised.document, keeps: revised.keeps }
     })
+    if (anchorReports.length > 0) return { ...answer, anchors: anchorReports }
     return answer
   }
 

@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../boards/src/board-geometry"
 
 import "../../test-support/test-dom"
 import { bridgedPages } from "../../test-support/page-frames"
@@ -531,7 +532,7 @@ describe("the Board", () => {
           "shape",
           kind === "file"
             ? { id: "shape", kind, x: 0, y: 0, w: 100, h: 100, source: { machine: "dev", root: "monorepo", path: "a.ts" } }
-            : { id: "shape", kind, x: 0, y: 0, w: 100, h: 100 },
+            : boardBoxShape({ id: "shape", kind, x: 0, y: 0, w: 100, h: 100 }),
         ],
       ])
     const toward = (kind: "rect" | "ellipse" | "diamond" | "file") =>
@@ -3346,4 +3347,14 @@ test("two shapes with colliding UUID prefixes both remain on the board", async (
   expect(boards?.plan?.shapes.map(shape => shape.id)).toEqual(ids.map(id => `s-${id}`))
   expect(view.container.querySelectorAll('[data-shape]')).toHaveLength(2)
   expect(view.queryByText(/already holds a shape/)).toBeNull()
+})
+
+test("a drawing anchored to a page outside the viewport stays with that page's hidden content", () => {
+  const it = world()
+  const source: BoardRecord = { revision: 1, shapes: [
+    { id: "doc", kind: "html", x: 50000, y: 50000, w: 744, h: 700, html: '<figure id="flow"></figure>' },
+    { id: "label", kind: "text", x: 24, y: 32, text: "Hidden with the doc", anchor: { page: "doc", element: "flow" } },
+  ] }
+  const view = render(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session({ plan: source })} initialCamera={{ x: 0, y: 0, scale: 1 }} />)
+  expect(view.queryByText("Hidden with the doc")).toBeNull()
 })

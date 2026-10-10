@@ -1,3 +1,4 @@
+import { decodeBoardShape } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import { BOARD_PATH_WIDTH_DEFAULT, type BoardPoint, type BoardShape } from "./board-geometry"
@@ -5,8 +6,8 @@ import { arrowHeadPoints, BOARD_DASH_PATTERN, boardDashArray, boardLineDrawing, 
 
 
 const near = (a: BoardPoint, b: BoardPoint) => Math.hypot(a.x - b.x, a.y - b.y) < 1e-9
-const line = (ends: Partial<Extract<BoardShape, { kind: "line" }>> = {}): Extract<BoardShape, { kind: "line" }> => ({ id: "l", kind: "line", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, ...ends })
-const arrow = (ends: Partial<Extract<BoardShape, { kind: "arrow" }>> = {}): Extract<BoardShape, { kind: "arrow" }> => ({ id: "a", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, ...ends })
+const line = (ends: Partial<Extract<BoardShape, { kind: "line" }>> = {}): Extract<BoardShape, { kind: "line" }> => { const made = decodeBoardShape({ id: "l", kind: "line", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, ...ends }, "line", reason => { throw new Error(reason) }); if (made.kind !== "line") throw new Error("Expected line"); return made }
+const arrow = (ends: Partial<Extract<BoardShape, { kind: "arrow" }>> = {}): Extract<BoardShape, { kind: "arrow" }> => { const made = decodeBoardShape({ id: "a", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 100, y: 0 }, ...ends }, "arrow", reason => { throw new Error(reason) }); if (made.kind !== "arrow") throw new Error("Expected arrow"); return made }
 const straight = [{ x: 0, y: 0 }, { x: 100, y: 0 }]
 
 describe("lineHeadsOf", () => {

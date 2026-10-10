@@ -1,3 +1,4 @@
+import { boardLineShape } from "./board-geometry"
 import { expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -202,7 +203,7 @@ test("no two labels in any fixture sit closer than an em, so none reads as one p
 
 test("a label on its shaft never hangs over its arrow's end; one longer than its arrow sits over the whole of it", () => {
   for (const kind of ["arrow", "line"] as const) {
-    const connector: Line = { id: "c", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" }
+    const connector: Line = boardLineShape({ id: "c", kind, from: { x: 0, y: 100 }, to: { x: 200, y: 100 }, text: "Review\nthis change" })
     const shapes: BoardShape[] = [{ id: "box", kind: "rect", x: 60, y: 50, w: 80, h: 100 }, connector]
     const label = boardArrowLabel(connector, { x: 100, y: 100 }, shapes)
     const rect = rectOf(label)

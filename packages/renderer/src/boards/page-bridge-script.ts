@@ -6,6 +6,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var protoOf = O.getPrototypeOf;
   var MathCeil = w.Math.ceil;
   var MathHypot = w.Math.hypot;
+  var MathMin = w.Math.min;
+  var MathMax = w.Math.max;
+  var MathAbs = w.Math.abs;
   var define = O.defineProperty;
   var keysOf = O.keys;
   var S = w.String.prototype;
@@ -170,6 +173,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var press = null;
   var lastHeight = -1;
   var pendingPick = null;
+  var drawings = [];
+  var drawingPress = null;
   var gestureScale = 1;
 
   var send = function (message) { if (port !== null) portPost(port, message); };
@@ -433,6 +438,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var order = msgData(event);
     if (order === null || typeof order !== "object") return;
     switch (order.kind) {
+      case "drawings":
+        drawings = order.hits;
+        return;
       case "page":
         revision = order.revision;
         lastHeight = -1;
@@ -472,6 +480,21 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         watched = order.selectors;
         reportBoxes();
         return;
+      case "anchor-at": {
+        var under = elementAt(order.at.x, order.at.y);
+        var anchored = under;
+        var element = "";
+        while (anchored !== null && element === "") {
+          var candidate = idOf(anchored) || "";
+          var matches = candidate === "" ? [] : all(doc, "[id]");
+          var count = 0;
+          for (var match = 0; match < matches.length; match += 1) if (idOf(matches[match]) === candidate) count += 1;
+          if (candidate !== "" && count === 1) element = candidate;
+          else anchored = parentElementOf(anchored);
+        }
+        send({ kind: "anchor-pick", request: order.request, pick: element === "" ? null : { element: element, text: wordsOf(anchored), box: boxOf(anchored) } });
+        return;
+      }
       case "clear-selection":
         clearSelection();
         return;
@@ -509,14 +532,46 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   }, { capture: true, passive: false });
   listen(w, "gestureend", function (event) { prevent(event); }, { capture: true, passive: false });
 
+  var hitsDrawing = function (x, y) {
+    for (var i = 0; i < drawings.length; i += 1) {
+      var hit = drawings[i];
+      if (hit.kind === "stroke") {
+        for (var j = 1; j < hit.points.length; j += 1) {
+          var a = hit.points[j - 1], b = hit.points[j];
+          var dx = b.x - a.x, dy = b.y - a.y;
+          var length = dx * dx + dy * dy;
+          var t = length === 0 ? 0 : MathMax(0, MathMin(1, ((x - a.x) * dx + (y - a.y) * dy) / length));
+          if (MathHypot(x - a.x - t * dx, y - a.y - t * dy) <= hit.width / 2) return true;
+        }
+      } else if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) {
+        if (hit.kind === "box") return true;
+        var nx = (x - hit.x - hit.w / 2) / (hit.w / 2), ny = (y - hit.y - hit.h / 2) / (hit.h / 2);
+        if (hit.kind === "ellipse" && nx * nx + ny * ny <= 1) return true;
+        if (hit.kind === "diamond" && MathAbs(nx) + MathAbs(ny) <= 1) return true;
+      }
+    }
+    return false;
+  };
+  var forwardDrawing = function (event) {
+    prevent(event);
+    stopNow(event);
+    send({ kind: "pointer", id: pointerIdOf(event), type: typeOf(event), x: clientX(event), y: clientY(event), pointer: pointerTypeOf(event), keys: { meta: metaOf(event), ctrl: ctrlOf(event), shift: shiftOf(event), alt: altOf(event) } });
+  };
   listen(w, "pointerdown", function (event) {
     if (!isTrusted(event)) return;
+    if (primaryOf(event) && buttonOf(event) === 0 && hitsDrawing(clientX(event), clientY(event))) {
+      press = null;
+      drawingPress = pointerIdOf(event);
+      forwardDrawing(event);
+      return;
+    }
     if (picking) stopNow(event);
     if (!primaryOf(event) || buttonOf(event) !== 0) { press = null; return; }
     press = { id: pointerIdOf(event), x: clientX(event), y: clientY(event), moved: false, pointer: pointerTypeOf(event) };
   }, true);
   listen(w, "pointermove", function (event) {
     if (!isTrusted(event)) return;
+    if (drawingPress === pointerIdOf(event)) { forwardDrawing(event); return; }
     if (press !== null && pointerIdOf(event) === press.id && MathHypot(clientX(event) - press.x, clientY(event) - press.y) > STILL_PX) press.moved = true;
     if (!picking || buttonsOf(event) !== 0 || pointerTypeOf(event) === "touch") return;
     var under = elementAt(clientX(event), clientY(event));
@@ -525,9 +580,13 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   listen(w, "pointerout", function (event) {
     if (isTrusted(event) && relatedOf(event) === null) setHover(null);
   }, true);
-  listen(w, "pointercancel", function () { press = null; }, true);
+  listen(w, "pointercancel", function (event) {
+    press = null;
+    if (isTrusted(event) && drawingPress === pointerIdOf(event)) { forwardDrawing(event); drawingPress = null; }
+  }, true);
   listen(w, "pointerup", function (event) {
     if (!isTrusted(event)) return;
+    if (drawingPress === pointerIdOf(event)) { forwardDrawing(event); drawingPress = null; return; }
     if (picking) stopNow(event);
     var held = press;
     press = null;

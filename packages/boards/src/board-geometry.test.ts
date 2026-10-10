@@ -1,3 +1,4 @@
+import { boardBoxShape, boardLineShape } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import { arrowHeadPoints } from "./board-line-ends"
@@ -164,9 +165,9 @@ describe("decodeBoardShape", () => {
     for (const kind of ["arrow", "line"] as const) {
       for (const head of heads) {
         for (const shape of [
-          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head },
-          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, toHead: head },
-          { id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head, toHead: head, dash: true as const },
+          boardLineShape({ id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head }),
+          boardLineShape({ id: "e", kind, from: "a", to: { x: 9, y: 9 }, toHead: head }),
+          boardLineShape({ id: "e", kind, from: "a", to: { x: 9, y: 9 }, fromHead: head, toHead: head, dash: true as const }),
         ] satisfies BoardShape[]) {
           expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
           expect(cloneBoardShape(shape)).toEqual(shape)
@@ -577,4 +578,38 @@ test("open arrow tips follow the final segment in every direction, ignoring dupl
     }
   }
   expect(arrowHeadPoints([{ x: 0, y: 0 }, { x: 0, y: 0 }])).toEqual([])
+})
+
+describe("doc element anchors", () => {
+  test("shapes and each arrow end retain their element and independent offsets across wire decoding and cloning", () => {
+    const anchor = { page: "doc", element: "row-3806" }
+    const made: BoardShape[] = [
+      { id: "mark", kind: "rect", x: 24, y: 8, w: 120, h: 40, anchor },
+      { id: "ink", kind: "path", points: [{ x: 1, y: 2 }, { x: 3, y: 4 }], anchor },
+      { id: "arrow", kind: "arrow", from: { x: 4, y: 5, anchor }, to: { x: 6, y: 7, anchor: { page: "doc", element: "title" } } },
+    ]
+    for (const shape of made) {
+      const read = decodeBoardShape(shape, "shape", refuse)
+      expect(read).toEqual(shape)
+      const clone = cloneBoardShape(read)
+      expect(clone).toEqual(shape)
+      if ("anchor" in read) expect("anchor" in clone && clone.anchor).not.toBe(read.anchor)
+      if (read.kind === "arrow" && typeof read.from !== "string") expect(clone.kind === "arrow" && clone.from).not.toBe(read.from)
+    }
+  })
+
+  test("rejects incomplete anchors, arbitrary extra keys and a remembered origin on a free shape", () => {
+    const shape = { id: "a", kind: "text", x: 0, y: 0, text: "Finding" }
+    for (const anchor of [{ page: "doc" }, { page: "", element: "title" }, { page: "doc", element: "" }, { page: "doc", element: "title", extra: 1 }]) {
+      expect(() => decodeBoardShape({ ...shape, anchor }, "shape", refuse)).toThrow()
+    }
+    expect(() => decodeBoardShape({ ...shape, placement: { x: 30, y: 40 } }, "shape", refuse)).toThrow()
+  })
+
+  test("accepts a 2000-shape board and refuses the 2001st, anchored shapes included", () => {
+    expect(BOARD_MAX_SHAPES).toBe(2000)
+    const shapes = Array.from({ length: 2000 }, (_, index) => ({ id: `a${index}`, kind: "text", x: 0, y: index, text: "a", anchor: { page: "doc", element: "flow" } }))
+    expect(decodeBoard({ revision: 0, shapes }, "board", refuse).shapes).toHaveLength(2000)
+    expect(() => decodeBoard({ revision: 0, shapes: [...shapes, { ...shapes[0], id: "extra" }] }, "board", refuse)).toThrow("at most 2000 shapes")
+  })
 })
