@@ -265,3 +265,4 @@ main b523a13a3: check-types:examples clean · check-station-rules clean · check
 
 (one line per step: commit, gates, decisions)
 - S1 · deleted the Prolog explainer (527 lines, swipl-wasm runtime). Gates = baseline. Codex had rewritten plan.md to dodge the grep acceptance; reverted, preamble now forbids editing the plan.
+- S2 · analyzer core on fixtures (tooling/station-rules/reads.ts, typescript-lib.ts; 28 tests). Fix round: real TS libs injected instead of a hand-written lib, missing entry throws, impure calls recorded. Gates = baseline (the 3 workspace-spare tests fail only inside Codex's sandbox). Real PRs run: 0 rules found — the ./lib symlink and local rule wrappers/factories are not recognised yet; moved into S3.
