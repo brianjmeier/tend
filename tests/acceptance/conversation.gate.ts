@@ -8,7 +8,7 @@ import { dirname, join } from "node:path"
 import { createConnection } from "node:net"
 
 import type { AgentProgramSpawn, ConversationHost } from "../../apps/daemon/src/conversations/conversation-host"
-import { createUpdateHolds, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-gate"
+import { createUpdateHolds, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-holds"
 import { startDaemonServer, type UpdateHolds } from "../../apps/daemon/src/transport/daemon-server"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { HANDOFF_OPEN } from "../../apps/daemon/src/conversations/conversation-handoff"

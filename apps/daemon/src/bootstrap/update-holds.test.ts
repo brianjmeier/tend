@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { createUpdateHolds } from "./update-gate"
+import { createUpdateHolds } from "./update-holds"
 
 const world = () => {
   const state: { conversations: number; remote: number; deploy: string | null; lease: string | undefined } = { conversations: 0, remote: 0, deploy: null, lease: undefined }

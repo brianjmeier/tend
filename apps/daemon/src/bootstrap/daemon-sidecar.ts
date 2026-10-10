@@ -48,7 +48,7 @@ import {
   type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
 import { startBootRevive } from "./boot-revive"
-import { createUpdateHolds, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
+import { createUpdateHolds, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-holds"
 import { startDaemonServer } from "../transport/daemon-server"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
