@@ -2,13 +2,12 @@
 import { assignmentWords } from "./briefs"
 import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
-import { settle, type Io } from "./lanes"
+import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
 import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
 import { makeLaneStore, type Acting, type Effect, type Source } from "./lib/lanes/store"
-import type { Ledger } from "./lib/rules-engine"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
-import { assignmentFor, evaluateWork, factsOf, lanesAt, reportIdentityOf, routeOf } from "./policy"
+import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
@@ -73,7 +72,6 @@ export const makeStore = (outer: Io) => {
     label: (id) => id,
   }
 
-  const lanes = lanesAt((): Ledger => core.read().engine)
   const core = makeLaneStore<Ticket, Subject, Proposal, LaneName, SwitchName, string, Report, Io>({
     io: stamped, source, lanes, switches: SWITCHES, state: STATE,
     ledger: { station: "backlog", subjectOf: (s) => ({ id: s.ticket.id, url: s.ticket.url ?? NO_URL, title: s.ticket.title }) },
@@ -233,7 +231,7 @@ export const makeStore = (outer: Io) => {
       const refused = whyNotStart(subject)
       if (refused.length > 0) throw new Error(`Cannot start ${id}: ${refused.join(", ")}.`)
       if (!isNow(subject.ticket.status)) {
-        await core.effect(id, "start", startStatus(id, assignmentFor(subject, "start", core.read().engine, io.settings.me) === null ? routeOf(subject, "start") : null))
+        await core.effect(id, "start", startStatus(id, assignmentFor(pressed(subject), "start", core.read().engine, io.settings.me) === null ? routeOf(subject, "start") : null))
         core.amend(id, (current) => ({ ...current, ticket: { ...current.ticket, status: "inProgress" } }))
       }
       return core.actions.press(id, "start", said)

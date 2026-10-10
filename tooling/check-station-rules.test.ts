@@ -3,6 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
+import { checkStationRules } from "./check-station-rules"
+import { readTypeScriptLibs } from "./station-rules/typescript-lib"
+
 const checker = join(import.meta.dir, "check-station-rules.ts")
 const roots: string[] = []
 afterEach(async () => { for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true }) })
@@ -106,4 +109,158 @@ test("a tree with no station sources fails instead of passing empty", async () =
   const result = await check(root)
   expect(result.exit).toBe(1)
   expect(result.stderr).toBe("no station sources under examples/stations/*/stations/")
+})
+
+const libs = await readTypeScriptLibs()
+const fixture = `${prs}/rules.ts`
+const api = {
+  path: "examples/stations/brian/lib/rules-engine/rules.ts",
+  text: `export const rule = <F>(name: string, reason: string, holds: (subject: F) => boolean) => ({ name, reason, holds })`,
+}
+const lint = (text: string, helpers: readonly { path: string; text: string }[]) => checkStationRules(async () => ({
+  sources: [api, { path: fixture, text: `import { rule } from "../../lib/rules-engine/rules"\n${text}` }, ...helpers],
+  libs,
+  links: [],
+  entries: [fixture],
+}))
+
+test("unresolvable subject reads fail at the call", async () => {
+  expect(await lint(`declare const opaque: (subject: { ready: boolean }) => boolean
+export const ready = rule("ready", "held", (subject: { ready: boolean }) =>
+  opaque(subject))`, [])).toEqual([`${fixture}:4: cannot see what opaque reads`])
+})
+
+test("a block arrow is refused even with one return", async () => {
+  expect(await lint(`export const ready = rule("ready", "held",
+  (subject: { ready: boolean }) => { return subject.ready })`, [])).toEqual([`${fixture}:3: rule ready is one expression over its subject`])
+})
+
+test("a function holds with derived statements is refused", async () => {
+  expect(await lint(`function ready(subject: { ready: boolean }) {
+  const value = subject.ready
+  return value
+}
+export const checked = rule("ready", "held", ready)`, [])).toEqual([`${fixture}:2: rule ready is one expression over its subject`])
+})
+
+test("if and switch in the holds closure are refused at their statements", async () => {
+  expect(await lint(`function ready(subject: { ready: boolean }) {
+  if (subject.ready) return true
+  switch (subject.ready) { default: return false }
+}
+export const checked = rule("ready", "held", ready)`, [])).toEqual([
+    `${fixture}:2: rule ready is one expression over its subject`,
+    `${fixture}:3: rule ready must not contain if statements`,
+    `${fixture}:4: rule ready must not contain switch statements`,
+  ])
+})
+
+test("branches inside callbacks in the holds closure are refused", async () => {
+  expect(await lint(`export const ready = rule("ready", "held", (subject: { values: boolean[] }) =>
+  subject.values.some(value => { if (value) return true; return false }))`, [])).toEqual([`${fixture}:3: rule ready must not contain if statements`])
+})
+
+for (const [call, label] of [
+  ["Date.now()", "Date.now"],
+  ["new Date(0)", "new Date"],
+  ["performance.now()", "performance.now"],
+  ["Math.random()", "Math.random"],
+  ["crypto.randomUUID()", "crypto.randomUUID"],
+]) {
+  test(`a helper calling ${label} fails at the impure call`, async () => {
+    const helper = `${prs}/helper.ts`
+    expect(await lint(`import { derived } from "./helper"
+export const ready = rule("ready", "held", (subject: { ready: boolean }) => derived(subject))`, [
+      { path: helper, text: `export const derived = (subject: { ready: boolean }) => {
+  const value = ${call}
+  return subject.ready && Boolean(value)
+}` },
+    ])).toEqual([`${helper}:2: rule ready must not call ${label}`])
+  })
+}
+
+test("environment reads through a constant alias fail at the read", async () => {
+  const helper = `${prs}/helper.ts`
+  expect(await lint(`import { derived } from "./helper"
+export const ready = rule("ready", "held", (subject: { ready: boolean }) => derived(subject))`, [
+    { path: helper, text: `const env = process.env
+export const derived = (subject: { ready: boolean }) => subject.ready && env.READY === "yes"` },
+  ])).toEqual([`${helper}:1: rule ready must not read process.env`])
+})
+
+for (const kind of ["let", "var"]) {
+  test(`module ${kind} reads through helpers fail at the declaration`, async () => {
+    const helper = `${prs}/helper.ts`
+    expect(await lint(`import { derived } from "./helper"
+export const ready = rule("ready", "held", (subject: { ready: boolean }) => derived(subject))`, [
+      { path: helper, text: `${kind} enabled = true
+const alias = enabled
+export const derived = (subject: { ready: boolean }) => subject.ready && alias` },
+    ])).toEqual([`${helper}:1: rule ready reads module-level ${kind} enabled`])
+  })
+}
+
+test("clean closures allow single-return functions and helpers with derived blocks and branches", async () => {
+  expect(await lint(`const enabled = true
+function derived(subject: { ready: boolean }) {
+  let value = subject.ready
+  if (!enabled) value = false
+  switch (value) { default: return value }
+}
+function ready(subject: { ready: boolean }) { return derived(subject) }
+export const checked = rule("ready", "held", ready)
+export const direct = rule("direct", "held", (subject: { ready: boolean }) => derived(subject))`, [])).toEqual([])
+})
+
+test("the checker analyzes every injected station and preserves constructor directory links", async () => {
+  const other = "examples/stations/another/stations/other/rules.ts"
+  expect(await checkStationRules(async () => ({
+    sources: [api, { path: fixture, text: `import { rule } from "./lib/rules-engine/rules"
+export const ready = rule("ready", "held", (subject: boolean) => { return subject })` },
+      { path: other, text: `import { rule } from "./lib/rules-engine/rules"
+export const other = rule("other", "held", (subject: boolean) => { return subject })` }],
+    libs,
+    links: [
+      { from: `${prs}/lib`, to: "examples/stations/brian/lib" },
+      { from: "examples/stations/another/stations/other/lib", to: "examples/stations/brian/lib" },
+    ],
+    entries: [fixture, other],
+  }))).toEqual([
+    `${fixture}:2: rule ready is one expression over its subject`,
+    `${other}:2: rule other is one expression over its subject`,
+  ])
+})
+
+test("mutable module functions and destructured state remain impure", async () => {
+  expect(await lint(`let predicate = (subject: boolean) => subject
+var { enabled } = { enabled: true }
+export const ready = rule("ready", "held", (subject: boolean) => predicate(subject) && enabled)`, [])).toEqual([
+    `${fixture}:2: rule ready reads module-level let predicate`,
+    `${fixture}:3: rule ready reads module-level var { enabled }`,
+  ])
+})
+
+test("destructuring the environment still reads process.env", async () => {
+  expect(await lint(`const { env } = process
+export const ready = rule("ready", "held", (subject: boolean) => subject && env.READY === "yes")`, [])).toEqual([`${fixture}:2: rule ready must not read process.env`])
+})
+
+test("local names shadowing process and impure builtins are clean", async () => {
+  expect(await lint(`const process = { env: { READY: "yes" } }
+const performance = { now: () => 1 }
+const crypto = { randomUUID: () => "fixed" }
+export const ready = rule("ready", "held", (subject: boolean) => subject && process.env.READY === "yes" && performance.now() > 0 && crypto.randomUUID() === "fixed")`, [])).toEqual([])
+})
+
+test("process aliases and local environment destructuring remain impure", async () => {
+  expect(await lint(`const system = process
+const derived = (subject: boolean) => {
+  const { env } = system
+  return subject && env.READY === "yes"
+}
+export const ready = rule("ready", "held", (subject: boolean) => derived(subject))`, [])).toEqual([`${fixture}:4: rule ready must not read process.env`])
+})
+
+test("deterministic date parsing and UTC construction do not call the clock", async () => {
+  expect(await lint(`export const ready = rule("ready", "held", (subject: { at: string }) => Date.parse(subject.at) > Date.UTC(2020, 0, 1))`, [])).toEqual([])
 })

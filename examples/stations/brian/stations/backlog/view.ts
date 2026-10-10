@@ -1,12 +1,13 @@
 
 import type { Project } from "./lib/inbox"
+import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { isUnresolvedEffect } from "./lib/lanes/memory"
 import { pick } from "./lib/rules-engine/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, type Session, type Subject, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
 import type { Ledger } from "./lib/rules-engine"
-import { evaluateWork, factsOf, lanesAt } from "./policy"
+import { evaluateWork, factsOf } from "./policy"
 import { hasBuilder, hasChangedSinceSpec, hasGivenUp, isMuted, isSpeccing, ME, postedSpecOf, stampOf, waits, type Holds, type PostedSpec } from "./rules"
 import type { Priority, Status } from "./sources/contract"
 import type { Stacked } from "./stacks"
@@ -78,8 +79,8 @@ const waitingHeadline = (s: Subject) => {
 
 type Situation = { holds: (f: Facts, me: string) => boolean; press: Press; headline: (s: Subject, me: string, ledger: Ledger) => string; tone: Tone; state: RowState }
 
-const pendingHeadline = (subject: Subject, me: string, ledger: Ledger): string => {
-  const behind = lanesAt(() => ledger).filter((lane) => lane.name === subject.memory.pending).flatMap((lane) => waits(lane.rules, subject, me)).map((rule) => rule.reason)
+const pendingHeadline = (subject: Subject, me: string): string => {
+  const behind = lanes.filter((lane) => lane.name === subject.memory.pending).flatMap((lane) => waits(lane.rules, subject, me)).map((rule) => rule.reason)
   return [`Pending ${subject.memory.pending}`, ...behind].join(" · ")
 }
 

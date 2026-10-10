@@ -178,6 +178,22 @@ const noted = (scope: string, credit: "confirm" | "complete"): Effect<LaneIo<Rep
 })
 
 describe("lane runtime commits and assignments", () => {
+  test("a manual effect uses the pressed bypass while automatic work remains suspended and no press is stored", async () => {
+    if (defaultAccounting.kind !== "obligations") throw new Error("Expected obligation accounting")
+    const setup = fixture({ ...defaultAccounting, assignment: (subject, lane, engine) => subject.memory.pressed ? defaultAccounting.assignment(subject, lane, engine) : null })
+    const store = setup.create()
+    await store.refresh()
+    await store.actions.setSwitch("working", "on")
+    await store.tick()
+    expect(setup.starts()).toBe(0)
+    const posted = await store.effect("one", "fix", noted("head-a", "complete"))
+    expect(posted).toStartWith("posted-")
+    expect(store.memoryOf("one").handledSources.fix).toBe(posted)
+    expect(store.memoryOf("one")).toMatchObject({ pressed: false, pending: null })
+    await store.tick()
+    expect(setup.starts()).toBe(0)
+  })
+
   test("missing work or a missing worker states the absence without promising refresh will restore it", async () => {
     const setup = fixture()
     const store = setup.create()

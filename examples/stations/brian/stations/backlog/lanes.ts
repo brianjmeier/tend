@@ -6,7 +6,7 @@ import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isSpeccedBy, isUnblocked, specCommentOf, type Holds, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
@@ -51,14 +51,14 @@ export const specLane: Lane = {
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
 
-export const startLaneOver = (specced: Holds): Lane => ({
+export const startLane: Lane = {
   name: "start",
   switch: "starting",
   needsWorker: false,
   ownsSessions: false,
-  rules: [isCaughtUp, ...startable, ...unclaimed, isSpeccedBy(specced), isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, ...startable, ...unclaimed, isNotGivenUp, isAllowed],
   work: delegateBuilder,
-})
+}
 
 const cleanupLane: Lane = {
   name: "cleanup",
@@ -72,7 +72,7 @@ const cleanupLane: Lane = {
   },
 }
 
-export const lanesOver = (specced: Holds): Lane[] => [specLane, startLaneOver(specced), cleanupLane]
+export const lanes: Lane[] = [specLane, startLane, cleanupLane]
 
 const questionsText = (questions: string[]) => ["The builder sent the ticket back to Spec with questions:", ...questions.map((question) => `- ${question}`)].join("\n")
 

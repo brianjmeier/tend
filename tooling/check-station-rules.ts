@@ -1,8 +1,9 @@
-import { readdir, readFile } from "node:fs/promises"
 import { basename, join, resolve } from "node:path"
+import { loadStationSources } from "./station-rules/load"
+import { lintStationRules, type AnalysisInput, type Source } from "./station-rules/reads"
 
-export type StationSource = { readonly path: string; readonly text: string }
-export type StationTree = () => Promise<readonly StationSource[]>
+export type StationSource = Source
+export type StationTree = () => Promise<AnalysisInput>
 export type RuleCount = { readonly rule: string; readonly at: readonly string[] }
 
 type Rule = { readonly name: string; readonly pattern: RegExp; readonly appliesTo: (path: string) => boolean }
@@ -40,22 +41,22 @@ const timesOf = (count: number) => (count === 1 ? "once" : `${count} times`)
 
 export const checkStationRules = async (here: StationTree): Promise<readonly string[]> => {
   const now = await here()
-  if (now.length === 0) return [`no station sources under ${STATIONS}/*/stations/`]
-  return countStationRules(now)
+  if (now.entries.length === 0) return [`no station sources under ${STATIONS}/*/stations/`]
+  const entryPaths = new Set(now.entries)
+  const decisions = countStationRules(now.sources.filter(({ path }) => entryPaths.has(path)))
     .filter((count) => count.at.length > 0)
     .map((count) => [`${count.rule} appears ${timesOf(count.at.length)}; station code reaches decisions through the rules engine:`, ...count.at.map((at) => `  ${at}`)].join("\n"))
+  return [...decisions, ...new Set(lintStationRules(now).map(({ finding }) => finding))]
 }
 
 export const workingTree = (root: string): StationTree => async () => {
-  const entries = await readdir(join(root, STATIONS), { recursive: true, withFileTypes: true }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return []
+  try {
+    const loaded = await loadStationSources(root, STATIONS)
+    return { ...loaded, entries: loaded.entries.filter((path) => isStationSource(path) && !path.split("/").some((part) => part === "node_modules" || part.startsWith("."))) }
+  } catch (error) {
+    if (((error as NodeJS.ErrnoException).code === "ENOENT" && (error as NodeJS.ErrnoException).path === join(root, STATIONS)) || (error instanceof Error && error.message === `No station sources: ${STATIONS}`)) return { sources: [], libs: [], links: [], entries: [] }
     throw error
-  })
-  const paths = entries
-    .filter((entry) => entry.isFile())
-    .map((entry) => `${entry.parentPath.slice(root.length + 1)}/${entry.name}`)
-    .filter((path) => isStationSource(path) && !path.split("/").some((part) => part === "node_modules" || part.startsWith(".")))
-  return Promise.all(paths.map(async (path) => ({ path, text: await readFile(join(root, path), "utf8") })))
+  }
 }
 
 if (import.meta.main) {
@@ -63,7 +64,9 @@ if (import.meta.main) {
   const named = process.argv.slice(2).filter((arg) => !arg.startsWith("--"))
   const root = resolve(named[0] ?? join(import.meta.dir, ".."))
   if (flags.includes("--counts")) {
-    console.log(countStationRules(await workingTree(root)()).map((count) => `${count.at.length}\t${count.rule}`).join("\n"))
+    const loaded = await workingTree(root)()
+    const entries = new Set(loaded.entries)
+    console.log(countStationRules(loaded.sources.filter(({ path }) => entries.has(path))).map((count) => `${count.at.length}\t${count.rule}`).join("\n"))
   } else {
     const problems = await checkStationRules(workingTree(root))
     if (problems.length > 0) {

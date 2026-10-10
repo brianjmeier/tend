@@ -4,6 +4,9 @@ export type Source = { readonly path: string; readonly text: string }
 export type DirectoryLink = { readonly from: string; readonly to: string }
 export type RuleReads = { name: string; at: string; via: string; reads: string[]; problems: string[]; impure: string[]; mutable: string[] }
 
+export type AnalysisInput = { sources: readonly Source[]; libs: readonly Source[]; links: readonly DirectoryLink[]; entries: readonly string[] }
+export type RuleFinding = { rule: string; via: string; finding: string }
+
 type FunctionBody = ts.FunctionLikeDeclaration & { body: ts.ConciseBody }
 type ReadPath = { path: string; terminal: boolean }
 type Bindings = Map<ts.Symbol, ReadPath>
@@ -86,7 +89,8 @@ const append = (base: ReadPath, key: string, terminal: boolean): ReadPath => {
   return { path: base.path === "" ? key : `${base.path}.${key}`, terminal }
 }
 
-export const analyzeReads = ({ sources, libs, links, entries }: { sources: readonly Source[]; libs: readonly Source[]; links: readonly DirectoryLink[]; entries: readonly string[] }): RuleReads[] => {
+const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): { rules: RuleReads[]; findings: RuleFinding[] } => {
+  const findings: RuleFinding[] = []
   const paths = new Map(sources.map((source) => [normalize(source.path), source.path]))
   for (const entry of entries) {
     if (!paths.has(normalize(entry))) throw new Error(`Entry source not found: ${entry}`)
@@ -110,6 +114,10 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
   const isPrimitive = (type: ts.Type): boolean => {
     if (type.isUnionOrIntersection()) return type.types.every(isPrimitive)
     return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.ESSymbolLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
+  }
+  const isOpaqueValue = (type: ts.Type): boolean => {
+    if (type.isUnion()) return type.types.every(isOpaqueValue)
+    return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
   }
   const terminalAt = (node: ts.Node) => {
     const type = checker.getTypeAtLocation(node)
@@ -233,6 +241,7 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     const { owner, name } = declaration
     if (owner === "ObjectConstructor") return name !== null && ["keys", "values", "entries"].includes(name)
     if (owner === "JSON") return name === "stringify"
+    if (owner === "DateConstructor") return name === "parse" || name === "UTC"
     if (["NumberConstructor", "StringConstructor", "BooleanConstructor"].includes(owner)) return true
     return owner === "Math" && name !== "random"
   }
@@ -240,10 +249,12 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     const declaration = builtinDeclaration(call)
     if (declaration === null) return null
     if (declaration.owner === "Math" && declaration.name === "random") return "Math.random"
+    if (declaration.owner === "Performance" && declaration.name === "now") return "performance.now"
+    if (declaration.owner === "Crypto" && declaration.name === "randomUUID") return "crypto.randomUUID"
     if (declaration.owner !== "DateConstructor") return null
     if (ts.isNewExpression(call)) return "new Date"
     if (declaration.name === null) return "Date"
-    return `Date.${declaration.name}`
+    return declaration.name === "now" ? "Date.now" : null
   }
   const baseConstructor = (body: FunctionBody): Constructor | null => {
     const path = normalize(body.getSourceFile().fileName)
@@ -345,6 +356,15 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
       result.problems.push(`${position(holds ?? call)}: cannot see what ${holds?.getText() ?? "holds"} reads`)
       return result
     }
+    const expressionBody = !ts.isBlock(closure.body) || (!ts.isArrowFunction(closure) && closure.body.statements.length === 1 && ts.isReturnStatement(closure.body.statements[0]!) && closure.body.statements[0]!.expression !== undefined)
+    if (!expressionBody) findings.push({ rule: result.name, via, finding: `${position(closure)}: rule ${result.name} is one expression over its subject` })
+    const checkClosure = (node: ts.Node): void => {
+      if (ts.isTypeNode(node)) return
+      if (ts.isIfStatement(node)) findings.push({ rule: result.name, via, finding: `${position(node)}: rule ${result.name} must not contain if statements` })
+      if (ts.isSwitchStatement(node)) findings.push({ rule: result.name, via, finding: `${position(node)}: rule ${result.name} must not contain switch statements` })
+      ts.forEachChild(node, checkClosure)
+    }
+    checkClosure(closure.body)
     const pathWithin = (expression: ts.Expression, bindings: Bindings, stack: Set<FunctionBody>): ReadPath | null => {
       const value = unwrap(expression)
       if (ts.isIdentifier(value)) {
@@ -408,8 +428,18 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
         if (ts.isElementAccessExpression(value) && parts.key === null) visit(value.argumentExpression, bindings, values, stack)
       } else if (ts.isCallExpression(value)) visit(value, bindings, values, stack)
     }
+    const isProcess = (expression: ts.Expression, values: Values) => {
+      const base = staticValue(expression, values, new Set()).expression
+      if (!ts.isIdentifier(base) || base.text !== "process") return false
+      const symbol = symbolOf(base)
+      return symbol === null || (symbol.declarations ?? []).every((declaration) => declaration.getSourceFile().isDeclarationFile)
+    }
     const visit = (node: ts.Node, bindings: Bindings, values: Values, stack: Set<FunctionBody>): void => {
       if (ts.isTypeNode(node)) return
+      if (ts.isExpression(node)) {
+        const parts = access(node)
+        if (parts !== null && parts.key === "env" && isProcess(parts.base, values)) impure.add(`${position(node)}: process.env`)
+      }
       if (ts.isNewExpression(node)) {
         const callee = impureBuiltin(node)
         if (callee !== null) impure.add(`${position(node)}: ${callee}`)
@@ -452,11 +482,14 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
             } else visit(argument, bindings, values, stack)
           }
           if (method !== null) visit(method.base, bindings, values, stack)
+          else visit(node.expression, bindings, values, stack)
           if (!stack.has(body)) visit(body.body, local, argumentsOf(body, node, context), new Set([...stack, body]))
         } else {
-          const paths = node.arguments.map((argument) => pathOf(argument, bindings)).filter((path) => path !== null)
+          const derived = node.arguments.filter((argument) => pathOf(argument, bindings) !== null)
+          if (method !== null && receiver !== null) derived.push(method.base)
+          const hidden = derived.some((argument) => !isOpaqueValue(checker.getTypeAtLocation(argument)))
           const pure = pureBuiltin(node) || builtinMethod(node)
-          if ((paths.length > 0 || receiver !== null) && !pure && callee === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
+          if (hidden && !pure && callee === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
           if (method !== null) visit(method.base, bindings, values, stack)
           else visit(node.expression, bindings, values, stack)
           for (const argument of node.arguments) visit(argument, bindings, values, stack)
@@ -465,6 +498,7 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
       }
       if (ts.isVariableDeclaration(node)) {
         if (node.initializer === undefined) return
+        if (ts.isObjectBindingPattern(node.name) && node.name.elements.some((element) => propertyName(element.propertyName ?? element.name) === "env") && isProcess(node.initializer, values)) impure.add(`${position(node)}: process.env`)
         const path = pathOf(node.initializer, bindings)
         if (path === null) {
           bindValue(node.name, staticValue(node.initializer, values, new Set()), values)
@@ -485,10 +519,16 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
         const symbol = symbolOf(node)
         if (symbol !== null && !globals.has(symbol)) {
           globals.add(symbol)
-          for (const declaration of symbol.declarations ?? []) {
+          for (const original of symbol.declarations ?? []) {
+            let declaration: ts.Node = original
+            while (ts.isBindingElement(declaration) || ts.isObjectBindingPattern(declaration) || ts.isArrayBindingPattern(declaration)) declaration = declaration.parent
             if (!ts.isVariableDeclaration(declaration) || !ts.isVariableDeclarationList(declaration.parent) || !ts.isVariableStatement(declaration.parent.parent) || !ts.isSourceFile(declaration.parent.parent.parent)) continue
-            if (declaration.parent.flags & ts.NodeFlags.Let) mutable.add(`${position(declaration)}: reads module-level let ${declaration.name.getText()}`)
-            if (declaration.initializer !== undefined && functionOf(declaration.initializer, new Set()) === null) visit(declaration.initializer, bindings, values, stack)
+            if (!libPaths.has(normalize(declaration.getSourceFile().fileName)) && !(declaration.parent.flags & ts.NodeFlags.Const)) {
+              const kind = declaration.parent.flags & ts.NodeFlags.Let ? "let" : "var"
+              mutable.add(`${position(declaration)}: reads module-level ${kind} ${declaration.name.getText()}`)
+            }
+            if (ts.isBindingElement(original) && propertyName(original.propertyName ?? original.name) === "env" && declaration.initializer !== undefined && isProcess(declaration.initializer, values)) impure.add(`${position(declaration)}: process.env`)
+            if (declaration.initializer !== undefined && !ts.isArrowFunction(unwrap(declaration.initializer)) && !ts.isFunctionExpression(unwrap(declaration.initializer))) visit(declaration.initializer, bindings, values, stack)
           }
         }
       }
@@ -553,7 +593,17 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     if (ts.isCallExpression(node)) {
       const definition = ruleDefinition(node, values)
       if (definition !== null) {
-        results.push(analyze(node, definition, values, via ?? position(node)))
+        const rule = analyze(node, definition, values, via ?? position(node))
+        results.push(rule)
+        for (const finding of rule.problems) findings.push({ rule: rule.name, via: rule.via, finding })
+        for (const impurity of rule.impure) {
+          const separator = impurity.lastIndexOf(": ")
+          const at = impurity.slice(0, separator)
+          const name = impurity.slice(separator + 2)
+          const action = name === "process.env" ? "read" : "call"
+          findings.push({ rule: rule.name, via: rule.via, finding: `${at}: rule ${rule.name} must not ${action} ${name}` })
+        }
+        for (const finding of rule.mutable) findings.push({ rule: rule.name, via: rule.via, finding: finding.replace(": reads ", `: rule ${rule.name} reads `) })
         return
       }
       const body = calledBody(node, values)
@@ -569,5 +619,12 @@ export const analyzeReads = ({ sources, libs, links, entries }: { sources: reado
     if (source === undefined) throw new Error(`Entry source not found: ${entry}`)
     discover(source, new Map(), null, new Set())
   }
-  return results
+  return { rules: results, findings }
+}
+
+export const analyzeReads = (input: AnalysisInput): RuleReads[] => analyzeRules(input).rules
+export const lintStationRules = (input: AnalysisInput): RuleFinding[] => {
+  const unique = new Map<string, RuleFinding>()
+  for (const finding of analyzeRules(input).findings) unique.set(`${finding.via}\n${finding.rule}\n${finding.finding}`, finding)
+  return [...unique.values()]
 }

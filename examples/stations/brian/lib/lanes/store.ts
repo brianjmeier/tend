@@ -1,5 +1,5 @@
 
-import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
+import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, pressed, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
 import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
@@ -649,7 +649,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (work.credit === "complete" && bound !== undefined && !Object.values(memory.uncertainEffects).some((claim) => claim.kind === "manual" && claim.assignmentId === bound.id && isUnresolvedEffect(claim))) return { memory, engine, assignment: bound, created: false }
     const retired = work.reopenRoute === null ? { memory, engine } : retireHeldAt(memory, engine, work.reopenRoute)
     const opened = work.reopenRoute === null ? retired.engine : reopen(retired.engine, work.reopenRoute)
-    const selection = spec.accounting.assignment(withMemory(subject, retired.memory), lane, opened) ?? boundAssignment(retired.memory, opened, lane) ?? null
+    const selection = spec.accounting.assignment(pressed(withMemory(subject, retired.memory)), lane, opened) ?? boundAssignment(retired.memory, opened, lane) ?? null
     if (selection === null || "kind" in selection) throw new Error(`Nothing is owed for ${source.label(source.keyOf(subject))}'s ${lane} lane.`)
     const begun = captureAssignment(opened, selection)
     return { memory: { ...retired.memory, reserved: { ...retired.memory.reserved, [lane]: begun.assignment.id } }, engine: begun.engine, assignment: begun.assignment, created: true }

@@ -214,6 +214,58 @@ export const ready = rule("ready", "held", (pr: Facts) => opaque.check(pr.gh) &&
   ])
 })
 
+test("opaque callees can only read the primitive subject values they receive", () => {
+  for (const type of ["string", "number", "boolean", "bigint", "null", "undefined", "string | number | boolean | bigint | null | undefined"]) {
+    const definitions = run(`${imports}
+type Subject = { value: ${type} }
+declare const opaque: (value: unknown, extra: object) => boolean
+export const ready = rule("ready", "held", (s: Subject) => opaque(s.value, {}))`, [])
+    expect(definitions[0]!.reads).toEqual(["value"])
+    expect(definitions[0]!.problems).toEqual([])
+  }
+})
+
+test("opaque methods can read primitive receivers without hiding subject reads", () => {
+  const definitions = run(`${imports}
+interface String { opaque(): boolean }
+type Subject = { text: string }
+export const ready = rule("ready", "held", (s: Subject) => s.text.opaque())`, [])
+  expect(definitions[0]!.reads).toEqual(["text"])
+  expect(definitions[0]!.problems).toEqual([])
+})
+
+test("opaque primitive arguments retain their paths through imported helpers and fluent calls", () => {
+  const helper = entry.replace("rules.ts", "helpers.ts")
+  const definitions = run(`${imports}
+${facts}
+import { digest } from "./helpers"
+export const ready = rule("ready", "held", (s: Facts) => digest(s.gh.head) !== "")`, [
+    { path: helper, text: `declare const createHash: () => { update(text: string): { digest(): string } }
+export const digest = (text: string) => createHash().update(text).digest()` },
+  ])
+  expect(definitions[0]!.reads).toEqual(["gh.head"])
+  expect(definitions[0]!.problems).toEqual([])
+})
+
+test("opaque calls still refuse subject objects, arrays, functions, and mixed unions", () => {
+  for (const type of ["{ head: string }", "string[]", "() => string", "string | { head: string }", "unknown", "any"]) {
+    const definitions = run(`${imports}
+type Subject = { value: ${type} }
+declare const opaque: (value: unknown) => boolean
+export const ready = rule("ready", "held", (s: Subject) => opaque(s.value))`, [])
+    expect(definitions[0]!.reads).toEqual(["value"])
+    expect(definitions[0]!.problems).toEqual([`${entry}:4: cannot see what opaque reads`])
+  }
+})
+
+test("primitive arguments cannot excuse a subject object receiver", () => {
+  const definitions = run(`${imports}
+type Subject = { remote: { check(value: string): boolean }; text: string }
+export const ready = rule("ready", "held", (s: Subject) => s.remote.check(s.text))`, [])
+  expect(definitions[0]!.reads).toEqual(["remote", "text"])
+  expect(definitions[0]!.problems).toEqual([`${entry}:3: cannot see what s.remote.check reads`])
+})
+
 test("whole-object operations and pure primitive methods read their source paths", () => {
   expect(run(`${imports}
 ${facts}
@@ -298,9 +350,9 @@ import { ready } from "./helpers"
 export const check = rule("ready", "held", (pr: Facts) => ready(pr.gh))`, [
     { path: helper, text: `declare const probe: (value: unknown) => boolean
 export const ready = (gh: { head: string }) =>
-  probe(gh.head)` },
+  probe(gh)` },
   ])).toEqual([
-    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh.head"], problems: [`${helper}:3: cannot see what probe reads`], impure: [], mutable: [] },
+    { name: "ready", at: `${entry}:4`, via: `${entry}:4`, reads: ["gh"], problems: [`${helper}:3: cannot see what probe reads`], impure: [], mutable: [] },
   ])
 })
 
