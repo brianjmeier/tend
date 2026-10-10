@@ -2,13 +2,11 @@ import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile 
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
-import { cargoProfileDirectory, reportedBuildDigest } from "../build/build-id"
+import { cargoProfileDirectory, reportedBuildDigest, type Command, type Environment } from "../build/build-id"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
-import { compareToChannel, LOCAL_UPDATES_ORIGIN, MANIFEST_NAME, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
+import { compareToChannel, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_ORIGIN, LOCAL_UPDATES_PORT, MANIFEST_NAME, type Manifest, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
 
-export type Command = readonly string[]
-export type Environment = Readonly<Record<string, string>>
 
 export type LocalChannelHost = Readonly<{
   root: string
@@ -38,15 +36,8 @@ export type UpdateCheck = "checking" | "already-checking" | "not-running" | "not
 
 export type TestMode = "changed" | "full" | "untested"
 
-export type LocalManifest = {
-  version: string
-  notes: string
-  pub_date: string
-  platforms: { "darwin-aarch64": { url: string; signature: string } }
-}
+export type LocalManifest = Omit<Manifest, "platforms"> & { platforms: Pick<Manifest["platforms"], "darwin-aarch64"> }
 
-export const LOCAL_UPDATES_HOSTNAME = "127.0.0.1"
-export const LOCAL_UPDATES_PORT = 5198
 export const LOCAL_UPDATES_LABEL = "dev.michiadas.tend.local-updates"
 const SIGNING_VARIABLES = ["TAURI_SIGNING_PRIVATE_KEY", "TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] as const
 const LOOPBACK = new Set(["127.0.0.1", "::1"])

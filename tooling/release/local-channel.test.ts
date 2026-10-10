@@ -11,10 +11,10 @@ import {
   releaseLocal,
   serveUpdates,
   testMode,
-  type Command,
   type LocalChannelHost,
   type LocalManifest,
 } from "./local-channel"
+import type { Command } from "../build/build-id"
 import { signer } from "./test-signer"
 
 const scratch: string[] = []

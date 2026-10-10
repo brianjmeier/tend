@@ -7,7 +7,9 @@ import { isDigestedBuildOf } from "../../packages/protocol/src/wire-vocabulary"
 
 export const UPDATES_TAG = "updates"
 export const MANIFEST_NAME = "latest.json"
-export const LOCAL_UPDATES_ORIGIN = "http://127.0.0.1:5198"
+export const LOCAL_UPDATES_HOSTNAME = "127.0.0.1"
+export const LOCAL_UPDATES_PORT = 5198
+export const LOCAL_UPDATES_ORIGIN = `http://${LOCAL_UPDATES_HOSTNAME}:${LOCAL_UPDATES_PORT}`
 
 export const UPDATE_CHANNELS = {
   dev: { endpoints: [`${LOCAL_UPDATES_ORIGIN}/${MANIFEST_NAME}`], dangerousInsecureTransportProtocol: true },
