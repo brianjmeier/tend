@@ -2,6 +2,7 @@ import { evaluateObligations, generationOf, minted, obligations, type Ledger, ty
 import type { AccountingSelection, ReportIdentity } from "./lib/lanes/bridge"
 import { specLane, startLane } from "./lanes"
 import { isSpeccedOnSource } from "./rules"
+import { pressSkip } from "./lib/lanes/lane"
 import type { Facts, LaneName, Report, Subject } from "./memory"
 
 export type WorkLane = "spec" | "start"
@@ -15,7 +16,8 @@ const START_OWED = obligations<StartFacts>([
   { name: "builder", when: () => true, owed: (f) => [{ id: f.id, reason: "Start builder" }] },
 ], [{
   name: "specNotOwed",
-  holds: (f) => f.subject.memory.pressed || (f.spec.outstanding.length === 0 && f.spec.assigned.length === 0),
+  holds: (f) => f.spec.outstanding.length === 0 && f.spec.assigned.length === 0,
+  skip: pressSkip((f: StartFacts) => f.subject),
   reason: () => "no spec",
 }], specAssignmentIds)
 

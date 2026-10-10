@@ -1,3 +1,5 @@
+import type { Rule } from "./rules"
+
 export type ReadValue =
   | { path: string; kind: "value"; value: string | number | boolean | null }
   | { path: string; kind: "list"; length: number }
@@ -5,6 +7,14 @@ export type ReadValue =
   | { path: string; kind: "absent" }
 
 export type Traced<T> = { result: T; reads: ReadValue[] }
+
+export const traceRule = <F, I>(check: Rule<F, I>, subject: F, input: I): Traced<boolean> => {
+  const skipped = check.skip === null ? { result: false, reads: [] } : trace(check.skip.when, subject, input)
+  if (skipped.result) return { result: true, reads: skipped.reads }
+  const held = trace(check.holds, subject, input)
+  const reads = new Map([...skipped.reads, ...held.reads].map(read => [read.path, read]))
+  return { result: held.result, reads: [...reads.values()].sort((left, right) => left.path.localeCompare(right.path)) }
+}
 
 const isObject = (value: unknown): value is object => (typeof value === "object" && value !== null) || typeof value === "function"
 const isPlain = (value: object) => {

@@ -16,7 +16,7 @@ import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
 import { rowOf } from "./view"
 import { NO_PROJECTS } from "./lib/inbox"
-import { trace } from "./lib/rules-engine/trace"
+import { traceRule } from "./lib/rules-engine/trace"
 
 const TODAY: Code = { factsOf, mergedFactsOf, settle, lanes, remember, presses, emptyMemory, asSeenBy }
 
@@ -124,7 +124,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
     const reads = new Map(lane.rules.map(rule => [rule.name, new Set<string>()]))
     for (const state of sampleOf(model, stride)) {
       const subject = view(model.concrete(state))
-      for (const rule of lane.rules) for (const read of trace(rule.holds, subject, ME).reads) reads.get(rule.name)!.add(read.path)
+      for (const rule of lane.rules) for (const read of traceRule(rule, subject, ME).reads) reads.get(rule.name)!.add(read.path)
     }
     return Object.fromEntries(pinnedReadsOf(reads, moved))
   }

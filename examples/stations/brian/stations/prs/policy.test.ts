@@ -87,6 +87,15 @@ test("CI green leaves no fix to open, and an already starting fix offers no move
   expect(explainPr(red, "brian", emptyLedger(), lanes, { fixing: "on", reviewing: "off" }).lanes.fix.wouldOpen).toEqual([])
 })
 
+test("a pressed explanation names skipped checks and records only the press for them", () => {
+  const pr = { ...subject({ number: 3670, author: ME, ci: "failing" }), memory: { ...EMPTY_MEMORY, pressed: true, pressedFor: "fix" as const } }
+  const explanation = explainPr(pr, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" })
+  expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
+    passed: true, skipped: "press", reads: [{ path: "memory.pressed", kind: "value", value: true }],
+  })
+  expect(explanation.lanes.fix.decision).toEqual({ kind: "start" })
+})
+
 test("an explanation can clear a question with Press Fix without writing the PR or ledger", () => {
   const ledger = emptyLedger()
   const pr = { ...subject({ number: 3670, author: ME, ci: "failing" }), memory: { ...EMPTY_MEMORY, question: { text: "Which way?", options: [] } } }

@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS, threadsAwaitingAuthor } from "./facts"
-import { memoryRules } from "./lib/lanes/lane"
+import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
 import type { LaneName, PullRequest } from "./memory"
@@ -35,7 +35,7 @@ export const isAuthor: Holds = (pr, me) => pr.gh.author === me
 export const owesFix: Holds = (pr, me) =>
   pr.gh.promoteFrom !== null || pr.gh.hasConflicts || pr.gh.isCiFailing || pr.gh.hasChangesRequested || wasDequeued(pr) || threadsAwaitingAuthor(pr.gh, me).length > 0
 export const isOpenForReview: Holds = (pr) => !pr.gh.isDraft && !pr.gh.isMerged
-export const isAdrCleared: Holds = (pr) => pr.memory.pressed || !pr.gh.isAdr
+export const isAdrCleared: Holds = (pr) => !pr.gh.isAdr
 export const isCiGreenForReview: Holds = (pr) => pr.gh.isCiGreen || pr.gh.isAdr
 export const wantsReview: Holds = (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr)
 export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.reviewAsks.length > 0 || (!isReviewedAtHead(pr) && !isHandledAtHead(pr))
@@ -50,7 +50,7 @@ export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for 
 export const isNotPromoting      = rule("isNotPromoting",      "finishing its stack rebase", (pr) => pr.gh.promoteFrom === null)
 export const isMerged            = rule("isMerged",            "still open",            (pr) => pr.gh.isMerged)
 export const doesOweFix          = rule("doesOweFix",          "nothing owed",          owesFix)
-export const isNotAdr            = rule("isNotAdr",            "ADR gated",             isAdrCleared)
+export const isNotAdr            = skipOnPress(rule("isNotAdr", "ADR gated", isAdrCleared))
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          isCiGreenForReview)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             wantsReview)
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", isUnreviewedAtHead)
@@ -58,7 +58,7 @@ export const isHandedOverOrPressed = rule("isHandedOverOrPressed", "no worker", 
 const isDraftAtHead = (pr: PullRequest) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head
 export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "a draft waits at this head", (pr) => !isDraftAtHead(pr))
 export const hasDraftAtHead    = rule("hasDraftAtHead",    "no draft at this head",      isDraftAtHead)
-export const isNotClaimedByAnother = rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => pr.memory.pressed || !isClaimedByAnother(pr, me))
+export const isNotClaimedByAnother = skipOnPress(rule("isNotClaimedByAnother", "another agent is on it", (pr, me) => !isClaimedByAnother(pr, me)))
 export const isOurHead            = rule("isOurHead",            "not our push",          isOurHeadCommit)
 export const isReviewBotBehind    = rule("isReviewBotBehind",    "review bot is current",  (pr) => pr.gh.reviewBotReviewedAt !== pr.gh.head)
 export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just now",       (pr) => pr.gh.headAgeMs >= NUDGE_AFTER_MS)

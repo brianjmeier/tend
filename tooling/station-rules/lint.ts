@@ -1,6 +1,6 @@
 import ts from "typescript"
 import { normalize, programOf, type Source, type DirectoryLink } from "./program"
-import { access, definitionsOf, propertyName, unwrap, type Constructor, type FunctionBody, type Values } from "./definitions"
+import { access, definitionsOf, propertyName, unwrap, type FunctionBody, type Values } from "./definitions"
 import { immutableBindings } from "./immutable"
 import { purityFindings, rowLintOf, ruleShapeFindings } from "./findings"
 
@@ -9,6 +9,7 @@ export type AnalysisInput = { sources: readonly Source[]; libs: readonly Source[
 export type RuleFinding = { rule: string; via: string; finding: string }
 export type RuleLint = { name: string; via: string; problems: string[]; impure: string[]; mutable: string[] }
 type Bindings = Set<ts.Symbol>
+type Value = { expression: ts.Expression; values: Values }
 const elementMethods = new Set(["map", "flatMap", "filter", "find", "findIndex", "some", "every", "forEach"])
 
 const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFinding[] => {
@@ -23,20 +24,18 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
     return `${paths.get(normalize(source.fileName)) ?? source.fileName}:${source.getLineAndCharacterOfPosition(node.getStart()).line + 1}`
   }
   const definitions = definitionsOf(checker, libPaths)
-  const { symbolOf, isOpaqueValue, functionOf, returned, staticValue, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues } = definitions
+  const { symbolOf, isOpaqueValue, functionOf, returned, staticValue, memberOf, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues } = definitions
   const immutable = immutableBindings(checker, functionOf)
   const lintRow = rowLintOf(checker, definitions, position)
-  const analyze = (call: ts.CallExpression, definition: Constructor, values: Values, via: string): RuleLint => {
-    const nameArgument = call.arguments[definition.name]
-    const name = nameArgument === undefined ? undefined : valueOf(nameArgument, values)
+  const analyze = (nameArgument: Value | null, holds: Value | null, site: ts.Node, via: string): RuleLint => {
+    const name = nameArgument === null ? undefined : valueOf(nameArgument.expression, nameArgument.values)
     const result: RuleLint = { name: name === undefined ? "" : name.getText(), via, problems: [], impure: [], mutable: [] }
     if (name !== undefined && ts.isStringLiteral(name)) result.name = name.text
-    else result.problems.push(`${position(name ?? call)}: rule name must be a string literal`)
-    const holds = call.arguments[definition.closure]
-    const held = holds === undefined ? null : staticValue(holds, values, new Set())
+    else result.problems.push(`${position(name ?? site)}: rule name must be a string literal`)
+    const held = holds === null ? null : staticValue(holds.expression, holds.values, new Set())
     const closure = held === null ? null : functionOf(held.expression, new Set())
     if (closure === null) {
-      result.problems.push(`${position(holds ?? call)}: cannot see what ${holds?.getText() ?? "holds"} reads`)
+      result.problems.push(`${position(holds?.expression ?? site)}: cannot see what ${holds?.expression.getText() ?? "holds"} reads`)
       return result
     }
     findings.push(...ruleShapeFindings(closure, result.name, via, position))
@@ -103,6 +102,31 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
         const callee = impureBuiltin(node)
         if (callee !== null) impure.add(`${position(node)}: ${callee}`)
         const body = calledBody(node, values)
+        const owner = body?.parent
+        const evaluatesRules = body !== null && normalize(body.getSourceFile().fileName).endsWith("/examples/stations/brian/lib/rules-engine/rules.ts") && owner !== undefined && ts.isVariableDeclaration(owner) && ts.isIdentifier(owner.name) && ["doesPass", "evaluateSnapshot"].includes(owner.name.text)
+        if (evaluatesRules) {
+          const checks = node.arguments[0]
+          const elements = checks === undefined ? null : staticArray(checks, values, new Set())
+          if (elements === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
+          else for (const element of elements) {
+            const held = memberOf(element, "holds", new Set())
+            const skip = memberOf(element, "skip", new Set())
+            const targets = [held]
+            if (skip !== null && skip.expression.kind !== ts.SyntaxKind.NullKeyword) targets.push(memberOf(skip, "when", new Set()))
+            for (const target of targets) {
+              const closure = target === null ? null : functionOf(target.expression, new Set())
+              if (closure === null) problems.add(`${position(node)}: cannot see what ${node.expression.getText()} reads`)
+              else if (!stack.has(closure)) {
+                const local = new Set(bindings)
+                for (const parameter of closure.parameters) bind(parameter.name, local)
+                visit(closure.body, local, target!.values, new Set([...stack, closure]))
+              }
+            }
+          }
+          visit(node.expression, bindings, values, stack)
+          for (const argument of node.arguments) visit(argument, bindings, values, stack)
+          return
+        }
         const method = access(node.expression)
         const receiver = method !== null && bindingOf(method.base, bindings)
         const builtin = builtinDeclaration(node)
@@ -197,7 +221,7 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
     }
     const bindings: Bindings = new Set()
     for (const parameter of closure.parameters) bind(parameter.name, bindings)
-    visit(closure.body, bindings, new Map([...held!.values, ...values]), new Set([closure]))
+    visit(closure.body, bindings, new Map(held!.values), new Set([closure]))
     result.problems.push(...problems)
     result.impure = [...impure]
     result.mutable = [...mutable]
@@ -239,6 +263,16 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
   const stationKey = (path: string) => normalize(path).match(/^(.*\/stations\/[^/]+\/stations\/[^/]+)\//)?.[1] ?? normalize(path)
   const discover = (node: ts.Node, values: Values, via: string | null, stack: Set<FunctionBody>): void => {
     if (ts.isTypeNode(node)) return
+    if (ts.isObjectLiteralExpression(node)) {
+      const holds = checker.getTypeAtLocation(node).getProperty("holds")
+      const isCheck = holds !== undefined && checker.getTypeOfSymbolAtLocation(holds, node).getCallSignatures().length > 0
+      const skip = isCheck ? memberOf({ expression: node, values }, "skip", new Set()) : null
+      if (skip !== null && skip.expression.kind !== ts.SyntaxKind.NullKeyword) {
+        const reason = memberOf(skip, "reason", new Set())
+        const when = memberOf(skip, "when", new Set())
+        findings.push(...purityFindings(analyze(reason, when, node, via ?? position(node))))
+      }
+    }
     if (ts.isIdentifier(node)) {
       const symbol = symbolOf(node)
       for (const declaration of symbol?.declarations ?? []) {
@@ -263,7 +297,9 @@ const analyzeRules = ({ sources, libs, links, entries }: AnalysisInput): RuleFin
     if (ts.isCallExpression(node)) {
       const definition = ruleDefinition(node, values)
       if (definition !== null) {
-        const rule = analyze(node, definition, values, via ?? position(node))
+        const name = node.arguments[definition.name]
+        const holds = node.arguments[definition.closure]
+        const rule = analyze(name === undefined ? null : { expression: name, values }, holds === undefined ? null : { expression: holds, values }, node, via ?? position(node))
         findings.push(...purityFindings(rule))
         return
       }

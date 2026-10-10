@@ -17,6 +17,7 @@ export const unwrap = (expression: ts.Expression): ts.Expression => {
 }
 export const propertyName = (node: ts.Node): string | null => {
   if (ts.isIdentifier(node) || ts.isStringLiteral(node) || ts.isNumericLiteral(node)) return node.text
+  if (ts.isComputedPropertyName(node) && (ts.isStringLiteral(node.expression) || ts.isNumericLiteral(node.expression))) return node.expression.text
   return null
 }
 export const access = (expression: ts.Expression): { base: ts.Expression; key: string | null } | null => {
@@ -39,6 +40,10 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
   const isOpaqueValue = (type: ts.Type): boolean => {
     if (type.isUnion()) return type.types.every(isOpaqueValue)
     return (type.flags & (ts.TypeFlags.StringLike | ts.TypeFlags.NumberLike | ts.TypeFlags.BooleanLike | ts.TypeFlags.BigIntLike | ts.TypeFlags.Null | ts.TypeFlags.Undefined)) !== 0
+  }
+  const mayHaveMember = (type: ts.Type, key: string): boolean => {
+    if (type.isUnionOrIntersection()) return type.types.some(member => mayHaveMember(member, key))
+    return (type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) !== 0 || type.getProperty(key) !== undefined || type.getStringIndexType() !== undefined
   }
   const functionOf = (expression: ts.Expression, seen: Set<ts.Symbol>): FunctionBody | null => {
     const value = unwrap(expression)
@@ -68,9 +73,16 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     const resolved = staticValue(value.expression, value.values, seen)
     const expression = resolved.expression
     if (ts.isObjectLiteralExpression(expression)) {
-      for (const property of expression.properties) {
+      for (const property of [...expression.properties].reverse()) {
+        if ("name" in property && property.name !== undefined && ts.isComputedPropertyName(property.name) && propertyName(property.name) === null) return { expression: property.name.expression, values: resolved.values }
         if (ts.isPropertyAssignment(property) && propertyName(property.name) === key) return staticValue(property.initializer, resolved.values, seen)
         if (ts.isShorthandPropertyAssignment(property) && property.name.text === key) return staticValue(property.name, resolved.values, seen)
+        if (ts.isSpreadAssignment(property)) {
+          const member = memberOf({ expression: property.expression, values: resolved.values }, key, seen)
+          if (member !== null) return member
+          const type = checker.getTypeAtLocation(property.expression)
+          if (mayHaveMember(type, key)) return { expression: property.expression, values: resolved.values }
+        }
       }
     }
     if (ts.isCallExpression(expression)) {
@@ -81,7 +93,10 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
         let index: number
         if (key === "name") index = definition.name
         else if (key === "holds") index = definition.closure
-        else return null
+        else {
+          const result = returned(body)
+          return result === null || seen.has(body) ? null : memberOf({ expression: result, values: argumentsOf(body, expression, resolved.values) }, key, new Set([...seen, body]))
+        }
         const argument = expression.arguments[index]
         if (argument !== undefined) return staticValue(argument, resolved.values, seen)
       } else {
@@ -292,7 +307,7 @@ export const definitionsOf = (checker: ts.TypeChecker, libPaths: ReadonlySet<str
     }
     return [resolved]
   }
-  return { symbolOf, isOpaqueValue, functionOf, returned, staticValue, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues }
+  return { symbolOf, isOpaqueValue, functionOf, returned, staticValue, memberOf, valueOf, calledBody, argumentsOf, builtinDeclaration, builtinMethod, pureBuiltin, impureBuiltin, constructorOf, ruleDefinition, rowDefinition, bindValue, staticArray, possibleValues }
 }
 
 export type Definitions = ReturnType<typeof definitionsOf>

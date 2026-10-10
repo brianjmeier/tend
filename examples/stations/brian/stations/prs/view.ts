@@ -1,3 +1,4 @@
+import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
@@ -13,7 +14,7 @@ import { standingOf } from "./policy"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { hasGivenUp, hasMyChangeRequest, isAdrCleared, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { hasGivenUp, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -182,7 +183,7 @@ const needsManualReview = (pr: PullRequest) => pr.memory.mode === "off" || pr.gh
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && isAsked(pr, me)
 const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
-const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isAdrCleared(pr, me) && isCiGreenForReview(pr, me) && wantsReview(pr, me)
+const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && doesPass([isNotAdr], pr, me) && isCiGreenForReview(pr, me) && wantsReview(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 const isAutomaticReviewDue: Holds = (pr, me) => pr.memory.mode === "on" && canVolunteer(pr, me)
 

@@ -409,3 +409,82 @@ with the required co-author trailer; hash recorded in the following slice.
 The fixed plan hash remains `7a51f177723307909b0fae629628cbff4e122c6f2d3082dd9bfab21c09386b16`.
 Slices 3–5 can proceed. No push, install, external mutation or installed-app
 access occurred.
+
+## Slice 3 — declared press skips (2026-10-10)
+
+Slice 2 is committed as `c1dbb4515`. Slice 3's commit is
+`refactor(rules-engine): declare press skips and trace their evidence`, with the
+required co-author trailer; its hash is recorded in the following slice.
+
+Rules carry a required generic `skip` property, null for ordinary checks and
+`{ reason, when }` for a declared skip. The engine knows neither memory nor
+presses: snapshot evaluation applies the declared predicate and reports
+`skipped: "press"` only when it skips. The lane layer owns `pressSkip` and
+`skipOnPress`. Switch, given-up, handled, ADR and foreign-claim predicates no
+longer contain a press bypass. Store refusals, candidates and PR policy checks
+already use snapshot evaluation, so they share this one application point.
+Backlog's `specNotOwed` declares the same skip through its subject adapter;
+its effect-time pressed facts remain unchanged.
+
+`traceRule` records the skip predicate, then the underlying predicate only if
+needed. Explanations and fidelity use this effective rule evidence. Full-model
+parity and unread-leaf purity compare effective native evaluation with tracing,
+retaining their states, strides, coverage assertions and deadlines. Unpressed
+explain evidence and existing decision/refusal assertions remain unchanged.
+
+Press-meaning decisions: `isUnreviewedAtHead` retains the press as an explicit
+request for another review, coordinated with the manual-review obligation.
+`isHandedOverOrPressed` retains the alternative admission of an explicit request
+without an existing worker. Neither is merely a restriction being bypassed.
+Manual review identities and Backlog manual restart also retain their press
+meaning. ADR board eligibility now asks the same declared check through the
+engine, so its pressed behavior is preserved without copying the bypass.
+
+The checker needed static resolution for a known rule array evaluated from a
+board rule. This is limited to the real engine declarations and inspects held
+predicates, skip predicates, the callee and every argument. Unknown arrays and
+possible predicate overrides remain refused. Object members respect later
+spread precedence, including union/intersection types, literal computed keys
+and conservative refusal of unknown computed keys. Skip shape/purity lint
+inspects resolved rule/suspension objects, including shorthand skips; unrelated
+station data named `skip` remains accepted.
+
+Tests were written first. The initial press test failed on missing public
+exports. Checker regressions failed for impure/mutable/block skips, unresolved
+overrides and the new evaluator seam before implementation. Independent review
+found skipped first-argument/callee analysis, unknown spread variants and
+shorthand skip coverage; each received a red regression and a fix. One new
+accepted fixture was made explicitly immutable with `as const`, preserving the
+existing module-state rule. A new-test syntax error and a missing SourceFile
+parent guard were corrected; no existing expected outcome was changed. Focused
+press/ledger/policy tests passed (30 tests); final lint/review tests passed
+(67 tests). The independent review found no further runtime/press issue.
+
+| Gate | Accepted slice 3 result | Elapsed |
+|---|---|---:|
+| Library/tooling/checker tests | 766 pass, 0 fail | 139.33 s |
+| PRs/Backlog/Pantry/Workers tests | 2,122 pass, 4 existing skips, 0 fail | 78.08 s |
+| `check-station-rules` | Pass | 2.74 s |
+| `check-types:examples` | Pass | 9.04 s |
+| `check-deps` (including runtime ownership) | Pass | 1.21 s |
+
+Every gate ran sequentially with `CLAUDECODE` unset. Effective full-model parity
+took 76.73 s; unread-leaf purity took 32.75 s. PR fidelity took 3.98 and 0.80 s,
+and every existing 15 s property gate passed. No genuine station behavior test
+failed. An earlier full library gate also passed, before final review fixes;
+the accepted full gate was rerun after those fixes.
+
+Changed paths: `lib/lanes/lane.ts` and new `press.test.ts`;
+`lib/rules-engine/{rules,ledger,trace}.ts`; Backlog `policy.ts`;
+PRs `{rules,policy,view}.ts`, `policy.test.ts`, `properties.test.ts`;
+`tooling/station-rules/{definitions,lint}.ts`, `lint.test.ts`,
+`prs-{trace,soundness}.test.ts`; this appended report.
+Implementation/tests: 247 added lines, 42 deleted lines; no complete files
+deleted. Lint is 333 lines (297 before this slice); resolver is 313 (298 before).
+
+Accepted logs: `/tmp/tend-traced-slice3-{0,1,2,3,4}-final.log`.
+Diagnostic/focused logs use `/tmp/tend-traced-slice3-*` with red, focused, lint
+and retry suffixes. The pre-existing workspace observer race remains open;
+both final full gates passed its unchanged assertions. Slice 4 may proceed.
+The plan remains unchanged; no push, install, external mutation or installed-app
+access occurred.

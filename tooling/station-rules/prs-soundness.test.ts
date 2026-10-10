@@ -4,7 +4,8 @@ import { lanes, settle } from "../../examples/stations/brian/stations/prs/lanes"
 import { asSeenBy } from "../../examples/stations/brian/lib/lanes/lane"
 import { emptyMemory, presses, remember } from "../../examples/stations/brian/lib/lanes/memory"
 import { pathsIntersect, sampleOf, type Model } from "../../examples/stations/brian/lib/rules-engine/check"
-import { trace } from "../../examples/stations/brian/lib/rules-engine/trace"
+import { traceRule } from "../../examples/stations/brian/lib/rules-engine/trace"
+import { doesPass } from "../../examples/stations/brian/lib/rules-engine/rules"
 import { ME, mineModel, theirsModel, type Code, type Seen } from "../../examples/stations/brian/stations/prs/testing/model"
 import { laneNamed } from "../../examples/stations/brian/stations/prs/testing/properties"
 
@@ -40,11 +41,11 @@ test("changing every unrecorded PR fact leaves each sampled rule result unchange
     for (const state of sampleOf(model, stride)) {
       const subject = model.concrete(state).forLane(lane)
       for (const rule of lane.rules) {
-        const recorded = trace(rule.holds, subject, ME)
+        const recorded = traceRule(rule, subject, ME)
         const reads = recorded.reads.map(read => read.path)
         const altered = changeUnread(subject, "", reads, changed) as typeof subject
         const input = reads.includes("input") ? ME : `${ME}:changed`
-        if (rule.holds(altered, input) !== recorded.result) throw new Error(`${lane.name}/${rule.name}: ${JSON.stringify(state)}`)
+        if (doesPass([rule], altered, input) !== recorded.result) throw new Error(`${lane.name}/${rule.name}: ${JSON.stringify(state)}`)
         checked += 1
       }
     }

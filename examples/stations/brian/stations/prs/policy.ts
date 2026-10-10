@@ -1,4 +1,4 @@
-import { differingLeaves, evaluateObligations, generationOf, minted, obligations, trace, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, minted, obligations, traceRule, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type ObligationRow, type Owed, type Rule } from "./lib/rules-engine"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { threadsAwaitingAuthor } from "./facts"
@@ -130,7 +130,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     const evaluation = evaluationOf(state)
     return {
       ...evaluation,
-      checks: evaluation.checks.map((check, index) => ({ ...check, reads: trace(lane.rules[index]!.holds, subject, me).reads })),
+      checks: evaluation.checks.map((check, index) => ({ ...check, reads: traceRule(lane.rules[index]!, subject, me).reads })),
       wouldOpen: wouldOpen(state, MOVES, evaluationOf, starts, (before, after) => differingLeaves(subjectOf(before), subjectOf(after)), 2),
     }
   }
