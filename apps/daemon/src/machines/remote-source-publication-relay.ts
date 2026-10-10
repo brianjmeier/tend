@@ -20,7 +20,7 @@ import { decodePublicationOwnerRegistrationAck, decodePublicationSettlement, isC
 import { decodePublicationAuthorityProofReply } from "./remote-source-publication-protocol"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { loopFailureBackoff } from "../runtime/backoff-schedules"
+import { backoffFrom, cappedExponential, loopFailureBackoff } from "../runtime/backoff-schedules"
 import { openSourcePublicationAuthority, refused } from "./remote-source-publication-authority"
 export { openSourcePublicationAuthority } from "./remote-source-publication-authority"
 
@@ -30,10 +30,12 @@ const withinSettlementBytes = (outcome: import("./remote-source-publication-prot
   return { status: "completed", receipt }
 }
 
+const REFERENCE_RECHECK_PASSES = 20
+
 export const createSourcePublicationRelay = (options: {
   runtime: DaemonRuntime
   authority: Awaited<ReturnType<typeof openSourcePublicationAuthority>>
-  machines: { machineIds(): string[]; clientForMachine(machineId: string): DaemonChannelClient | undefined;
+  machines: { machineIds(): string[]; clientForMachine(machineId: string): DaemonChannelClient | undefined; linkGeneration(machineId: string): number | undefined
     connectForMachine?(machineId: string): Promise<DaemonChannelClient | undefined>
     publicationAuthorityReferenceDigest?(machineId: string): string
     withPublicationAuthorityGate?<T>(machineId: string, run: (references: readonly { stationId: string; generation: string }[]) => Promise<T>): Promise<T> }
@@ -41,23 +43,30 @@ export const createSourcePublicationRelay = (options: {
     withPublicationAuthorityGate?<T>(run: (grantIds: readonly string[]) => Promise<T>): Promise<T>
     publicationAuthorityReferenceDigest?(): string }
   pollIntervalMs?: number
+  idleIntervalMs?: number
   wait?: (milliseconds: number, signal: AbortSignal) => Promise<void>
   report?: (message: string, error: unknown) => void
 }) => {
   const abort = new AbortController(), scope = options.runtime.scope("services").child(() => abort.abort())
-  const interval = options.pollIntervalMs ?? 1000
+  const interval = options.pollIntervalMs ?? 1000, idleInterval = options.idleIntervalMs ?? 15_000
   const report = reporterOf(options.report)
-  if (!Number.isSafeInteger(interval) || interval < 0) throw new Error("The publication relay interval is invalid.")
-  let active: Promise<void> | undefined, started = false, failure: unknown
-  const backoff = loopFailureBackoff(interval)
+  if (!Number.isSafeInteger(interval) || interval < 0 || !Number.isSafeInteger(idleInterval) || idleInterval < interval) throw new Error("The publication relay interval is invalid.")
+  let active: Promise<void> | undefined, started = false, failure: unknown, busy = false
+  const backoff = loopFailureBackoff(interval), quiet = backoffFrom(cappedExponential(interval * 2, 2, idleInterval))
   const pauseCuts = options.runtime.runSync(Queue.sliding<true>(1))
   let spokenFailure: string | undefined, failedPasses = 0, inPause = false
   const reconciliationTriggers = new Map<string, string>()
-  const connectedClients = new Map<string, DaemonChannelClient>()
+  const links = new Map<string, { client: DaemonChannelClient; key: string }>()
+  const referenceChecks = new Map<string, { key: string; settled: boolean; passes: number }>()
+  const listings = new Map<string, string>()
+  const forget = (peerMachineId: string) => {
+    reconciliationTriggers.delete(peerMachineId); links.delete(peerMachineId); referenceChecks.delete(peerMachineId); listings.delete(peerMachineId)
+  }
   scope.own(async () => { await active?.catch(() => {}) })
   const pollOnce = (): Promise<void> => {
     if (!scope.accepting) return Promise.reject(new StationLoadPendingError("Publication relay is shutting down."))
     if (active) return active
+    busy = false
     const run = (async () => {
       const owner = options.authority.owner(), errors: unknown[] = [], named = new Set(options.machines.machineIds())
       for (const peerMachineId of new Set([...named, ...options.authority.peerMachineIds()])) {
@@ -65,26 +74,39 @@ export const createSourcePublicationRelay = (options: {
         try {
           const client = options.machines.clientForMachine(peerMachineId) ?? (named.has(peerMachineId) ? await options.machines.connectForMachine?.(peerMachineId) : undefined)
           if (!client) continue
-          if (connectedClients.get(peerMachineId) !== client) reconciliationTriggers.delete(peerMachineId)
-          connectedClients.set(peerMachineId, client)
           const rpc = (method: string, input: Record<string, unknown>, maximumResponseBytes = 128 * 1024) => client.rpc(`source-publications.${method}`, input,
             { signal: abort.signal, publicationCredential: owner.credential, maximumResponseBytes })
-          if (client.registerPublicationOwner === undefined) return refused(`the channel to ${peerMachineId} cannot register a publication owner`)
-          const registered = decodePublicationOwnerRegistrationAck(await client.registerPublicationOwner({ version: 1, ownerId: owner.ownerId, machineId: peerMachineId, credential: owner.credential }, { signal: abort.signal }))
-          if (registered.ownerId !== owner.ownerId || registered.machineId !== peerMachineId) return refused(`${peerMachineId} acknowledged another owner or machine`)
+          const linkKey = publicationHash({ link: options.machines.linkGeneration(peerMachineId) ?? null, ownerId: owner.ownerId, credential: owner.credential })
+          const link = links.get(peerMachineId)
+          if (link?.client !== client || link.key !== linkKey) {
+            forget(peerMachineId)
+            if (client.registerPublicationOwner === undefined) return refused(`the channel to ${peerMachineId} cannot register a publication owner`)
+            const registered = decodePublicationOwnerRegistrationAck(await client.registerPublicationOwner({ version: 1, ownerId: owner.ownerId, machineId: peerMachineId, credential: owner.credential }, { signal: abort.signal }))
+            if (registered.ownerId !== owner.ownerId || registered.machineId !== peerMachineId) return refused(`${peerMachineId} acknowledged another owner or machine`)
+            links.set(peerMachineId, { client, key: linkKey })
+            busy = true
+          }
+          const check = referenceChecks.get(peerMachineId)
+          if (check) check.passes += 1
           const reconcile = async () => {
             if (!options.machines.withPublicationAuthorityGate || !options.loads.withPublicationAuthorityGate) return refused("the authority gate is not wired on both sides")
             if (!options.authority.peerMachineIds().includes(peerMachineId) && options.authority.pending()?.machineId !== peerMachineId) return
-            const remoteReferences = await rpc("references", {})
-            if (!remoteReferences || typeof remoteReferences !== "object" || Array.isArray(remoteReferences) ||
-                Object.keys(remoteReferences).sort().join(",") !== "digest,version" || (remoteReferences as { version?: unknown }).version !== 1) return refused(`the references reply from ${peerMachineId} has an unexpected shape`)
             if (!options.machines.publicationAuthorityReferenceDigest || !options.loads.publicationAuthorityReferenceDigest) return refused("the reference digests are not wired on both sides")
             const machineReferences = options.machines.publicationAuthorityReferenceDigest(peerMachineId)
             const loadReferences = options.loads.publicationAuthorityReferenceDigest()
+            const localKey = publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId), machineReferences, loadReferences, listing: listings.get(peerMachineId) ?? null })
+            const checked = referenceChecks.get(peerMachineId)
+            if (options.authority.pending() === undefined && checked?.settled && checked.key === localKey && checked.passes < REFERENCE_RECHECK_PASSES) return
+            const remoteReferences = await rpc("references", {})
+            if (!remoteReferences || typeof remoteReferences !== "object" || Array.isArray(remoteReferences) ||
+                Object.keys(remoteReferences).sort().join(",") !== "digest,version" || (remoteReferences as { version?: unknown }).version !== 1) return refused(`the references reply from ${peerMachineId} has an unexpected shape`)
             const remoteReferenceDigest = publicationDigest((remoteReferences as { digest?: unknown }).digest)
             const readOnlyTrigger = publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
               machineReferences, loadReferences, remoteReferences: remoteReferenceDigest })
-            if (options.authority.pending() === undefined && reconciliationTriggers.get(peerMachineId) === readOnlyTrigger) return
+            if (options.authority.pending() === undefined && reconciliationTriggers.get(peerMachineId) === readOnlyTrigger) {
+              referenceChecks.set(peerMachineId, { key: localKey, settled: true, passes: 0 })
+              return
+            }
             await options.loads.withPublicationAuthorityGate(loadGrantIds => options.machines.withPublicationAuthorityGate!(peerMachineId, async references => {
               const protectedGrantIds = [...new Set([...options.authority.issuedGrantIdsFor(peerMachineId, loadGrantIds), ...options.authority.issuedGrantIds(peerMachineId, references)])]
               const pending = options.authority.pending()
@@ -95,10 +117,13 @@ export const createSourcePublicationRelay = (options: {
               reconciliationTriggers.set(peerMachineId, publicationHash({ authority: options.authority.reconciliationTrigger(peerMachineId),
                 machineReferences, loadReferences, remoteReferences: remoteReferenceDigest }))
             }))
+            referenceChecks.set(peerMachineId, { key: localKey, settled: false, passes: 0 })
+            busy = true
           }
           await reconcile()
           const list = await rpc("list", {})
           if (!Array.isArray(list) || list.length > publicationLimits.records) return refused(`the publication list from ${peerMachineId} is not a bounded array`)
+          listings.set(peerMachineId, publicationHash(list))
           const seen = new Set<string>()
           for (const item of list) {
             if (!scope.accepting) break
@@ -128,12 +153,15 @@ export const createSourcePublicationRelay = (options: {
             if (!scope.accepting) break
             const answer = decodePublicationSettlement(await rpc("settle", { key, settlement }), request)
             if (publicationHash(answer) !== publicationHash(settlement)) return refused(`${peerMachineId} settled a different outcome than the one sent`)
+            busy = true
           }
-          if (list.some(item => item && typeof item === "object" && (item as { status?: unknown }).status === "pending")) reconciliationTriggers.delete(peerMachineId)
+          if (list.some(item => item && typeof item === "object" && (item as { status?: unknown }).status === "pending")) {
+            reconciliationTriggers.delete(peerMachineId); referenceChecks.delete(peerMachineId)
+            busy = true
+          }
           await reconcile()
         } catch (error) {
-          reconciliationTriggers.delete(peerMachineId)
-          connectedClients.delete(peerMachineId)
+          forget(peerMachineId)
           errors.push(error)
         }
       }
@@ -173,10 +201,13 @@ export const createSourcePublicationRelay = (options: {
             failure = passed.left
             failedPasses += 1
             speakFailureWhenItsReasonChanges(passed.left)
+            quiet.reset()
             delayMs = backoff.next()
           } else {
             backoff.reset()
             recovered()
+            if (busy) quiet.reset()
+            else delayMs = quiet.next()
           }
           inPause = true
           yield* Effect.raceFirst(pause(delayMs), Queue.take(pauseCuts)).pipe(
@@ -187,7 +218,7 @@ export const createSourcePublicationRelay = (options: {
     },
     rearm: () => {
       if (!scope.accepting) return
-      backoff.reset()
+      backoff.reset(); quiet.reset()
       if (inPause) Queue.unsafeOffer(pauseCuts, true)
     },
     stop: () => scope.close(),

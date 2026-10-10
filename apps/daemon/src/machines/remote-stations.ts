@@ -883,6 +883,7 @@ export type RemoteStationCoordinator = {
   }>
   clientForStation(stationId: string): DaemonChannelClient | undefined
   clientForMachine(machineId: string): DaemonChannelClient | undefined
+  linkGeneration(machineId: string): number | undefined
   updatingTo(machineId: string): MachineUpdate | null
   connectForMachine(machineId: string): Promise<DaemonChannelClient | undefined>
   machineForStation(stationId: string): string | undefined
@@ -1970,6 +1971,7 @@ export const createRemoteStationCoordinator = (options: {
     },
     clientForMachine: (machineId) =>
       machines.get(machineId)?.supervisor.currentClient(),
+    linkGeneration: (machineId) => machines.get(machineId)?.supervisor.linkGeneration(),
     updatingTo: (machineId) => {
       const managed = machines.get(machineId)
       if (managed === undefined) return null
