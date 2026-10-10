@@ -1,7 +1,7 @@
 # Docs on boards, drawn on
 
 Created: 2026-10-10 · Rulings: 2026-10-10
-State: needs-triage; [BA-12](issues/12-docs-drawn-on.md)
+State: ready; [BA-12](issues/12-docs-drawn-on.md)
 
 A page reads like a Claude Doc: one column of headings, prose, tables and
 callouts, with diagrams set in the flow. The diagrams are board shapes, drawn
@@ -89,21 +89,30 @@ Each line: the decision, then the alternative not taken.
    - `board.patch` validation;
    - the renderer reading element boxes through the page bridge's watched
      selectors;
-   - the gone report.
-3. **Diagram regions.** Decision 4: the region sized from its shapes through
-   the bridge, the guidance switched from Mermaid to regions, and Mermaid
-   palette classes.
+   - the gone report;
+   - the 2000-shape cap and its probe (12).
+3. **Diagram regions.** Decisions 4, 11 and 13: the region sized from its
+   shapes through the bridge, sideways scroll and the phone floor, the
+   guidance switched from Mermaid to regions, and Mermaid palette classes.
 4. **Label edits.** Decisions 8 and 9: the bridge edits a leaf in place, the
    daemon replaces the text by id, and the comments batch carries edits and
    marks.
 5. **Look.** Decision 10.
 
-## Open
+## Rulings on the open questions (Brian, 2026-10-10)
 
-- A region in a doc that the person resizes narrower: do its shapes stay put
-  and report overflow (lean), or reflow?
-- Anchored shapes count toward a board's 500 shapes. A doc with six diagrams
-  of 15 shapes is 90 of them. Is that fine, or should regions get their own
-  budget?
-- On the phone the column is narrower than a region drawn at desktop width.
-  Should it scale the region there only (lean), or scroll?
+11. **A region never shrinks on desktop; it scrolls.** If a doc is narrower than
+    a region, the region keeps its size and scrolls sideways inside the column.
+    A sideways swipe or shift-wheel over an overflowing region scrolls it until
+    its edge, then pans the board. Vertical wheel and pinch stay the board's
+    (BA-10). Not "report and overflow": the drawing must stay whole and
+    reachable.
+12. **The shape cap rises.** 500 shapes is too low once diagrams are board
+    shapes. A board holds 2000 shapes inside the same 1 MiB. Anchored shapes
+    count like any other. Slice 2 proves the number with the html-pages-many
+    probe in WebKit (under 100 ms per frame, as BA-10). If the probe fails at
+    2000, the cap is what passes, and the ticket says so. Not a separate
+    allowance per region: one budget is one thing to learn.
+13. **On a phone a region shrinks to a floor, then scrolls.** It scales down to
+    fit the column until its smallest label would drop below 10.5 px on
+    screen. Past that it stays at that scale and scrolls sideways as in 11.

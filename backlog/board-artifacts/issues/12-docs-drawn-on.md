@@ -1,7 +1,7 @@
 # BA-12 — Docs on boards, with diagrams and marks drawn on them
 
 ID: BA-12
-Status: needs-triage
+Status: ready-for-agent
 Type: feature
 Created: 2026-10-10
 Spec: [Docs on boards, drawn on](../docs-spec.md)
@@ -33,6 +33,7 @@ See the spec: doc look → anchored shapes → diagram regions → label edits �
 look tool. The doc look includes `5b5b97326` (page padding and wrapping, not
 pushed yet).
 
-## Open
-
-The three questions under Open in the spec.
+Later the same day:
+- A doc narrower than its diagram scrolls the diagram sideways and never shrinks it.
+- The 500-shape cap is too low. It becomes 2000, proven by the perf probe in slice 2.
+- On a phone a diagram shrinks until its labels reach 10.5 px, then scrolls.
