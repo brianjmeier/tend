@@ -35,7 +35,7 @@ import { createAttachmentRoutes } from "./attachment-routes"
 import type { AttachmentBackend } from "../sessions/terminal-attachments"
 import { ATTACHMENT_ROUTE_PREFIX } from "../../../../packages/protocol/src/attachment-wire"
 
-import type { ConversationStreamLine } from "../conversations/conversation-host"
+import type { ConversationStreamLine, UpdateLease } from "../conversations/conversation-host"
 import type { ConversationState } from "../conversations/conversation-state"
 import { createConversationStreamSource } from "../conversations/conversation-stream"
 import { createStateSnapshotSource } from "../state/daemon-snapshot-projections"
@@ -215,12 +215,11 @@ export const PUBLICATION_BODY_TIMEOUT_MS = 5_000
 export type ServerClock = OwnerClock
 
 export type UpdateWaiting = { readonly conversations: number; readonly remote: number; readonly deploy: string | null }
-export type UpdateHold = { readonly lease: string; close(): boolean }
 export type UpdateHolds = {
   waiting(): UpdateWaiting
-  holdIfIdle(): UpdateHold | undefined
-  hold(signal: AbortSignal): Promise<UpdateHold>
-  holdForced(signal: AbortSignal): Promise<UpdateHold>
+  holdIfIdle(): UpdateLease | undefined
+  hold(signal: AbortSignal): Promise<UpdateLease>
+  holdForced(signal: AbortSignal): Promise<UpdateLease>
   onCommittedClose(): void
 }
 
@@ -558,7 +557,7 @@ export const startDaemonServer = async (options: {
     })
   }
 
-  type UpdateWait = (say: (line: string) => void, pause: () => Promise<void>, ended: () => boolean) => Promise<UpdateHold | undefined>
+  type UpdateWait = (say: (line: string) => void, pause: () => Promise<void>, ended: () => boolean) => Promise<UpdateLease | undefined>
 
   const sayEvery = (say: (line: string) => void): ((line: string) => void) => {
     let said: number | undefined
@@ -581,7 +580,7 @@ export const startDaemonServer = async (options: {
     return undefined
   }
 
-  const waitForDeploy = (updates: UpdateHolds, hold: UpdateHold): UpdateWait => async (say, pause, ended) => {
+  const waitForDeploy = (updates: UpdateHolds, hold: UpdateLease): UpdateWait => async (say, pause, ended) => {
     const due = sayEvery(say)
     for (let deploy = updates.waiting().deploy; deploy !== null && !ended(); deploy = updates.waiting().deploy) {
       due(`waiting for ${deploy}'s deploy`)
@@ -590,7 +589,7 @@ export const startDaemonServer = async (options: {
     return hold
   }
 
-  const updateHoldResponse = (request: Request, lifetime: StreamLifetime, updates: UpdateHolds, held: UpdateHold | undefined, wait: UpdateWait): Response => {
+  const updateHoldResponse = (request: Request, lifetime: StreamLifetime, updates: UpdateHolds, held: UpdateLease | undefined, wait: UpdateWait): Response => {
     const encoder = new TextEncoder()
     let controller: ReadableStreamDefaultController<Uint8Array> | undefined
     let hold = held
@@ -1381,7 +1380,7 @@ export const startDaemonServer = async (options: {
       if (updates === undefined) return errorResponse("Updates are unavailable on this daemon.", { status: 409, code: "update-postponed" })
       return admitStream(async lifetime => {
         if (pathname === "/v1/update/hold-when-idle") return updateHoldResponse(request, lifetime, updates, undefined, waitUntilIdle(updates))
-        let hold: UpdateHold
+        let hold: UpdateLease
         try {
           hold = pathname === "/v1/update/force-hold" ? await updates.holdForced(request.signal) : await updates.hold(request.signal)
         } catch (error) {
