@@ -54,11 +54,18 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   "loop-failing": "Failing",
   "program-missing": "Missing program",
   "reload-failing": "Build failed",
+  "carry-refused": "Not carried",
+  "carry-skipped": "Symlinks skipped",
+  "carry-declared": "Carry changed",
+  "carry-conflict": "Changed on the machine",
+  "carry-run-failed": "Carry step failed",
+  "carry-failed": "Carry failed",
 }
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
 
-export const frameRecoveryLabel = (kind: string): string => kind === "reload-failing" ? "Reload station" : "Retry connection"
+export const frameRecoveryLabel = (kind: string): string | null =>
+  kind === "reload-failing" ? "Reload station" : kind.startsWith("carry-") ? null : "Retry connection"
 
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
 
@@ -268,6 +275,7 @@ export function StationPage({
   }
   const phoneTitleId = useId()
   const frame = station.frame
+  const recovery = frame === null ? null : frameRecoveryLabel(frame.kind)
   const frameState: HeaderStateProps | undefined =
     frame === null
       ? undefined
@@ -282,7 +290,7 @@ export function StationPage({
             ? []
             : [
                 ...(onFix !== undefined && frame.kind === "reload-failing" ? [{ label: "Fix with an agent", icon: "sparkles" as const, onPress: onFix }] : []),
-                ...(onRetry === undefined ? [] : [{ label: frameRecoveryLabel(frame.kind), icon: "refresh" as const, onPress: onRetry }]),
+                ...(onRetry === undefined || recovery === null ? [] : [{ label: recovery, icon: "refresh" as const, onPress: onRetry }]),
               ],
         }
   const requestControl = requestWords.length === 0 ? null : (

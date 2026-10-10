@@ -69,6 +69,7 @@ function FrameRow({
   readonly onRetry: () => void
 }) {
   const busy = frameBusy(frame.kind)
+  const recovery = frameRecoveryLabel(frame.kind)
   return (
     <div
       className={cx("flex items-center gap-2 rounded-press text-muted", phone ? "h-11 pl-7 pr-4 text-[15px]" : "h-7 pl-[26px] pr-2 text-ui")}
@@ -86,9 +87,9 @@ function FrameRow({
         <StateDot state="broken" size={6} />
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
-      {busy ? null : (
+      {busy || recovery === null ? null : (
         <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" onClick={onRetry}>
-          {frameRecoveryLabel(frame.kind)}
+          {recovery}
         </Press>
       )}
     </div>
