@@ -100,14 +100,6 @@ pub struct Stager {
 
 const CHANGED_ON_DISK: &str = "The prepared download changed on disk after its signature was checked. Nothing was installed; check again to download it anew.";
 
-fn digest_of(tarball: &Path) -> Result<[u8; 32], String> {
-    let unreadable = |error: std::io::Error| format!("{} could not be read: {error}", tarball.display());
-    let mut file = File::open(tarball).map_err(unreadable)?;
-    let mut digest = Sha256::new();
-    std::io::copy(&mut file, &mut digest).map_err(unreadable)?;
-    Ok(digest.finalize().into())
-}
-
 fn remove_tree(path: &Path) -> Result<(), String> {
     match std::fs::remove_dir_all(path) {
         Ok(()) => Ok(()),
@@ -116,14 +108,13 @@ fn remove_tree(path: &Path) -> Result<(), String> {
     }
 }
 
-fn archive(tarball: &Path) -> Result<tar::Archive<flate2::read::GzDecoder<File>>, String> {
-    let file = File::open(tarball).map_err(|error| format!("{} could not be opened: {error}", tarball.display()))?;
-    Ok(tar::Archive::new(flate2::read::GzDecoder::new(file)))
+fn archive(tarball: &[u8]) -> tar::Archive<flate2::read::GzDecoder<&[u8]>> {
+    tar::Archive::new(flate2::read::GzDecoder::new(tarball))
 }
 
-fn unpacked_size(tarball: &Path) -> Result<u64, String> {
+fn unpacked_size(tarball: &[u8]) -> Result<u64, String> {
     let unreadable = |error: std::io::Error| format!("The download is not a readable application archive: {error}");
-    let mut archive = archive(tarball)?;
+    let mut archive = archive(tarball);
     let mut total = 0u64;
     for entry in archive.entries().map_err(unreadable)? {
         total = total.saturating_add(entry.map_err(unreadable)?.header().size().map_err(unreadable)?);
@@ -184,16 +175,17 @@ impl Stager {
 
     pub fn stage(&self, build: &Build, download: &Download) -> Result<PathBuf, StageFailure> {
         self.keep_only(build).map_err(StageFailure::Refused)?;
-        if digest_of(&download.tarball).map_err(StageFailure::Refused)? != download.sha256 {
-            remove_tree(&self.directory(build)).map_err(StageFailure::Refused)?;
-            return Err(StageFailure::Discarded(CHANGED_ON_DISK.into()));
-        }
-        self.stage_verified(build, download).map_err(StageFailure::Refused)
+        let tarball = Self::read_staged(download).map_err(|message| {
+            if let Err(stays) = remove_tree(&self.directory(build)) {
+                eprintln!("[tend shell] the discarded download stays: {stays}");
+            }
+            StageFailure::Discarded(message)
+        })?;
+        self.stage_verified(build, &tarball).map_err(StageFailure::Refused)
     }
 
-    fn stage_verified(&self, build: &Build, download: &Download) -> Result<PathBuf, String> {
+    fn stage_verified(&self, build: &Build, tarball: &[u8]) -> Result<PathBuf, String> {
         let directory = self.directory(build);
-        let tarball = download.tarball.as_path();
         let size = unpacked_size(tarball)?;
         let free = (self.io.free_bytes)(&self.layout.state)?;
         if free < size.saturating_mul(2) {
@@ -207,7 +199,7 @@ impl Stager {
         let bundle = directory.join("Tend.app");
         remove_tree(&unpacking)?;
         remove_tree(&bundle)?;
-        let mut archive = archive(tarball)?;
+        let mut archive = archive(tarball);
         archive.set_preserve_permissions(true);
         archive
             .unpack(&unpacking)
@@ -263,7 +255,7 @@ impl Stager {
     }
 
     pub fn read_staged(download: &Download) -> Result<Vec<u8>, String> {
-        let bytes = std::fs::read(&download.tarball).map_err(|error| format!("{} could not be read: {error}", download.tarball.display()))?;
+        let bytes = std::fs::read(&download.tarball).map_err(|error| format!("The prepared download could not be read: {error}. Nothing was installed; check again to download it anew."))?;
         if <[u8; 32]>::from(Sha256::digest(&bytes)) != download.sha256 {
             return Err(CHANGED_ON_DISK.into());
         }
@@ -999,6 +991,7 @@ mod tests {
         free: Arc<AtomicU64>,
         staged_id: Arc<Mutex<String>>,
         refuse_prepare: Arc<Mutex<Option<String>>>,
+        rewrite_while_staging: Arc<Mutex<Option<(PathBuf, Vec<u8>)>>>,
     }
 
     impl World {
@@ -1016,6 +1009,7 @@ mod tests {
                 free: Arc::new(AtomicU64::new(u64::MAX)),
                 staged_id: Arc::new(Mutex::new(STAGED_ID.into())),
                 refuse_prepare: Arc::new(Mutex::new(None)),
+                rewrite_while_staging: Arc::new(Mutex::new(None)),
             }
         }
         fn stager(&self) -> Stager {
@@ -1023,8 +1017,14 @@ mod tests {
             let free = self.free.clone();
             let staged_id = self.staged_id.clone();
             let refuse_prepare = self.refuse_prepare.clone();
+            let rewrite = self.rewrite_while_staging.clone();
             Stager::new(self.layout.clone(), StageIo {
-                free_bytes: Arc::new(move |_| Ok(free.load(Ordering::SeqCst))),
+                free_bytes: Arc::new(move |_| {
+                    if let Some((path, bytes)) = rewrite.lock().unwrap().take() {
+                        std::fs::write(path, bytes).unwrap();
+                    }
+                    Ok(free.load(Ordering::SeqCst))
+                }),
                 clone_bundle: Arc::new(|from, to| {
                     std::fs::create_dir_all(to.join("Contents")).map_err(|error| error.to_string())?;
                     std::fs::copy(from.join("Contents").join("Info.plist"), to.join("Contents").join("Info.plist"))
@@ -1118,6 +1118,29 @@ mod tests {
         assert!(!world.staged(STAGED_ID).exists());
         assert!(!world.layout.state.join("installs/previous").exists());
         assert!(world.runs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_staged_download_that_went_missing_is_discarded_so_a_check_downloads_it_anew() {
+        let world = World::new();
+        let stager = world.stager();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        std::fs::remove_file(&download.tarball).unwrap();
+        let Err(StageFailure::Discarded(message)) = stager.stage(&build(STAGED_ID), &download) else { panic!("a missing download is discarded") };
+        assert!(message.starts_with("The prepared download could not be read"), "{message}");
+        assert!(!world.staged(STAGED_ID).exists());
+        assert!(world.runs.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn staging_unpacks_the_bytes_it_verified_even_when_the_file_is_rewritten_midway() {
+        let world = World::new();
+        let stager = world.stager();
+        let download = stager.write_download(&build(STAGED_ID), "0.0.1-alpha.90", &application_tarball()).unwrap();
+        *world.rewrite_while_staging.lock().unwrap() = Some((download.tarball.clone(), application_tarball_saying(b"swapped")));
+        let bundle = stager.stage(&build(STAGED_ID), &download).unwrap();
+        assert!(world.rewrite_while_staging.lock().unwrap().is_none());
+        assert_eq!(std::fs::read_to_string(bundle.join("Contents/Info.plist")).unwrap(), "staged");
     }
 
     #[test]
@@ -1395,6 +1418,19 @@ mod tests {
         assert_eq!(again.phase, Phase::Staged, "{again:?}");
         assert_eq!(backend.downloads.load(Ordering::SeqCst), 2);
         assert!(world.staged(STAGED_ID).join("Tend.app").is_dir());
+        drop(world.root);
+    }
+
+    #[tokio::test]
+    async fn a_scheduled_check_whose_download_changed_before_staging_rests_idle_and_says_nothing() {
+        let world = World::new();
+        let backend = Staging::of(&world);
+        backend.corrupt_before_staging.store(true, Ordering::SeqCst);
+        let owner = Updater::new("0.0.1-alpha.89".into(), None, backend.clone(), None, Arc::new(|_| {}), Arc::new(|| {}));
+        owner.check(Asked::Schedule).await.unwrap();
+        let discarded = rested(&owner, &[Phase::Checking, Phase::Downloading, Phase::Staging]).await;
+        assert_eq!((discarded.phase, discarded.message, discarded.token, discarded.staged), (Phase::Idle, None, None, None));
+        assert!(!world.staged(STAGED_ID).exists());
         drop(world.root);
     }
 
