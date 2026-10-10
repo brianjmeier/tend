@@ -48,11 +48,7 @@ import {
   isBuildIdentity,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import {
-  describeBuildSkew,
-  relateBuilds,
-  type BuildSkew,
-} from "../../../../packages/protocol/src/build-version"
+import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 export type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 import {
   createRemoteDaemonPlan,
@@ -111,19 +107,13 @@ import { managedPhoneFilesCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 import { openRemoteForcedUpdateHold, type RemoteForcedUpdateHold } from "./remote-update-hold"
+import { createRemoteDowngrade, type DowngradeAttempt, type DowngradeChoice } from "./remote-downgrade"
 
 export type RemoteDaemonChannel = {
   readonly machineId: string
   readonly socketPath: string
   readonly skew?: BuildSkew
 }
-
-export type DowngradeChoice = Readonly<{
-  path: string
-  read(): Promise<string | undefined>
-  consume(): Promise<void>
-  noteRemoteBuild(buildId: string): Promise<void>
-}>
 
 export const REMOTE_READINESS_TIMEOUT_MS = 60_000
 export const REMOTE_FIRST_RUN_READINESS_TIMEOUT_MS = 120_000
@@ -959,61 +949,6 @@ if process_is_exact "$@"; then
 fi
 `
 
-const INSPECT_STATE_BEFORE_SLOT = `
-set -eu
-directory=$1
-document="$directory/state-document.json"
-printf 'state-before-v1\n'
-written=
-if [ -f "$document" ] && [ ! -L "$document" ]; then
-  written=$(sed -n '1,5s/^  "buildId": "\\([A-Za-z0-9._+-]*\\)",$/\\1/p' "$document")
-fi
-printf 'written-by %s\n' "\${written:-none}"
-for slot in "$document".before-*; do
-  [ -f "$slot" ] && [ ! -L "$slot" ] || continue
-  printf 'before %s\n' "\${slot#"$document".before-}"
-done
-`
-
-const RESTORE_STATE_BEFORE_SLOT = `
-set -eu
-directory=$1
-written=$2
-kept=$3
-for build in "$written" "$kept"; do
-  case "$build" in ''|*[!A-Za-z0-9._+-]*) exit 1 ;; esac
-done
-document="$directory/state-document.json"
-slot="$document.before-$kept"
-base="$document.rolled-back-$written"
-[ -d "$directory" ] && [ ! -L "$directory" ] && [ -O "$directory" ]
-[ -f "$document" ] && [ ! -L "$document" ] && [ -O "$document" ]
-[ -f "$slot" ] && [ ! -L "$slot" ] && [ -O "$slot" ]
-[ "$(sed -n '1,5s/^  "buildId": "\\([A-Za-z0-9._+-]*\\)",$/\\1/p' "$document")" = "$written" ]
-aside=$base
-cycle=1
-while :; do
-  if [ -e "$aside" ] && [ "$aside" -ef "$document" ]; then break; fi
-  taken=
-  for name in "$aside" "$aside.1" "$aside.2" "$aside.3"; do
-    if [ -e "$name" ] || [ -L "$name" ]; then taken=1; fi
-  done
-  if [ -z "$taken" ]; then break; fi
-  cycle=$((cycle + 1))
-  aside="$base.~$cycle~"
-done
-for generation in 1 2 3; do
-  if [ -e "$document.$generation" ] || [ -L "$document.$generation" ]; then
-    [ ! -e "$aside.$generation" ] && [ ! -L "$aside.$generation" ]
-    mv -- "$document.$generation" "$aside.$generation"
-  fi
-done
-[ -e "$aside" ] || ln -- "$document" "$aside"
-mv -- "$slot" "$document"
-sync -f "$directory"
-printf 'restored-v1 %s\\n' "\${aside##*/}"
-`
-
 const RECOVER_ORPHAN_SOCKET = `
 set -eu
 root=$1
@@ -1239,116 +1174,23 @@ export const createRemoteDaemonProvisioner = (options: {
     }
   }
 
-  let chosenDowngrade: string | undefined
+  const downgrades = createRemoteDowngrade({
+    buildId: options.buildId,
+    label,
+    choice: options.downgradeChoice,
+    log,
+    run: (argv) => runRemote(argv),
+    unavailable: () => unavailable(options.connection.id),
+    converging: options.converging,
+  })
   const judgeRemoteBuild = async (
+    downgrade: DowngradeAttempt,
     remoteBuildId: string,
   ): Promise<"newer" | "converge"> => {
-    chosenDowngrade = undefined
-    if (relateBuilds(options.buildId, remoteBuildId) !== "remote-newer") {
-      if (remoteBuildId !== options.buildId) options.converging({ from: remoteBuildId, to: options.buildId })
-      return "converge"
-    }
-    const choice = options.downgradeChoice
-    let chosen: string | undefined
-    if (choice !== undefined) {
-      try {
-        chosen = await choice.read()
-      } catch (error) {
-        log.warn(
-          `The downgrade choice at ${choice.path} could not be read; ${label} keeps Tend ${remoteBuildId}.`,
-          error,
-        )
-      }
-    }
-    if (choice !== undefined && chosen === remoteBuildId) {
-      let spent = false
-      try {
-        await choice.consume()
-        spent = true
-      } catch (error) {
-        log.warn(
-          `The downgrade choice at ${choice.path} could not be consumed; ${label} keeps Tend ${remoteBuildId}.`,
-          error,
-        )
-      }
-      if (spent) {
-        log.warn(
-          `Downgrading ${label} from Tend ${remoteBuildId} to ${options.buildId}, as chosen in ${choice.path}.`,
-        )
-        options.converging({ from: remoteBuildId, to: options.buildId })
-        chosenDowngrade = remoteBuildId
-        return "converge"
-      }
-    }
-    adoptedSkew = {
-      remoteBuildId,
-      localBuildId: options.buildId,
-      ...(choice === undefined ? {} : { choicePath: choice.path }),
-    }
-    log.warn(describeBuildSkew({ machineLabel: label, ...adoptedSkew }))
+    const verdict = await downgrade.judge(remoteBuildId)
+    if (verdict.kind === "converge") return "converge"
+    adoptedSkew = verdict.skew
     return "newer"
-  }
-
-  const noteRemoteBuild = async (buildId: string): Promise<void> => {
-    const choice = options.downgradeChoice
-    if (choice === undefined) return
-    try {
-      await choice.noteRemoteBuild(buildId)
-    } catch (error) {
-      log.warn(`Could not record that ${label} runs Tend ${buildId}; tend rollback will not downgrade it.`, error)
-    }
-  }
-
-  const prepareStateBeforeSlot = async (stateDirectory: string): Promise<() => Promise<void>> => {
-    const nothing = async (): Promise<void> => {}
-    if (chosenDowngrade === undefined) return nothing
-    const answer = await runRemote([
-      "sh",
-      "-c",
-      INSPECT_STATE_BEFORE_SLOT,
-      "tend-state-before-inspect",
-      stateDirectory,
-    ])
-    const lines = answer.stdout.split("\n").filter((line) => line.length > 0)
-    if (answer.exitCode !== 0 || lines[0] !== "state-before-v1" || !lines[1]?.startsWith("written-by ")) {
-      log.warn(`Could not read which Tend wrote the state document on ${label}; it keeps Tend ${chosenDowngrade}.`)
-      throw unavailable(options.connection.id)
-    }
-    const written = lines[1].slice("written-by ".length)
-    if (!isBuildIdentity(written) || relateBuilds(options.buildId, written) !== "remote-newer") return nothing
-    const kept = lines
-      .slice(2)
-      .filter((line) => line.startsWith("before "))
-      .map((line) => line.slice("before ".length))
-      .filter((build) => isBuildIdentity(build) && relateBuilds(options.buildId, build) !== "remote-newer")
-      .sort((left, right) => (left === options.buildId ? -1 : right === options.buildId ? 1 : 0))[0]
-    if (kept === undefined) {
-      log.warn(
-        `${label} keeps no state document older than Tend ${written}; Tend ${options.buildId} will refuse the one it has.`,
-      )
-      return nothing
-    }
-    return async () => {
-      const restored = await runRemote([
-        "sh",
-        "-c",
-        RESTORE_STATE_BEFORE_SLOT,
-        "tend-state-before-restore",
-        stateDirectory,
-        written,
-        kept,
-      ])
-      const aside = /^restored-v1 (state-document\.json\.rolled-back-[A-Za-z0-9._+~-]+)\n$/.exec(restored.stdout)?.[1]
-      if (restored.exitCode !== 0 || aside === undefined) {
-        log.warn(
-          `Could not restore the state document Tend ${kept} kept on ${label}; Tend ${options.buildId} will refuse the one Tend ${written} wrote.`,
-        )
-        throw unavailable(options.connection.id)
-      }
-      log.warn(
-        `Restored the state document Tend ${kept} kept on ${label}; the one Tend ${written} wrote is set aside as ${aside}.`,
-      )
-    }
   }
 
   const remoteLogTail = async (stateDirectory: string): Promise<string> => {
@@ -1431,6 +1273,7 @@ export const createRemoteDaemonProvisioner = (options: {
     plan: RemoteDaemonPlan,
     remoteUid: string,
     lockToken: string,
+    downgrade: DowngradeAttempt,
     beforeRecoveryMutation: () => Promise<void>,
   ): Promise<"missing" | "matching" | "mismatch" | "newer"> => {
     const answer = await runRemote(remoteDaemonHealthCommand(plan.socket.path))
@@ -1444,7 +1287,7 @@ export const createRemoteDaemonProvisioner = (options: {
       ) {
         return "matching"
       }
-      return (await judgeRemoteBuild(identity.buildId)) === "newer"
+      return (await judgeRemoteBuild(downgrade, identity.buildId)) === "newer"
         ? "newer"
         : "mismatch"
     }
@@ -2407,7 +2250,7 @@ export const createRemoteDaemonProvisioner = (options: {
       return createRemoteUserServicePlanAtRung(installed.account, "current")
     }
     const runLockedTransaction = async (lockSignal: AbortSignal, checkpoint: () => void): Promise<void> => {
-      chosenDowngrade = undefined
+      const downgrade = downgrades.attempt()
       const retireHeldDaemon = async (
         stop: () => Promise<void>,
         proveStillStanding?: () => Promise<void>,
@@ -2769,7 +2612,7 @@ export const createRemoteDaemonProvisioner = (options: {
         )
         if (
           !exactGeneration &&
-          (await judgeRemoteBuild(observed.health.buildId)) === "newer"
+          (await judgeRemoteBuild(downgrade, observed.health.buildId)) === "newer"
         ) {
           initial = "newer"
         } else if (exactGeneration) {
@@ -2827,6 +2670,7 @@ export const createRemoteDaemonProvisioner = (options: {
           daemonPlan,
           remoteUid,
           lockToken,
+          downgrade,
           async () => {
             await validateLocalArtifacts()
           },
@@ -3085,7 +2929,7 @@ export const createRemoteDaemonProvisioner = (options: {
           const installed = persistentLaunch
           if (requiredAuthority !== undefined) await inspectGrantAuthority(installed, requiredAuthority, runRemote)
           await stageActivePairCandidate(activePair)
-          const restoreStateBeforeSlot = await prepareStateBeforeSlot(daemonPlan.stateDirectory)
+          const restoreStateBeforeSlot = await downgrade.prepareDocument(daemonPlan.stateDirectory)
           await retireHeldDaemon(
             async () => {
               await requireSuccess(installed.lifecycle.stop)
@@ -3207,7 +3051,7 @@ export const createRemoteDaemonProvisioner = (options: {
           }
         } else {
           if (initial === "mismatch") {
-            const restoreStateBeforeSlot = await prepareStateBeforeSlot(daemonPlan.stateDirectory)
+            const restoreStateBeforeSlot = await downgrade.prepareDocument(daemonPlan.stateDirectory)
             await retireHeldDaemon(() => requireSuccess([
               "sh",
               "-c",
@@ -3512,7 +3356,7 @@ export const createRemoteDaemonProvisioner = (options: {
       scope.runFork(Effect.uninterruptible(Effect.promise(async () => {
         try {
           const channel = await convergeDeployment()
-          await noteRemoteBuild(channel.skew?.remoteBuildId ?? options.buildId)
+          await downgrades.noteRemoteBuild(channel.skew?.remoteBuildId ?? options.buildId)
           log.info(`Deployed the Tend daemon to ${label} in ${now() - startedAt} ms.`)
           current.outcome = { channel }
           completion.resolve(channel)

@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
 import { writeOwnerFile } from "../state/owner-file"
-import type { DowngradeChoice } from "./machine-provisioner"
+import type { DowngradeChoice } from "./remote-downgrade"
 
 const safeSegment = (machineId: string): string =>
   machineId.replace(/[^A-Za-z0-9@._-]/g, "_").replace(/^\.\.$/, "_")
