@@ -1640,6 +1640,95 @@ test("an updating machine counts its owned stations as they load and clears afte
   await world.coordinator.stop()
 })
 
+const twoMachineWorld = (options: { readonly updatingB: Promise<void>; readonly bSnapshot: WireSnapshot; readonly removalOnB?: () => Error }) => {
+  const activations: Array<{ machine: string; stationId: unknown }> = []
+  const gates = new Map<string, Promise<void>>()
+  const clientOf = (machine: string, snapshot: WireSnapshot | null): DaemonChannelClient => ({
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name, input) => {
+      if (name === "host.sync" && input.removed === true && machine === "b" && options.removalOnB !== undefined) throw options.removalOnB()
+      if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+      if (name === "host.activate") {
+        activations.push({ machine, stationId: input.stationId })
+        await gates.get(`${machine}\0${String(input.stationId)}`)
+        return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+      }
+      throw new Error(`unexpected ${name}`)
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal, onOpen, onSnapshot }) => {
+      if (snapshot !== null) {
+        onOpen({ daemonInstanceId: machine, streamId: "stream" })
+        await onSnapshot(snapshot)
+      }
+      await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  })
+  const a: RemoteMachineHandle = { id: "a@dev.internal", label: "dev-a", deployDaemon: async () => clientOf("a", null), wrapAttach: command => command }
+  const b: RemoteMachineHandle = {
+    id: "b@dev.internal", label: "dev-b",
+    deployDaemon: async (converging) => {
+      converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+      await options.updatingB
+      return clientOf("b", options.bSnapshot)
+    },
+    wrapAttach: command => command,
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    merger,
+    gateway: { resolve: async (host) => host === "dev-a" ? a : b, stop: async () => {} },
+    collectFiles: async () => [...transferredFiles],
+    sleep: async () => {},
+  })
+  return { merger, coordinator, activations, gates, b: merger.machine(b.id, b.label) }
+}
+
+test("a station that loaded on one machine and moves to an updating one counts as loaded there only once it activates there", async () => {
+  const landed = Promise.withResolvers<void>()
+  const workersOnB = Promise.withResolvers<void>()
+  const world = twoMachineWorld({
+    updatingB: landed.promise,
+    bSnapshot: { revision: 1, stations: [remoteStation("pantry", "Pantry", "b@dev.internal"), remoteStation("workers", "Workers", "b@dev.internal")] },
+  })
+  world.gates.set("b\0workers", workersOnB.promise)
+  const onA = { ...workersInput, host: "dev-a" }
+  const pantry = { ...workersInput, directoryName: "pantry-home", directory: "/stations/pantry-home", stationId: "pantry", title: "Pantry", host: "dev-b" }
+  await world.coordinator.syncStation(onA)
+  const pantrySync = world.coordinator.syncStation(pantry)
+  await world.coordinator.syncStation({ ...onA, fingerprint: "fp-2" })
+  const moving = world.coordinator.syncStation({ ...onA, fingerprint: "fp-3", host: "dev-b" })
+  for (let turn = 0; !world.coordinator.ownershipClaims().some(({ stationId, host }) => stationId === "workers" && host === "dev-b") && turn < 100; turn += 1) await Bun.sleep(0)
+  landed.resolve()
+  await pantrySync
+  for (let turn = 0; !world.activations.some(({ machine, stationId }) => machine === "b" && stationId === "workers") && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(world.b.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 1, of: 2 } })
+  workersOnB.resolve()
+  await moving
+  expect(world.b.connectionState()).toEqual({ kind: "connected" })
+  await world.coordinator.stop()
+})
+
+test("an updating machine whose station's retirement fails still counts that station as loaded", async () => {
+  const landed = Promise.withResolvers<void>()
+  const world = twoMachineWorld({
+    updatingB: landed.promise,
+    bSnapshot: { revision: 1, stations: [remoteStation("pantry", "Pantry", "b@dev.internal")] },
+    removalOnB: () => new MachineUnavailable({ machineId: "b@dev.internal" }),
+  })
+  const pantry = { ...workersInput, directoryName: "pantry-home", directory: "/stations/pantry-home", stationId: "pantry", title: "Pantry", host: "dev-b" }
+  const pantrySync = world.coordinator.syncStation(pantry)
+  for (let turn = 0; world.coordinator.ownershipClaims().length === 0 && turn < 100; turn += 1) await Bun.sleep(0)
+  const retirement = world.coordinator.retirePublication("pantry")
+  landed.resolve()
+  await pantrySync
+  await expect(retirement).rejects.toThrow("The publication's previous execution host is not retired yet.")
+  expect(world.coordinator.ownershipClaims().map(({ stationId }) => stationId)).toEqual(["pantry"])
+  for (let turn = 0; world.b.connectionState().kind === "updating" && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(world.b.connectionState()).toEqual({ kind: "connected" })
+  await world.coordinator.stop()
+})
+
 test("a host refusing the held question for any reason but not-held is final for that pass, never an upload", async () => {
   const world = fakeWorld([null], { askRefusal: () => new Error("The hosted station transfer was refused.") })
   await expect(world.coordinator.syncStation(workersInput)).rejects.toThrow("The hosted station transfer was refused.")

@@ -1036,11 +1036,15 @@ export const createRemoteStationCoordinator = (options: {
   const operations = scope.child()
   let publicationAuthorityGated = false
   let admittedOperations = 0
+  const settle = (stationId: string): void => {
+    const owner = ownership.get(stationId)?.machine.id
+    if (!stopped && owner !== undefined) machines.get(owner)?.supervisor.stationSettled(stationId)
+  }
   const settles = async (stationId: string, current: () => boolean, sync: () => Promise<void>): Promise<void> => {
     try {
       await sync()
     } finally {
-      if (!stopped && current()) for (const { supervisor } of machines.values()) supervisor.stationSettled(stationId)
+      if (current()) settle(stationId)
     }
   }
 
@@ -1535,7 +1539,9 @@ export const createRemoteStationCoordinator = (options: {
     },
     retirePublication: stationId => {
       sourceIntents.set(stationId, (sourceIntents.get(stationId) ?? 0) + 1)
-      return admit(async signal => { if (!(await retireStation(stationId, signal, true))) throw new Error("The publication's previous execution host is not retired yet.") },
+      return admit(signal => settles(stationId, () => ownership.get(stationId) !== undefined, async () => {
+        if (!(await retireStation(stationId, signal, true))) throw new Error("The publication's previous execution host is not retired yet.")
+      }),
         async () => { throw new Error("Remote publication retirement is shutting down.") })
     },
     ownershipClaims: () =>
