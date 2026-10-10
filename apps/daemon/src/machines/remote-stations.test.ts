@@ -6952,6 +6952,18 @@ describe("carried trees", () => {
     await world.coordinator.stop()
   })
 
+  test("a conflict set larger than a request holds asks for the files that fit, and the frame still counts them all", async () => {
+    const conflicts = Array.from({ length: 200 }, (_, index) => ({ path: `skills/skill-${String(index).padStart(3, "0")}/SKILL.md`, carried: sha(`carried ${index}`), onMachine: sha(`mine ${index}`) }))
+    const world = openCarryWorld(() => ({ conflicts }))
+    await world.sync({ "pi/lessons.md": "two" })
+    const asked = world.requests[0]!.input as { slot: string; files: typeof conflicts }
+    expect(Buffer.byteLength(JSON.stringify(asked))).toBeLessThanOrEqual(16 * 1024)
+    expect(asked.files.length).toBeGreaterThan(0)
+    expect(asked.files).toEqual(conflicts.slice(0, asked.files.length))
+    expect(world.frame()?.detail).toStartWith("200 files changed on dev-brian: ")
+    await world.coordinator.stop()
+  })
+
   test("two syncs of one station at once carry its tree and ask its conflict set once", async () => {
     let conflicts: { path: string; carried: string; onMachine: string }[] = []
     const world = openCarryWorld(() => ({ conflicts }))

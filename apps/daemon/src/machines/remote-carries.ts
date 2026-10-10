@@ -4,7 +4,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { StationRequest } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
-import { CARRY_CONFLICT_REQUEST_KIND, type CarryConflictInput } from "../../../../packages/tend/src/request-rules"
+import { CARRY_CONFLICT_REQUEST_KIND, REQUEST_MAX_BODY_BYTES, type CarryConflictFile, type CarryConflictInput } from "../../../../packages/tend/src/request-rules"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
 import { clampDetail } from "../stations/loop-host"
@@ -52,6 +52,18 @@ const decodeCarryReceipt = (value: unknown, slot: string, digest: string): Carry
   return value as CarryReceipt
 }
 
+const conflictInputOf = (slot: string, conflicts: CarryReceipt["conflicts"]): CarryConflictInput => {
+  const files: CarryConflictFile[] = []
+  let bytes = Buffer.byteLength(JSON.stringify({ slot, files: [] }))
+  for (const { path, carried, onMachine } of conflicts) {
+    const file = { path, carried, onMachine }
+    bytes += Buffer.byteLength(JSON.stringify(file)) + (files.length === 0 ? 0 : 1)
+    if (bytes > REQUEST_MAX_BODY_BYTES) break
+    files.push(file)
+  }
+  return { slot, files }
+}
+
 const carryConflictRequestId = (slot: string, input: CarryConflictInput): string =>
   `carry-conflict.${slot}.${createHash("sha256").update(JSON.stringify(input)).digest("hex").slice(0, 32)}`
 
@@ -96,7 +108,7 @@ export const createRemoteCarries = (options: {
 
   const askAboutConflicts = async (stationId: string, carry: RemoteCarry, receipt: CarryReceipt, asked: boolean): Promise<ConflictAsk> => {
     if (receipt.conflicts.length === 0) return { asked: true, requestFailed: null }
-    const input: CarryConflictInput = { slot: carry.slot, files: receipt.conflicts.map(({ path, carried: sent, onMachine }) => ({ path, carried: sent, onMachine })) }
+    const input = conflictInputOf(carry.slot, receipt.conflicts)
     const id = carryConflictRequestId(carry.slot, input)
     const caller: CarryingStation = { kind: "station", stationId }
     const step = async (words: string, run: () => Promise<unknown>): Promise<string | null> => {
