@@ -24,6 +24,7 @@ import { useTimers } from "../../../kit/src/clock"
 import { publishStationViewRuntime } from "./tend-view-runtime"
 import { openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
+import { appearanceMarkOf, useAppearanceMark } from "../boards/diagram-appearance"
 
 type ViewComponent = ComponentType<RegionProps>
 type DeskComponent = ComponentType<DeskProps>
@@ -659,6 +660,7 @@ type RegionViewProps = Parameters<typeof OrdinaryRegionView>[0]
 function IsolatedRegionView({ station, client, revision, onPresentationSettled }: RegionViewProps) {
   const isolated = client.isolatedViews!
   const now = useNow()
+  const appearanceChanged = useAppearanceMark()
   const frame = useRef<HTMLIFrameElement | null>(null)
   const channel = useRef<ReturnType<typeof openIsolatedViewChannel> | null>(null)
   const sentHref = useRef<string | null>(null)
@@ -715,12 +717,13 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
       retire("The isolated view exceeds its message bound.")
       return
     }
-    if (sentHref.current === href) channel.current.port.postMessage({ kind: "update", station, region, now })
+    const appearance = appearanceMarkOf(document.documentElement)
+    if (sentHref.current === href) channel.current.port.postMessage({ kind: "update", station, region, now, appearance })
     else {
-      channel.current.port.postMessage({ kind: "load", href, source: loaded.source, station, region, now })
+      channel.current.port.postMessage({ kind: "load", href, source: loaded.source, station, region, now, appearance })
       sentHref.current = href
     }
-  }, [ready, loaded, href, station, onPresentationSettled, now])
+  }, [ready, loaded, href, station, onPresentationSettled, now, appearanceChanged])
 
   useLayoutEffect(() => () => { channel.current?.close(); channel.current = null }, [])
 

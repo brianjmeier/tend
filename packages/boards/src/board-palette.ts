@@ -27,6 +27,11 @@ export const BOARD_ACCENT_WASH: Readonly<Record<BoardAppearance, string>> = {
   dark: "rgb(163 169 242 / 14%)",
 }
 
+export const BOARD_PAPER: Readonly<Record<BoardAppearance, string>> = {
+  light: "#ffffff",
+  dark: "#202022",
+}
+
 export const BOARD_WASH_OPACITY = 0.12
 
 export const BOARD_SELECTION = "#0a87b8"

@@ -1,6 +1,5 @@
 
 import { describe, expect, test } from "bun:test"
-import { S2_LIGHT as referenceLight, S2_DARK as referenceDark } from "../../../docs/redesign/design/tokens"
 
 import {
   RETIRED_TOKENS,
@@ -12,6 +11,7 @@ import {
   tokenNameOf,
   type S2ColourName,
 } from "./tokens"
+import { measurePairs } from "./token-contrast"
 
 const sheet = await Bun.file(
   new URL("./design-system.css", import.meta.url),
@@ -31,10 +31,14 @@ const quoted = (value: string) => value.replaceAll("'", '"')
 describe("the colour and elevation roles", () => {
   const names = Object.keys(S2_LIGHT) as readonly S2ColourName[]
 
-  test("tokens.ts retains the frozen reference with explicit flat surface overrides", () => {
-    expect({ ...referenceLight, paper: "#ffffff", paper_deep: "#ffffff", surface: "#ffffff", card: "#ffffff" }).toEqual(S2_LIGHT)
-    expect({ ...referenceDark, paper: "#202022", paper_deep: "#202022", surface: "#202022", card: "#202022" }).toEqual(S2_DARK)
-  })
+  for (const [appearance, palette] of [["light", S2_LIGHT], ["dark", S2_DARK]] as const) {
+    test(`${appearance}: every pair the kit draws meets its bar — 4.5:1 for text, 3:1 for edges, rings and marks`, () => {
+      const failing = measurePairs(palette)
+        .filter((result) => !result.passes)
+        .map((result) => `${result.label} ${result.ratio.toFixed(2)}:1 < ${result.minimum}`)
+      expect(failing).toEqual([])
+    })
+  }
 
   test("every reference role has a token with the same light value", () => {
     for (const name of names) {
@@ -50,9 +54,9 @@ describe("the colour and elevation roles", () => {
   })
 
   test("light and dark declare the same set — nothing is left to inherit", () => {
-    const lightNames = [...light.matchAll(/--(?:color|shadow)-[a-z-]+(?=\s*:)/g)]
+    const lightNames = [...light.matchAll(/--(?:color|shadow)-[a-z0-9-]+(?=\s*:)/g)]
       .map((match) => match[0])
-    const darkNames = [...dark.matchAll(/--(?:color|shadow)-[a-z-]+(?=\s*:)/g)]
+    const darkNames = [...dark.matchAll(/--(?:color|shadow)-[a-z0-9-]+(?=\s*:)/g)]
       .map((match) => match[0])
     for (const name of Object.values(tokenNameOf)) {
       expect(lightNames).toContain(name)

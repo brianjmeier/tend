@@ -2,7 +2,7 @@
 import { boardArrowLabel } from "./board-layout"
 import { boardLineDrawing } from "./board-line-ends"
 import { mermaidLabel } from "./board-mermaid"
-import { BOARD_PALETTE, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
+import { BOARD_PALETTE, BOARD_PAPER, BOARD_SELECTION, BOARD_WASH_OPACITY } from "./board-palette"
 import {
   BOARD_PATH_WIDTH_DEFAULT,
   isBoundedShape,
@@ -35,7 +35,9 @@ const TEXT_CHAR = BOARD_LABEL_CHAR_PX
 const FONT = "font-family=\"Helvetica, Arial, sans-serif\" font-size=\"12\""
 const FONT_FAMILY = "font-family=\"Helvetica, Arial, sans-serif\""
 const inkOf = (shape: BoardShape): string => BOARD_PALETTE.light[shape.color ?? "ink"]
-const PAPER = "#fff"
+const PAPER = BOARD_PAPER.light
+const INK = BOARD_PALETTE.light.ink
+const QUIET = BOARD_PALETTE.light.muted
 
 const escape = (text: string): string =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
@@ -162,9 +164,9 @@ const diagramLines = (shape: Extract<BoardShape, { kind: "mermaid" }>, box: Box)
   const columns = Math.max(1, Math.floor((box.w - TEXT_LINE) / TEXT_CHAR))
   const rows = Math.max(1, Math.floor(box.h / TEXT_LINE))
   return [
-    { text: label.text, fill: "#000", bold: true },
-    ...(label.title === undefined ? [] : [{ text: label.title, fill: "#000" }]),
-    { text: "read its source with board.read", fill: "#555" },
+    { text: label.text, fill: INK, bold: true },
+    ...(label.title === undefined ? [] : [{ text: label.title, fill: INK }]),
+    { text: "read its source with board.read", fill: QUIET },
   ]
     .slice(0, rows)
     .map((line) => ({ ...line, text: fitFromTail(line.text, columns) }))
@@ -181,11 +183,11 @@ const textBlock = (
   const lineHeight = style.lineHeight ?? BOARD_TEXT_LINE_OF(px)
   const top = y - ((lines.length - 1) * lineHeight) / 2
   const weight = style.bold === true ? ' font-weight="600"' : ""
-  const halo = style.halo === true ? ' stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"' : ""
+  const halo = style.halo === true ? ` stroke="${PAPER}" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""
   return lines
     .map(
       (line, index) =>
-        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre;tab-size:4" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight}${halo} fill="${style.fill ?? "#000"}">${escape(line)}</text>`,
+        `<text x="${round(x)}" y="${round(top + index * lineHeight)}" text-anchor="${anchor}" xml:space="preserve" style="white-space:pre;tab-size:4" dominant-baseline="middle" ${FONT_FAMILY} font-size="${px}"${weight}${halo} fill="${style.fill ?? INK}">${escape(line)}</text>`,
     )
     .join("")
 }
@@ -249,7 +251,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         }
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link, GLYPHS))}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="${QUIET}">${escape(linkWords(shape.link, GLYPHS))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }
@@ -286,7 +288,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         bodies.push(
           `<rect x="${round(box.x)}" y="${round(box.y)}" width="${round(box.w)}" height="${round(box.h)}" rx="2" ${stroke(shape)}/>`,
           ...lines.map((line, index) =>
-            textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : "#555" }),
+            textBlock(box.x + TEXT_LINE / 2, box.y + TEXT_LINE * (1 + index), [line], "start", { fill: index === 0 ? inkOf(shape) : QUIET }),
           ),
         )
         break
@@ -303,7 +305,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
         })
         if (shape.link !== undefined) {
           bodies.push(
-            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="#555">${escape(linkWords(shape.link, GLYPHS))}</text>`,
+            `<text x="${round(box.x)}" y="${round(box.y + box.h + TEXT_LINE)}" ${FONT} fill="${QUIET}">${escape(linkWords(shape.link, GLYPHS))}</text>`,
           )
           take(box.x, box.y + box.h + TEXT_LINE * 1.5)
         }
@@ -349,7 +351,7 @@ export const boardToSvg = (board: BoardRecord): BoardSvg => {
           take(label.x - label.width / 2, label.y - label.height / 2)
           take(label.x + label.width / 2, label.y + label.height / 2)
           if (label.leader !== undefined) {
-            bodies.push(`<line x1="${round(label.leader.from.x)}" y1="${round(label.leader.from.y)}" x2="${round(label.leader.to.x)}" y2="${round(label.leader.to.y)}" stroke="#888" stroke-width="0.75" stroke-dasharray="2 3"/>`)
+            bodies.push(`<line x1="${round(label.leader.from.x)}" y1="${round(label.leader.from.y)}" x2="${round(label.leader.to.x)}" y2="${round(label.leader.to.y)}" stroke="${QUIET}" stroke-width="0.75" stroke-dasharray="2 3"/>`)
           }
           bodies.push(
             textBlock(label.x, label.y, label.lines, "middle", {

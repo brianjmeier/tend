@@ -96,6 +96,9 @@ matrix printed under it. Brian approves the board before F1-D.
 
 ### F1-C · Role names and gates, no visual change
 
+Done 2026-10-09: see [after F1-C](../backlog/station-foundation/f1a-baseline/README.md#after-f1-c-2026-10-09).
+
+
 - Add the roles the new language needs — `control`, `control-hover`,
   `control-ink`, `focus`, `selection`, `station-{1…6}`
   with `-wash` and `-text`, `notice-{info,warning,error}` — aliased to today's

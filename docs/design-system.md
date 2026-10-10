@@ -1,19 +1,30 @@
 # Tend design system
 
 `packages/kit/src/design-system.css` is the shared Tailwind v4 stylesheet.
-Desktop and mobile import the same sheet; station-view compilation embeds its
-shared tokens in each authored view bundle. The kit in `packages/kit/src/`
+Desktop and mobile import the same sheet. Station-view compilation compiles the
+utilities a view uses and strips the token block, so a view reads the host's
+`var(--color-*)` at runtime and follows a palette change without a rebuild. The kit in `packages/kit/src/`
 contains presentational components composed from utilities. Shared application
 behavior belongs in `packages/renderer/src/`, not in the kit.
 
 ## Tokens and voices
 
 The `@theme` block defines colors, spacing, typography, radii, and elevation.
-Dark appearance swaps tokens under `[data-appearance="dark"]`. The design
-reference values are maintained in `docs/redesign/design/tokens.ts`; change these
-alongside the stylesheet when the visual contract changes. Text tokens are
-checked for WCAG AA contrast on the supported paper, surface, card, and board
-backgrounds in both appearances. Secondary and faint text must remain legible.
+Dark appearance swaps tokens under `[data-appearance="dark"]`, and isolated
+station frames receive the host's appearance with every load and update.
+`packages/kit/src/tokens.ts` mirrors every role the sheet declares, and
+`packages/kit/src/token-contrast.ts` lists every foreground/background pair the
+kit draws: `tokens.test.ts` holds each one at 4.5:1 for text and 3:1 for edges,
+focus rings and marks, in both appearances, after translucent roles are
+composited over paper. Change values in the sheet and `tokens.ts` together; add
+a pair when a component draws a new combination.
+
+Station colours are six palette slots (`--color-station-{1…6}-{mark,wash,text}`),
+handed out like labels and never named for a station; see
+[F1-E](foundation-f1-f2.md#f1-e--station-colours-work-like-labels). Copies that
+cannot import the sheet — the mobile launcher (`apps/mobile/bootstrap`) and the
+browser chrome colour — are pinned to `tokens.ts` by
+`apps/mobile/bootstrap/bootstrap-tokens.test.ts`.
 
 A board draws from its own tokens, not the app's roles: `--color-board-ink`,
 `-accent`, `-green`, `-amber`, `-brick` and `-muted` for the six colours a shape

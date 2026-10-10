@@ -5,6 +5,7 @@ import { TendViewProvider, type RegionProps, type RegionStage } from "../../../.
 import type { TendBoardStation } from "../../../../packages/protocol/src/client"
 import { publishStationViewRuntime } from "../../../../packages/renderer/src/stations/tend-view-runtime"
 import { viewPayloadFits } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
+import { appearanceFromMessage } from "./isolated-view-appearance"
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
@@ -84,10 +85,13 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
     const station = Reflect.get(data, "station")
     const region = Reflect.get(data, "region")
     const now = Reflect.get(data, "now")
-    if ((kind === "load" && (typeof source !== "string" || typeof href !== "string")) ||
+    const appearance = appearanceFromMessage(data)
+    if (appearance === null ||
+        (kind === "load" && (typeof source !== "string" || typeof href !== "string")) ||
         !viewPayloadFits(kind === "load" ? source as string : "", { station, region, now }) ||
         typeof now !== "number" || !Number.isFinite(now) ||
         typeof station !== "object" || station === null || typeof region !== "object" || region === null) return
+    document.documentElement.dataset.appearance = appearance
     latest = { station: station as TendBoardStation, region: region as Omit<RegionProps, "dispatch" | "stage">, now }
     if (kind === "update") { paint(); return }
     if (activeHref === href && activeView !== null) { paint(); return }

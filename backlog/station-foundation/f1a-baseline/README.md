@@ -44,8 +44,8 @@ reader would announce; it does not replace listening to VoiceOver.
 
 | # | Finding | Evidence | Severity | Fixed in |
 | --- | --- | --- | --- | --- |
-| 1 | Input borders are nearly invisible: an empty field's edge measures 1.33:1 in light and 2.36:1 in dark, under the 3:1 a control boundary needs | `line_strong` on `card`, token audit | serious | F1-C `input-line` role (approved `#958aa0` / `#82758c`) |
-| 2 | Status text on its own tinted chip fails AA: amber 4.02:1, green 4.28:1 (`rows.tsx:1138-1143`, 10% `color-mix` washes) | axe `color-contrast`, 8 nodes on the kit sheet | serious | F1-C pair matrix adds status-on-wash; F1-D values |
+| 1 | Input borders are nearly invisible: an empty field's edge measures 1.33:1 in light and 2.36:1 in dark, under the 3:1 a control boundary needs | `line_strong` on `card`, token audit | serious | F1-C added the `input-line` role (passing today at 3.42:1 / 3.52:1, approved values in F1-D); inputs move onto it in F2-4 |
+| 2 | Status text on its own tinted chip fails AA: amber 4.02:1, green 4.28:1 (`rows.tsx:1138-1143`, 10% `color-mix` washes) | axe `color-contrast`, 8 nodes on the kit sheet | serious | F1-D: today's amber is 4.56:1 even on white, so no wash can pass before the values change; F1-D adds the green and amber wash roles and their pairs |
 | 3 | Amber text on a light grey surface (`#f6f6f6`) measures 4.22:1 | axe `color-contrast` | serious | F1-D |
 | 4 | A row shown at `opacity-60` drops its secondary text to 2.42:1; if the row is settled rather than disabled, it needs a muted colour, not opacity | axe `color-contrast` | serious | F2-2 rows |
 | 5 | Interactive controls nested inside interactive rows and tabs (tab with a close button, worker and shell tiles) | axe `nested-interactive`, kit and shell, 4 nodes | serious | F2-2 rows and navigation |
@@ -81,3 +81,14 @@ reader would announce; it does not replace listening to VoiceOver.
 
 [Raw results](a11y-audit-2026-10-09.json) and [deeper pass](a11y-deep-2026-10-09.json) list every rule, node count and the
 first five targets per state and width.
+
+## After F1-C (2026-10-09)
+
+New roles (`control`, `control-hover`, `control-ink`, `focus`, `selection`,
+`input-line`, `station-{1…6}-{mark,wash,text}`) are declared with today's values
+and nothing on screen changed: the browser audit matches this baseline in all 12
+state and width combinations. The contrast gate in `tokens.test.ts` measures 29
+pairs per theme and all 58 pass. Isolated station frames now paint in the host's
+appearance. The PWA manifest (`packages/renderer/public/manifest.webmanifest`)
+still names `#191712` for its splash and theme colour; a manifest takes one value,
+so F1-D picks it with the switch.

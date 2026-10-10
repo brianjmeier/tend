@@ -278,6 +278,33 @@ test("new snapshots update an isolated frame without resending its source", asyn
   expect(view.container.querySelector("iframe")).toBe(frame)
 })
 
+test("an isolated frame is told the host's appearance on load and again when it changes", async () => {
+  document.documentElement.dataset.appearance = "dark"
+  try {
+    const station = aStation("workers", "appearance")
+    const client = {
+      fetchViewBundle: async () => { throw new Error("parent import attempted") },
+      dispatchAction: async () => ({}),
+      stationPrograms: noStationPrograms,
+      isolatedViews: isolatedFrame(async () => "export default function Region() { return null }"),
+    }
+    const view = renderRegion(station, client)
+    const frame = view.container.querySelector("iframe")!
+    fireEvent.load(frame)
+    const messages: Array<Record<string, unknown>> = []
+    client.isolatedViews.portFor(frame).onmessage = event => messages.push(event.data as Record<string, unknown>)
+    await waitFor(() => expect(messages[0]).toMatchObject({ kind: "load", appearance: "dark" }))
+    document.documentElement.dataset.appearance = "light"
+    const updated = { ...station, draw: { value: 2 }, updatedRevision: 2 }
+    view.rerender(<TendViewProvider runtime={{ station: updated, titleId: "region-title-0", now: 0 }}>
+      <RegionView station={updated} client={client} revision={2} />
+    </TendViewProvider>)
+    await waitFor(() => expect(messages.at(-1)).toMatchObject({ kind: "update", appearance: "light" }))
+  } finally {
+    delete document.documentElement.dataset.appearance
+  }
+})
+
 test("a later same-href reload receives the isolated frame's rendered acknowledgment", async () => {
   const station = aStation("workers", "late-reload")
   const client = {
