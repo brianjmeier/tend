@@ -120,11 +120,12 @@ describe("carried trees", () => {
     expect(sha.calls).toBe(0)
   })
 
-  test("the tree a carry sends and the subtree a carry-back collects are the same files and the same skipped symlinks", async () => {
+  test("the tree a carry sends and the subtree a carry-back collects are the same files and the same skipped symlinks, and neither holds a staged file", async () => {
     const from = await realpath(await temporaryRoot())
     await writeTree(from, {
       ".tend-carry": "pi/\n!pi/**/node_modules/\npi/**/cache/\n!pi/**/*.log\n*.keep\nclaude/.claude/skills/\n!claude/.claude/skills/drafts\n",
       "pi/agent/AGENTS.md": "agents",
+      "pi/agent/.tend-carry-incoming-0123456789abcdef-0": "half a replace",
       "pi/agent/.hidden/notes.md": "dot",
       "pi/agent/node_modules/dep/index.js": "dep",
       "pi/agent/run.log": "log",

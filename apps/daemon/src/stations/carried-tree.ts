@@ -13,6 +13,8 @@ import { invokeStationDiscoveryWorker } from "./station-discovery-worker-dispatc
 
 export const CARRY_MANIFEST_FILENAME = ".tend-carry"
 
+export const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
+
 type CarryRule = {
   readonly negate: boolean
   readonly directoryOnly: boolean
@@ -134,16 +136,28 @@ export type CarriedTreeFilter = {
   readonly names: (symlink: string) => boolean
 }
 
+const isStaged = (path: string): boolean => path.split("/").at(-1)!.startsWith(CARRY_INCOMING_PREFIX)
+
+const unlessStaged = (filter: CarriedTreeFilter): CarriedTreeFilter => ({
+  visits: path => !isStaged(path) && filter.visits(path),
+  lists: path => !isStaged(path) && filter.lists(path),
+  names: path => !isStaged(path) && filter.names(path),
+})
+
 export const carryFilterOf = (manifest: CarryManifest, subtree: string): CarriedTreeFilter => {
-  const within = (path: string) => `${subtree}/${path}`
-  return {
-    visits: (path: string) => inheritedBelow(manifest, within(path)) !== undefined,
-    lists: (path: string) => carryListsPath(manifest, within(path), false),
-    names: (path: string) => carryListsPath(manifest, within(path), true) || carryListsPath(manifest, within(path), false),
-  }
+  const within = (path: string) => subtree.length === 0 ? path : `${subtree}/${path}`
+  return unlessStaged({
+    visits: path => inheritedBelow(manifest, within(path)) !== undefined,
+    lists: path => carryListsPath(manifest, within(path), false),
+    names: path => carryListsPath(manifest, within(path), true) || carryListsPath(manifest, within(path), false),
+  })
 }
 
-export const CARRY_INCOMING_PREFIX = ".tend-carry-incoming-"
+export const listedFilesFilter = (files: readonly { readonly path: string }[]): CarriedTreeFilter => {
+  const listed = new Set(files.map(file => file.path))
+  const directories = new Set(files.flatMap(file => file.path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))))
+  return unlessStaged({ visits: path => directories.has(path), lists: path => listed.has(path), names: () => true })
+}
 
 const maximumCarriedFiles = 4_096
 const maximumCarriedBytes = 64 * 1024 * 1024
@@ -151,13 +165,13 @@ const maximumCarriedBytes = 64 * 1024 * 1024
 type CarriedEntry = Omit<CarriedFile, "sha256">
 
 const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
+  const filter = carryFilterOf(manifest, "")
   const entries: CarriedEntry[] = []
   const skipped: string[] = []
   let bytes = 0
-  const visit = async (directory: string, prefix: string, inherited: boolean): Promise<void> => {
+  const visit = async (directory: string, prefix: string): Promise<void> => {
     const names = (await readStationSource(() => readdir(directory))).sort()
     for (const name of names) {
-      if (name.startsWith(CARRY_INCOMING_PREFIX)) continue
       const path = prefix.length === 0 ? name : `${prefix}/${name}`
       const stats = await lstat(join(directory, name)).catch((error) => {
         if (isMissingOrLinkCycle(error)) return undefined
@@ -165,22 +179,19 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
       })
       if (stats === undefined) continue
       if (stats.isSymbolicLink()) {
-        if (listedBy(manifest, path, true, inherited).listed || listedBy(manifest, path, false, inherited).listed) skipped.push(path)
+        if (filter.names(path)) skipped.push(path)
         continue
       }
       if (stats.isDirectory()) {
-        const decision = listedBy(manifest, path, true, inherited)
-        if (decision.listed || (!decision.excluded && mayListBelow(manifest, path))) {
-          await visit(join(directory, name), path, decision.listed)
-        }
+        if (filter.visits(path)) await visit(join(directory, name), path)
         continue
       }
-      if (!stats.isFile() || !listedBy(manifest, path, false, inherited).listed) continue
+      if (!stats.isFile() || !filter.lists(path)) continue
       bytes += stats.size
       entries.push({ path, size: stats.size, modifiedMs: stats.mtimeMs, inode: stats.ino, executable: (stats.mode & 0o111) !== 0 })
     }
   }
-  await visit(from, "", false)
+  await visit(from, "")
   if (entries.length > maximumCarriedFiles) {
     throw new StationSourceFailure(`${from} lists ${entries.length.toLocaleString("en-US")} files to carry; a carried tree holds at most 4,096.`)
   }
