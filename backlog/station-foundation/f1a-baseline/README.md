@@ -13,7 +13,11 @@ bun run audit:tokens
 bun run audit:a11y http://localhost:5199 .cache/evidence/f1a
 ```
 
-The second needs the harness running (`bun run dev --port 5199 --strictPort`)
+```sh
+bun run audit:a11y-deep http://localhost:5199 .cache/evidence/f1a-deep
+```
+
+The browser passes need the harness running (`bun run dev --port 5199 --strictPort`)
 and fixture views built from the in-repo stations
 (`bun tooling/visual/fixture-views.ts examples/stations/brian/stations`).
 
@@ -27,8 +31,14 @@ and fixture views built from the in-repo stations
 | Quiet motion | running animations with and without `prefers-reduced-motion: reduce` | same |
 | Real content | horizontal overflow at each width | same |
 
-Not covered yet: the per-family state matrix (it is the F2 inventory),
-200% zoom, a screen-reader pass, and dialogs or menus opened during the scan.
+| 200% zoom | `shell`, `shell-dark`, `kit` at 720 and 640 CSS px (200% of 1440 and 1280 px windows): overflow and text clipped without an ellipsis | `tooling/visual/a11y-deep.mjs` |
+| Accessibility tree | landmarks, headings, unnamed controls and live regions; the full tree is saved per state | same |
+| Menus and dialogs | every visible popup trigger in the shell opened from the keyboard: axe inside it, focus moves in, Escape closes, focus returns | same |
+| Station colours for colour-blind people | the station palette simulated for protanopia, deuteranopia and tritanopia (Machado 2009), ΔE76 between every pair | one-off measurement, below |
+
+Not covered: the per-family state matrix (it is the F2 inventory), and a
+spoken screen-reader session. The accessibility-tree pass reads what a screen
+reader would announce; it does not replace listening to VoiceOver.
 
 ## Findings
 
@@ -42,6 +52,12 @@ Not covered yet: the per-family state matrix (it is the F2 inventory),
 | 6 | Tabs whose close buttons sit inside the `tablist` break its required-children rule | axe `aria-required-children`, 2 nodes | critical | F2-2 |
 | 7 | Small targets: tab close 11×11 px, colour swatches 14×14 px, size keys 17×19 px, under 24 px | axe `target-size`, up to 11 nodes | serious | F2-1 controls, F2-7 board chrome |
 | 8 | The composer's textarea shows no focus ring; the caret is the only cue (`chat.tsx:479`) | focus pass, both kit states | moderate | F2-5 conversation: decide a ring or a field-level focus state |
+| 10 | Station menus lose keyboard focus: Escape closes the Workers, Pull requests, Planner, Shells and Toolwrights menus but focus does not return to the button that opened them. "Open a station" does return it under the same test | menu pass, light and dark | serious | F2-3 menus |
+| 11 | The shell has no headings, so a screen-reader user cannot move between sections by heading; landmarks are only the sidebar and main | accessibility tree | serious | F2-2 shell |
+| 12 | At 200% zoom on a 1280 px window, state words clip without an ellipsis in 12 places ("needs you", "working", "3 listed items. 3 need you") | zoom pass at 640 CSS px | serious | F2-2 rows |
+| 13 | Menu items in the station menus are under 24 px tall | axe `target-size` inside the open menu, 2 nodes | serious | F2-3 menus |
+| 14 | One kit specimen renders a runtime error ("Cannot read properties of undefined (reading 'leng…") | text found on the kit sheet | to investigate | F2-9 catalogue |
+| 15 | Station colours tell stations apart only for people with typical colour vision. Simulated, the approved four collapse in pairs: deuteranopia sage≈rose ΔE 10, protanopia sage≈ochre ΔE 12, tritanopia ochre≈rose ΔE 5; the proposed six add lavender≈slate at ΔE 3. Contrast is fine (about 8:1 dark, 3.6:1 light) and the name always sits beside the dot, so WCAG 1.4.1 is met; the cue itself is lost wherever colour has to identify a station alone (Tendy's scarf, a chip) | simulation below | serious for F1-E | F1-E: pair each palette slot with a shape |
 | 9 | The kit sheet overflows at 320 and 768 px (920 and 472 px) because it is a fixed-width specimen page | overflow check | not a product defect | F2-9 catalogue renders specimens responsively |
 
 ## What passed
@@ -56,6 +72,12 @@ Not covered yet: the per-family state matrix (it is the F2 inventory),
   keep running under `reduce` on purpose
   (`packages/kit/motion/README.md:34`).
 - The shell at 768 px has no axe violations.
+- At 200% zoom the shell never scrolls sideways; at 720 CSS px nothing clips.
+- Every shell control has an accessible name, and there is a live region for
+  announcements. The kit's "unnamed" inputs are Base UI's hidden form inputs
+  (`aria-hidden`, `tabindex=-1`), not controls.
+- Every menu takes focus when it opens, closes on Escape, and carries no axe
+  violation beyond finding 13.
 
-[Raw results](a11y-audit-2026-10-09.json) list every rule, node count and the
+[Raw results](a11y-audit-2026-10-09.json) and [deeper pass](a11y-deep-2026-10-09.json) list every rule, node count and the
 first five targets per state and width.

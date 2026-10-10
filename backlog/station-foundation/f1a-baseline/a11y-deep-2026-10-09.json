@@ -1,0 +1,437 @@
+[
+  {
+    "state": "shell",
+    "zoom": [
+      {
+        "zoom": "200% of 1440×900",
+        "cssWidth": 720,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "zoom": "200% of 1280×800",
+        "cssWidth": 640,
+        "overflow": 0,
+        "clipped": [
+          "need you",
+          "3 listed items. 3 need you",
+          "needs you",
+          "needs you",
+          "working",
+          "needs you",
+          "working",
+          "1 listed item",
+          "working",
+          "0 listed items",
+          "0 listed items",
+          "0 listed items"
+        ]
+      }
+    ],
+    "tree": {
+      "landmarks": [
+        "aside",
+        "main"
+      ],
+      "headings": [],
+      "unnamed": [],
+      "liveRegions": 1,
+      "decorativeColourMarks": 0
+    },
+    "popups": [
+      {
+        "trigger": "Fold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Workers menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Workers\"]",
+              "button[aria-label=\"Workers menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Fold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Pull requests menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": []
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Planner menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Planner\"]",
+              "button[aria-label=\"Planner menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Shells menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Shells\"]",
+              "button[aria-label=\"Shells menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Toolwrights menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Toolwrights\"]",
+              "button[aria-label=\"Toolwrights menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Open a station",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      }
+    ]
+  },
+  {
+    "state": "shell-dark",
+    "zoom": [
+      {
+        "zoom": "200% of 1440×900",
+        "cssWidth": 720,
+        "overflow": 0,
+        "clipped": []
+      },
+      {
+        "zoom": "200% of 1280×800",
+        "cssWidth": 640,
+        "overflow": 0,
+        "clipped": [
+          "need you",
+          "3 listed items. 3 need you",
+          "needs you",
+          "needs you",
+          "working",
+          "needs you",
+          "working",
+          "1 listed item",
+          "working",
+          "0 listed items",
+          "0 listed items",
+          "0 listed items"
+        ]
+      }
+    ],
+    "tree": {
+      "landmarks": [
+        "aside",
+        "main"
+      ],
+      "headings": [],
+      "unnamed": [],
+      "liveRegions": 1,
+      "decorativeColourMarks": 0
+    },
+    "popups": [
+      {
+        "trigger": "Fold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Workers menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Workers\"]",
+              "button[aria-label=\"Workers menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Fold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Pull requests menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": []
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Planner menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Planner\"]",
+              "button[aria-label=\"Planner menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Shells menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Shells\"]",
+              "button[aria-label=\"Shells menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Unfold",
+        "opened": [],
+        "focusInside": false,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      },
+      {
+        "trigger": "Toolwrights menu",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": false,
+        "violations": [
+          {
+            "id": "target-size",
+            "impact": "serious",
+            "nodes": 2,
+            "targets": [
+              "button[aria-label=\"Add to Toolwrights\"]",
+              "button[aria-label=\"Toolwrights menu\"]"
+            ]
+          }
+        ]
+      },
+      {
+        "trigger": "Open a station",
+        "opened": [
+          "menu"
+        ],
+        "focusInside": true,
+        "escapeCloses": true,
+        "focusReturned": true,
+        "violations": []
+      }
+    ]
+  },
+  {
+    "state": "kit",
+    "zoom": [
+      {
+        "zoom": "200% of 1440×900",
+        "cssWidth": 720,
+        "overflow": 520,
+        "clipped": [
+          "6 listed items",
+          "settled",
+          "needs you",
+          "resting",
+          "Cannot read properties of undefined (reading 'leng",
+          "The Tend daemon no longer serves this view bundle.",
+          "team.view.tsx:88:23 — Cannot find name 'PrFact'.",
+          "dev-brian answered nothing for 20s",
+          "Tend lost its local service connection.",
+          "The view module does not default-export a React co",
+          "view failed",
+          "6 listed items",
+          "settled",
+          "needs you",
+          "settled",
+          "working",
+          "working"
+        ]
+      },
+      {
+        "zoom": "200% of 1280×800",
+        "cssWidth": 640,
+        "overflow": 600,
+        "clipped": [
+          "6 listed items",
+          "settled",
+          "needs you",
+          "resting",
+          "Cannot read properties of undefined (reading 'leng",
+          "The Tend daemon no longer serves this view bundle.",
+          "team.view.tsx:88:23 — Cannot find name 'PrFact'.",
+          "dev-brian answered nothing for 20s",
+          "Tend lost its local service connection.",
+          "The view module does not default-export a React co",
+          "view failed",
+          "6 listed items",
+          "settled",
+          "needs you",
+          "settled",
+          "working",
+          "working"
+        ]
+      }
+    ],
+    "tree": {
+      "landmarks": [],
+      "headings": [],
+      "unnamed": [
+        "<input disabled=\"\" id=\"base-ui-_r_c_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"checkbox\" che",
+        "<input disabled=\"\" id=\"base-ui-_r_f_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"checkbox\" sty",
+        "<input id=\"base-ui-_r_j_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"needs\" chec",
+        "<input id=\"base-ui-_r_m_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"all\" style=",
+        "<input id=\"base-ui-_r_q_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"light\" styl",
+        "<input id=\"base-ui-_r_t_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"dark\" check",
+        "<input id=\"base-ui-_r_10_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"system\" st",
+        "<input id=\"base-ui-_r_14_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"needs\" sty",
+        "<input id=\"base-ui-_r_17_\" tabindex=\"-1\" aria-hidden=\"true\" type=\"radio\" value=\"all\" check"
+      ],
+      "liveRegions": 18,
+      "decorativeColourMarks": 0
+    },
+    "popups": []
+  }
+]

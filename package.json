@@ -18,6 +18,7 @@
     "shot": "node tooling/visual/shot.mjs",
     "audit:tokens": "bun -e 'import { auditTokens } from \"./tooling/visual/token-audit\"; for (const r of auditTokens()) console.log(r.theme.padEnd(5), r.passes ? \"pass\" : \"FAIL\", r.ratio.toFixed(2).padStart(6), r.minimum, r.label)'",
     "audit:a11y": "node tooling/visual/a11y-audit.mjs",
+    "audit:a11y-deep": "node tooling/visual/a11y-deep.mjs",
     "measure": "node tooling/visual/measure.mjs",
     "compare": "node tooling/visual/compare.mjs",
     "board-scorecard": "bun run tooling/board-scorecard.ts table",
