@@ -1,6 +1,6 @@
 # Tendy animation sprite set · 24 frames per pose
 
-The production bundle is in `packages/renderer/public/tendy/`: canonical purple
+The sprite bundle is in `bundle/`, kept out of the app until Tendy ships: canonical purple
 plus four approved context scarves, each with Quiet, Attentive, Working and
 Presenting. Each now has 24 timed frames, expanded from eight, for 480 logical
 frames across the five contexts. These are artwork and portable presentation metadata; application

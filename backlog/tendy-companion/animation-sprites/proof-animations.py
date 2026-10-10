@@ -7,7 +7,7 @@ import subprocess
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
-PUBLIC = ROOT.parents[2] / "packages/renderer/public/tendy"
+PUBLIC = ROOT.parents[2] / "backlog/tendy-companion/animation-sprites/bundle"
 
 
 def build(output_directory, expected_frames=24):

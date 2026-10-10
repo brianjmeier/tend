@@ -8,7 +8,7 @@ from PIL import Image
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
-PUBLIC = REPO / "packages/renderer/public/tendy"
+PUBLIC = REPO / "backlog/tendy-companion/animation-sprites/bundle"
 POSES = ("quiet", "attentive", "working", "presenting")
 VARIANTS = ("canonical", "sage", "lavender", "ochre", "rose")
 TOTALS_MS = {"quiet": 2940, "attentive": 3060, "working": 1900, "presenting": 2240}

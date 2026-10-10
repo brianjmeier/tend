@@ -11,7 +11,7 @@
   const variantNames = ["canonical", "sage", "lavender", "ochre", "rose"];
   const sizes = [16, 24, 32, 96];
   const cards = [];
-  const assetRoot = new URL("../../../packages/renderer/public/tendy/", document.baseURI);
+  const assetRoot = new URL("../../../backlog/tendy-companion/animation-sprites/bundle/", document.baseURI);
   const state = { ready: false, pending: [], errors: [], paused: false, motion: "system", surface: "checker", context: "all", pose: "all" };
   let manifest;
   let animationFrame = 0;

@@ -6,7 +6,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
-PUBLIC = REPO / "packages/renderer/public/tendy"
+PUBLIC = REPO / "backlog/tendy-companion/animation-sprites/bundle"
 
 
 def copy_frames(frames, output, width=1920, height=3072):

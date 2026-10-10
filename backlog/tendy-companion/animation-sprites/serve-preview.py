@@ -7,7 +7,7 @@ import mimetypes
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
-ASSETS = REPO / "packages/renderer/public/tendy"
+ASSETS = REPO / "backlog/tendy-companion/animation-sprites/bundle"
 PREFIX = "/backlog/tendy-companion/animation-sprites/preview.html"
 CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
 
@@ -19,8 +19,8 @@ def allowed_file(path):
     if decoded in ("/", "/preview.html", PREFIX):
         target = ROOT / "preview.html"
         return None if target.is_symlink() else target
-    if decoded.startswith("/packages/renderer/public/tendy/"):
-        relative = decoded.removeprefix("/packages/renderer/public/tendy/")
+    if decoded.startswith("/backlog/tendy-companion/animation-sprites/bundle/"):
+        relative = decoded.removeprefix("/backlog/tendy-companion/animation-sprites/bundle/")
         folder = ASSETS
         permitted = {".png", ".json"}
     else:

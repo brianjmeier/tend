@@ -9,7 +9,7 @@ import json
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parents[2]
-MANIFEST = REPO / "packages/renderer/public/tendy/manifest.json"
+MANIFEST = REPO / "backlog/tendy-companion/animation-sprites/bundle/manifest.json"
 
 
 def build():
