@@ -10,7 +10,7 @@ import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
-import { createUpdateLine } from "./update-status"
+import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createSessionHost, type HostingPort } from "../sessions/session-host"
@@ -276,6 +276,13 @@ describe("the user's session procedures", () => {
     const listed = (answer: unknown) => (answer as { tools: Array<{ name: string; input: unknown }> }).tools.find(({ name }) => name === "updates.status")
     expect(listed(await procedures.tools!({}))?.input).toEqual({ type: "object", additionalProperties: false, required: [], properties: {} })
     expect(listed(await procedures.tools!({}, agent))).toBeDefined()
+    await runtime.dispose(); await writer.close()
+  })
+
+  test("a remote machine's daemon says updates.status is answered on the computer that runs the Tend app", async () => {
+    const { writer, procedures } = await openWorld({ updateLine: createRemoteUpdateLine("brian@dev-brian") })
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+    await expect(procedures["updates.status"]({}, agent)).rejects.toThrow("Tend's update state is known only to the daemon on the computer that runs the Tend app; this daemon runs on brian@dev-brian.")
     await runtime.dispose(); await writer.close()
   })
 

@@ -15,3 +15,8 @@ export const createUpdateLine = (): UpdateLine => {
       : { line: reported },
   }
 }
+
+export const createRemoteUpdateLine = (machineId: string): UpdateLine => {
+  const refuse = (): never => speakably(`Tend's update state is known only to the daemon on the computer that runs the Tend app; this daemon runs on ${machineId}.`)
+  return { report: refuse, status: refuse }
+}

@@ -1,4 +1,4 @@
-import { createUpdateLine } from "../transport/update-status"
+import { createRemoteUpdateLine, createUpdateLine } from "../transport/update-status"
 import { secureRandom } from "../phone/relay-identity"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
@@ -495,7 +495,7 @@ const boot = bootDaemonWithRollback({
     let stationLoads: ReturnType<typeof createStationLoadService> | undefined
     const stationChanges = createStationChangeLog({ scope: runtime.scope("services"), stateDirectory, clock: realClock })
     const readStationHistory = (input: unknown) => answerStationHistory(stationChanges, input)
-    const updateLine = createUpdateLine()
+    const updateLine = machineId === "local" ? createUpdateLine() : createRemoteUpdateLine(machineId)
     const logGroups = createLogGroups({ path: daemonLogPathFor(stateDirectory), file: realLogFile })
     const hosting = startStationHosting({ randomId: () => crypto.randomUUID(), timers: realTimers, recentViews: MAXIMUM_RECENT_STATION_VIEWS,
       leaseOpen: () => conversations.leaseOpen(),

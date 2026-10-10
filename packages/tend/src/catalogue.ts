@@ -1106,7 +1106,7 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "updates.status",
     kind: "read",
-    description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}.",
+    description: "Read Tend's update state as the one line the Tend app shows on the board and in Settings, such as `alpha.86 ready`, `alpha.86 waits: 1 conversation` or `alpha.85 is running`: {line}. Only the daemon on the computer that runs the Tend app knows it; a remote machine's daemon refuses.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
     agent: { omit: [] },
   },
