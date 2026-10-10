@@ -39,10 +39,8 @@ import { MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } fr
 import { decodeStationActions, listingsFromMachine, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import type { StationActionListing } from "../../../../packages/tend/src/handle"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
-import {
-  openRemoteOwnershipLedger,
-  type RemoteStationOwnership,
-} from "./remote-ownership"
+import { openRemoteOwnershipLedger } from "./remote-ownership"
+import type { RemoteStationOwnership } from "./remote-ownership-format"
 import {
   createRemoteMachineSupervisor,
   type RemoteMachineSupervisor,

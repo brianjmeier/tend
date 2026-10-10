@@ -5,9 +5,9 @@ import type { WireSnapshot } from "../state/state-document"
 import { report } from "../runtime/report"
 import {
   openRemoteOwnershipLedger,
-  type RemoteStationOwnership,
   type RemoteOwnershipLedger,
 } from "./remote-ownership"
+import type { RemoteStationOwnership } from "./remote-ownership-format"
 import type {
   HostedStation,
   RemoteActivationGeneration,

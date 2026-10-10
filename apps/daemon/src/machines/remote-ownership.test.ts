@@ -17,8 +17,8 @@ import { join } from "node:path"
 import {
   openRemoteOwnershipLedger,
   type OwnershipFilesystem,
-  type RemoteStationOwnership,
 } from "./remote-ownership"
+import type { RemoteStationOwnership } from "./remote-ownership-format"
 
 const ownership = (
   stationId = "workers",

@@ -10,7 +10,7 @@ import {
   stateDocumentGenerationPath,
   stateDocumentRolledBackPath,
 } from "../../daemon/src/state/state-document-store"
-import { decodeRemoteOwnershipLedger, REMOTE_OWNERSHIP_FILENAME } from "../../daemon/src/machines/remote-ownership"
+import { decodeRemoteOwnershipLedger, REMOTE_OWNERSHIP_FILENAME } from "../../daemon/src/machines/remote-ownership-format"
 import { relateBuilds } from "../../../packages/protocol/src/build-version"
 import { isBuildIdentity, isRecord } from "../../../packages/protocol/src/wire-vocabulary"
 import { EXIT_OK, EXIT_REFUSED, EXIT_USAGE } from "./tend-api"

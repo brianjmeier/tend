@@ -64,10 +64,8 @@ import {
   encodeLinuxArtifactDescriptor,
   LINUX_ARTIFACT_DESCRIPTOR_MAX_BYTES,
 } from "./artifact-generation"
-import {
-  openRemoteOwnershipLedger,
-  type RemoteStationOwnership,
-} from "./remote-ownership"
+import { openRemoteOwnershipLedger } from "./remote-ownership"
+import type { RemoteStationOwnership } from "./remote-ownership-format"
 import { MachineUnavailable, PublicationAuthorityBusy } from "./machine-failures"
 import type { Convergence } from "./machine-provisioner"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
