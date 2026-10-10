@@ -37,9 +37,9 @@ test("a daemon that stops while a hold waits for idle ends the hold over its pri
   let prepared = 0
   const world = await fixture({
     waiting: () => ({ conversations: 1, remote: 0, deploy: null }),
-    idle: () => false,
-    prepare: async () => { prepared += 1; return { lease: crypto.randomUUID(), close: () => false } },
-    prepareForced: async () => { throw new Error("A forced hold was not asked for.") },
+    holdIfIdle: () => undefined,
+    hold: async () => { prepared += 1; return { lease: crypto.randomUUID(), close: () => false } },
+    holdForced: async () => { throw new Error("A forced hold was not asked for.") },
     onCommittedClose: () => { throw new Error("No hold was committed.") },
   })
   const server = await world.start()

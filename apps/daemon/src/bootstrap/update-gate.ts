@@ -1,9 +1,7 @@
-import type { UpdateWaiting } from "../transport/daemon-server"
+import type { ConversationHost } from "../conversations/conversation-host"
+import type { UpdateHolds, UpdateWaiting } from "../transport/daemon-server"
 
-export type UpdateGate = {
-  waiting(): UpdateWaiting
-  idle(): boolean
-}
+const UPDATE_HOLD_WAIT_MS = 30_000
 
 export const describeWaiting = (waiting: UpdateWaiting): string =>
   `conversations ${waiting.conversations}, remote operations ${waiting.remote}, deploy ${waiting.deploy ?? "none"}`
@@ -11,21 +9,22 @@ export const describeWaiting = (waiting: UpdateWaiting): string =>
 export const NO_REMOTE_OPERATIONS = { admittedOperations: (): number => 0 }
 export const NO_DEPLOYS = { deploying: (): string | null => null }
 
-export const createUpdateGate = (sources: {
-  readonly conversations: { activeForUpdate(): number; leaseOpen(): boolean }
+export const createUpdateHolds = (sources: {
+  readonly conversations: Pick<ConversationHost, "activeForUpdate" | "holdIfIdle" | "prepareUpdate" | "prepareForcedUpdate">
   readonly remote: { admittedOperations(): number }
   readonly deploys: { deploying(): string | null }
-}): UpdateGate => {
-  const waiting = (): UpdateWaiting => ({
+  readonly onCommittedClose: () => void
+}): UpdateHolds => ({
+  waiting: () => ({
     conversations: sources.conversations.activeForUpdate(),
     remote: sources.remote.admittedOperations(),
     deploy: sources.deploys.deploying(),
-  })
-  return {
-    waiting,
-    idle: () => {
-      const now = waiting()
-      return now.conversations === 0 && now.remote === 0 && now.deploy === null && !sources.conversations.leaseOpen()
-    },
-  }
-}
+  }),
+  holdIfIdle: () =>
+    sources.remote.admittedOperations() === 0 && sources.deploys.deploying() === null
+      ? sources.conversations.holdIfIdle()
+      : undefined,
+  hold: signal => sources.conversations.prepareUpdate(signal, UPDATE_HOLD_WAIT_MS),
+  holdForced: signal => sources.conversations.prepareForcedUpdate(signal),
+  onCommittedClose: sources.onCommittedClose,
+})

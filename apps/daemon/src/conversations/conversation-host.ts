@@ -904,9 +904,12 @@ export type RelaunchOptions = {
   rewind?: string
 }
 
+export type UpdateLease = { readonly lease: string; close(): boolean }
+
 export type ConversationHost = {
-  prepareUpdate(signal: AbortSignal, wait: number | "idle"): Promise<{ lease: string; close(): boolean }>
-  prepareForcedUpdate(signal: AbortSignal): Promise<{ lease: string; close(): boolean }>
+  prepareUpdate(signal: AbortSignal, waitMs: number): Promise<UpdateLease>
+  holdIfIdle(): UpdateLease | undefined
+  prepareForcedUpdate(signal: AbortSignal): Promise<UpdateLease>
   commitUpdate(lease: string): void
   activeForUpdate(): number
   leaseOpen(): boolean
@@ -1110,26 +1113,20 @@ export const createConversationHost = (options: {
     const state = entry.state
     return state.status === "starting" || state.status === "running" || state.pendingRequests.length !== 0 || state.busy !== null || state.queue.length !== 0
   }).length
-  const prepareWhenIdle = async (signal: AbortSignal): Promise<{ lease: string; close(): boolean }> => {
+  const holdIfIdle = (): UpdateLease | undefined => {
     assertOpen()
-    while (activeForUpdate() !== 0 || updateLease !== undefined) {
-      if (signal.aborted) speakably("The update request ended before conversations settled.")
-      await new Promise<void>(resolve => { timers.setTimeout(resolve, 100) })
-      assertOpen()
-    }
-    if (signal.aborted) speakably("The update request ended before conversations settled.")
+    if (activeForUpdate() !== 0 || updateLease !== undefined) return undefined
     const lease = randomId()
     updateLease = { id: lease, committed: false }
     return { lease, close: () => closeUpdate(lease) }
   }
-  const prepareUpdate = async (signal: AbortSignal, wait: number | "idle"): Promise<{ lease: string; close(): boolean }> => {
-    if (wait === "idle") return prepareWhenIdle(signal)
+  const prepareUpdate = async (signal: AbortSignal, waitMs: number): Promise<UpdateLease> => {
     assertOpen()
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations settled.")
     const lease = randomId()
     updateLease = { id: lease, committed: false }
-    const deadline = now() + wait
+    const deadline = now() + waitMs
     try {
       while (activeForUpdate() !== 0) {
         if (signal.aborted) speakably("The update request ended before conversations settled.")
@@ -1144,7 +1141,7 @@ export const createConversationHost = (options: {
       throw error
     }
   }
-  const prepareForcedUpdate = async (signal: AbortSignal): Promise<{ lease: string; close(): boolean }> => {
+  const prepareForcedUpdate = async (signal: AbortSignal): Promise<UpdateLease> => {
     assertOpen()
     if (updateLease !== undefined) speakably("Another update is already waiting for conversations.")
     if (signal.aborted) speakably("The update request ended before conversations could be fenced.")
@@ -4533,6 +4530,7 @@ export const createConversationHost = (options: {
 
   return {
     prepareUpdate,
+    holdIfIdle,
     prepareForcedUpdate,
     commitUpdate,
     activeForUpdate,

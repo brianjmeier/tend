@@ -8,7 +8,7 @@ import { dirname, join } from "node:path"
 import { createConnection } from "node:net"
 
 import type { AgentProgramSpawn, ConversationHost } from "../../apps/daemon/src/conversations/conversation-host"
-import { createUpdateGate, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-gate"
+import { createUpdateHolds, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-gate"
 import { startDaemonServer, type UpdateHolds } from "../../apps/daemon/src/transport/daemon-server"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { HANDOFF_OPEN } from "../../apps/daemon/src/conversations/conversation-handoff"
@@ -927,14 +927,15 @@ loop: {
   )
 })
 
-const updateHoldsOf = (conversations: () => ConversationHost): UpdateHolds => ({
-  ...createUpdateGate({
-    conversations: { activeForUpdate: () => conversations().activeForUpdate(), leaseOpen: () => conversations().leaseOpen() },
-    remote: NO_REMOTE_OPERATIONS,
-    deploys: NO_DEPLOYS,
-  }),
-  prepare: (signal, wait) => conversations().prepareUpdate(signal, wait),
-  prepareForced: signal => conversations().prepareForcedUpdate(signal),
+const updateHoldsOf = (conversations: () => ConversationHost): UpdateHolds => createUpdateHolds({
+  conversations: {
+    activeForUpdate: () => conversations().activeForUpdate(),
+    holdIfIdle: () => conversations().holdIfIdle(),
+    prepareUpdate: (signal, waitMs) => conversations().prepareUpdate(signal, waitMs),
+    prepareForcedUpdate: signal => conversations().prepareForcedUpdate(signal),
+  },
+  remote: NO_REMOTE_OPERATIONS,
+  deploys: NO_DEPLOYS,
   onCommittedClose: () => {},
 })
 

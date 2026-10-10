@@ -735,12 +735,13 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     expect(host.activeForUpdate()).toBe(1)
-    const waiting = host.prepareUpdate(new AbortController().signal, "idle")
+    expect(host.holdIfIdle()).toBeUndefined()
     expect(host.leaseOpen()).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "sent while the update waits" })
+    expect(host.holdIfIdle()).toBeUndefined()
     expect(host.leaseOpen()).toBe(false)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
-    const hold = await waiting
+    const hold = await until(() => host.holdIfIdle(), "the idle lease")
     expect(host.activeForUpdate()).toBe(0)
     expect(host.leaseOpen()).toBe(true)
     expect(said(host, id)).toContain("sent while the update waits")
@@ -761,32 +762,16 @@ describe("the conversation host", () => {
     await until(() => host.transcript(id)?.pendingRequests.length === 0 || undefined, "the ask closed")
   })
 
-  test("an update that waits for idle waits out another hold and takes the lease once it is released", async () => {
-    const clock = testClock({ startsAt: 0 })
-    const { host } = await world({ hostTimers: clock.timers, hostClock: clock })
-    const forced = await host.prepareForcedUpdate(new AbortController().signal)
-    let settled = false
-    const waiting = host.prepareUpdate(new AbortController().signal, "idle").finally(() => { settled = true })
-    await clock.whenPending(pending => pending.length !== 0)
-    await clock.advance(1_000)
-    expect(settled).toBe(false)
-    expect(forced.close()).toBe(false)
-    await clock.advance(100)
-    const hold = await waiting
-    expect(host.leaseOpen()).toBe(true)
-    expect(hold.close()).toBe(false)
-  })
-
-  test("an update that waits for idle and is cancelled first leaves no lease", async () => {
+  test("an update that waits for idle takes no lease while another hold stands and takes it once that hold is released", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
-    await until(() => host.transcript(id)?.pendingRequests[0], "active request")
-    const caller = new AbortController()
-    const waiting = host.prepareUpdate(caller.signal, "idle")
-    caller.abort()
-    await expect(waiting).rejects.toThrow(/request ended/)
+    const forced = await host.prepareForcedUpdate(new AbortController().signal)
+    expect(host.holdIfIdle()).toBeUndefined()
+    expect(forced.close()).toBe(false)
+    const hold = host.holdIfIdle()
+    expect(hold).toBeDefined()
+    expect(host.leaseOpen()).toBe(true)
+    expect(hold!.close()).toBe(false)
     expect(host.leaseOpen()).toBe(false)
-    await host.prompt(id, { recall: null, message: "accepted", delivery: "queue" })
   })
 
   test("a caller that leaves during the wait releases prompt admission", async () => {

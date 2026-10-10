@@ -218,9 +218,9 @@ export type UpdateWaiting = { readonly conversations: number; readonly remote: n
 export type UpdateHold = { readonly lease: string; close(): boolean }
 export type UpdateHolds = {
   waiting(): UpdateWaiting
-  idle(): boolean
-  prepare(signal: AbortSignal, wait: number | "idle"): Promise<UpdateHold>
-  prepareForced(signal: AbortSignal): Promise<UpdateHold>
+  holdIfIdle(): UpdateHold | undefined
+  hold(signal: AbortSignal): Promise<UpdateHold>
+  holdForced(signal: AbortSignal): Promise<UpdateHold>
   onCommittedClose(): void
 }
 
@@ -569,15 +569,11 @@ export const startDaemonServer = async (options: {
     }
   }
 
-  const waitUntilIdle = (updates: UpdateHolds, signal: AbortSignal): UpdateWait => async (say, pause, ended) => {
+  const waitUntilIdle = (updates: UpdateHolds): UpdateWait => async (say, pause, ended) => {
     const due = sayEvery(say)
     while (!ended()) {
-      if (updates.idle()) {
-        const hold = await updates.prepare(signal, "idle")
-        const after = updates.waiting()
-        if (after.conversations === 0 && after.remote === 0 && after.deploy === null) return hold
-        hold.close()
-      }
+      const hold = updates.holdIfIdle()
+      if (hold !== undefined) return hold
       const waiting = updates.waiting()
       due(`waiting ${waiting.conversations} ${waiting.remote} ${waiting.deploy ?? "none"}`)
       await pause()
@@ -1384,10 +1380,10 @@ export const startDaemonServer = async (options: {
       const updates = options.updates
       if (updates === undefined) return errorResponse("Updates are unavailable on this daemon.", { status: 409, code: "update-postponed" })
       return admitStream(async lifetime => {
-        if (pathname === "/v1/update/hold-when-idle") return updateHoldResponse(request, lifetime, updates, undefined, waitUntilIdle(updates, request.signal))
+        if (pathname === "/v1/update/hold-when-idle") return updateHoldResponse(request, lifetime, updates, undefined, waitUntilIdle(updates))
         let hold: UpdateHold
         try {
-          hold = pathname === "/v1/update/force-hold" ? await updates.prepareForced(request.signal) : await updates.prepare(request.signal, 30_000)
+          hold = pathname === "/v1/update/force-hold" ? await updates.holdForced(request.signal) : await updates.hold(request.signal)
         } catch (error) {
           return errorResponse(speakable(error), { status: 409, code: "update-postponed" })
         }

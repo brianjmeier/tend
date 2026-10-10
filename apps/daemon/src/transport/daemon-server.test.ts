@@ -180,12 +180,9 @@ const lineReader = (body: ReadableStream<Uint8Array>): { (): Promise<string>; ca
 }
 
 const updateHolds = (overrides: Partial<UpdateHolds> & Pick<UpdateHolds, "waiting">): UpdateHolds => ({
-  idle: () => {
-    const waiting = overrides.waiting()
-    return waiting.conversations === 0 && waiting.remote === 0 && waiting.deploy === null
-  },
-  prepare: async () => ({ lease: crypto.randomUUID(), close: () => false }),
-  prepareForced: async () => ({ lease: crypto.randomUUID(), close: () => false }),
+  holdIfIdle: () => undefined,
+  hold: async () => ({ lease: crypto.randomUUID(), close: () => false }),
+  holdForced: async () => ({ lease: crypto.randomUUID(), close: () => false }),
   onCommittedClose: () => {},
   ...overrides,
 })
@@ -204,11 +201,16 @@ test("the update hold is private to the desktop socket", async () => {
 test("the hold that waits for idle says what it waits for every five seconds and takes the lease once idle", async () => {
   const clock = testClock({ startsAt: 0 })
   let waiting: UpdateWaiting = { conversations: 1, remote: 2, deploy: "dev-brian" }
-  const prepared: Array<number | "idle"> = []
+  let idle = false
+  let taken = 0
   const lease = "00000000-0000-4000-8000-00000000000a"
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     clock,
-    updates: updateHolds({ waiting: () => waiting, prepare: async (_signal, wait) => { prepared.push(wait); return { lease, close: () => false } } }),
+    updates: updateHolds({ waiting: () => waiting, holdIfIdle: () => {
+      if (!idle) return undefined
+      taken += 1
+      return { lease, close: () => false }
+    } }),
   })
   const hold = await call(socketPath, "/v1/update/hold-when-idle")
   expect(hold.status).toBe(200)
@@ -216,74 +218,55 @@ test("the hold that waits for idle says what it waits for every five seconds and
   expect(await line()).toBe("waiting 1 2 dev-brian")
   waiting = { conversations: 1, remote: 0, deploy: null }
   await clock.advance(4_750)
-  expect(prepared).toEqual([])
+  expect(taken).toBe(0)
   await clock.advance(250)
   expect(await line()).toBe("waiting 1 0 none")
   waiting = IDLE
+  idle = true
   await clock.advance(250)
   expect(await line()).toBe(`ready ${lease}`)
-  expect(prepared).toEqual(["idle"])
+  expect(taken).toBe(1)
 })
 
-test("a hold that waits for idle and is left before idle never takes the lease", async () => {
+test("a hold that waits for idle and is left before idle leaves no lease standing", async () => {
   const clock = testClock({ startsAt: 0 })
-  const prepared: Array<number | "idle"> = []
+  let idle = false
+  let standing = 0
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     clock,
-    updates: updateHolds({ waiting: () => ({ conversations: 1, remote: 0, deploy: null }), prepare: async (_signal, wait) => { prepared.push(wait); return { lease: crypto.randomUUID(), close: () => false } } }),
+    updates: updateHolds({ waiting: () => ({ conversations: 1, remote: 0, deploy: null }), holdIfIdle: () => {
+      if (!idle) return undefined
+      standing += 1
+      return { lease: crypto.randomUUID(), close: () => { standing -= 1; return false } }
+    } }),
   })
   const hold = await call(socketPath, "/v1/update/hold-when-idle")
   const line = lineReader(hold.body!)
   expect(await line()).toBe("waiting 1 0 none")
   await line.cancel()
+  idle = true
   await clock.advance(10_000)
-  expect(prepared).toEqual([])
   expect((await call(socketPath, "/v1/health")).status).toBe(200)
+  expect(standing).toBe(0)
 })
 
-test("a hold that waits for idle is ready once its own lease stands, though the gate counts any lease as busy", async () => {
-  let leased = false
-  const lease = "00000000-0000-4000-8000-00000000000c"
-  const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
-    updates: updateHolds({
-      waiting: () => IDLE,
-      idle: () => !leased,
-      prepare: async () => { leased = true; return { lease, close: () => { leased = false; return false } } },
-    }),
-  })
-  const hold = await call(socketPath, "/v1/update/hold-when-idle")
-  const line = lineReader(hold.body!)
-  expect(await line()).toBe(`ready ${lease}`)
-  expect(leased).toBe(true)
-  await line.cancel()
-})
-
-test("a hold left while it takes the lease ends quietly, without an error in the log", async () => {
-  const entered = Promise.withResolvers<void>()
-  const refused = Promise.withResolvers<void>()
+test("a hold that waits for idle ends when the daemon refuses it, and the log says it ended before it was ready", async () => {
   const reports: string[] = []
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     report: message => { reports.push(message) },
-    updates: updateHolds({ waiting: () => IDLE, prepare: signal => new Promise((_resolve, reject) => {
-      entered.resolve()
-      signal.addEventListener("abort", () => { reject(new Error("The update request ended before conversations settled.")); refused.resolve() }, { once: true })
-    }) }),
+    updates: updateHolds({ waiting: () => IDLE, holdIfIdle: () => { throw new Error("The daemon is stopping.") } }),
   })
-  const left = new AbortController()
-  const pending = call(socketPath, "/v1/update/hold-when-idle", { signal: left.signal }).then(response => response.body?.cancel(), () => undefined)
-  await entered.promise
-  left.abort()
-  await pending
-  await refused.promise
-  await new Promise(resolve => setImmediate(resolve))
-  expect(reports).toEqual([])
+  const hold = await call(socketPath, "/v1/update/hold-when-idle")
+  const line = lineReader(hold.body!)
+  expect(await line()).toBe("end")
+  expect(reports).toEqual(["[tend] an update hold ended before it was ready:"])
   expect((await call(socketPath, "/v1/health")).status).toBe(200)
 })
 
 test("a committed hold that waited for idle drains the daemon when it closes", async () => {
   const committed = Promise.withResolvers<void>()
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
-    updates: updateHolds({ waiting: () => IDLE, prepare: async () => ({ lease: crypto.randomUUID(), close: () => true }), onCommittedClose: () => committed.resolve() }),
+    updates: updateHolds({ waiting: () => IDLE, holdIfIdle: () => ({ lease: crypto.randomUUID(), close: () => true }), onCommittedClose: () => committed.resolve() }),
   })
   const hold = await call(socketPath, "/v1/update/hold-when-idle")
   const line = lineReader(hold.body!)
@@ -299,7 +282,7 @@ test("the forced hold takes the lease at once and waits for a deploy it cannot i
   let forced = 0
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     clock,
-    updates: updateHolds({ waiting: () => ({ conversations: 2, remote: 1, deploy }), prepareForced: async () => { forced += 1; return { lease, close: () => false } } }),
+    updates: updateHolds({ waiting: () => ({ conversations: 2, remote: 1, deploy }), holdForced: async () => { forced += 1; return { lease, close: () => false } } }),
   })
   const hold = await call(socketPath, "/v1/update/force-hold")
   expect(hold.status).toBe(200)
@@ -329,7 +312,7 @@ test("a released forced hold leaves the daemon standing and never invokes commit
   const { socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
     updates: updateHolds({
       waiting: () => IDLE,
-      prepareForced: async () => ({ lease: crypto.randomUUID(), close: () => { released += 1; didRelease.resolve(); return false } }),
+      holdForced: async () => ({ lease: crypto.randomUUID(), close: () => { released += 1; didRelease.resolve(); return false } }),
       onCommittedClose: () => { committedClose += 1 },
     }),
   })

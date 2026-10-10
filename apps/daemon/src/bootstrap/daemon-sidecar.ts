@@ -48,7 +48,7 @@ import {
   type DaemonShutdown,
 } from "./daemon-sidecar-lifecycle"
 import { startBootRevive } from "./boot-revive"
-import { createUpdateGate, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
+import { createUpdateHolds, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-gate"
 import { startDaemonServer } from "../transport/daemon-server"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
@@ -754,8 +754,16 @@ const boot = bootDaemonWithRollback({
           })
         : undefined
 
-    const updateGate = createUpdateGate({ conversations, remote: remoteStations ?? NO_REMOTE_OPERATIONS, deploys: machineGateway ?? NO_DEPLOYS })
-    draining = () => `draining with ${describeWaiting(updateGate.waiting())}.`
+    const updates = createUpdateHolds({
+      conversations,
+      remote: remoteStations ?? NO_REMOTE_OPERATIONS,
+      deploys: machineGateway ?? NO_DEPLOYS,
+      onCommittedClose: () => {
+        daemonLog.info(`Installed update hold closed; draining the old daemon with ${describeWaiting(updates.waiting())}.`)
+        queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
+      },
+    })
+    draining = () => `draining with ${describeWaiting(updates.waiting())}.`
     let machineGatewayReady = false
     const server = await startDaemonServer({
       randomId: () => crypto.randomUUID(),
@@ -790,15 +798,7 @@ const boot = bootDaemonWithRollback({
         },
       },
       conversations,
-      updates: {
-        ...updateGate,
-        prepare: (signal, wait) => conversations.prepareUpdate(signal, wait),
-        prepareForced: signal => conversations.prepareForcedUpdate(signal),
-        onCommittedClose: () => {
-          daemonLog.info(`Installed update hold closed; draining the old daemon with ${describeWaiting(updateGate.waiting())}.`)
-          queueMicrotask(() => { void daemonShutdown().catch(reportShutdownFailure) })
-        },
-      },
+      updates,
       ...(mergedSnapshots !== undefined && remoteStations !== undefined
         ? {
             refuseConversationStream: (sessionId: string) =>
