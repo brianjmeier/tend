@@ -187,11 +187,23 @@ describe("the build smoke", () => {
   })
 
   test("names the artifact that kept the first build's id", async () => {
-    const staleSidecar: Stamp = (step, round, environment) =>
-      step === "build:sidecar" && round === 2 ? "id stale" : `id ${environment.TEND_BUILD_METADATA}`
+    const digests: string[] = []
+    const staleSidecar: Stamp = (step, round, environment) => {
+      if (round === 1) digests.push(environment.TEND_BUILD_METADATA!)
+      return `id ${step === "build:sidecar" && round === 2 ? digests[0] : environment.TEND_BUILD_METADATA}`
+    }
     const { host, files } = world(BASE, [], staleSidecar)
-    await expect(smokeBuildIds(host, ["--no-bundle"])).rejects.toThrow(/^tend-daemon: first build carries [0-9a-f]{12}, second build carries no build digest$/m)
+    const failure = await smokeBuildIds(host, ["--no-bundle"]).catch((error: Error) => error)
+    expect(failure).toBeInstanceOf(Error)
+    expect((failure as Error).message).toContain(`tend-daemon: first build carries ${digests[0]}, second build carries ${digests[0]}\n`)
     expect(files.has("/repo/.build-id-smoke")).toBe(false)
+  })
+
+  test("names the artifact that carries no build id", async () => {
+    const unstamped: Stamp = (step, round, environment) =>
+      step === "build:sidecar" && round === 2 ? "id stale" : `id ${environment.TEND_BUILD_METADATA}`
+    const { host } = world(BASE, [], unstamped)
+    await expect(smokeBuildIds(host, ["--no-bundle"])).rejects.toThrow(/^tend-daemon: first build carries [0-9a-f]{12}, second build carries no build digest$/m)
   })
 
   test("reads tend-native from the debug profile and CARGO_TARGET_DIR the build was given", async () => {
