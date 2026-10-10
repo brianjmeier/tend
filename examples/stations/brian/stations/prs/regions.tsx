@@ -1,6 +1,6 @@
 
 import type { ReactNode } from "react";
-import { type BoardFocus, type DeskProps, type DeskRegion, EmptyState, RegionRow, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
+import { Desk, type BoardFocus, type DeskProps, type DeskRegion, EmptyState, RegionRow, type TendBoardSession, useNonceRequest, useScreen } from "tend/kit";
 
 import { FIRST_DESK, openInArrangement, type DeskArrangement, type DeskCapacity } from "./lib/desk-arrangement";
 import { useDeskStanding } from "./lib/desk-standing";
@@ -100,7 +100,11 @@ function Regions({ row, decision, reading, owner, Conversation, Boards, remember
 	];
 	return (
 		<div data-pr-desk={row.number} data-held-desk={decision === null ? undefined : row.number} className="flex min-h-0 min-w-0 flex-1 flex-col">
-			<RegionRow label="PR desk regions" touch={screen.touch} stacked={screen.kind === "phone"} regions={regions} layout={standing.regions} onLayout={standing.arrange} />
+			{conversation === null ? (
+				<RegionRow label="PR desk regions" touch={screen.touch} stacked={screen.kind === "phone"} regions={regions} layout={standing.regions} onLayout={standing.arrange} />
+			) : (
+				<Desk label={name} sessionId={conversation.id} remembered={conversation.desk} revision={conversation.conversation?.revision} board={regions[0]!.node} chat={regions[1]!.node} onRemember={bytes => rememberDesk?.(conversation.id, bytes)} />
+			)}
 		</div>
 	);
 }

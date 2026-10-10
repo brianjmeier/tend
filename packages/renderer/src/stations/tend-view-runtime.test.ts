@@ -27,7 +27,7 @@ import { publishStationViewRuntime } from "./tend-view-runtime"
 
 describe("the tend/kit surface", () => {
   test("authored views import the wait, segmented and migration values from the canonical kit", async () => {
-    const names = ["Wait", "useWait", "LOADER_SIZES", "Segmented", "RETIRED_TOKENS", "ClockBusy", "Link"]
+    const names = ["Desk", "Wait", "useWait", "LOADER_SIZES", "Segmented", "RETIRED_TOKENS", "ClockBusy", "Link"]
     const root = mkdtempSync(join(tmpdir(), "tend-kit-catalogue-"))
     const directory = join(root, "stations", "demo")
     mkdirSync(directory, { recursive: true })

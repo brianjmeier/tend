@@ -1239,6 +1239,8 @@ export function TendApp({
                 session={session}
                 station={station}
                 boards={facts.boards}
+                onBoardsChange={facts.onBoardsChange}
+                {...(facts.boardRequest === undefined ? {} : { boardRequest: facts.boardRequest })}
                 sheet={facts.sheet}
                 resolveSession={(id) =>
                   snapshot?.stations

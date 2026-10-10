@@ -96,6 +96,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "X",
   ]),
   "tend/kit": Object.freeze([
+    "Desk",
     "classSource",
     "erSource",
     "mermaidClass",

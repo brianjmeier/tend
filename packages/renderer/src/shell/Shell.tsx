@@ -221,6 +221,8 @@ export type ShellProps = {
     facts: {
       readonly active: boolean
       readonly boards: boolean
+      readonly onBoardsChange: (open: boolean) => void
+      readonly boardRequest?: { readonly id: number }
       readonly onOpenSession: (id: string, how: SessionOpening) => void
       readonly onDragSession: (id: string, event: { readonly button: number; readonly pointerId: number; readonly clientX: number; readonly clientY: number; preventDefault: () => void }, card: { readonly label: string; readonly state: LifeState }) => void
       readonly sheet: SheetFacts
@@ -857,7 +859,6 @@ export function Shell({
 
   const sheetOpen = (session: TendBoardSession): boolean =>
     session.conversation !== undefined &&
-    Object.keys(session.conversation.boards ?? {}).length > 0 &&
     !preferences.closedBoardSessionIds.has(session.id)
   const toggleSheet = (sessionId: string) => {
     const found = sessionsById.get(sessionId)
@@ -1441,6 +1442,8 @@ export function Shell({
           {renderSession(session, station, {
             active,
             boards: sheetOpen(session),
+            onBoardsChange: (open) => open ? openBoardWorkspace(session.id) : closeBoardWorkspace(session.id),
+            ...(boardRequests[session.id] === undefined ? {} : { boardRequest: boardRequests[session.id] }),
             onOpenSession: (id, how) => openSessionNow(id, how, path),
             onDragSession: (id, event, card) => {
               const place = sessionPlace(id)
@@ -1505,7 +1508,7 @@ export function Shell({
       }
       case "desk": {
         if (!stationsById.has(tabRef.stationId)) return <Banner tone="lost">This station left the board</Banner>
-        const of = sessionOfKey(tabRef.key)
+        const of = sessionOfKey(tabRef.key) ?? (sessionsById.has(tabRef.key) ? tabRef.key : null)
         const held = of === null ? undefined : sessionsById.get(of)
         return renderDesk(tabRef.stationId, tabRef.key, stageFor(tabRef.stationId), active, {
           ...(phone ? { header: <PageHeader title={tabFacts(tabId).label} sub={stationsById.get(tabRef.stationId)?.title} {...barOf(nav)} /> } : {}),

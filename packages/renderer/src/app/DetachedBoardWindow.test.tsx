@@ -131,7 +131,7 @@ describe("the detached window", () => {
     await waitFor(() => expect(view.getAllByText("print layout").length).toBeGreaterThanOrEqual(2))
     expect(view.getAllByText("working").length).toBeGreaterThanOrEqual(1)
     expect(view.getByRole("region", { name: "Board" })).toBeDefined()
-    expect(view.container.querySelector("[data-sheet-split]")).not.toBeNull()
+    expect(view.container.querySelector("[data-desk-surface]")).not.toBeNull()
     await waitFor(() => expect(shell.titles).toEqual(["tend:abc · the chat prints · print layout — Tend"]))
     await waitFor(() => expect(shell.monitors).toEqual(["Display 2"]))
     fireEvent.click(view.getByRole("button", { name: "Bring back" }))

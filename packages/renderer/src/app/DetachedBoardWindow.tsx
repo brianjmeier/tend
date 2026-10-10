@@ -8,15 +8,14 @@ import { DESKTOP_HAND } from "../boards/BoardHands"
 import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { fileLinkHostOf } from "../platform/machine-file-links"
-import { Banner, cx, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
+import { Banner, Desk, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
 import { besideThisWindow, detachedWindowLabel, detachedWindowPort } from "../boards/own-window"
 import type { BoardRef } from "../../../boards/src/board-holder"
 import { shortMachine } from "../sessions/names"
 import { SessionSurface } from "../sessions/SessionSurface"
-import { CHAT_MIN_PX, DIVIDER_PX } from "../sheet/divider"
-import { SheetSplit } from "../sheet/SheetSplit"
+import { rememberDeskFor } from "../boards/desk-memory"
 import { sessionState, stateWord } from "../shell/sidebar-model"
 import { detachedHeadStyle, shellKindOf } from "../shell/window-chrome"
 import { TendViewProvider } from "../../../kit/src/index"
@@ -72,9 +71,6 @@ const WINDOW_TAB = "window"
 
 const HERE: readonly number[] = []
 
-const shareForChat = (width: number): number =>
-  width > CHAT_MIN_PX + DIVIDER_PX ? 1 - CHAT_MIN_PX / (width - DIVIDER_PX) : 0.7
-
 export function DetachedBoardWindow({
   client,
   windowId,
@@ -90,7 +86,6 @@ export function DetachedBoardWindow({
   useBoardZoom()
   const zoom = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences).zoom ?? 1
   const [held, setHeld] = useState<BoardRef | undefined>(() => rememberedBoards(windowId)[0])
-  const [share, setShare] = useState(() => shareForChat(typeof window === "undefined" ? 1000 : window.innerWidth))
   useEffect(() => {
     const port = detachedWindowPort()
     if (port === null) return
@@ -227,11 +222,14 @@ export function DetachedBoardWindow({
     if (session.conversation?.boards === undefined || board === undefined || shownId === undefined) return <Banner tone="lost">{`${name} · no board`}</Banner>
     return (
       <TendViewProvider runtime={runtimeOf(home)}>
-        <SheetSplit
-          className={cx("min-h-0")}
-          share={share}
-          onShare={setShare}
-          sheet={
+        <Desk
+          key={session.id}
+          label={name}
+          sessionId={session.id}
+          remembered={session.desk}
+          revision={session.conversation.revision}
+          onRemember={(bytes) => rememberDeskFor(client)(session.id, bytes)}
+          board={
             <BoardPlaces.Provider value={places}>
               <BoardCanvas
                 key={`board-${session.id}-${shownId}`}

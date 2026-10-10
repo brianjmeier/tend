@@ -1,5 +1,6 @@
 
 export { cx } from "./cx"
+export { Desk, type DeskSurfaceProps } from "./desk"
 export {
   CARRY_SLOP_PX,
   CarryGhost,

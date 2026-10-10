@@ -254,10 +254,9 @@ export type BoardFocus = {
 }
 
 /**
- * What a view module's `Desk` export receives: the whole region, exactly as
- * the region does, plus the key on the stage and the shell's chat surface
- * for any session on the board — transcript and composer, shell
- * furniture a view cannot import but may place.
+ * What a view module's `Desk` export receives for an authored detail key:
+ * the whole region, the key on the stage, and Tend's conversation surface.
+ * Session keys open Tend's own kit Desk directly.
  */
 export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Card> & {
   /** The key on the stage — never null inside a Desk. */
@@ -266,8 +265,8 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  station owns. For a desk that prints a session title of its own;
    *  absent in a standalone preview or harness. */
   renameSession?: (id: string, displayName: string) => Promise<void>
-  /** The shell's conversation for any session on the board; renders nothing
-   *  for an id the board does not hold. Fills its flex parent.
+  /** Tend's kit Desk for any session on the board: chat and its board.
+   *  Renders nothing for an id the board does not hold. Fills its flex parent.
    *  `attach` is asked at each send for a block to ride the words — a desk's
    *  selection, under its own `[tend …]` header — the way the board delta
    *  rides; null attaches nothing. Two named places take whatever the
@@ -279,6 +278,7 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  (the desk's attachment card). Tend draws neither of its own. */
   Conversation: ComponentType<{
     readonly sessionId: string
+    readonly boardRequest?: { readonly id: number }
     readonly attach?: () => string | null
     readonly head?: ReactNode
     readonly composerLead?: ReactNode
@@ -298,12 +298,7 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  by session, or a station's own by `{ station }` — a PR's drawing that
    *  outlives its lanes. `boardId` opens that board, empty until the first
    *  stroke when it does not exist yet. Fills its flex parent.
-   *
-   *  **Optional (DK-02):** a desk is regions that were *opened*, and a
-   *  board is one of them. A desk with a file and a conversation and no
-   *  board is complete, not degraded — so the type stops saying every desk
-   *  must have a board, and a view that is handed no `Boards` must say the
-   *  board's door is unavailable rather than draw a dead one. */
+   *  Optional in standalone previews that supply only a conversation. */
   Boards?: ComponentType<{
     readonly address: BoardAddress
     readonly boardId?: string
@@ -354,9 +349,9 @@ export type DeskProps<Region = unknown, Card = unknown> = RegionProps<Region, Ca
    *  the daemon beside that session, where it outlives the tab, the window
    *  and the machine's next boot. `null` forgets it.
    *
-   *  The bytes are the desk's own and core reads none of them: what a desk
-   *  holds, at what sizes, with which file open is the desk's shape, not
-   *  Tend's (D-01). The desk reads what it left on that session's `desk`
+   *  The daemon stores the bytes without reading them. The kit Desk owns
+   *  the chat and board layout; authored detail surfaces may store their
+   *  own layout. The desk reads what it left on that session's `desk`
    *  and writes back through here. Absent where nothing can store it — a
    *  harness, a board with no daemon — and then a desk simply opens on its
    *  default each time. */

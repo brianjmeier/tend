@@ -1,24 +1,18 @@
 
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
 
 import type { TendAppearance } from "../platform/appearance"
 import type { TendBoardSession, TendClientPort, TendBoardStation } from "../../../protocol/src/client"
-import {
-  readBoardPreferences,
-  setChatColumn,
-  setSheetShare,
-  subscribeBoardPreferences,
-} from "./board-preferences"
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
-import { usePaneHolder } from "./board-windows"
+import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
-import { dockTooltip } from "../sheet/detach"
-import { SheetSplit } from "../sheet/SheetSplit"
-import { Banner, EmptyState, Press, type SessionOpening } from "../../../kit/src/index"
+import { Banner, Desk, EmptyState, Press, Toast, type SessionOpening } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
+import { rememberDeskFor } from "./desk-memory"
+import { useFirstBoard } from "./use-first-board"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
 export type SheetFacts = {
@@ -26,6 +20,11 @@ export type SheetFacts = {
   readonly openSessionIds?: ReadonlySet<string>
   readonly onDelegate?: (shape: BoardShape, boardId: string) => void
   readonly keys?: boolean
+}
+
+function FirstSessionBoard({ client, session, children }: { readonly client: TendClientPort; readonly session: TendBoardSession | undefined; readonly children: ReactNode }) {
+  const refusal = useFirstBoard(client, session)
+  return <>{children}{refusal === undefined ? null : <Toast standsMs={null}>{refusal}</Toast>}</>
 }
 
 export function Stage({
@@ -40,8 +39,12 @@ export function Stage({
   visible,
   renderChat,
   sheet: sheetFacts,
+  boardRequest,
+  onBoardsChange,
   onTerminalState,
 }: {
+  readonly boardRequest?: { readonly id: number }
+  readonly onBoardsChange?: (open: boolean) => void
   readonly onTerminalState?: (status: "connecting" | "ready" | "closed" | "failed") => void
   readonly renderChat: (className: string | undefined, drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }) => ReactNode
   readonly client: TendClientPort
@@ -58,8 +61,6 @@ export function Stage({
   const [waking, setWaking] = useState(false)
   const [refusal, setRefusal] = useState<string>()
   const screen = useScreen()
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const [drawerHeight, setDrawerHeight] = useState(0)
   const coarse = typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches
   const frame = typeof window === "undefined" ? { width: 1024, height: 768 } : { width: window.innerWidth, height: window.innerHeight }
   const companion: BoardCompanion | undefined =
@@ -69,8 +70,6 @@ export function Stage({
         ? companionOf(frame)
         : undefined
   const viewer = screen.kind === "desktop" ? DESKTOP_HAND : handFor(screen)
-  const preferences = useSyncExternalStore(subscribeBoardPreferences, readBoardPreferences, readBoardPreferences)
-  const stageRef = useRef<HTMLElement>(null)
   const sessionId = session?.id
   const own: BoardHolder = { session: sessionId ?? "" }
   const pane = usePaneHolder(own, stations)
@@ -94,8 +93,7 @@ export function Stage({
   }
   const name = session.displayName.length > 0 ? session.displayName : session.id
   if (session.conversation !== undefined) {
-    const drawings = session.conversation.boards ?? {}
-    const boards = (boardsWanted && Object.keys(drawings).length > 0) || over
+    const boards = boardsWanted || over
     {
       const { holder, away, carryOut } = pane
       const pinned = typeof document === "undefined" ? undefined : document.documentElement.dataset.boardCamera
@@ -104,7 +102,8 @@ export function Stage({
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const canvas = boards && away === null ? (
+      const canvas = away === null ? (
+        <FirstSessionBoard key={session.id} client={client} session={over ? undefined : session}>
         <BoardCanvas
           key={`board-${holderKey(holder)}`}
           client={client}
@@ -112,7 +111,7 @@ export function Stage({
           viewer={viewer}
           fitting="whole"
           prefersReducedMotion={reducedMotionIsRequested}
-          {...(preferences.sheetShare === 1 ? { toolStripBottom: 12 } : companion === "phone" ? { toolStripBottom: drawerHeight + 12 } : {})}
+          {...(companion === "phone" ? { toolStripBottom: 12 } : {})}
           {...(companion === undefined ? {} : { companion })}
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
@@ -125,25 +124,27 @@ export function Stage({
           {...(onOpenSession === undefined ? {} : { onOpenSession })}
           {...(carryOut === null ? {} : { onCarryOut: (screen: { readonly x: number; readonly y: number }, boardId: string) => carryOut(boardId, screen) })}
         />
+        </FirstSessionBoard>
       ) : null
       return (
         <section
-          ref={stageRef}
           className="relative flex min-h-0 min-w-0 flex-auto flex-row items-stretch overflow-hidden"
           data-board={boards && away === null ? "" : undefined}
           data-sheet-out={away === null ? undefined : ""}
           aria-label={`${name} on stage`}
         >
-          <SheetSplit
-            sheet={canvas}
-            chat={renderChat(undefined, companion === "phone" && canvas !== null ? { open: drawerOpen, onHide: () => setSheetShare(1), onToggle: () => setDrawerOpen((open) => !open) } : undefined)}
-            {...(companion === "phone" ? { drawer: { open: drawerOpen }, onDrawerHeight: setDrawerHeight } : {})}
-            {...(preferences.sheetShare === undefined ? {} : { share: preferences.sheetShare })}
-            {...(preferences.sheetShare === undefined && screen.compact && screen.kind !== "phone" ? { chatPx: { row: 340, column: 300 } } : {})}
-            onShare={setSheetShare}
-            {...(away === null
-              ? {}
-              : { dock: { name: away.name, tooltip: dockTooltip(away.name, away.monitor), onBringBack: pane.bringBack } })}
+          <Desk
+            key={session.id}
+            label={name}
+            sessionId={session.id}
+            remembered={session.desk}
+            revision={session.conversation.revision}
+            onRemember={(bytes) => rememberDeskFor(client)(session.id, bytes)}
+            boardOpen={boards}
+            {...(onBoardsChange === undefined ? {} : { onBoardOpenChange: onBoardsChange })}
+            {...(boardRequest === undefined ? {} : { boardRequest })}
+            board={away === null ? canvas : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
+            chat={renderChat(undefined)}
           />
         </section>
       )

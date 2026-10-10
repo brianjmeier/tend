@@ -59,6 +59,16 @@ selectors are compatibility contracts even though the internal implementation
 uses utilities. The kit depends on neutral protocol/board contracts and must
 not import renderer or application implementations.
 
+`Desk` is the shared chat and board composition. Tend uses it for every session
+chat, chats placed in authored detail views, and conversation board windows.
+It owns resizing, tucking and restoring the two regions; old remembered file
+regions are discarded. Renderer adapters supply the conversation, board and
+layout persistence. Session openings do not depend on a station's `Desk`
+export. That export remains available for opaque authored detail keys.
+An authored detail view that supplies its own board places its conversation
+inside the same kit `Desk`; the conversation reuses that Desk instead of
+opening a second board.
+
 The stylesheet declares source roots explicitly because the shared kit and
 renderer live outside either application's Vite root. When adding a new source
 root, check both desktop and mobile builds for missing utilities.
