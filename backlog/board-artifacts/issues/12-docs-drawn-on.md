@@ -33,7 +33,8 @@ See the spec: doc look → anchored shapes → diagram regions → label edits �
 look tool. The doc look includes `5b5b97326` (page padding and wrapping, not
 pushed yet).
 
-Later the same day:
+## Rulings on the open questions (Brian, 2026-10-10)
+
 - A doc narrower than its diagram scrolls the diagram sideways and never shrinks it.
 - The 500-shape cap is too low. It becomes 2000, proven by the perf probe in slice 2.
 - On a phone a diagram shrinks until its labels reach 10.5 px, then scrolls.
