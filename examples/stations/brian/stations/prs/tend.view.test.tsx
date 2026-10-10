@@ -331,8 +331,8 @@ describe("the Pull requests page", () => {
 		const green = tierOf(view, "needs").querySelector('[data-pr="3080"]') as HTMLElement;
 		expect(factOf(green)).toBe("yours");
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok warn");
-		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Auto merge" })).toBeDefined();
-		expect(within(green).getByText("Merge").className).toContain("font-mono");
+		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Merge" })).toBeDefined();
+		expect(within(green).getAllByText("Merge").some((word) => word.className.includes("font-mono"))).toBe(true);
 		expect(within(green).getByText("ready — turn auto merge on").className).toContain("text-ink");
 		expect(within(green).queryByRole("button", { name: "Fix" })).toBeNull();
 		openMenu(within(green).getByRole("button", { name: "More on #3080" }));

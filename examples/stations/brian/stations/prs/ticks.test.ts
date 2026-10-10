@@ -1689,7 +1689,7 @@ describe("a draft handed over for babysitting", () => {
 		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · clean and small" });
 		tend.github(9, { isApproved: true });
 		await tend.tick();
-		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Auto merge" });
+		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Merge" });
 		tend.github(9, { isApproved: false, head: PUSHED, lastCommitBy: ME });
 		await tend.tick();
 		expect(row(tend, 9).headline).not.toContain("Ready");

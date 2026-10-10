@@ -141,7 +141,7 @@ describe("prSearchRecords", () => {
 	test("the row's press is its verb, as the page decided it", () => {
 		expect(of(3).verbs).toEqual([{ id: "stop", label: "Stop", action: "stop", input: { pr: 3 } }]);
 		expect(of(6).verbs).toEqual([{ id: "fix", label: "Fix", action: "fix", input: { pr: 6 } }]);
-		expect(of(7).verbs).toEqual([{ id: "autoMerge", label: "Auto merge", action: "auto-merge", input: { pr: 7, on: true } }]);
+		expect(of(7).verbs).toEqual([{ id: "autoMerge", label: "Merge", action: "auto-merge", input: { pr: 7, on: true } }]);
 		expect(of(4).verbs).toEqual([]);
 	});
 });

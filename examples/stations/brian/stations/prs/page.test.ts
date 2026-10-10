@@ -35,7 +35,7 @@ describe("the page files by attention: Needs you, Running, Idle", () => {
 	test("Needs you holds every press that is his, Auto merge too: a ready PR of his asks to land, its plate still Yours", () => {
 		const ready = world(mine(3080, { isApproved: true }), asked3473);
 		expect(page(ready)).toEqual({ needs: [3473, 3080], running: [], idle: [] });
-		expect(seenPr(ready, 3080)).toMatchObject({ plate: "yours", press: "Auto merge" });
+		expect(seenPr(ready, 3080)).toMatchObject({ plate: "yours", press: "Merge" });
 	});
 
 	test("Running holds what moves without him: a worker on it, a PR in the merge queue, a PR with auto merge on", () => {
@@ -47,6 +47,17 @@ describe("the page files by attention: Needs you, Running, Idle", () => {
 		expect(page(moving)).toEqual({ needs: [], running: [3083, 3081, 3082], idle: [] });
 		expect(seenPr(moving, 3081)).toMatchObject({ plate: "yours", headline: "in the merge queue" });
 		expect(seenPr(moving, 3082)).toMatchObject({ plate: "yours", headline: "auto merge on" });
+	});
+
+	test("auto merge on does not move a PR that still waits on an approval, red CI, a conflict or its draft state: it rests", () => {
+		const waiting = world(
+			mine(3084, { isAutoMergeOn: true }),
+			mine(3085, { isApproved: true, ci: "failing", isAutoMergeOn: true }),
+			mine(3086, { isApproved: true, hasConflicts: true, isAutoMergeOn: true }),
+			mine(3087, { isApproved: true, isDraft: true, isAutoMergeOn: true }),
+		);
+		expect(page(waiting).running).toEqual([]);
+		expect(seenPr(waiting, 3084)).toMatchObject({ plate: "yours", headline: "waiting for approval", press: null });
 	});
 
 	test("Idle holds the rest in the old plates' order: landed, yours waiting, his drafts, volunteers, Later, muted", () => {
@@ -66,7 +77,7 @@ describe("the page files by attention: Needs you, Running, Idle", () => {
 		const stacked = world(
 			mine(10, { branch: "brian/a", base: "main", requestedReviewers: ["reviewer-beta"] }),
 			mine(11, { branch: "brian/b", base: "brian/a", ci: "failing", remembered: { fix: { state: "running" } } }),
-			mine(12, { branch: "brian/c", base: "main", isAutoMergeOn: true }),
+			mine(12, { branch: "brian/c", base: "main", isApproved: true, isAutoMergeOn: true }),
 		);
 		expect(stacks(stacked)).toEqual({ needs: [], running: [{ root: 10, under: [11] }, { root: 12, under: [] }], idle: [] });
 		expect(pageOf(rowsOf(stacked)).tiers.map((tier) => [tier.attention, tier.count])).toEqual([["running", 2]]);
@@ -533,7 +544,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 	});
 
 	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {
-		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Auto merge" });
+		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Merge" });
 		expect(seenPr(world(mine(3080, { isApproved: true, isAutoMergeOn: true })), 3080)).toMatchObject({ headline: "auto merge on", press: null });
 		expect(seenPr(world(mine(3080, { isApproved: true, isQueued: true })), 3080)).toMatchObject({ headline: "in the merge queue", press: null });
 	});

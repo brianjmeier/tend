@@ -75,6 +75,7 @@ export type Row = {
 const wasDequeued = (gh: GitHubFacts) => gh.dequeued !== null
 const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
 const isLanding = (gh: GitHubFacts) => gh.isQueued || gh.isAutoMergeOn
+const isOnItsWay = (gh: GitHubFacts) => gh.isQueued || (gh.isAutoMergeOn && !gh.isDraft && isReadyToLand(gh))
 const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null && gh.myLastReviewAt !== gh.head
 
 type OnFacts = (gh: GitHubFacts, me: string) => boolean
@@ -279,7 +280,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed", pr), "ok")),
   row("Ready to land", [on("canLand", "not ready to land", canLand)], "yours", "autoMerge", "needs", saysNext),
   row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Ready", pr), "ok")),
-  row("Landing", [on("isLanding", "not queued or set to auto merge", (pr) => isLanding(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),
+  row("Landing", [on("isOnItsWay", "not queued, or auto merge waits on something", (pr) => isOnItsWay(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),
   row("Yours", [ruled(isMine)], "yours", null, "resting", saysNext),
   row("Reviewed", [on("hasReviewLanded", "no review landed at this head", hasReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Reviewed", pr), "ok")),
   row("Theirs, muted", [on("isMutedForMe", "not theirs and muted", isMutedForMe)], "later", "unmute", "resting", says(() => "muted", "none")),
