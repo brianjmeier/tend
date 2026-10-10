@@ -38,3 +38,40 @@ pushed yet).
 - A doc narrower than its diagram scrolls the diagram sideways and never shrinks it.
 - The 500-shape cap is too low. It becomes 2000, proven by the perf probe in slice 2.
 - On a phone a diagram shrinks until its labels reach 10.5 px, then scrolls.
+
+## Build notes
+
+### Slice 2: the named file scope and the required union
+
+The anchor union is a second shape discriminator. TypeScript no longer accepts
+several existing builders that return a `kind` union, such as
+`"rect" | "ellipse" | "diamond"`, as a single `BoardShape`. The first type gate
+finds these sites outside the named files:
+
+- `packages/boards/src/{board-layout,board-route,board-text}.test.ts`
+- `packages/kit/src/board-authoring/{board-actions,flowchart-revision,mermaid-flowchart,mermaid-mindmap,mermaid-state-revision,mermaid-state}.ts`
+- `packages/renderer/src/boards/pen.ts`
+- `tooling/visual/src/board-canvas-heads.test.ts`
+
+The SDK's `packages/tend/src/handle.ts` also owns `BoardPatchAnswer` and the
+`Tend.board` interface. Slice 2's anchor answer and slice 5's new read need that
+file, and the new read must follow the existing catalogue, handle and daemon
+procedure wiring.
+
+This conflicts with AGENTS.md's "Own only the paths named in the task prompt"
+if the prompt's file list is exhaustive. Proposed resolution: permit the
+supporting changes, narrow each factory's construction by its actual shape
+kind, and carry the new read through the existing SDK and procedure seam.
+Keep the free/anchored union; do not weaken it to an optional property bag or
+cast existing builders past the gate. Scope clarification is pending. Slice 2
+is stopped at this boundary; its passing decoder, bridge-pick and placement
+experiments are retained locally. Independent Mermaid palette work can proceed.
+
+### Completed work and report
+
+Doc look is committed in `359620ab2`; the independent Mermaid palette portion
+of slice 3 is committed in `6cf9cead8`. Every required gate has a clean run,
+including the source-budget correction, and both production builds pass.
+The remaining slices are still stopped pending the supporting-file scope
+ruling. See [the build report](../evidence/ba12-build-report.md) for the exact
+results, failed attempts, rendering-route proposal and remaining checks.
