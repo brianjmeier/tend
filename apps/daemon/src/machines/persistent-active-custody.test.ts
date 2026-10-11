@@ -1,16 +1,20 @@
 import { describe, expect, test } from "bun:test"
 import { createHash, randomUUID } from "node:crypto"
 import { appendFileSync, readFileSync, rmSync } from "node:fs"
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, chmod, lstat, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import {
   decodePersistentActiveCustody,
+  decodePreviousBuild,
   observePersistentActiveCustody,
   persistentStartIntentLine,
-  MARK_PERSISTENT_CANDIDATE_START,
   CLEAR_PERSISTENT_CANDIDATE_START,
+  CLEAR_PREVIOUS_BUILD,
+  MARK_PERSISTENT_CANDIDATE_START,
+  READ_PREVIOUS_BUILD,
+  WRITE_PREVIOUS_BUILD,
 } from "./persistent-active-custody"
 import { deriveArtifactGeneration } from "./artifact-generation"
 import { createRemoteDaemonPlan } from "./remote-daemon-plan"
@@ -147,6 +151,89 @@ describe("persistent active custody", () => {
       expect(await readFile(probe, "utf8")).toBe("not authorized executable code\n")
     } finally {
       await rm(home, { recursive: true, force: true })
+    }
+  }, 30_000)
+
+  test("decodes a recorded predecessor build, an absent one, and a malformed answer", () => {
+    expect(decodePreviousBuild("previous-build 0.1.7\n")).toEqual({ kind: "recorded", buildId: "0.1.7" })
+    expect(decodePreviousBuild("previous-build none\n")).toEqual({ kind: "unrecorded" })
+    expect(decodePreviousBuild("")).toBeUndefined()
+    expect(decodePreviousBuild("previous-build 0.1.7")).toBeUndefined()
+    expect(decodePreviousBuild("previous-build \n")).toBeUndefined()
+    expect(decodePreviousBuild("previous-build 0.1.7\n0.1.8\n")).toBeUndefined()
+  })
+
+  test.skipIf(!hasShellFixture)("a predecessor's build is written once, privately, beside it and read back", async () => {
+    const suffix = "0123456789abcdef"
+    const created: string[] = []
+    const makeRoot = async (): Promise<string> => {
+      const directory = await mkdtemp(join(tmpdir(), "tend-previous-build-"))
+      await chmod(directory, 0o700)
+      created.push(directory)
+      return directory
+    }
+    const previousOf = (directory: string): string => join(directory, `active.previous-${suffix}`)
+    const fileOf = (directory: string): string => join(directory, `previous-build-${suffix}`)
+    const run = (
+      directory: string,
+      script: string,
+      label: string,
+      previous: string,
+      ...rest: readonly string[]
+    ) => fixtureCommand(directory, ["/bin/sh", "-c", script, label, directory, expectedUid, previous, ...rest])
+
+    try {
+      const written = await makeRoot()
+      expect(
+        run(written, WRITE_PREVIOUS_BUILD, "tend-previous-build-write", previousOf(written), "0.1.7").exitCode,
+      ).toBe(0)
+      const recorded = await lstat(fileOf(written))
+      expect({ mode: recorded.mode & 0o777, links: recorded.nlink }).toEqual({ mode: 0o600, links: 1 })
+      expect(await readFile(fileOf(written), "utf8")).toBe("0.1.7\n")
+
+      expect(
+        run(written, WRITE_PREVIOUS_BUILD, "tend-previous-build-write", previousOf(written), "0.1.8").exitCode,
+      ).not.toBe(0)
+
+      const read = run(written, READ_PREVIOUS_BUILD, "tend-previous-build-read", previousOf(written))
+      expect({ exitCode: read.exitCode, stdout: read.stdout?.toString() ?? "" }).toEqual({
+        exitCode: 0,
+        stdout: "previous-build 0.1.7\n",
+      })
+
+      const cleared = run(written, CLEAR_PREVIOUS_BUILD, "tend-previous-build-clear", previousOf(written))
+      expect({ exitCode: cleared.exitCode, stdout: cleared.stdout?.toString() ?? "" }).toEqual({
+        exitCode: 0,
+        stdout: "previous-build-cleared-v1\n",
+      })
+      expect(await lstat(fileOf(written)).then(() => true, () => false)).toBe(false)
+
+      const empty = await makeRoot()
+      const none = run(empty, READ_PREVIOUS_BUILD, "tend-previous-build-read", previousOf(empty))
+      expect({ exitCode: none.exitCode, stdout: none.stdout?.toString() ?? "" }).toEqual({
+        exitCode: 0,
+        stdout: "previous-build none\n",
+      })
+
+      const badId = await makeRoot()
+      expect(
+        run(badId, WRITE_PREVIOUS_BUILD, "tend-previous-build-write", previousOf(badId), "no spaces allowed").exitCode,
+      ).not.toBe(0)
+
+      const sabotages: ReadonlyArray<readonly [string, (target: string) => Promise<void>]> = [
+        ["symlink", async (target) => { await symlink(previousOf(badId), target) }],
+        ["open", async (target) => { await writeFile(target, "0.1.7\n", { mode: 0o644 }) }],
+        ["two-line", async (target) => { await writeFile(target, "0.1.7\n0.1.8\n", { mode: 0o600 }) }],
+        ["bad-id", async (target) => { await writeFile(target, "no spaces allowed\n", { mode: 0o600 }) }],
+      ]
+      for (const [label, sabotage] of sabotages) {
+        const directory = await makeRoot()
+        await sabotage(fileOf(directory))
+        const refused = run(directory, READ_PREVIOUS_BUILD, "tend-previous-build-read", previousOf(directory))
+        expect({ label, refused: refused.exitCode !== 0 }).toEqual({ label, refused: true })
+      }
+    } finally {
+      await Promise.all(created.map((directory) => rm(directory, { recursive: true, force: true })))
     }
   }, 30_000)
 

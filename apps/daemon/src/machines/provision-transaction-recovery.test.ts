@@ -552,6 +552,50 @@ test.skipIf(process.platform !== "linux")(
 )
 
 test.skipIf(process.platform !== "linux")(
+  "recovery accepts a start intent longer than the old 512-byte bound",
+  async () => {
+    const root = await mkdtemp(join(tmpdir(), "tend-live-recovery-intent-size-"))
+    const uid = String(process.getuid?.() ?? 0)
+    const gate = join(root, "provision.gate")
+    const active = join(root, "active")
+    const intent = join(root, "active.start-intent")
+
+    try {
+      await chmod(root, 0o700)
+      await writeFile(gate, "", { mode: 0o600 })
+      await writeGeneration(active, "candidate")
+      const file = `v2 ${"a".repeat(700)}\n`
+      expect(Buffer.byteLength(file)).toBeGreaterThan(512)
+      expect(Buffer.byteLength(file)).toBeLessThanOrEqual(1024)
+      await writeFile(intent, file, { mode: 0o600 })
+
+      const executed = Bun.spawnSync(
+        [
+          "/bin/sh",
+          "-c",
+          RECOVER_TRANSACTION_STATE,
+          "tend-live-recovery-intent-size",
+          root,
+          uid,
+          "unused-holder-script",
+          gate,
+        ],
+        { stdout: "pipe", stderr: "pipe" },
+      )
+
+      expect({
+        exitCode: executed.exitCode,
+        stdout: executed.stdout.toString(),
+        stderr: executed.stderr.toString(),
+      }).toEqual({ exitCode: 0, stdout: "valid\n", stderr: "" })
+      expect(await exists(intent)).toBe(true)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  },
+)
+
+test.skipIf(process.platform !== "linux")(
   "missing active restores its one valid predecessor ahead of incoming",
   async () => {
     const root = await mkdtemp(join(tmpdir(), "tend-live-recovery-restore-"))

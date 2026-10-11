@@ -24,7 +24,7 @@ if [ -e "$intent" ] || [ -L "$intent" ]; then
   [ "$(stat -c %u "$intent")" = "$expected_uid" ]
   [ "$(stat -c %a "$intent")" = 600 ]
   [ "$(stat -c %s "$intent")" -gt 0 ]
-  [ "$(stat -c %s "$intent")" -le 512 ]
+  [ "$(stat -c %s "$intent")" -le 1024 ]
   [ "$(stat -c %h "$intent")" = 1 ]
   [ "$(wc -l < "$intent")" = 1 ]
   # A start may have written a newer state document. Recovery must never

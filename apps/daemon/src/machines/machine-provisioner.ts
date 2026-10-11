@@ -50,6 +50,7 @@ import {
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { BuildSkew } from "../../../../packages/protocol/src/build-version"
 export type { BuildSkew } from "../../../../packages/protocol/src/build-version"
+import { isBelowFloor } from "../../../../packages/protocol/src/build-version"
 import {
   createRemoteDaemonPlan,
   type RemoteDaemonPlan,
@@ -86,10 +87,15 @@ import {
 } from "./remote-user-service"
 import {
   CLEAR_PERSISTENT_CANDIDATE_START,
+  CLEAR_PREVIOUS_BUILD,
+  decodePreviousBuild,
   MARK_PERSISTENT_CANDIDATE_START,
   observePersistentActiveCustody,
   persistentStartIntentLine,
+  READ_PREVIOUS_BUILD,
+  WRITE_PREVIOUS_BUILD,
   type PersistentActiveCustody,
+  type PreviousBuild,
   type StartIntentUnit,
 } from "./persistent-active-custody"
 import { runManagedPersistentSetup } from "./managed-persistent-setup"
@@ -1054,7 +1060,7 @@ const memoize = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   return () => (running ??= work())
 }
 
-type CutoverStepName = "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
+type CutoverStepName = "previous-build" | "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
 type NamedCutoverStep = Readonly<{ name: CutoverStepName; step: RemoteBatchStep }>
 type PersistentCutover = Readonly<{
   root: string
@@ -1464,9 +1470,16 @@ export const createRemoteDaemonProvisioner = (options: {
     ownerUid: string
     previousIdentity: ActiveGenerationIdentity
     candidateIdentity: ActiveGenerationIdentity
+    previousBuild: PreviousBuild
     serviceAlreadyStopped?: boolean
     proveRestored(): Promise<T>
   }>): Promise<T> => {
+    if (
+      input.previousBuild.kind !== "recorded" ||
+      isBelowFloor(input.previousBuild.buildId, options.cutoverFloor)
+    ) {
+      throw unavailable(options.connection.id)
+    }
     if (input.serviceAlreadyStopped !== true) {
       await requireSuccess(input.service.lifecycle.stop)
     }
@@ -1493,6 +1506,15 @@ export const createRemoteDaemonProvisioner = (options: {
     if (restored.exitCode !== 0 || restored.stdout !== "restored-v1\n") {
       throw unavailable(options.connection.id)
     }
+    await requireSuccess([
+      "sh",
+      "-c",
+      CLEAR_PREVIOUS_BUILD,
+      "tend-previous-build-clear",
+      daemon.root,
+      input.ownerUid,
+      input.previousPath,
+    ])
     await requireSuccess(input.service.lifecycle.start)
     return input.proveRestored()
   }
@@ -1953,6 +1975,7 @@ export const createRemoteDaemonProvisioner = (options: {
   const planPersistentCutover = async (input: Readonly<{
     root: string
     launch: RemoteUserServicePlan
+    writePreviousBuild: readonly string[]
     moveActiveToPrevious: readonly string[]
     promoteGeneration: readonly string[]
     markStartIntent: readonly string[]
@@ -1962,6 +1985,7 @@ export const createRemoteDaemonProvisioner = (options: {
     const required = (name: CutoverStepName, argv: readonly string[], stdin: string | undefined): NamedCutoverStep =>
       ({ name, step: { argv, stdin, passes: "exit-zero", whenRefused: "stop", runs: "always" } })
     const activation = [
+      required("previous-build", input.writePreviousBuild, undefined),
       required("move", input.moveActiveToPrevious, undefined),
       required("promote", input.promoteGeneration, undefined),
       required("intent", input.markStartIntent, undefined),
@@ -2020,7 +2044,7 @@ export const createRemoteDaemonProvisioner = (options: {
     const answered = record === undefined || record.verdict === "skipped" ? "did not run" : `exited ${record.exitCode}`
     throw unavailable(options.connection.id, undefined, new Error(`The cut-over step "${name}" ${answered}.`))
   }
-  const requireCutoverActivation = (answer: CutoverAnswer, name: "move" | "promote"): void => {
+  const requireCutoverActivation = (answer: CutoverAnswer, name: "previous-build" | "move" | "promote"): void => {
     if (answer.kind === "answered") requireCutoverStep(answer.records, name)
     else if (answer.intentAbsent) throw answer.failure
   }
@@ -2502,6 +2526,20 @@ export const createRemoteDaemonProvisioner = (options: {
             throw unavailable(options.connection.id)
           }
           const rejected = `${root}/active.incoming-${generationSuffix()}`
+          const recorded = await runRemote([
+            "sh",
+            "-c",
+            READ_PREVIOUS_BUILD,
+            "tend-previous-build-read",
+            root,
+            remoteUid,
+            custody.previous.path,
+          ])
+          const previousBuild =
+            recorded.exitCode === 0
+              ? decodePreviousBuild(recorded.stdout)
+              : undefined
+          if (previousBuild === undefined) throw unavailable(options.connection.id)
           return restorePersistentGeneration({
             service: launch,
             previousPath: custody.previous.path,
@@ -2509,6 +2547,7 @@ export const createRemoteDaemonProvisioner = (options: {
             ownerUid: remoteUid,
             previousIdentity: custody.previous.identity,
             candidateIdentity: desiredIdentity,
+            previousBuild,
             serviceAlreadyStopped: !stopFirst,
             proveRestored: async () => {
               try {
@@ -3135,6 +3174,16 @@ export const createRemoteDaemonProvisioner = (options: {
           const cutover = await planPersistentCutover({
             root,
             launch,
+            writePreviousBuild: [
+              "sh",
+              "-c",
+              WRITE_PREVIOUS_BUILD,
+              "tend-previous-build-write",
+              root,
+              remoteUid,
+              previousActive,
+              persistentPredecessor.health.buildId,
+            ],
             moveActiveToPrevious: moveActiveToPreviousCommand,
             promoteGeneration: promoteGenerationCommand,
             markStartIntent: [
@@ -3170,7 +3219,11 @@ export const createRemoteDaemonProvisioner = (options: {
           const answerOnce = memoize(() => answerPersistentCutover(cutover, async () =>
             (await observePersistentActiveCustody(daemonPlan, remoteUid, runRemote)).startIntent === undefined))
           const activation = await runHealthCheckedActivePairActivation({
-            moveActiveToPrevious: async () => requireCutoverActivation(await answerOnce(), "move"),
+            moveActiveToPrevious: async () => {
+              const answer = await answerOnce()
+              requireCutoverActivation(answer, "previous-build")
+              requireCutoverActivation(answer, "move")
+            },
             promoteGeneration: async () => requireCutoverActivation(await answerOnce(), "promote"),
             markStartIntent: async () => {
               const answer = requireCutoverAnswer(await answerOnce())
@@ -3207,6 +3260,10 @@ export const createRemoteDaemonProvisioner = (options: {
                   bundleDigest,
                   bundleBytes,
                 },
+                previousBuild: {
+                  kind: "recorded",
+                  buildId: persistentPredecessor.health.buildId,
+                },
                 proveRestored: () =>
                   awaitPersistentAdoption(
                     installed,
@@ -3216,6 +3273,15 @@ export const createRemoteDaemonProvisioner = (options: {
             },
             cleanPrevious: async () => {
               await activePair.cleanPrevious()
+              await requireSuccess([
+                "sh",
+                "-c",
+                CLEAR_PREVIOUS_BUILD,
+                "tend-previous-build-clear",
+                root,
+                remoteUid,
+                previousActive,
+              ])
               await requireSuccess([
                 "sh",
                 "-c",

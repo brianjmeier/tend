@@ -1216,6 +1216,18 @@ test("persistent health timeout after candidate state write keeps candidate and 
   expect(predecessorRetained()).toBe(true)
 })
 
+test("a failed candidate never restores a predecessor below the cutover floor", async () => {
+  const { lifecycle, provisioner } = persistentUpgradeFixture(
+    "failed",
+    false,
+    { standing: "0.1.7", selected: "0.1.8" },
+    { cutoverFloor: "0.1.8" },
+  )
+
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(lifecycle).not.toContain("restore")
+})
+
 test("exact candidate health clears an intent left after predecessor cleanup", async () => {
   const { fake, provisioner, failNextIntentClear, hasStartIntent, predecessorRetained } =
     persistentUpgradeFixture("ready", false, undefined, { log: silentLog })
@@ -1526,6 +1538,8 @@ const interruptedPersistentUpgradeFixture = (
   let crashArmed = true
   let offline = false
   let exactUnit = true
+  let cutoverFloor = "0.1.0"
+  let previousBuildAnswer = "previous-build 0.1.7\n"
   let unit = installedRung
   let launchedBy = installedRung
   const events: string[] = []
@@ -1657,6 +1671,9 @@ const interruptedPersistentUpgradeFixture = (
         events.push("clear-intent")
         return result(0, "start-intent-cleared-v1\n")
       }
+      if (argv[3] === "tend-previous-build-write") return result(0, "previous-build-written-v1\n")
+      if (argv[3] === "tend-previous-build-read") return result(0, previousBuildAnswer)
+      if (argv[3] === "tend-previous-build-clear") return result(0, "previous-build-cleared-v1\n")
       if (argv[3] === "tend-active-clean-previous") {
         previous = false
         events.push("clean")
@@ -1727,6 +1744,7 @@ const interruptedPersistentUpgradeFixture = (
     createRemoteDaemonProvisioner({
       ...options(fake.connection, async () => defaultRuntime),
       buildId,
+      cutoverFloor,
       log,
       readArtifactDescriptor: async () => buildId === "0.0.1-alpha.61" ? newerDescriptor : defaultDescriptor,
       readRuntimeArchive: async () => defaultRuntimeArchive,
@@ -1752,6 +1770,12 @@ const interruptedPersistentUpgradeFixture = (
     },
     moveUnitTo: (rung: UnitRungName) => {
       unit = rung
+    },
+    setCutoverFloor: (value: string) => {
+      cutoverFloor = value
+    },
+    setPreviousBuildAnswer: (value: string) => {
+      previousBuildAnswer = value
     },
     state: () => ({ active, previous, incoming, service, startIntent: startIntent !== undefined }),
     unit: () => ({ installed: unit, launchedBy }),
@@ -1908,6 +1932,56 @@ test.each([
     ).toBe(false)
   },
 )
+
+test("a crash between promotion and intent still restores a predecessor at or above the floor", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("promote", "current", "0.0.1-alpha.59")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  const resumeAt = fixture.events.length
+
+  await expect(fixture.createProvisioner().deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+  })
+
+  expect(fixture.events.slice(resumeAt)).toContain("restore")
+  expect(fixture.events.slice(resumeAt).at(-1)).toBe("forward")
+  expect(fixture.fake.calls.some((call) => call.argv[3] === "tend-previous-build-clear")).toBe(true)
+})
+
+test("a predecessor recorded below the cutover floor is never restored", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("promote", "current", "0.0.1-alpha.59")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  fixture.setCutoverFloor("0.1.8")
+  const resumeAt = fixture.events.length
+
+  await expect(fixture.createProvisioner().deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fixture.events.slice(resumeAt)).not.toContain("restore")
+})
+
+test("a predecessor with no recorded build is never restored", async () => {
+  const fixture = interruptedPersistentUpgradeFixture("promote", "current", "0.0.1-alpha.59")
+  await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+  fixture.resumeConnection()
+  fixture.setPreviousBuildAnswer("previous-build none\n")
+  const resumeAt = fixture.events.length
+
+  await expect(fixture.createProvisioner().deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fixture.events.slice(resumeAt)).not.toContain("restore")
+})
+
+test("the forward activation records the predecessor's build before it moves the active generation", async () => {
+  const { fake, provisioner } = persistentUpgradeFixture("ready")
+
+  await expect(provisioner.deploy()).resolves.toBeDefined()
+
+  const labels = fake.calls.map((call) => call.argv[3])
+  const write = fake.calls.find((call) => call.argv[3] === "tend-previous-build-write")
+  expect(write?.argv[7]).toBe("0.1.7")
+  expect(labels.indexOf("tend-previous-build-write")).toBeLessThan(labels.indexOf("tend-active-move-previous"))
+  expect(labels).toContain("tend-previous-build-clear")
+})
 
 test.each(["start-backoff", "start-failed"] as const)(
   "a retry after ambiguous %s restarts only the exact candidate",

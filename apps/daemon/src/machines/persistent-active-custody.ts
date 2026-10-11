@@ -217,6 +217,23 @@ export const decodePersistentActiveCustody = (
   }
 }
 
+export type PreviousBuild =
+  | Readonly<{ kind: "recorded"; buildId: string }>
+  | Readonly<{ kind: "unrecorded" }>
+
+const RECORDED_PREVIOUS_BUILD = /^previous-build ([A-Za-z0-9][A-Za-z0-9._+-]{0,63})\n$/
+const UNRECORDED_PREVIOUS_BUILD = "previous-build none\n"
+
+export const decodePreviousBuild = (
+  stdout: string,
+): PreviousBuild | undefined => {
+  if (stdout === UNRECORDED_PREVIOUS_BUILD) return { kind: "unrecorded" }
+  const match = RECORDED_PREVIOUS_BUILD.exec(stdout)
+  if (match === null) return undefined
+  const buildId = match[1]
+  return buildId === undefined ? undefined : { kind: "recorded", buildId }
+}
+
 export const observePersistentActiveCustody = async (
   plan: RemoteDaemonPlan,
   ownerUid: string,
@@ -309,4 +326,87 @@ if find "$root" -mindepth 1 -maxdepth 1 -name 'active.previous-*' -print | grep 
 rm -- "$intent"
 sync -f "$root"
 printf 'start-intent-cleared-v1\\n'
+`
+
+export const WRITE_PREVIOUS_BUILD = `
+set -eu
+[ "$#" = 4 ]
+root=$1
+expected_uid=$2
+previous=$3
+build=$4
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
+name=\${previous##*/}
+printf '%s\\n' "$name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+printf '%s\\n' "$build" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
+target="$root/previous-build-\${name#active.previous-}"
+[ ! -e "$target" ]
+[ ! -L "$target" ]
+umask 077
+set -C
+printf '%s\\n' "$build" > "$target"
+sync -f "$target"
+sync -f "$root"
+printf 'previous-build-written-v1\\n'
+`
+
+export const READ_PREVIOUS_BUILD = `
+set -eu
+[ "$#" = 3 ]
+root=$1
+expected_uid=$2
+previous=$3
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
+name=\${previous##*/}
+printf '%s\\n' "$name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+target="$root/previous-build-\${name#active.previous-}"
+if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+  printf 'previous-build none\\n'
+  exit 0
+fi
+[ -f "$target" ]
+[ ! -L "$target" ]
+[ "$(stat -c %u "$target")" = "$expected_uid" ]
+[ "$(stat -c %a "$target")" = 600 ]
+[ "$(stat -c %h "$target")" = 1 ]
+[ "$(wc -l < "$target")" = 1 ]
+recorded=$(cat "$target")
+printf '%s\\n' "$recorded" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
+printf 'previous-build %s\\n' "$recorded"
+`
+
+export const CLEAR_PREVIOUS_BUILD = `
+set -eu
+[ "$#" = 3 ]
+root=$1
+expected_uid=$2
+previous=$3
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
+name=\${previous##*/}
+printf '%s\\n' "$name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+target="$root/previous-build-\${name#active.previous-}"
+if [ ! -e "$target" ] && [ ! -L "$target" ]; then
+  printf 'previous-build-cleared-v1\\n'
+  exit 0
+fi
+[ -f "$target" ]
+[ ! -L "$target" ]
+[ "$(stat -c %u "$target")" = "$expected_uid" ]
+[ "$(stat -c %a "$target")" = 600 ]
+[ "$(stat -c %h "$target")" = 1 ]
+rm -- "$target"
+sync -f "$root"
+printf 'previous-build-cleared-v1\\n'
 `
