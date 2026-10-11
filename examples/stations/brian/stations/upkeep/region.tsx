@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Banner, Chip, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
+import { Banner, Chip, controlKey, cx, EmptyState, MenuButton, type MenuItem, Plate, Press, RegionActions, type RegionProps, StateDot, Switch, useControls, useNow } from "tend/kit";
 
 import { PHASE_DOT, watcherFactsOf, watcherLineOf } from "./presentation";
 import type { DrawnAgents, DrawnCase, DrawnPick, DrawnWatcher, Tier, UpkeepDraw } from "./view";
@@ -98,15 +98,17 @@ function WatcherStrip({ watcher, agents, dispatch }: { readonly watcher: DrawnWa
 	);
 }
 
-function CaseRow({ drawn, stage }: { readonly drawn: DrawnCase; readonly stage: Stage }) {
+function CaseRow({ drawn, stage, dispatch }: { readonly drawn: DrawnCase; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
+	const controls = useControls(dispatch);
+	const goKey = controlKey("goAhead", drawn.id);
 	const open = drawn.uplifter === null || stage.openSession === undefined ? null : () => stage.openSession!(drawn.uplifter!, "replace");
-	return (
+	const row = (
 		<button
 			type="button"
 			data-report={drawn.id}
 			data-phase={drawn.phase}
 			disabled={open === null}
-			className={cx("grid min-h-[44px] w-full cursor-pointer appearance-none items-center gap-3 border-0 border-b border-solid border-line bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)_auto] hover:bg-hover focus-visible:outline-accent", open === null && "cursor-default")}
+			className={cx("grid min-h-[44px] w-full cursor-pointer appearance-none items-center gap-3 border-0 bg-transparent px-3 py-1.5 text-left [grid-template-columns:auto_minmax(0,1fr)_auto] hover:bg-hover focus-visible:outline-accent", drawn.phase === "ready" ? "" : "border-b border-solid border-line", open === null && "cursor-default")}
 			onClick={() => open?.()}
 		>
 			<StateDot state={PHASE_DOT[drawn.phase]} />
@@ -120,13 +122,20 @@ function CaseRow({ drawn, stage }: { readonly drawn: DrawnCase; readonly stage: 
 			</span>
 		</button>
 	);
+	if (drawn.phase !== "ready") return row;
+	return (
+		<div className="flex items-center gap-1 border-b border-solid border-line pr-1">
+			{row}
+			<Press kind="primary" size="sm" icon="check" busy={controls.state(goKey).busy === true} onClick={() => controls.run(goKey, "goAhead", { report: drawn.id })}>Go ahead</Press>
+		</div>
+	);
 }
 
-function TierBlock({ tier, stage }: { readonly tier: Tier; readonly stage: Stage }) {
+function TierBlock({ tier, stage, dispatch }: { readonly tier: Tier; readonly stage: Stage; readonly dispatch: RegionProps["dispatch"] }) {
 	return (
 		<div data-tier={tier.phase}>
 			<div className="sticky top-0 z-[1] bg-surface"><Plate label={tier.label} count={tier.cases.length} /></div>
-			{tier.cases.map((drawn) => <CaseRow key={drawn.id} drawn={drawn} stage={stage} />)}
+			{tier.cases.map((drawn) => <CaseRow key={drawn.id} drawn={drawn} stage={stage} dispatch={dispatch} />)}
 		</div>
 	);
 }
@@ -143,7 +152,7 @@ export default function UpkeepView({ draw, dispatch, stage }: RegionProps<Upkeep
 				<WatcherStrip watcher={draw.watcher} agents={draw.agents} dispatch={dispatch} />
 				{draw.tiers.length === 0
 					? <EmptyState icon="wrench" verb={<ReportPress dispatch={dispatch} stage={stage} kind="primary" />}>No reports of problems with Tend</EmptyState>
-					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} />)}
+					: draw.tiers.map((tier) => <TierBlock key={tier.phase} tier={tier} stage={stage} dispatch={dispatch} />)}
 			</div>
 		</>
 	);
