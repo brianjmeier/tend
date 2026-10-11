@@ -349,17 +349,18 @@ test("a machine swaps its live verifier after a committed grant revision and rem
 
 test("the first boot past the cutover drops every pre-cutover phone grant", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-cutover-"))
-  const home = { id: "b".repeat(26) }
+  const home = { id: "b".repeat(26), secret: "e".repeat(64) }
   const preCutover = {
     enabled: true,
     port: DEFAULT_GATEWAY_PORT,
     devices: [
       { id: "phone-a", name: "Phone A", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-24T00:00:00.000Z" },
-      { id: "phone-b", name: "Phone B", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-24T00:00:00.000Z" },
+      { id: "phone-b", name: "Phone B", credential: { kind: "secret", digest: "0".repeat(64) }, pairedAt: "2026-09-24T00:00:00.000Z" },
     ],
     grantRevision: 4,
     home,
     seal: TEST_SEAL,
+    relayUrl: "wss://tend-relay.tend-relay.workers.dev/hosts",
   }
   await writeFile(join(directory, "gateway.json"), JSON.stringify(preCutover))
   const changes: number[] = []
@@ -374,12 +375,17 @@ test("the first boot past the cutover drops every pre-cutover phone grant", asyn
   expect(first.status().devices).toEqual([])
   expect(first.status().fingerprint).toBe(await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk))
   expect(changes).toEqual([1])
-  const dropped = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")) as GatewayDocument
+  const savedText = await readFile(join(directory, "gateway.json"), "utf8")
+  const dropped = JSON.parse(savedText) as GatewayDocument
   expect(dropped.devices).toEqual([])
   expect(dropped.grantRevision).toBe(5)
   expect(dropped.relayKey).toBeDefined()
   expect(dropped.seal).toEqual(JSON.parse(JSON.stringify(TEST_SEAL)))
-  expect(dropped.home).toEqual(home)
+  expect(dropped.home).toEqual({ id: "b".repeat(26) })
+  expect(Object.hasOwn(dropped, "relayUrl")).toBe(false)
+  expect(first.status().relayUrl).toBeNull()
+  expect(savedText).not.toContain("secret")
+  expect(savedText).not.toContain("tend-relay.tend-relay")
   await first.stop()
 
   const second = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
