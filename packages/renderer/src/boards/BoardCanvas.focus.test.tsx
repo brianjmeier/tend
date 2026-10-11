@@ -2,7 +2,7 @@
 import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-support/board-canvas"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
@@ -252,5 +252,68 @@ describe("framing a target with room", () => {
     const top = camera.y + padded.y * camera.scale
     expect(top).toBeCloseTo(40, 6)
     expect(camera.y + box.y * camera.scale).toBeGreaterThan(top)
+  })
+})
+
+describe("a target a narrow board cannot show at a readable size", () => {
+  const wide: BoardRecord = { name: "review", revision: 1, shapes: [{ id: "far", kind: "rect", x: 0, y: 0, w: 2000, h: 200 }] }
+  const original = globalThis.ResizeObserver
+  let report: (() => void) | null = null
+  class TestResizeObserver {
+    constructor(private readonly announce: ResizeObserverCallback) {}
+    observe() {
+      report = () => {
+        act(() => {
+          this.announce([], this as unknown as ResizeObserver)
+        })
+      }
+    }
+    unobserve() {}
+    disconnect() {
+      report = null
+    }
+  }
+  beforeEach(() => {
+    report = null
+    ;(globalThis as Record<string, unknown>).ResizeObserver = TestResizeObserver
+  })
+  afterEach(() => {
+    ;(globalThis as Record<string, unknown>).ResizeObserver = original
+  })
+  const size = (surface: HTMLElement, width: number) => {
+    surface.getBoundingClientRect = () => ({ width, height: 600, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 600, toJSON: () => ({}) }) as DOMRect
+    report?.()
+  }
+
+  test("asks the desk for room once, and frames only after the board has widened", () => {
+    const asked: number[] = []
+    const it = mount(undefined, { onNeedsRoom: (px) => asked.push(px) })
+    const surface = it.view.getByRole("img", { name: "review" }).parentElement as HTMLElement
+    size(surface, 300)
+    it.rerender({ shape: "far", element: null, nonce: 1 }, wide)
+    expect(asked).toEqual([1732])
+    expect(it.mark()).toBeNull()
+    size(surface, 2000)
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+    expect(asked).toEqual([1732])
+  })
+
+  test("a target already readable asks for nothing", () => {
+    const asked: number[] = []
+    const it = mount({ shape: "near", element: null, nonce: 1 }, { onNeedsRoom: (px) => asked.push(px) })
+    expect(asked).toEqual([])
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+  })
+
+  test("a board that never widens is framed against it anyway once the wait is up", () => {
+    const asked: number[] = []
+    const it = mount(undefined, { onNeedsRoom: (px) => asked.push(px) })
+    const surface = it.view.getByRole("img", { name: "review" }).parentElement as HTMLElement
+    size(surface, 300)
+    it.rerender({ shape: "far", element: null, nonce: 1 }, wide)
+    expect(it.mark()).toBeNull()
+    it.advance(400)
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+    expect(asked).toEqual([1732])
   })
 })

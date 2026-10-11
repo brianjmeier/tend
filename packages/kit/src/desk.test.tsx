@@ -1,7 +1,7 @@
 import "../../renderer/test-support/test-dom"
 
 import { afterEach, expect, test } from "bun:test"
-import { cleanup, fireEvent, render, waitFor } from "../../renderer/test-support/render"
+import { act, cleanup, fireEvent, render, waitFor } from "../../renderer/test-support/render"
 import { Desk } from "./desk"
 import type { BoardAim } from "./desk"
 import type { DeskFilesPort } from "./desk-files"
@@ -97,4 +97,19 @@ test("a revealed board hands the board region its aim", () => {
   view.rerender(tree({ nonce: 3, target: { kind: "board", board: "plan", shape: "parse", element: null } }))
   expect(view.getByText("Drawing parse")).toBeDefined()
   expect(aims.at(-1)).toMatchObject({ board: "plan", shape: "parse", element: null })
+})
+
+test("a board too narrow to read grows its region — the wider share is stored like a drag's", () => {
+  const writes: string[] = []
+  let ask: ((px: number) => void) | undefined
+  const view = render(<Desk label="Planner" onRemember={bytes => writes.push(bytes)} chat={<div>Words</div>} board={(_aim, needsRoom) => { ask = needsRoom; return <div>Drawing</div> }} />)
+  for (const section of view.container.querySelectorAll<HTMLElement>("[data-region]")) {
+    const width = section.getAttribute("data-region") === "board" ? 400 : 600
+    const box = { top: 0, bottom: 900, height: 900, left: 0, right: width, width, x: 0, y: 0 }
+    section.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect
+  }
+  act(() => ask?.(900))
+  const saved = JSON.parse(writes.at(-1)!)
+  expect(saved.sizes.board).toBeCloseTo(4.48, 10)
+  expect(saved.sizes.chat).toBeCloseTo(2.52, 10)
 })

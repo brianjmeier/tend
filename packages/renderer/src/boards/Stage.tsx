@@ -107,7 +107,7 @@ export function Stage({
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
       const statusLine = session.conversation.statusLine
-      const canvas = (aim: BoardAim | null) => away === null ? (
+      const canvas = (aim: BoardAim | null, needsRoom: (px: number) => void) => away === null ? (
         <FirstSessionBoard key={session.id} client={client} session={over ? undefined : session}>
         <BoardCanvas
           key={`board-${holderKey(holder)}${aim === null ? "" : `-${aim.board}`}`}
@@ -116,6 +116,7 @@ export function Stage({
           {...(over ? { address: holder } : { session })}
           viewer={viewer}
           fitting="whole"
+          onNeedsRoom={needsRoom}
           prefersReducedMotion={reducedMotionIsRequested}
           {...(companion === "phone" ? { toolStripBottom: 12 } : {})}
           {...(companion === undefined ? {} : { companion })}
@@ -151,7 +152,7 @@ export function Stage({
             {...(onBoardsChange === undefined ? {} : { onBoardOpenChange: onBoardsChange })}
             {...(boardRequest === undefined ? {} : { boardRequest })}
             reveal={session.reveal ?? null}
-            board={(aim) => away === null ? canvas(aim) : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
+            board={(aim, needsRoom) => away === null ? canvas(aim, needsRoom) : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
             chat={renderChat(undefined)}
           />
         </section>

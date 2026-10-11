@@ -47,7 +47,7 @@ import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from ".
 import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
-import { useBoardFocus } from "./use-board-focus"
+import { paddedBox, useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
@@ -182,10 +182,9 @@ import { snapTargets } from "./snap"
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 10
 export { ZOOM_PER_100PX } from "./board-wheel"
+export { paddedBox }
 const FIT_MARGIN_PX = 40
 const FIT_ZOOM_MAX = 1
-const REVEAL_PAD_MIN = 32
-const REVEAL_PAD_SHARE = 0.15
 export const BOARD_FALLBACK_VIEWPORT = { width: 800, height: 600 }
 type HandleHand = "fine" | "coarse"
 const HANDLE_PX: Readonly<Record<HandleHand, number>> = { fine: 7, coarse: 12 }
@@ -490,11 +489,6 @@ export const frameCamera = (
     x: (viewport.width - box.w * scale) / 2 - box.x * scale,
     y: isTaller ? FIT_MARGIN_PX - box.y * scale : (viewport.height - box.h * scale) / 2 - box.y * scale,
   }
-}
-
-export const paddedBox = (box: Box): Box => {
-  const pad = Math.max(REVEAL_PAD_MIN, Math.min(box.w, box.h) * REVEAL_PAD_SHARE)
-  return { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 }
 }
 
 export const widthCamera = (
@@ -1753,6 +1747,7 @@ export function BoardCanvas({
   reachOf,
   place,
   focus,
+  onNeedsRoom,
   fitting,
   prefersReducedMotion,
   companion,
@@ -1804,6 +1799,7 @@ export function BoardCanvas({
   readonly onDropped?: (board: string) => void
   readonly place?: { readonly card: CarriedCard; readonly nonce: number }
   readonly focus?: BoardFocus
+  readonly onNeedsRoom?: (px: number) => void
   readonly fitting: CameraFit
   readonly prefersReducedMotion: () => boolean
   readonly reachOf?: (source: { readonly machine: string; readonly root: string; readonly path: string }) => CardReach
@@ -2185,6 +2181,8 @@ export function BoardCanvas({
     frames: liveFrames,
     prefersReducedMotion,
     timers: diagramTimers,
+    needsRoom: onNeedsRoom,
+    viewportWidth: canvasViewport.width,
   })
   const moveCamera = (next: Camera | ((held: Camera) => Camera)) => {
     stopGlide()

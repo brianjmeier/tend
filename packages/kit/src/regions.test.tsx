@@ -9,6 +9,7 @@ import {
   EMPTY_REGION_LAYOUT,
   RegionRow,
   evenLayout,
+  growRow,
   resizeRow,
   restoreRegion,
   tuckRegion,
@@ -87,6 +88,52 @@ describe("the drag's arithmetic", () => {
     const sized = resizeRow([300, 300, 300], mins, 0, 80)
     expect(sized.widths).toEqual([300, 300, 300])
     expect(sized.yielding).toBe(1)
+  })
+})
+
+describe("giving a region room", () => {
+  test("it takes the shortfall from the others, nearest first, and keeps the total", () => {
+    const sized = growRow([200, 300, 300], [100, 100, 100], 0, 500)
+    expect(sized).toEqual([500, 100, 200])
+  })
+
+  test("it stops at the others' floors, so it can fall short of what was wanted", () => {
+    const sized = growRow([200, 120, 300], [100, 100, 200], 0, 500)
+    expect(sized).toEqual([320, 100, 200])
+  })
+
+  test("a region already wide enough is left unchanged", () => {
+    const sized = growRow([600, 300, 300], [100, 100, 100], 0, 500)
+    expect(sized).toEqual([600, 300, 300])
+  })
+})
+
+describe("the row grows a region on request", () => {
+  const sized = (view: { container: HTMLElement }, widths: Record<string, number>) => {
+    for (const section of view.container.querySelectorAll<HTMLElement>("[data-region]")) {
+      const key = section.getAttribute("data-region")
+      const width = key === null ? 0 : widths[key] ?? 0
+      const box = { top: 0, bottom: 900, height: 900, left: 0, right: width, width, x: 0, y: 0 }
+      section.getBoundingClientRect = () => ({ ...box, toJSON: () => box }) as DOMRect
+    }
+  }
+  const peers = [region("board", "Board"), region("chat", "Conversation")]
+
+  test("a grow request reports the same weights a drag would, so the board keeps the larger share", () => {
+    const seen: RegionLayout[] = []
+    const start: RegionLayout = { sizes: { board: 4, chat: 3 }, tucked: [] }
+    const view = render(<RegionRow regions={peers} layout={start} onLayout={(next) => seen.push(next)} />)
+    sized(view, { board: 400, chat: 600 })
+    view.rerender(<RegionRow regions={peers} layout={start} onLayout={(next) => seen.push(next)} grow={{ key: "board", px: 900, nonce: 1 }} />)
+    expect(seen).toHaveLength(1)
+    expect(seen[0]?.sizes.board).toBeCloseTo(4.9, 10)
+    expect(seen[0]?.sizes.chat).toBeCloseTo(2.1, 10)
+  })
+
+  test("on the stacked axis a grow request is nothing: the board already has the full width", () => {
+    const seen: RegionLayout[] = []
+    render(<RegionRow stacked regions={peers} layout={{ sizes: { board: 4, chat: 3 }, tucked: [] }} onLayout={(next) => seen.push(next)} grow={{ key: "board", px: 900, nonce: 1 }} />)
+    expect(seen).toEqual([])
   })
 })
 

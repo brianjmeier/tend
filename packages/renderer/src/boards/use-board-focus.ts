@@ -10,6 +10,16 @@ import type { FrameRequest } from "./live-edit"
 
 export const FOCUS_MARK_MS = 1600
 export const FOCUS_GLIDE_FRAMES = 12
+export const READABLE_SCALE = 0.8
+const GROW_MARGIN_PX = 80
+const GROW_WAIT_MS = 400
+const REVEAL_PAD_MIN = 32
+const REVEAL_PAD_SHARE = 0.15
+
+export const paddedBox = (box: { x: number; y: number; w: number; h: number }): { x: number; y: number; w: number; h: number } => {
+  const pad = Math.max(REVEAL_PAD_MIN, Math.min(box.w, box.h) * REVEAL_PAD_SHARE)
+  return { x: box.x - pad, y: box.y - pad, w: box.w + pad * 2, h: box.h + pad * 2 }
+}
 
 export type FocusMark = { readonly box: HtmlElementBox; readonly isElement: boolean; readonly nonce: number }
 
@@ -28,6 +38,8 @@ export const useBoardFocus = ({
   frames,
   prefersReducedMotion,
   timers,
+  needsRoom,
+  viewportWidth,
 }: {
   readonly focus: BoardFocus | undefined
   readonly boardId: string | undefined
@@ -43,6 +55,8 @@ export const useBoardFocus = ({
   readonly frames: FrameRequest
   readonly prefersReducedMotion: () => boolean
   readonly timers: DiagramTimers
+  readonly needsRoom: ((px: number) => void) | undefined
+  readonly viewportWidth: number
 }): { readonly mark: FocusMark | undefined; readonly stopGlide: () => void } => {
   const glide = useRef<(() => void) | undefined>(undefined)
   const stopGlide = () => {
@@ -71,9 +85,15 @@ export const useBoardFocus = ({
   }
 
   const focusedNonce = useRef(-1)
+  const askedNonce = useRef(-1)
+  const waitedNonce = useRef(-1)
+  const waiting = useRef<(() => void) | undefined>(undefined)
+  const [waitTick, setWaitTick] = useState(0)
   const [mark, setMark] = useState<FocusMark>()
   useEffect(() => () => {
     stopGlide()
+    waiting.current?.()
+    waiting.current = undefined
     setMark(undefined)
   }, [boardId])
   useEffect(() => {
@@ -84,12 +104,30 @@ export const useBoardFocus = ({
     const box = target === undefined ? undefined : boxOf(page === undefined ? withGroups(shapes, [target.id]) : [target.id])
     const found = page === undefined || box === undefined ? undefined : elementBoxIn(box, page.frame, page.selector)
     if (box !== undefined && page !== undefined && found === undefined && page.frame?.measures(page.selector) === false) return
-    focusedNonce.current = focus.nonce
-    if (box === undefined) return
+    if (box === undefined) {
+      focusedNonce.current = focus.nonce
+      return
+    }
     const framed = found ?? box
-    glideTo(frame(framed, target?.kind === "html" && found === undefined))
-    setMark({ box: framed, isElement: found !== undefined, nonce: focus.nonce })
-  }, [focus?.nonce, boardId, board, pagesLoaded])
+    const camera = frame(framed, target?.kind === "html" && found === undefined)
+    if (needsRoom === undefined || camera.scale >= READABLE_SCALE || waitedNonce.current === focus.nonce) {
+      waiting.current?.()
+      waiting.current = undefined
+      focusedNonce.current = focus.nonce
+      glideTo(camera)
+      setMark({ box: framed, isElement: found !== undefined, nonce: focus.nonce })
+      return
+    }
+    if (askedNonce.current === focus.nonce) return
+    askedNonce.current = focus.nonce
+    needsRoom(Math.ceil(paddedBox(framed).w * READABLE_SCALE + GROW_MARGIN_PX))
+    waiting.current?.()
+    waiting.current = timers.schedule(() => {
+      waiting.current = undefined
+      waitedNonce.current = focus.nonce
+      setWaitTick((tick) => tick + 1)
+    }, GROW_WAIT_MS)
+  }, [focus?.nonce, boardId, board, pagesLoaded, viewportWidth, waitTick])
   const markNonce = mark?.nonce
   useEffect(() => {
     if (markNonce === undefined) return

@@ -43,8 +43,9 @@ export type BoardAim = { readonly nonce: number; readonly board: string; readonl
 export type DeskSurfaceProps = {
   readonly label: string
   readonly chat: ReactNode
-  /** The board region's content, given the board a reveal aims it at. */
-  readonly board: ReactNode | ((aim: BoardAim | null) => ReactNode)
+  /** The board region's content, given the board a reveal aims it at and a
+   *  way to ask the row for more room when the target is too small to read. */
+  readonly board: ReactNode | ((aim: BoardAim | null, needsRoom: (px: number) => void) => ReactNode)
   readonly sessionId?: string
   readonly remembered?: string
   readonly revision?: number
@@ -102,6 +103,12 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
   }, [requestId, arrange])
   const [fileShowing, setFileShowing] = useState<FileShowing | null>(null)
   const [boardAim, setBoardAim] = useState<BoardAim | null>(null)
+  const [grow, setGrow] = useState<{ readonly key: string; readonly px: number; readonly nonce: number } | null>(null)
+  const grows = useRef(0)
+  const needsRoom = useCallback((px: number) => {
+    grows.current += 1
+    setGrow({ key: "board", px, nonce: grows.current })
+  }, [])
   const shows = useRef(0)
   const show = useCallback((shown: SessionRevealed) => {
     shows.current += 1
@@ -126,6 +133,7 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
         stacked={screen.kind === "phone"}
         layout={layout}
         onLayout={arrange}
+        grow={grow}
         regions={[
           ...(files === undefined ? [] : [{
             key: "files", name: "Files", icon: "folder" as const, min: 240, minBlock: 240,
@@ -138,7 +146,7 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
           {
             key: "board", name: "Board", label: "Board region", icon: "shapes", min: 560, minBlock: 240,
             node: layout.tucked.includes("board") ? null : (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { minHeight: 320 } : undefined}>{typeof board === "function" ? board(boardAim) : board}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { minHeight: 320 } : undefined}>{typeof board === "function" ? board(boardAim, needsRoom) : board}</div>
             ),
           },
           {
