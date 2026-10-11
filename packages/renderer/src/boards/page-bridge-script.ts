@@ -89,6 +89,11 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var nodeTypeOf = getter(N, "nodeType");
   var dataOf = getter(w.CharacterData.prototype, "data");
   var textOf = getter(E, "textContent");
+  var textTo = setter(E, "textContent");
+  var valueOf = getter(w.HTMLTextAreaElement.prototype, "value");
+  var valueTo = setter(w.HTMLTextAreaElement.prototype, "value");
+  var focus = method(w.HTMLElement.prototype, "focus");
+  var computedStyle = w.getComputedStyle;
   var parentNodeOf = getter(N, "parentNode");
   var parentElementOf = getter(N, "parentElement");
   var ownerOf = getter(N, "ownerDocument");
@@ -178,6 +183,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var pendingPick = null;
   var drawings = [];
   var drawingPress = null;
+  var editingLeaf = null;
+  var pendingEdits = [];
+  var nextEdit = 0;
   var regionSpecs = [];
   var regionView = null;
   var regions = [];
@@ -358,6 +366,69 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     }
     return dx;
   };
+  var leafAt = function (at) {
+    var found = elementAt(at.x, at.y);
+    if (found === null || hasAttribute(found, GLYPH)) return null;
+    var id = idOf(found) || "";
+    if (id === "" || SILENT[localNameOf(found)] === 1 || all(doc, "[id]").filter(function (element) { return idOf(element) === id; }).length !== 1) return null;
+    var name = localNameOf(found);
+    if (name === "img" || name === "input" || name === "br" || name === "hr" || name === "path" || name === "rect" || name === "ellipse" || name === "circle" || name === "line" || name === "polygon") return null;
+    var nodes = childNodesOf(found);
+    for (var i = 0; i < nodes.length; i += 1) if (nodeTypeOf(nodes[i]) !== 3) return null;
+    return found;
+  };
+  var finishEdit = function (commit) {
+    var held = editingLeaf;
+    if (held === null) return;
+    editingLeaf = null;
+    var after = valueOf(held.editor);
+    removeAttribute(held.target, "data-tend-editing");
+    removeNode(held.editor);
+    send({ kind: "editing", active: false });
+    if (!commit || after === held.before) return;
+    var request = nextEdit += 1;
+    put(pendingEdits, { request: request, target: held.target, before: held.before });
+    textTo(held.target, after);
+    send({ kind: "edited", request: request, element: idOf(held.target), before: held.before, after: after });
+    reportLayout();
+  };
+  var startEdit = function (at) {
+    if (picking || editingLeaf !== null) return false;
+    var target = leafAt(at);
+    if (target === null) return false;
+    var before = textOf(target) || "";
+    if (before.length > 4000) return false;
+    var box = boxOf(target), look = computedStyle(target);
+    var editor = createElement(doc, "textarea");
+    setAttribute(editor, "data-tend-edit", "");
+    setAttribute(editor, "aria-label", "Edit label");
+    setAttribute(editor, "maxlength", "4000");
+    valueTo(editor, before);
+    var style = styleOf(editor);
+    setProperty(style, "position", "fixed");
+    setProperty(style, "left", box.x + "px");
+    setProperty(style, "top", box.y + "px");
+    setProperty(style, "width", MathMax(80, box.w) + "px");
+    setProperty(style, "height", MathMax(28, box.h) + "px");
+    setProperty(style, "box-sizing", "border-box");
+    setProperty(style, "padding", "0");
+    setProperty(style, "margin", "0");
+    setProperty(style, "border", "0");
+    setProperty(style, "outline", "2px solid var(--tend-accent)");
+    setProperty(style, "background", "var(--tend-surface)");
+    setProperty(style, "color", look.color);
+    setProperty(style, "font", look.font);
+    setProperty(style, "text-align", look.textAlign);
+    setProperty(style, "resize", "none");
+    setProperty(style, "z-index", "2147483647");
+    editingLeaf = { target: target, editor: editor, before: before };
+    setAttribute(target, "data-tend-editing", "");
+    listen(editor, "blur", function () { if (editingLeaf !== null && editingLeaf.editor === editor) finishEdit(true); }, true);
+    appendChild(rootOf(doc), editor);
+    send({ kind: "editing", active: true });
+    focus(editor);
+    return true;
+  };
   var targetOf = function (element) {
     var parts = [];
     var current = element;
@@ -519,6 +590,20 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var order = msgData(event);
     if (order === null || typeof order !== "object") return;
     switch (order.kind) {
+      case "edit-at":
+        send({ kind: "edit-started", request: order.request, started: startEdit(order.at) });
+        return;
+      case "edit-result": {
+        var next = [];
+        for (var e = 0; e < pendingEdits.length; e += 1) {
+          var edit = pendingEdits[e];
+          if (edit.request === order.request) { if (!order.committed) textTo(edit.target, edit.before); }
+          else put(next, edit);
+        }
+        pendingEdits = next;
+        reportLayout();
+        return;
+      }
       case "regions":
         regionSpecs = order.regions;
         regionView = order.view;
@@ -715,6 +800,19 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var link = null;
     for (var i = 0; host !== null && i < linked.length; i += 1) if (linked[i] === host) link = i;
     send({ kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: null, link: link });
+  }, true);
+  listen(w, "dblclick", function (event) {
+    if (!isTrusted(event)) return;
+    if (startEdit({ x: clientX(event), y: clientY(event) })) { prevent(event); stopNow(event); }
+  }, true);
+  listen(w, "keydown", function (event) {
+    if (!isTrusted(event) || editingLeaf === null) return;
+    var key = keyOf(event);
+    if (key === "Escape" || (key === "Enter" && !keyShiftOf(event))) {
+      prevent(event);
+      stopNow(event);
+      finishEdit(key === "Enter");
+    }
   }, true);
   var quiet = function (event) {
     if (!picking || !isTrusted(event)) return;

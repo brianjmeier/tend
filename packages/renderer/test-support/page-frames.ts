@@ -120,6 +120,7 @@ export const bridgedPages = (layout: PageLayout) => {
           if (to.x !== at.x || to.y !== at.y) pointer("pointermove", to, pointerType, 1, keys)
           pointer("pointerup", to, pointerType, 0, keys)
           targetAt(to).dispatchEvent(trusted(new win.MouseEvent("click", { bubbles: true, cancelable: true, detail: clicks, clientX: to.x, clientY: to.y, ...keys }) as unknown as Event))
+          if (clicks === 2) targetAt(to).dispatchEvent(trusted(new win.MouseEvent("dblclick", { bubbles: true, cancelable: true, detail: 2, clientX: to.x, clientY: to.y, ...keys }) as unknown as Event))
         },
         hover: (at) => {
           if (at === null) {

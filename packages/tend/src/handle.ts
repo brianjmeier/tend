@@ -1124,6 +1124,8 @@ export interface Tend<Region = unknown, Card = unknown> {
 /** One stroke on a board (§board-geometry). `set` merges plain fields over
  *  a shape — never its id, kind, or link; those have their own ops. */
 export type BoardOp =
+  | { op: "edit"; id: string; element: string; before: string; after: string }
+  | { op: "mark"; id: string; part: "shape" | "from" | "to"; quote: BoardCommentElement }
   | ({ op: "measure" } & BoardAnchorMeasure)
   | { op: "add"; shape: BoardShape; at?: number }
   | { op: "set"; id: string; fields: Record<string, unknown> }

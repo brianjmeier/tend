@@ -29,6 +29,10 @@ test("ids in comments, removed elements and quoted attributes cannot hold a mark
   expect([...pageIds(`<!-- <p id="comment"> --><script><p id="script"></script><div data-html="<p id='fake'>" id="real">Words</div>`)]).toEqual(["real"])
 })
 
+test("an id written with entity references resolves to its decoded characters", () => {
+  expect([...pageIds('<div id="a&amp;b&#x22;c"></div>')]).toEqual(["a&b\"c"])
+})
+
 test("an automatic arrow between two doc elements routes in board coordinates after measurement", () => {
   const source: BoardRecord = { revision: 1, shapes: [
     { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 900, html: '<figure id="first"></figure><figure id="second"></figure>' },

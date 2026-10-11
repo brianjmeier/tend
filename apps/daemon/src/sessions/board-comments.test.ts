@@ -87,10 +87,10 @@ const openWorld = async (directory?: string): Promise<World> => {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0
-  const boards = createSessionBoards({ writer, now: () => new Date() })
+  const boards = createSessionBoards({ writer, now: () => at(minute) })
   const comments = createBoardComments({
     writer,
-    clock: { now: () => at(minute).getTime() },
+    instant: () => at(minute).toISOString(),
     mintId: () => `bc-${++minted}`,
     mintMessageId: () => `msg-${minted}`,
   })
@@ -613,4 +613,39 @@ test("the batch message names a removed shape as removed and a named board by it
       '1. bc-1 · shape "gone" (removed) · made at revision 4\n   Where did it go?',
     ].join("\n\n"),
   )
+})
+
+test("the comment batch carries exact label edits and anchored mark selectors with quoted words", () => {
+  const base = { id: "bc-edit", target: { shape: "doc", element: { selector: "#row", text: "Row 3806" }, at: { x: 20, y: 30 } }, author: "user" as const, state: "draft" as const, body: "Changed", revision: 2, createdAt: "2026-10-10T12:00:00.000Z" }
+  const comments: BoardComment[] = [
+    { ...base, edited: { selector: "#row", before: "Before", after: "After" } },
+    { ...base, id: "bc-mark", marked: { shape: "circle", selector: "#row", text: "Row 3806" } },
+  ]
+  const message = commentBatchMessage({ owner: { session: "sess-plan" }, boardId: "review", board: { revision: 3, shapes: [] }, comments })
+  expect(message).toContain('[tend board comments]')
+  expect(message).toContain('edited: {"selector":"#row","before":"Before","after":"After"}')
+  expect(message).toContain('marked: {"shape":"circle","selector":"#row","text":"Row 3806"}')
+  expect(message).toContain('text: "Row 3806"')
+})
+
+test("label edits and anchored ink stay private drafts until one send delivers both and survives reopening", async () => {
+  const world = await openWorld()
+  await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }, { op: "mark", id: "ink", part: "shape", quote: { selector: "#title", text: "First" } }] }, person)
+  await world.boards.patch({ ...review, expectedRevision: world.board().revision, ops: [{ op: "edit", id: "page", element: "title", before: "First", after: "The finding" }] }, person)
+  expect((await world.comments.list(review, own)).boards.review!.comments).toEqual([])
+  expect(world.mail("sess-plan")).toHaveLength(0)
+  await world.comments.send({ ...review, to: "sess-plan" }, person)
+  const message = world.mail("sess-plan")[0]!.body
+  expect(message).toContain('[tend board comments] 2 comments')
+  expect(message).toContain('edited: {"selector":"#title","before":"First","after":"The finding"}')
+  expect(message).toContain('marked: {"shape":"ink","selector":"#title","text":"First"}')
+  const source = world.board().shapes.find(shape => shape.id === "page")
+  expect(source).toMatchObject({ html: '<h1 id="title">The finding</h1><p>Body</p>' })
+  const directory = world.directory
+  await world.writer.close()
+  const again = await openWorld(directory)
+  expect(again.board().comments?.map(comment => comment.state)).toEqual(["sent", "sent"])
+  expect(again.mail("sess-plan")[0]!.body).toBe(message)
+  expect(again.board().shapes.find(shape => shape.id === "page")).toEqual(source)
+  await again.writer.close()
 })

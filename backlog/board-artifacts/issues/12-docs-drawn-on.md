@@ -75,3 +75,20 @@ including the source-budget correction, and both production builds pass.
 The remaining slices are still stopped pending the supporting-file scope
 ruling. See [the build report](../evidence/ba12-build-report.md) for the exact
 results, failed attempts, rendering-route proposal and remaining checks.
+
+### Slice 3: the phone floor and the board camera
+
+Decision 13 requires the smallest region label to remain at least 10.5 px on
+screen. The existing camera ADR (`2026-10-09-board-camera-is-a-css-transform`)
+also permits zooming the whole drawing below 100%. A native 12 px board label
+is already below the floor at camera scale 0.5; region shrinkage alone cannot
+satisfy both descriptions.
+
+The proposed resolution is to let the phone region scale above 1 when needed
+for the on-screen floor, then scroll. The alternative is to apply the floor
+only to region shrinkage and let the person's board zoom reduce it further.
+A clarification was requested during the resumed build. After checking the
+camera and the binding on-screen outcome, this was treated as a decision beyond
+the spec: phone scaling may exceed 1 to preserve the stated floor. The question
+remains available for the lead to override. Headed mobile WebKit verifies
+10.5 px labels at both 100% and 50% board zoom.

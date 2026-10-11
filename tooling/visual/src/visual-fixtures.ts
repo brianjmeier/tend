@@ -1,3 +1,4 @@
+import { personArtifact } from "../../../packages/boards/src/board-person-artifacts"
 import { callsignOf } from "../../../apps/daemon/src/state/callsign"
 import { endsBoard } from "./ends-fixture"
 import { presentFixtureStation } from "./presentation-fixtures"
@@ -3084,10 +3085,13 @@ let wiredClient: FakeTendClient | undefined
 export const wireVisualWhiteboard = (client: FakeTendClient): void => {
   wiredClient = client
 }
+export const readVisualBoard = (session: string, board: string): BoardRecord | undefined => wiredClient?.getState().snapshot?.stations.flatMap(station => station.sessions).find(held => held.id === session)?.conversation?.boards?.[board]
+
 export async function applyWhiteboardPatch(input: {
   session?: string
   board: string
   ops: BoardOp[]
+  expectedRevision?: number
 }): Promise<void> {
   const client = wiredClient
   if (client === undefined) return
@@ -3095,7 +3099,28 @@ export async function applyWhiteboardPatch(input: {
   if (state.status !== "ready" || state.snapshot === undefined) return
   const written = document.documentElement
   written.dataset.visualPatches = String(Number(written.dataset.visualPatches ?? 0) + 1)
-  const apply = (board: BoardRecord | undefined) => applyOpsLocally(board, input.ops)
+  const apply = (board: BoardRecord | undefined): BoardRecord | undefined => {
+    if (input.expectedRevision !== undefined && (board?.revision ?? 0) !== input.expectedRevision) throw new Error("The board revision changed.")
+    let held = applyOpsLocally(board, input.ops)
+    if (held === undefined) return undefined
+    const revision = held.revision
+    for (const op of input.ops) {
+      if (op.op === "edit") {
+        const page: BoardShape | undefined = held.shapes.find(shape => shape.id === op.id)
+        if (page?.kind !== "html") throw new Error("The label belongs to a page.")
+        const doc = new DOMParser().parseFromString(page.html, "text/html")
+        const named = [...doc.querySelectorAll("[id]")].filter(element => element.id === op.element)
+        const element = named[0]
+        if (named.length !== 1 || element === undefined || [...element.childNodes].some(node => node.nodeType !== 3) || element.textContent !== op.before) throw new Error("The label changed.")
+        element.textContent = op.after
+        const html = doc.documentElement.outerHTML
+        const edited: BoardShape = { ...page, html }
+        held = { ...held, shapes: held.shapes.map((shape): BoardShape => shape.id === page.id ? edited : shape) }
+      }
+      if (op.op === "edit" || op.op === "mark") held = { ...personArtifact({ ...held, revision: revision - 1 }, op, htmlCommentsAt(0)), revision }
+    }
+    return held
+  }
   client.publish({
     ...state,
     snapshot: {

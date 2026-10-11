@@ -3,7 +3,7 @@ import { dragRegion, type RegionDrag } from "./region-drag"
 import { boardAnchorParts, boardPageOrigin, lineAnchorPages, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
-import { browserPageFrames, type PageFrames, type PageRegion } from "./page-bridge"
+import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
@@ -1175,12 +1175,16 @@ export const anchoredEdits = (ops: readonly BoardOp[], board: BoardRecord, frame
   })
 }
 
-export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): Promise<BoardShape> => {
+export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>, quote: (anchor: BoardElementAnchor, element: HtmlElementTarget) => void): Promise<BoardShape> => {
   const pick = async (at: BoardPoint) => {
     for (const page of [...board.shapes].reverse()) {
       if (page.kind === "html" && at.x >= page.x && at.x <= page.x + page.w && at.y >= page.y && at.y <= page.y + page.h) {
         const found = await frames.get(page.id)?.anchorAt({ x: at.x - page.x, y: at.y - page.y })
-        if (found !== null && found !== undefined) return { anchor: { page: page.id, element: found.element }, placement: { x: (found.box.region?.origin ?? found.box).x, y: (found.box.region?.origin ?? found.box).y, scale: found.box.region?.scale ?? 1 }, page }
+        if (found !== null && found !== undefined) {
+          const anchor = { page: page.id, element: found.element }
+          quote(anchor, { selector: boardElementSelector(found.element), text: found.text, box: { x: found.box.x, y: found.box.y, w: found.box.w, h: found.box.h } })
+          return { anchor, placement: { x: (found.box.region?.origin ?? found.box).x, y: (found.box.region?.origin ?? found.box).y, scale: found.box.region?.scale ?? 1 }, page }
+        }
       }
     }
     return undefined
@@ -1224,6 +1228,8 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 const NO_SHAPES: readonly BoardShape[] = []
 
 const STILL_PAGE: HtmlShapeHooks = {
+  onEdit: () => Promise.resolve(false),
+  onEditing: () => {},
   regions: [],
   regionView: { phone: false, screenScale: 1, wheelPage: 1 },
   drawings: [],
@@ -1831,17 +1837,31 @@ export function BoardCanvas({
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
   const startComment = (shape: BoardShape, at: BoardPoint, element?: HtmlElementTarget) => {
-    const painted = boxOf(shape)
+    let target = shape
+    let quoted = element
+    if (shape.anchor !== undefined) {
+      const page = byId.get(shape.anchor.page)
+      if (page?.kind === "html") {
+        target = page
+        const selector = boardElementSelector(shape.anchor.element)
+        const found = htmlFrames.current.get(page.id)?.locate(selector)
+        const cached = pickedQuotes.current.get(JSON.stringify(shape.anchor))
+        quoted = { selector, text: found?.text ?? cached?.text ?? "", ...(found === undefined ? {} : { box: { x: found.x, y: found.y, w: found.w, h: found.h } }) }
+      }
+    }
+    const painted = boxOf(target)
     composerOpener.current = undefined
     setComposer({
       kind: "new",
-      target: { shape: shape.id, ...(element === undefined ? {} : { element }), at, ...(painted === undefined ? {} : { box: painted }) },
+      target: { shape: target.id, ...(quoted === undefined ? {} : { element: quoted }), at, ...(painted === undefined ? {} : { box: painted }) },
       board: activeId ?? "",
     })
   }
   const unsentAnswers = useRef(new Map<string, string>())
   const htmlFrames = useRef(new Map<string, HtmlFrame>())
   const [htmlTick, setHtmlTick] = useState(0)
+  const [editingPage, setEditingPage] = useState<string>()
+  const pickedQuotes = useRef(new Map<string, HtmlElementTarget>())
   const commentBoardKey = JSON.stringify([address, activeId])
   useEffect(() => {
     setComposer(undefined)
@@ -2023,6 +2043,8 @@ export function BoardCanvas({
   const [pageHeights, setPageHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const painting = paint(stored, pending, activeId)
   const fitted = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
+  const editWorld = useRef({ board: fitted, boardId: activeId, selector })
+  editWorld.current = { board: fitted, boardId: activeId, selector }
   const board = useMemo(() => fitted === undefined ? undefined : anchoredBoard(fitted, htmlFrames.current), [fitted, htmlTick])
   const measuring = useRef(false)
   useEffect(() => {
@@ -2320,6 +2342,26 @@ export function BoardCanvas({
       setHistory(onBoard, record(history, fitted ?? seen, anchoredEdits(ops, fitted ?? seen, htmlFrames.current)))
     }
     const sent = remembered === "record" && onBoard === activeId && fitted !== undefined ? anchoredEdits(ops, fitted, htmlFrames.current) : [...ops]
+    if (onBoard === activeId && fitted !== undefined) {
+      const proposed = applyOpsLocally(fitted, sent)
+      for (const op of [...sent]) {
+        let id: string | undefined
+        if (op.op === "add" || op.op === "replace") id = op.shape.id
+        else if (op.op === "set") id = op.id
+        const shape = id === undefined ? undefined : proposed?.shapes.find(shape => shape.id === id)
+        if (shape !== undefined) {
+          for (const { part, value } of boardAnchorParts(shape)) {
+            if (value.anchor !== undefined) {
+              const selector = boardElementSelector(value.anchor.element)
+              const box = htmlFrames.current.get(value.anchor.page)?.locate(selector)
+              const cached = pickedQuotes.current.get(JSON.stringify(value.anchor))
+              const quote = box === undefined ? cached : { selector, text: box.text, box: { x: box.x, y: box.y, w: box.w, h: box.h } }
+              if (quote !== undefined) sent.push({ op: "mark", id: shape.id, part, quote })
+            }
+          }
+        }
+      }
+    }
     const standing = boardFrom(boards, onBoard)
     const inFlight = pending.filter((entry) => entry.board === onBoard)
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
@@ -3045,7 +3087,7 @@ export function BoardCanvas({
   const patchDrawing = (ops: readonly BoardOp[]) => {
     const additions = ops.filter(op => op.op === "add")
     if (board === undefined || htmlFrames.current.size === 0 || additions.length === 0) { patch(ops); return }
-    void Promise.all(ops.map(async op => op.op === "add" ? { ...op, shape: await anchorDrawing(op.shape, board, htmlFrames.current) } : op)).then(patch, error => setRefusal(error instanceof Error ? error.message : String(error)))
+    void Promise.all(ops.map(async op => op.op === "add" ? { ...op, shape: await anchorDrawing(op.shape, board, htmlFrames.current, (anchor, quote) => pickedQuotes.current.set(JSON.stringify(anchor), quote)) } : op)).then(patch, error => setRefusal(error instanceof Error ? error.message : String(error)))
   }
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
@@ -3071,6 +3113,10 @@ export function BoardCanvas({
       const tap: Tap = { at: toSheet(event), time: diagramTimers.now() }
       const pair = isDoubleTap(lastTap.current, tap)
       lastTap.current = pair ? undefined : tap
+      if (pair && pressed?.kind === "html") {
+        void htmlFrames.current.get(pressed.id)?.editAt({ x: at.x - pressed.x, y: at.y - pressed.y }).catch(error => setRefusal(error instanceof Error ? error.message : String(error)))
+        return
+      }
       if (pair && pressed?.kind === "mermaid") {
         openEditorOn(pressed)
         return
@@ -3430,6 +3476,8 @@ export function BoardCanvas({
     setTool("select")
   }
   const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
+  const hooksOnBoard = useRef(activeId)
+  if (hooksOnBoard.current !== activeId) { htmlHooksHeld.current.clear(); hooksOnBoard.current = activeId }
   const pageDiagrams = useMemo<PageDiagrams>(
     () => ({ theme: diagramTheme.appearance, draw: (id, source) => diagrams.render(id.replace(/[^A-Za-z0-9_-]/g, "-"), source, diagramTheme) }),
     [diagrams, diagramTheme],
@@ -3490,10 +3538,30 @@ export function BoardCanvas({
     const held = htmlHooksHeld.current.get(shape.id)
     const regions = pageRegions.get(shape.id) ?? STILL_PAGE.regions
     const drawings = pageDrawings.get(shape.id) ?? STILL_PAGE.drawings
-    const live = pagesLive && pageShowingOf(shape) === "live"
+    const live = (pagesLive || editingPage === shape.id) && pageShowingOf(shape) === "live"
     if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings && held.regions === regions && held.regionView === regionView) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
+      onEditing: held?.onEditing ?? (active => setEditingPage(page => {
+        if (active) return id
+        return page === id ? undefined : page
+      })),
+      onEdit: held?.onEdit ?? (async (edit: PageLabelEdit, source: string) => {
+        const current = editWorld.current
+        const page = current.board?.shapes.find(shape => shape.id === id)
+        if (current.boardId !== activeId || page?.kind !== "html" || page.html !== source || current.board === undefined || current.boardId === undefined) {
+          setRefusal("The page changed while this label was edited. Its current words were kept.")
+          return false
+        }
+        try {
+          await client.patchBoard({ ...current.selector, board: current.boardId, expectedRevision: current.board.revision, ops: [{ op: "edit", id, ...edit }] })
+          setRefusal(undefined)
+          return true
+        } catch (error) {
+          setRefusal(error instanceof Error ? error.message : String(error))
+          return false
+        }
+      }),
       regions,
       regionView,
       drawings,
@@ -3522,7 +3590,7 @@ export function BoardCanvas({
     const selected = selection.has(shape.id)
     const clip = following || shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))
     return (
-      <g key={shape.id} {...(clip === undefined ? {} : { clipPath: `url(#${clip.id})` })}>
+      <g key={shape.kind === "html" ? `${activeId}:${shape.id}` : shape.id} {...(clip === undefined ? {} : { clipPath: `url(#${clip.id})` })}>
       <Shape
         shape={shape}
         units={shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)}

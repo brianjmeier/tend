@@ -42,6 +42,8 @@ const byRows: PageLayout = {
 type Heard = { heights: number[]; frames: (HtmlFrame | undefined)[] }
 
 const hooksOf = (frames: PageFrames, heard: Heard = { heights: [], frames: [] }, more: Partial<HtmlShapeHooks> = {}): HtmlShapeHooks => ({
+  onEdit: () => Promise.resolve(false),
+  onEditing: () => {},
   regions: [],
   regionView: { phone: false, screenScale: 1, wheelPage: 800 },
   drawings: [],
@@ -566,4 +568,29 @@ test("a hidden page cannot overwrite measured anchor positions; showing it publi
   pages.latest().report(300)
   await waitFor(() => expect(frame.measures("#title")).toBe(true))
   expect(heard.heights).toEqual([300])
+})
+
+test("double-clicking a leaf label edits in place and sends its before and after through the bridge", async () => {
+  const edits: { element: string; before: string; after: string; source: string }[] = []
+  const { page } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async (edit, source) => { edits.push({ ...edit, source }); return true } })
+  page.press({ x: 10, y: 20 }, { clicks: 2 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  const editor = page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!
+  editor.value = "After & true"
+  page.key("Enter")
+  await waitFor(() => expect(edits).toEqual([{ element: "title", before: "Before", after: "After & true", source: '<h1 id="title">Before</h1>' }]))
+  expect(page.doc.querySelector("#title")?.textContent).toBe("After & true")
+})
+test("Escape cancels a label edit, and a refused edit restores the old words", async () => {
+  const { page, heard } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async () => false })
+  await lastFrame(heard).editAt({ x: 10, y: 20 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!.value = "Cancelled"
+  page.key("Escape")
+  expect(page.doc.querySelector("#title")?.textContent).toBe("Before")
+  await lastFrame(heard).editAt({ x: 10, y: 20 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!.value = "Refused"
+  page.key("Enter")
+  await waitFor(() => expect(page.doc.querySelector("#title")?.textContent).toBe("Before"))
 })

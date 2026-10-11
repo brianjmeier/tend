@@ -27,6 +27,9 @@ export const applyOpsLocally = (
   let geometry = false
   for (const op of ops) {
     switch (op.op) {
+      case "edit":
+      case "mark":
+        break
       case "measure":
         held = measureBoardAnchor(held, op)
         break

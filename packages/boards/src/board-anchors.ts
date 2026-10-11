@@ -7,6 +7,14 @@ export type BoardAnchorReport = { id: string; element: string; gone: boolean }
 
 export const sameElementAnchor = (a: BoardElementAnchor, b: BoardElementAnchor): boolean => a.page === b.page && a.element === b.element
 
+const decodedEntities: Record<string, string> = { quot: "\"", apos: "'", lt: "<", gt: ">", amp: "&" }
+
+const decodedAttribute = (value: string): string => value.replace(/&#(\d+);|&#x([0-9a-f]+);|&(quot|apos|lt|gt|amp);/gi, (match, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+  if (dec !== undefined) return String.fromCodePoint(Number(dec))
+  if (hex !== undefined) return String.fromCodePoint(Number.parseInt(hex, 16))
+  return decodedEntities[name!.toLowerCase()] ?? match
+})
+
 export const pageIds = (html: string): ReadonlySet<string> => {
   const visible = html.replace(/<!--[\s\S]*?-->|<(script|style|template|noscript)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "")
   const ids = new Set<string>()
@@ -14,7 +22,7 @@ export const pageIds = (html: string): ReadonlySet<string> => {
     for (const attribute of tag[0].matchAll(/\s([a-z][\w:-]*)\s*(?:=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+)))?/gi)) {
       if (attribute[1]!.toLowerCase() === "id") {
         const id = attribute[2] ?? attribute[3] ?? attribute[4]
-        if (id !== undefined) ids.add(id.replace(/&quot;/g, '"').replace(/&amp;/g, "&"))
+        if (id !== undefined) ids.add(decodedAttribute(id))
       }
     }
   }

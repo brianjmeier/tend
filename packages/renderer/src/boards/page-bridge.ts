@@ -16,6 +16,8 @@ export type PageLinkAttributes = {
   readonly shape: string | null
 }
 
+export type PageLabelEdit = { readonly element: string; readonly before: string; readonly after: string }
+
 export type PageRegion = { readonly element: string; readonly bounds: BoardCommentBox; readonly minimumLabel: number | null }
 export type PageRegionView = { readonly phone: boolean; readonly screenScale: number; readonly wheelPage: number }
 export type PageMeasuredBox = BoardCommentBox & ({ readonly region?: never } | { readonly region: { readonly origin: PagePoint; readonly scale: number; readonly clip: BoardCommentBox } })
@@ -28,6 +30,9 @@ export type PageHit = PageHitArea & ({ readonly clip?: never } | { readonly clip
 export type PageAnchorPick = { readonly element: string; readonly text: string; readonly box: PageMeasuredBox }
 
 export type PageEvent =
+  | ({ readonly kind: "edited"; readonly request: number } & PageLabelEdit)
+  | { readonly kind: "editing"; readonly active: boolean }
+  | { readonly kind: "edit-started"; readonly request: number; readonly started: boolean }
   | { readonly kind: "region-scrolled"; readonly request: number; readonly dx: number }
   | { readonly kind: "pointer"; readonly id: number; readonly type: "pointerdown" | "pointermove" | "pointerup" | "pointercancel"; readonly at: PagePoint; readonly pointer: PagePointer; readonly keys: PageKeys }
   | { readonly kind: "anchor-pick"; readonly request: number; readonly pick: PageAnchorPick | null }
@@ -49,6 +54,8 @@ export type PageDrawn = { readonly svg: string } | { readonly reason: string }
 export type PagePolicy = { readonly elements: readonly string[]; readonly attributes: readonly string[] }
 
 export type PageOrder =
+  | { readonly kind: "edit-at"; readonly request: number; readonly at: PagePoint }
+  | { readonly kind: "edit-result"; readonly request: number; readonly committed: boolean }
   | { readonly kind: "regions"; readonly regions: readonly PageRegion[]; readonly view: PageRegionView }
   | { readonly kind: "region-scroll"; readonly request: number; readonly at: PagePoint; readonly dx: number }
   | { readonly kind: "drawings"; readonly hits: readonly PageHit[] }
@@ -171,6 +178,18 @@ const decodeLinks = (value: unknown): PageEvent | null => {
 export const decodePageEvent = (value: unknown): PageEvent | null => {
   if (!record(value)) return null
   switch (value.kind) {
+    case "editing":
+      return exactly(value, "active,kind") && typeof value.active === "boolean" ? { kind: "editing", active: value.active } : null
+    case "edit-started": {
+      const { request, started } = value
+      if (!exactly(value, "kind,request,started") || typeof request !== "number" || !Number.isSafeInteger(request) || request < 0 || typeof started !== "boolean") return null
+      return { kind: "edit-started", request, started }
+    }
+    case "edited": {
+      const { request, element, before, after } = value
+      if (!exactly(value, "after,before,element,kind,request") || typeof request !== "number" || !Number.isSafeInteger(request) || request < 0 || !text(element, SELECTOR_MAX_CHARS) || element.length === 0 || !text(before, 4000) || !text(after, 4000)) return null
+      return { kind: "edited", request, element, before, after }
+    }
     case "anchor-pick": {
       if (!exactly(value, "kind,pick,request") || !Number.isSafeInteger(value.request) || (value.request as number) < 0) return null
       if (value.pick === null) return { kind: "anchor-pick", request: value.request as number, pick: null }

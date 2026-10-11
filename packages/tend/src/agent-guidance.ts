@@ -143,6 +143,13 @@ your CSS wins. Avoid CSS filters and heavy shadows: they slow large boards.
 
 ## Draw diagrams in the doc
 
+Give each heading, caption, label and table cell the person may fix its own
+stable id, with only text inside it. The person double-clicks a leaf label to
+edit it; Enter saves, Shift-Enter adds a line and Escape cancels. Treat the
+[tend board comments] batch as feedback on the doc: edited entries name the
+selector and its before/after words; marked entries name the drawn shape,
+element selector and quoted text. Read, reply and resolve by comment id.
+
 A diagram's default is a region containing editable board shapes. Write
 \`<figure class="tend-board" id="flow"><figcaption>Events reach one gate.</figcaption></figure>\`
 in the page, then add its shapes in the same board.patch. Give each shape

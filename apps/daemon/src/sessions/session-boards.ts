@@ -1,3 +1,6 @@
+import { replacePageLabel } from "../boards/page-source"
+import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
+import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
 import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, pageIds, sameElementAnchor, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
@@ -132,6 +135,17 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
     if (!isRecord(entry)) speakably(`ops[${index}] must be an object.`)
     const where = `ops[${index}] (${String(entry.op)})`
     switch (entry.op) {
+      case "edit": {
+        only(entry, ["id", "element", "before", "after"], where)
+        if (typeof entry.element !== "string" || entry.element.length === 0 || entry.element.length > 1024) speakably(`${where}.element must name an element id.`)
+        if (typeof entry.before !== "string" || typeof entry.after !== "string" || entry.before.length > BOARD_COMMENT_MAX_CHARS || entry.after.length > BOARD_COMMENT_MAX_CHARS) speakably(`${where} needs before and after labels of at most ${BOARD_COMMENT_MAX_CHARS} characters.`)
+        return { op: "edit", id: id(entry.id, `${where}.id`), element: entry.element, before: entry.before, after: entry.after }
+      }
+      case "mark": {
+        only(entry, ["id", "part", "quote"], where)
+        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
+        return { op: "mark", id: id(entry.id, `${where}.id`), part: entry.part, quote: decodeBoardCommentElement(entry.quote, `${where}.quote`, refuse) }
+      }
       case "measure": {
         only(entry, ["id", "part", "anchor", "placement", "gone"], where)
         if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
@@ -603,7 +617,7 @@ export const applyBoardPatch = (
     create?: boolean
     boardTarget?: BoardTargetCheck
     anchorReports?: BoardAnchorReport[]
-  } = {},
+  } & ({ artifacts?: never } | { artifacts: { at: string } }) = {},
 ): BoardsRecord | undefined => {
   const {
     selector = "user",
@@ -647,6 +661,23 @@ export const applyBoardPatch = (
     }
     const where = `ops[${at}] (${op.op})`
     switch (op.op) {
+      case "edit": {
+        if (selector !== "user") speakably("Only the person edits page labels in place.")
+        if (options.artifacts === undefined) speakably("A label edit needs the person's artifact timestamp.")
+        const page = board.shapes.find(shape => shape.id === op.id)
+        if (page?.kind !== "html") speakably("A label edit names an HTML page.")
+        const html = replacePageLabel(page.html, op.element, op.before, op.after)
+        const edited = decodeBoardShape({ ...page, html }, `shape ${page.id}`, refuse)
+        board = { ...board, shapes: board.shapes.map(shape => shape.id === page.id ? edited : shape) }
+        board = personArtifact(board, op, options.artifacts.at)
+        moved = true
+        break
+      }
+      case "mark":
+        if (selector !== "user") speakably("Only the person sends anchored marks.")
+        if (options.artifacts === undefined) speakably("A mark needs the person's artifact timestamp.")
+        board = personArtifact(board, op, options.artifacts.at)
+        break
       case "measure": {
         if (selector !== "user") speakably("Only the person measures page anchors.")
         const next = measureBoardAnchor(board, op)
@@ -952,6 +983,7 @@ export const createSessionBoards = (options: {
     ) {
       speakably("board.patch expectedRevision must be a nonnegative safe integer.")
     }
+    if (ops.some(op => op.op === "edit") && expectedRevision === undefined) speakably("A label edit requires expectedRevision.")
     const restore = ops.some((op) => op.op === "restore")
     const closing = ops.some((op) => op.op === "drop")
     if (create && restore) {
@@ -982,6 +1014,7 @@ export const createSessionBoards = (options: {
             create,
             boardTarget: boardTargetCheck(document, caller),
             anchorReports,
+            artifacts: { at: closedAt },
           },
         )
         const { boards: _old, ...rest } = station
@@ -1052,6 +1085,7 @@ export const createSessionBoards = (options: {
           create,
           boardTarget: boardTargetCheck(document, caller),
             anchorReports,
+            artifacts: { at: closedAt },
         },
       )
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run

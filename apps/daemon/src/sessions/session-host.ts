@@ -603,7 +603,7 @@ export const createSessionHost = (options: {
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
   const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()) })
-  const boardComments = createBoardComments({ writer, clock: options.clock,
+  const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
     mintId: () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`,
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
   })

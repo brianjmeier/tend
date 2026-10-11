@@ -36,7 +36,6 @@ import {
   type ResolvedHolder,
 } from "./session-boards"
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
-import type { Clock } from "../runtime/timers"
 
 type CallOptions = { assertLive?: () => void }
 
@@ -139,6 +138,8 @@ export const commentBatchMessage = (options: {
       entry.push(`   element: ${element.selector}`)
       if (element.text !== "") entry.push(`   text: ${quoted(element.text)}`)
     }
+    if (comment.edited !== undefined) entry.push(`   edited: ${JSON.stringify(comment.edited)}`)
+    if (comment.marked !== undefined) entry.push(`   marked: ${JSON.stringify(comment.marked)}`)
     entry.push(...comment.body.split("\n").map((line) => `   ${line}`))
     lines.push(entry.join("\n"))
   })
@@ -170,12 +171,12 @@ export const commentReplyMessage = (options: {
 
 export const createBoardComments = (options: {
   writer: StateWriter
-  clock: Pick<Clock, "now">
+  instant: () => string
   mintId: () => string
   mintMessageId: () => string
 }): BoardComments => {
   const { writer } = options
-  const now = (): Date => new Date(options.clock.now())
+  const instant = options.instant
   const mintId = options.mintId
   const mintMessageId = options.mintMessageId
 
@@ -294,7 +295,7 @@ export const createBoardComments = (options: {
         body,
         state: "draft",
         revision: board.revision,
-        createdAt: now().toISOString(),
+        createdAt: instant(),
       }
       return held.withBoard(document, boardId, withComments(board, [...standing, comment], boardId))
     })
@@ -340,7 +341,7 @@ export const createBoardComments = (options: {
           `These ${batch.length} comments make a ${bytes}-byte message; one message is at most ${MAIL_MAX_BODY_BYTES} bytes. Send fewer at once — your drafts are kept.`,
         )
       }
-      const at = now().toISOString()
+      const at = instant()
       const flipped = standing.map((comment): BoardComment =>
         chosen.has(comment.id) ? { ...comment, state: "sent", sentAt: at, to } : comment,
       )
@@ -371,7 +372,7 @@ export const createBoardComments = (options: {
           `The comment "${id}" already holds ${BOARD_COMMENT_MAX_REPLIES} replies; resolve it and start a new comment to go on.`,
         )
       }
-      const at = now().toISOString()
+      const at = instant()
       const next: BoardComment = {
         ...comment,
         replies: [...replies, { author: authorOf(caller), body, at }],
@@ -405,7 +406,7 @@ export const createBoardComments = (options: {
       if ((comment.state === "resolved") === resolved) return undefined
       const { resolvedAt: _at, resolvedBy: _by, ...open } = comment
       const next: BoardComment = resolved
-        ? { ...open, state: "resolved", resolvedAt: now().toISOString(), resolvedBy: authorOf(caller) }
+        ? { ...open, state: "resolved", resolvedAt: instant(), resolvedBy: authorOf(caller) }
         : { ...open, state: "sent" }
       return held.withBoard(document, boardId, withComments(board, replaceComment(board, next), boardId))
     })

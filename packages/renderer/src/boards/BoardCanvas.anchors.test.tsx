@@ -11,7 +11,7 @@ const board: BoardRecord = { revision: 1, shapes: [
 ] }
 const mirror = () => {
   const watched: string[][] = []
-  const page = pageMirrorOf(selectors => watched.push([...selectors]), () => Promise.resolve(null), (_at, dx) => Promise.resolve(dx))
+  const page = pageMirrorOf(selectors => watched.push([...selectors]), () => Promise.resolve(null), (_at, dx) => Promise.resolve(dx), () => Promise.resolve(false))
   page.boxes(new Map([["#flow", { x: 32, y: 180, w: 680, h: 240, text: "Flow" }]]))
   return { page, watched, frames: new Map([["doc", page.frame]]) }
 }

@@ -671,3 +671,19 @@ describe("on the phone", () => {
     expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
   })
 })
+
+test("a comment on an anchored drawing names its doc element and quoted words", async () => {
+  const it = world()
+  const source: BoardRecord = { name: "review", revision: 1, shapes: [
+    { id: "page", kind: "html", x: 200, y: 100, w: 300, h: 200, html: '<p id="row">Row 3806</p>' },
+    { id: "circle", kind: "ellipse", x: 4, y: 8, w: 100, h: 40, anchor: { page: "page", element: "row" }, placement: { x: 0, y: 0, scale: 1 } },
+  ] }
+  const pages = bridgedPages({ height: 200, elementAt: doc => doc.querySelector("#row") })
+  const { view } = open(it, source, { pageFrames: pages.frames })
+  await waitFor(() => expect(pages.latest().doc.querySelector("#row")?.textContent).toBe("Row 3806"))
+  fireEvent.keyDown(window, { key: "n" })
+  const circle = view.container.querySelector('[data-shape="circle"]')!
+  fireEvent.pointerDown(circle, { clientX: 230, clientY: 130, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(circle, { clientX: 230, clientY: 130, pointerId: 1 })
+  expect(view.getByText("Row 3806")).toBeDefined()
+})

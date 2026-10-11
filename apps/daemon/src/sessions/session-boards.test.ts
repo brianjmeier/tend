@@ -2274,3 +2274,32 @@ test("anchors require an HTML page, and only the person supplies guarded measure
   await boards.patch({ ...on, ops: [{ op: "measure", id: "mark", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }] }, user)
   expect(boardsOf("sess-plan")!["anchor-validation"]!.shapes).toEqual(before!.shapes)
 })
+
+test("a person's guarded leaf edit persists source and a draft carrying the exact edit", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "label-edit" }
+  await boards.patch({ ...on, create: true, ops: [{ op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<h1 id="title">Before &amp; true</h1><p>Keep.</p>' } }] }, own)
+  await expect(boards.patch({ ...on, ops: [{ op: "edit", id: "doc", element: "title", before: "Before & true", after: "After" }] }, user)).rejects.toThrow("expectedRevision")
+  await expect(boards.patch({ ...on, expectedRevision: 1, ops: [{ op: "edit", id: "doc", element: "title", before: "Before & true", after: "After" }] }, own)).rejects.toThrow("Only the person")
+  await boards.patch({ ...on, expectedRevision: 1, ops: [{ op: "edit", id: "doc", element: "title", before: "Before & true", after: "<After> & true" }] }, user)
+  const held = boardsOf("sess-plan")!["label-edit"]!
+  expect(held.shapes[0]).toMatchObject({ html: '<h1 id="title">&lt;After&gt; &amp; true</h1><p>Keep.</p>' })
+  expect(held.comments).toHaveLength(1)
+  expect(held.comments![0]).toMatchObject({ state: "draft", author: "user", target: { shape: "doc", element: { selector: "#title", text: "Before & true" } }, edited: { selector: "#title", before: "Before & true", after: "<After> & true" } })
+  await expect(boards.patch({ ...on, expectedRevision: 1, ops: [{ op: "edit", id: "doc", element: "title", before: "Before & true", after: "Stale" }] }, user)).rejects.toThrow("revision")
+  expect(boardsOf("sess-plan")!["label-edit"]!.shapes).toEqual(held.shapes)
+})
+
+test("an anchored mark carries the element selector and quote and repeated moves coalesce its draft", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "mark-batch" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row 3806</p>' } },
+    { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 } } },
+    { op: "mark", id: "ink", part: "shape", quote: { selector: "#row", text: "Row 3806" } },
+  ] }, user)
+  await boards.patch({ ...on, ops: [{ op: "set", id: "ink", fields: { points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] } }, { op: "mark", id: "ink", part: "shape", quote: { selector: "#row", text: "Row 3806" } }] }, user)
+  const comments = boardsOf("sess-plan")!["mark-batch"]!.comments!
+  expect(comments).toHaveLength(1)
+  expect(comments[0]).toMatchObject({ state: "draft", target: { shape: "doc", element: { selector: "#row", text: "Row 3806" } }, marked: { shape: "ink", selector: "#row", text: "Row 3806" } })
+})
