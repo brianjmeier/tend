@@ -1855,9 +1855,13 @@ binding `ROUTES`) per route, which hibernates while nothing is in flight.
 `run-local.sh`, a container via the `Dockerfile`, a Fly machine via
 `fly.toml`, all the same program. An endpoint proves the route the URL names
 with a key: the relay sends `{t:"challenge", nonce}`, the endpoint answers
-`{t:"claim", publicKey, signature}` over `tend-route-claim/1.<nonce>.<route>`,
+`{t:"claim", publicKey, signature}` over `tend-route-claim/2.<host>.<nonce>.<route>`,
 and the relay answers `{t:"hello", origin, base:"/r/<route>", version,
-doors:["pipe"]}`. A claim that does not hash to the route is refused
+doors:["pipe"]}`. Here `<nonce>` is the challenge's 43-character base64url nonce,
+and `<host>` is the relay's host: the host of `TEND_RELAY_PUBLIC_URL` when the Bun
+relay has one, otherwise the `Host` the endpoint dialled (the Cloudflare Worker
+routes by `Host`). A proxy that rewrites `Host` needs `TEND_RELAY_PUBLIC_URL`.
+A claim that does not hash to the route is refused
 (`4403`); a claim after the five-second grace is closed (`4409`). The relay
 stores nothing: it holds a route's endpoint socket and its pipes only while
 they live, sees no installation id, and the core has no storage port.
