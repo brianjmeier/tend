@@ -1,6 +1,9 @@
 import { expect, test } from "bun:test"
 import { boardToImage } from "./board-image"
 import { readPng } from "../test-support/png"
+import { BOARD_PAPER } from "../../../../packages/boards/src/board-palette"
+
+const PAPER = [1, 3, 5].map((at) => Number.parseInt(BOARD_PAPER.light.slice(at, at + 2), 16))
 
 test("a text-only board produces readable ink using bundled fonts without system font lookup", async () => {
   const image = await boardToImage({ revision: 1, shapes: [{ id: "note", kind: "text", x: 0, y: 0, text: "Orchestrator self-review ✓ ∈", size: "m" }] })
@@ -10,7 +13,7 @@ test("a text-only board produces readable ink using bundled fonts without system
   let ink = 0
   for (let i = 0; i < decoded.pixels.length; i += 4) if (decoded.pixels[i]! < 128 && decoded.pixels[i + 3] === 255) ink++
   expect(ink).toBeGreaterThan(100)
-  expect(decoded.pixels.slice(0, 4)).toEqual(new Uint8Array([255, 255, 255, 255]))
+  expect(decoded.pixels.slice(0, 4)).toEqual(new Uint8Array([...PAPER, 255]))
 })
 
 test("large board geometry yields bounded pixels and a response that fits the agent transport", async () => {
@@ -20,11 +23,11 @@ test("large board geometry yields bounded pixels and a response that fits the ag
   expect(readPng(image.data).width).toBe(image.width)
 })
 
-test("concurrent first image reads share initialization, and empty boards are valid white PNGs", async () => {
+test("concurrent first image reads share initialization, and empty boards are valid PNGs of plain paper", async () => {
   const images = await Promise.all(Array.from({ length: 3 }, () => boardToImage({ revision: 1, shapes: [] })))
   expect(images.every((image) => image.data === images[0]!.data)).toBe(true)
   const { pixels } = readPng(images[0]!.data)
-  expect(pixels.every((channel) => channel === 255)).toBe(true)
+  expect(pixels.every((channel, index) => channel === (index % 4 === 3 ? 255 : PAPER[index % 4]))).toBe(true)
 })
 
 test("evidence cards with different files and ranges render different images, and their filename and range are on the card", async () => {
