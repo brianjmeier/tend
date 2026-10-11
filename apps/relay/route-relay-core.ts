@@ -19,6 +19,25 @@ import {
   ROUTE_REPLACED_CODE,
 } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
+import { BUILD_IDENTITY_MAX, TEND_BUILD_ID, withBuildMetadata } from "../../packages/protocol/src/wire-vocabulary"
+
+const RELAY_BUILD_STAMP = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/
+const RELAY_BUILD_STAMP_MAX = 32
+
+export const stampRelayBuild = (buildId: string, stamp: string | undefined): string => {
+  const trimmed = stamp?.trim() ?? ""
+  if (trimmed.length === 0) return buildId
+  const room = Math.min(RELAY_BUILD_STAMP_MAX, BUILD_IDENTITY_MAX - buildId.length - 1)
+  if (room < 1) {
+    throw new Error(`${buildId} is ${buildId.length} characters, so a relay stamp would carry it past ${BUILD_IDENTITY_MAX}: ${JSON.stringify(stamp)}`)
+  }
+  if (!RELAY_BUILD_STAMP.test(trimmed) || trimmed.length > room) {
+    throw new Error(`TEND_RELAY_BUILD must be SemVer build metadata (letters, digits, '.', '-'; at most ${room}): ${JSON.stringify(stamp)}`)
+  }
+  return withBuildMetadata(buildId, trimmed)
+}
+
+export const relayBuildOf = (stamp: string | undefined): string => stampRelayBuild(TEND_BUILD_ID, stamp)
 
 export type RouteSocket = {
   send(data: string | Uint8Array): void

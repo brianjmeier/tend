@@ -17,7 +17,6 @@ const runtime = new LocalWorkerRuntime({
   port: PORT,
   persistenceLabel: "tend-route-worker",
   publicUrl: PUBLIC_URL,
-  homes: [],
   config: "wrangler.toml",
   externalUrl: process.env.TEND_ROUTE_WORKER_TEST_URL,
 })

@@ -1,4 +1,5 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { realClock } from "../../../../packages/protocol/src/timers"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -111,7 +112,7 @@ const routeRelaySocket = (options: {
 }
 
 const relayOn = () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", build: "0.0.1-test+home-link" })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+home-link", publicUrl: "https://relay.test", wait: Bun.sleep })
   running.push(relay)
   return relay
 }
@@ -255,14 +256,14 @@ describe("the home link", () => {
     running.splice(running.indexOf(relay), 1)
     await until(() => link.status().state === "failed")
     expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
-    relay = startRelay({ hostname: "127.0.0.1", port, publicUrl: "https://relay.test" })
+    relay = startRelay({ hostname: "127.0.0.1", port, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
     running.push(relay)
     clock.fire()
     await until(() => link.status().state === "connected")
     link.disconnect()
     expect(link.status().state).toBe("off")
     expect(link.status().url).toBeNull()
-    await until(() => relay.connectedHomes().length === 0)
+    await until(() => relay.liveRoutes().length === 0)
   })
 
   test("a relay that never greets fails the hop with its reason and redials on the ladder", async () => {

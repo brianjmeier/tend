@@ -340,7 +340,12 @@ test("without an explicit remote selection, the Mac remains the only phone home"
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    now: realClock.now,
+    timers: realClock,
+    random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    build: "test",
     publicUrl: "https://relay.test",
+    wait: Bun.sleep,
   })
   let local: Sidecar | undefined
   let remote: Sidecar | undefined
@@ -404,7 +409,12 @@ test("an explicitly selected devbox is reachable straight through the relay with
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    now: realClock.now,
+    timers: realClock,
+    random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    build: "test",
     publicUrl: "https://relay.test",
+    wait: Bun.sleep,
   })
   let remote: Sidecar | undefined
   const phoneKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
@@ -513,7 +523,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
     remote = undefined
     await eventually(() => {
-      expect(relay.connectedHomes()).toEqual([])
+      expect(relay.liveRoutes()).toEqual([])
     })
   } finally {
     await stopSidecar(remote)
@@ -539,7 +549,12 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
+    now: realClock.now,
+    timers: realClock,
+    random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    build: "test",
     publicUrl: "https://relay.test",
+    wait: Bun.sleep,
   })
   let remote: Sidecar | undefined
   let line: SealedLine | undefined
@@ -604,7 +619,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
         gateway: true,
       })
     })
-    expect(relay.connectedHomes()).toEqual([])
+    expect(relay.liveRoutes()).toEqual([route])
     await expect(cachedLine("z".repeat(32))).rejects.toThrow()
     await expect(cachedLine(pinnedFingerprint!, "z".repeat(26))).rejects.toThrow()
     expect((await rpc(remote!, "gateway.status", {})).status).toBe(400)
@@ -733,7 +748,7 @@ test("two installations on one relay keep phone grants, cookies, nonces and stat
   )))
   const machineKeys = await Promise.all(tenants.map(() => mintRelayKey(crypto.subtle)))
   const routes = await Promise.all(machineKeys.map(key => routeIdOf(crypto.subtle, key.publicJwk)))
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
   const sidecars: Sidecar[] = []
   const lines: SealedLine[] = []
   try {

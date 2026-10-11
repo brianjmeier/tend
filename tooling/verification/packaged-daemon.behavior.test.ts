@@ -149,7 +149,7 @@ const pairingScenario = async (failure?: "native" | "enrollment" | "relay-cleanu
   const inputs = { run: join(parent, "run"), source: "/reviewed/source", bundle: "/reviewed/app", runtime: "runtime", phone: "phone", tablet: "tablet" }
   const signal = new AbortController().signal
   const report = await runPairedFixture(inputs, signal, {
-    startRelay: () => ({ url: "http://127.0.0.1:49152", port: 49152, connectedHomes: () => ["fixture"], stop: async () => {
+    startRelay: () => ({ url: "http://127.0.0.1:49152", port: 49152, liveRoutes: () => ["fixture"], stop: async () => {
       relayStopped = true
       if (failure === "relay-cleanup") throw new Error("relay cleanup failed")
     } }),

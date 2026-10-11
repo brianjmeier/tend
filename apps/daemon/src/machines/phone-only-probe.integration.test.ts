@@ -11,8 +11,6 @@ import { mintRelayKey, routePath } from "../../../../packages/protocol/src/route
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { openPhoneOnlyProbe } from "./phone-only-probe"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
-import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { startRelay } from "../../../relay/relay"
 import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
@@ -125,7 +123,7 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
   const relayKey = await mintRelayKey(crypto.subtle)
   const key = { version: 2 as const, machineId, installationId, relayKey }
   const route = await routeOfMachineEndpointKey(crypto.subtle, key)
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", homeFences: createMemoryHomeFenceStore(), machineFences: createMemoryMachineFenceRegistry() })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const runtimeDigest = "c".repeat(64), daemonDigest = "d".repeat(64)
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)

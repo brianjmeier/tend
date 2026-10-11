@@ -6,6 +6,7 @@ import { mkdir } from "node:fs/promises"
 import { isAbsolute, join, relative, resolve } from "node:path"
 import { parseArgs } from "node:util"
 import { startRelay } from "../../../apps/relay/relay"
+import { realClock } from "../../../packages/protocol/src/timers"
 import { verifyPackagedDaemon } from "../packaged-daemon"
 import { execute, type Command } from "../native-ui/command"
 import { patchAndroid } from "../../build/mobile-project"
@@ -390,7 +391,7 @@ export async function runFixture(inputs: Inputs) {
   inputs.signal?.throwIfAborted()
   await mkdir(run, { mode: 0o700 })
   const env = androidEnv(run), packageName = qaPackage(randomUUID().replaceAll("-", "").slice(0, 16))
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
   let lookupDoor: ReturnType<typeof startLookupDoor>
   try { lookupDoor = startLookupDoor(relay.url) }
   catch (error) { await relay.stop(); throw error }
@@ -414,7 +415,7 @@ export async function runFixture(inputs: Inputs) {
           return response.json()
         }
         await rpc("gateway.configure", { enabled: true })
-        await waitFor(async () => relay.connectedHomes().length === 1, 15_000, signal)
+        await waitFor(async () => relay.liveRoutes().length === 1, 15_000, signal)
         const minted = await rpc("devices.pair", {}) as { code?: { code?: unknown } }
         if (typeof minted.code?.code !== "string") throw new Error("Private gateway did not mint a code")
         const invalidCode = invalidCodeFor(minted.code.code)

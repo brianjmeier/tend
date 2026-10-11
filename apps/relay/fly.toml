@@ -6,7 +6,6 @@ primary_region = "gru"
 
 [env]
   TEND_RELAY_PUBLIC_URL = "https://tend-relay.fly.dev"
-  TEND_RELAY_MACHINE_FENCE_PATH = "/data/machine-fences.sqlite"
 
 [mounts]
   source = "tend_relay_data"

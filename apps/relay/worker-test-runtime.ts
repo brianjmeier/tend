@@ -3,14 +3,18 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import type { RelayUnderTest } from "./relay-suite"
 import { realTimers, type Timers } from "../../packages/protocol/src/timers"
+
+export type RelayUnderTest = {
+  readonly url: string
+  readonly wsUrl: string
+  readonly publicUrl: string
+}
 
 type LocalWorkerRuntimeOptions = {
   readonly port: number
   readonly persistenceLabel: string
   readonly publicUrl: string
-  readonly homes: readonly string[]
   readonly variables?: Readonly<Record<string, string>>
   readonly externalUrl?: string
   readonly config?: string
@@ -131,7 +135,6 @@ export class LocalWorkerRuntime {
       this.persistencePath = await mkdtemp(join(tmpdir(), `${this.options.persistenceLabel}-`))
       const variables = {
         TEND_RELAY_PUBLIC_URL: this.options.publicUrl,
-        ALLOWED_HOMES: this.options.homes.join(","),
         ...this.options.variables,
       }
       const args = [
@@ -140,7 +143,7 @@ export class LocalWorkerRuntime {
         "wrangler",
         "dev",
         "--config",
-        this.options.config ?? "wrangler.legacy.toml",
+        this.options.config ?? "wrangler.toml",
         "--port",
         String(this.options.port),
         "--ip",
@@ -203,10 +206,6 @@ export class LocalWorkerRuntime {
       url,
       wsUrl: url.replace(/^http/, "ws"),
       publicUrl: this.options.publicUrl,
-      homes: async () => {
-        const body = (await (await this.io.fetch(`${url}/health`)).json()) as { homes: number }
-        return this.options.homes.slice(0, body.homes)
-      },
     }
   }
 }

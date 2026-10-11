@@ -1,6 +1,7 @@
 import { testRandom } from "../../../apps/daemon/src/test-support/ids"
 import { testIds } from "../../../apps/daemon/src/test-support/ids"
 import { testClock } from "../../../packages/protocol/src/test-clock"
+import { realClock } from "../../../packages/protocol/src/timers"
 
 import { afterAll, beforeAll, expect, test } from "bun:test"
 
@@ -98,7 +99,7 @@ beforeAll(async () => {
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: new Date(clock.now()).toISOString(),
   }
-  relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 
   const start = async (name: Route["name"]): Promise<Route> => {

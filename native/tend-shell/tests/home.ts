@@ -201,6 +201,7 @@ async function browserAcceptance(): Promise<void> {
   const { createPhoneGateway } = await import("../../../apps/daemon/src/phone/phone-gateway")
   const { createRouteLink } = await import("../../../apps/daemon/src/phone/relay-link")
   const { startRelay } = await import("../../../apps/relay/relay")
+  const { realClock } = await import("../../../packages/protocol/src/timers")
   const { createMachineGrantOwner, machineGrantProjectionOf } = await import("../../../apps/daemon/src/machines/machine-device-grants")
   const { startDaemonServer } = await import("../../../apps/daemon/src/transport/daemon-server")
   const { openStateWriter } = await import("../../../apps/daemon/src/state/state-writer")
@@ -225,7 +226,7 @@ async function browserAcceptance(): Promise<void> {
   const peerKey = await mintRelayKey(crypto.subtle)
   const peerRoute = await routeIdOf(crypto.subtle, peerKey.publicJwk)
   const otherMachineKey = await mintRelayKey(crypto.subtle)
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()

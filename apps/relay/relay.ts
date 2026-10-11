@@ -1,19 +1,6 @@
-
 import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
-import { ROUTE_MALFORMED_CODE } from "../../packages/protocol/src/route-relay-wire"
-import { realTimers } from "../../packages/protocol/src/timers"
-import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
-import {
-  createRelayCore,
-  RELAY_HOSTS_PATH,
-  RELAY_MACHINE_ENROLL_PATH,
-  RELAY_PING_INTERVAL_MS,
-  relayBrowserGuidance,
-  type HomeSession,
-  type PipeSession,
-  type RelayCoreOptions,
-  type Route,
-} from "./relay-core"
+import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
+import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createRouteRelayCore,
   routeBrowserGuidance,
@@ -23,15 +10,18 @@ import {
 } from "./route-relay-core"
 
 type SocketData =
-  | { kind: "home"; session?: HomeSession; request?: Request }
-  | { kind: "pipe"; route: Route; session?: PipeSession }
   | { kind: "route-endpoint"; route: string; request: Request; session?: RouteEndpointSession }
   | { kind: "route-pipe"; route: string; session?: RoutePipeSession }
 
-export type RelayOptions = RelayCoreOptions & {
-  hostname?: string
-  port?: number
-  wait?: (ms: number) => Promise<void>
+export type RelayOptions = {
+  readonly hostname: string
+  readonly port: number
+  readonly now: () => number
+  readonly timers: Timers
+  readonly random: (count: number) => Uint8Array
+  readonly build: string
+  readonly publicUrl: string | null
+  readonly wait: (ms: number) => Promise<void>
 }
 
 export const RELAY_STOP_GOODBYE_MS = 20
@@ -40,27 +30,26 @@ export const RELAY_STOP_BOUND_MS = 1_000
 export type Relay = {
   readonly url: string
   readonly port: number
-  connectedHomes(): readonly string[]
+  liveRoutes(): readonly string[]
   stop(): Promise<void>
 }
 
-export const startRelay = (options: RelayOptions = {}): Relay => {
-  const { hostname = "0.0.0.0", port = 7430, wait = Bun.sleep, ...coreOptions } = options
-  const timers = coreOptions.timers ?? realTimers
-  const core = createRelayCore(coreOptions)
+const originOf = (request: Request, publicUrl: string | null): string => {
+  if (publicUrl !== null) return publicUrl.replace(/\/$/, "")
+  const url = new URL(request.url)
+  const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
+  const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
+  return `${proto}://${host}`
+}
+
+export const startRelay = (options: RelayOptions): Relay => {
   const routes = createRouteRelayCore({
-    now: coreOptions.now ?? Date.now,
-    timers,
-    random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    now: options.now,
+    timers: options.timers,
+    random: options.random,
     subtle: crypto.subtle,
-    build: coreOptions.build ?? TEND_BUILD_ID,
-    origin: (request) => {
-      if (options.publicUrl !== undefined) return options.publicUrl.replace(/\/$/, "")
-      const url = new URL(request.url)
-      const proto = request.headers.get("x-forwarded-proto") ?? url.protocol.replace(":", "")
-      const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
-      return `${proto}://${host}`
-    },
+    build: options.build,
+    origin: (request) => originOf(request, options.publicUrl),
     remember: () => {
     },
   })
@@ -78,8 +67,8 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
   })
 
   const server = Bun.serve<SocketData>({
-    hostname,
-    port,
+    hostname: options.hostname,
+    port: options.port,
     development: false,
     idleTimeout: 0,
     fetch(request, bunServer) {
@@ -95,31 +84,12 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           : new Response("a phone opens a route pipe with a WebSocket", { status: 426 })
       }
       if (place.kind === "page") return routeBrowserGuidance(request.method)
-      const url = new URL(request.url)
-      if (url.pathname === RELAY_HOSTS_PATH) {
-        return bunServer.upgrade(request, { data: { kind: "home", request } satisfies SocketData })
-          ? undefined
-          : new Response("a home dials this door with a WebSocket", { status: 426 })
-      }
-      const route = core.routeOf(request)
-      if (route === undefined && (url.pathname === "/" || url.pathname === "/health")) {
+      const pathname = new URL(request.url).pathname
+      if (pathname === "/" || pathname === "/health") {
         return Response.json(
-          { relay: "tend", homes: core.connectedHomes().length },
+          { relay: "tend", routes: routes.liveRoutes().length },
           { headers: { "cache-control": "no-store" } },
         )
-      }
-      const address = request.headers.get("fly-client-ip") ?? bunServer.requestIP(request)?.address ?? "unknown"
-      if (url.pathname === RELAY_MACHINE_ENROLL_PATH) {
-        return core.enrollMachine(request, address)
-      }
-      if (route === undefined) return new Response(null, { status: 404 })
-      if (core.isPipeRoute(route)) {
-        return bunServer.upgrade(request, { data: { kind: "pipe", route } satisfies SocketData })
-          ? undefined
-          : new Response("a phone opens a pipe with a WebSocket", { status: 426 })
-      }
-      if (request.method === "GET" || request.method === "HEAD") {
-        return relayBrowserGuidance(request.method)
       }
       return new Response(null, { status: 404 })
     },
@@ -136,20 +106,7 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           data.session = opened
           return
         }
-        if (data.kind === "route-endpoint") {
-          data.session = routes.endpointOpened(routeSocket(ws), data.route, data.request)
-          return
-        }
-        if (data.kind === "pipe") {
-          const opened = core.pipeOpened(ws, data.route)
-          if ("refused" in opened) {
-            ws.close(opened.refused, opened.reason)
-            return
-          }
-          data.session = opened
-          return
-        }
-        data.session = core.homeOpened(ws, data.request)
+        data.session = routes.endpointOpened(routeSocket(ws), data.route, data.request)
       },
       message(ws, message) {
         const data = ws.data
@@ -158,74 +115,43 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
           else data.session?.bytes(new Uint8Array(message))
           return
         }
-        if (data.kind === "route-endpoint") {
-          const session = data.session
-          if (session === undefined) return
-          if (typeof message === "string") void session.text(message)
-          else session.bytes(new Uint8Array(message))
-          return
-        }
-        if (data.kind === "pipe") {
-          if (typeof message === "string") ws.close(4400, "a pipe carries bytes")
-          else data.session?.frame(new Uint8Array(message))
-          return
-        }
         const session = data.session
         if (session === undefined) return
-        if (typeof message === "string") void session.control(message)
-        else session.chunk(new Uint8Array(message))
+        if (typeof message === "string") void session.text(message)
+        else session.bytes(new Uint8Array(message))
       },
       pong(ws) {
         const data = ws.data
-        if (data.kind === "home") {
-          data.session?.heard()
-          return
-        }
         if (data.kind === "route-endpoint") data.session?.heard()
       },
       close(ws) {
-        const data = ws.data
-        if (data.kind === "pipe") {
-          data.session?.closed()
-          return
-        }
-        if (data.kind === "route-pipe") {
-          data.session?.closed()
-          return
-        }
-        if (data.kind === "route-endpoint") {
-          data.session?.closed()
-          return
-        }
-        data.session?.closed()
+        ws.data.session?.closed()
       },
     },
   })
 
   let pinger: unknown
   const armPinger = () => {
-    pinger = timers.setTimeout(() => {
+    pinger = options.timers.setTimeout(() => {
       try {
-        core.sweep()
         routes.sweep()
       } finally {
         armPinger()
       }
-    }, RELAY_PING_INTERVAL_MS)
+    }, ROUTE_PING_INTERVAL_MS)
   }
   armPinger()
 
-  const livePort = server.port ?? port
+  const livePort = server.port ?? options.port
   return {
-    url: `http://${hostname}:${livePort}`,
+    url: `http://${options.hostname}:${livePort}`,
     port: livePort,
-    connectedHomes: () => core.connectedHomes(),
+    liveRoutes: () => routes.liveRoutes(),
     stop: async () => {
-      timers.clearTimeout(pinger)
-      core.stop()
+      options.timers.clearTimeout(pinger)
       routes.stop()
-      await wait(RELAY_STOP_GOODBYE_MS)
-      await Promise.race([server.stop(true), wait(RELAY_STOP_BOUND_MS)])
+      await options.wait(RELAY_STOP_GOODBYE_MS)
+      await Promise.race([server.stop(true), options.wait(RELAY_STOP_BOUND_MS)])
     },
   }
 }

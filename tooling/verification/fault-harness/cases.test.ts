@@ -20,13 +20,10 @@ import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subpro
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
 import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
 import { STATE_DOCUMENT_SCHEMA_VERSION } from "../../../apps/daemon/src/state/state-document-version"
-import { createLegacyHomeRelayLink, type HomeLink } from "../../../apps/daemon/src/phone/home-link"
-import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
-import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
-import { createRelayCore, RELAY_AUTH_GRACE_MS, RELAY_PIPE_HOME_AWAY, type HomeSocket } from "../../../apps/relay/relay-core"
 import { startRelay, type Relay } from "../../../apps/relay/relay"
 import { parseBuildVersion } from "../../../packages/protocol/src/build-version"
 import { testClock } from "../../../packages/protocol/src/test-clock"
+import { realClock } from "../../../packages/protocol/src/timers"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 
 const nextBuildIdAfter = (buildId: string): string => {
@@ -269,107 +266,27 @@ test("a unit restart that KILLs the daemon orphans its child: nothing adopts it 
 
 const HOME_A = "abcdefghijklmnopqrstuvwxyz"
 const HOME_B = "zyxwvutsrqponmlkjihgfedcba"
-const relayOn = (options: Parameters<typeof startRelay>[0] = {}): Relay => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", ...options })
+const relayOn = (): Relay => {
+  const relay = startRelay({
+    hostname: "127.0.0.1",
+    port: 0,
+    now: realClock.now,
+    timers: realClock,
+    random: (count) => crypto.getRandomValues(new Uint8Array(count)),
+    build: "test",
+    publicUrl: "https://relay.test",
+    wait: Bun.sleep,
+  })
   running.push(relay)
   return relay
 }
-const answerLikeTheArm = async (request: Request): Promise<Response> =>
-  Response.json({ ok: true, path: new URL(request.url).pathname })
 
-test("a home the relay refuses enters a terminal state, says why, and stops dialing", async () => {
-  const relay = relayOn({ allowedHomes: [HOME_A] })
-  let dials = 0
-  const link: HomeLink = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: runtimeOf().scope("services"),
-    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-    identity: { id: HOME_B, secret: "0".repeat(64) },
-    answer: answerLikeTheArm,
-    dial: (url) => { dials += 1; return new WebSocket(url) as unknown as ReturnType<NonNullable<Parameters<typeof createLegacyHomeRelayLink>[0]["dial"]>> },
-  })
-  running.push(link)
-  link.connect()
-  await until(() => link.status().connection?.kind === "exhausted", "the terminal refusal")
-  const status = link.status()
-  expect(status.state).toBe("failed")
-  expect(status.detail).toContain("home not allowed")
-  expect(relay.connectedHomes()).toEqual([])
-  const seen = dials
-  await Bun.sleep(300)
-  expect(dials).toBe(seen)
-  link.connect()
-  await until(() => dials > seen, "a dial by hand")
-})
-
-test("a phone's line to a home that is away is closed home-away, before and during", async () => {
+test("the relay answers only route doors and health", async () => {
   const relay = relayOn()
-  const key = await mintSealKey(crypto.subtle)
-  const fingerprint = await sealFingerprint(crypto.subtle, key.publicJwk)
-
-  const absent = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
-  const refused = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: absent, fingerprint, handshakeTimeoutMs: 3_000 }).catch((error: unknown) => error)
-  expect(refused).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
-  expect(String((refused as Error).message)).toContain("home-away")
-
-  const link = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: runtimeOf().scope("services"),
-    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-    identity: { id: HOME_A, secret: "0".repeat(64) },
-    answer: answerLikeTheArm,
-    sealKey: key,
-  })
-  running.push(link)
-  link.connect()
-  await until(() => link.status().state === "connected", "the home to connect")
-  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME_A}/pipe`) as unknown as SealSocket
-  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket, fingerprint })
-  expect((await line.fetch("/v1/health")).status).toBe(200)
-  link.disconnect()
-  expect(await line.closed).toEqual({ code: RELAY_PIPE_HOME_AWAY, reason: "home-away" })
-  const late = await line.fetch("/v1/health").catch((error: unknown) => error)
-  expect(late).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
-})
-
-
-const homeSocket = () => {
-  const closes: Array<{ code?: number; reason?: string }> = []
-  const sent: string[] = []
-  const socket: HomeSocket = {
-    send: (data) => { sent.push(typeof data === "string" ? data : "<bytes>") },
-    close: (code, reason) => { closes.push({ code, reason }) },
+  for (const path of ["/hosts", `/h/${HOME_A}/pipe`, `/i/${HOME_A}/m/${HOME_B}/pipe`, "/_tend/v1/machine-enroll"]) {
+    expect((await fetch(`${relay.url}${path}`)).status).toBe(404)
   }
-  return { socket, closes, sent }
-}
-
-test("the relay core expires an unauthenticated socket at the grace, so the Worker's door expires one like the Bun relay's", async () => {
-  const clock = testClock({ startsAt: 0 })
-  const core = createRelayCore({ now: clock.now, timers: clock.timers })
-  const silent = homeSocket()
-  const session = core.homeOpened(silent.socket)
-  expect(clock.pending()).toEqual([RELAY_AUTH_GRACE_MS])
-  await clock.advance(RELAY_AUTH_GRACE_MS - 1)
-  expect(silent.closes).toEqual([])
-  await clock.advance(1)
-  expect(silent.closes).toEqual([{ code: 4401, reason: "auth first" }])
-  expect(session.authenticated).toBe(false)
-  expect(clock.armed()).toBe(0)
-
-  const brief = homeSocket()
-  core.homeOpened(brief.socket).closed()
-  expect(clock.armed()).toBe(0)
-  await clock.advance(RELAY_AUTH_GRACE_MS)
-  expect(brief.closes).toEqual([])
-  core.stop()
-})
-
-test("the Bun relay's hosts door closes a silent socket 4401 through the core's grace", async () => {
-  const relay = relayOn({ authGraceMs: 50 })
-  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/hosts`)
-  const closed = new Promise<{ code: number; reason: string }>((resolve) => {
-    socket.addEventListener("close", (event) => resolve({ code: event.code, reason: event.reason }))
-  })
-  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-  expect(await closed).toEqual({ code: 4401, reason: "auth first" })
+  expect(await (await fetch(`${relay.url}/health`)).json()).toEqual({ relay: "tend", routes: 0 })
 })
 
 removeTemporaryDirectoriesAfterAll(async () => {

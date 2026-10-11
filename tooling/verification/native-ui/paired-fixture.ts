@@ -2,6 +2,7 @@ import { openSync, closeSync } from "node:fs"
 import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { isAbsolute, join, resolve } from "node:path"
 import { startRelay } from "../../../apps/relay/relay"
+import { realClock } from "../../../packages/protocol/src/timers"
 import { verifyPackagedDaemon, type DaemonProbeReport } from "../packaged-daemon"
 
 type Stage = "prepare" | "app" | "runner" | "test"
@@ -94,7 +95,7 @@ export const runPairedFixture = async (inputs: Inputs, signal: AbortSignal, depe
   let relay: ReturnType<typeof startRelay> | undefined
   let primary: unknown
   try {
-    relay = dependencies.startRelay({ hostname: "127.0.0.1", port: 0 })
+    relay = dependencies.startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
     report.relayOrigin = relay.url
     await record(join(root, "fixture.json"), report)
     await dependencies.runStage(native, "prepare", { signal, log: join(root, "prepare.log"), args: [
@@ -112,7 +113,7 @@ export const runPairedFixture = async (inputs: Inputs, signal: AbortSignal, depe
       exercise: { signal, run: async ({ socketPath, signal: exerciseSignal }) => {
         await dependencies.rpc(socketPath, "gateway.configure", { enabled: true }, exerciseSignal)
         const deadline = performance.now() + 15_000
-        while (ownedRelay.connectedHomes().length !== 1) {
+        while (ownedRelay.liveRoutes().length !== 1) {
           if (performance.now() >= deadline) throw new Error("Private daemon did not connect to its owned relay.")
           await delay(50, exerciseSignal)
         }

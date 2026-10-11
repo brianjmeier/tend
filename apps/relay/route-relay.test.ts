@@ -1,7 +1,9 @@
-import { expect, test } from "bun:test"
+import { describe, expect, test } from "bun:test"
 
 import { decodeChunk, encodeChunk } from "../../packages/protocol/src/frames"
+import { realClock } from "../../packages/protocol/src/timers"
 import { testClock, type TestClock } from "../../packages/protocol/src/test-clock"
+import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
 import {
   claimMessage,
   encodeRouteControl,
@@ -23,6 +25,8 @@ import {
 } from "../../packages/protocol/src/route-relay-wire"
 import {
   createRouteRelayCore,
+  relayBuildOf,
+  stampRelayBuild,
   type EndpointSession,
   type RouteSocket,
   type RouteSocketFacts,
@@ -495,7 +499,7 @@ const nextBinary = (socket: WebSocket, timeoutMs = 2_000): Promise<Uint8Array> =
   })
 
 test("over the Bun relay, a real endpoint and phone exchange bytes through /r/", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  const relay = startRelay(routeRelayOptions())
   const key = await mintRelayKey(subtle)
   const route = await routeOfKey(key)
   try {
@@ -523,4 +527,65 @@ test("over the Bun relay, a real endpoint and phone exchange bytes through /r/",
   } finally {
     await relay.stop()
   }
+})
+
+const routeRelayOptions = () => ({
+  hostname: "127.0.0.1",
+  port: 0,
+  now: realClock.now,
+  timers: realClock,
+  random: (count: number) => crypto.getRandomValues(new Uint8Array(count)),
+  build: "test",
+  publicUrl: null,
+  wait: Bun.sleep,
+})
+
+test("the Bun relay answers only route doors and health", async () => {
+  const relay = startRelay(routeRelayOptions())
+  const home = "a".repeat(26)
+  const machine = "b".repeat(26)
+  try {
+    for (const path of ["/hosts", `/h/${home}/pipe`, `/i/${home}/m/${machine}/pipe`, "/_tend/v1/machine-enroll"]) {
+      expect((await fetch(`${relay.url}${path}`)).status).toBe(404)
+    }
+    expect(await (await fetch(`${relay.url}/health`)).json()).toEqual({ relay: "tend", routes: 0 })
+    expect(await (await fetch(`${relay.url}/`)).json()).toEqual({ relay: "tend", routes: 0 })
+  } finally {
+    await relay.stop()
+  }
+})
+
+describe("what the relay says it is", () => {
+  test("the build is the deploy's stamp on this tree's version, or the version alone", () => {
+    expect(relayBuildOf(undefined)).toBe(TEND_BUILD_ID)
+    expect(relayBuildOf("  ")).toBe(TEND_BUILD_ID)
+    expect(relayBuildOf(" 1a2b3c4 ")).toBe(`${TEND_BUILD_ID}+1a2b3c4`)
+    expect(relayBuildOf("2026-09-16.rc-1")).toBe(`${TEND_BUILD_ID}+2026-09-16.rc-1`)
+    for (const malformed of ["a b", "sha+1", "x".repeat(33), "ünicode"]) {
+      expect(() => relayBuildOf(malformed)).toThrow(/TEND_RELAY_BUILD must be SemVer build metadata/)
+    }
+  })
+
+  test("a deploy's stamp joins a digested build after its digest, and the whole id stays within 64", () => {
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "fc89ef849")).toBe("0.0.1-alpha.86+ab12cd34ef56.fc89ef849")
+    expect(stampRelayBuild("0.0.1-alpha.86", "fc89ef849")).toBe("0.0.1-alpha.86+fc89ef849")
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", undefined)).toBe("0.0.1-alpha.86+ab12cd34ef56")
+    const long = "0.0.1-release-candidate.86+ab12cd34ef56"
+    expect(stampRelayBuild(long, "x".repeat(24))).toHaveLength(64)
+    expect(() => stampRelayBuild(long, "x".repeat(25))).toThrow(/at most 24/)
+    expect(() => stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "x".repeat(33))).toThrow(/at most 32/)
+  })
+
+  test("a deploy's stamp is dot-separated identifiers, none of them empty", () => {
+    for (const stamp of ["a..b", ".a", "a.", "."]) {
+      expect(() => stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", stamp)).toThrow(/TEND_RELAY_BUILD must be SemVer build metadata/)
+    }
+    expect(stampRelayBuild("0.0.1-alpha.86+ab12cd34ef56", "fc89.ef-849")).toBe("0.0.1-alpha.86+ab12cd34ef56.fc89.ef-849")
+  })
+
+  test("a build id that leaves no room for a stamp refuses one by saying so", () => {
+    const full = `0.0.1+${"a".repeat(57)}`
+    expect(() => stampRelayBuild(full, "x")).toThrow(`${full} is ${full.length} characters, so a relay stamp would carry it past 64`)
+    expect(stampRelayBuild(full, undefined)).toBe(full)
+  })
 })

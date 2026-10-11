@@ -40,7 +40,6 @@ const runtime = new LocalWorkerRuntime({
   port: 18789,
   persistenceLabel: "tend-worker-reporting-state",
   publicUrl: "https://relay.test",
-  homes: ["home-a", "home-b"],
   externalUrl: scenario === "external" ? "https://external.test" : undefined,
 }, {
   spawn(args) {
@@ -51,7 +50,7 @@ const runtime = new LocalWorkerRuntime({
     return process
   },
   async fetch() {
-    return new Response(JSON.stringify({ homes: 1 }), { status: scenario.startsWith("available") || scenario === "external" ? 200 : 503 })
+    return new Response(JSON.stringify({ relay: "tend" }), { status: scenario.startsWith("available") || scenario === "external" ? 200 : 503 })
   },
   now: () => time,
   async sleep(ms) { time += ms },
@@ -69,7 +68,7 @@ await withLocalWorker("fixture worker", runtime, () => {
   test("registered relay is usable", async () => {
     const relay = runtime.relay()
     expect(relay.url).toBe(scenario === "external" ? "https://external.test" : "http://127.0.0.1:18789")
-    expect(await relay.homes()).toEqual(["home-a"])
+    expect(relay.publicUrl).toBe("https://relay.test")
   })
 })
 `

@@ -1,5 +1,6 @@
 import { MACHINE_UPLOAD_CHUNK_BYTES } from "../../../../packages/protocol/src/request-limits"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { realClock } from "../../../../packages/protocol/src/timers"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
 
@@ -324,7 +325,7 @@ describe("the door's ceiling sees its own seal chain", () => {
 
 describe("a sealed line through the relay", () => {
   const relayOn = () => {
-    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
+    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
     running.push(relay)
     return relay
   }
@@ -516,7 +517,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
 })
 
 test("a whole upload piece crosses a real relay's sealed WebSocket", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
   running.push(relay)
   const sealKey = await mintSealKey(subtle)
   const { key, route } = await mintedRoute()

@@ -6,9 +6,9 @@ import {
   ROUTE_PING_INTERVAL_MS,
 } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
-import { relayBuildOf } from "./relay-core"
 import {
   createRouteRelayCore,
+  relayBuildOf,
   routeBrowserGuidance,
   type EndpointSession,
   type PipeSession,
