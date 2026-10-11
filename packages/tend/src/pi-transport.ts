@@ -843,10 +843,10 @@ const decodeResponse = (memo: PiMemo, frame: Record<string, unknown>): Fold => {
   return { events, memo: { ...next, commands } }
 }
 
-const RATE_LIMITED = /^429\b/
+const ACCOUNT_REFUSED = /^(429\b|401\b)|^your authentication token has expired\b/i
 
 const isRefusedByLimit = (message: Record<string, unknown>): boolean =>
-  message.stopReason === "error" && RATE_LIMITED.test(stringOf(message.errorMessage) ?? "")
+  message.stopReason === "error" && ACCOUNT_REFUSED.test(stringOf(message.errorMessage) ?? "")
 
 const SPENT_LIMIT: ConversationEvent = Object.freeze({
   kind: "limit",

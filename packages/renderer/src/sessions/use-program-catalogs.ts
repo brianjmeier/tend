@@ -7,18 +7,17 @@ export type TargetCatalog = {
   readonly program: string
   readonly status: "loading" | "ok" | "unavailable"
   readonly rows: readonly ModelChoice[]
-  readonly selectable: boolean
   readonly retry: boolean
   readonly note?: string
 }
 
 const targetCatalogOf = (program: string, answer: unknown): TargetCatalog => {
   const info = typeof answer === "object" && answer !== null ? answer as Record<string, unknown> : {}
-  if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], selectable: false, retry: true }
+  if (info.status !== "ok" || info.sourceProgram !== program) return { program, status: "unavailable", rows: [], retry: true }
   const catalog = catalogAgeFromInfo(answer)
-  const age = catalog === null ? "" : !catalog.selectable ? " · too old to select; waiting for refresh" : catalog.stale ? " · may be stale" : ""
+  const age = catalog?.stale === true ? " · may be stale" : ""
   const note = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${age}`
-  return { program, status: "ok", rows: modelsFromInfo(answer), selectable: catalog?.selectable !== false, retry: catalog?.stale === true || catalog?.selectable === false, ...(note === undefined ? {} : { note }) }
+  return { program, status: "ok", rows: modelsFromInfo(answer), retry: catalog?.stale === true, ...(note === undefined ? {} : { note }) }
 }
 
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 4_000, 4_000, 4_000] as const
@@ -56,11 +55,11 @@ export function useProgramCatalogs({ sessionId, active, programs, currentProgram
       if (standing !== undefined) return standing
       const controller = new AbortController()
       reads.add(controller)
-      if (!held.has(program)) held.set(program, { program, status: "loading", rows: [], selectable: false, retry: false })
+      if (!held.has(program)) held.set(program, { program, status: "loading", rows: [], retry: false })
       publish()
       const result = Promise.resolve().then(() => loader.current(program, controller.signal)).then(
         answer => targetCatalogOf(program, answer),
-        () => ({ program, status: "unavailable" as const, rows: [], selectable: false, retry: true }),
+        () => ({ program, status: "unavailable" as const, rows: [], retry: true }),
       ).then(next => {
         pending.delete(program)
         reads.delete(controller)

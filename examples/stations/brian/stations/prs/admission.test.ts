@@ -13,7 +13,7 @@ const reviewed = (assignmentId: string, phase: "initial" | "continuation", land:
 const heldReviewer = async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
   await tend.tick()
-  const assignment = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!
+  const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
   await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -25,14 +25,14 @@ test("a Fix assignment cannot file a GitHub review or claim review credit", asyn
   const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
-  const assignment = tend.explain(n, "current").lanes.fix.assigned[0]!.assignmentIds[0]!
+  const assignment = tend.explain(n).lanes.fix.assigned[0]!.assignmentIds[0]!
   expect(tend.reportAdmission("sess-1", reviewed(assignment, "initial", true))).toMatchObject({ kind: "refused", why: expect.stringContaining("cannot file reviewed from the fix assignment") })
   await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])
-  expect(tend.explain(n, "current").history.recent).toEqual([])
-  expect(tend.explain(n, "current").lanes.fix.assigned.map(idOf)).toContain(`ci:${head}`)
+  expect(tend.explain(n).history.recent).toEqual([])
+  expect(tend.explain(n).lanes.fix.assigned.map(idOf)).toContain(`ci:${head}`)
 })
 
 test("a held reviewer cannot bypass the person's Post by filing a landing continuation", async () => {
@@ -52,7 +52,7 @@ test("held A cannot publish a moved-head continuation while newer B is working",
   const nextHead = "b".repeat(40)
   tend.github(n, { head: nextHead })
   await tend.tick()
-  const newer = tend.explain(n, "current").lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
+  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
   expect(newer).toBeDefined()
   expect(tend.reportAdmission("sess-1", { ...reviewed(held, "continuation", true), head: nextHead })).toMatchObject({ kind: "refused", why: expect.stringContaining("only the person's Post") })
   await tend.reports.review("sess-1", { pr: n, assignmentId: held, phase: "continuation", head: nextHead })
@@ -60,14 +60,14 @@ test("held A cannot publish a moved-head continuation while newer B is working",
   await tend.tick()
   expect(posted(tend)).toEqual([])
   expect((await tend.remembered(n)).draft?.head).toBe(head)
-  expect(tend.explain(n, "current").lanes.review.assigned.some((item) => item.assignmentIds.includes(newer!))).toBe(true)
+  expect(tend.explain(n).lanes.review.assigned.some((item) => item.assignmentIds.includes(newer!))).toBe(true)
 })
 
 test("moved-head Post captures B, whose initial reviewed report may land without spending held A", async () => {
   const tend = await tendOf({ prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
   await tend.press.review(n)
   await tend.tick()
-  const held = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!
+  const held = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!
   await tend.reports.review("sess-1", { pr: n, assignmentId: held, hold: true })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -75,7 +75,7 @@ test("moved-head Post captures B, whose initial reviewed report may land without
   tend.github(n, { head: nextHead })
   await tend.refresh()
   await tend.press.post(n)
-  const newer = tend.explain(n, "current").lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
+  const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
   expect(newer).toBeDefined()
   expect(tend.reportAdmission("sess-1", { ...reviewed(newer!, "initial", true), head: nextHead })).toMatchObject({ kind: "accepted" })
   await tend.reports.review("sess-1", { pr: n, assignmentId: newer!, head: nextHead })
@@ -83,7 +83,7 @@ test("moved-head Post captures B, whose initial reviewed report may land without
   await tend.tick()
   expect(posted(tend)).toHaveLength(1)
   expect(posted(tend)[0]).toMatchObject({ head: nextHead })
-  expect(tend.explain(n, "current").history.recent.some((entry) => entry.assignmentId === newer && entry.scope === nextHead)).toBe(true)
+  expect(tend.explain(n).history.recent.some((entry) => entry.assignmentId === newer && entry.scope === nextHead)).toBe(true)
 })
 
 test("a held reviewer can revise the same draft without publishing it", async () => {
@@ -102,7 +102,7 @@ test("a self-review that asks for changes reaches the completed fixer as mail an
   const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
-  const first = tend.explain(n, "current").lanes.fix.assigned[0]!.assignmentIds[0]!
+  const first = tend.explain(n).lanes.fix.assigned[0]!.assignmentIds[0]!
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: first })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -116,7 +116,7 @@ test("a self-review that asks for changes reaches the completed fixer as mail an
   await tend.reports.review(reviewer.session, { pr: n, hold: true })
   tend.worker(reviewer.session, "resting")
   await tend.tick()
-  expect(tend.explain(n, "current").lanes.fix.assigned).toEqual([])
+  expect(tend.explain(n).lanes.fix.assigned).toEqual([])
   expect(tend.happened.filter((item) => item.kind === "spoken" && item.session === "sess-1")).toHaveLength(1)
 })
 
@@ -131,7 +131,7 @@ test("a self-review reaches an active author as mail without replacing its activ
   tend.worker(reviewer.session, "resting")
   await tend.tick()
   expect(tend.happened.filter((item) => item.kind === "spoken" && item.session === "active-author")).toHaveLength(1)
-  expect(tend.explain(n, "current").lanes.fix.assigned).toEqual([])
+  expect(tend.explain(n).lanes.fix.assigned).toEqual([])
 })
 
 test("Post never reaches GitHub if its pre-effect durable claim cannot be saved", async () => {
@@ -148,7 +148,7 @@ test("Post does not duplicate a GitHub review when durable settlement fails afte
   await expect(tend.press.post(n)).rejects.toThrow("disk full")
   expect(posted(tend)).toHaveLength(1)
   expect((await tend.remembered(n)).draft?.head).toBe(head)
-  expect(tend.explain(n, "current").history.total).toBe(0)
+  expect(tend.explain(n).history.total).toBe(0)
   await tend.reboot()
   await expect(tend.press.post(n)).rejects.toThrow()
   expect(posted(tend)).toHaveLength(1)

@@ -3,6 +3,8 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { daemonLogPathFor } from "../runtime/daemon-log"
+
 const stationSource = (id: string) => `
 import { defineStation, local } from "tend"
 const terminal = {
@@ -83,7 +85,15 @@ test("an isolated daemon serves healthy work and actionable station failures, th
     const health = await waitForHealth(daemon)
     expect(health.ok).toBe(true)
     const identity = await health.json() as { daemonInstanceId: string }
-    const first = await snapshot(daemon.request)
+    let first = await snapshot(daemon.request)
+    for (;;) {
+      const isSettled = ["healthy", "dir:invalid", "dir:transfer"].every(id =>
+        first.stations.some(station => station.id === id))
+      if (isSettled && first.stations.find(c => c.id === "healthy")?.frame === null) break
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+      await Bun.sleep(50)
+      first = await snapshot(daemon.request)
+    }
     expect(first.stations.find(c => c.id === "healthy")?.frame).toBeNull()
     expect(first.stations.find(c => c.id === "dir:transfer")).toMatchObject({
       title: "transfer", frame: { kind: "reload-failing", detail: expect.stringContaining("outside that station") },
@@ -108,6 +118,47 @@ test("an isolated daemon serves healthy work and actionable station failures, th
     expect(await (await daemon.request("/v1/health")).json()).toMatchObject(identity)
   } finally { await daemon.stop() }
 }, 60_000)
+
+test("a local daemon answers health and logs ready while a station build waits, then publishes it live", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-station-serving-first-"))
+  const release = join(root, "release")
+  await mkdir(join(root, "stations", "gated"), { recursive: true })
+  await writeFile(join(root, "stations", "gated", "tend.station.ts"), `
+import { existsSync } from "node:fs"
+import { defineStation, local } from "tend"
+while (!existsSync(${JSON.stringify(release)})) await new Promise((resolve) => setTimeout(resolve, 20))
+const terminal = { id: "gated", spawn: () => ({ result: Promise.resolve("test"), retire: async () => {} }),
+  alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }) }
+export default defineStation({ id: "gated", title: "Gated", machine: local({ terminal }) })
+`)
+  const daemon = launch(root)
+  const logPath = daemonLogPathFor(join(root, "state"))
+  const until = async (probe: (log: string) => boolean): Promise<string> => {
+    const deadline = performance.now() + 15_000
+    for (;;) {
+      const log = await readFile(logPath, "utf8")
+      if (probe(log)) return log
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+      if (performance.now() > deadline) throw new Error(`The daemon did not reach the expected state within 15 s: ${log}`)
+      await Bun.sleep(50)
+    }
+  }
+  try {
+    const health = await waitForHealth(daemon)
+    expect(health.ok).toBe(true)
+    expect(await until((log) => log.includes("Tend daemon ready."))).not.toContain("Boot: local hosting pass done")
+    await writeFile(release, "")
+    await until((log) => log.includes("Boot: local hosting pass done"))
+    const deadline = performance.now() + 15_000
+    let board = await snapshot(daemon.request)
+    while (board.stations.find(c => c.id === "gated")?.frame !== null) {
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+      if (performance.now() > deadline) throw new Error(`The gated station never went live: ${JSON.stringify(board)}`)
+      await Bun.sleep(50)
+      board = await snapshot(daemon.request)
+    }
+  } finally { await daemon.stop() }
+}, 30_000)
 
 test("an unsafe state-document.json is set aside and the daemon still serves health and an empty board", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-station-global-failure-"))

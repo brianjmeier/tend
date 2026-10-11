@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../boards/src/board-geometry"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES, BOARD_MAX_TEXT_CHARS } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
@@ -260,8 +261,8 @@ function layoutDiagram(graph: StateGraph, origin: Point, prefix: string, reserve
     const at = placed.at.get(node.id)!
     const x = origin.x + at.x, y = origin.y + at.y
     if (!finite(x, y, x + size.w, y + size.h)) refuse("layout coordinates overflow.")
-    boxes.set(node.id, { id: reserve(stateNodeId(prefix, node)), kind: boxKind(node), x, y, ...size,
-      ...(node.text === undefined ? {} : { text: node.text }) })
+    boxes.set(node.id, boardBoxShape({ id: reserve(stateNodeId(prefix, node)), kind: boxKind(node), x, y, ...size,
+      ...(node.text === undefined ? {} : { text: node.text }) }))
   }
   const arrows: Arrow[] = []
   const bends: Point[] = []

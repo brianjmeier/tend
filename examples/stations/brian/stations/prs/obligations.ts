@@ -1,0 +1,40 @@
+import { minted, obligations, type Obligation, type ObligationRow } from "./lib/rules-engine"
+import { threadsAwaitingAuthor, type GitHubFacts } from "./facts"
+import type { LaneName, PullRequest } from "./memory"
+
+type Facts = { pr: PullRequest; me: string }
+type ReviewFacts = Facts & { cutoff: number | null }
+
+export const manualReview = <F extends Facts>(lane: LaneName): Readonly<ObligationRow<F>> => ({
+  name: "pressed", when: (f) => f.pr.memory.pressed && f.pr.memory.pressedFor === lane, owed: () => [{ id: minted("manual-review:"), reason: "you asked for another review" }],
+})
+
+const promotionOf = (gh: GitHubFacts) => {
+  if (!gh.promoteOccurrence) throw new Error(`PR #${gh.number} has no promotion occurrence`)
+  return gh.promoteOccurrence
+}
+
+const fixRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation): Readonly<ObligationRow<Facts>> & { readonly events: (f: Facts) => readonly E[] } => ({
+  name, events, when: () => true, owed: (f) => events(f).map(obligation),
+})
+
+const FIX_ROWS = [
+  fixRow("promotion", (f) => f.pr.gh.promoteFrom === null ? [] : [f.pr.gh], (gh) => ({ id: `promotion:${promotionOf(gh)}`, reason: "stack rebase" })),
+  fixRow("conflict", (f) => f.pr.gh.hasConflicts ? [f.pr.gh] : [], (gh) => ({ id: `conflict:${gh.baseHead}`, reason: "conflict with base" })),
+  fixRow("ci", (f) => f.pr.gh.isCiFailing ? [f.pr.gh] : [], (gh) => ({ id: `ci:${gh.head}`, reason: "failing CI" })),
+  fixRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
+  fixRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
+  fixRow("drop", (f) => f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued], (drop) => ({ id: `drop:${drop.id}`, reason: "removed from merge queue" })),
+] as const satisfies readonly ObligationRow<Facts>[]
+
+const reviewWanted = (f: Facts) => f.pr.gh.requestedReviewers.includes(f.me) || f.pr.gh.approvalsShort > 0 || f.pr.gh.myLastVerdict?.state === "CHANGES_REQUESTED"
+const asksOwed = (f: ReviewFacts) => f.pr.gh.reviewAsks.filter(ask => f.cutoff === null || ask.createdAt > f.cutoff)
+const REVIEW_ROWS = [
+  { name: "wanted", when: (f) => reviewWanted(f) && f.pr.gh.myLastReviewAt !== f.pr.gh.head, owed: (f) => [{ id: `review-head:${f.pr.gh.head}`, reason: "review wanted" }] },
+  { name: "asks", when: () => true, owed: (f) => asksOwed(f).map((ask) => ({ id: `ask:${ask.id}`, reason: "review asked again" })) },
+  manualReview<ReviewFacts>("review"),
+] as const satisfies readonly ObligationRow<ReviewFacts>[]
+
+export const owesFix = (pr: PullRequest, me: string) => FIX_ROWS.some(row => row.events({ pr, me }).length > 0)
+export const fixObligations = obligations(FIX_ROWS, [], () => [])
+export const reviewObligations = obligations(REVIEW_ROWS, [], () => [])

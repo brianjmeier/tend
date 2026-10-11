@@ -1,6 +1,9 @@
+import { DrawingLayer, drawingLayers } from "./drawing-layer"
+import { dragRegion, type RegionDrag } from "./region-drag"
+import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
-import { browserPageFrames, type PageFrames } from "./page-bridge"
+import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
@@ -44,7 +47,7 @@ import { ISLAND_WORD, islandModelOf, type IslandVerb as IslandVerbName } from ".
 import { linkOpeningOf } from "../sheet/link-open"
 import { sheetCommandOf, TOOL_GLYPH, type SheetFocus } from "../sheet/sheet-keys"
 import type { BoardFocus, SessionOpening } from "../../../kit/src/index"
-import { useBoardFocus } from "./use-board-focus"
+import { paddedBox, useBoardFocus } from "./use-board-focus"
 import { useBoardPlaces } from "./board-places-port"
 import { placeOfTarget, type BoardPlace } from "./board-places"
 import { boardRefKey, boardRefOf, holderKey, holderOfTarget, sameHolder } from "../../../boards/src/board-holder"
@@ -52,6 +55,13 @@ import { heldIn, linkStandingOf, sessionNameOf, staleRefusal, type BoardsHeld, t
 import { useLinkHistory } from "./use-link-history"
 
 import {
+  decodeBoardShape,
+  type BoardPlacement,
+  boardElementSelector,
+  shiftBoardShape,
+  transformBoardShape,
+  freeBoardShape,
+  type BoardElementAnchor,
   BOARD_PATH_WIDTH_DEFAULT,
   BOARD_MAX_MERMAID_CHARS,
   BOARD_PATH_WIDTH_MAX,
@@ -145,6 +155,7 @@ import {
   normalizeBox,
   nudgeOps,
   hitIn,
+  hitShape,
   penCancel,
   penDown,
   penMove,
@@ -171,6 +182,7 @@ import { snapTargets } from "./snap"
 export const ZOOM_MIN = 0.1
 export const ZOOM_MAX = 10
 export { ZOOM_PER_100PX } from "./board-wheel"
+export { paddedBox }
 const FIT_MARGIN_PX = 40
 const FIT_ZOOM_MAX = 1
 export const BOARD_FALLBACK_VIEWPORT = { width: 800, height: 600 }
@@ -378,8 +390,9 @@ export const arrowRoute = (
   return renderedArrowRoute(shape, ends.from, ends.to)
 }
 
-export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardShape[] = shapes): Box | undefined => {
-  const byId = new Map(board.map((shape) => [shape.id, shape]))
+export const boundsOf = (shapes: readonly BoardShape[], board: readonly BoardShape[] = shapes): Box | undefined => boundsIn(shapes, board, new Map(board.map(shape => [shape.id, shape])))
+
+const boundsIn = (shapes: readonly BoardShape[], board: readonly BoardShape[], byId: ReadonlyMap<string, BoardShape>): Box | undefined => {
   let minX = Number.POSITIVE_INFINITY
   let minY = Number.POSITIVE_INFINITY
   let maxX = Number.NEGATIVE_INFINITY
@@ -647,6 +660,7 @@ const GlanceDot = ({ tone, x, y, stroke }: { readonly tone: Glance["tone"]; read
 
 const GlanceMark = ({
   shapeId,
+  units,
   glance,
   text,
   x,
@@ -655,6 +669,7 @@ const GlanceMark = ({
   onOpen,
 }: {
   readonly shapeId: string
+  readonly units: number
   readonly glance: Glance
   readonly text: string
   readonly x: number
@@ -662,8 +677,8 @@ const GlanceMark = ({
   readonly anchor: "start" | "middle"
   readonly onOpen?: () => void
 }) => {
-  const textWidth = text.length * 6.3
-  const total = GLANCE_DOT_R * 2 + GLANCE_GAP + textWidth
+  const textWidth = text.length * 6.3 * units
+  const total = (GLANCE_DOT_R * 2 + GLANCE_GAP) * units + textWidth
   const left = anchor === "middle" ? x - total / 2 : x
   return (
     <g
@@ -677,7 +692,7 @@ const GlanceMark = ({
       <title>{`Open ${glance.name}`}</title>
       <rect className="fill-transparent stroke-none" x={left - 2} y={y - LABEL_LINE_PX / 2} width={total + 4} height={LABEL_LINE_PX} />
       <GlanceDot tone={glance.tone} x={left + GLANCE_DOT_R} y={y} stroke="stroke-[1.25]" />
-      <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={y} textAnchor="start" dominantBaseline="middle" className={GLANCE_TEXT} style={{ fontSize: 10.5 }}>
+      <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={y} textAnchor="start" dominantBaseline="middle" className={GLANCE_TEXT} style={{ fontSize: 10.5 * units }}>
         {text}
       </text>
     </g>
@@ -758,6 +773,7 @@ const EXTERNAL_PATH = "M15 3h6v6M10 14 21 3M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-
 const LinkedCard = ({
   editing = false,
   shape,
+  units,
   glance,
   fill,
   open = false,
@@ -765,15 +781,16 @@ const LinkedCard = ({
 }: {
   readonly editing?: boolean
   readonly shape: Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
+  readonly units: number
   readonly glance: Glance
   readonly fill: string
   readonly open?: boolean
   readonly onOpen?: (event: { readonly metaKey?: boolean; readonly ctrlKey?: boolean }) => void
 }) => {
-  const title = boxTextLines(shape)
-  const lines = cardLines(title, glance, { x: shape.x, y: shape.y, w: shape.w, h: shape.h })
-  let y = shape.y + CARD_PAD_Y
-  const left = shape.x + CARD_PAD_X
+  const title = boxTextLines({ ...shape, w: shape.w / units, h: shape.h / units })
+  const lines = cardLines(title, glance, { x: shape.x, y: shape.y, w: shape.w / units, h: shape.h / units })
+  let y = shape.y + CARD_PAD_Y * units
+  const left = shape.x + CARD_PAD_X * units
   const accessible = `${glance.gone ? glance.beneath : `Open ${glance.name}`}${glance.subtitle === undefined ? "" : ` — ${glance.subtitle}`}`
   return (
     <g
@@ -800,8 +817,8 @@ const LinkedCard = ({
       ) : null}
       <rect className="fill-transparent stroke-none" x={shape.x} y={shape.y} width={shape.w} height={shape.h} />
       {lines.map((line, index) => {
-        const height = CARD_LINE(line.px)
-        y += line.gap
+        const height = CARD_LINE(line.px) * units
+        y += line.gap * units
         const mid = y + height / 2
         y += height
         if (editing && line.kind === "title") return null
@@ -809,10 +826,10 @@ const LinkedCard = ({
           return (
             <g key={index} data-card={line.kind}>
               <GlanceDot tone={glance.tone} x={left + GLANCE_DOT_R} y={mid} stroke="stroke-[1.5]" />
-              <text x={left + GLANCE_DOT_R * 2 + GLANCE_GAP} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px }}>
+              <text x={left + (GLANCE_DOT_R * 2 + GLANCE_GAP) * units} y={mid} dominantBaseline="middle" className="fill-muted font-sans stroke-none" style={{ fontSize: line.px * units }}>
                 {line.text}
               </text>
-              {line.face === undefined ? null : <CardProgram glance={glance} face={line.face} x={left + GLANCE_DOT_R * 2 + GLANCE_GAP + sansWidth(line.text, line.px) + CARD_FACE_GAP} mid={mid} height={height} px={line.px} />}
+              {line.face === undefined ? null : <CardProgram glance={glance} face={{ ...line.face, width: line.face.width * units }} x={left + (GLANCE_DOT_R * 2 + GLANCE_GAP) * units + (sansWidth(line.text, line.px) + CARD_FACE_GAP) * units} mid={mid} height={height} px={line.px * units} />}
               {
 }
               {glance.gone ? null : (
@@ -835,7 +852,7 @@ const LinkedCard = ({
               ? "fill-muted font-sans stroke-none"
               : `${fill} font-sans font-medium stroke-none`
         return (
-          <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} xmlSpace="preserve" style={{ fontSize: line.px, whiteSpace: "pre", tabSize: 4 }}>
+          <text key={index} data-card={line.kind} x={left} y={mid} dominantBaseline="middle" className={className} xmlSpace="preserve" style={{ fontSize: line.px * units, whiteSpace: "pre", tabSize: 4 }}>
             {line.text}
           </text>
         )
@@ -1022,6 +1039,193 @@ const shapeOfCard = (id: string, card: CarriedCard, at: { x: number; y: number }
   ...(card.revision === undefined ? {} : { revision: card.revision }),
 })
 
+const attachment = (shape: BoardShape | BoardAnchor): { anchor: BoardElementAnchor; placement: BoardPlacement | undefined } | undefined => {
+  if (typeof shape === "string" || shape.anchor === undefined) return undefined
+  return { anchor: shape.anchor, placement: "placement" in shape ? shape.placement : undefined }
+}
+
+const anchorBox = (anchor: BoardElementAnchor, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): Box | undefined => {
+  const page = board.shapes.find(shape => shape.id === anchor.page && shape.kind === "html")
+  if (page === undefined || page.kind !== "html") return undefined
+  const box = frames.get(page.id)?.locate(boardElementSelector(anchor.element))
+  if (box === undefined) return undefined
+  const at = boardPageOrigin(board, page.id, new Set())
+  const clip = box.region?.clip ?? box
+  return { x: at.x + clip.x, y: at.y + clip.y, w: clip.w, h: clip.h }
+}
+
+const anchorOrigin = (at: { anchor: BoardElementAnchor; placement: BoardPlacement | undefined }, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardPoint => {
+  const box = frames.get(at.anchor.page)?.locate(boardElementSelector(at.anchor.element))
+  const page = boardPageOrigin(board, at.anchor.page, new Set())
+  if (box !== undefined) {
+    const origin = box.region?.origin ?? box
+    return { x: page.x + origin.x, y: page.y + origin.y }
+  }
+  if (at.placement !== undefined) return { x: page.x + at.placement.x, y: page.y + at.placement.y }
+  return page
+}
+
+const anchorPaintOrder = (shapes: readonly BoardShape[]): BoardShape[] => {
+  const shown: BoardShape[] = []
+  const seen = new Set<string>()
+  const byId = new Map(shapes.map(shape => [shape.id, shape]))
+  const place = (shape: BoardShape) => {
+    if (seen.has(shape.id)) return
+    seen.add(shape.id)
+    const page = shape.anchor === undefined ? undefined : byId.get(shape.anchor.page)
+    if (page !== undefined) place(page)
+    shown.push(shape)
+  }
+  for (const shape of shapes) place(shape)
+  return shown
+}
+
+const anchorUnits = (at: { anchor: BoardElementAnchor; placement: BoardPlacement | undefined }, frames: ReadonlyMap<string, HtmlFrame>): number => frames.get(at.anchor.page)?.locate(boardElementSelector(at.anchor.element))?.region?.scale ?? at.placement?.scale ?? 1
+
+export const anchoredBoard = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardRecord => {
+  const shapes = anchorPaintOrder(board.shapes).map(shape => {
+    const at = attachment(shape)
+    const shown = at === undefined ? shape : transformBoardShape(shape, anchorOrigin(at, board, frames), anchorUnits(at, frames))
+    if ((shown.kind !== "arrow" && shown.kind !== "line") || (shape.kind !== "arrow" && shape.kind !== "line")) return shown
+    const endpoint = (raw: BoardAnchor, placed: BoardAnchor): BoardAnchor => {
+      const held = attachment(raw)
+      if (typeof raw === "string" || held === undefined) return placed
+      const origin = anchorOrigin(held, board, frames)
+      const units = anchorUnits(held, frames)
+      return { ...raw, x: raw.x * units + origin.x, y: raw.y * units + origin.y }
+    }
+    return { ...shown, from: endpoint(shape.from, shown.from), to: endpoint(shape.to, shown.to) }
+  })
+  return { ...board, shapes: shapes.map(shape => {
+    if (shape.kind !== "arrow" || shape.anchor !== undefined || shape.route !== "auto") return shape
+    const pages = lineAnchorPages(shape, shapes)
+    if (pages.size === 0) return shape
+    const points = routeArrowAmong(shape, shapes.filter(shape => shape.kind !== "html" || !pages.has(shape.id)))
+    return points === undefined ? shape : { ...shape, points }
+  }) }
+}
+
+export const anchoredEdits = (ops: readonly BoardOp[], board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardOp[] => {
+  const local = (shape: BoardShape, anchor: BoardElementAnchor): BoardShape => {
+    const at = { anchor, placement: shape.placement }
+    const origin = anchorOrigin(at, board, frames)
+    const units = anchorUnits(at, frames)
+    return transformBoardShape(shape, { x: -origin.x / units, y: -origin.y / units }, 1 / units)
+  }
+  return ops.map(op => {
+    if (op.op === "add" || op.op === "replace") {
+      let stored = op.shape.anchor === undefined ? op.shape : local(op.shape, op.shape.anchor)
+      if ((stored.kind === "arrow" || stored.kind === "line") && (op.shape.kind === "arrow" || op.shape.kind === "line")) {
+        const endpoint = (point: BoardAnchor): BoardAnchor => {
+          if (typeof point === "string" || point.anchor === undefined) return point
+          const origin = anchorOrigin({ anchor: point.anchor, placement: point.placement }, board, frames)
+          const units = anchorUnits({ anchor: point.anchor, placement: point.placement }, frames)
+          return { ...point, x: (point.x - origin.x) / units, y: (point.y - origin.y) / units }
+        }
+        stored = { ...stored, from: endpoint(op.shape.from), to: endpoint(op.shape.to) }
+      }
+      return { ...op, shape: stored }
+    }
+    if (op.op !== "set") return op
+    const shape = board.shapes.find(shape => shape.id === op.id)
+    if (shape === undefined) return op
+    const fields: Record<string, unknown> = { ...op.fields }
+    const shown = anchoredBoard(board, frames).shapes.find(held => held.id === shape.id)!
+    const at = attachment(shape)
+    const geometryKeys = ["x", "y", "w", "h", "wrapWidth", "points", "from", "to"]
+    if (at !== undefined && geometryKeys.some(key => key in fields)) {
+      const moved = decodeBoardShape({ ...shown, ...fields }, "moving shape", reason => { throw new Error(reason) })
+      const box = boundsOf([moved], anchoredBoard(board, frames).shapes)
+      const region = anchorBox(at.anchor, board, frames)
+      const inside = box === undefined || region === undefined || (box.x + box.w / 2 >= region.x && box.x + box.w / 2 <= region.x + region.w && box.y + box.h / 2 >= region.y && box.y + box.h / 2 <= region.y + region.h)
+      if (inside) {
+        const stored = local(moved, at.anchor)
+        for (const key of geometryKeys) if (key in fields && key in stored) fields[key] = Reflect.get(stored, key)
+      } else {
+        fields.anchor = null
+        for (const key of geometryKeys) if (key in moved) fields[key] = Reflect.get(moved, key)
+        if (shape.kind === "arrow" || shape.kind === "line") {
+          for (const part of ["from", "to"] as const) {
+            const raw = shape[part]
+            if (!(part in op.fields) && typeof raw !== "string" && raw.anchor !== undefined) fields[part] = raw
+          }
+        }
+      }
+    }
+    if (shape.kind === "arrow" || shape.kind === "line") {
+      for (const part of ["from", "to"] as const) {
+        const raw = shape[part]
+        const edited = op.fields[part]
+        if (typeof raw !== "string" && raw.anchor !== undefined && typeof edited === "object" && edited !== null && "x" in edited && "y" in edited && typeof edited.x === "number" && typeof edited.y === "number") {
+          const origin = anchorOrigin({ anchor: raw.anchor, placement: raw.placement }, board, frames)
+          const box = anchorBox(raw.anchor, board, frames)
+          const inside = box !== undefined && edited.x >= box.x && edited.x <= box.x + box.w && edited.y >= box.y && edited.y <= box.y + box.h
+          const units = anchorUnits({ anchor: raw.anchor, placement: raw.placement }, frames)
+          fields[part] = inside ? { ...raw, x: (edited.x - origin.x) / units, y: (edited.y - origin.y) / units } : { x: edited.x, y: edited.y }
+          if (!inside && shape.anchor !== undefined && (shown.kind === "arrow" || shown.kind === "line")) {
+            fields.anchor = null
+            const other = part === "from" ? "to" : "from"
+            const held = shape[other]
+            fields[other] = typeof held !== "string" && held.anchor !== undefined ? held : shown[other]
+            if (shown.kind === "arrow" && shown.points !== undefined) fields.points = shown.points
+          }
+        }
+      }
+    }
+    return { ...op, fields }
+  })
+}
+
+export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>, quote: (anchor: BoardElementAnchor, element: HtmlElementTarget) => void): Promise<BoardShape> => {
+  const pick = async (at: BoardPoint) => {
+    for (const page of [...board.shapes].reverse()) {
+      if (page.kind === "html" && at.x >= page.x && at.x <= page.x + page.w && at.y >= page.y && at.y <= page.y + page.h) {
+        const found = await frames.get(page.id)?.anchorAt({ x: at.x - page.x, y: at.y - page.y })
+        if (found !== null && found !== undefined) {
+          const anchor = { page: page.id, element: found.element }
+          quote(anchor, { selector: boardElementSelector(found.element), text: found.text, box: { x: found.box.x, y: found.box.y, w: found.box.w, h: found.box.h } })
+          return { anchor, placement: { x: (found.box.region?.stored ?? found.box).x, y: (found.box.region?.stored ?? found.box).y, scale: 1 }, page }
+        }
+      }
+    }
+    return undefined
+  }
+  if (shape.kind === "arrow" || shape.kind === "line") {
+    const endpoint = async (point: BoardAnchor): Promise<BoardAnchor> => {
+      if (typeof point === "string") return point
+      const found = await pick(point)
+      return found === undefined ? point : { ...point, anchor: found.anchor, placement: found.placement }
+    }
+    const from = await endpoint(shape.from)
+    const to = await endpoint(shape.to)
+    const a = typeof from === "string" ? board.shapes.find(candidate => candidate.id === from)?.anchor : from.anchor
+    const b = typeof to === "string" ? board.shapes.find(candidate => candidate.id === to)?.anchor : to.anchor
+    if (a !== undefined && b !== undefined && sameElementAnchor(a, b)) return { ...shape, from, to, anchor: a }
+    return { ...shape, from, to }
+  }
+  if (shape.kind === "file" || shape.kind === "html" || shape.kind === "mermaid" || shape.anchor !== undefined) return shape
+  const bounds = boundsOf([shape], board.shapes)
+  if (bounds === undefined) return shape
+  const found = await pick({ x: bounds.x + bounds.w / 2, y: bounds.y + bounds.h / 2 })
+  return found === undefined ? shape : { ...shape, anchor: found.anchor, placement: found.placement }
+}
+
+export const anchorMeasurements = (board: BoardRecord, frames: ReadonlyMap<string, HtmlFrame>): BoardAnchorMeasure[] => board.shapes.flatMap(shape => boardAnchorParts(shape).flatMap(({ part, value }) => {
+  if (value.anchor === undefined) return []
+  const frame = frames.get(value.anchor.page)
+  const selector = boardElementSelector(value.anchor.element)
+  const box = frame?.locate(selector)
+  if (frame === undefined || !frame.measures(selector)) return []
+  if (box === undefined) {
+    const page = board.shapes.find(candidate => candidate.id === value.anchor.page && candidate.kind === "html")
+    if (page?.kind === "html" && pageIds(page.html).has(value.anchor.element)) return []
+  }
+  const stored = box?.region?.stored ?? box
+  const placement = stored === undefined ? value.placement ?? { x: 0, y: 0, scale: 1 } : { x: stored.x, y: stored.y, scale: 1 }
+  if (box !== undefined && value.placement?.x === placement.x && value.placement.y === placement.y && value.placement.scale === placement.scale) return []
+  return [{ id: shape.id, part, anchor: value.anchor, placement, gone: box === undefined }]
+}))
+
 type Painted = { readonly shapes: readonly BoardShape[]; readonly byId: ReadonlyMap<string, BoardShape> }
 
 const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: new Map(shapes.map((shape) => [shape.id, shape])) })
@@ -1029,6 +1233,11 @@ const paintedOf = (shapes: readonly BoardShape[]): Painted => ({ shapes, byId: n
 const NO_SHAPES: readonly BoardShape[] = []
 
 const STILL_PAGE: HtmlShapeHooks = {
+  onEdit: () => Promise.resolve(false),
+  onEditing: () => {},
+  regions: [],
+  regionView: { phone: false, screenScale: 1, wheelPage: 1 },
+  drawings: [],
   goes: PLAIN_GOES,
   picking: false,
   live: false,
@@ -1052,11 +1261,49 @@ const PageEdge = ({ shape, scale, picking }: { readonly shape: BoardShape & { re
   return <rect data-page-edge={shape.id} x={shape.x - band} y={shape.y - band} width={shape.w + 2 * band} height={shape.h + 2 * band} fill="transparent" pointerEvents="all" className={picking ? "cursor-crosshair" : "cursor-move"} />
 }
 
+const arrowRouteAtUnits = (shape: Extract<BoardShape, { kind: "arrow" | "line" }>, byId: ReadonlyMap<string, BoardShape>, units: number): BoardPoint[] | undefined => {
+  if (units === 1) return arrowRoute(shape, byId)
+  const ends = arrowEnds(shape, byId)
+  if (ends === undefined) return undefined
+  const natural = transformBoardShape(shape, { x: 0, y: 0 }, 1 / units)
+  if (natural.kind !== "arrow" && natural.kind !== "line") throw new Error("Expected a line")
+  return renderedArrowRoute(natural, { x: ends.from.x / units, y: ends.from.y / units }, { x: ends.to.x / units, y: ends.to.y / units }).map(at => ({ x: at.x * units, y: at.y * units }))
+}
+
+const arrowLabelAtUnits = (shape: Extract<BoardShape, { kind: "arrow" | "line" }>, mid: BoardPoint, shapes: readonly BoardShape[], units: number) => {
+  if (units === 1) return boardArrowLabel(shape, mid, shapes)
+  const natural = transformBoardShape(shape, { x: 0, y: 0 }, 1 / units)
+  if (natural.kind !== "arrow" && natural.kind !== "line") throw new Error("Expected a line")
+  const label = boardArrowLabel(natural, { x: mid.x / units, y: mid.y / units }, shapes.filter(shape => shape.kind !== "html").map(shape => transformBoardShape(shape, { x: 0, y: 0 }, 1 / units)))
+  const point = (at: BoardPoint) => ({ x: at.x * units, y: at.y * units })
+  return { ...label, x: label.x * units, y: label.y * units, width: label.width * units, height: label.height * units, leader: label.leader === undefined ? undefined : { from: point(label.leader.from), to: point(label.leader.to) } }
+}
+
+export const hitDrawingShape = (shapes: readonly BoardShape[], at: BoardPoint, ends: PenWorld["ends"], reach: number, unitsOf: (shape: BoardShape) => number): BoardShape | undefined => {
+  for (const shape of [...shapes].reverse()) {
+    const units = unitsOf(shape)
+    if (shape.kind === "text" && units !== 1) {
+      const bounds = boardShapeBounds(transformBoardShape(shape, { x: 0, y: 0 }, 1 / units))
+      if (bounds !== undefined && at.x >= bounds.x0 * units - reach / 2 && at.x <= bounds.x1 * units + reach / 2 && at.y >= bounds.y0 * units - reach / 2 && at.y <= bounds.y1 * units + reach / 2) return shape
+    } else if ((shape.kind === "arrow" || shape.kind === "line") && shape.text) {
+      const route = arrowRouteAtUnits(shape, new Map(shapes.map(shape => [shape.id, shape])), units)
+      if (route !== undefined) {
+        const label = arrowLabelAtUnits(shape, routeMidpoint(route), shapes, units)
+        if (at.x >= label.x - label.width / 2 - reach / 2 && at.x <= label.x + label.width / 2 + reach / 2 && at.y >= label.y - label.height / 2 - reach / 2 && at.y <= label.y + label.height / 2 + reach / 2) return shape
+      }
+      const { text: _text, ...stroke } = shape
+      if (hitShape([stroke], at, ends, reach) !== undefined) return shape
+    } else if (hitShape([shape], at, ends, reach) !== undefined) return shape
+  }
+  return undefined
+}
+
 const Shape = memo(({
   html,
   page,
   editing = false,
   shape,
+  units,
   painted,
   selected,
   presence = false,
@@ -1080,6 +1327,7 @@ const Shape = memo(({
   readonly page: PageShowing
   readonly editing?: boolean
   readonly shape: BoardShape
+  readonly units: number
   readonly painted: Painted
   readonly diagram?: DiagramSurface
   readonly selected: boolean
@@ -1111,6 +1359,7 @@ const Shape = memo(({
     className: `${stroke} stroke-[1.5] fill-none ${preview ? "pointer-events-none" : pointer}${erasing ? " opacity-35" : ""}${
       shape.kind === "path" ? " [pointer-events:stroke]" : ""
     }`,
+    style: { strokeWidth: 1.5 * units },
     strokeLinejoin: "round" as const,
     strokeLinecap: "round" as const,
     ...(preview ? { strokeDasharray: "4 3" } : {}),
@@ -1124,14 +1373,14 @@ const Shape = memo(({
     case "diamond": {
       const cx = shape.x + shape.w / 2
       const cy = shape.y + shape.h / 2
-      const label = boxTextLines(shape)
-      const box = glance === undefined ? "fill-surface" : "fill-surface"
+      const label = boxTextLines({ ...shape, w: shape.w / units, h: shape.h / units })
+      const box = shape.anchor !== undefined && !shape.text?.trim() && glance === undefined ? "fill-none" : "fill-surface"
       return (
         <g {...common}>
           {shape.kind === "rect" ? (
             <>
-              <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} />
-              {isWashed(shape) ? <rect data-wash="" className={`${WASH_OF[color]} stroke-none`} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance)} /> : null}
+              <rect className={box} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance) * units} />
+              {isWashed(shape) ? <rect data-wash="" className={`${WASH_OF[color]} stroke-none`} x={shape.x} y={shape.y} width={shape.w} height={shape.h} rx={rectRadiusOf(shape, glance) * units} /> : null}
             </>
           ) : shape.kind === "ellipse" ? (
             <ellipse className={box} cx={cx} cy={cy} rx={shape.w / 2} ry={shape.h / 2} />
@@ -1143,16 +1392,16 @@ const Shape = memo(({
           )}
           {selected ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence={presence} /> : null}
           {glance === undefined ? (
-            <Label x={cx} y={cy} lines={editing ? [] : label} fill={fill} />
+            <Label x={cx} y={cy} lines={editing ? [] : label} fill={fill} px={TEXT_SIZE_PX.s * units} />
           ) : (
-            <LinkedCard editing={editing} shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
+            <LinkedCard units={units} editing={editing} shape={shape} glance={glance} fill={fill} open={open} {...(onOpen === undefined ? {} : { onOpen })} />
           )}
           {goes === undefined || onGo === undefined ? null : <GoCorner shape={shape} mark={goes} onGo={(how) => onGo(shape, how)} />}
         </g>
       )
     }
     case "text": {
-      const lines = textShapeLines(shape)
+      const lines = textShapeLines({ ...shape, ...(shape.wrapWidth === undefined ? {} : { wrapWidth: shape.wrapWidth / units }) })
       return (
         <g {...common}>
           {extent === undefined ? null : <SelectionRing box={extent} pad={pad} presence={presence} />}
@@ -1162,11 +1411,12 @@ const Shape = memo(({
             lines={editing ? [] : lines}
             anchor="start"
             fill={fill}
-            px={TEXT_SIZE_PX[shape.size ?? "s"]}
+            px={TEXT_SIZE_PX[shape.size ?? "s"] * units}
             bold={shape.bold === true}
           />
           {glance === undefined ? null : (
             <GlanceMark
+              units={units}
               shapeId={shape.id}
               glance={glance}
               text={glance.beneath}
@@ -1181,11 +1431,11 @@ const Shape = memo(({
     }
     case "arrow":
     case "line": {
-      const route = arrowRoute(shape, byId)
+      const route = arrowRouteAtUnits(shape, byId, units)
       if (route === undefined) return null
       const mid = routeMidpoint(route)
-      const label = boardArrowLabel(shape, mid, painted.shapes)
-      const drawing = boardLineDrawing(shape, route)
+      const label = arrowLabelAtUnits(shape, mid, painted.shapes, units)
+      const drawing = boardLineDrawing(shape, route, BOARD_PATH_WIDTH_DEFAULT * units)
       const { shaft } = drawing
       const dash = drawing.dash === undefined ? {} : { strokeDasharray: drawing.dash.join(" ") }
       return (
@@ -1208,9 +1458,10 @@ const Shape = memo(({
           )}
           <LineHeads id={shape.id} drawing={drawing} fill={fill} />
           {!shape.text || label.leader === undefined ? null : <line x1={label.leader.from.x} y1={label.leader.from.y} x2={label.leader.to.x} y2={label.leader.to.y} className="stroke-board-muted stroke-[0.75]" strokeDasharray="2 3" />}
-          <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} halo />
+          <Label x={label.x} y={label.y} lines={!editing && shape.text ? label.lines : []} fill={fill} px={TEXT_SIZE_PX.s * units} halo />
           {glance === undefined ? null : (
             <GlanceMark
+              units={units}
               shapeId={shape.id}
               glance={glance}
               text={glance.beneath}
@@ -1257,6 +1508,7 @@ const Shape = memo(({
           {selected ? <SelectionRing box={{ x: shape.x, y: shape.y, w: shape.w, h: shape.h }} pad={pad} presence={presence} /> : null}
           {glance === undefined ? null : (
             <GlanceMark
+              units={units}
               shapeId={shape.id}
               glance={glance}
               text={glance.beneath}
@@ -1276,10 +1528,11 @@ const Shape = memo(({
           <polyline
             className="fill-none"
             points={shape.points.map((point) => `${point.x},${point.y}`).join(" ")}
-            {...(shape.width === undefined ? {} : { style: { strokeWidth: shape.width } })}
+            {...(shape.width === undefined ? {} : { style: { strokeWidth: shape.width * units } })}
           />
           {glance === undefined ? null : (
             <GlanceMark
+              units={units}
               shapeId={shape.id}
               glance={glance}
               text={glance.beneath}
@@ -1494,6 +1747,7 @@ export function BoardCanvas({
   reachOf,
   place,
   focus,
+  onNeedsRoom,
   fitting,
   prefersReducedMotion,
   companion,
@@ -1545,6 +1799,7 @@ export function BoardCanvas({
   readonly onDropped?: (board: string) => void
   readonly place?: { readonly card: CarriedCard; readonly nonce: number }
   readonly focus?: BoardFocus
+  readonly onNeedsRoom?: (px: number) => void
   readonly fitting: CameraFit
   readonly prefersReducedMotion: () => boolean
   readonly reachOf?: (source: { readonly machine: string; readonly root: string; readonly path: string }) => CardReach
@@ -1589,17 +1844,29 @@ export function BoardCanvas({
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
   const startComment = (shape: BoardShape, at: BoardPoint, element?: HtmlElementTarget) => {
+    let quoted = element
+    if (shape.anchor !== undefined) {
+      const page = byId.get(shape.anchor.page)
+      if (page?.kind === "html") {
+        const selector = boardElementSelector(shape.anchor.element)
+        const found = htmlFrames.current.get(page.id)?.locate(selector)
+        const cached = pickedQuotes.current.get(JSON.stringify(shape.anchor))
+        quoted = { selector, text: found?.text ?? cached?.text ?? "", ...(found === undefined ? {} : { box: { x: found.x, y: found.y, w: found.w, h: found.h } }) }
+      }
+    }
     const painted = boxOf(shape)
     composerOpener.current = undefined
     setComposer({
       kind: "new",
-      target: { shape: shape.id, ...(element === undefined ? {} : { element }), at, ...(painted === undefined ? {} : { box: painted }) },
+      target: { shape: shape.id, ...(quoted === undefined ? {} : { element: quoted }), at, ...(painted === undefined ? {} : { box: painted }) },
       board: activeId ?? "",
     })
   }
   const unsentAnswers = useRef(new Map<string, string>())
   const htmlFrames = useRef(new Map<string, HtmlFrame>())
   const [htmlTick, setHtmlTick] = useState(0)
+  const [editingPage, setEditingPage] = useState<string>()
+  const pickedQuotes = useRef(new Map<string, HtmlElementTarget>())
   const commentBoardKey = JSON.stringify([address, activeId])
   useEffect(() => {
     setComposer(undefined)
@@ -1769,12 +2036,50 @@ export function BoardCanvas({
   const [paint] = useState(() => boardPainter())
   const [, setRouteFrame] = useState(0)
   const [liveRouter] = useState(() =>
-    frameRouter({ route: routeArrow, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
+    frameRouter({ route: (arrow, shapes) => {
+      const pages = new Set([arrow.anchor?.page])
+      for (const end of [arrow.from, arrow.to]) {
+        if (typeof end === "string") pages.add(shapes.find(shape => shape.id === end)?.anchor?.page)
+      }
+      return routeArrow(arrow, shapes.filter(shape => shape.kind !== "html" || !pages.has(shape.id)))
+    }, frame: liveFrames, onStale: () => flushSync(() => setRouteFrame((frame) => frame + 1)) }),
   )
   useEffect(() => () => liveRouter.dispose(), [liveRouter])
   const [pageHeights, setPageHeights] = useState<ReadonlyMap<string, number>>(() => new Map())
   const painting = paint(stored, pending, activeId)
-  const board = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
+  const fitted = useMemo(() => fittedPages(painting, pageHeights), [painting, pageHeights])
+  const editWorld = useRef({ board: fitted, boardId: activeId, selector })
+  editWorld.current = { board: fitted, boardId: activeId, selector }
+  const board = useMemo(() => fitted === undefined ? undefined : anchoredBoard(fitted, htmlFrames.current), [fitted, htmlTick])
+  const measuring = useRef(false)
+  useEffect(() => {
+    if (fitted === undefined || activeId === undefined || measuring.current) return
+    const measures = anchorMeasurements(fitted, htmlFrames.current).slice(0, 200)
+    if (measures.length === 0) return
+    measuring.current = true
+    void client.patchBoard({ ...selector, board: activeId, expectedRevision: fitted.revision, ops: measures.map(measure => ({ op: "measure", ...measure })) }).then(
+      () => { measuring.current = false; setHtmlTick(tick => tick + 1) },
+      error => { measuring.current = false; if (!(error instanceof Error && error.message.includes("revision"))) setRefusal(error instanceof Error ? error.message : String(error)) },
+    )
+  }, [fitted, activeId, htmlTick])
+  const clipPrefix = useId().replaceAll(":", "-")
+  const regionClips = useMemo(() => {
+    const clips = new Map<string, { id: string; box: Box; page: string }>()
+    for (const shape of fitted?.shapes ?? []) {
+      if (shape.anchor !== undefined) {
+        const key = JSON.stringify(shape.anchor)
+        if (!clips.has(key)) {
+          const clip = htmlFrames.current.get(shape.anchor.page)?.locate(boardElementSelector(shape.anchor.element))?.region?.clip
+          if (clip !== undefined && fitted !== undefined) {
+            const page = boardPageOrigin(fitted, shape.anchor.page, new Set())
+            const id = clipPrefix + Array.from(key).map(char => char.codePointAt(0)!.toString(16)).join("-")
+            clips.set(key, { id, page: shape.anchor.page, box: { x: page.x + clip.x, y: page.y + clip.y, w: clip.w, h: clip.h } })
+          }
+        }
+      }
+    }
+    return clips
+  }, [fitted, htmlTick, clipPrefix])
   const shapes = board?.shapes ?? NO_SHAPES
   const alignmentTargets = useMemo(() => snapTargets(shapes), [shapes])
   const undrafted = useMemo(() => paintedOf(shapes), [shapes])
@@ -1790,14 +2095,23 @@ export function BoardCanvas({
         : editor?.kind === "diagram"
           ? originalSource?.kind !== "mermaid" || editor.shown === originalSource.source || editor.shown === "" ? undefined : { op: "set", id: editor.id, fields: { source: editor.shown } }
           : undefined
-    return draftOp === undefined ? board : applyOpsLocally(board, [draftOp])
-  }, [board, byId, editor])
+    if (draftOp === undefined) return board
+    const proposed = applyOpsLocally(fitted, [draftOp])
+    return proposed === undefined ? undefined : anchoredBoard(proposed, htmlFrames.current)
+  }, [board, fitted, byId, editor])
   const painted = useMemo(() => (draftBoard === undefined || draftBoard === board ? undrafted : paintedOf(draftBoard.shapes)), [draftBoard, board, undrafted])
   const paintedShapes = painted.shapes
   const paintedById = painted.byId
   const selection = new Set(board?.selection ?? [])
-  const world: PenWorld = { shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale), slop: slopAt(camera.scale), snap: { targets: alignmentTargets, scale: camera.scale } }
+  const world: PenWorld = { pick: (shapes, at, reach) => hitDrawingShape(shapes, at, world.ends, reach, shape => shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)), shapes, selection, ends: (line) => arrowEnds(line, byId), reach: reachFor("mouse", camera.scale), slop: slopAt(camera.scale), snap: { targets: alignmentTargets, scale: camera.scale } }
   const worldFor = (pointerType: string): PenWorld => ({ ...world, reach: reachFor(pointerOf(pointerType), camera.scale) })
+  const worldAt = (pointer: string, at: BoardPoint): PenWorld => {
+    const held = worldFor(pointer)
+    return { ...held, shapes: held.shapes.filter(shape => {
+      const clip = shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))?.box
+      return clip === undefined || (at.x >= clip.x && at.x <= clip.x + clip.w && at.y >= clip.y && at.y <= clip.y + clip.h)
+    }) }
+  }
   const selectedBy = board?.selectedBy
   const agentSelection =
     selectedBy !== undefined && selectedBy !== "user" && "session" in selectedBy ? selectedBy.session : undefined
@@ -1860,13 +2174,15 @@ export function BoardCanvas({
     boxOf: (ids) => extentOf(world, new Set(ids)),
     pages: htmlFrames.current,
     pagesLoaded: htmlTick,
-    frame: (box, page) => frameCamera(box, viewport(), page ? "width" : "both"),
+    frame: (box, page) => frameCamera(paddedBox(box), viewport(), page ? "width" : "both"),
     heldCamera: () => (activeId === undefined ? undefined : cameras.current.get(activeId)?.camera) ?? camera,
     settleCamera,
     steerCamera,
     frames: liveFrames,
     prefersReducedMotion,
     timers: diagramTimers,
+    needsRoom: onNeedsRoom,
+    viewportWidth: canvasViewport.width,
   })
   const moveCamera = (next: Camera | ((held: Camera) => Camera)) => {
     stopGlide()
@@ -1963,6 +2279,8 @@ export function BoardCanvas({
     if (to !== null) follow.current(to, how)
   }, [])
 
+  const wheelWorld = useRef({ board, camera, activeId })
+  wheelWorld.current = { board, camera, activeId }
   useEffect(() => {
     const element = surface.current
     if (element === null) return
@@ -1977,19 +2295,35 @@ export function BoardCanvas({
         steerCamera((standing) => wheelCamera(standing, wheel))
       }
     }
+    const queue = (deltaX: number, deltaY: number, zoom: boolean, at: BoardPoint) => {
+      if (deltaX === 0 && deltaY === 0) return
+      queued = queued === null || queued.zoom !== zoom
+        ? { deltaX, deltaY, zoom, at }
+        : { deltaX: queued.deltaX + deltaX, deltaY: queued.deltaY + deltaY, zoom, at }
+      if (frame === null) frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : (flush(), null)
+    }
     const onWheel = (event: WheelEvent) => {
       event.preventDefault()
       const rect = element.getBoundingClientRect()
       const at = { x: event.clientX - rect.left, y: event.clientY - rect.top }
       const zoom = event.ctrlKey || event.metaKey
-      const moved = wheelPixels(event, rect.height)
-      queued =
-        queued === null || queued.zoom !== zoom
-          ? { deltaX: moved.x, deltaY: moved.y, zoom, at }
-          : { deltaX: queued.deltaX + moved.x, deltaY: queued.deltaY + moved.y, zoom, at }
-      if (frame === null) {
-        frame = typeof requestAnimationFrame === "function" ? requestAnimationFrame(flush) : (flush(), null)
+      const moved = { ...wheelPixels(event, rect.height) }
+      if (!zoom && event.shiftKey) { if (moved.x === 0) moved.x = moved.y; moved.y = 0 }
+      const sentByPage = event.target instanceof Element && event.target.closest("iframe") !== null
+      if (!zoom && moved.x !== 0 && !sentByPage) {
+        const held = wheelWorld.current
+        const local = { x: (at.x - held.camera.x) / held.camera.scale, y: (at.y - held.camera.y) / held.camera.scale }
+        const page = [...held.board?.shapes ?? []].reverse().find(shape => shape.kind === "html" && local.x >= shape.x && local.x <= shape.x + shape.w && local.y >= shape.y && local.y <= shape.y + shape.h)
+        const html = page === undefined ? undefined : htmlFrames.current.get(page.id)
+        if (page?.kind === "html" && html !== undefined) {
+          queue(0, moved.y, false, at)
+          void html.scrollRegion({ x: local.x - page.x, y: local.y - page.y }, moved.x).then(dx => {
+            if (wheelWorld.current.activeId === held.activeId) queue(dx, 0, false, at)
+          }, error => setRefusal(error instanceof Error ? error.message : String(error)))
+          return
+        }
       }
+      queue(moved.x, moved.y, zoom, at)
     }
     element.addEventListener("wheel", onWheel, { passive: false })
     return () => {
@@ -2012,9 +2346,29 @@ export function BoardCanvas({
     setRefusal(undefined)
     touch()
     if (remembered === "record" && onBoard === activeId && seen !== undefined && !legacyDeletion) {
-      setHistory(onBoard, record(history, seen, ops))
+      setHistory(onBoard, record(history, fitted ?? seen, anchoredEdits(ops, fitted ?? seen, htmlFrames.current)))
     }
-    const sent = [...ops]
+    const sent = remembered === "record" && onBoard === activeId && fitted !== undefined ? anchoredEdits(ops, fitted, htmlFrames.current) : [...ops]
+    if (onBoard === activeId && fitted !== undefined) {
+      const proposed = applyOpsLocally(fitted, sent)
+      for (const op of [...sent]) {
+        let id: string | undefined
+        if (op.op === "add" || op.op === "replace") id = op.shape.id
+        else if (op.op === "set") id = op.id
+        const shape = id === undefined ? undefined : proposed?.shapes.find(shape => shape.id === id)
+        if (shape !== undefined) {
+          for (const { part, value } of boardAnchorParts(shape)) {
+            if (value.anchor !== undefined) {
+              const selector = boardElementSelector(value.anchor.element)
+              const box = htmlFrames.current.get(value.anchor.page)?.locate(selector)
+              const cached = pickedQuotes.current.get(JSON.stringify(value.anchor))
+              const quote = box === undefined ? cached : { selector, text: box.text, box: { x: box.x, y: box.y, w: box.w, h: box.h } }
+              if (quote !== undefined) sent.push({ op: "mark", id: shape.id, part, quote })
+            }
+          }
+        }
+      }
+    }
     const standing = boardFrom(boards, onBoard)
     const inFlight = pending.filter((entry) => entry.board === onBoard)
     const revision = Math.max(standing?.revision ?? 0, ...inFlight.map((entry) => entry.revision)) + 1
@@ -2470,7 +2824,7 @@ export function BoardCanvas({
       }
       case "place":
         if (standing.value.trim().length === 0) return
-        patch(coloured([{ op: "add", shape: { id: standing.id, kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
+        patchDrawing(coloured([{ op: "add", shape: { id: standing.id, kind: "text", x: standing.at.x, y: standing.at.y, text: standing.value } }]))
         setTool("select")
         return
       case "tab": {
@@ -2513,7 +2867,19 @@ export function BoardCanvas({
     } catch {
     }
   }
+  const regionPan = useRef<{ pointer: number; board: string | undefined; drag: RegionDrag; frame: HtmlFrame; at: BoardPoint } | null>(null)
   const startPan = (event: React.PointerEvent<HTMLDivElement>) => {
+    regionPan.current = null
+    if (event.pointerType === "touch" && (tool === "hand" || spaceHeld.current) && fitted !== undefined) {
+      const at = toBoard(event)
+      const region = [...regionClips.values()].find(({ box }) => at.x >= box.x && at.x <= box.x + box.w && at.y >= box.y && at.y <= box.y + box.h)
+      const frame = region === undefined ? undefined : htmlFrames.current.get(region.page)
+      if (region !== undefined && frame !== undefined) {
+        const page = boardPageOrigin(fitted, region.page, new Set())
+        const down = { x: event.clientX, y: event.clientY }
+        regionPan.current = { pointer: event.pointerId, board: activeId, drag: { direction: "pending", start: down, last: down }, frame, at: { x: at.x - page.x, y: at.y - page.y } }
+      }
+    }
     pan.current = { x: event.clientX, y: event.clientY, cx: camera.x, cy: camera.y, moved: false }
     setPanning(true)
     holdGesture({ kind: "pan", from: toBoard(event) })
@@ -2583,7 +2949,7 @@ export function BoardCanvas({
     if (touches.current.size < 2) {
       if (!penSeen.current || tool === "comment") return false
       const at = toBoard(event)
-      const fingerWorld = worldFor(event.pointerType)
+      const fingerWorld = worldAt(event.pointerType, at)
       const handles = handlesPressed(event)
       const onHandle = handles.handle !== undefined || handles.group !== undefined || handles.waypoint !== undefined || handles.endpoint !== undefined
       const under = hitIn(fingerWorld, at)
@@ -2597,6 +2963,7 @@ export function BoardCanvas({
       capture(event)
       return true
     }
+    regionPan.current = null
     if (pinch.current === null) {
       const [first, second] = [...touches.current.entries()]
       if (first === undefined || second === undefined) return true
@@ -2656,7 +3023,7 @@ export function BoardCanvas({
     if (tool === "comment") {
       const at = toBoard(event)
       const edge = pageEdgeOf(event)
-      const under = (edge === undefined ? undefined : byId.get(edge)) ?? hitIn(worldFor(event.pointerType), at)
+      const under = (edge === undefined ? undefined : byId.get(edge)) ?? hitIn(worldAt(event.pointerType, at), at)
       if (under === undefined) {
         startPan(event)
         return
@@ -2669,7 +3036,7 @@ export function BoardCanvas({
     if (card !== null && card.getAttribute("data-gone") === null) return
     if ((target?.closest?.("[data-board-go-corner]") ?? null) !== null) return
     const at = toBoard(event)
-    const next = penDown(tool, worldFor(event.pointerType), {
+    const next = penDown(tool, worldAt(event.pointerType, at), {
       at,
       shift: event.shiftKey,
       pointerType: pointerOf(event.pointerType),
@@ -2695,6 +3062,22 @@ export function BoardCanvas({
       }
     }
     if (touchMove(event)) return
+    const region = regionPan.current
+    if (region !== null && region.pointer === event.pointerId) {
+      const step = dragRegion(region.drag, { x: event.clientX, y: event.clientY })
+      if (step.kind === "waiting") return
+      if (step.kind === "board") regionPan.current = null
+      else {
+        region.drag = step.drag
+        pan.current = null
+        stopGlide()
+        if (step.dy !== 0) steerCamera(held => ({ ...held, y: held.y + step.dy }))
+        void region.frame.scrollRegion(region.at, step.dx).then(dx => {
+          if (wheelWorld.current.activeId === region.board && dx !== 0) steerCamera(held => ({ ...held, x: held.x - dx }))
+        }, error => setRefusal(error instanceof Error ? error.message : String(error)))
+        return
+      }
+    }
     const standing = pan.current
     if (standing !== null) {
       const dx = event.clientX - standing.x
@@ -2708,10 +3091,16 @@ export function BoardCanvas({
     if (gestureRef.current.kind === "idle") return
     paintGesture(penMove(gestureRef.current, worldFor(event.pointerType), toBoard(event), event.shiftKey, event.metaKey || event.ctrlKey))
   }
+  const patchDrawing = (ops: readonly BoardOp[]) => {
+    const additions = ops.filter(op => op.op === "add")
+    if (board === undefined || htmlFrames.current.size === 0 || additions.length === 0) { patch(ops); return }
+    void Promise.all(ops.map(async op => op.op === "add" ? { ...op, shape: await anchorDrawing(op.shape, board, htmlFrames.current, (anchor, quote) => pickedQuotes.current.set(JSON.stringify(anchor), quote)) } : op)).then(patch, error => setRefusal(error instanceof Error ? error.message : String(error)))
+  }
   const onPointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
     const pen = event.pointerType === "pen" && penDownId.current === event.pointerId
     if (pen) penDownId.current = null
     if (touchUp(event)) return
+    if (regionPan.current?.pointer === event.pointerId) { regionPan.current = null; setPanning(false) }
     const panned = pan.current
     pan.current = null
     const standing = gestureRef.current
@@ -2731,6 +3120,10 @@ export function BoardCanvas({
       const tap: Tap = { at: toSheet(event), time: diagramTimers.now() }
       const pair = isDoubleTap(lastTap.current, tap)
       lastTap.current = pair ? undefined : tap
+      if (pair && pressed?.kind === "html") {
+        void htmlFrames.current.get(pressed.id)?.editAt({ x: at.x - pressed.x, y: at.y - pressed.y }).catch(error => setRefusal(error instanceof Error ? error.message : String(error)))
+        return
+      }
       if (pair && pressed?.kind === "mermaid") {
         openEditorOn(pressed)
         return
@@ -2763,7 +3156,7 @@ export function BoardCanvas({
             : effect.ops.map((op) =>
                 op.op === "add" && op.shape.kind === "path" ? { ...op, shape: { ...op.shape, width } } : op,
               )
-        patch(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
+        patchDrawing(coloured(effect.select === undefined ? ops : [...ops, { op: "select", ids: effect.select }]))
         if (held !== "select" && held !== "path" && held !== "smart" && held !== "eraser") setTool("select")
         return
       }
@@ -3090,6 +3483,8 @@ export function BoardCanvas({
     setTool("select")
   }
   const htmlHooksHeld = useRef(new Map<string, HtmlShapeHooks>())
+  const hooksOnBoard = useRef(activeId)
+  if (hooksOnBoard.current !== activeId) { htmlHooksHeld.current.clear(); hooksOnBoard.current = activeId }
   const pageDiagrams = useMemo<PageDiagrams>(
     () => ({ theme: diagramTheme.appearance, draw: (id, source) => diagrams.render(id.replace(/[^A-Za-z0-9_-]/g, "-"), source, diagramTheme) }),
     [diagrams, diagramTheme],
@@ -3104,14 +3499,79 @@ export function BoardCanvas({
     if ([...pageHeights.keys()].some((id) => !present.has(id))) setPageHeights((standing) => new Map([...standing].filter(([id]) => present.has(id))))
     retainedReport.current?.({ glances: glancesHeld.current.size, htmlHooks: htmlHooksHeld.current.size })
   }, [board])
+  const pageRegions = useMemo(() => {
+    const pages = new Map<string, Map<string, BoardShape[]>>()
+    for (const shape of fitted?.shapes ?? []) {
+      if (shape.anchor !== undefined) {
+        const regions = pages.get(shape.anchor.page) ?? new Map<string, BoardShape[]>()
+        const held = regions.get(shape.anchor.element) ?? []
+        held.push(shape)
+        regions.set(shape.anchor.element, held)
+        pages.set(shape.anchor.page, regions)
+      }
+    }
+    return new Map([...pages].map(([page, regions]) => [page, [...regions].map(([element, shapes]): PageRegion => {
+      const labels = shapes.flatMap(shape => {
+        if (shape.link !== undefined) return [10.5]
+        if (!("text" in shape) || !shape.text?.trim()) return []
+        return [shape.kind === "text" ? TEXT_SIZE_PX[shape.size ?? "s"] : 12]
+      })
+      return { element, bounds: boundsOf(shapes) ?? { x: 0, y: 0, w: 0, h: 0 }, minimumLabel: labels.length === 0 ? null : Math.min(...labels) }
+    })] as const))
+  }, [fitted])
+  const regionView = useMemo(() => ({ phone, screenScale: restCamera.scale, wheelPage: restRoom.viewport.height }), [phone, restCamera.scale, restRoom.viewport.height])
+  const pageDrawings = useMemo(() => new Map(shapes.flatMap((page, index) => {
+    if (page.kind !== "html") return []
+    const hits = shapes.slice(index + 1).flatMap((shape): import("./page-bridge").PageHit[] => {
+      if (shape.kind === "html") return []
+      const box = boundsIn([shape], shapes, byId)
+      const clip = shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))?.box
+      if (clip !== undefined && box !== undefined && !boxesTouch(box, clip)) return []
+      const clipped = clip === undefined ? {} : { clip: { x: clip.x - page.x, y: clip.y - page.y, w: clip.w, h: clip.h } }
+      if (box === undefined || box.x > page.x + page.w || box.x + box.w < page.x || box.y > page.y + page.h || box.y + box.h < page.y) return []
+      if (shape.kind === "path" || shape.kind === "arrow" || shape.kind === "line") {
+        const points = shape.kind === "path" ? shape.points : arrowRoute(shape, byId)
+        if (points === undefined) return []
+        return [{ kind: "stroke", points: points.map(point => ({ x: point.x - page.x, y: point.y - page.y })), width: 12, ...clipped }]
+      }
+      const kind = shape.kind === "ellipse" || shape.kind === "diamond" ? shape.kind : "box"
+      return [{ kind, filled: shape.kind === "text" || shape.anchor === undefined || ("text" in shape && !!shape.text?.trim()) || shape.link !== undefined, x: box.x - page.x, y: box.y - page.y, w: box.w, h: box.h, ...clipped }]
+    })
+    return [[page.id, hits] as const]
+  })), [shapes, byId, regionClips])
   const pagesLive = (tool === "select" || tool === "comment") && restCamera.scale >= PAGE_INPUT_SCALE && handleHand === "fine" && !touchUi && !spaceDown
   const htmlHooksOf = (shape: BoardShape): HtmlShapeHooks => {
     const picked = composer?.kind === "new" && composer.target.shape === shape.id ? composer.target.element?.selector : undefined
     const held = htmlHooksHeld.current.get(shape.id)
-    const live = pagesLive && pageShowingOf(shape) === "live"
-    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames) return held
+    const regions = pageRegions.get(shape.id) ?? STILL_PAGE.regions
+    const drawings = pageDrawings.get(shape.id) ?? STILL_PAGE.drawings
+    const live = (pagesLive || editingPage === shape.id) && pageShowingOf(shape) === "live"
+    if (held !== undefined && held.picking === commenting && held.picked === picked && held.diagrams === pageDiagrams && held.goes === goes && held.live === live && held.frames === pageFrames && held.drawings === drawings && held.regions === regions && held.regionView === regionView) return held
     const id = shape.id
     const hooks: HtmlShapeHooks = {
+      onEditing: held?.onEditing ?? (active => setEditingPage(page => {
+        if (active) return id
+        return page === id ? undefined : page
+      })),
+      onEdit: held?.onEdit ?? (async (edit: PageLabelEdit, source: string) => {
+        const current = editWorld.current
+        const page = current.board?.shapes.find(shape => shape.id === id)
+        if (current.boardId !== activeId || page?.kind !== "html" || page.html !== source || current.board === undefined || current.boardId === undefined) {
+          setRefusal("The page changed while this label was edited. Its current words were kept.")
+          return false
+        }
+        try {
+          await client.patchBoard({ ...current.selector, board: current.boardId, expectedRevision: current.board.revision, ops: [{ op: "edit", id, ...edit }] })
+          setRefusal(undefined)
+          return true
+        } catch (error) {
+          setRefusal(error instanceof Error ? error.message : String(error))
+          return false
+        }
+      }),
+      regions,
+      regionView,
+      drawings,
       goes,
       diagrams: pageDiagrams,
       picking: commenting,
@@ -3129,6 +3589,81 @@ export function BoardCanvas({
     return hooks
   }
   const panelRows = numbered.map(({ comment, number }) => ({ comment, number, label: targetLabel(comment.target, paintedById.get(comment.target.shape)) }))
+
+  const paintShape = (standing: BoardShape) => {
+    const following = live?.touched.has(standing.id) === true
+    const shape = following ? (livePainted.byId.get(standing.id) ?? standing) : standing
+    const glance = glanceFor(shape)
+    const selected = selection.has(shape.id)
+    const clip = following || shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))
+    return (
+      <g key={shape.kind === "html" ? `${activeId}:${shape.id}` : shape.id} {...(clip === undefined ? {} : { clipPath: `url(#${clip.id})` })}>
+      <Shape
+        shape={shape}
+        units={shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)}
+        page={pageShowingOf(shape)}
+        {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
+        painted={following ? livePainted : painted}
+        editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
+        selected={selected}
+        {...(selected ? { presence: agentSelection !== undefined, scale: camera.scale } : {})}
+        {...(!selected && commenting && shape.kind === "html" ? { scale: restCamera.scale } : {})}
+        pointer={shapePointer}
+        {...(glance === undefined
+          ? {}
+          : {
+              glance,
+              open: shape.link?.session !== undefined && openSessionIds.has(shape.link.session),
+              onOpenLinked: openLinked,
+            })}
+        {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
+        {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
+        erasing={erasing.has(shape.id)}
+        {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
+        {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
+        {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goes(shape.link.to), onGo: followLink })}
+      />
+      </g>
+    )
+  }
+  const shownShapes = paintedShapes.filter(shape => shape.anchor === undefined || pagesShowing.get(shape.anchor.page) === "live").map(shape => live?.touched.has(shape.id) === true ? livePainted.byId.get(shape.id) ?? shape : shape)
+  const union = (boxes: readonly Box[]): Box | undefined => {
+    if (boxes.length === 0) return undefined
+    const x = Math.min(...boxes.map(box => box.x)), y = Math.min(...boxes.map(box => box.y))
+    return { x, y, w: Math.max(...boxes.map(box => box.x + box.w)) - x, h: Math.max(...boxes.map(box => box.y + box.h)) - y }
+  }
+  const drawingBox = (shapes: readonly BoardShape[]): Box | undefined => {
+    const shown = live?.touched.size ? livePainted : painted
+    const boxes = shapes.flatMap(shape => {
+      const units = shape.anchor === undefined ? 1 : anchorUnits({ anchor: shape.anchor, placement: shape.placement }, htmlFrames.current)
+      let box = boundsIn([shape], shown.shapes, shown.byId)
+      if (shape.kind === "text" && units !== 1) {
+        const natural = transformBoardShape(shape, { x: 0, y: 0 }, 1 / units)
+        const bounds = boardShapeBounds(natural)
+        if (bounds !== undefined) box = { x: bounds.x0 * units, y: bounds.y0 * units, w: (bounds.x1 - bounds.x0) * units, h: (bounds.y1 - bounds.y0) * units }
+      }
+      const clip = live?.touched.has(shape.id) === true || shape.anchor === undefined ? undefined : regionClips.get(JSON.stringify(shape.anchor))?.box
+      if (box === undefined || (clip !== undefined && !boxesTouch(box, clip))) return []
+      if (clip === undefined) return [box]
+      const x = Math.max(box.x, clip.x), y = Math.max(box.y, clip.y)
+      return [{ x, y, w: Math.min(box.x + box.w, clip.x + clip.w) - x, h: Math.min(box.y + box.h, clip.y + clip.h) - y }]
+    })
+    const box = union(boxes)
+    if (box === undefined) return undefined
+    const pad = Math.max(12, 6 / camera.scale)
+    return { x: box.x - pad, y: box.y - pad, w: box.w + 2 * pad, h: box.h + 2 * pad }
+  }
+  const inkLayers = drawingLayers(shownShapes)
+  const hudBoxes = [drawingBox(preview), cornerBox, groupBox, marquee, focusMark?.box, bindTargetExtent, carried === null ? undefined : { ...carried.at, ...CARD_DROP_BOX[carried.kind] }].flatMap(box => box === undefined ? [] : [box])
+  for (const { point } of endHandles) hudBoxes.push({ x: point.x, y: point.y, w: 0, h: 0 })
+  for (const point of waypointArrow?.points ?? []) hudBoxes.push({ x: point.x, y: point.y, w: 0, h: 0 })
+  for (const guide of gesture.snap?.guides ?? []) {
+    if (guide.axis === "x") hudBoxes.push({ x: guide.at, y: guide.from, w: 0, h: guide.to - guide.from })
+    else hudBoxes.push({ x: guide.from, y: guide.at, w: guide.to - guide.from, h: 0 })
+  }
+  const hudBounds = union(hudBoxes)
+  const hudPad = Math.max(handleReach + handleSize, 8 / camera.scale)
+  const hudBox = hudBounds === undefined ? undefined : { x: hudBounds.x - hudPad, y: hudBounds.y - hudPad, w: hudBounds.w + 2 * hudPad, h: hudBounds.h + 2 * hudPad }
 
   return (
     <section
@@ -3155,6 +3690,7 @@ export function BoardCanvas({
               if (touches.current.size === 0) pinch.current = null
               if (penDownId.current === event.pointerId) penDownId.current = null
               fingerTool.current = null
+              regionPan.current = null
               pan.current = null
               setPanning(false)
               holdGesture(IDLE)
@@ -3179,6 +3715,14 @@ export function BoardCanvas({
               willChange: "transform",
             }}
           >
+            <defs>{[...regionClips.values()].map(({ id, box }) => <clipPath key={id} id={id} clipPathUnits="userSpaceOnUse"><rect x={box.x} y={box.y} width={box.w} height={box.h} /></clipPath>)}</defs>
+            {inkLayers.map(layer => {
+              if (layer.kind === "page") return paintShape(layer.shape)
+              const box = drawingBox(layer.shapes)
+              const children = layer.shapes.map(paintShape)
+              return box === undefined ? children : <DrawingLayer key={`ink:${layer.shapes[0]!.id}`} box={box}>{children}</DrawingLayer>
+            })}
+            {hudBox === undefined ? null : <DrawingLayer box={hudBox}>
             {carried === null ? null : (
               <rect
                 data-board-drop-footprint={carried.kind}
@@ -3215,41 +3759,9 @@ export function BoardCanvas({
                 ))}
               </g>
             ) : null}
-            {paintedShapes.map((standing) => {
-              const following = live?.touched.has(standing.id) === true
-              const shape = following ? (livePainted.byId.get(standing.id) ?? standing) : standing
-              const glance = glanceFor(shape)
-              const selected = selection.has(shape.id)
-              return (
-                <Shape
-                  key={shape.id}
-                  shape={shape}
-                  page={pageShowingOf(shape)}
-                  {...(shape.kind === "html" ? { html: htmlHooksOf(shape) } : {})}
-                  painted={following ? livePainted : painted}
-                  editing={editor !== undefined && editor.kind !== "tab" && editor.id === shape.id}
-                  selected={selected}
-                  {...(selected ? { presence: agentSelection !== undefined, scale: camera.scale } : {})}
-                  {...(!selected && commenting && shape.kind === "html" ? { scale: restCamera.scale } : {})}
-                  pointer={shapePointer}
-                  {...(glance === undefined
-                    ? {}
-                    : {
-                        glance,
-                        open: shape.link?.session !== undefined && openSessionIds.has(shape.link.session),
-                        onOpenLinked: openLinked,
-                      })}
-                  {...(onOpenCard === undefined || shape.kind !== "file" ? {} : { openable: true })}
-                  {...(shape.kind !== "file" || reachOf === undefined ? {} : { reach: reachOf(shape.source) })}
-                  erasing={erasing.has(shape.id)}
-                  {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })}
-                  {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})}
-                  {...(shape.link?.to === undefined || !isBoxKind(shape.kind) ? {} : { goes: goes(shape.link.to), onGo: followLink })}
-                />
-              )
-            })}
+
             {preview.map((shape) => (
-              <Shape key={shape.id} shape={shape} page={pageShowingOf(shape)} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
+              <Shape key={shape.id} shape={shape} units={1} page={pageShowingOf(shape)} painted={undrafted} selected={false} preview {...(shape.kind === "mermaid" ? { diagram: surfaceFor(shape) } : {})} {...(onShapePainted === undefined ? {} : { onPainted: onShapePainted })} />
             ))}
             {(gesture.snap?.guides ?? []).map((guide) => (
               <line
@@ -3342,6 +3854,7 @@ export function BoardCanvas({
             )}
             { }
             {bindTarget === undefined ? null : <BindTarget shape={bindTarget} extent={bindTargetExtent} route={bindTargetRoute} label={bindTargetLabel} scale={camera.scale} />}
+            </DrawingLayer>}
           </svg>
           </div>
           <span

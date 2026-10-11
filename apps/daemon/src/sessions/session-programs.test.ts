@@ -26,6 +26,7 @@ afterEach(async () => {
 const program = (id: string): AgentProgram => ({
   id,
   label: id,
+  effort: { kind: "none" },
   transport: {
     kind: "child",
     framing: "ndjson",
@@ -136,11 +137,11 @@ test("a resting conversation reads its authored program catalog without waking a
       reads++
       return { rows: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 },
         contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"] as const,
-        baseUrl: "must-not-leak", apiKey: "must-not-leak" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+        baseUrl: "must-not-leak", apiKey: "must-not-leak" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false }
     },
   }] }))
   const answer = await host.userVerbs().agentInfo({ id: "sess-conversation" })
-  expect(answer).toEqual({ commands: { commands: [] }, models: { models: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } }, thinkingLevels: { levels: [] }, stats: null })
+  expect(answer).toEqual({ commands: { commands: [] }, models: { models: [{ provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false } }, thinkingLevels: { levels: [] }, stats: null })
   expect(reads).toBe(1)
   await expect(host.verbsFor("another").agentInfo({ id: "sess-conversation" })).rejects.toThrow(/own sessions/)
   expect(reads).toBe(1)
@@ -154,7 +155,7 @@ test("a target program read uses only that program's authored catalog, reports i
       reads++
       return { rows: [{ provider: "opencode-go", id: "gpt-5.6-luna", name: "Go Luna", cost: { input: 1, output: 2 },
         contextWindow: 128_000, maxTokens: 8_000, reasoning: true, input: ["text", "image"] as const,
-        apiKey: "private", baseUrl: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+        apiKey: "private", baseUrl: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false }
     },
   }] }))
   const answer = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "opencode" })
@@ -173,7 +174,7 @@ test("a station reads exact cached model values before its first session and exp
   host.wireHosting(hostingPort({ agentPrograms: () => [
     { ...program("claude-code"), modelCatalog: async () => {
       claudeReads++
-      return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "secret", endpoint: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true }
+      return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "secret", endpoint: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false }
     } },
     { ...program("opencode"), modelCatalog: async () => { otherReads++; throw new Error("private endpoint") } },
   ] }))
@@ -201,7 +202,7 @@ test("an agent cannot receive a pending catalog after its session moves", async 
       { ...workers, id: "other", sessions: workers.sessions },
     ] }
   })
-  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   await expect(reading).rejects.toThrow(/own station/)
 })
 
@@ -217,7 +218,7 @@ test("a pending catalog is fenced when the station activation changes", async ()
   generation = {}
   expect((await host.userVerbs().models({ stationId: "workers", program: "claude-code" })).status).toBe("unavailable")
   expect(reads).toBe(1)
-  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   await expect(reading).rejects.toThrow(/changed while reading/)
 })
 
@@ -244,7 +245,7 @@ test("an abort-ignoring model callback stays single flight after the read deadli
   expect((await second).status).toBe("unavailable")
   expect((await host.userVerbs().models(input)).status).toBe("unavailable")
   expect(reads).toBe(1)
-  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   for (let tick = 0; tick < 5; tick++) await Promise.resolve()
   expect((await host.userVerbs().models(input)).status).toBe("ok")
   expect(reads).toBe(2)
@@ -261,7 +262,7 @@ test("an unjoined callback is reported and cannot block a later activation", asy
   const { host } = await world({ empty: true, timers, report: (_message, detail) => { reports.push(detail) }, expectUnjoined: true })
   const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
   let reads = 0
-  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   const claude = { ...program("claude-code"), modelCatalog: async () => ++reads === 1 ? held.promise : snapshot("new") }
   let generation: object = {}
   host.wireHosting(hostingPort({ agentPrograms: () => [claude], catalogGeneration: () => generation }))
@@ -295,7 +296,7 @@ test("reload aborts an old activation's callback and admits the new catalog afte
   const { host, runtime } = await world({ empty: true, timers, report: (_message, detail) => { reports.push(detail) }, expectUnjoined: true })
   const held = Promise.withResolvers<Awaited<ReturnType<NonNullable<AgentProgram["modelCatalog"]>>>>()
   const started = Promise.withResolvers<void>()
-  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: false })
+  const snapshot = (value: string) => ({ rows: [{ value, name: value }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   let reads = 0
   let oldSignal: AbortSignal | undefined
   const claude = { ...program("claude-code"), modelCatalog: async ({ signal }: { signal: AbortSignal }) => {
@@ -320,7 +321,7 @@ test("reload aborts an old activation's callback and admits the new catalog afte
   expect(await retired).toBeInstanceOf(ForeignWorkUnjoinedError)
   for (let tick = 0; tick < 5; tick++) await Promise.resolve()
   const next = await host.userVerbs().models(input)
-  expect(next).toMatchObject({ status: "ok", models: { models: [{ value: "new" }], catalog: { selectable: false } } })
+  expect(next).toMatchObject({ status: "ok", models: { models: [{ value: "new" }], catalog: { stale: false } } })
   expect(reads).toBe(2)
   expect(await observed).toHaveProperty("message", "The model catalog changed while reading; retry shortly.")
   held.resolve(snapshot("old"))
@@ -353,7 +354,7 @@ test("session-host teardown aborts and fences a late catalog answer", async () =
   expect(signal?.aborted).toBe(true)
   scheduled.find(entry => entry.delay === 1_000)!.callback()
   expect(await stopped).toBeInstanceOf(ForeignWorkUnjoinedError)
-  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true })
+  held.resolve({ rows: [{ value: "sonnet", name: "Sonnet" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false })
   expect(await observed).toHaveProperty("message", "The model catalog changed while reading; retry shortly.")
   expect(reports.some(detail => detail instanceof ForeignWorkUnjoinedError)).toBe(true)
 })
@@ -361,7 +362,7 @@ test("session-host teardown aborts and fences a late catalog answer", async () =
 test("a malformed cache row without a value or legacy route is unavailable", async () => {
   const { host } = await world({ empty: true })
   host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program("pi"), modelCatalog: async () => ({
-    rows: [{ name: "Incomplete", apiKey: "private" } as never], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+    rows: [{ name: "Incomplete", apiKey: "private" } as never], updatedAt: "2026-09-25T18:00:00.000Z", stale: false,
   }) }] }))
   const answer = await host.userVerbs().models({ stationId: "workers", program: "pi" })
   expect(answer).toMatchObject({ status: "unavailable", models: { models: [] } })
@@ -372,7 +373,7 @@ test("station and session reads share the resting projection of routed rows", as
   const { host } = await world()
   host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program("pi"), modelCatalog: async () => ({
     rows: [{ value: "litellm/fireworks/global/flash", provider: "litellm", id: "fireworks/global/flash", name: "Flash", cost: { input: 0.22, output: 0.66 }, apiKey: "secret" }],
-    updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+    updatedAt: "2026-09-25T18:00:00.000Z", stale: false,
   }) }] }))
   const station = await host.userVerbs().models({ stationId: "workers", program: "pi" })
   const session = await host.userVerbs().agentInfo({ id: "sess-conversation", program: "pi" })
@@ -386,7 +387,7 @@ test.each([
 ])("a zero-session $programId catalog preserves its exact value and supplied provider without inventing a price", async ({ programId, value, provider }) => {
   const { host } = await world({ empty: true })
   host.wireHosting(hostingPort({ agentPrograms: () => [{ ...program(programId), modelCatalog: async () => ({
-    rows: [{ value, name: "Chosen", provider }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true,
+    rows: [{ value, name: "Chosen", provider }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false,
   }) }] }))
   const answer = await host.userVerbs().models({ stationId: "workers", program: programId })
   expect((answer.models as { models: unknown[] }).models).toEqual([{ value, label: "Chosen", name: "Chosen", provider }])
@@ -537,7 +538,7 @@ test("a standing conversation keeps its own description authoritative", async ()
   let liveReads = 0
   host.wireHosting(hostingPort({ agentPrograms: () => [{
     ...program("pi"),
-    modelCatalog: async () => { authoredReads++; return { rows: [{ provider: "litellm", id: "old", name: "Old", cost: { input: 1, output: 2 } }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } },
+    modelCatalog: async () => { authoredReads++; return { rows: [{ provider: "litellm", id: "old", name: "Old", cost: { input: 1, output: 2 } }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false } },
   }] }))
   host.wireConversations({
     agentInfo: async () => {
@@ -557,14 +558,14 @@ test("a resting catalog read takes the current complete inventory each time", as
     modelCatalog: async () => ({ rows: Array.from({ length: count }, (_, index) => ({
       provider: "litellm", id: `upstream/us/model-${index}`, name: `Model ${index}`,
       cost: { input: index / 10, output: index / 5 },
-    })), updatedAt: "2026-09-25T18:00:00.000Z", stale: count === 32, selectable: true }),
+    })), updatedAt: "2026-09-25T18:00:00.000Z", stale: count === 32 }),
   }] }))
   const first = await host.userVerbs().agentInfo({ id: "sess-conversation" })
   expect((first.models as { models: unknown[] }).models).toHaveLength(33)
   count = 32
   const next = await host.userVerbs().agentInfo({ id: "sess-conversation" })
   expect((next.models as { models: unknown[] }).models).toHaveLength(32)
-  expect((next.models as { catalog: unknown }).catalog).toEqual({ updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: true })
+  expect((next.models as { catalog: unknown }).catalog).toEqual({ updatedAt: "2026-09-25T18:00:00.000Z", stale: true })
 })
 
 test("a resting catalog failure never sends a credential-bearing error to the caller", async () => {

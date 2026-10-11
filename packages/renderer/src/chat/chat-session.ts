@@ -793,6 +793,22 @@ export const createChatController = (
     if (sentDetail !== undefined) void readSentWhole(sentDetail.content)
   }
 
+  const applyRestingRead = (raw: unknown, epochAtRead: number | null, revisionAtRead: number): void => {
+    const record = (raw ?? {}) as { held?: boolean } & Partial<ConversationSnapshot>
+    if (record.held === true) return
+    const isEpochKnownAtRead = epochAtRead !== null
+    const isAnotherEpoch = typeof record.epoch === "number" && model.epoch !== null && record.epoch !== model.epoch
+    if ((isEpochKnownAtRead && model.epoch !== epochAtRead) || isAnotherEpoch || lastRevision !== revisionAtRead) return
+    if (record.page || (Array.isArray(record.items) && record.items.length > 0)) {
+      applySnapshot(record)
+      return
+    }
+    if (model.connection === "connecting") {
+      model = { ...model, connection: "live" }
+      publish()
+    }
+  }
+
   const readSentWhole = async (reference: ConversationContentRef): Promise<void> => {
     try {
       const segments: string[] = []
@@ -1265,13 +1281,17 @@ export const createChatController = (
     if (reconcilePending) return
     reconcilePending = true
     const askedEpoch = model.epoch
+    const revisionAtRead = lastRevision
     const fence = readFence
     void boundedRead({ read: "recent" })
       .then((answer) => {
         if (stopped || fence !== readFence || !reconcilePending) return
         reconcilePending = false
         const record = (answer ?? {}) as { held?: boolean } & Partial<ConversationSnapshot>
-        if (record.held !== true) return
+        if (record.held !== true) {
+          applyRestingRead(record, askedEpoch, revisionAtRead)
+          return
+        }
         if (model.epoch !== askedEpoch || record.epoch !== askedEpoch) return
         if (typeof record.revision === "number" && record.revision < lastRevision) {
           return
@@ -1282,6 +1302,41 @@ export const createChatController = (
         reconcilePending = false
         if (!stopped && fence === readFence) notice("error", error instanceof Error ? error.message : "The recent conversation page could not be read")
       })
+  }
+
+  const confirmReconnected = (): void => {
+    const fence = readFence
+    const failures = consecutiveFailures
+    const epochAtRead = model.epoch
+    const revisionAtRead = lastRevision
+    void boundedRead({ read: "recent" })
+      .then((answer) => {
+        if (stopped || fence !== readFence || failures !== consecutiveFailures || model.connection !== "lost") return
+        consecutiveFailures = 0
+        model = { ...model, connection: "live" }
+        publish()
+        if (!model.hasSynced) applyRestingRead(answer, epochAtRead, revisionAtRead)
+      })
+      .catch(() => {})
+  }
+
+  let wantsRestingRead = false
+  let restingReadsOut = 0
+  const restingRead = async (): Promise<void> => {
+    const fence = readFence
+    const epochAtRead = model.epoch
+    const revisionAtRead = lastRevision
+    restingReadsOut += 1
+    const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
+      notice("error", error instanceof Error ? error.message : "the transcript could not be read")
+      return undefined
+    }).finally(() => { restingReadsOut -= 1 })
+    if (stopped) return
+    if (fence !== readFence) {
+      if (!model.hasSynced) await restingRead()
+      return
+    }
+    applyRestingRead(answer, epochAtRead, revisionAtRead)
   }
 
   let unsubscribe: () => void = () => {}
@@ -1308,8 +1363,10 @@ export const createChatController = (
                   : "live",
               epoch: line.epoch,
             }
+            if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) confirmReconnected()
             publish()
           }
+          if (wantsRestingRead && !model.hasSynced && restingReadsOut === 0) void restingRead()
           return
         case "snapshot":
           applySnapshot(line.state, awaitingStreamBaseline)
@@ -1605,22 +1662,8 @@ export const createChatController = (
       return accepted
     },
     seed: async () => {
-      const fence = readFence
-      const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
-        notice("error", error instanceof Error ? error.message : "the transcript could not be read")
-        return undefined
-      })
-      if (stopped || fence !== readFence) return
-      if (confirmed.length > 0 || lastRevision !== -1) return
-      const record = (answer ?? {}) as Partial<ConversationSnapshot>
-      if (record.page || (Array.isArray(record.items) && record.items.length > 0)) {
-        applySnapshot(record)
-        return
-      }
-      if (model.connection === "connecting") {
-        model = { ...model, connection: "live" }
-        publish()
-      }
+      wantsRestingRead = true
+      await restingRead()
     },
     notify: (tone, message) => {
       notice(tone, message)

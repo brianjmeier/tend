@@ -1,3 +1,4 @@
+import { MACHINE_UPLOAD_CHUNK_BYTES } from "../../../../packages/protocol/src/request-limits"
 import { afterEach, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createFrameAnswerer, type FrameOut } from "./answer-frames"
@@ -104,14 +105,13 @@ test("framed abort joins late headers and the accepted body's cancellation", asy
   expect(frames).toEqual([])
 })
 
-test("phone uploads carry a 10 MiB attachment; ordinary calls retain their small bound", async () => {
-  const bytes = new Uint8Array(10 * 1024 * 1024)
-  const body = JSON.stringify({ machine: "local", name: "sample.pdf", mimeType: "application/pdf", base64: Buffer.from(bytes).toString("base64") })
+test("phone uploads carry one whole piece of a file; ordinary calls retain their small bound", async () => {
+  const body = JSON.stringify({ machine: "local", upload: "u-1", offset: 0, data: Buffer.alloc(MACHINE_UPLOAD_CHUNK_BYTES).toString("base64") })
   let received = ""
   const answerer = answererFor(async request => { received = await request.text(); return new Response(null, { status: 204 }) })
   const sent: RelayControl[] = []
   const out: FrameOut = { control: frame => { sent.push(frame); return true }, chunk: () => true }
-  await answerer.serve({ ...req, method: "POST", path: "/v1/rpc/machines.upload", body: Buffer.from(body).toString("base64") }, out)
+  await answerer.serve({ ...req, method: "POST", path: "/v1/rpc/machines.upload.append", body: Buffer.from(body).toString("base64") }, out)
   expect(received).toBe(body)
   expect(sent[0]).toMatchObject({ status: 204 })
   sent.length = 0

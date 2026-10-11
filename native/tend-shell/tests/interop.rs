@@ -534,18 +534,18 @@ async fn the_native_proxy_carries_uploads_and_bounds_ordinary_bodies() {
     let door = proxy::open(keeper).await.unwrap();
     let address = door.address.to_string();
     let body = serde_json::json!({
-        "machine": "local", "name": "sample.pdf",
-        "base64": base64::engine::general_purpose::STANDARD.encode(vec![0; 10 * 1024 * 1024])
+        "machine": "local", "upload": "u-1", "offset": 0,
+        "data": base64::engine::general_purpose::STANDARD.encode(vec![0; 8 * 1024 * 1024])
     }).to_string();
-    let request = format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
-    let wait = head_deadline_for("POST", "/v1/rpc/machines.upload", body.len()) + Duration::from_secs(5);
+    let request = format!("POST /v1/rpc/machines.upload.append HTTP/1.1\r\nHost: {address}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+    let wait = head_deadline_for("POST", "/v1/rpc/machines.upload.append", body.len()) + Duration::from_secs(5);
     let (status, _, answer) = http_within(&address, &request, wait);
     assert_eq!(status, 200, "{answer}");
     assert_eq!(serde_json::from_str::<serde_json::Value>(&answer).unwrap()["bytes"], body.len());
 
     let (status, _, _) = http(&address, &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nContent-Length: 65537\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 413);
-    let (status, _, _) = http(&address, &format!("POST /v1/rpc/machines.upload HTTP/1.1\r\nHost: {address}\r\nContent-Length: 16777217\r\nConnection: close\r\n\r\n"));
+    let (status, _, _) = http(&address, &format!("POST /v1/rpc/machines.upload.append HTTP/1.1\r\nHost: {address}\r\nContent-Length: 11250349\r\nConnection: close\r\n\r\n"));
     assert_eq!(status, 413);
     let chunk = "x".repeat(65537);
     let (status, _, _) = http(&address, &format!("POST /v1/echo HTTP/1.1\r\nHost: {address}\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n10001\r\n{chunk}\r\n0\r\n\r\n"));

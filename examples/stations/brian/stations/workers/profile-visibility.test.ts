@@ -20,13 +20,13 @@ const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { se
 	life: "working",
 	work: "working",
 	lastActiveAt: null,
+	promptedAt: null,
 	word: "working",
 	own: { work: "working", word: "working" },
 	hand: "Reading the changelog for breaking changes in the test runner",
 	ask: null,
 	chips: [{ text: "tend" }, { text: "brian/the-4932", title: "brian/the-4932" }],
 	branch: "feature/brian/the-4932",
-	cue: null,
 	monitors: null,
 	at: ago(14),
 	machine: "local",
@@ -98,8 +98,6 @@ describe("presentProfileWorkers", () => {
 		workers: [worker("s-1", one.id, one.displayName)],
 		ungrouped: [],
 		cleanupFailures: [],
-		files: {},
-		reveal: {},
 	};
 
 	test("⌘K's rows are the sidebar's rows with their state, work word and age; both open the same desk", () => {

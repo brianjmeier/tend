@@ -87,11 +87,12 @@ const openWorld = async (directory?: string): Promise<World> => {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0
-  const boards = createSessionBoards({ writer, now: () => new Date() })
+  const mintId = () => `bc-${++minted}`
+  const boards = createSessionBoards({ writer, now: () => at(minute), mintId })
   const comments = createBoardComments({
     writer,
-    clock: { now: () => at(minute).getTime() },
-    mintId: () => `bc-${++minted}`,
+    instant: () => at(minute).toISOString(),
+    mintId,
     mintMessageId: () => `msg-${minted}`,
   })
   if (fresh) {
@@ -134,6 +135,7 @@ const fillMailbox = (world: World, id: string) =>
         mail: {
           revision: MAIL_MAX_MESSAGES,
           bytes: MAIL_MAX_MESSAGES,
+          spoken: MAIL_MAX_MESSAGES,
           messages: Array.from({ length: MAIL_MAX_MESSAGES }, (_, index) => ({
             id: `msg-full-${index}`, revision: index + 1, from: { kind: "user" as const }, body: "x", createdAt: "2026-09-23T09:00:00.000Z", meta: { delivery: "queue" as const },
           })),
@@ -208,6 +210,24 @@ describe("the person's drafts", () => {
     await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 } }, body: "Why this way?" }, person)
     expect(world.board().comments?.[0]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
     expect(world.board().comments).toHaveLength(1)
+    await world.writer.close()
+  })
+
+  test("a draft on a drawing anchored inside the page may carry that element; any other element on a non-page shape is refused", async () => {
+    const world = await openWorld()
+    await world.boards.patch({ ...review, ops: [
+      { op: "set", id: "page", fields: { html: '<h1 id="title">First</h1><p id="flow">Flow</p>' } },
+      { op: "add", shape: { id: "flow-note", kind: "rect", x: 24, y: 32, w: 100, h: 40, anchor: { page: "page", element: "flow" } } },
+    ] }, own)
+    const target = { shape: "flow-note", element: { selector: "#flow", text: "Flow" }, at: { x: 40, y: 40 } }
+    expect(await world.comments.draft({ ...review, target, body: "Here." }, person)).toEqual({ comment: "bc-1" })
+    expect(world.board().comments?.[0]?.target).toEqual({ shape: "flow-note", element: { selector: "#flow", text: "Flow" }, at: { x: 40, y: 40 }, box: { x: 24, y: 32, w: 100, h: 40 } })
+    expect(await refusal(world.comments.draft({ ...review, target: { ...target, element: { selector: "#other", text: "" } }, body: "?" }, person))).toBe(
+      'An element is picked inside an HTML shape; "flow-note" is a rect.',
+    )
+    expect(await refusal(world.comments.draft({ ...review, target: { ...onNote, element: { selector: "#flow", text: "" } }, body: "?" }, person))).toBe(
+      'An element is picked inside an HTML shape; "note" is a rect.',
+    )
     await world.writer.close()
   })
 
@@ -589,6 +609,34 @@ describe("the bounds", () => {
     await world.writer.close()
   })
 
+  test("a full comment list still lets an anchored drawing move, and adds no mark", async () => {
+    const world = await openWorld()
+    await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }] }, person)
+    await world.writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) => {
+          if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
+          const board = candidate.run.boards!.review!
+          const comments = Array.from({ length: 70 }, (_, index): BoardComment => ({
+            id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "y".repeat(BOARD_COMMENT_MAX_CHARS),
+            state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
+          }))
+          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
+        }),
+      })),
+    }))
+    const held = world.board().comments!.length
+    await world.boards.patch({ ...review, ops: [
+      { op: "set", id: "ink", fields: { points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] } },
+      { op: "mark", id: "ink", part: "shape", quote: { selector: "#title", text: "First" } },
+    ] }, person)
+    expect(world.board().shapes.find((shape) => shape.id === "ink")).toMatchObject({ points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] })
+    expect(world.board().comments).toHaveLength(held)
+    await world.writer.close()
+  })
+
   test("what the schema admits in code points the writer still bounds in the decoder's own measure", async () => {
     const world = await openWorld()
     const quote = "😀".repeat(300)
@@ -612,4 +660,39 @@ test("the batch message names a removed shape as removed and a named board by it
       '1. bc-1 · shape "gone" (removed) · made at revision 4\n   Where did it go?',
     ].join("\n\n"),
   )
+})
+
+test("the comment batch carries exact label edits and anchored mark selectors with quoted words", () => {
+  const base = { id: "bc-edit", target: { shape: "doc", element: { selector: "#row", text: "Row 3806" }, at: { x: 20, y: 30 } }, author: "user" as const, state: "draft" as const, body: "Changed", revision: 2, createdAt: "2026-10-10T12:00:00.000Z" }
+  const comments: BoardComment[] = [
+    { ...base, edited: { selector: "#row", before: "Before", after: "After" } },
+    { ...base, id: "bc-mark", marked: { shape: "circle", selector: "#row", text: "Row 3806" } },
+  ]
+  const message = commentBatchMessage({ owner: { session: "sess-plan" }, boardId: "review", board: { revision: 3, shapes: [] }, comments })
+  expect(message).toContain('[tend board comments]')
+  expect(message).toContain('edited: {"selector":"#row","before":"Before","after":"After"}')
+  expect(message).toContain('marked: {"shape":"circle","selector":"#row","text":"Row 3806"}')
+  expect(message).toContain('text: "Row 3806"')
+})
+
+test("label edits and anchored ink stay private drafts until one send delivers both and survives reopening", async () => {
+  const world = await openWorld()
+  await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }, { op: "mark", id: "ink", part: "shape", quote: { selector: "#title", text: "First" } }] }, person)
+  await world.boards.patch({ ...review, expectedRevision: world.board().revision, ops: [{ op: "edit", id: "page", element: "title", before: "First", after: "The finding" }] }, person)
+  expect((await world.comments.list(review, own)).boards.review!.comments).toEqual([])
+  expect(world.mail("sess-plan")).toHaveLength(0)
+  await world.comments.send({ ...review, to: "sess-plan" }, person)
+  const message = world.mail("sess-plan")[0]!.body
+  expect(message).toContain('[tend board comments] 2 comments')
+  expect(message).toContain('edited: {"selector":"#title","before":"First","after":"The finding"}')
+  expect(message).toContain('marked: {"shape":"ink","selector":"#title","text":"First"}')
+  const source = world.board().shapes.find(shape => shape.id === "page")
+  expect(source).toMatchObject({ html: '<h1 id="title">The finding</h1><p>Body</p>' })
+  const directory = world.directory
+  await world.writer.close()
+  const again = await openWorld(directory)
+  expect(again.board().comments?.map(comment => comment.state)).toEqual(["sent", "sent"])
+  expect(again.mail("sess-plan")[0]!.body).toBe(message)
+  expect(again.board().shapes.find(shape => shape.id === "page")).toEqual(source)
+  await again.writer.close()
 })

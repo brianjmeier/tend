@@ -100,6 +100,7 @@ const hostingWorld = async (): Promise<{
   cleanups.push({ label: "hosting server", run: () => server.stop() })
   const program: AgentProgram = {
     id: "fake-pi",
+    effort: { kind: "none" },
     transport: piTransport(),
     command: ({ stateDir, resume }) => ({
       executable: "bun",

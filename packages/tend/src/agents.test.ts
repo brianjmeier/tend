@@ -118,8 +118,8 @@ test("configured programs expose their own launch wear without inventing a nativ
   expect(claudeCode({ model: "opus", effort: "high" }).launchWear).toEqual({ model: "opus", effort: "high" })
   expect(codex({ model: "gpt-configured", effort: "low" }).launchWear).toEqual({ model: "gpt-configured", effort: "low" })
   expect(opencode({ model: "provider/model" }).launchWear).toEqual({ model: "provider/model" })
-  expect(opencode().effortSupported).toBe(false)
-  expect(pi().effortSupported).toBe(true)
+  expect(opencode().effort.kind).toBe("none")
+  expect(pi().effort.kind).toBe("live")
   expect(claudeCode().launchWear).toEqual({})
   expect(claudeCode().modelDiscovery?.protocol).toBe("claude-initialize")
   expect(pi({ args: ["--model-profile", "sub"] }).modelDiscovery?.command({ environment: {}, files: {} }).args)
@@ -244,23 +244,27 @@ test("Claude Code wears the resolved model and effort on its command line over i
   expect(() => authored.command({ ...launch, wear: { effort: "minimal" } })).toThrow(/wears effort/)
 })
 
-test("each shipped program names the efforts it accepts, or none, so a picker offers them before any conversation runs", () => {
-  expect(claudeCode().efforts).toEqual(["low", "medium", "high", "xhigh", "max"])
-  expect(codex().efforts).toEqual(["minimal", "low", "medium", "high", "xhigh"])
-  expect(pi().efforts).toEqual(["off", "minimal", "low", "medium", "high", "xhigh"])
-  expect(opencode().efforts).toBeUndefined()
-  for (const effort of claudeCode().efforts!) expect(() => claudeCode({ effort })).not.toThrow()
-  for (const effort of codex().efforts!) expect(() => codex({ effort })).not.toThrow()
+test("each shipped program names how it takes an effort, or none, so a picker offers them before any conversation runs", () => {
+  expect(claudeCode().effort).toEqual({ kind: "relaunch", levels: ["low", "medium", "high", "xhigh", "max"] })
+  expect(codex().effort).toEqual({ kind: "live", levels: ["minimal", "low", "medium", "high", "xhigh"] })
+  expect(pi().effort).toEqual({ kind: "live", levels: ["off", "minimal", "low", "medium", "high", "xhigh"] })
+  expect(opencode().effort).toEqual({ kind: "none" })
+  for (const effort of ["low", "medium", "high", "xhigh", "max"]) expect(() => claudeCode({ effort })).not.toThrow()
+  for (const effort of ["minimal", "low", "medium", "high", "xhigh"]) expect(() => codex({ effort })).not.toThrow()
 })
 
-test("a custom program's efforts are a non-empty list of one-line words, checked where they are written", () => {
+test("a custom program's effort is { kind: \"none\" } or { kind: \"live\" | \"relaunch\", levels }, checked where it is written", () => {
   const terminal = { id: "t", spawn: () => ({ result: Promise.resolve("s"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["t"] }) }
-  const custom = (efforts: unknown) => ({ ...fakeAgent(), id: "custom", efforts }) as unknown as AgentProgram
-  const refusal = "needs efforts as a non-empty list of one-line words"
-  expect(() => local({ terminal, agents: [custom(["quick", "deep"])] })).not.toThrow()
-  expect(() => local({ terminal, agents: [custom([])] })).toThrow(refusal)
-  expect(() => local({ terminal, agents: [custom("deep")] })).toThrow(refusal)
-  expect(() => local({ terminal, agents: [custom(["deep\nwide"])] })).toThrow(refusal)
+  const custom = (effort: unknown) => ({ ...fakeAgent(), id: "custom", effort }) as unknown as AgentProgram
+  const refusal = 'needs effort as { kind: "none" } or { kind: "live" | "relaunch", levels: [...] }.'
+  expect(() => local({ terminal, agents: [custom({ kind: "none" })] })).not.toThrow()
+  expect(() => local({ terminal, agents: [custom({ kind: "live", levels: ["low", "high"] })] })).not.toThrow()
+  expect(() => local({ terminal, agents: [custom({ kind: "relaunch", levels: ["low"] })] })).not.toThrow()
+  expect(() => local({ terminal, agents: [custom(undefined)] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom({ kind: "sometimes" })] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom({ kind: "live", levels: [] })] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom({ kind: "live", levels: "high" })] })).toThrow(refusal)
+  expect(() => local({ terminal, agents: [custom({ kind: "live", levels: ["high\nwide"] })] })).toThrow(refusal)
 })
 
 

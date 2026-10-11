@@ -1,15 +1,19 @@
 export type Holds<F, I = string> = (facts: F, input: I) => boolean
-export type Rule<F, I = string> = { name: string; reason: string; holds: Holds<F, I>; doesWait: boolean }
+export type Skip<F> = { readonly reason: string; readonly when: (facts: F) => boolean }
+export type Rule<F, I = string> = { readonly name: string; readonly reason: string; readonly holds: Holds<F, I>; readonly doesWait: boolean; readonly skip: Skip<F> | null }
 
-export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, doesWait: false })
+export const rule = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ name, reason, holds, doesWait: false, skip: null })
 export const wait = <F, I = string>(name: string, reason: string, holds: Holds<F, I>): Rule<F, I> => ({ ...rule(name, reason, holds), doesWait: true })
 
-export type CheckEvidence = { name: string; reason: string; doesWait: boolean; passed: boolean }
+export type CheckEvidence = { name: string; reason: string; doesWait: boolean; passed: boolean; skipped: string | null }
 export type SnapshotDecision = { kind: "start" } | { kind: "refused"; name: string; reason: string; doesWait: boolean }
 export type SnapshotEvaluation = { decision: SnapshotDecision; checks: CheckEvidence[] }
 
 export const evaluateSnapshot = <F, I>(checks: readonly Rule<F, I>[], facts: F, input: I): SnapshotEvaluation => {
-  const evidence = checks.map(({ name, reason, doesWait, holds }) => ({ name, reason, doesWait, passed: holds(facts, input) }))
+  const evidence = checks.map(({ name, reason, doesWait, holds, skip }) => {
+    if (skip !== null && skip.when(facts)) return { name, reason, doesWait, passed: true, skipped: skip.reason }
+    return { name, reason, doesWait, passed: holds(facts, input), skipped: null }
+  })
   const refusal = evidence.find((entry) => !entry.passed)
   return {
     decision: refusal === undefined ? { kind: "start" } : { kind: "refused", name: refusal.name, reason: refusal.reason, doesWait: refusal.doesWait },
@@ -20,7 +24,7 @@ export const evaluateSnapshot = <F, I>(checks: readonly Rule<F, I>[], facts: F, 
 const PASSES: Rule<unknown> = rule("passes", "", () => true)
 
 export const doesPass = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I) => evaluateSnapshot(rules, subject, input).decision.kind === "start"
-export const refusals = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I): Rule<F, I>[] => {
+const refusals = <F, I>(rules: readonly Rule<F, I>[], subject: F, input: I): Rule<F, I>[] => {
   const evidence = evaluateSnapshot(rules, subject, input).checks
   return rules.filter((_rule, index) => !evidence[index]!.passed)
 }

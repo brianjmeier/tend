@@ -1,5 +1,5 @@
-import { lstat, open, readdir, readFile } from "node:fs/promises"
-import { join } from "node:path"
+import { lstat, open, readdir, readFile, readlink, realpath } from "node:fs/promises"
+import { isAbsolute, join, posix, relative, resolve } from "node:path"
 import {
   decodeSourceResult,
   isMissingOrLinkCycle,
@@ -34,6 +34,7 @@ export type CarriedFile = {
   readonly inode: number
   readonly executable: boolean
   readonly sha256: string
+  readonly link: string | null
 }
 
 export type CarriedTree = {
@@ -47,10 +48,13 @@ export type CarryHasher = (bytes: Uint8Array) => string
 
 export const sha256Hex: CarryHasher = (bytes) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex")
 
-type DigestedFile = { readonly path: string; readonly sha256: string; readonly executable: boolean }
+type DigestedFile = { readonly path: string; readonly sha256: string; readonly executable: boolean; readonly link: string | null }
+
+const digestedEntry = (file: DigestedFile): readonly (string | boolean)[] =>
+  file.link === null ? [file.path, file.sha256, file.executable] : [file.path, file.sha256, file.executable, file.link]
 
 export const carriedTreeDigest = (files: readonly DigestedFile[], run: readonly string[], hash: CarryHasher): string =>
-  hash(Buffer.from(JSON.stringify({ files: files.map(file => [file.path, file.sha256, file.executable]), run })))
+  hash(Buffer.from(JSON.stringify({ files: files.map(digestedEntry), run })))
 
 const directoriesOf = (path: string): readonly string[] =>
   path.split("/").slice(0, -1).map((_, index, parts) => parts.slice(0, index + 1).join("/"))
@@ -58,21 +62,23 @@ const directoriesOf = (path: string): readonly string[] =>
 const byPath = (left: DigestedFile, right: DigestedFile): number => left.path < right.path ? -1 : left.path > right.path ? 1 : 0
 
 export const carriedSubtreeDigest = (files: readonly DigestedFile[]): string =>
-  sha256Hex(Buffer.from(JSON.stringify({ files: [...files].sort(byPath).map(file => [file.path, file.sha256, file.executable]) })))
+  sha256Hex(Buffer.from(JSON.stringify({ files: [...files].sort(byPath).map(digestedEntry) })))
 
 export type CarriedSubtreeFile = DigestedFile & { readonly byteLength: number }
+
+export type CarriedProposalFile = Omit<DigestedFile, "link"> & { readonly byteLength: number }
 
 export type StandingSubtree = { readonly digest: string; readonly files: readonly CarriedSubtreeFile[] }
 
 export const standingSubtreeOf = (tree: CarriedTree, subtree: string): StandingSubtree => {
   const prefix = `${subtree}/`
   const files = tree.files.filter(file => file.path.startsWith(prefix))
-    .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable }))
-  return { digest: carriedSubtreeDigest(files), files }
+    .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable, link: file.link }))
+  return { digest: carriedSubtreeDigest(files.filter(file => file.link === null)), files }
 }
 
 export type CarriedProposal = {
-  readonly manifest: { readonly files: readonly CarriedSubtreeFile[] }
+  readonly manifest: { readonly files: readonly CarriedProposalFile[] }
   readonly files: readonly { readonly path: string; readonly contents: string }[]
 }
 
@@ -82,14 +88,18 @@ export type CarriedReplacePlan =
   | { readonly kind: "replace"; readonly write: readonly CarriedWrite[]; readonly remove: readonly CarriedRemoval[] }
 
 export const planCarriedReplace = (standing: StandingSubtree, proposal: CarriedProposal, skipped: readonly string[]): CarriedReplacePlan => {
-  const shadowed = standing.files.filter(file => skipped.some(link => file.path === link || file.path.startsWith(`${link}/`))).map(file => file.path)
-  if (shadowed.length > 0) return { kind: "shadowed", paths: shadowed }
+  const shadowed = standing.files
+    .filter(file => file.link === null && skipped.some(link => file.path === link || file.path.startsWith(`${link}/`)))
+    .map(file => file.path)
+  const linked = new Set(standing.files.filter(file => file.link !== null).map(file => file.path))
+  const overLink = proposal.manifest.files.filter(file => linked.has(file.path)).map(file => file.path)
+  if (shadowed.length > 0 || overLink.length > 0) return { kind: "shadowed", paths: [...shadowed, ...overLink] }
   const before = new Map(standing.files.map(file => [file.path, file]))
   const proposed = new Set(proposal.manifest.files.map(file => file.path))
   const contents = new Map(proposal.files.map(file => [file.path, file.contents]))
   const write = proposal.manifest.files.filter(file => before.get(file.path)?.sha256 !== file.sha256 || before.get(file.path)?.executable !== file.executable)
     .map(file => ({ path: file.path, bytes: Buffer.from(contents.get(file.path)!, "base64"), executable: file.executable, standing: before.get(file.path)?.sha256 ?? null }))
-  const removed = standing.files.filter(file => !proposed.has(file.path))
+  const removed = standing.files.filter(file => file.link === null && !proposed.has(file.path))
   const shown = new Set(["", ...proposal.manifest.files.flatMap(file => directoriesOf(file.path))])
   const unseen = removed.filter(file => !shown.has(parentOf(file.path))).map(file => file.path)
   if (unseen.length > 0) return { kind: "unseen", paths: unseen }
@@ -213,6 +223,14 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
   const filter = carryFilterOf(manifest, "")
   const entries: CarriedEntry[] = []
   const skipped: string[] = []
+  const roots = [from, await readStationSource(() => realpath(from))]
+  const insideRoot = (resolved: string): string | null => {
+    for (const root of roots) {
+      const within = relative(root, resolved)
+      if (!isAbsolute(within) && within !== "" && within !== ".." && !within.startsWith("../")) return within
+    }
+    return null
+  }
   let bytes = 0
   const visit = async (directory: string, prefix: string): Promise<void> => {
     const names = (await readStationSource(() => readdir(directory))).sort()
@@ -224,7 +242,12 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
       })
       if (stats === undefined) continue
       if (stats.isSymbolicLink()) {
-        if (filter.names(path)) skipped.push(path)
+        if (!filter.names(path)) continue
+        const target = await readStationSource(() => readlink(join(directory, name)))
+        const within = insideRoot(resolve(directory, target))
+        if (within === null) { skipped.push(path); continue }
+        const link = posix.relative(prefix, within)
+        entries.push({ path, size: Buffer.byteLength(link), modifiedMs: stats.mtimeMs, inode: stats.ino, executable: false, link })
         continue
       }
       if (stats.isDirectory()) {
@@ -233,7 +256,7 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
       }
       if (!stats.isFile() || !filter.lists(path)) continue
       bytes += stats.size
-      entries.push({ path, size: stats.size, modifiedMs: stats.mtimeMs, inode: stats.ino, executable: (stats.mode & 0o111) !== 0 })
+      entries.push({ path, size: stats.size, modifiedMs: stats.mtimeMs, inode: stats.ino, executable: (stats.mode & 0o111) !== 0, link: null })
     }
   }
   await visit(from, "")
@@ -248,7 +271,7 @@ const walkCarriedTree = async (from: string, manifest: CarryManifest) => {
 
 const sameEntry = (entry: CarriedEntry, file: CarriedFile | undefined): file is CarriedFile =>
   file !== undefined && file.size === entry.size && file.modifiedMs === entry.modifiedMs &&
-  file.inode === entry.inode && file.executable === entry.executable
+  file.inode === entry.inode && file.executable === entry.executable && file.link === entry.link
 
 export const collectCarriedTree = async (input: {
   readonly from: string
@@ -264,6 +287,10 @@ export const collectCarriedTree = async (input: {
     const known = before.get(entry.path)
     if (sameEntry(entry, known)) {
       files.push(known)
+      continue
+    }
+    if (entry.link !== null) {
+      files.push({ ...entry, sha256: input.hash(Buffer.from(entry.link)) })
       continue
     }
     const path = join(input.from, entry.path)
@@ -327,9 +354,10 @@ export const decodeCarriedTree = (value: unknown): CarriedTree => {
     const file = candidate as Record<string, unknown>
     if (
       typeof file.path !== "string" || !isFiniteNumber(file.size) || !isFiniteNumber(file.modifiedMs) ||
-      !isFiniteNumber(file.inode) || typeof file.executable !== "boolean" || typeof file.sha256 !== "string"
+      !isFiniteNumber(file.inode) || typeof file.executable !== "boolean" || typeof file.sha256 !== "string" ||
+      !(file.link === null || typeof file.link === "string")
     ) return refuse()
-    return Object.freeze({ path: file.path, size: file.size, modifiedMs: file.modifiedMs, inode: file.inode, executable: file.executable, sha256: file.sha256 })
+    return Object.freeze({ path: file.path, size: file.size, modifiedMs: file.modifiedMs, inode: file.inode, executable: file.executable, sha256: file.sha256, link: file.link })
   })
   return Object.freeze({ digest: tree.digest, files: Object.freeze(files), skipped: Object.freeze([...tree.skipped]), run: Object.freeze([...tree.run]) })
 }

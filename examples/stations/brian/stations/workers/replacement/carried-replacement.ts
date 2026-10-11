@@ -120,7 +120,8 @@ const STAGING = ".staging";
 const INCOMING = ".tend-carry-incoming-";
 
 type StagedFile = { readonly path: string; readonly sha256: string; readonly executable: boolean };
-const isStagedFile = (file: unknown): file is StagedFile => isRecord(file) && typeof file.path === "string" && typeof file.sha256 === "string" && typeof file.executable === "boolean";
+const isStagedFile = (file: unknown): file is StagedFile =>
+	isRecord(file) && typeof file.path === "string" && typeof file.sha256 === "string" && typeof file.executable === "boolean" && (file.link === null || file.link === undefined);
 
 const stagedModesOf = async (slotDirectory: string): Promise<ReadonlyMap<string, boolean>> => {
 	const staging = join(dirname(slotDirectory), STAGING, basename(slotDirectory));

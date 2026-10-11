@@ -175,7 +175,7 @@ test("six-class inheritance and association fixture applies as native shapes wit
     Dog --> Cat : knows
     Eagle --> Cat : watches`
   const plan = mermaidClass(source, { ...input(), board: { revision: 0, shapes: [] } })
-  const board = applyBoardPatch(undefined, "board", plan.patch.ops, () => true, { create: true })!.board!
+  const board = applyBoardPatch(undefined, "board", plan.patch.ops, () => true, { artifacts: "agent", create: true })!.board!
   expect(scoreDrawing(board).through).toBe(0)
   expect(board.shapes).toHaveLength(13)
 })

@@ -1,3 +1,4 @@
+import type { BoardAnchorMeasure, BoardAnchorReport } from "../../boards/src/board-anchors"
 
 import type { Skills } from "./skills"
 import type { AgentModel } from "./agent-model"
@@ -332,20 +333,13 @@ export type UploadedFile = {
   sizeBytes: number
 }
 
-/** `note` is for the agent only: it rides after the file's path in the
- *  prompt and nothing shows it to the person. */
-export type MachineFileUploadInput = {
-  machine: string
-  name: string
-  mimeType: string
-  sizeBytes: number
-  data: string
-  note: string | null
-}
-
 /** A revive's guard. A conversation's revive is itself one admitted input:
  *  it advances inputRevision, so a caller holding a revision can revive only
  *  while nobody else has written to or revived the session since. */
+export type SessionRevealInput =
+  | { readonly file: string; readonly line?: number }
+  | { readonly board: string; readonly shape?: string; readonly element?: string }
+
 export type SessionReviveOptions = {
   /** Restart a live idle conversation while keeping its session and history.
    *  Requires expectedInputRevision so the user's view cannot refresh newer input. */
@@ -534,7 +528,7 @@ export type ConversationProgram = {
   state: ConversationProgramState
   available: boolean
   reason?: string
-  /** The efforts the program accepts (`AgentProgram.efforts`); absent when
+  /** The efforts the program accepts (`AgentProgram.effort`); absent when
    *  it names none. */
   efforts?: readonly string[]
 }
@@ -1048,6 +1042,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, stationId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
+    /** Verb: put something in front of the person on a session's Desk —
+     *  a file in its working folder (at a line, when given) or one of its
+     *  own boards (framed on a shape, when given). A Desk on screen opens
+     *  it at once; otherwise the next time the session is opened. */
+    reveal(id: string, what: SessionRevealInput): Promise<void>
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>
@@ -1134,6 +1133,9 @@ export interface Tend<Region = unknown, Card = unknown> {
 /** One stroke on a board (§board-geometry). `set` merges plain fields over
  *  a shape — never its id, kind, or link; those have their own ops. */
 export type BoardOp =
+  | { op: "edit"; id: string; element: string; before: string; after: string }
+  | { op: "mark"; id: string; part: "shape" | "from" | "to"; quote: BoardCommentElement }
+  | ({ op: "measure" } & BoardAnchorMeasure)
   | { op: "add"; shape: BoardShape; at?: number }
   | { op: "set"; id: string; fields: Record<string, unknown> }
   | { op: "replace"; shape: BoardShape }
@@ -1297,6 +1299,7 @@ export type BoardCardReach = {
  *  refusal. It reports, so the hand that drew a card learns at once that it
  *  is one the person will not be able to open. */
 export type BoardPatchAnswer = {
+  anchors?: BoardAnchorReport[]
   /** One per file card this patch added or replaced. Absent where the patch
    *  carried none, and for a STATION board, which is not on one machine and
    *  so has nothing to say about this. */
@@ -1390,6 +1393,7 @@ export type StationProps = {
     /** When it was spawned / last moved (ISO); the wire's clocks. */
     createdAt?: string
     lastActiveAt?: string
+    lastPromptAt?: string
     /** The session that delegated it, when it is a child. */
     parentId?: string
     /** Spawned unlisted and not shown yet. */

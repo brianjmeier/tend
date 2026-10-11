@@ -1,3 +1,4 @@
+import { decodeBoardShape } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import {
@@ -29,7 +30,8 @@ describe("wrapBoardText", () => {
 })
 
 describe("fitBoxToText", () => {
-  const box = (over: Partial<BoardBoxShape> = {}): BoardBoxShape => ({
+  const box = (over: Partial<BoardBoxShape> = {}): BoardBoxShape => {
+    const made = decodeBoardShape({
     id: "b",
     kind: "rect",
     x: 0,
@@ -37,7 +39,10 @@ describe("fitBoxToText", () => {
     w: 160,
     h: 60,
     ...over,
-  })
+  }, "box", reason => { throw new Error(reason) })
+    if (made.kind !== "rect" && made.kind !== "ellipse" && made.kind !== "diamond") throw new Error("Expected a box")
+    return made
+  }
 
   test("a paragraph grows the box's height, keeping its width", () => {
     const prose =

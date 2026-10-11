@@ -53,7 +53,7 @@ test("a changed program, epoch, mailbox or transcript locator refuses the pass b
   const { current, backup, receipt } = setup()
   current.stations[0]!.sessions[0] = session("sess-one", "shell-pi", 23)
   current.stations[0]!.sessions[1] = session("sess-two", "pi", 25)
-  current.stations[0]!.sessions[2] = { ...session("sess-three", "pi", 23), mail: { revision: 1, bytes: 0, messages: [] } } as SessionRecord
+  current.stations[0]!.sessions[2] = { ...session("sess-three", "pi", 23), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord
   const review = reviewDeferredPiRevives(receipt, current, backup)
   expect(review.ready).toEqual([])
   expect(review.refused.map((item) => item.id)).toEqual(["sess-one", "sess-two", "sess-three"])
@@ -61,7 +61,7 @@ test("a changed program, epoch, mailbox or transcript locator refuses the pass b
 
 test("an already-alive receipt entry is not silently accepted if new mail appeared", () => {
   const { current, backup, receipt } = setup()
-  current.stations[0]!.sessions[0] = { ...session("sess-one", "pi", 24, true), mail: { revision: 1, bytes: 0, messages: [] } } as SessionRecord
+  current.stations[0]!.sessions[0] = { ...session("sess-one", "pi", 24, true), mail: { revision: 1, bytes: 0, spoken: 1, messages: [] } } as SessionRecord
   const review = reviewDeferredPiRevives(receipt, current, backup)
   expect(review.already).toEqual([])
   expect(review.refused.map((item) => item.id)).toEqual(["sess-one"])

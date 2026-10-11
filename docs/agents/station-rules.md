@@ -19,8 +19,38 @@ A decision has one shape: **facts → one total table → a row that carries its
 | `begin` · `complete` · `abandon` · `continueCredit` · `reopen` | same | the ledger: who was assigned what, and what was credited where |
 | `effect` · `settle` | `lib/lanes/store.ts` (`makeLaneStore`) | a manual external write that is claimed, run and credited; and its interrupted twin closed from evidence |
 | `rule` · `wait` · `memoryRules` | `lib/rules-engine/rules.ts`, `lib/lanes/lane.ts` | the named checks a lane runs before it starts a worker |
+| `trace` · `traceRule` | `lib/rules-engine/trace.ts` | a result and the reads made while evaluating a predicate and its declared skip |
+| `wouldOpen` | `lib/rules-engine/would-open.ts` | bounded search for declared move sequences that start owed work |
 
 `lib/rules-engine/README.md` and `lib/lanes/README.md` say how each behaves.
+
+## Authoring checks and debt
+
+Write plain pure TypeScript predicates: one expression over the subject and
+caller input, with a name and a reason when the check fails. Named helpers may
+derive values with local statements and branches. Build clock, random and
+external facts through injected IO before evaluating a rule.
+
+Use `rule` for a refusal and `wait` for a condition that can clear while the
+lane waits. A press that skips a restriction is declared once with the lane
+layer's `skipOnPress(check)`, or `pressSkip(subjectOf)` for an adapted subject.
+The engine applies that declaration and explain marks it `skipped: "press"`.
+Keep a press in a predicate when it means a new request or an explicit handover.
+
+Use obligation rows as the source of owed work. PRs' fix rows in
+`stations/prs/obligations.ts` select events and convert each to an id and reason.
+Fix admission and the parent wait ask whether any row has events; they do not
+construct identities. Review admission asks whether a review is wanted.
+Review debt separately accounts for requests against the frozen assignment
+cutoff. Backlog's Start debt uses the spec evaluation from its source and ledger.
+
+Reads are recorded by running the check, with array lengths and actual facts
+roots preserved in evidence. PRs' explain shows these reads with lane and row
+results, debt and receipts. There are no generated read files or reads CLI.
+`wouldOpen` tries state-changing sequences up to a required depth, retaining
+move preconditions and lanes held by nothing owed. It skips unchanged states
+and sequences covered by an opening, never moves merely irrelevant to current
+reads. PRs uses depth 2 for its declared switch changes and presses.
 
 ## Five rules every change keeps
 
@@ -100,7 +130,7 @@ Example: `assignmentOf` in `stations/prs/policy.ts` adds
 `minted(prefix)` id; the lane runtime mints `prefix + assignmentId` when it
 captures the assignment (`mintedIds` via `lib/lanes/bridge.ts`). Never read
 `nextAssignment` in station code. Example: `manualReview` in
-`stations/prs/policy.ts`; Backlog's manual restart in `evaluateWork`.
+`stations/prs/obligations.ts`; Backlog's manual restart in `evaluateWork`.
 
 **5. Extra ids only on the first assignment.** Decide it in the station's
 `assignmentOf`/`assignmentFor` from the ledger (is there any assignment at
@@ -151,11 +181,9 @@ one-hold shape of the same gate is `leaseAdmissionOf` in
 
 **13. A fact that outlives one read** (the review provider's wall). It must
 come from injected time, not a clock read in the rule. Today
-`stations/prs/rules.ts` keeps it in one module-level timestamp set by
-`noteProviderWall(now)` and compared with the subject's `readAt` by
-`isProviderUp`; tests clear it with `resetProviderWall`. Do not add a second
-one: a new fact like this belongs in the facts the store builds, from its
-injected io.
+`stations/prs/store.ts` supplies `providerWallUntil` on the subject, and
+`isProviderUp` compares it with the lane's `readAt`. Keep a new fact like this
+in the facts the store builds from its injected IO.
 
 **Suspension (self-review waits for the fixer).** When one lane must wait for
 another's work, put the condition in `obligations(rows, unless, ...)` as a

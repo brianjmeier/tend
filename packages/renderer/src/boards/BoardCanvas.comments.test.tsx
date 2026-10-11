@@ -671,3 +671,39 @@ describe("on the phone", () => {
     expect(it.calls.sends).toEqual([{ session: "sess-plan", board: "plan", to: "sess-plan", comments: ["bc-1"] }])
   })
 })
+
+test("a comment on an anchored drawing names its doc element and quoted words", async () => {
+  const it = world()
+  const source: BoardRecord = { name: "review", revision: 1, shapes: [
+    { id: "page", kind: "html", x: 200, y: 100, w: 300, h: 200, html: '<p id="row">Row 3806</p>' },
+    { id: "circle", kind: "ellipse", x: 4, y: 8, w: 100, h: 40, anchor: { page: "page", element: "row" }, placement: { x: 0, y: 0, scale: 1 } },
+  ] }
+  const pages = bridgedPages({ height: 200, elementAt: doc => doc.querySelector("#row") })
+  const { view } = open(it, source, { pageFrames: pages.frames })
+  await waitFor(() => expect(pages.latest().doc.querySelector("#row")?.textContent).toBe("Row 3806"))
+  fireEvent.keyDown(window, { key: "n" })
+  const circle = view.container.querySelector('[data-shape="circle"]')!
+  fireEvent.pointerDown(circle, { clientX: 230, clientY: 130, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(circle, { clientX: 230, clientY: 130, pointerId: 1 })
+  expect(view.getByText("Row 3806")).toBeDefined()
+})
+
+test("a comment on an anchored drawing keeps the drawing's id and its element's selector", async () => {
+  const it = world()
+  const source: BoardRecord = { name: "review", revision: 1, shapes: [
+    { id: "page", kind: "html", x: 200, y: 100, w: 300, h: 200, html: '<figure id="flow"></figure>' },
+    { id: "parse", kind: "rect", x: 4, y: 8, w: 100, h: 40, anchor: { page: "page", element: "flow" }, placement: { x: 0, y: 0, scale: 1 } },
+  ] }
+  const pages = bridgedPages({ height: 200, elementAt: doc => doc.querySelector("#flow") })
+  const { view } = open(it, source, { pageFrames: pages.frames })
+  await waitFor(() => expect(pages.latest().doc.querySelector("#flow")).not.toBeNull())
+  fireEvent.keyDown(window, { key: "n" })
+  const box = view.container.querySelector('[data-shape="parse"]')!
+  fireEvent.pointerDown(box, { clientX: 230, clientY: 130, button: 0, pointerId: 1 })
+  fireEvent.pointerUp(box, { clientX: 230, clientY: 130, pointerId: 1 })
+  const dialog = view.getByRole("dialog", { name: "New comment" })
+  expect(dialog.textContent).toContain("#flow")
+  fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "About this box." } })
+  fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
+  expect(it.calls.drafts[0]?.target).toMatchObject({ shape: "parse", element: { selector: "#flow" } })
+})

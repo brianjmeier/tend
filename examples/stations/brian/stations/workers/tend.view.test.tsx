@@ -3,7 +3,7 @@ import { openMenu, setScreenWidth } from "../../testing/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor, within } from "../../../../../packages/renderer/test-support/render"
-import { useEffect, useState, type ComponentProps, type ReactNode } from "react"
+import type { ReactNode } from "react"
 
 import { IdsContext, askFollowThrough, sessionKey, TendViewProvider, type ConversationToolBodyProps, type DeskProps, type RegionProps, type RegionStage, type TendViewRuntime } from "tend/kit"
 import { standKit } from "../../../../../packages/kit/test-support/render-on-clock"
@@ -11,9 +11,7 @@ import { standKit } from "../../../../../packages/kit/test-support/render-on-clo
 import WorkersView, { Desk, present, conversation } from "./tend.view"
 import type { WorkerRegion } from "./station"
 import type { WorkerCard, WorkerSummary } from "./controller"
-import { NO_FILES } from "./desk/worker-desk"
 import { forgetPendingDraft, NEW_WORKER_DESK } from "./new-worker"
-import type { DeskReveal } from "./lib/desk-types"
 
 afterEach(() => { cleanup(); window.localStorage.clear() })
 
@@ -41,14 +39,6 @@ const bare = session("w-bare", "Dragged in from elsewhere")
 const worker = (slot: string, sessionId: string, goal: string, workspace: WorkerSummary["workspace"]): WorkerSummary => ({
   slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
 })
-const cue: DeskReveal = {
-  root: "worker:s-fix",
-  path: "apps/dashboard/focus.tsx",
-  range: { start: { line: 127, column: 0 }, end: { line: 130, column: 4 } },
-  note: "this is the race",
-  at: "2026-09-09T10:00:00Z",
-  by: "agent",
-}
 const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
   groups: [
@@ -61,8 +51,6 @@ const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
   ],
   ungrouped: [],
   cleanupFailures: [],
-  files: { [fix.id]: { root: "worker:s-fix", label: "tend · main", lsp: { kind: "off", reason: "No tsserver in this clone." } } },
-  reveal: { [fix.id]: cue },
   login: "brian",
   ...over,
 })
@@ -87,14 +75,6 @@ const runtime: TendViewRuntime = {
 function FakeConversation({ sessionId }: { readonly sessionId: string; readonly attach?: () => string | null }) {
   return <div data-conversation={sessionId} />
 }
-function ReplyConversation({ sessionId, onPrompt }: ComponentProps<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>) {
-	return <button onClick={() => void onPrompt?.({
-		message: "The worker's branch is ready.",
-		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
-		delivery: "steer",
-		invocationId: "composer-send-1",
-	})}>Send worker reply · {sessionId}</button>
-}
 function FakeBoards({ address }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string }) {
   return <div data-boards={JSON.stringify(address)} />
 }
@@ -103,8 +83,6 @@ const daemon = () => {
   const calls: Array<{ action: string; input: Record<string, unknown> }> = []
   const dispatch = async (action: string, input: object): Promise<object> => {
     calls.push({ action, input: input as Record<string, unknown> })
-    if (action === "filesList") return { root: (input as { root: string }).root, path: (input as { path: string }).path, entries: [{ name: "a.ts", kind: "file" }], truncated: false, limit: 500 }
-    if (action === "filesRead") return { revision: "abcdef1234", text: "const a = 1\n" }
     throw new Error(`No such action: ${action}`)
   }
   return { calls, dispatch, of: (action: string) => calls.filter((call) => call.action === action) }
@@ -251,7 +229,7 @@ describe("a station's own setup", () => {
 })
 
 describe("the Workers page", () => {
-  test("a row has one destination, the Worker's desk, in three placements; no verb says 'pair'; the cued Worker wears the cue as a chip and the other does not", () => {
+  test("a row has one destination, the Worker's desk, in three placements; no verb says 'pair'", () => {
     const opened: Array<{ key: string; how: string | undefined }> = []
     const sessions: Array<{ id: string; how: string }> = []
     const d = daemon()
@@ -262,10 +240,7 @@ describe("the Workers page", () => {
     )
     openIdle(view)
     const fixRow = view.getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
-    expect(within(fixRow).getByText("reveal · focus.tsx · lines 127–130")).toBeDefined()
     expect(within(fixRow).getByText("tend")).toBeDefined()
-    const bareRow = view.getByText("Dragged in from elsewhere").closest("[role=button]") as HTMLElement
-    expect(within(bareRow).queryByText(/^reveal · /)).toBeNull()
     expect(within(fixRow).queryByRole("button", { name: "Pair" })).toBeNull()
 
     fireEvent.click(fixRow)
@@ -294,8 +269,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers,
-      files: {},
-      reveal: {},
     })
     const d = daemon()
     const view = render(
@@ -338,8 +311,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
-      files: {},
-      reveal: {},
     })
     const mount = () => render(
       <TendViewProvider runtime={runtime}>
@@ -369,8 +340,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
-      files: {},
-      reveal: {},
       filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox }, "s-w-2": { ticket: "THE-3", project: namer } },
       projects: [namer, inbox],
     })
@@ -397,8 +366,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "conversation" })),
-      files: {},
-      reveal: {},
       filed: { "s-w-0": { ticket: "THE-1", project: inbox }, "s-w-1": { ticket: "THE-2", project: inbox } },
       projects: [inbox],
     })
@@ -432,8 +399,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
-      files: {},
-      reveal: {},
       filed: { "s-w-alpha": { ticket: "THE-1", project: namer }, "s-w-bravo": { ticket: "THE-2", project: inbox }, "s-w-charlie": { ticket: "THE-3", project: inbox } },
       projects: [namer, inbox],
     })
@@ -466,8 +431,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: [{ head: { kind: "frontline", sessionId: parent.id, slot: "s-parent", goal: parent.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
       workers: [head, ...inside],
-      files: {},
-      reveal: {},
     })
     const opened: Array<{ readonly key: string; readonly how: string | undefined }> = []
     const view = render(
@@ -541,8 +504,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
       workers: [lost],
-      files: {},
-      reveal: {},
     })
     const d = daemon()
     const titleActions = document.createElement("span")
@@ -567,8 +528,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: [{ head: { kind: "frontline", sessionId: null, slot: "s-lost", goal: "Port the guards" }, members: [{ slot: "s-lost", sessionId: null, role: "frontline", depth: 0, status: "failed", goal: "Port the guards" }] }],
       workers: [lost],
-      files: {},
-      reveal: {},
     })
     const answer = Promise.withResolvers<object>()
     const view = render(
@@ -592,8 +551,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: [{ head: { kind: "frontline", sessionId: lead.id, slot: "s-lead", goal: lead.displayName }, members: [head, ...inside].map((each) => ({ slot: each.slot, sessionId: each.sessionId, role: each.role, depth: each.depth, status: each.state, goal: each.goal })) }],
       workers: [{ ...head, state: "resting" }, ...inside],
-      files: {},
-      reveal: {},
     })
     const leaving: Array<{ sessionIds: readonly string[]; answer: Promise<unknown> }> = []
     const affordances = { archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => { leaving.push({ sessionIds, answer }) } } as unknown as NonNullable<TendViewRuntime["affordances"]>
@@ -624,8 +581,6 @@ describe("the Workers page", () => {
     const region = draw({
       groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
       workers,
-      files: {},
-      reveal: {},
     })
     const d = daemon()
     const focusedRows: Array<string | null> = []
@@ -713,13 +668,6 @@ const deskProps = (staged: string, d: ReturnType<typeof daemon>, opened: Array<{
   Boards: FakeBoards,
 })
 
-const rememberingFiles = (props: DeskProps<WorkerRegion, WorkerCard>): DeskProps<WorkerRegion, WorkerCard> => ({
-  ...props,
-  sessions: props.sessions.map((session) => ({
-    ...session,
-    desk: JSON.stringify({ v: 1, opened: ["files", "chat"], sizes: { files: 6, chat: 3 }, tucked: [] }),
-  })),
-})
 
 
 function HeadConversation({ sessionId, head }: { readonly sessionId: string; readonly head?: ReactNode; readonly attach?: () => string | null }) {
@@ -758,109 +706,6 @@ describe("an authored Worker ask on its row and in its chat", () => {
     })
   }
 
-  test("the same pending ask is actionable in the mounted chat and row; one answer clears both after the draw changes", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    let release!: () => void
-    const dispatch = async (action: string, input: object) => {
-      calls.push({ action, input })
-      await new Promise<void>((resolve) => { release = resolve })
-      return {}
-    }
-    const current = draw({ asks: [pending] })
-    const mount = (region: WorkerRegion) => (
-      <TendViewProvider runtime={runtime}>
-        <WorkersView draw={region} sessions={[fix, bare]} frame={null} dispatch={dispatch} stage={stageOf([], [])} />
-        <Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} />
-      </TendViewProvider>
-    )
-    const view = render(mount(current))
-    const row = within(view.container.querySelector("[data-rows]") as HTMLElement).getByText("Fix the wheel focus ring").closest("[role=button]") as HTMLElement
-    const chat = view.container.querySelector(`[data-conversation="${fix.id}"]`) as HTMLElement
-    const question = within(chat).getByRole("group", { name: "Question from Fix the wheel focus ring" })
-    expect(question.textContent).toContain(pending.question)
-    expect(within(row).getByText(pending.question)).toBeDefined()
-    expect(within(question).getAllByRole("button").map((button) => button.textContent)).toEqual(pending.options)
-    fireEvent.click(within(question).getByRole("button", { name: "All clients" }))
-    await waitFor(() => expect(calls).toEqual([{ action: "answer", input: { sessionId: fix.id, requestId: pending.id, answer: { kind: "choice", value: "All clients" } } }]))
-    expect(within(question).getAllByRole("button").every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
-    expect(within(row).getAllByRole("button", { name: "Board only" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
-    fireEvent.click(within(row).getByRole("button", { name: "Board only" }))
-    expect(calls).toHaveLength(1)
-    await act(async () => release())
-    expect(within(row).getAllByRole("button", { name: "Board only" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true)
-    view.rerender(mount(draw({ asks: [] })))
-    expect(view.container.querySelector("[data-worker-chat-ask]")).toBeNull()
-    expect(view.queryByText(pending.question)).toBeNull()
-  })
-
-  test("a refused answer keeps the question and its controls available, with the refusal in chat", async () => {
-	const refusedAsk = { ...pending, id: "ask:refused-1" }
-    const calls: object[] = []
-    const dispatch = async (action: string, input: object) => {
-      if (action !== "answer") throw new Error(`No such action: ${action}`)
-      calls.push(input)
-      if (calls.length === 1) throw new Error("The request is still pending on the machine.")
-      return {}
-    }
-    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [refusedAsk] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
-    const question = view.getByRole("group", { name: "Question from Fix the wheel focus ring" })
-    fireEvent.click(within(question).getByRole("button", { name: "Board only" }))
-    await waitFor(() => expect(within(question).getByRole("alert").textContent).toBe("The request is still pending on the machine."))
-    fireEvent.click(within(question).getByRole("button", { name: "Board and phone" }))
-    await waitFor(() => expect(calls).toEqual([
-      { sessionId: fix.id, requestId: refusedAsk.id, answer: { kind: "choice", value: "Board only" } },
-      { sessionId: fix.id, requestId: refusedAsk.id, answer: { kind: "choice", value: "Board and phone" } },
-    ]))
-  })
-
-  test("an accepted answer stays settled after navigation and a late reply, until the draw clears it", async () => {
-	const navigatedAsk = { ...pending, id: "ask:navigation-1" }
-    const calls: object[] = []
-    let release!: () => void
-    const dispatch = async (action: string, input: object) => {
-      if (action !== "answer") throw new Error(`No such action: ${action}`)
-      calls.push(input)
-      await new Promise<void>((resolve) => { release = resolve })
-      return {}
-    }
-    const mount = (region: WorkerRegion) => <TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
-    const withAsk = draw({ asks: [navigatedAsk] })
-    const first = render(mount(withAsk))
-    fireEvent.click(within(first.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board only" }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    first.unmount()
-    await act(async () => release())
-    const returned = render(mount(withAsk))
-    const answer = within(returned.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board and phone" }) as HTMLButtonElement
-    expect(answer.disabled).toBe(true)
-    fireEvent.click(answer)
-    expect(calls).toHaveLength(1)
-    returned.rerender(mount(draw({ asks: [] })))
-    expect(returned.container.querySelector("[data-worker-chat-ask]")).toBeNull()
-    returned.rerender(mount(withAsk))
-    expect((within(returned.getByRole("group", { name: "Question from Fix the wheel focus ring" })).getByRole("button", { name: "Board and phone" }) as HTMLButtonElement).disabled).toBe(false)
-  })
-
-  test("a text ask takes words in chat; another session's and a ticket's asks do not appear there", async () => {
-    const calls: object[] = []
-    const dispatch = async (action: string, input: object) => {
-      if (action === "answer") calls.push(input)
-      return {}
-    }
-    const textAsk = { ...pending, id: "ask:text-1", kind: "text" as const, options: [], question: "What should I tell the reviewer?" }
-    const unrelated = { ...pending, id: "ask:other", from: { kind: "session" as const, id: bare.id }, question: "A different worker's question" }
-    const region = draw({ asks: [textAsk, unrelated] })
-    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
-    const card = view.getByRole("group", { name: "Question from Fix the wheel focus ring" })
-    expect(card.textContent).toContain(textAsk.question)
-    expect(card.textContent).not.toContain(unrelated.question)
-    const field = within(card).getByRole("textbox", { name: "Reply" }) as HTMLTextAreaElement
-    fireEvent.input(field, { target: { value: "Keep the exact byte budget." } })
-    fireEvent.keyDown(field, { key: "Enter" })
-    await waitFor(() => expect(calls).toEqual([{ sessionId: fix.id, requestId: textAsk.id, answer: { kind: "text", text: "Keep the exact byte budget." } }]))
-    view.rerender(<TendViewProvider runtime={runtime}><Desk {...deskProps(fix.id, daemon())} draw={draw({ asks: [{ ...textAsk, to: { kind: "ticket", id: "THE-1" } }] })} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
-    expect(view.container.querySelector("[data-worker-chat-ask]")).toBeNull()
-  })
 })
 
 describe("a Worker that said it is done", () => {
@@ -880,36 +725,6 @@ describe("a Worker that said it is done", () => {
     const row = view.getByRole("button", { name: /Fix the wheel focus ring/ })
     expect(row.textContent).toContain("done · PR #42 · your call")
     expect(row.closest("[data-plate]")?.getAttribute("data-plate") ?? view.getByText("Needs you")).toBeTruthy()
-  })
-
-  test("its desk leads the conversation with the ask: the summary and — with a PR — Babysit here, the station's own verb; nothing offers to end the session", async () => {
-    const d = daemon()
-    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(42)} Conversation={HeadConversation} />)
-    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
-    expect(card).not.toBeNull()
-    expect(card.textContent).toContain("Pushed the fix; PR is up.")
-    expect(card.textContent).toContain("#42")
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Close", "Babysit #42 here"])
-    fireEvent.click(within(card).getByRole("button", { name: "Babysit #42 here" }))
-    await waitFor(() => expect(d.calls).toEqual([{ action: "babysit", input: { pr: 42, sessionId: fix.id } }]))
-  })
-
-  test("Close forgets the done word through the station's own verb", async () => {
-    const d = daemon()
-    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
-    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
-    fireEvent.click(within(card).getByRole("button", { name: "Close" }))
-    await waitFor(() => expect(d.calls).toEqual([{ action: "closeDone", input: { sessionId: fix.id } }]))
-  })
-
-  test("with no PR the ask is the summary and Close; a Worker that has not said so gets no ask", () => {
-    const d = daemon()
-    const view = render(<Desk {...deskProps(fix.id, d)} draw={doneDraw(null)} Conversation={HeadConversation} />)
-    const card = view.container.querySelector("[data-done-ask]") as HTMLElement
-    expect(card.textContent).toContain("Pushed the fix; PR is up.")
-    expect(within(card).getAllByRole("button").map((button) => button.textContent)).toEqual(["Close"])
-    const quiet = render(<Desk {...deskProps(fix.id, d)} Conversation={HeadConversation} />)
-    expect(quiet.container.querySelector("[data-done-ask]")).toBeNull()
   })
 
   test("the page raises no offer to end a done Worker and lists no kept clones: a kept clone lives on its archived record", async () => {
@@ -940,8 +755,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   const regionOf = (all: readonly Session[]) => draw({
     groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
     workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
-    files: {},
-    reveal: {},
   })
   const answering = (refuse: string | null = null) => {
     const calls: Array<Record<string, unknown>> = []
@@ -1471,112 +1284,6 @@ describe("a row that needs you carries the ask and takes the answer (R10)", () =
   })
 })
 
-describe("the Workers desk", () => {
-  test("snapshot dispatch replacements preserve the focused conversation and send through the latest dispatcher", async () => {
-    let mounts = 0
-    let unmounts = 0
-    const sent: Array<{ generation: number; action: string; input: object }> = []
-    function HeldConversation({ onPrompt }: ComponentProps<DeskProps<WorkerRegion, WorkerCard>["Conversation"]>) {
-      const [words, setWords] = useState("")
-      useEffect(() => { mounts++; return () => { unmounts++ } }, [])
-      return <>
-        <textarea aria-label="Unsent worker message" value={words} onChange={event => setWords(event.currentTarget.value)} />
-        <button onClick={() => void onPrompt?.({ message: words, delivery: "queue", invocationId: "kept-draft" })}>Send held message</button>
-      </>
-    }
-    const props = { ...deskProps(fix.id, daemon()), Conversation: HeldConversation }
-    const renderDesk = (generation: number) => <Desk {...props} dispatch={async (action, input) => {
-      sent.push({ generation, action, input })
-      return {}
-    }} />
-    const view = render(renderDesk(0))
-    const field = view.getByRole("textbox", { name: "Unsent worker message" }) as HTMLTextAreaElement
-    field.focus()
-    for (let generation = 1; generation <= 3; generation++) {
-      fireEvent.change(field, { target: { value: `Keep these words${".".repeat(generation)}` } })
-      view.rerender(renderDesk(generation))
-      expect(view.getByRole("textbox", { name: "Unsent worker message" })).toBe(field)
-      expect(field.value).toBe(`Keep these words${".".repeat(generation)}`)
-      expect(document.activeElement).toBe(field)
-    }
-    expect(mounts).toBe(1)
-    expect(unmounts).toBe(0)
-    fireEvent.click(view.getByRole("button", { name: "Send held message" }))
-    await waitFor(() => expect(sent).toEqual([{ generation: 3, action: "replyToWorker", input: {
-      workerId: fix.id, text: "Keep these words...", delivery: "queue", invocationId: "kept-draft",
-    } }]))
-  })
-  test("a fresh Worker opens only its conversation and waits for a file door", async () => {
-    const d = daemon()
-    const view = render(<Desk {...deskProps(fix.id, d)} />)
-    expect(view.getByRole("region", { name: "Conversation" })).toBeDefined()
-    expect(view.queryByRole("region", { name: "Files" })).toBeNull()
-    expect(view.queryByRole("region", { name: "Board" })).toBeNull()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(d.calls).toEqual([])
-  })
-  test("the composer's prose reaches replyToWorker with files, mode and the same retry id", async () => {
-	const calls: Array<{ action: string; input: Record<string, unknown> }> = []
-	const props = {
-		...deskProps(fix.id, daemon()),
-		dispatch: async (action: string, input: object) => { calls.push({ action, input: input as Record<string, unknown> }); return {} },
-		Conversation: ReplyConversation,
-	}
-	const view = render(<Desk {...props} />)
-	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
-	await waitFor(() => expect(calls).toHaveLength(1))
-	fireEvent.click(view.getByRole("button", { name: `Send worker reply · ${fix.id}` }))
-	await waitFor(() => expect(calls).toHaveLength(2))
-	const expected = { action: "replyToWorker", input: {
-		workerId: fix.id,
-		text: "The worker's branch is ready.",
-		attachments: [{ type: "file", machine, id: "upload-one", name: "notes.txt", mimeType: "text/plain", sizeBytes: 12 }],
-		delivery: "steer",
-		invocationId: "composer-send-1",
-	} }
-	expect(calls).toEqual([expected, expected])
-  })
-  test("a remembered Files region uses the Worker's own root, and its editor carries the agent's cue", async () => {
-    const d = daemon()
-    const view = render(<Desk {...rememberingFiles(deskProps(fix.id, d))} />)
-    expect(view.container.querySelector(`[data-worker-desk="${fix.id}"]`)).not.toBeNull()
-    expect(view.getByText("Fix the wheel focus ring")).toBeDefined()
-    expect(view.getByText(`Worker · ${machine} · tend`)).toBeDefined()
-    expect(view.container.querySelector("[data-desk-root]")!.textContent).toBe("tend")
-    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")!.getAttribute("data-boards")).toBe(JSON.stringify({ session: fix.id }))
-    expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${fix.id}"]`)).not.toBeNull()
-    await waitFor(() => expect(d.of("filesList").map((call) => [call.input.sessionId, call.input.root, call.input.path])).toEqual([[fix.id, "worker:s-fix", ""]]))
-    expect(await view.findByRole("button", { name: "a.ts" })).toBeDefined()
-    expect(view.queryByRole("group", { name: "Agent reveal cue" })).toBeNull()
-    expect(view.getByRole("button", { name: "Reveal the agent's lines · focus.tsx" })).toBeDefined()
-    expect(d.of("filesRead")).toEqual([])
-    fireEvent.click(view.getByRole("button", { name: "a.ts" }))
-    await waitFor(() => expect(d.of("filesRead").map((call) => [call.input.sessionId, call.input.machine, call.input.root, call.input.path])).toEqual([[fix.id, machine, "worker:s-fix", "a.ts"]]))
-  })
-
-  test("a foreign Worker's remembered Files region explains the missing workspace without daemon calls", async () => {
-    const d = daemon()
-    const view = render(<Desk {...rememberingFiles(deskProps(bare.id, d))} />)
-    expect(view.container.querySelector(`[data-worker-desk="${bare.id}"]`)).not.toBeNull()
-    expect(view.getByText(`Worker · ${machine}`)).toBeDefined()
-    expect(within(view.getByRole("region", { name: "Files" })).getByText(NO_FILES)).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Open the board · B" }))
-    expect(view.getByRole("region", { name: "Board" }).querySelector("[data-boards]")).not.toBeNull()
-    expect(view.getByRole("region", { name: "Conversation" }).querySelector(`[data-conversation="${bare.id}"]`)).not.toBeNull()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(d.calls).toEqual([])
-  })
-
-  test("a staged session the page does not hold is said plainly, with the fold", () => {
-    const opened: Array<{ key: string; how: string | undefined }> = []
-    const view = render(<Desk {...deskProps("w-gone", daemon(), opened)} />)
-    expect(view.getByText("This session is no longer on the board")).toBeDefined()
-    fireEvent.click(view.getByRole("button", { name: "Close desk" }))
-    expect(opened).toEqual([{ key: "(closed)", how: undefined }])
-  })
-})
-
 
 const folders = {
   folders: [
@@ -1750,14 +1457,7 @@ describe("the way back out of a folder", () => {
 
 
 describe("Workers composed tool presentation", () => {
-  const receipt = { kind: "file-cue", version: 1, sessionId: fix.id, at: "2026-09-14T08:00:00.000Z", target: { machine, root: "worker:s-fix", rootPath: "/repo", path: "src/a.ts" }, observedRevision: "a".repeat(64) }
-  const facts = (): ConversationToolBodyProps => ({ tool: { sessionId: fix.id, epoch: 1, entryKey: "entry", toolCallId: "call", toolName: "tend", call: null, result: { content: [], details: receipt, isError: false, completeness: "complete" }, partialText: null, phase: "completed" }, fallback: <p>Host generic fallback</p>, Diff: () => <textarea aria-label="Diff annotation" defaultValue="" /> })
-  test("outside a desk a valid receipt is readable with no return link", () => {
-    const Body = conversation.ToolBody
-    const view = render(<Body {...facts()} />)
-    expect(view.getByText("Pointed to src/a.ts")).toBeDefined()
-    expect(view.queryByRole("button", { name: "Reveal file" })).toBeNull()
-  })
+  const facts = (): ConversationToolBodyProps => ({ tool: { sessionId: fix.id, epoch: 1, entryKey: "entry", toolCallId: "call", toolName: "tend", call: null, result: { content: [], details: null, isError: false, completeness: "complete" }, partialText: null, phase: "completed" }, fallback: <p>Host generic fallback</p>, Diff: () => <textarea aria-label="Diff annotation" defaultValue="" /> })
   test("unmatched facts retain Pi presentation and its stable Diff, then generic fallback", () => {
     const Body = conversation.ToolBody
     const props = facts()
@@ -1772,118 +1472,8 @@ describe("Workers composed tool presentation", () => {
     view.rerender(<Body {...edited} tool={{ ...edited.tool, toolName: "unknown" }} />)
     expect(view.getByText("Host generic fallback")).toBeDefined()
   })
-  test("the Workers desk supplies only a stable ToolBody override with a return callback", () => {
-    const seen: unknown[] = []
-    const props = facts()
-    const Conversation: DeskProps["Conversation"] = ({ presentation }) => {
-      seen.push(presentation)
-      const Body = presentation?.ToolBody ?? conversation.ToolBody
-      return <Body {...props} />
-    }
-    const inputs = { ...deskProps(fix.id, daemon()), Conversation }
-    const view = render(<Desk {...inputs} />)
-    expect(view.getByRole("button", { name: "Reveal file" })).toBeDefined()
-    const first = seen.at(-1) as { ToolBody: unknown }
-    expect(Object.keys(first)).toEqual(["ToolBody"])
-    view.rerender(<Desk {...inputs} />)
-    expect((seen.at(-1) as { ToolBody: unknown }).ToolBody).toBe(first.ToolBody)
-  })
 })
 
-
-describe("a New worker draft on its desk", () => {
-  const drafting = { ...session("w-draft", "worker:slot-a · New worker"), unlisted: true as const }
-  const region = draw({ repositories: ["brian/tend"], defaultRepository: "brian/tend", drafts: [{ slot: "slot-a", workspace: { mode: "isolated", repository: "brian/tend", branch: "main" } }] })
-
-  test("its head is where it works; another place starts it over there and the desk moves to the new session", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return { slot: "slot-b" } }
-    const opened: Array<{ key: string; how: string | undefined }> = []
-    const mount = (people: Session[]) => <TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon(), opened)} sessions={people} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
-    const view = render(mount([fix, drafting]))
-    const head = view.container.querySelector("[data-draft-head]") as HTMLElement
-    expect(within(head).getByRole("button", { name: "brian/tend" })).toBeDefined()
-    fireEvent.click(within(head).getByRole("button", { name: "Fresh clone of main" }))
-    fireEvent.click(view.getByRole("menuitem", { name: "No checkout" }))
-    await waitFor(() => expect(calls).toHaveLength(1))
-    expect(calls[0]).toMatchObject({ action: "prestart", input: { workspace: { mode: "conversation" } } })
-    const next = { ...session("w-next", "worker:slot-b · New worker"), unlisted: true as const }
-    view.rerender(mount([fix, drafting, next]))
-    await waitFor(() => expect(opened).toContainEqual({ key: sessionKey(next.id), how: "replace" }))
-    expect(calls[1]).toEqual({ action: "discardDraft", input: { slot: "slot-a" } })
-  })
-
-  const presence = (calls: Array<{ action: string; input: object }>) => {
-    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
-    return (people: Session[], active: boolean, key = "desk") => <TendViewProvider runtime={runtime}><Desk key={key} {...deskProps(drafting.id, daemon())} active={active} sessions={people} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>
-  }
-
-  test("stepping away rests it: its tab put behind another", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const mount = presence(calls)
-    const view = render(mount([fix, drafting], true))
-    expect(calls).toEqual([])
-    view.rerender(mount([fix, drafting], false))
-    await waitFor(() => expect(calls).toEqual([{ action: "restDraft", input: { slot: "slot-a" } }]))
-  })
-
-  test("stepping away rests it: its desk closed", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    render(presence(calls)([fix, drafting], true)).unmount()
-    await waitFor(() => expect(calls).toEqual([{ action: "restDraft", input: { slot: "slot-a" } }]))
-  })
-
-  test("back on its screen, a rested draft stands again", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const mount = presence(calls)
-    const rested = { ...drafting, alive: false }
-    const view = render(mount([fix, rested], false))
-    view.rerender(mount([fix, rested], true))
-    await waitFor(() => expect(calls).toEqual([{ action: "reviveDraft", input: { slot: "slot-a" } }]))
-  })
-
-  test("a desk that stands again in the same commit is not stepping away", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const mount = presence(calls)
-    const view = render(mount([fix, drafting], true, "first"))
-    view.rerender(mount([fix, drafting], true, "again"))
-    await Promise.resolve()
-    expect(calls).toEqual([])
-  })
-
-  test("a sent Worker's desk is no draft's: leaving it rests nothing", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const mount = presence(calls)
-    const locked = { ...drafting, unlisted: undefined }
-    const view = render(mount([fix, drafting], true))
-    view.rerender(mount([fix, locked], true))
-    view.rerender(mount([fix, locked], false))
-    view.unmount()
-    await Promise.resolve()
-    expect(calls).toEqual([])
-  })
-
-  test("Discard draft lets it go and closes its desk", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
-    const opened: Array<{ key: string; how: string | undefined }> = []
-    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(drafting.id, daemon(), opened)} sessions={[fix, drafting]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
-    fireEvent.click(view.getByRole("button", { name: "Discard draft" }))
-    expect(calls).toEqual([{ action: "discardDraft", input: { slot: "slot-a" } }])
-    expect(opened).toContainEqual({ key: "(closed)", how: undefined })
-  })
-
-  test("a locked Worker's desk is no draft: no head of choices, and leaving it lets nothing go", async () => {
-    const calls: Array<{ action: string; input: object }> = []
-    const dispatch = async (action: string, input: object) => { calls.push({ action, input }); return {} }
-    const locked = { ...drafting, unlisted: undefined }
-    const view = render(<TendViewProvider runtime={runtime}><Desk {...deskProps(locked.id, daemon())} sessions={[fix, locked]} draw={region} dispatch={dispatch} Conversation={HeadConversation} /></TendViewProvider>)
-    expect(view.container.querySelector("[data-draft-head]")).toBeNull()
-    view.unmount()
-    await new Promise((resolve) => setTimeout(resolve, 1_100))
-    expect(calls).toEqual([])
-  })
-})
 
 
 describe("New worker at the press", () => {

@@ -1,4 +1,4 @@
-import { evaluateSnapshot, type CheckEvidence, type Rule, type SnapshotDecision } from "./rules"
+import { evaluateSnapshot, type CheckEvidence, type Rule, type Skip, type SnapshotDecision } from "./rules"
 import type { Refusal } from "./table"
 
 export type Mint = { readonly mint: string }
@@ -7,7 +7,7 @@ export type Obligation = { id: ObligationId; reason: string }
 export type Suspended = Refusal<"waits"> & { assignmentIds: readonly string[] }
 export type Owed = { owed: readonly Obligation[]; suspended: Suspended | null }
 export type ObligationRow<F> = { name: string; when: (facts: F) => boolean; owed: (facts: F) => readonly Obligation[] }
-export type Suspension<F> = { name: string; holds: (facts: F) => boolean; reason: (facts: F) => string }
+export type Suspension<F> = { name: string; holds: (facts: F) => boolean; reason: (facts: F) => string; skip?: Skip<F> }
 export type ObligationPolicy<F, I> = {
   checks: readonly Rule<F, I>[]
   obligations: (facts: F, input: I) => Owed
@@ -17,7 +17,7 @@ export const minted = (prefix: string): Mint => ({ mint: prefix })
 export const mintedIds = (ids: readonly ObligationId[], assignmentId: string): string[] => ids.map((id) => typeof id === "string" ? id : `${id.mint}${assignmentId}`)
 
 export const obligations = <F>(rows: readonly ObligationRow<F>[], unless: readonly Suspension<F>[], assignmentIdsOf: (facts: F) => readonly string[]) => (facts: F): Owed => {
-  const suspension = unless.find((entry) => !entry.holds(facts))
+  const suspension = unless.find((entry) => !(entry.skip !== undefined && entry.skip.when(facts)) && !entry.holds(facts))
   if (suspension !== undefined) return { owed: [], suspended: { name: suspension.name, hold: "waits", reason: suspension.reason(facts), assignmentIds: assignmentIdsOf(facts) } }
   return { owed: rows.filter((row) => row.when(facts)).flatMap((row) => [...row.owed(facts)]), suspended: null }
 }

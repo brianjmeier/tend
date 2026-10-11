@@ -9,7 +9,7 @@ Runtime: `/opt/homebrew/bin/bun` 1.4.2; nested commands use `PATH="/opt/homebrew
 - `bun run test` → `.cache/rules-engine/closing-all-tests-05.log`
 - `bun run check-types && bun run check-deps && bun run build && bun run build:mobile` → `.cache/rules-engine/closing-build-types-05.log`
 - `TEND_CHROMIUM="/Users/brianmeier/.agent-browser/browsers/chrome-154.0.8037.92/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing" bun run test:gate` → `.cache/rules-engine/closing-gates-05.log`
-- `bun test examples/stations/brian/lib/rules-engine/index.test.ts tooling/verification/rules-engine-prolog/index.test.ts`
+- `bun test examples/stations/brian/lib/rules-engine/index.test.ts` together with the now-retired offline Prolog caller test
 
 ## Outcomes
 

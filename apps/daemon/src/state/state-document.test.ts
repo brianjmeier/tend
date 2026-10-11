@@ -149,6 +149,7 @@ describe("frameOf", () => {
       "station-unavailable",
       "duplicate-id",
       "provisioning",
+      "building",
       "reconnecting",
       "reload-failing",
       "unpinned-activation",
@@ -163,6 +164,27 @@ describe("frameOf", () => {
       "carry-run-failed",
       "carry-failed",
     ])
+  })
+
+  test("building stands after provisioning and before reconnecting", () => {
+    expect(
+      frameOf([
+        { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" },
+        { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+      ]),
+    ).toEqual({
+      kind: "building",
+      detail: "Building this station; it goes live when its build finishes.",
+    })
+    expect(
+      frameOf([
+        { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+        { kind: "provisioning", detail: "Uploading the Tend daemon to dev-brian…" },
+      ]),
+    ).toEqual({
+      kind: "provisioning",
+      detail: "Uploading the Tend daemon to dev-brian…",
+    })
   })
 })
 
@@ -419,6 +441,7 @@ describe("decodeStateDocument", () => {
           mail: {
             revision: 2,
             bytes: 9,
+            spoken: 2,
             messages: [
               {
                 id: "msg-1",
@@ -476,7 +499,7 @@ describe("decodeStateDocument", () => {
 
     expect(() =>
       decodeStateDocument(
-        withMailbox({ revision: 1, bytes: 5, messages: [message], extra: 1 }),
+        withMailbox({ revision: 1, bytes: 5, spoken: 1, messages: [message], extra: 1 }),
       ),
     ).toThrow(/extra/)
     expect(() =>
@@ -484,6 +507,7 @@ describe("decodeStateDocument", () => {
         withMailbox({
           revision: 1,
           bytes: 5,
+          spoken: 1,
           messages: [{ ...message, from: { kind: "nobody" } }],
         }),
       ),
@@ -493,15 +517,21 @@ describe("decodeStateDocument", () => {
         withMailbox({
           revision: 2,
           bytes: 10,
+          spoken: 2,
           messages: [{ ...message, revision: 2 }, message],
         }),
       ),
     ).toThrow(/ascending revision order/)
     expect(() =>
       decodeStateDocument(
-        withMailbox({ revision: 0, bytes: 5, messages: [message] }),
+        withMailbox({ revision: 0, bytes: 5, spoken: 0, messages: [message] }),
       ),
     ).toThrow(/older than its newest message/)
+    expect(() =>
+      decodeStateDocument(
+        withMailbox({ revision: 1, bytes: 5, spoken: 2, messages: [message] }),
+      ),
+    ).toThrow(/spoken is ahead of its revision/)
   })
 
   test("a run record round-trips, both kinds", () => {
@@ -1368,9 +1398,11 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
               ...workers.sessions[0]!,
               createdAt: "2026-09-03T10:00:00.000Z",
               lastActiveAt: "2026-09-03T11:00:00.000Z",
+              lastPromptAt: "2026-09-03T11:05:00.000Z",
               mail: {
                 revision: 1,
                 bytes: 5,
+                spoken: 1,
                 messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, meta: { delivery: "queue" } }],
               },
             },
@@ -1403,7 +1435,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(() => decodeStateDocument(withStation({ agent: "acme-agent", agentIcon: "<svg/>" }))).toThrow(/stations\[0\]\.agentIcon must be SVG path data/)
     expect(declaredAgentOf({ id: "acme-agent", label: "  Acme   agent  ", icon: "M12 3 L22 20 L2 20 Z" })).toEqual({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
     expect(declaredAgentOf({ id: "pi" })).toEqual({ agent: "pi" })
-    expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
+    expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z", lastPromptAt: "2026-09-03T11:05:00.000Z" })
     expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })
   })
@@ -1428,10 +1460,11 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     const withSession = (extra: object) =>
       JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...document.stations[0]!.sessions[0]!, ...extra }] }] }))
     expect(() => decodeStateDocument(withSession({ createdAt: "yesterday" }))).toThrow(/createdAt must be a date/)
+    expect(() => decodeStateDocument(withSession({ lastPromptAt: "yesterday" }))).toThrow(/lastPromptAt must be a date/)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
     expect(() =>
       decodeStateDocument(
-        withSession({ mail: { revision: 1, bytes: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, meta: { delivery: "queue" } }] } }),
+        withSession({ mail: { revision: 1, bytes: 1, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, meta: { delivery: "queue" } }] } }),
       ),
     ).toThrow(/to.kind must be "user"/)
   })

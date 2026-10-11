@@ -6,11 +6,11 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, renderWithClock, waitFor, within } from "../../test-support/render"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort, type TendMachineFileUpload } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
@@ -162,7 +162,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -172,13 +172,30 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
-  const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
-  )
+  const surfaceProps = {
+    presentation: options.presentation,
+    client,
+    station,
+    ...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt }),
+    ...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession }),
+    ...(options.drawer === undefined ? {} : { drawer: options.drawer }),
+    ...(options.sshHost === undefined ? {} : { sshHost: options.sshHost }),
+    ...(options.head === undefined ? {} : { head: options.head }),
+    ...(options.composerLead === undefined ? {} : { composerLead: options.composerLead }),
+  }
+  let setAlive: (alive: boolean) => void = () => {}
+  const surfaceFor = (live: TendBoardSession) => <SessionSurface {...surfaceProps} session={live} sessions={new Map([live, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} />
+  function Surface() {
+    const [isAlive, holdAlive] = useState(home.alive)
+    setAlive = holdAlive
+    const live = isAlive === home.alive ? home : { ...home, alive: isAlive }
+    return surfaceFor(live)
+  }
+  const surface = options.aliveToggle === true ? <Surface /> : surfaceFor(home)
   const element = options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
-  return { view, spoken, client, advanceSettled: advance, remount: () => renderWithClock(element, clock).view }
+  return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
 }
 
 const neverVerbs = {
@@ -189,6 +206,7 @@ const neverVerbs = {
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
   desk: async () => {},
+  files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
   send: async () => {},
   messages: async (_id: string, afterRevision: number) => ({ messages: [], nextRevision: afterRevision }),
@@ -254,7 +272,7 @@ const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
 
 describe("oversized Board state in prompts", () => {
   test("uploads the exact first-seen state once, includes a held file, and remembers only after prompt acceptance", async () => {
-    const uploads: { name: string; data: string; note: string | null }[] = []
+    const uploads: TendMachineFileUpload[] = []
     const accepted = Promise.withResolvers<void>()
     let calls = 0
     const held = { type: "file" as const, machine: "dev-brian", id: "held", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
@@ -273,7 +291,7 @@ describe("oversized Board state in prompts", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(calls).toBe(1))
     expect(uploads).toHaveLength(2)
-    const delta = atob(uploads[1]!.data)
+    const delta = await uploads[1]!.content.text()
     expect(delta).toContain("board board-unique-upload \"Current plan\" @9")
     expect(delta).toContain("shape-219 rect")
     expect(spoken.prompts[0]).toMatchObject({ message: "review this", attachments: [held, boardFile] })
@@ -344,7 +362,7 @@ describe("oversized Board state in prompts", () => {
     let uploads = 0
     const { view, spoken } = mount({ status: "idle", messages: [] }, {
       boards: largeBoard("board-unique-budget"),
-      machineFiles: { upload: async (_machine, upload) => ({ type: "file", machine: "dev-brian", id: `file-${++uploads}`, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes }), discard: async () => {} },
+      machineFiles: { upload: async (_machine, upload) => ({ type: "file", machine: "dev-brian", id: `file-${++uploads}`, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.content.size }), discard: async () => {} },
     })
     await ready(view)
     fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: Array.from({ length: 8 }, (_, index) => new File(["x"], `file-${index}.txt`, { type: "text/plain" })), dropEffect: "none" } })
@@ -542,8 +560,7 @@ describe("the composer", () => {
     expect(uploads[0]!.machine).toBe("dev-brian")
     expect(uploads[0]!.input.name).toMatch(/^message-.+\.txt$/)
     expect(uploads[0]!.input.mimeType.startsWith("text/plain")).toBe(true)
-    const bytes = Uint8Array.from(atob(uploads[0]!.input.data), char => char.charCodeAt(0))
-    expect(new TextDecoder().decode(bytes)).toBe(words.trim())
+    expect(await uploads[0]!.input.content.text()).toBe(words.trim())
     expect(spoken.prompts[0]).toMatchObject({ attachments: [attached] })
     const prompt = spoken.prompts[0] as Parameters<TendChatPort["prompt"]>[1]
     expect(prompt.message).toContain(uploads[0]!.input.name)
@@ -1353,6 +1370,43 @@ describe("the transcript", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
     expect(spoken.revives).toBe(1)
+  })
+
+  test("a resting session never reads as an exit: its transcript port re-seeds the rows and a send revives once", async () => {
+    const { view, spoken, setAlive } = mount({ status: "idle", items: [] }, {
+      aliveToggle: true,
+      released: true,
+      transcript: async () => ({
+        held: false, epoch: 1, revision: 2, status: "exited", exit: null, program: KIMI,
+        items: [{ item: user("A") }, { item: user("B") }, { item: user("C") }],
+      }),
+    })
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: null, items: [] }))
+    act(() => setAlive(false))
+    await waitFor(() => expect(view.getByText("A")).toBeDefined())
+    expect(view.getByText("C")).toBeDefined()
+    expect(view.queryByText(/The agent exited/)).toBeNull()
+    expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
+    fireEvent.input(field(view), { target: { value: "back to it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
+    expect(spoken.revives).toBe(1)
+  })
+
+  test("a non-null exit on a session the board calls resting shows no exit banner", async () => {
+    const { view } = mount({ status: "idle", items: [] }, { alive: false, released: true, transcript: () => new Promise(() => {}) })
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: { code: null }, items: [] }))
+    expect(view.queryByText(/The agent exited/)).toBeNull()
+    expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
+  })
+
+  test("a real exit while the session still reads alive shows the exit banner", async () => {
+    const { view } = mount({ status: "idle", items: [] }, {})
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: { code: 1, reason: "boom" }, items: [] }))
+    await waitFor(() => expect(view.getByText(/The agent exited \(1\) boom/)).toBeDefined())
   })
 
   test("a refused wake hands the words back to the composer and says why", async () => {
@@ -2776,7 +2830,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     } }, {
       alive: false,
       chat: {
-        agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: true } } }),
+        agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3", cost: { input: 0.6, output: 2.4 } }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true } } }),
         configure: async (_id, change) => { configured.push(change) },
       },
     })
@@ -2801,7 +2855,7 @@ describe("a program's settings wear its own labels (A21)", () => {
     expect(menu.textContent).not.toContain("private credential")
   })
 
-  test("a retained catalog older than the live program's limit stays visible but cannot configure a resting session", async () => {
+  test("a retained catalog an older station still marks unselectable configures a resting session", async () => {
     const configured: unknown[] = []
     const { view } = mount({ status: "exited", items: [], program: { settings: [{ id: "model", label: "Model", kind: "text", value: "Kimi K3" }], commands: [], chips: [] } }, {
       alive: false,
@@ -2811,10 +2865,10 @@ describe("a program's settings wear its own labels (A21)", () => {
     fireEvent.click(await view.findByRole("button", { name: /Provider and model: .*Kimi K3/ }))
     const menu = await view.findByRole("menu", { name: "Model" })
     const row = await within(menu).findByRole("menuitemradio", { name: /Kimi K3/ })
-    expect(row.getAttribute("aria-disabled")).toBe("true")
-    expect(within(menu).getByRole("status").textContent).toContain("too old to select")
+    expect(row.getAttribute("aria-disabled")).toBeNull()
+    expect(within(menu).getByRole("status").textContent).toBe("Catalog updated 2026-09-25 18:00 UTC · may be stale")
     fireEvent.click(row)
-    expect(configured).toEqual([])
+    await waitFor(() => expect(configured).toEqual([{ setting: "model", value: "litellm/moonshot/us/kimi-k3" }]))
   })
 
   test("the print line shows an exhausted limit's window and reset wait, a warning's share quietly, and nothing without one", async () => {
@@ -2953,7 +3007,7 @@ test("choosing a model on another program tab sends one atomic catalogued config
 test("a resting Pi worker with no model name still opens its model catalog", async () => {
   const { view } = mount({ status: "exited", items: [], program: { settings: [], commands: [], chips: [] } }, {
     alive: false,
-    chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } } }) },
+    chat: { agentInfo: async () => ({ models: { models: [{ provider: "litellm", id: "moonshot/us/kimi-k3", name: "Kimi K3" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: false } } }) },
   })
   const trigger = await view.findByRole("button", { name: "Provider and model: pi, choose model" })
   fireEvent.click(trigger)
@@ -3046,41 +3100,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     await waitFor(() => expect(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ })).toBeDefined())
     fireEvent.click(view.getByRole("button", { name: /Provider and model: Claude Code, Opus 5/ }))
     expect(await view.findByText("Sonnet")).toBeDefined()
-  })
-
-  test.each([1440, 390])("an effort the program names as a fact — Claude Code's launch effort — is on the line and opens no picker, on a %dpx screen", async (width) => {
-    setScreenWidth(width)
-    const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "low" })
-    const listing: ProgramDescription = {
-      settings: [
-        { id: "model", label: "Model", kind: "choice", value: "opus", worn: true, options: [{ value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] },
-        { id: "effort", label: "Effort", kind: "text", value: "high" },
-      ],
-      commands: [],
-      chips: [],
-    }
-    const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
-      { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
-    )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
-    const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
-    const toolbar = trigger.closest("[data-composer]") as HTMLElement
-    await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: Claude Code, Opus/ })).toBeDefined())
-    const effort = within(toolbar).getByText("high")
-    expect(effort.closest("button")).toBeNull()
-    expect(within(toolbar).queryByRole("button", { name: "high" })).toBeNull()
-    expect(within(toolbar).queryByText("low")).toBeNull()
-    fireEvent.click(effort)
-    expect(view.queryByRole("dialog")).toBeNull()
-    fireEvent.input(field(view), { target: { value: "/effort" } })
-    fireEvent.keyDown(field(view), { key: "Enter" })
-    fireEvent.keyDown(field(view), { key: "Enter" })
-    expect(view.queryByRole("dialog")).toBeNull()
-    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Effort is not picked here: it is a fact of the launch."))
-    fireEvent.keyDown(field(view), { key: "ArrowUp", altKey: true })
-    expect(view.queryByRole("dialog")).toBeNull()
-    expect(within(toolbar).getByText("high")).toBeDefined()
   })
 
   test.each([1440, 390])("a choice effort — pi's — is a press from first paint, before the program has described itself, and the same press once it has, on a %dpx screen", async (width) => {

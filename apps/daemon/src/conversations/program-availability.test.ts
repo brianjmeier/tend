@@ -45,6 +45,7 @@ const transport = {
 const candidate = (id: string, command: AgentProgram["command"]): AgentProgram => ({
   id,
   label: id,
+  effort: { kind: "none" },
   transport,
   command,
 })
@@ -208,8 +209,8 @@ test("a row carries the efforts its program accepts, in every state; a program n
   const rows = await programAvailability(
     inputFor(
       [
-        { ...candidate("deep", () => ({ executable: "present", args: [] })), efforts: ["quick", "deep"] },
-        { ...candidate("gone", () => ({ executable: "absent", args: [] })), efforts: ["deep"] },
+        { ...candidate("deep", () => ({ executable: "present", args: [] })), effort: { kind: "live", levels: ["quick", "deep"] } },
+        { ...candidate("gone", () => ({ executable: "absent", args: [] })), effort: { kind: "live", levels: ["deep"] } },
         candidate("plain", () => ({ executable: "present", args: [] })),
       ],
       { environmentFor: (derived) => ({ PATH: directory, ...derived }), pathFor: () => directory },
@@ -226,7 +227,7 @@ test("a thrown command or a missing transport disables only its own row", async 
   const throwing = candidate("throwing", () => {
     throw new Error("no command today")
   })
-  const transportless = { id: "transportless", label: "transportless", command: () => ({ executable: "present", args: [] }) } as unknown as AgentProgram
+  const transportless = { id: "transportless", label: "transportless", effort: { kind: "none" }, command: () => ({ executable: "present", args: [] }) } as unknown as AgentProgram
   const rows = await programAvailability(
     inputFor(
       [candidate("present", () => ({ executable: "present", args: [] })), throwing, transportless],

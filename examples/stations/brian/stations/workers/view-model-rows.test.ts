@@ -164,11 +164,11 @@ const row = (slot: string, work: RowWork, over: Partial<WorkerRow> = {}): Worker
 		work,
 		word: "settled",
 		lastActiveAt: null,
+		promptedAt: null,
 		hand: null,
 		ask: null,
 		chips: [],
 		branch: null,
-		cue: null,
 		monitors: null,
 		at: null,
 		machine: null,
@@ -219,6 +219,19 @@ describe("platesOf by folder", () => {
 		const unfiled = plates[1]!.rows[0]!;
 		expect([unfiled.work, unfiled.word]).toEqual(["done", "settled"]);
 		expect(unfiled.children[0]!.children).toEqual([]);
+	});
+
+	test("a child filed in its parent's folder stays folded under it; one filed elsewhere still leaves", () => {
+		const parent = bubbleOf(row("p", "done", { children: [child("c1", "done"), child("c2", "done"), child("c3", "done")] }));
+		const plates = platesOf([parent], "folder", {
+			folders: [{ id: "f", label: "Specs" }, { id: "g", label: "Reviews" }],
+			filed: { p: filing("f", 0), c1: filing("f", 1), c2: filing("g", 0) },
+			sort: {},
+		});
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => [each.slot, each.children.map((inner) => inner.slot)])])).toEqual([
+			["Specs", [["p", ["c1", "c3"]]]],
+			["Reviews", [["c2", []]]],
+		]);
 	});
 });
 
@@ -275,6 +288,89 @@ describe("platesOf by state", () => {
 	});
 });
 
+
+describe("the order follows prompts, not work in progress", () => {
+	test("By state, the Needs you row that has waited longest leads and the Running row prompted most recently leads", () => {
+		const plates = platesOf(
+			[
+				row("newer-need", "needs", { lastActiveAt: ago(1) }),
+				row("older-need", "needs", { lastActiveAt: ago(5) }),
+				row("prompted-first", "working", { promptedAt: ago(1) }),
+				row("prompted-later", "working", { promptedAt: ago(3) }),
+			],
+			"state",
+		);
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([
+			["Needs you", ["older-need", "newer-need"]],
+			["Running", ["prompted-first", "prompted-later"]],
+		]);
+	});
+
+	test("a Running row is never reordered by lastActiveAt alone", () => {
+		const plates = platesOf(
+			[
+				row("prompted-recently", "working", { lastActiveAt: ago(5), promptedAt: ago(1) }),
+				row("active-but-old-prompt", "working", { lastActiveAt: ago(1), promptedAt: ago(3) }),
+			],
+			"state",
+		);
+		expect(plates[0]!.rows.map((each) => each.slot)).toEqual(["prompted-recently", "active-but-old-prompt"]);
+	});
+
+	test("a parent that needs you sorts by its longest-waiting child, not its own clock", () => {
+		const waiting = row("child", "needs", { life: "needs", word: "needs you", lastActiveAt: ago(9) });
+		const parent = bubbleOf(row("parent", "done", { lastActiveAt: ago(1), children: [waiting] }));
+		expect(parent.work).toBe("needs");
+		const plates = platesOf([parent, row("own-need", "needs", { lastActiveAt: ago(4) })], "state");
+		expect(plates[0]!.rows.map((each) => each.slot)).toEqual(["parent", "own-need"]);
+	});
+
+	test("No grouping, the family prompted most recently leads; a child's prompt lifts its family; a tie breaks by slot", () => {
+		const parent = row("a-parent", "done", { children: [row("a-child", "done", { promptedAt: ago(1) })] });
+		const solo = row("b-solo", "done", { promptedAt: ago(4) });
+		const tie = row("c-tie", "done", { promptedAt: ago(1) });
+		const plates = platesOf([parent, solo, tie], "none");
+		expect(plates[0]!.rows.map((each) => each.slot)).toEqual(["a-parent", "c-tie", "b-solo"]);
+	});
+
+	test("By branch, the branch prompted most recently leads and its rows follow the same order", () => {
+		const plates = platesOf(
+			[
+				row("a1", "done", { branch: "alpha", promptedAt: ago(5) }),
+				row("b1", "done", { branch: "beta", promptedAt: ago(1) }),
+				row("a2", "done", { branch: "alpha", promptedAt: ago(2) }),
+				row("b2", "done", { branch: "beta", promptedAt: ago(4) }),
+			],
+			"branch",
+		);
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([
+			["beta", ["b1", "b2"]],
+			["alpha", ["a2", "a1"]],
+		]);
+	});
+
+	test("a folder sorted State orders exactly like the State plates", () => {
+		const filed = {
+			"newer-need": { folder: "f", place: 0, lastSeen: ago(1) },
+			"older-need": { folder: "f", place: 1, lastSeen: ago(1) },
+			"prompted-first": { folder: "f", place: 2, lastSeen: ago(1) },
+			"prompted-later": { folder: "f", place: 3, lastSeen: ago(1) },
+		};
+		const plates = platesOf(
+			[
+				row("newer-need", "needs", { lastActiveAt: ago(1) }),
+				row("older-need", "needs", { lastActiveAt: ago(5) }),
+				row("prompted-first", "working", { promptedAt: ago(1) }),
+				row("prompted-later", "working", { promptedAt: ago(3) }),
+			],
+			"folder",
+			{ folders: [{ id: "f", label: "Mine" }], filed, sort: { f: "state" } },
+		);
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => each.slot)])).toEqual([
+			["Mine", ["older-need", "newer-need", "prompted-first", "prompted-later"]],
+		]);
+	});
+});
 
 describe("bubbleOf", () => {
 	const child = (slot: string, work: RowWork, life: RowLife = "settled"): WorkerRow => row(slot, work, { life, word: life === "needs" ? "needs you" : life });
@@ -353,7 +449,7 @@ describe("topRowsOf", () => {
 	test("the lane's own clock decides idle, not the delegation's age; the branch chip is the tail less Brian's login, capped, and the row keeps the whole branch", () => {
 		const sessions = [session("spoke", { lastActiveAt: ago(2) }), session("quiet", { lastActiveAt: ago(24 * 6) })];
 		const workers = [worker("w-spoke", "spoke"), worker("w-quiet", "quiet")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
 		expect(rows.map((each) => [each.slot, each.life, each.work])).toEqual([
 			["w-spoke", "settled", "done"],
 			["w-quiet", "settled", "idle"],
@@ -364,7 +460,7 @@ describe("topRowsOf", () => {
 	test("a lane whose turn ended in an error is filed under Needs you, red, saying failed — never Done and settled", () => {
 		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0 } })];
 		const workers = [worker("w-failed", "failed")];
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, "brian");
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
 		expect(rows.map((each) => [each.life, each.work, each.word, dotOf(each)])).toEqual([["broken", "needs", "failed", "broken"]]);
 	});
 	test("a background child's ask bubbles to its parent's row: the parent is filed under Needs you and says the count, its own life untouched", () => {
@@ -388,7 +484,7 @@ describe("topRowsOf", () => {
 			ungrouped: [],
 			cleanupFailures: [],
 		};
-		const rows = topRowsOf(workersScreen(projection, [parent, asks, quiet]), [head, ...children], [parent, asks, quiet], {}, {}, NOW);
+		const rows = topRowsOf(workersScreen(projection, [parent, asks, quiet]), [head, ...children], [parent, asks, quiet], {}, NOW);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word])).toEqual([["w-parent", "settled", "needs", "needs you · 1 of 2"]]);
 		expect(rows[0]!.children.map((each) => [each.slot, each.work, each.word])).toEqual([
 			["w-asks", "needs", "needs you"],
@@ -413,7 +509,7 @@ describe("topRowsOf", () => {
 			ungrouped: [],
 			cleanupFailures: [],
 		};
-		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, {}, NOW);
+		const rows = topRowsOf(workersScreen(projection, [parent, asks]), [head, child], [parent, asks], {}, NOW);
 		expect(rows[0]!.work).toBe("needs");
 		expect(rows[0]!.ask).toBeNull();
 		expect(rows[0]!.children[0]!.ask).toEqual({ kind: "select", options: [{ value: "ship", label: "ship" }, { value: "hold", label: "hold" }], requestId: "r1" });
@@ -423,7 +519,7 @@ describe("topRowsOf", () => {
 		expect(askOf(session("w", { conversation: { status: "waiting", pendingRequests: 1, ask: { requestId: "r3", kind: "permission" } } }))).toBeNull();
 		const done = worker("w-done", "done", { done: { at: ago(1), summary: "Pushed.", pr: 42, inputRevision: null } });
 		const doneSession = session("done", { lastActiveAt: ago(1) });
-		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, {}, NOW);
+		const doneRows = topRowsOf(screenOf([done], [doneSession]), [done], [doneSession], {}, NOW);
 		expect([doneRows[0]!.work, doneRows[0]!.ask]).toEqual(["needs", null]);
 	});
 	test("an ask on the record (lib/asks) is the row's second line: to Brian it is amber `Asks you` with the question and a Yes/No select, whatever the process says; on a ticket or a thread it is a wait with the place in the word and a reply the row still takes", () => {
@@ -436,7 +532,7 @@ describe("topRowsOf", () => {
 			{ id: "ask:2", from: { kind: "session" as const, id: "waiting" }, about: { kind: "ticket", id: "THE-2" }, to: { kind: "ticket" as const, id: "THE-2" }, question: "CSV or JSON?", kind: "text" as const, options: [], askedAt: ago(1), answer: null },
 			{ id: "ask:0", from: { kind: "session" as const, id: "quiet" }, about: null, to: { kind: "you" as const }, question: "Already answered?", kind: "text" as const, options: [], askedAt: ago(2), answer: { by: { kind: "you" as const }, at: ago(1), value: "Yes", confirmed: null, deliveredAt: ago(1), deliveryError: null } },
 		];
-		const rows = topRowsOf(screenOf(workers, [resting, waiting, quiet]), workers, [resting, waiting, quiet], {}, {}, NOW, null, asks);
+		const rows = topRowsOf(screenOf(workers, [resting, waiting, quiet]), workers, [resting, waiting, quiet], {}, NOW, null, asks);
 		expect(rows.map((each) => [each.slot, each.life, each.work, each.word, each.hand])).toEqual([
 			["w-resting", "resting", "needs", "Asks you", "Split the migration into two PRs?"],
 			["w-waiting", "settled", "done", "Asked on THE-2", "CSV or JSON?"],
@@ -447,13 +543,13 @@ describe("topRowsOf", () => {
 		expect(rows[2]!.ask).toBeNull();
 		expect(dotOf(rows[0]!)).toBe("needs");
 		expect(dotOf(rows[1]!)).toBe("settled");
-		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-resting"]], ["Idle", ["w-waiting", "w-quiet"]]]);
+		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-resting"]], ["Idle", ["w-quiet", "w-waiting"]]]);
 	});
 	test("a quietly returned Worker is Idle; one that reports done needs Brian", () => {
 		const quiet = session("quiet", { lastActiveAt: ago(1) });
 		const reported = session("reported", { lastActiveAt: ago(1) });
 		const workers = [worker("w-quiet", "quiet", { state: "returned" }), worker("w-reported", "reported", { state: "returned", done: { at: ago(1), summary: "Pushed.", pr: 7, inputRevision: null } })];
-		const rows = topRowsOf(screenOf(workers, [quiet, reported]), workers, [quiet, reported], {}, {}, NOW);
+		const rows = topRowsOf(screenOf(workers, [quiet, reported]), workers, [quiet, reported], {}, NOW);
 		expect(platesOf(rows, "state").map((plate) => [plate.label, plate.rows.map((row) => row.slot)])).toEqual([["Needs you", ["w-reported"]], ["Idle", ["w-quiet"]]]);
 	});
 	test("a row wears the ticket and project the station filed under its slot, a loose session under its own", () => {
@@ -461,7 +557,7 @@ describe("topRowsOf", () => {
 		const sessions = [session("filed"), session("bare"), session("loose")];
 		const workers = [worker("w-filed", "filed"), worker("w-bare", "bare")];
 		const filed = { "w-filed": { ticket: "THE-1", project: inbox }, "session:loose": { ticket: "THE-9" } };
-		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, {}, NOW, null, [], filed);
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, null, [], filed);
 		expect(rows.map((each) => [each.slot, each.ticket, each.project])).toEqual([
 			["w-filed", "THE-1", inbox],
 			["w-bare", null, null],
@@ -470,7 +566,20 @@ describe("topRowsOf", () => {
 	});
 	test("a loose session reads its own clock and its own words", () => {
 		const loose = session("loose", { lastActiveAt: ago(24 * 6), conversation: { status: "waiting", pendingRequests: 1, question: "Merge it?" } });
-		const rows = topRowsOf(screenOf([], [loose]), [], [loose], {}, {}, NOW);
+		const rows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
 		expect(rows.map((each) => [each.slot, each.work, each.hand])).toEqual([["session:loose", "needs", "Merge it?"]]);
+	});
+	test("a row is prompted when the session last accepted a prompt, else when the Worker was created", () => {
+		const prompted = session("prompted", { lastPromptAt: ago(2) });
+		const bare = session("bare");
+		const workers = [worker("w-prompted", "prompted"), worker("w-bare", "bare")];
+		const rows = topRowsOf(screenOf(workers, [prompted, bare]), workers, [prompted, bare], {}, NOW);
+		expect(rows.map((each) => [each.slot, each.promptedAt])).toEqual([
+			["w-prompted", ago(2)],
+			["w-bare", ago(24 * 9)],
+		]);
+		const loose = session("loose", { lastPromptAt: ago(3) });
+		const looseRows = topRowsOf(screenOf([], [loose]), [], [loose], {}, NOW);
+		expect(looseRows.map((each) => [each.slot, each.promptedAt])).toEqual([["session:loose", ago(3)]]);
 	});
 });

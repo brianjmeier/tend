@@ -1,6 +1,8 @@
 import { omit } from "./decode";
+import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
-import { diagnosticText, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
+import { goalTitle } from "./text";
+import { diagnosticText, finalMessageOf, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
 import type { MonitorRecord } from "./worker-monitors";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
@@ -22,9 +24,11 @@ type RestScan = {
 	sessionId: string;
 	supervisor: string;
 	goal: string;
+	title: string;
 	previousRevision: number | undefined;
 	revision: number;
 	reported: boolean;
+	finalMessage: string | null;
 	result?: WorkerResult;
 };
 type CompletionMail = RestScan & {
@@ -43,6 +47,13 @@ const supervisedLane = (
 
 const neverStarted = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
+
+const laneTitleOf = (entry: RosterEntry & { sessionId: string }, sessions: Seen): string => {
+	const session = sessions.get(entry.sessionId);
+	return session === undefined
+		? entry.named?.title ?? goalTitle(entry.goal)
+		: titleFromDisplayName(session.displayName);
+};
 
 const isArmed = (monitor: WaitingMonitor): boolean =>
 	monitor.enabled && monitor.paused === undefined && monitor.when !== "never";
@@ -109,7 +120,10 @@ const hasFailed = (result: WorkerResult | undefined): result is WorkerResult =>
 	result?.status === "failed" || result?.status === "cancelled";
 
 const completionMailBody = (claim: CompletionMail): string => {
-	const lane = `Worker lane "${claim.goal}" (${claim.slot}; session ${claim.sessionId})`;
+	const lane = `Worker lane "${claim.title}" (${claim.slot}; session ${claim.sessionId})`;
+	if (claim.stop === "rested" && !hasFailed(claim.result) && claim.finalMessage !== null) {
+		return `${lane} finished. Its last message:\n\n${claim.finalMessage}\n\nCompletion claim ${claim.restNotifiedAt}.`;
+	}
 	const sentence = `${lane} ${howItStopped(claim.stop, claim.result)}. Completion claim ${claim.restNotifiedAt}.`;
 	if (!hasFailed(claim.result)) return sentence;
 	return `${sentence}\n\n${JSON.stringify({ workerId: claim.slot, sessionId: claim.sessionId, result: claim.result, diagnostics: "actions.workers.logs", recovery: "Inspect the result before retrying; invalid requests require a corrected configuration." })}`;
@@ -194,13 +208,16 @@ export const createSupervisorMail = ({
 			const reported = mailbox.messages.some(
 				(message) => message.from.kind === "agent" && message.from.sessionId === entry.sessionId,
 			);
+			const rest = await restResultOf(tend, entry, reported);
 			scans.push({
 				stop,
-				result: await restResultOf(tend, entry, reported),
+				result: rest.result,
+				finalMessage: rest.finalMessage,
 				slot: entry.slot,
 				sessionId: entry.sessionId,
 				supervisor: entry.supervisor,
 				goal: entry.goal,
+				title: laneTitleOf(entry, sessions),
 				previousRevision,
 				revision: mailbox.revision,
 				reported,
@@ -213,34 +230,40 @@ export const createSupervisorMail = ({
 		tend: WorkerTend,
 		entry: RosterEntry & { sessionId: string },
 		reported: boolean,
-	): Promise<WorkerResult> => {
-		const result = await transcriptResultOf(tend, entry, reported);
+	): Promise<{ result: WorkerResult; finalMessage: string | null }> => {
+		const rest = await transcriptResultOf(tend, entry, reported);
 		if (entry.result?.status === "cancelled" && entry.cancelRequestedAt) {
-			return { ...result, status: "cancelled", summary: "Worker stopped after cancellation." };
+			return { ...rest, result: { ...rest.result, status: "cancelled", summary: "Worker stopped after cancellation." } };
 		}
-		return result;
+		return rest;
 	};
 
 	const transcriptResultOf = async (
 		tend: WorkerTend,
 		entry: RosterEntry & { sessionId: string },
 		reported: boolean,
-	): Promise<WorkerResult> => {
+	): Promise<{ result: WorkerResult; finalMessage: string | null }> => {
 		try {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
 			const result = resultFromTranscript(snapshot, now(), reported);
 			return {
-				...result,
-				...(result.model === undefined && entry.recipe?.model !== undefined ? { model: entry.recipe.model } : {}),
-				...(result.thinkingLevel === undefined && entry.recipe?.thinkingLevel !== undefined
-					? { thinkingLevel: entry.recipe.thinkingLevel }
-					: {}),
+				result: {
+					...result,
+					...(result.model === undefined && entry.recipe?.model !== undefined ? { model: entry.recipe.model } : {}),
+					...(result.thinkingLevel === undefined && entry.recipe?.thinkingLevel !== undefined
+						? { thinkingLevel: entry.recipe.thinkingLevel }
+						: {}),
+				},
+				finalMessage: finalMessageOf(snapshot),
 			};
 		} catch (error) {
 			return {
-				status: "unknown",
-				at: now(),
-				summary: `Worker rested; diagnostics unavailable: ${diagnosticText(messageOf(error))}`,
+				result: {
+					status: "unknown",
+					at: now(),
+					summary: `Worker rested; diagnostics unavailable: ${diagnosticText(messageOf(error))}`,
+				},
+				finalMessage: null,
 			};
 		}
 	};
@@ -280,9 +303,11 @@ export const createSupervisorMail = ({
 						sessionId: entry.sessionId,
 						supervisor: entry.supervisor,
 						goal: entry.goal,
+						title: laneTitleOf(entry, sessions),
 						previousRevision: undefined,
 						revision: entry.restNotifiedRevision ?? 0,
 						reported: entry.completionReported ?? false,
+						finalMessage: null,
 						...(entry.result ? { result: entry.result } : {}),
 						restNotifiedAt: entry.restNotifiedAt,
 						recovery: true,
@@ -294,6 +319,15 @@ export const createSupervisorMail = ({
 		});
 	};
 
+	const withRecoveredMessage = async (tend: WorkerTend, claim: CompletionMail): Promise<CompletionMail> => {
+		if (!claim.recovery || claim.stop !== "rested" || claim.finalMessage !== null) return claim;
+		try {
+			return { ...claim, finalMessage: finalMessageOf(await tend.sessions.transcript({ id: claim.sessionId })) };
+		} catch {
+			return claim;
+		}
+	};
+
 	const mailCompletions = async (
 		tend: WorkerTend,
 		sessions: Seen,
@@ -301,7 +335,7 @@ export const createSupervisorMail = ({
 	): Promise<MailFailure[]> => {
 		const failures: MailFailure[] = [];
 		for (const claim of mails) {
-			const failure = await mailOneCompletion(tend, sessions, claim);
+			const failure = await mailOneCompletion(tend, sessions, await withRecoveredMessage(tend, claim));
 			if (failure !== undefined) failures.push(failure);
 		}
 		return failures;

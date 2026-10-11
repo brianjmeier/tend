@@ -9,12 +9,14 @@ import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf, type Hypothesis } from "./policy"
+import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
-import { isAuthor, isClaimedByUs, noteProviderWall } from "./rules"
-import { rowOf, type Row } from "./view"
+import { isAuthor, isClaimedByUs } from "./rules"
+import { explainRow, rowOf, type Row } from "./view"
+
+const PROVIDER_WALL_MS = 60 * 60_000
 
 const UNSENT_SELF_REVIEW = "Could not send the self-review to a worker:"
 
@@ -61,8 +63,8 @@ const parentOf = (gh: GitHubFacts, all: GitHubFacts[]) => {
   return matches.length === 1 ? matches[0] : undefined
 }
 
-export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>): PullRequest[] => {
-  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null }))
+export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>, providerWallUntil: number): PullRequest[] => {
+  const prs: PullRequest[] = facts.map((gh) => ({ gh, memory: memories.get(gh.number) ?? EMPTY_MEMORY, parent: null, providerWallUntil }))
   const byNumber = new Map(prs.map((pr) => [pr.gh.number, pr]))
   for (const pr of prs) pr.parent = byNumber.get(parentOf(pr.gh, facts)?.number ?? -1) ?? null
   const settled = new Set<number>()
@@ -221,6 +223,7 @@ const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
 export type Store = ReturnType<typeof makeStore>
 
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
+  let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let index: ProjectIndex = NO_PROJECTS
   let builtTicketOf = (_number: number): TicketKey | null => null
@@ -364,10 +367,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
     read: readAllPages,
-    build: withParents,
+    build: (facts, memories) => withParents(facts, memories, wallUntil),
     keyOf: (pr) => pr.gh.number,
     stampOf: (pr) => pr.gh.head,
-    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null }),
+    ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil }),
     fingerprint: fingerprintOf,
     label: (number) => `#${number}`,
     order: stackOrder,
@@ -459,7 +462,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     settle: (pr, report, filed, io) => settleGuided(pr, report, filed, io),
     onGiveUp: async (pr, lane, outcome, io) => {
       const category = outcome.kind === "failed" ? outcome.error?.category : undefined
-      if (category === "budget" || category === "authentication") noteProviderWall(io.now())
+      if (category === "budget" || category === "authentication") {
+        wallUntil = io.now() + PROVIDER_WALL_MS
+        for (const subject of core.read().subjects) core.amend(subject.gh.number, (current) => ({ ...current, providerWallUntil: wallUntil }))
+      }
       if (lane === "review" && !pr.gh.isMerged && isClaimedByUs(pr, io.settings.me)) await quietly(io.github.comment(pr.gh.number, giveUpComment(pr, outcome)))
     },
     handoff: wokenOnItsSide,
@@ -543,11 +549,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await settleDepartures()
     return core.tick()
   }
-  const explain = (n: number, hypothesis: Hypothesis) => {
+  const explain = (n: number) => {
     const pr = core.subjectOf(n)
     if (pr === undefined) throw new Error(`#${n} is no longer on the board.`)
     const state = core.read()
-    return explainPr(pr, io.settings.me, state.engine, lanes, state.switches, hypothesis)
+    return { ...explainPr(pr, io.settings.me, state.engine, lanes, state.switches), row: explainRow(pr, io.settings.me, state.switches, state.engine) }
   }
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
@@ -917,3 +923,5 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
   return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
 }
+
+export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

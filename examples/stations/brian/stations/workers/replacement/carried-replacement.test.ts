@@ -7,7 +7,7 @@ import type { ActionProps, CarriedLoadInput, CarriedLoadReceipt, Tend } from "te
 import { requestTestKit } from "tend/testing";
 
 import { asksRecord } from "../lib/asks-record";
-import { answerCarryConflicts, carriedSlotLink, carryConflictsRecord, type CarryConflict } from "./carried-replacement";
+import { answerCarryConflicts, carriedProposal, carriedSlotLink, carryConflictsRecord, type CarryConflict } from "./carried-replacement";
 import { replacementActions, replacementsRecord } from "./station-replacement";
 
 const temps: string[] = [];
@@ -159,6 +159,21 @@ test("a carried file the machine no longer holds as a file is expected on the ow
 	expect(loads.map((load) => [load.source.expectedManifest, load.operation.expectedSourceDigest])).toEqual([
 		[{ version: 1, files: [] }, sha(JSON.stringify({ files: [["tunnel", sha("#!"), true]] }))],
 	]);
+});
+
+test("a staged carry naming a link is ignored when the owner's mode of a carried file is read, so it is never proposed", async () => {
+	const root = temp();
+	const slot = join(root, "tend-state", "carried", "pantry", "setup");
+	put(slot, "pi/agent/AGENTS.md", "agents");
+	writeFileSync(`${slot}.ledger.json`, JSON.stringify({ version: 1, files: [{ path: "pi/agent/AGENTS.md", byteLength: 6, sha256: sha("agents") }] }));
+	const link = "AGENTS.md";
+	put(join(root, "tend-state", "carried", "pantry", ".staging", "setup", "e".repeat(64)), "manifest.json", JSON.stringify({ version: 1, digest: "e".repeat(64), run: [], files: [
+		{ path: "pi/agent/AGENTS.md", byteLength: 6, sha256: sha("agents"), executable: false, link: null },
+		{ path: "pi/agent/linked.md", byteLength: Buffer.byteLength(link), sha256: sha(link), executable: false, link },
+	] }));
+	const conflict: CarryConflict = { requestId: "carry-conflict-setup-9", stationId: "pantry", slot: "setup", files: [{ path: "pi/agent/linked.md", carried: sha(link), onMachine: null }], at: STAMP() };
+	await expect(carriedProposal(slot, conflict, "pi/agent"))
+		.rejects.toThrow(`No staged carry of pantry's setup slot names pi/agent/linked.md at ${sha(link).slice(0, 12)}, so its mode on the owner is unknown`);
 });
 
 test("a carried file whose mode on the owner no staged carry records is refused with what to do, never guessed", async () => {

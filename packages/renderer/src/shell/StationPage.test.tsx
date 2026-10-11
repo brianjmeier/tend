@@ -127,6 +127,17 @@ describe("the station page's frame in the header state slot", () => {
     expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
   })
 
+  test("a station that is still building is a status with the leaf in the wind and no verb", () => {
+    const view = mount({ frame: { kind: "building", detail: "Building this station; it goes live when its build finishes." } })
+
+    expect(slot()!.getAttribute("role")).toBe("status")
+    expect(slot()!.getAttribute("data-header-state")).toBe("needs")
+    expect(slot()!.querySelector("[data-busy] [data-loader]")).not.toBeNull()
+    expect(wordOf().textContent).toBe("Building · dev-brian")
+    expect(sentenceOf()).toBe("Building this station; it goes live when its build finishes.")
+    expect(view.queryByRole("button", { name: /Retry|Reload/ })).toBeNull()
+  })
+
   test("no frame, no slot", () => {
     mount({})
     expect(slot()).toBeNull()

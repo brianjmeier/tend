@@ -11,6 +11,7 @@ describe("the seam's decoder", () => {
     const events: unknown[] = [
       { kind: "status", status: "idle", busy: "compacting" },
       { kind: "settled", cursor: "9" },
+      { kind: "background", tasks: 2 },
       { kind: "item", item: { role: "agent", parts: [{ kind: "text", text: "hi" }], at: "now", detail: { raw: 1 } }, cursor: "1" },
       { kind: "delta", delta: { part: 0, op: "open", body: { kind: "thinking", text: "" } } },
       { kind: "request", ask: { requestId: "q1", kind: "permission", options: [{ value: "refuse", label: "Refuse" }], lean: "refuse", detail: { any: ["thing"] } } },
@@ -90,6 +91,8 @@ describe("the seam's decoder", () => {
     expect(() => decode({ kind: "refused", commandId: "c" })).toThrow('event is missing "message"')
     expect(() => decode({ kind: "withdrawn", commandId: "c", messages: ["a", 2] })).toThrow("event.messages[1]")
     expect(() => decode({ kind: "exited", code: 1.5 })).toThrow("event.code")
+    expect(() => decode({ kind: "background", tasks: -1 })).toThrow("event.tasks must be a non-negative integer")
+    expect(() => decode({ kind: "background", tasks: 1, extra: true })).toThrow('event carries an unknown key "extra"')
     expect(() => decode({ kind: "accepted", commandId: "c", disposition: "later" })).toThrow("event.disposition is unknown")
     expect(() => decode("status")).toThrow("event must be an object")
     const limit = (fields: object) => decode({ kind: "limit", limit: { window: "five_hour", exhausted: true, detail: "spent", ...fields } })

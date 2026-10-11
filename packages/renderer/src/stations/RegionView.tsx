@@ -270,6 +270,7 @@ export const regionPropsOf = (
     ...(session.conversation === undefined ? {} : { conversation: conversationFactsOf(session.conversation) }),
     ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
     ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+    ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
     ...(session.desk === undefined ? {} : { desk: session.desk }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),

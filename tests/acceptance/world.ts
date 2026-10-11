@@ -1,6 +1,7 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../apps/daemon/src/sessions/session-files"
 import { testIds } from "../../apps/daemon/src/test-support/ids"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
-import { realClock, realTimers } from "../../apps/daemon/src/runtime/timers"
+import { realClock, realTimers, type Clock } from "../../apps/daemon/src/runtime/timers"
 import { testClock } from "../../packages/protocol/src/test-clock"
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises"
 import { existsSync } from "node:fs"
@@ -47,6 +48,7 @@ export type WorldDependencies = {
   scenarioRunner: string
   startServer: typeof startDaemonServer
   id: () => string
+  clock: Pick<Clock, "now">
   peer?: WorldPeer
 }
 export type World = {
@@ -94,7 +96,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 
     const grantStore = await openSessionGrantStore({ id: world.dependencies.id, path: join(world.stateDirectory, "session-grants.json") })
     const grantJournal = await openGrantJournal({ id: world.dependencies.id, path: join(world.stateDirectory, "grant-calls.json") })
-    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: realClock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
+    const sessions = createSessionHost({randomId: () => crypto.randomUUID(),  clock: { now: world.dependencies.clock.now, ...realTimers }, scope: runtime.scope("services"), writer, socketPath: world.socketPath,
       grantStore, grantJournal })
     const machineFiles = createMachineFileStore({ randomId: world.dependencies.id, timers: realClock, now: realClock.now,
       scope: runtime.scope("services"),
@@ -149,6 +151,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     await host.reconcileBeforeServing()
     const local = buildProcedures({
       sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       loadStation: input => loads.load({ kind: "user" }, input),
       machineFiles,
       drawStation: (stationId, view) => host.drawStation(stationId, view),
@@ -186,7 +189,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
 export const openWorld = async (overrides: Partial<WorldDependencies> = {}): Promise<World> => {
   const bun = labBunRuntime().executable
   const dependencies: WorldDependencies = { runtimeExecutable: bun, gitExecutable: Bun.which("git")!,
-    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, id: testIds(0), ...overrides }
+    scenarioRunner: join(HERE, "fixtures/lifecycle/scenario-runner.ts"), startServer: startDaemonServer, id: testIds(0), clock: realClock, ...overrides }
   const root = await realpath(await mkdtemp(join(tmpdir(), "tend-acceptance-")))
   let owner: PrivateProcessOwner | undefined
   let ownerAttempted = false

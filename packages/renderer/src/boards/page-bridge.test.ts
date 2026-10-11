@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs"
 
 import { PHONE_PAGE_CSP } from "../../../../apps/daemon/src/phone/phone-app"
 import { PAGE_BRIDGE_SCRIPT_HASH, PAGE_POLICY } from "../../../boards/src/page-policy"
-import { decodePageEvent, openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_MESSAGES_PER_SECOND, type PageEvent } from "./page-bridge"
+import { decodePageEvent, openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_MESSAGES_PER_SECOND, PAGE_WATCH_MAX, type PageEvent } from "./page-bridge"
 
 const KEYS = { meta: false, ctrl: false, shift: false, alt: false }
 
@@ -41,13 +41,17 @@ test("a frame message is one of seven typed events, each bounded; anything else 
   expect(decodePageEvent({ kind: "key", type: "keydown", key: "v".repeat(40), code: "KeyV", repeat: false, keys: KEYS })).toBeNull()
   const boxes = decodePageEvent({ kind: "boxes", boxes: [{ selector: "#a", box: { x: 1, y: 2, w: 3, h: 4, text: "A" } }, { selector: "#gone", box: null }] }) as Extract<PageEvent, { kind: "boxes" }>
   expect([...boxes.boxes]).toEqual([["#a", { x: 1, y: 2, w: 3, h: 4, text: "A" }], ["#gone", null]])
-  expect(decodePageEvent({ kind: "boxes", boxes: Array.from({ length: 257 }, (_, index) => ({ selector: `#s${index}`, box: null })) })).toBeNull()
+  expect(decodePageEvent({ kind: "boxes", boxes: Array.from({ length: PAGE_WATCH_MAX + 1 }, (_, index) => ({ selector: `#s${index}`, box: null })) })).toBeNull()
   expect(decodePageEvent({ kind: "links", links: [{ board: "b", session: "s", station: null, shape: null }] })).toEqual({ kind: "links", links: [{ board: "b", session: "s", station: null, shape: null }] })
   expect(decodePageEvent({ kind: "links", links: [{ board: "b".repeat(300), session: "s", station: null, shape: null }] })).toBeNull()
   expect(decodePageEvent({ kind: "diagrams", revision: 2, sources: ["graph TD; A --- B"] })).toEqual({ kind: "diagrams", revision: 2, sources: ["graph TD; A --- B"] })
   expect(decodePageEvent({ kind: "diagrams", revision: 2, sources: Array.from({ length: 33 }, () => "graph TD") })).toBeNull()
   expect(decodePageEvent({ kind: "navigate", to: "https://example.org" })).toBeNull()
   expect(decodePageEvent("height")).toBeNull()
+})
+
+test("a region box without a stored origin is refused", () => {
+  expect(decodePageEvent({ kind: "boxes", boxes: [{ selector: "#a", box: { x: 1, y: 2, w: 3, h: 4, text: "A", region: { origin: { x: 0, y: 0 }, scale: 1, clip: { x: 0, y: 0, w: 1, h: 1 } } } }] })).toBeNull()
 })
 
 test("the bridge opens only on an opaque-origin frame, hands it one port, and takes at most its rate of messages a second", async () => {

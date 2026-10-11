@@ -18,6 +18,9 @@ import type { CredentialRow } from "../stations/station-credentials"
 import type { AgentSettings } from "../conversations/agent-settings"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
+import type { SessionFiles } from "../sessions/session-files"
+import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
+import { decodeSessionFileStamp } from "../../../../packages/protocol/src/session-files"
 import type {
   HostActivateInput,
   HostCarryActivateInput,
@@ -244,6 +247,16 @@ const appendSchemaDescription = (schema: Record<string, unknown>, sentence: stri
 
 const regexLiteral = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
 
+const expectBase64 = (value: unknown, what: string): Uint8Array => {
+  const text = expectString(value, what)
+  const bytes = Buffer.from(text, "base64")
+  const padding = /=*$/.exec(text)![0].length
+  if (text.length % 4 !== 0 || padding > 2 || bytes.byteLength !== (text.length / 4) * 3 - padding) {
+    refuseProcedure(`${what} must be base64`)
+  }
+  return bytes
+}
+
 const expectSafeInteger = (value: unknown, what: string): number => {
   if (!Number.isSafeInteger(value)) {
     speakably(`${what} must be an integer.`)
@@ -378,7 +391,8 @@ export const buildProcedures = (options: {
   loadStation?: (input: StationLoadInput) => Promise<StationLoadReceipt>
   readStationSource?: (input: unknown) => Promise<StationSourceReceipt>
   readStationHistory?: (input: unknown) => Promise<StationHistoryReceipt>
-  machineFiles?: Pick<MachineFileStore, "upload" | "discard">
+  machineFiles?: Pick<MachineFileStore, "begin" | "append" | "complete" | "discard">
+  sessionFiles: SessionFiles
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
   stationActions?: () => StationActionListing[]
@@ -528,6 +542,16 @@ export const buildProcedures = (options: {
       } else {
         await user.draw(body.id as string, body.card)
       }
+    },
+    "sessions.reveal": async (input, execution) => {
+      const { id, ...what } = input as Record<string, unknown>
+      if (execution?.caller?.kind === "agent") {
+        await options.sessions
+          .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
+          .reveal(what as SessionRevealInput)
+        return
+      }
+      await user.reveal(id as string, what as SessionRevealInput)
     },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {
@@ -767,34 +791,56 @@ export const buildProcedures = (options: {
     const cwd = body.cwd === null || body.cwd === undefined ? null : expectString(body.cwd, "cwd")
     return options.sessions.judgeProgramCall(caller.sessionId, { door: expectString(body.door, "door"), tool: expectString(body.tool, "tool"), input: body.input ?? {}, cwd })
   }
-  procedures["machines.upload"] = async (input, execution) => {
+  const requireMachineFiles = (execution: Parameters<Procedure>[1]): NonNullable<typeof options.machineFiles> => {
     requireUser(execution)
-    const body = expectOnly(input, "machines.upload", [
-      "machine",
-      "name",
-      "mimeType",
-      "sizeBytes",
-      "data",
-      "note",
-    ])
     if (options.machineFiles === undefined) {
       speakably("Machine file uploads are unavailable on this daemon.")
     }
-    return options.machineFiles.upload({
-      machine: expectString(body.machine, "machines.upload machine"),
-      name: expectString(body.name, "machines.upload name"),
-      mimeType: expectString(body.mimeType, "machines.upload mimeType"),
-      sizeBytes: expectSafeInteger(body.sizeBytes, "machines.upload sizeBytes"),
-      data: expectString(body.data, "machines.upload data"),
-      note: body.note === undefined || body.note === null ? null : expectString(body.note, "machines.upload note"),
+    return options.machineFiles
+  }
+  procedures["machines.upload.begin"] = async (input, execution) => {
+    const files = requireMachineFiles(execution)
+    const body = expectOnly(input, "machines.upload.begin", ["machine", "name", "mimeType", "sizeBytes", "note"])
+    const upload = await files.begin({
+      machine: expectString(body.machine, "machines.upload.begin machine"),
+      name: expectString(body.name, "machines.upload.begin name"),
+      mimeType: expectString(body.mimeType, "machines.upload.begin mimeType"),
+      sizeBytes: expectSafeInteger(body.sizeBytes, "machines.upload.begin sizeBytes"),
+      note: body.note === undefined || body.note === null ? null : expectString(body.note, "machines.upload.begin note"),
+    })
+    return { upload }
+  }
+  procedures["machines.upload.append"] = async (input, execution) => {
+    const files = requireMachineFiles(execution)
+    const body = expectOnly(input, "machines.upload.append", ["machine", "upload", "offset", "data"])
+    await files.append({
+      machine: expectString(body.machine, "machines.upload.append machine"),
+      upload: expectString(body.upload, "machines.upload.append upload"),
+      offset: expectSafeInteger(body.offset, "machines.upload.append offset"),
+      bytes: expectBase64(body.data, "machines.upload.append data"),
     })
   }
-  procedures["machines.discard"] = async (input, execution) => {
+  procedures["machines.upload.complete"] = async (input, execution) => {
+    const files = requireMachineFiles(execution)
+    const body = expectOnly(input, "machines.upload.complete", ["machine", "upload"])
+    return files.complete({
+      machine: expectString(body.machine, "machines.upload.complete machine"),
+      upload: expectString(body.upload, "machines.upload.complete upload"),
+    })
+  }
+  procedures["sessions.files.list"] = async (input, execution) => {
     requireUser(execution)
-    if (options.machineFiles === undefined) {
-      speakably("Machine file uploads are unavailable on this daemon.")
-    }
-    await options.machineFiles.discard(
+    const body = expectOnly(input, "sessions.files.list", ["id", "path"])
+    return options.sessionFiles.list(expectString(body.id, "id"), expectString(body.path, "path"))
+  }
+  procedures["sessions.files.read"] = async (input, execution) => {
+    requireUser(execution)
+    const body = expectOnly(input, "sessions.files.read", ["id", "path", "known"])
+    const known = body.known === null ? null : decodeSessionFileStamp(body.known, "sessions.files.read known", refuseProcedure)
+    return options.sessionFiles.read(expectString(body.id, "id"), expectString(body.path, "path"), known)
+  }
+  procedures["machines.discard"] = async (input, execution) => {
+    await requireMachineFiles(execution).discard(
       expectUploadedFile(input, "machines.discard"),
     )
   }
@@ -858,7 +904,7 @@ export const buildProcedures = (options: {
         const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
         const paths = agentToolResourcePaths(name)
         const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
-        const baseDefault = name === "sessions.draw" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
+        const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
         const ownPaths = agentToolOwnTargetPaths(name)
         const ownValues = name === "stations.models" ? [caller.stationId]
           : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]

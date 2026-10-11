@@ -15,7 +15,7 @@ import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { createMailDelivery, type MailDelivery } from "./mail-delivery"
+import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
 import {
   createSessionBoards,
   linkShapeInDocument,
@@ -36,6 +36,10 @@ import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/p
 
 const NO_LONGER_GATED = "This session was started under Tend's gate, which no longer covers its program here. Revive it to run under its own permissions."
 
+import type { SessionFiles } from "./session-files"
+import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
+import { pageIds } from "../../../../packages/boards/src/board-anchors"
+import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
@@ -303,6 +307,7 @@ export type UserSessionVerbs = {
   rest(id: string): Promise<void>
   desk(id: string, desk: string | null): Promise<void>
   draw(id: string, card: unknown): Promise<void>
+  reveal(id: string, what: SessionRevealInput): Promise<void>
   archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
@@ -335,6 +340,7 @@ export type StartingAgentIdentity = AgentIdentity & {
 export type AgentSessionVerbs = {
   archive(): Promise<void>
   draw(card: unknown): Promise<void>
+  reveal(what: SessionRevealInput): Promise<void>
 }
 
 export type HostingPort = {
@@ -401,7 +407,7 @@ export type ConversationCustody = {
       recall: string | null
     },
   ): Promise<void>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -463,6 +469,8 @@ export type SessionHost = {
   presence: BoardPresence
   wireHosting(port: HostingPort): void
   wireConversations(custody: ConversationCustody): void
+  /** The working folders a reveal names a file in. */
+  wireFiles(files: Pick<SessionFiles, "kindOf">): void
   attachCommandFor(id: string): { argv: string[]; env?: Record<string, string> }
   verbsFor(stationId: string, lease?: MutationLease): SessionVerbs
   userVerbs(): UserSessionVerbs
@@ -471,6 +479,10 @@ export type SessionHost = {
   /** The session id a reference names: an id, or the callsign of a session. */
   sessionIdOf(reference: string): string
   callsignOf(sessionId: string): string | undefined
+  /** The working folder a session on this daemon launched in, as recorded
+   *  (relative to the daemon's own folder when not absolute; null = the
+   *  daemon's folder); undefined when this daemon holds no such session. */
+  launchFolderOf(sessionId: string): string | null | undefined
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
@@ -588,6 +600,7 @@ export const createSessionHost = (options: {
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
+    heard: (id, through) => mailDelivery.heard(id, through),
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const mailDelivery = createMailDelivery({
@@ -601,9 +614,10 @@ export const createSessionHost = (options: {
   })
   drainMail = () => mail.drain()
   if (!scope.accepting) { mail.drain(); throw new Error("The daemon scope is closed.") }
-  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()) })
-  const boardComments = createBoardComments({ writer, clock: options.clock,
-    mintId: () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`,
+  const mintCommentId = () => `bc-${randomId().replaceAll("-", "").slice(0, 12)}`
+  const boards = createSessionBoards({ writer, now: () => new Date(options.clock.now()), mintId: mintCommentId })
+  const boardComments = createBoardComments({ writer, instant: () => new Date(options.clock.now()).toISOString(),
+    mintId: mintCommentId,
     mintMessageId: () => `msg-${randomId().slice(0, 13)}`,
   })
   const presence = createBoardPresence({ scope, writer, clock: options.clock })
@@ -2980,6 +2994,54 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     })
   }
 
+  let sessionFiles: Pick<SessionFiles, "kindOf"> | undefined
+  const revealSession = async (
+    id: string,
+    what: SessionRevealInput,
+    withinStationId?: string,
+    lease?: MutationLease,
+    credentialToken?: string,
+  ): Promise<void> => {
+    const target = revealTargetOf(what as Parameters<typeof revealTargetOf>[0], (detail) => speakably(`${detail}.`))
+    const found = requireSession(id)
+    if (credentialToken !== undefined && found.session.token !== credentialToken) {
+      speakably("The Tend session credential is invalid.")
+    }
+    requireOwnership(id, found.stationId, withinStationId, "a station reveals only on its own sessions' desks")
+    if (target.kind === "file") {
+      if (sessionFiles === undefined) speakably("This daemon does not read session files.")
+      const kind = await sessionFiles.kindOf(id, target.path)
+      if (kind === "missing") speakably(`There is no file "${target.path}" in the session's working folder.`)
+      if (kind === "folder") speakably(`"${target.path}" is a folder; reveal a file in it.`)
+    }
+    await patchOwnedSession(id, withinStationId, lease, {
+      clause: "a station reveals only on its own sessions' desks",
+      departed: `The session "${id}" left the board before it revealed anything.`,
+    }, (session) => {
+      if (target.kind === "board") {
+        const boards = session.run?.kind === "conversation" ? session.run.boards ?? {} : {}
+        const board = boards[target.board]
+        if (board === undefined) {
+          const held = Object.keys(boards)
+          speakably(`This session has no board "${target.board}"${held.length === 0 ? "" : `; its boards are ${held.join(", ")}`}.`)
+        }
+        if (target.shape !== null && !board.shapes.some((shape) => shape.id === target.shape)) {
+          speakably(`The board "${target.board}" has no shape "${target.shape}".`)
+        }
+        if (target.element !== null) {
+          const shape = board.shapes.find((candidate) => candidate.id === target.shape)
+          if (shape?.kind !== "html") {
+            speakably(`The shape "${target.shape}" is not a doc; an element is named inside an html shape.`)
+          }
+          if (!pageIds(shape.html).has(target.element)) {
+            speakably(`The doc "${target.shape}" has no element "${target.element}".`)
+          }
+        }
+      }
+      return { ...session, reveal: { nonce: (session.reveal?.nonce ?? 0) + 1, target } }
+    })
+  }
+
   const configureStationDefaults = async (
     stationId: string,
     change: StationDefaultsChange,
@@ -3259,6 +3321,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rest: (id) => restSession(id, stationId, lease),
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
+      reveal: (id, what) => revealSession(id, what, stationId, lease),
       prompt: (input) => conversationPrompt(input, stationId),
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
@@ -3286,6 +3349,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       rest: (id) => restSession(id),
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
+      reveal: (id, what) => revealSession(id, what),
       prompt: (input) => conversationPrompt(input),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
@@ -3314,6 +3378,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     moveAll: moveAllSessions,
     resolveAgent,
     sessionIdOf: (reference) => sessionIdOfReference(writer.current(), reference),
+    launchFolderOf: (sessionId) => {
+      const session = writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === sessionId)
+      return session === undefined ? undefined : session.launch.cwd ?? null
+    },
     callsignOf: (sessionId) => {
       const document = writer.current()
       return everySession(document)
@@ -3363,7 +3431,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           undefined,
           token,
         ),
+      reveal: (what) => revealSession(sessionId, what, undefined, undefined, token),
     }),
+    wireFiles: (files) => {
+      sessionFiles = files
+    },
     wireHosting: (port) => {
       hostingPort = port
     },

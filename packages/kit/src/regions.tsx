@@ -128,10 +128,34 @@ export const resizeRow = (
   return { widths: next, yielding: wanted > 0 ? (giving[0] ?? null) : null }
 }
 
+export const growRow = (
+  widths: readonly number[],
+  mins: readonly number[],
+  index: number,
+  wantedPx: number,
+): readonly number[] => {
+  const next = [...widths]
+  const others = next
+    .map((_, at) => at)
+    .filter((at) => at !== index)
+    .sort((a, b) => Math.abs(a - index) - Math.abs(b - index) || a - b)
+  let wanted = Math.max(0, wantedPx - (next[index] ?? 0))
+  for (const at of others) {
+    if (wanted <= 0) break
+    const spare = Math.max(0, (next[at] ?? 0) - (mins[at] ?? 0))
+    const took = Math.min(spare, wanted)
+    next[at] = (next[at] ?? 0) - took
+    next[index] = (next[index] ?? 0) + took
+    wanted -= took
+  }
+  return next
+}
+
 export function RegionRow({
   regions,
   layout: given,
   onLayout,
+  grow = null,
   touch = false,
   stacked: forceStacked = false,
   label = "Regions",
@@ -140,6 +164,7 @@ export function RegionRow({
   readonly regions: readonly DeskRegion[]
   readonly layout?: RegionLayout
   readonly onLayout?: (layout: RegionLayout) => void
+  readonly grow?: { readonly key: string; readonly px: number; readonly nonce: number } | null
   readonly touch?: boolean
   readonly stacked?: boolean
   readonly label?: string
@@ -200,6 +225,30 @@ export function RegionRow({
     },
     [regions, down],
   )
+
+  const grownNonce = useRef(-1)
+  useEffect(() => {
+    if (grow === null || grow.nonce === grownNonce.current) return
+    grownNonce.current = grow.nonce
+    if (axis === "stacked" || row.current === null) return
+    const sections = openKeys.map((key) => row.current?.querySelector<HTMLElement>(`[data-region="${key}"]`) ?? null)
+    const widths = sections.map((section) => (section === null ? 0 : runs.along(section.getBoundingClientRect())))
+    if (widths.some((one) => one <= 0)) return
+    const index = openKeys.indexOf(grow.key)
+    if (index === -1) return
+    const mins = openKeys.map(minOf)
+    const shares = openKeys.map((key) => shareOf(layoutRef.current, key))
+    const total = widths.reduce((sum, one) => sum + one, 0)
+    const share = shares.reduce((sum, one) => sum + one, 0)
+    const sized = growRow(widths, mins, index, grow.px)
+    settle({
+      ...layoutRef.current,
+      sizes: {
+        ...layoutRef.current.sizes,
+        ...Object.fromEntries(openKeys.map((key, at) => [key, ((sized[at] ?? 0) / total) * share])),
+      },
+    })
+  }, [grow?.nonce])
 
   const beginDrag = (index: number) => (event: ReactPointerEvent<HTMLElement>) => {
     if (event.button !== 0 || row.current === null) return

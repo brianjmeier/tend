@@ -73,7 +73,7 @@ test("the single managed catalog read publishes 33 public routes, then removes a
     await writer.refresh(world.runner, new AbortController().signal);
     const first = await reader.read({ signal: new AbortController().signal });
     expect(first.rows).toHaveLength(33);
-    expect(first).toMatchObject({ updatedAt: new Date(world.clock.at(0)).toISOString(), stale: false, selectable: true });
+    expect(first).toMatchObject({ updatedAt: new Date(world.clock.at(0)).toISOString(), stale: false });
     expect(first.rows[0]).toEqual({ provider: "litellm", id: "openai/us/model-0", name: "Named openai/us/model-0", cost: { input: 1, output: 2 },
       contextWindow: 32_000, maxTokens: 1_024, reasoning: false, input: ["text"] });
     expect(first.rows.at(-1)).toMatchObject({ id: "openai/us/model-9", cost: { input: 1.09, output: 2 } });
@@ -115,7 +115,6 @@ test("a failed hourly refresh keeps the complete list but marks its prices and r
     expect(stale.rows.some(row => row.id === "openai/us/model-32")).toBe(true);
     expect(stale.updatedAt).toBe(new Date(world.clock.at(0)).toISOString());
     expect(stale.stale).toBe(true);
-    expect(stale.selectable).toBe(true);
     const requestsBeforeAuthFailure = world.requests.length;
     await catalog.refresh({ run: async () => ({ exitCode: 1, stdout: "", stderr: "private failure" }) }, new AbortController().signal);
     expect(world.requests).toHaveLength(requestsBeforeAuthFailure);
@@ -123,7 +122,7 @@ test("a failed hourly refresh keeps the complete list but marks its prices and r
     await clock.advance(LITELLM_CATALOG_REFRESH_MS + 1);
     const expired = await catalog.read({ signal: new AbortController().signal });
     expect(expired.rows).toHaveLength(33);
-    expect(expired.selectable).toBe(false);
+    expect(expired.stale).toBe(true);
   } finally { await rm(world.root, { recursive: true, force: true }); }
 });
 

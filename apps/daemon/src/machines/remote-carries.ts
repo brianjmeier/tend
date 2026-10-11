@@ -77,9 +77,14 @@ export const createRemoteCarries = (options: {
   const uploadOfCarry = async (carry: RemoteCarry): Promise<readonly CarryUploadFile[] | undefined> => {
     const files: CarryUploadFile[] = []
     for (const file of carry.files) {
-      const bytes = await options.owner.readFile(join(carry.from, file.path))
-      if (createHash("sha256").update(bytes).digest("hex") !== file.sha256) return undefined
-      files.push({ path: file.path, contents: Buffer.from(bytes).toString("base64"), executable: file.executable })
+      if (file.link !== null) {
+        if (createHash("sha256").update(Buffer.from(file.link)).digest("hex") !== file.sha256) return undefined
+        files.push({ path: file.path, contents: "", executable: false, link: file.link })
+      } else {
+        const bytes = await options.owner.readFile(join(carry.from, file.path))
+        if (createHash("sha256").update(bytes).digest("hex") !== file.sha256) return undefined
+        files.push({ path: file.path, contents: Buffer.from(bytes).toString("base64"), executable: file.executable, link: null })
+      }
     }
     return files
   }

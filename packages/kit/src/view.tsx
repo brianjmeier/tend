@@ -85,6 +85,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     }
     createdAt?: string
     lastActiveAt?: string
+    lastPromptAt?: string
     parentId?: string
     /** How this session's desk was left, as the desk itself wrote it down
      *  (DK-08). **Opaque**: the shell carries these bytes from the daemon

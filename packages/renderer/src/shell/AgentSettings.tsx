@@ -23,7 +23,7 @@ import type { AgentChoice, AgentModel, AgentOverride } from "../../../tend/src/i
 import { modelNameOf, modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { WARNING_MOVES, type FallbackRules, type WarningMove } from "../../../tend/src/handoff"
 import { ModelMenu } from "../sessions/model-menu"
-import { catalogAgeFromInfo, modelsFromInfo } from "../sessions/use-chat"
+import { modelsFromInfo } from "../sessions/use-chat"
 import { accountWordsOf } from "./AccountSettings"
 
 const NOTHING_LISTED: AgentPolicyListing = { hosts: [], unreachable: [] }
@@ -143,8 +143,6 @@ function AgentChoiceEditor({
   const programId = value.program ?? preview?.program.id ?? inherited ?? ""
   const program = programs.find((candidate) => candidate.id === programId)
   const models = modelsFromInfo(program?.catalog)
-  const age = catalogAgeFromInfo(program?.catalog)
-  const isCatalogOld = age !== null && !age.selectable
   const unavailable = (program?.catalog as { readonly message?: unknown } | undefined)?.message
   const listed = program?.efforts ?? []
   const efforts = value.effort === undefined || listed.includes(value.effort) ? listed : [...listed, value.effort]
@@ -178,8 +176,6 @@ function AgentChoiceEditor({
               defaultKey={null}
               label={`${label} model`}
               emptyMessage={typeof unavailable === "string" ? unavailable : "No models listed"}
-              {...(isCatalogOld ? { note: "This catalog is too old to choose from; start a session to refresh it." } : {})}
-              disabled={isCatalogOld}
               programLabel={programName}
               unset={{ label: `${programName}'s default`, onChoose: () => choose(withoutModel) }}
               onChoose={(choice) => choose({ ...value, program: programId, model: modelOfValue(choice.value) })}

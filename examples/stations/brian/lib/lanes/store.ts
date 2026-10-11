@@ -234,7 +234,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
             engine = reopen(retired.engine, route)
           }
           const nextSubject = withMemory(subject, memory)
-          const selection = spec.accounting.assignment(nextSubject, decision.nextLane, engine)
+          const selection = spec.accounting.assignment(nextSubject, decision.nextLane, engine, "work")
           if (selection === null || "kind" in selection) throw new Error("Reopen requires a new accounted assignment")
           const begun = captureAssignment(engine, selection)
           engine = begun.engine
@@ -375,7 +375,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       let execution: Execution = { kind: "identity" }
       let assignment: Assignment | null = null
       if (spec.accounting.kind === "obligations") {
-        const selection = spec.accounting.assignment(standing, lane, state.engine)
+        const selection = spec.accounting.assignment(standing, lane, state.engine, "work")
         if (selection === null || !("kind" in selection) || selection.kind !== "identity") {
           const admission = admitReport(memoryOf(key), state.engine, lane, session, spec.accounting.reportIdentity(report))
           if (admission.kind !== "accepted") return null
@@ -581,7 +581,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (spec.accounting.kind === "obligations" && execution.kind === "identity") {
       const subject = subjectOf(key)
       if (subject === undefined) throw new Error(`Cannot record ${source.label(key)} without its subject`)
-      const selected = spec.accounting.assignment(subject, lane, state.engine)
+      const selected = spec.accounting.assignment(subject, lane, state.engine, "work")
       if (selected === null || !("kind" in selected) || selected.kind !== "identity") throw new Error("An accounted outcome needs its assignment")
     }
     if (execution.kind === "assignment" && currentAssignment(state.engine, execution.assignment.id) === undefined) throw new Error("The assignment is no longer current")
@@ -613,7 +613,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         if (spec.accounting.kind === "identity") return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const pending = standingAssignment(current.engine, memory.reserved[laneName]) ?? resumable(memory, laneName, current.engine)
         if (pending !== null) return { next: current, result: { subject, execution: { kind: "assignment", assignment: pending } as Execution } }
-        const location = spec.accounting.assignment(subject, laneName, current.engine)
+        const location = spec.accounting.assignment(subject, laneName, current.engine, "work")
         if (location === null) throw new Error(`No assignment is owed for ${source.label(key)}'s ${laneName} lane`)
         if ("kind" in location) return { next: current, result: { subject, execution: { kind: "identity" } as Execution } }
         const begun = captureAssignment(current.engine, location)
@@ -649,7 +649,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (work.credit === "complete" && bound !== undefined && !Object.values(memory.uncertainEffects).some((claim) => claim.kind === "manual" && claim.assignmentId === bound.id && isUnresolvedEffect(claim))) return { memory, engine, assignment: bound, created: false }
     const retired = work.reopenRoute === null ? { memory, engine } : retireHeldAt(memory, engine, work.reopenRoute)
     const opened = work.reopenRoute === null ? retired.engine : reopen(retired.engine, work.reopenRoute)
-    const selection = spec.accounting.assignment(withMemory(subject, retired.memory), lane, opened) ?? boundAssignment(retired.memory, opened, lane) ?? null
+    const selection = spec.accounting.assignment(withMemory(subject, retired.memory), lane, opened, "effect") ?? boundAssignment(retired.memory, opened, lane) ?? null
     if (selection === null || "kind" in selection) throw new Error(`Nothing is owed for ${source.label(source.keyOf(subject))}'s ${lane} lane.`)
     const begun = captureAssignment(opened, selection)
     return { memory: { ...retired.memory, reserved: { ...retired.memory.reserved, [lane]: begun.assignment.id } }, engine: begun.engine, assignment: begun.assignment, created: true }
@@ -716,7 +716,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (unresolvedEffect(subject.memory) !== null) return false
       if (spec.accounting.kind === "identity") return true
       if (subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null) return true
-      return spec.accounting.assignment(subject, lane.name, state.engine) !== null
+      return spec.accounting.assignment(subject, lane.name, state.engine, "work") !== null
     })
     const batch = lane.needsWorker ? withinCapacity(picked, io.settings.capacity, activeWorkers(subjects, ownedLanes)) : picked
     await Promise.all(batch.map((subject) => perform(source.keyOf(subject), lane.name, lane.work)))
@@ -759,7 +759,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         if (subject === undefined || spec.accounting.kind !== "obligations" || how.reopen === undefined) throw new Error("Reopen needs an accounted subject")
         const retired = retireHeldAt(nextMemory, current.engine, how.reopen.route)
         const reopened = reopen(retired.engine, how.reopen.route)
-        const selection = spec.accounting.assignment(withMemory(subject, retired.memory), laneName, reopened)
+        const selection = spec.accounting.assignment(withMemory(subject, retired.memory), laneName, reopened, "work")
         if (selection === null || "kind" in selection) throw new Error("Reopen needs a new assignment")
         const begun = captureAssignment(reopened, selection)
         const saved = session === null
@@ -781,7 +781,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
             const pressedMemory = presses.press(memory, laneName, said.text, undoes)
             const pressedSubject = withMemory(subject, pressedMemory)
             if (stops(lane.rules, pressedSubject, io.settings.me).length === 0) {
-              const selection = spec.accounting.assignment(pressedSubject, laneName, current.engine)
+              const selection = spec.accounting.assignment(pressedSubject, laneName, current.engine, "work")
               if (selection !== null && !("kind" in selection)) {
                 const begun = captureAssignment(current.engine, selection)
                 const session = { ...toWake, reported: false }

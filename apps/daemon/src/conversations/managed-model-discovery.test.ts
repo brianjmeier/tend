@@ -19,7 +19,7 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 const unusedFiles: ProgramFileLeases = { lease: async () => { throw new Error("This program declared no source files.") } }
 
 const program = (protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
-  id: protocol, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
+  id: protocol, effort: { kind: "none" }, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
   modelDiscovery: { protocol, command: () => ({ executable: "unused", args: protocol === "opencode-models" ? ["models"] : [] }) },
 })
 
@@ -173,14 +173,14 @@ test("the resting catalog carries effective configuration and opaque alias names
     nativeDefault: { scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" },
     aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] },
     observationCwd: "/private/secret/project",
-    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false,
   }, true)
   expect(answer.models).toMatchObject({ catalog: { nativeDefault: { scope: "workspace", model: { value: "gpt-configured", name: "Configured" }, effort: "high" }, aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] } } })
   expect(JSON.stringify(answer)).not.toContain("observationCwd")
   expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], nativeDefault: { scope: "workspace", model: { value: "secret\nmodel" } },
-    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true }, true)).toThrow(/unavailable/)
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false }, true)).toThrow(/unavailable/)
   expect(() => publicModelCatalog({ rows: [{ value: "opus", name: "Opus" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "secret\nlabel" }] },
-    updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true }, true)).toThrow(/unavailable/)
+    updatedAt: "2026-10-02T00:00:00.000Z", stale: false }, true)).toThrow(/unavailable/)
 })
 
 test("Codex's recommended model is not its effective configured model or effort", () => {
@@ -591,7 +591,7 @@ test("one program is asked once for every activation that offers it, hourly, unt
   second.start(secondScope)
   await turns()
   expect(asked).toEqual(["/first"])
-  const learned = { rows: [{ value: "exact", name: "Exact" }], observationCwd: "/first", updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }
+  const learned = { rows: [{ value: "exact", name: "Exact" }], observationCwd: "/first", updatedAt: "2026-10-02T12:00:00.000Z", stale: false }
   expect(await readFirst({ signal: signal() })).toEqual(learned)
   expect(await readSecond({ signal: signal() })).toEqual(learned)
   await clock.advance(HOUR)
@@ -625,7 +625,7 @@ test("configured program variants do not share one observed native choice across
   await runtime.dispose()
 })
 
-test("a program that cannot answer is asked again within a minute, and a later refusal keeps its rows unselectable", async () => {
+test("a program that cannot answer is asked again within a minute, and a later refusal keeps its rows, marked stale", async () => {
   const runtime = createDaemonRuntime()
   const hosting = runtime.scope("hosting")
   const clock = testClock({ startsAt: STAMP })
@@ -640,9 +640,9 @@ test("a program that cannot answer is asked again within a minute, and a later r
   await turns()
   await expect(read({ signal: signal() })).rejects.toThrow(/unavailable/)
   await clock.advance(MINUTE)
-  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: false, selectable: true })
+  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: false })
   await clock.advance(HOUR)
-  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: true, selectable: false })
+  expect(await read({ signal: signal() })).toMatchObject({ rows: [{ value: "exact", name: "Exact" }], stale: true })
   expect(answers).toEqual([])
   await runtime.dispose()
 })
@@ -654,7 +654,7 @@ test("every offered program that can describe its models is learned, and an auth
   const declared = program("codex-app-server")
   const shipped = program("claude-initialize")
   const silent: AgentProgram = { ...program("opencode-models"), modelDiscovery: undefined }
-  const authored = { ...program("opencode-models"), modelCatalog: async () => ({ rows: [{ value: "own", name: "Own" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true }) }
+  const authored = { ...program("opencode-models"), modelCatalog: async () => ({ rows: [{ value: "own", name: "Own" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false }) }
   const managed = prepareManagedModelCatalogs([declared, shipped, silent, authored], process.cwd(), shelf)
   expect(managed.programs[0]!.modelCatalog).toBeDefined()
   expect(managed.programs[1]!.modelCatalog).toBeDefined()
@@ -666,6 +666,7 @@ test("every offered program that can describe its models is learned, and an auth
 test("class-backed programs keep prototype, nonenumerable state and private launch methods", async () => {
   class AuthoredProgram implements AgentProgram {
     #executable = process.execPath
+    readonly effort = { kind: "none" } as const
     readonly transport = {} as AgentProgram["transport"]
     get id() { return "class-backed" }
     get modelDiscovery() {

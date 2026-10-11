@@ -6,6 +6,9 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var protoOf = O.getPrototypeOf;
   var MathCeil = w.Math.ceil;
   var MathHypot = w.Math.hypot;
+  var MathMin = w.Math.min;
+  var MathMax = w.Math.max;
+  var MathAbs = w.Math.abs;
   var define = O.defineProperty;
   var keysOf = O.keys;
   var S = w.String.prototype;
@@ -79,10 +82,18 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var childrenOf = getter(E, "children");
   var appendChild = method(N, "appendChild");
   var removeChild = method(N, "removeChild");
+  var insertBefore = method(N, "insertBefore");
+  var scrollLeftOf = getter(E, "scrollLeft");
+  var scrollLeftTo = setter(E, "scrollLeft");
   var childNodesOf = getter(N, "childNodes");
   var nodeTypeOf = getter(N, "nodeType");
   var dataOf = getter(w.CharacterData.prototype, "data");
   var textOf = getter(E, "textContent");
+  var textTo = setter(E, "textContent");
+  var valueOf = getter(w.HTMLTextAreaElement.prototype, "value");
+  var valueTo = setter(w.HTMLTextAreaElement.prototype, "value");
+  var focus = method(w.HTMLElement.prototype, "focus");
+  var computedStyle = w.getComputedStyle;
   var parentNodeOf = getter(N, "parentNode");
   var parentElementOf = getter(N, "parentElement");
   var ownerOf = getter(N, "ownerDocument");
@@ -170,6 +181,14 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   var press = null;
   var lastHeight = -1;
   var pendingPick = null;
+  var drawings = [];
+  var drawingPress = null;
+  var editingLeaf = null;
+  var pendingEdits = [];
+  var nextEdit = 0;
+  var regionSpecs = [];
+  var regionView = null;
+  var regions = [];
   var gestureScale = 1;
 
   var send = function (message) { if (port !== null) portPost(port, message); };
@@ -272,6 +291,144 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var rect = rectOf(element);
     return { x: rect.left, y: rect.top, w: rect.width, h: rect.height };
   };
+  var regionOf = function (element) {
+    for (var i = 0; i < regions.length; i += 1) if (regions[i].element === element) return regions[i];
+    return null;
+  };
+  var measuredBox = function (element) {
+    var box = boxOf(element);
+    var region = regionOf(element);
+    if (region === null) return box;
+    var clip = boxOf(region.viewport);
+    box.region = { origin: { x: clip.x - region.x0 * region.scale - region.scroll, y: clip.y - region.y0 * region.scale }, scale: region.scale, clip: clip, stored: { x: clip.x - region.x0, y: clip.y - region.y0 } };
+    return box;
+  };
+  var applyRegions = function () {
+    if (regionView === null) return;
+    var found = all(doc, "figure.tend-board[id]");
+    var next = [];
+    for (var i = 0; i < found.length; i += 1) {
+      var element = found[i];
+      var region = regionOf(element);
+      if (region === null) {
+        var viewport = createElement(doc, "div");
+        var surface = createElement(doc, "div");
+        setAttribute(viewport, "data-tend-region", "");
+        appendChild(viewport, surface);
+        insertBefore(element, viewport, childNodesOf(element)[0] || null);
+        region = { element: element, viewport: viewport, surface: surface, x0: 0, y0: 0, width: 0, height: 0, scale: 1, scroll: 0 };
+        (function (held) {
+          listen(held.viewport, "scroll", function () { held.scroll = scrollLeftOf(held.viewport); reportBoxes(); }, { passive: true });
+        })(region);
+      }
+      var spec = null;
+      for (var j = 0; j < regionSpecs.length; j += 1) if (regionSpecs[j].element === idOf(element)) spec = regionSpecs[j];
+      var bounds = spec === null ? { x: 0, y: 0, w: 0, h: 0 } : spec.bounds;
+      region.x0 = MathMin(0, bounds.x);
+      region.y0 = MathMin(0, bounds.y);
+      region.width = MathMax(0, bounds.x + bounds.w) - region.x0 + 24;
+      region.height = MathMax(0, bounds.y + bounds.h) - region.y0 + 24;
+      region.scale = 1;
+      if (regionView.phone) {
+        var fit = MathMin(1, boxOf(element).w / region.width);
+        var floor = spec === null || spec.minimumLabel === null ? 0 : MathMin(1, 10.5 / spec.minimumLabel);
+        region.scale = MathMax(fit, floor);
+      }
+      var style = styleOf(region.viewport);
+      setProperty(style, "width", "100%");
+      setProperty(style, "height", region.height * region.scale + "px");
+      setProperty(style, "overflow-x", "auto");
+      setProperty(style, "overflow-y", "hidden");
+      setProperty(style, "touch-action", "pan-x");
+      setProperty(style, "overscroll-behavior-x", "contain");
+      setProperty(styleOf(region.surface), "width", region.width * region.scale + "px");
+      setProperty(styleOf(region.surface), "height", region.height * region.scale + "px");
+      var limit = MathMax(0, region.width * region.scale - boxOf(region.viewport).w);
+      region.scroll = MathMin(limit, MathMax(0, region.scroll));
+      scrollLeftTo(region.viewport, region.scroll);
+      put(next, region);
+    }
+    regions = next;
+  };
+  var scrollRegion = function (at, dx) {
+    if (regionView === null || dx === 0) return dx;
+    for (var i = regions.length - 1; i >= 0; i -= 1) {
+      var held = regions[i], box = boxOf(held.element);
+      if (at.x >= box.x && at.x <= box.x + box.w && at.y >= box.y && at.y <= box.y + box.h) {
+        var clip = boxOf(held.viewport);
+        var limit = MathMax(0, held.width * held.scale - clip.w);
+        var before = held.scroll;
+        held.scroll = MathMin(limit, MathMax(0, before + dx / regionView.screenScale));
+        scrollLeftTo(held.viewport, held.scroll);
+        reportBoxes();
+        return dx - (held.scroll - before) * regionView.screenScale;
+      }
+    }
+    return dx;
+  };
+  var leafAt = function (at) {
+    var found = elementAt(at.x, at.y);
+    if (found === null || hasAttribute(found, GLYPH)) return null;
+    var id = idOf(found) || "";
+    if (id === "" || SILENT[localNameOf(found)] === 1 || all(doc, "[id]").filter(function (element) { return idOf(element) === id; }).length !== 1) return null;
+    var name = localNameOf(found);
+    if (name === "img" || name === "input" || name === "br" || name === "hr" || name === "path" || name === "rect" || name === "ellipse" || name === "circle" || name === "line" || name === "polygon") return null;
+    var nodes = childNodesOf(found);
+    for (var i = 0; i < nodes.length; i += 1) if (nodeTypeOf(nodes[i]) !== 3) return null;
+    return found;
+  };
+  var finishEdit = function (commit) {
+    var held = editingLeaf;
+    if (held === null) return;
+    editingLeaf = null;
+    var after = valueOf(held.editor);
+    removeAttribute(held.target, "data-tend-editing");
+    removeNode(held.editor);
+    send({ kind: "editing", active: false });
+    if (!commit || after === held.before) return;
+    var request = nextEdit += 1;
+    put(pendingEdits, { request: request, target: held.target, before: held.before });
+    textTo(held.target, after);
+    send({ kind: "edited", request: request, element: idOf(held.target), before: held.before, after: after });
+    reportLayout();
+  };
+  var startEdit = function (at) {
+    if (picking || editingLeaf !== null) return false;
+    var target = leafAt(at);
+    if (target === null) return false;
+    var before = textOf(target) || "";
+    if (before.length > 4000) return false;
+    var box = boxOf(target), look = computedStyle(target);
+    var editor = createElement(doc, "textarea");
+    setAttribute(editor, "data-tend-edit", "");
+    setAttribute(editor, "aria-label", "Edit label");
+    setAttribute(editor, "maxlength", "4000");
+    valueTo(editor, before);
+    var style = styleOf(editor);
+    setProperty(style, "position", "fixed");
+    setProperty(style, "left", box.x + "px");
+    setProperty(style, "top", box.y + "px");
+    setProperty(style, "width", MathMax(80, box.w) + "px");
+    setProperty(style, "height", MathMax(28, box.h) + "px");
+    setProperty(style, "box-sizing", "border-box");
+    setProperty(style, "padding", "0");
+    setProperty(style, "margin", "0");
+    setProperty(style, "border", "0");
+    setProperty(style, "outline", "2px solid var(--tend-accent)");
+    setProperty(style, "background", "var(--tend-surface)");
+    setProperty(style, "color", look.color);
+    setProperty(style, "font", look.font);
+    setProperty(style, "text-align", look.textAlign);
+    setProperty(style, "resize", "none");
+    setProperty(style, "z-index", "2147483647");
+    editingLeaf = { target: target, editor: editor, before: before };
+    setAttribute(target, "data-tend-editing", "");
+    listen(editor, "blur", function () { if (editingLeaf !== null && editingLeaf.editor === editor) finishEdit(true); }, true);
+    appendChild(rootOf(doc), editor);
+    send({ kind: "editing", active: true });
+    focus(editor);
+    return true;
+  };
   var targetOf = function (element) {
     var parts = [];
     var current = element;
@@ -327,8 +484,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var boxes = [];
     for (var i = 0; i < watched.length; i += 1) {
       var element = findOne(watched[i]);
-      var box = element === null ? null : boxOf(element);
-      put(boxes, { selector: watched[i], box: box === null ? null : { x: box.x, y: box.y, w: box.w, h: box.h, text: wordsOf(element) } });
+      var box = element === null ? null : measuredBox(element);
+      put(boxes, { selector: watched[i], box: box === null ? null : O.assign({}, box, { text: wordsOf(element) }) });
     }
     send({ kind: "boxes", boxes: boxes });
   };
@@ -433,6 +590,32 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var order = msgData(event);
     if (order === null || typeof order !== "object") return;
     switch (order.kind) {
+      case "edit-at":
+        send({ kind: "edit-started", request: order.request, started: startEdit(order.at) });
+        return;
+      case "edit-result": {
+        var next = [];
+        for (var e = 0; e < pendingEdits.length; e += 1) {
+          var edit = pendingEdits[e];
+          if (edit.request === order.request) { if (!order.committed) textTo(edit.target, edit.before); }
+          else put(next, edit);
+        }
+        pendingEdits = next;
+        reportLayout();
+        return;
+      }
+      case "regions":
+        regionSpecs = order.regions;
+        regionView = order.view;
+        applyRegions();
+        reportLayout();
+        return;
+      case "region-scroll":
+        send({ kind: "region-scrolled", request: order.request, dx: scrollRegion(order.at, order.dx) });
+        return;
+      case "drawings":
+        drawings = order.hits;
+        return;
       case "page":
         revision = order.revision;
         lastHeight = -1;
@@ -444,6 +627,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
           send({ kind: "broken", reason: refused instanceof w.Error ? apply(strSlice, refused.message, [0, 300]) : "The page could not be placed." });
           return;
         }
+        regions = [];
+        applyRegions();
         applyTokens(order.tokens);
         applyMarks();
         hovered = null;
@@ -472,6 +657,21 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
         watched = order.selectors;
         reportBoxes();
         return;
+      case "anchor-at": {
+        var under = elementAt(order.at.x, order.at.y);
+        var anchored = under;
+        var element = "";
+        while (anchored !== null && element === "") {
+          var candidate = idOf(anchored) || "";
+          var matches = candidate === "" ? [] : all(doc, "[id]");
+          var count = 0;
+          for (var match = 0; match < matches.length; match += 1) if (idOf(matches[match]) === candidate) count += 1;
+          if (candidate !== "" && count === 1) element = candidate;
+          else anchored = parentElementOf(anchored);
+        }
+        send({ kind: "anchor-pick", request: order.request, pick: element === "" ? null : { element: element, text: wordsOf(anchored), box: measuredBox(anchored) } });
+        return;
+      }
       case "clear-selection":
         clearSelection();
         return;
@@ -492,7 +692,15 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   listen(w, "wheel", function (event) {
     prevent(event);
     if (!isTrusted(event)) return;
-    send({ kind: "wheel", dx: deltaXOf(event), dy: deltaYOf(event), mode: deltaModeOf(event), zoom: ctrlOf(event) || metaOf(event), x: clientX(event), y: clientY(event) });
+    var dx = deltaXOf(event), dy = deltaYOf(event), mode = deltaModeOf(event), zoom = ctrlOf(event) || metaOf(event);
+    if (!zoom && shiftOf(event)) { if (dx === 0) dx = dy; dy = 0; }
+    if (!zoom && regions.length > 0) {
+      var unit = 1;
+      if (mode === 1) unit = 16;
+      if (mode === 2) unit = regionView.wheelPage;
+      if (unit > 0) dx = scrollRegion({ x: clientX(event), y: clientY(event) }, dx * unit) / unit;
+    }
+    if (dx !== 0 || dy !== 0) send({ kind: "wheel", dx: dx, dy: dy, mode: mode, zoom: zoom, x: clientX(event), y: clientY(event) });
   }, { capture: true, passive: false });
   listen(w, "gesturestart", function (event) {
     prevent(event);
@@ -509,14 +717,51 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   }, { capture: true, passive: false });
   listen(w, "gestureend", function (event) { prevent(event); }, { capture: true, passive: false });
 
+  var hitsDrawing = function (x, y) {
+    for (var i = 0; i < drawings.length; i += 1) {
+      var hit = drawings[i];
+      var allowed = hit.clip === undefined || (x >= hit.clip.x && x <= hit.clip.x + hit.clip.w && y >= hit.clip.y && y <= hit.clip.y + hit.clip.h);
+      if (allowed) {
+      if (hit.kind === "stroke") {
+        for (var j = 1; j < hit.points.length; j += 1) {
+          var a = hit.points[j - 1], b = hit.points[j];
+          var dx = b.x - a.x, dy = b.y - a.y;
+          var length = dx * dx + dy * dy;
+          var t = length === 0 ? 0 : MathMax(0, MathMin(1, ((x - a.x) * dx + (y - a.y) * dy) / length));
+          if (MathHypot(x - a.x - t * dx, y - a.y - t * dy) <= hit.width / 2) return true;
+        }
+      } else if (x >= hit.x && x <= hit.x + hit.w && y >= hit.y && y <= hit.y + hit.h) {
+        if (hit.kind === "box" && (hit.filled || MathMin(x - hit.x, hit.x + hit.w - x, y - hit.y, hit.y + hit.h - y) <= 6)) return true;
+        var nx = (x - hit.x - hit.w / 2) / (hit.w / 2), ny = (y - hit.y - hit.h / 2) / (hit.h / 2);
+        var radius = MathMin(hit.w, hit.h) / 2;
+        var ellipse = MathHypot(nx, ny), diamond = MathAbs(nx) + MathAbs(ny);
+        if (hit.kind === "ellipse" && ellipse <= 1 && (hit.filled || (1 - ellipse) * radius <= 6)) return true;
+        if (hit.kind === "diamond" && diamond <= 1 && (hit.filled || (1 - diamond) * radius <= 6)) return true;
+      }
+      }
+    }
+    return false;
+  };
+  var forwardDrawing = function (event) {
+    prevent(event);
+    stopNow(event);
+    send({ kind: "pointer", id: pointerIdOf(event), type: typeOf(event), x: clientX(event), y: clientY(event), pointer: pointerTypeOf(event), keys: { meta: metaOf(event), ctrl: ctrlOf(event), shift: shiftOf(event), alt: altOf(event) } });
+  };
   listen(w, "pointerdown", function (event) {
     if (!isTrusted(event)) return;
+    if (primaryOf(event) && buttonOf(event) === 0 && hitsDrawing(clientX(event), clientY(event))) {
+      press = null;
+      drawingPress = pointerIdOf(event);
+      forwardDrawing(event);
+      return;
+    }
     if (picking) stopNow(event);
     if (!primaryOf(event) || buttonOf(event) !== 0) { press = null; return; }
     press = { id: pointerIdOf(event), x: clientX(event), y: clientY(event), moved: false, pointer: pointerTypeOf(event) };
   }, true);
   listen(w, "pointermove", function (event) {
     if (!isTrusted(event)) return;
+    if (drawingPress === pointerIdOf(event)) { forwardDrawing(event); return; }
     if (press !== null && pointerIdOf(event) === press.id && MathHypot(clientX(event) - press.x, clientY(event) - press.y) > STILL_PX) press.moved = true;
     if (!picking || buttonsOf(event) !== 0 || pointerTypeOf(event) === "touch") return;
     var under = elementAt(clientX(event), clientY(event));
@@ -525,9 +770,13 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   listen(w, "pointerout", function (event) {
     if (isTrusted(event) && relatedOf(event) === null) setHover(null);
   }, true);
-  listen(w, "pointercancel", function () { press = null; }, true);
+  listen(w, "pointercancel", function (event) {
+    press = null;
+    if (isTrusted(event) && drawingPress === pointerIdOf(event)) { forwardDrawing(event); drawingPress = null; }
+  }, true);
   listen(w, "pointerup", function (event) {
     if (!isTrusted(event)) return;
+    if (drawingPress === pointerIdOf(event)) { forwardDrawing(event); drawingPress = null; return; }
     if (picking) stopNow(event);
     var held = press;
     press = null;
@@ -551,6 +800,20 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var link = null;
     for (var i = 0; host !== null && i < linked.length; i += 1) if (linked[i] === host) link = i;
     send({ kind: "press", x: held.x, y: held.y, pointer: held.pointer, keys: keys, pick: null, link: link });
+  }, true);
+  listen(w, "dblclick", function (event) {
+    if (!isTrusted(event)) return;
+    if (hitsDrawing(clientX(event), clientY(event))) return;
+    if (startEdit({ x: clientX(event), y: clientY(event) })) { prevent(event); stopNow(event); }
+  }, true);
+  listen(w, "keydown", function (event) {
+    if (!isTrusted(event) || editingLeaf === null) return;
+    var key = keyOf(event);
+    if (key === "Escape" || (key === "Enter" && !keyShiftOf(event))) {
+      prevent(event);
+      stopNow(event);
+      finishEdit(key === "Enter");
+    }
   }, true);
   var quiet = function (event) {
     if (!picking || !isTrusted(event)) return;

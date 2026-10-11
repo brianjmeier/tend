@@ -7,8 +7,7 @@ the `examples/file-authoring` helpers, adds no SDK verb and no workflow model.
 Until 2026-09-10 this directory was the `pairing` station: these actions plus a
 ~1000-line desk of its own. The desk belonged to the Worker, not to a station
 of its own, so [DK-07](../../../backlog/desk/issues/07-one-desk.md) deleted the
-view and kept the half that was never about pairing. The Worker desk lives at
-`examples/stations/brian/lib/worker-desk.tsx`.
+view and kept the half that was never about pairing.
 
 | File | Role |
 | --- | --- |

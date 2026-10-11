@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
@@ -23,11 +24,11 @@ import { temporaryDirectories } from "../test-support/temporary-directories"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import {
   TEND_TOOL_DEFINITIONS,
-  type MachineFileUploadInput,
   type Terminal,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadStart } from "../../../../packages/protocol/src/machine-file-upload"
 
 const bareStation = (id: string): StationRecord => ({
   id,
@@ -68,7 +69,11 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
   }> = []
   const hosted: Array<{ name: string; input: unknown }> = []
   const releases: string[] = []
-  const machineUploads: MachineFileUploadInput[] = []
+  const machineUploads: Array<
+    | { step: "begin"; input: MachineFileUploadStart }
+    | { step: "append"; input: MachineFileUploadPiece }
+    | { step: "complete"; input: MachineFileUploadEnd }
+  > = []
   const machineDiscards: UploadedFile[] = []
   const drafts: Array<{ id: string; draft: string }> = []
   sessions.wireConversations({
@@ -88,12 +93,20 @@ const openWorld = async (extra: Partial<Parameters<typeof buildProcedures>[0]> =
     machineDiscards,
     drafts,
     procedures: buildProcedures({
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       ...extra,
       sessions,
       machineFiles: {
-        upload: async (input) => {
-          machineUploads.push(input)
-          return { type: "file", id: "uploaded-1.txt", ...input }
+        begin: async (input) => {
+          machineUploads.push({ step: "begin", input })
+          return "u-1"
+        },
+        append: async (input) => {
+          machineUploads.push({ step: "append", input })
+        },
+        complete: async (input) => {
+          machineUploads.push({ step: "complete", input })
+          return { type: "file", machine: input.machine, id: "uploaded-1.txt", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5 }
         },
         discard: async (file) => {
           machineDiscards.push(file)
@@ -554,35 +567,44 @@ describe("the user's session procedures", () => {
 })
 
 describe("machine file procedures", () => {
-  test("upload names a machine without naming or requiring a session", async () => {
+  test("an upload begins, takes its bytes and completes on a machine without naming or requiring a session", async () => {
     const { writer, procedures, machineUploads } = await openWorld()
-    const input = {
-      machine: "dev@host",
-      name: "notes.txt",
-      mimeType: "text/plain",
-      sizeBytes: 5,
-      data: "bm90ZXM=",
-      note: null,
-    }
+    const start = { machine: "dev@host", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, note: null }
+    const piece = { machine: "dev@host", upload: "u-1", offset: 0, data: "bm90ZXM=" }
 
-    await expect(procedures["machines.upload"]!(input)).resolves.toEqual({
-      type: "file",
-      id: "uploaded-1.txt",
-      ...input,
+    await expect(procedures["machines.upload.begin"]!(start)).resolves.toEqual({ upload: "u-1" })
+    await expect(procedures["machines.upload.append"]!(piece)).resolves.toBeUndefined()
+    await expect(procedures["machines.upload.complete"]!({ machine: "dev@host", upload: "u-1" })).resolves.toEqual({
+      type: "file", machine: "dev@host", id: "uploaded-1.txt", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5,
     })
-    expect(machineUploads).toEqual([input])
+    expect(machineUploads).toEqual([
+      { step: "begin", input: start },
+      { step: "append", input: { machine: "dev@host", upload: "u-1", offset: 0, bytes: Buffer.from("notes") } },
+      { step: "complete", input: { machine: "dev@host", upload: "u-1" } },
+    ])
     await runtime.dispose(); await writer.close()
   })
 
-  test("upload carries the agent's note, and an upload that names none carries null", async () => {
+  test("a piece that is not base64 is refused before it reaches the machine", async () => {
     const { writer, procedures, machineUploads } = await openWorld()
-    const input = { machine: "dev@host", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 5, data: "bm90ZXM=" }
+    const piece = { machine: "dev@host", upload: "u-1", offset: 0 }
 
-    await procedures["machines.upload"]!({ ...input, note: "The Board state snapshot. Read the complete file before acting on the Board." })
-    await procedures["machines.upload"]!(input)
-    await expect(procedures["machines.upload"]!({ ...input, note: 7 })).rejects.toThrow("machines.upload note")
+    for (const data of ["bm90ZXM", "bm9$ZXM=", "bm90Z==="]) {
+      await expect(procedures["machines.upload.append"]!({ ...piece, data })).rejects.toThrow("machines.upload.append data must be base64")
+    }
+    expect(machineUploads).toEqual([])
+    await runtime.dispose(); await writer.close()
+  })
 
-    expect(machineUploads.map(upload => upload.note)).toEqual(["The Board state snapshot. Read the complete file before acting on the Board.", null])
+  test("an upload carries the agent's note, and an upload that names none carries null", async () => {
+    const { writer, procedures, machineUploads } = await openWorld()
+    const input = { machine: "dev@host", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 5 }
+
+    await procedures["machines.upload.begin"]!({ ...input, note: "The Board state snapshot. Read the complete file before acting on the Board." })
+    await procedures["machines.upload.begin"]!(input)
+    await expect(procedures["machines.upload.begin"]!({ ...input, note: 7 })).rejects.toThrow("machines.upload.begin note")
+
+    expect(machineUploads.flatMap(entry => entry.step === "begin" ? [entry.input.note] : [])).toEqual(["The Board state snapshot. Read the complete file before acting on the Board.", null])
     await runtime.dispose(); await writer.close()
   })
 
@@ -1162,7 +1184,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.send", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.reveal", "sessions.send", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -1761,7 +1783,7 @@ describe("the hosting procedures", () => {
     let reads = 0
     const program = { id: "claude-code", label: "Claude", command: () => ({ executable: "claude", args: [] }),
       transport: { kind: "child", framing: "ndjson", probe: [], encode: () => [], decode: () => ({ events: [], memo: null }) },
-      modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false, selectable: true } },
+      modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false } },
     }
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
       agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
@@ -2159,6 +2181,7 @@ describe("Settings › Agents procedures", () => {
     const { accounts, calls } = fakeAccounts()
     const procedures = buildProcedures({
       sessions: world.sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
       agents: createAgentSettings({ machine: "brian@dev-brian", writer: world.writer, stations: workerStations, accounts }),
       drawStation: async () => {},
       actionTools: () => [],

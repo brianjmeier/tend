@@ -6,12 +6,16 @@ import {
   initialConversationState,
   reduceConversationEvent,
   sentAfter,
+  settingOf,
   summarizeConversation,
   withConversationDraft,
+  withEffortSetting,
   withExit,
   withItems,
   withRequestAnswered,
+  withRest,
   withStop,
+  RESERVED_SETTINGS,
   type ConversationState,
 } from "./conversation-state"
 import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
@@ -124,6 +128,16 @@ describe("the run pill", () => {
       expect(state.revision).toBe(before.revision + 1)
       expect({ ...state, revision: before.revision }).toEqual(before)
     }
+  })
+})
+
+describe("the program's own background work", () => {
+  test("the background event sets the open-task count and clears it back to none", () => {
+    expect(initialConversationState(1).backgroundTasks).toBe(0)
+    const opened = fold([{ kind: "background", tasks: 2 }])
+    expect(opened.backgroundTasks).toBe(2)
+    const closed = fold([{ kind: "background", tasks: 0 }], opened)
+    expect(closed.backgroundTasks).toBe(0)
   })
 })
 
@@ -367,6 +381,48 @@ describe("a program's widgets", () => {
   })
 })
 
+describe("the effort setting the daemon projects", () => {
+  const withSettings = (settings: ConversationState["program"]["settings"]) =>
+    fold([{ kind: "described", program: { settings: [...settings] } }])
+
+  test("kind none removes any effort setting and bumps the revision; without one it is the same state", () => {
+    const has = withSettings([{ id: "model", label: "Model", kind: "choice", options: [] }, { id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }] }])
+    const removed = withEffortSetting(has, { kind: "none" }, undefined)
+    expect(settingOf(removed.program, RESERVED_SETTINGS.effort)).toBeUndefined()
+    expect(removed.revision).toBe(has.revision + 1)
+    const none = withSettings([{ id: "model", label: "Model", kind: "choice", options: [] }])
+    expect(withEffortSetting(none, { kind: "none" }, undefined)).toBe(none)
+  })
+
+  test("kind live keeps the described choice, its label, options and value", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.effort, label: "Reasoning (next turn)", kind: "choice", value: "medium", worn: true, options: [{ value: "low", label: "low" }, { value: "medium", label: "medium" }] }])
+    const state = withEffortSetting(described, { kind: "live", levels: ["low", "high"] }, undefined)
+    expect(state).toBe(described)
+    const setting = settingOf(state.program, RESERVED_SETTINGS.effort)
+    expect(setting).toMatchObject({ id: RESERVED_SETTINGS.effort, label: "Reasoning (next turn)", kind: "choice", value: "medium" })
+    expect(setting?.kind === "choice" ? setting.options : []).toEqual([{ value: "low", label: "low" }, { value: "medium", label: "medium" }])
+  })
+
+  test("kind relaunch with no described setting writes the levels and the worn value", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.model, label: "Model", kind: "choice", options: [] }])
+    const state = withEffortSetting(described, { kind: "relaunch", levels: ["low", "high"] }, "high")
+    expect(settingOf(state.program, RESERVED_SETTINGS.effort)).toEqual({ id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }], value: "high" })
+    expect(state.revision).toBe(described.revision + 1)
+  })
+
+  test("a program that has not described itself yet is left alone", () => {
+    const bare = initialConversationState(1)
+    expect(withEffortSetting(bare, { kind: "relaunch", levels: ["low", "high"] }, "high")).toBe(bare)
+  })
+
+  test("the worn value fills a described setting that names none, and an unchanged projection is the same object", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] }])
+    const worn = withEffortSetting(described, { kind: "live", levels: ["low", "high"] }, "low")
+    expect(settingOf(worn.program, RESERVED_SETTINGS.effort)).toMatchObject({ value: "low" })
+    expect(withEffortSetting(worn, { kind: "live", levels: ["low", "high"] }, "low")).toBe(worn)
+  })
+})
+
 describe("the exit", () => {
   test("rests the pill, drops every ask, keeps the program's reason", () => {
     const waiting = fold([{ kind: "status", status: "running", busy: "compacting" }, { kind: "request", ask: ask("r1") }])
@@ -375,5 +431,13 @@ describe("the exit", () => {
     expect(state).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: { code: 3, reason: "died on request" } })
     expect(summarizeConversation(state)).toMatchObject({ status: "exited", pendingRequests: 0 })
     expect(Object.hasOwn(summarizeConversation(state), "question")).toBe(false)
+  })
+
+  test("a rest is not an exit: it rests the pill without a code, clearing busy and asks", () => {
+    const waiting = fold([{ kind: "status", status: "running", busy: "compacting" }, { kind: "request", ask: ask("r1") }])
+    const rested = withRest(waiting)
+    expect(rested).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: null })
+    expect(rested.revision).toBe(waiting.revision + 1)
+    expect(summarizeConversation(rested)).toMatchObject({ status: "exited", pendingRequests: 0 })
   })
 })

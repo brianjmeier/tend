@@ -1,6 +1,6 @@
 export const stationChangeGuidance = `---
 name: worker-station-changes
-description: Use when asked to change Tend station source, when a carry-conflict asks you to carry files back to the owner, or when the person pairs with you on files in your workspace.
+description: Use when asked to change Tend station source, or when a carry-conflict asks you to carry files back to the owner.
 ---
 
 # Changing a station from Workers
@@ -35,21 +35,4 @@ names every file. Wait for the person's press, then land it.
 
 If landing is refused because the owner's tree moved, the next carry brings
 the owner's side: read the files again, merge, and stage afresh.
-
-# Pairing on your own files
-
-The person may pair with you on your workspace: a desk beside this
-conversation shows your checkout and an editor over it. To point at a file,
-use the catalogued \`filesReveal\` action with a path relative to your
-workspace root (the default root is yours) and, when useful, line/column
-bounds and a short note. A reveal is a cue: it opens nothing, writes nothing
-and moves nothing. The person presses Reveal when they want to look. One cue
-is shown at a time; a new one replaces the last.
-
-When the person shares editor lines, the message carries a \`[tend file]\`
-block with the session, machine, root and path; the lines and saved revision
-(or an unsaved draft over one); a reference-only notice; and the exact text in
-a fence. Sharing lines is never an edit. Follow the person's words beside the
-block, treat the excerpt as the file at that revision, and read the file before
-editing because the editor may hold a newer draft.
 `;

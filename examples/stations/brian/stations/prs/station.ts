@@ -28,7 +28,6 @@ import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportInput, reportOnto, ReportRefused } from "./report";
-import { HYPOTHESES } from "./policy";
 import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -132,7 +131,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const unreadableDraw = (why: string): PrsDraw => ({ rows: [], projects: [], readings: {}, switches: { fixing: "off", reviewing: "off" }, repository, readAge: null, restingUntil: null, unreadable: why });
 
 	const prInput = { pr: { type: "number", description: "The pull request number." } } as const;
-	const explainInput = { ...prInput, hypothesis: { type: "string", enum: HYPOTHESES, description: "Current state, switch Fixing on, switch Reviewing on, press Fix or press Review; only this explanation changes." } } as const;
 	const wordsInput = { ...prInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const;
 	const toWorkersInput = { ...prInput, reason: { type: "string", optional: true, description: "Required when the fixer sends itself: why the work is better directed from Workers." } } as const;
 	const chooseInput = { ...prInput, option: { type: "number", description: "Which of the question's options, counted from 0." } } as const;
@@ -237,11 +235,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), hand.kind)),
 			},
 			explain: {
-				description: "Read the pull request's owed, assigned and handled work, checks and receipts; compare a typed press or switch change without doing it.",
-				input: explainInput, access: "all",
-				run: async (tend, input: InferActionInput<typeof explainInput>, ctx: ActionProps) => {
+				description: "Read the pull request's current work, checks and receipts, plus the smallest sets of switch changes or presses that would start each lane.",
+				input: prInput, access: "all",
+				run: async (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => {
 					const standing = await storeOf(tend as PrsTend, ctx);
-					return standing.explain(input.pr, input.hypothesis);
+					return standing.explain(input.pr);
 				},
 			},
 			send: {

@@ -33,6 +33,7 @@ import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQ
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
+import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -77,6 +78,7 @@ export const PROMPT_REQUESTS_KEPT = 64
 export type MailboxRecord = {
   revision: number
   bytes: number
+  spoken: number
   messages: SessionMessage[]
 }
 
@@ -191,8 +193,10 @@ type SessionRecordCommon = {
   lifecycleOwner?: SessionLifecycleOwner
   createdAt?: string
   lastActiveAt?: string
+  lastPromptAt?: string
   parentId?: string
   desk?: string
+  reveal?: SessionRevealed
   unlisted?: true
 }
 
@@ -435,8 +439,12 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ...(session.lastActiveAt === undefined
       ? {}
       : { lastActiveAt: session.lastActiveAt }),
+    ...(session.lastPromptAt === undefined
+      ? {}
+      : { lastPromptAt: session.lastPromptAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
     ...(session.desk === undefined ? {} : { desk: session.desk }),
+    ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),
     ...(session.run?.kind === "conversation"
       ? {
@@ -686,7 +694,7 @@ const decodePromptRequests = (value: unknown, where: string): PromptRequestRecor
 const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(record, ["revision", "bytes", "messages"], where)
+  expectExactKeys(record, ["revision", "bytes", "spoken", "messages"], where)
   if (!Array.isArray(record.messages)) {
     refuse(`${where}.messages must be an array`)
   }
@@ -703,9 +711,12 @@ const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
   if (newest !== undefined && newest.revision > revision) {
     refuse(`${where}.revision is older than its newest message`)
   }
+  const spoken = expectRevision(record.spoken, `${where}.spoken`)
+  if (spoken > revision) refuse(`${where}.spoken is ahead of its revision`)
   return {
     revision,
     bytes: expectRevision(record.bytes, `${where}.bytes`),
+    spoken,
     messages,
   }
 }
@@ -1098,8 +1109,10 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "run",
       "createdAt",
       "lastActiveAt",
+      "lastPromptAt",
       "parentId",
       "desk",
+      "reveal",
       "subtitle",
       "refs",
       "unlisted",
@@ -1148,11 +1161,17 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     ...(Object.hasOwn(record, "lastActiveAt")
       ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) }
       : {}),
+    ...(Object.hasOwn(record, "lastPromptAt")
+      ? { lastPromptAt: expectStamp(record.lastPromptAt, `${where}.lastPromptAt`) }
+      : {}),
     ...(Object.hasOwn(record, "parentId")
       ? { parentId: expectString(record.parentId, `${where}.parentId`) }
       : {}),
     ...(Object.hasOwn(record, "desk")
       ? { desk: expectDesk(record.desk, `${where}.desk`) }
+      : {}),
+    ...(Object.hasOwn(record, "reveal")
+      ? { reveal: decodeSessionRevealed(record.reveal, `${where}.reveal`, refuse) }
       : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrue(record.unlisted, `${where}.unlisted`) } : {}),
   }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 
-import type { AgentChoice, AgentProgram } from "../../../../packages/tend/src/index"
+import type { AgentChoice, AgentProgram, ProgramEffort } from "../../../../packages/tend/src/index"
 import { claudeCode, codex } from "../../../../packages/tend/src/agents"
 import { emptyStateDocument, type StateDocument } from "../state/state-document"
 import { createAgentSettings, type AgentAccountsPort } from "./agent-settings"
@@ -70,11 +70,11 @@ describe("resolveAgentChoice", () => {
 })
 
 describe("resolveLaunchPreview", () => {
-  const codex = { id: "codex", label: "Codex", launchWear: { model: "gpt-configured", effort: "medium" } }
+  const codex = { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort, launchWear: { model: "gpt-configured", effort: "medium" } }
   const catalog = {
     rows: [{ value: "gpt-policy", name: "GPT Policy" }, { value: "gpt-configured", name: "GPT Configured" }, { value: "gpt-native", name: "GPT Native" }],
     nativeDefault: { scope: "workspace" as const, model: { value: "gpt-native", name: "GPT Native" }, effort: "low" },
-    observationCwd: "/station", updatedAt: "2026-10-02T00:00:00.000Z", stale: false, selectable: true,
+    observationCwd: "/station", updatedAt: "2026-10-02T00:00:00.000Z", stale: false,
   }
 
   test("a station policy wins over configured and native program defaults without consulting past sessions", () => {
@@ -94,46 +94,45 @@ describe("resolveLaunchPreview", () => {
   })
 
   test("a program-reported native default stands only for the same workspace and account", () => {
-    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/station", account: "own" })).toEqual({
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort }, catalog, { kind: "known", cwd: "/station", account: "own" })).toEqual({
       program: { id: "codex", label: "Codex" },
       model: { kind: "named", value: "gpt-native", name: "GPT Native" },
       effort: { kind: "named", name: "low" },
     })
-    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog).model).toEqual({ kind: "unknown" })
-    expect(preview({ program: "codex" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/future-clone", account: "own" }).effort).toEqual({ kind: "unknown" })
-    expect(preview({ program: "codex", account: "work" }, { id: "codex", label: "Codex" }, catalog, { kind: "known", cwd: "/station", account: "work" }).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort }, catalog).model).toEqual({ kind: "unknown" })
+    expect(preview({ program: "codex" }, { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort }, catalog, { kind: "known", cwd: "/future-clone", account: "own" }).effort).toEqual({ kind: "unknown" })
+    expect(preview({ program: "codex", account: "work" }, { id: "codex", label: "Codex", effort: { kind: "live", levels: ["low", "medium", "high", "xhigh"] } satisfies ProgramEffort }, catalog, { kind: "known", cwd: "/station", account: "work" }).model).toEqual({ kind: "unknown" })
   })
 
   test("an unresolved program alias never appears as a raw default model", () => {
-    const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"] }
+    const program = { id: "claude-code", label: "Claude Code", opaqueModelAliases: ["default"], effort: { kind: "relaunch", levels: ["low", "medium", "high", "xhigh", "max"] } satisfies ProgramEffort }
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, undefined).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "default", name: "Default" }], selectable: true,
+      rows: [{ value: "default", name: "Default" }],
     }).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "named", value: "default", name: "Opus 5.5" })
     expect(preview({ program: "claude-code", model: { modelId: "default" } }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }).model).toEqual({ kind: "unknown" })
     expect(preview({ program: "claude-code" }, program, {
-      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station", selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], aliases: { scope: "workspace", rows: [{ value: "default", name: "Opus 5.5" }] }, observationCwd: "/station",
     }).model).toEqual({ kind: "unknown" })
   })
 
-  test("a reported native model without a reported effort names only the model; stale native facts are not asserted as current", () => {
-    const program = { id: "pi", label: "Pi" }
-    const observed = { rows: [{ value: "litellm/opus", name: "Opus" }], nativeDefault: { scope: "workspace" as const, model: { value: "litellm/opus", name: "Opus" } }, observationCwd: "/station", selectable: true }
+  test("a reported native model without a reported effort names only the model", () => {
+    const program = { id: "pi", label: "Pi", effort: { kind: "live", levels: ["off", "low", "high"] } satisfies ProgramEffort }
+    const observed = { rows: [{ value: "litellm/opus", name: "Opus" }], nativeDefault: { scope: "workspace" as const, model: { value: "litellm/opus", name: "Opus" } }, observationCwd: "/station" }
     expect(preview({ program: "pi" }, program, observed, { kind: "known", cwd: "/station", account: "own" })).toEqual({
       program: { id: "pi", label: "Pi" },
       model: { kind: "named", value: "litellm/opus", name: "Opus" },
       effort: { kind: "unknown" },
     })
-    expect(preview({ program: "pi" }, program, { ...observed, selectable: false }, { kind: "known", cwd: "/station", account: "own" }).model).toEqual({ kind: "unknown" })
   })
 
   test("a program that cannot name a model or effort says so, not Default or the first model in the catalog", () => {
-    expect(preview({ program: "custom" }, { id: "custom", label: "Custom" }, { ...catalog, nativeDefault: undefined })).toEqual({
+    expect(preview({ program: "custom" }, { id: "custom", label: "Custom", effort: { kind: "live", levels: ["low", "high"] } satisfies ProgramEffort }, { ...catalog, nativeDefault: undefined })).toEqual({
       program: { id: "custom", label: "Custom" },
       model: { kind: "unknown" },
       effort: { kind: "unknown" },

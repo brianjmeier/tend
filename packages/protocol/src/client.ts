@@ -38,6 +38,8 @@ import type {
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
+import type { SessionFileReading, SessionFileStamp, SessionFolderListing } from "./session-files"
+import type { SessionRevealed } from "./session-reveal"
 import type { AgentWait, ConversationAsk, ConversationInterruption, ConversationStatus, FrameKind, WireSessionRef } from "./wire-vocabulary"
 
 
@@ -139,6 +141,7 @@ export interface TendBoardSession {
    *  (ledger 18 a). Absent for a moment on records from before the clock. */
   readonly createdAt?: string
   readonly lastActiveAt?: string
+  readonly lastPromptAt?: string
   /** The session that delegated this one (same station): the tether. */
   readonly parentId?: string
   /** How this session's desk was left, exactly as the desk wrote it down
@@ -147,6 +150,8 @@ export interface TendBoardSession {
    *  decoders, not the renderer — reads a field of them. Absent = never
    *  arranged, so a desk opens on its own default. */
   readonly desk?: string
+  /** The last thing the session revealed for the person to look at. */
+  readonly reveal?: SessionRevealed
   /** Kept out of every list the person reads; still opens by key. */
   readonly unlisted?: true
 }
@@ -435,6 +440,11 @@ export interface TendStationChange {
   readonly carried?: { readonly slot: string; readonly path: string; readonly from: string }
 }
 
+export interface TendSessionFilesPort {
+  readonly list: (id: string, path: string) => Promise<SessionFolderListing>
+  readonly read: (id: string, path: string, known: SessionFileStamp | null) => Promise<SessionFileReading>
+}
+
 export interface TendSessionVerbsPort {
   readonly revive: (id: string) => Promise<void>
   readonly move: (id: string, stationId: string) => Promise<void>
@@ -447,6 +457,8 @@ export interface TendSessionVerbsPort {
     identity: { displayName: string; subtitle?: string | null; refs?: WireSessionRef[] | null },
   ) => Promise<void>
   readonly desk: (id: string, desk: string | null) => Promise<void>
+  /** The session's working folder on its machine, read for the person. */
+  readonly files: TendSessionFilesPort
   readonly send: (id: string, body: string, delivery: TendMessageDelivery) => Promise<void>
   readonly messages: (
     id: string,
@@ -476,10 +488,12 @@ export type TendUploadedFile = {
   readonly sizeBytes: number
 }
 
-export type TendMachineFileUpload = Omit<
-  TendUploadedFile,
-  "type" | "id" | "machine"
-> & { readonly data: string; readonly note: string | null }
+export type TendMachineFileUpload = {
+  readonly name: string
+  readonly mimeType: string
+  readonly content: Blob
+  readonly note: string | null
+}
 
 export interface TendMachineFilesPort {
   readonly upload: (
@@ -713,6 +727,7 @@ const sessionVerbsUnavailable: TendSessionVerbsPort = {
   deleteArchived: noDaemon,
   rename: noDaemon,
   desk: noDaemon,
+  files: { list: noDaemon, read: noDaemon },
   send: noDaemon,
   messages: (_id, afterRevision) =>
     Promise.resolve({ messages: [], nextRevision: afterRevision }),

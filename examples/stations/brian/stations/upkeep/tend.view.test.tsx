@@ -105,6 +105,18 @@ describe("the Upkeep page", () => {
 		expect(happened).toEqual([{ kind: "sessionOpened", id: "sess-15", how: "replace" }]);
 	});
 
+	test("a specced report's row offers Go ahead: the press starts the build without opening the desk, and the row still opens it", () => {
+		const { view, happened } = mount(drawOf([ready, speccing]));
+		const row = view.container.querySelector("[data-report=\"R-14\"]") as HTMLButtonElement;
+		fireEvent.click(pressIn(row.parentElement as HTMLElement, "Go ahead"));
+		expect(dispatched(happened)).toEqual([{ action: "goAhead", input: { report: "R-14" } }]);
+		expect(happened.filter((event) => event.kind === "sessionOpened")).toEqual([]);
+		fireEvent.click(row);
+		expect(happened.filter((event) => event.kind === "sessionOpened")).toEqual([{ kind: "sessionOpened", id: "sess-14", how: "replace" }]);
+		const writing = view.container.querySelector("[data-report=\"R-15\"]") as HTMLButtonElement;
+		expect(pressIn(writing.parentElement as HTMLElement, "Go ahead")).toBeUndefined();
+	});
+
 	test("Report a problem starts an uplifter and opens it", async () => {
 		const { slot, happened } = mount(drawOf([ready]), { report: "R-16", session: "sess-16" });
 		fireEvent.click(pressIn(slot, "Report a problem"));

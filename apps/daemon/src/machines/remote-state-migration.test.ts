@@ -795,7 +795,7 @@ describe("remote durable-state migration", () => {
 
       const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: target })
       try {
-        const boards = createSessionBoards({ writer, now: () => new Date(MIGRATED_AT) })
+        const boards = createSessionBoards({ writer, now: () => new Date(MIGRATED_AT), mintId: () => "bc-test" })
         const person = { kind: "user" } as const
         expect((await boards.archived({ session: "active" }, person)).boards).toEqual(
           ids.map((board) => ({ sessionId: "active", boardId: board, name: `Old ${board}` })),

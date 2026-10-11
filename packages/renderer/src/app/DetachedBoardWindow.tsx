@@ -8,6 +8,7 @@ import { DESKTOP_HAND } from "../boards/BoardHands"
 import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
 import { openExternalHref } from "../platform/external-links"
 import { fileLinkHostOf } from "../platform/machine-file-links"
+import { deskFilesFor } from "../boards/desk-files-port"
 import { Banner, Desk, Icon, IconButton, Press, StateDot, type SessionOpening } from "../../../kit/src/index"
 import { Opening } from "../shell/Opening"
 import { useNow } from "../shell/clock"
@@ -229,6 +230,8 @@ export function DetachedBoardWindow({
           remembered={session.desk}
           revision={session.conversation.revision}
           onRemember={(bytes) => rememberDeskFor(client)(session.id, bytes)}
+          files={deskFilesFor(client, session, sshHost)}
+          reveal={session.reveal ?? null}
           board={
             <BoardPlaces.Provider value={places}>
               <BoardCanvas

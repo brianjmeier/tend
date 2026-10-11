@@ -313,10 +313,21 @@ export type MorePress = MouseEvent<HTMLButtonElement>
 const ROW_INDENT_PX = 12
 const ROW_INDENT_STEP_PX = 22
 const ROW_ELBOW_PX = 16
+const ROW_GRIP_INSET_PX = 20
+
+const lineCenterPx = (visibleActions: boolean, twoLines: boolean, hasSubtitle: boolean): number => {
+  if (visibleActions || hasSubtitle) return 20
+  return twoLines ? 15 : 19
+}
 
 /** A worker row: dot · name · word · [N inside] · chips · hover verbs · age,
  *  and the hand line as its own second line when the row carries one. */
-export function Row({
+export function Row(props: RowProps) {
+  return <RowAt {...props} inset={0} />
+}
+
+function RowAt({
+  inset,
   name,
   subtitle,
   state,
@@ -355,7 +366,7 @@ export function Row({
   onPointerEnter,
   onPointerMove,
   ...carried
-}: RowProps) {
+}: RowProps & { readonly inset: number }) {
   const depth = depthProp ?? (childProp === true ? 1 : 0)
   const child = depth > 0
   const dotlessChild = child && isQuiet(state)
@@ -394,6 +405,9 @@ export function Row({
   )
   const press = useLongPress(phone && editing === undefined && onMore !== undefined ? (event) => onMore(event as unknown as MorePress) : undefined)
   const twoLines = !phone && hand !== undefined && hand.length > 0
+  const center = lineCenterPx(visibleActions, twoLines, subtitle !== undefined)
+  const isOpenFamily = open && inside !== undefined && inside.length > 0
+  const childInset = grip === undefined ? inset : inset + ROW_GRIP_INSET_PX
   const nameCell = (
     <span
       className={cx(
@@ -512,7 +526,7 @@ export function Row({
                 ? dotlessChild ? "grid-cols-[minmax(0,1fr)_40px]" : "grid-cols-[14px_minmax(0,1fr)_40px]"
                 : dotlessChild ? "grid-cols-[12px_minmax(0,1fr)_40px]" : "grid-cols-[12px_14px_minmax(0,1fr)_40px]",
           subtitle !== undefined ? "grid-rows-[minmax(28px,auto)] auto-rows-auto py-[6px]" : twoLines ? visibleActions ? "grid-rows-[minmax(28px,auto)_auto] py-[6px]" : "grid-rows-[22px_auto] py-1" : visibleActions ? "min-h-10 py-[6px]" : "h-[38px]",
-          child ? "pl-[34px]" : grip === undefined ? "pl-3" : "pl-2",
+          !child && (grip === undefined ? "pl-3" : "pl-2"),
           hovered && "bg-hover",
           selected === true && "bg-selected",
           onOpen !== undefined && editing === undefined && "cursor-pointer",
@@ -521,7 +535,7 @@ export function Row({
         {...(onOpen !== undefined && editing === undefined ? { role: "button", tabIndex: 0 } : {})}
         data-selected={selected === true ? "" : undefined}
         data-depth={depth}
-        {...(depth > 1 ? { style: { paddingLeft: ROW_INDENT_PX + ROW_INDENT_STEP_PX * depth } } : {})}
+        {...(child ? { style: { paddingLeft: inset + ROW_INDENT_PX + ROW_INDENT_STEP_PX * depth } } : {})}
         onContextMenu={onContextMenu}
         onClick={
           editing === undefined && onOpen !== undefined
@@ -553,11 +567,16 @@ export function Row({
         {child ? (
           <span
             aria-hidden="true"
-            className={cx(
-              "absolute -top-[6px] w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong",
-              twoLines ? "h-[21px]" : "h-6",
-            )}
-            style={{ left: ROW_ELBOW_PX + ROW_INDENT_STEP_PX * (depth - 1) }}
+            className="absolute top-0 w-[10px] rounded-bl-[6px] border-b-[1.5px] border-l-[1.5px] border-line-strong"
+            style={{ left: inset + ROW_ELBOW_PX + ROW_INDENT_STEP_PX * (depth - 1), height: center }}
+          />
+        ) : null}
+        {isOpenFamily ? (
+          <span
+            aria-hidden="true"
+            data-trunk=""
+            className="absolute -bottom-px border-l-[1.5px] border-line-strong"
+            style={{ left: childInset + ROW_ELBOW_PX + ROW_INDENT_STEP_PX * depth, top: center + 6 }}
           />
         ) : null}
         {grip === undefined ? null : grip}
@@ -610,7 +629,21 @@ export function Row({
         {subtitle === undefined ? null : <span data-session-subtitle="" title={subtitle} className={cx("min-w-0 truncate text-meta leading-4 text-muted", grip === undefined ? dotlessChild ? "col-[1/-1]" : "col-[2/-1]" : dotlessChild ? "col-[2/-1]" : "col-[3/-1]")}>{subtitle}</span>}
         {twoLines ? handCell() : null}
       </div>
-      {open ? inside?.map(({ id, ...row }) => <Row key={id} {...row} depth={depth + 1} />) : null}
+      {isOpenFamily ? (
+        <div>
+          {inside.map(({ id, ...row }) => (
+            <div key={id} className="group/branch relative">
+              <span
+                aria-hidden="true"
+                data-trunk=""
+                className="absolute inset-y-0 border-l-[1.5px] border-line-strong group-last/branch:hidden"
+                style={{ left: childInset + ROW_ELBOW_PX + ROW_INDENT_STEP_PX * depth }}
+              />
+              <RowAt {...row} depth={depth + 1} inset={childInset} />
+            </div>
+          ))}
+        </div>
+      ) : null}
     </>
   )
 }
@@ -1135,12 +1168,12 @@ export const isQuietWord = (state: LifeState): boolean => state === "working" ||
 export function StateChip({ state, children }: { readonly state: LifeState; readonly children: ReactNode }) {
   const look =
     state === "needs"
-      ? "bg-[color-mix(in_srgb,var(--color-amber)_10%,transparent)] text-amber"
+      ? "bg-amber-wash text-amber"
       : state === "broken"
-        ? "bg-[color-mix(in_srgb,var(--color-red)_10%,transparent)] text-red"
+        ? "bg-red-wash text-red"
         : isQuiet(state) || state === "returned"
           ? "bg-hover text-muted"
-          : "bg-[color-mix(in_srgb,var(--color-green)_10%,transparent)] text-green"
+          : "bg-green-wash text-green"
   return (
     <span data-state-chip={state} className={cx("inline-flex h-[18px] flex-none items-center gap-[3px] whitespace-nowrap rounded-chip px-[6px] text-fact font-medium", look)}>
       {state === "returned" ? <Icon name="check" size={11} stroke={2.4} /> : null}

@@ -7,6 +7,8 @@ import {
   BOARD_COMMENT_MAX_SELECTOR_CHARS,
   BOARD_MAX_COMMENTS,
   boardDrawing,
+  decodeBoardComment,
+  cloneBoardComment,
   withoutDraftComments,
   type BoardComment,
 } from "./board-comments"
@@ -114,4 +116,15 @@ describe("what every hand but the person's sees", () => {
     const all: BoardRecord = decode(board([draft, sent]))
     expect(boardDrawing(all)).toEqual({ revision: 5, shapes: [shape] })
   })
+})
+
+test("edited labels and anchored marks keep their selector and words through decoding and cloning", () => {
+  const base: BoardComment = { id: "bc-edit", target: { shape: "doc", at: { x: 20, y: 30 }, element: { selector: "#label", text: "Before" } }, author: "user", body: "Edited label", state: "draft", revision: 2, createdAt: "2026-10-10T12:00:00.000Z" }
+  const edited = { ...base, edited: { selector: "#label", before: "Before", after: "After" } }
+  const mark = { ...base, marked: { shape: "ink", selector: "#label", text: "Before" } }
+  for (const input of [edited, mark]) {
+    const read = decodeBoardComment(input, "comment", refuse)
+    expect(cloneBoardComment(read)).toEqual(input)
+  }
+  expect(() => decodeBoardComment({ ...edited, marked: mark.marked }, "comment", refuse)).toThrow()
 })

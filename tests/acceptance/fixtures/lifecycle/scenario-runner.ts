@@ -40,7 +40,9 @@ const collect = async (enough: (mail: Mail["messages"]) => boolean) => {
   }
 }
 const idle = async () => {
-  let after = (await inbox()).nextRevision
+  const waiting = await inbox()
+  if (waiting.messages.length > 0) log("mail", { bodies: waiting.messages.map((message) => message.body) })
+  let after = waiting.nextRevision
   for (;;) {
     try {
       if ((await park(after)).kind !== "message") continue
@@ -139,6 +141,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       if (scenario.kind === "refuse") { respond(undefined, "The acceptance agent refused this prompt."); break }
       const entry: Entry = { id: crypto.randomUUID(), parentId: entries.at(-1)?.id ?? null, type: "message", message: { role: "user", content: String(command.message) } }
       entries.push(entry); appendFileSync(sessionFile, `${JSON.stringify(entry)}\n`)
+      event({ kind: "prompted", tag: scenario.tag, message: String(command.message) })
       emit({ type: "message_end", message: entry.message }); respond(); start(false); break
     }
     case "get_state": respond({ model, thinkingLevel, isStreaming: started, sessionFile }); if (entries.length) start(true); break

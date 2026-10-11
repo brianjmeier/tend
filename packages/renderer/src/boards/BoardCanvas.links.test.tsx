@@ -218,9 +218,11 @@ describe("landing on a board of this canvas", () => {
       </BoardPlaces.Provider>,
     )
     const [x, y, w] = shownBoard(view.getByRole("img", { name: "Explainer" }))
-    expect(w).toBeCloseTo(1440 * 800 / 720, 6)
-    expect(x).toBeCloseTo(-40 * 1440 / 720, 6)
-    expect(y).toBeCloseTo(500 - 40 * 1440 / 720, 6)
+    const pad = 216
+    const scale = 720 / (1440 + pad * 2)
+    expect(w).toBeCloseTo(800 / scale, 6)
+    expect(x).toBeCloseTo(-pad - 40 / scale, 6)
+    expect(y).toBeCloseTo(500 - pad - 40 / scale, 6)
   })
 
   test("restores the view a place was left with", () => {

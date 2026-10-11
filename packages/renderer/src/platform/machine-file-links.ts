@@ -18,6 +18,8 @@ export const installMachineFileLinkPort = (
   installed = port
 }
 
+export const canOpenMachineFileLinks = (): boolean => installed !== undefined
+
 export type MachineFileLinkNotice = (words: string) => void
 
 const refusalWords = (failure: unknown, path: string): string => {

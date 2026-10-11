@@ -7,7 +7,6 @@ import {
 	type FolderRecord,
 	type FolderSort,
 } from "./folders/worker-folders";
-import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
@@ -46,10 +45,10 @@ export type WorkerRow = {
 	ask: ConversationAsk | null;
 	chips: WorkspaceChip[];
 	branch: string | null;
-	cue: string | null;
 	monitors: MonitorsChip | null;
 	at: string | null;
 	lastActiveAt: string | null;
+	promptedAt: string | null;
 	machine: string | null;
 	ticket: TicketKey | null;
 	project: Project | null;
@@ -196,11 +195,6 @@ export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined
 const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
 	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
 
-const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskReveal>>): string | null => {
-	const cue = sessionId === null ? undefined : reveal[sessionId];
-	return cue === undefined ? null : cueChip(cue);
-};
-
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
 	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
 
@@ -214,7 +208,6 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
 type RowFacts = {
 	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
 	readonly sessions: ReadonlyMap<string, ScreenSession>;
-	readonly reveal: Readonly<Record<string, DeskReveal>>;
 	readonly monitors: MonitorFacts;
 	readonly now: number;
 	readonly login: string | null;
@@ -228,7 +221,7 @@ const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): 
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
-	const { reveal, monitors, now, login, asks } = facts;
+	const { monitors, now, login, asks } = facts;
 	const worker = facts.bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : facts.sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
@@ -249,10 +242,10 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		ask: askOf(session),
 		chips: workspaceChips(worker?.workspace, login),
 		branch: branchOf(worker?.workspace),
-		cue: cueOf(node.sessionId, reveal),
 		monitors: monitorsOf(node.sessionId, monitors),
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
+		promptedAt: session?.lastPromptAt ?? worker?.createdAt ?? session?.createdAt ?? null,
 		machine: session?.machine ?? null,
 		...filingOf(node.slot, facts.filed),
 		children: node.children.map((child) => rowOf(child, facts)),
@@ -260,7 +253,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 };
 
 
-const looseRowOf = (session: ScreenSession, { reveal, now, asks, filed }: RowFacts): WorkerRow => {
+const looseRowOf = (session: ScreenSession, { now, asks, filed }: RowFacts): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
@@ -280,10 +273,10 @@ const looseRowOf = (session: ScreenSession, { reveal, now, asks, filed }: RowFac
 		ask: askOf(session),
 		chips: [],
 		branch: null,
-		cue: cueOf(session.id, reveal),
 		monitors: null,
 		at: session.createdAt ?? null,
 		lastActiveAt: session.lastActiveAt ?? null,
+		promptedAt: session.lastPromptAt ?? session.createdAt ?? null,
 		machine: session.machine ?? null,
 		...filingOf(looseSlot(session.id), filed),
 		children: [],
@@ -294,7 +287,6 @@ export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
-	reveal: Readonly<Record<string, DeskReveal>> = {},
 	monitors: MonitorFacts = {},
 	now: number,
 	login: string | null = null,
@@ -304,7 +296,6 @@ export const topRowsOf = (
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
 		sessions: new Map(sessions.map((session) => [session.id, session])),
-		reveal,
 		monitors,
 		now,
 		login,
@@ -337,7 +328,7 @@ export const workInboxOf = (rows: readonly WorkerRow[], projects: readonly Proje
 		membersOf,
 		attentionOf,
 		ticketOf: (row) => row.ticket,
-		within: (left, right) => WORK_ORDER.indexOf(left.work) - WORK_ORDER.indexOf(right.work) || lastActive(right) - lastActive(left),
+		within: byWork,
 		index: indexOf(rows, projects),
 	});
 
@@ -347,7 +338,7 @@ export const platesOf = (
 	folders: FolderRecord = NO_FOLDERS,
 	projects: readonly Project[] = [],
 ): WorkerPlate[] => {
-	if (grouping === "none") return [{ label: null, attention: null, rows: [...rows] }];
+	if (grouping === "none") return [{ label: null, attention: null, rows: [...rows].sort(byPrompted) }];
 	if (grouping === "folder") return folderPlatesOf(rows, folders);
 	if (grouping === "state") {
 		return workInboxOf(rows, projects).tiers.map((tier) => ({
@@ -359,9 +350,10 @@ export const platesOf = (
 	}
 	const keyOf = (row: WorkerRow): string | null =>
 		grouping === "branch" ? row.branch : row.machine;
+	const ordered = [...rows].sort(byPrompted);
 	const isKnown = (row: WorkerRow) => keyOf(row) !== null;
-	const plates = groupBy(rows.filter(isKnown), (row) => keyOf(row)!);
-	const unknown = rows.filter((row) => !isKnown(row));
+	const plates = groupBy(ordered.filter(isKnown), (row) => keyOf(row)!);
+	const unknown = ordered.filter((row) => !isKnown(row));
 	return [
 		...[...plates].map(([label, plateRows]) => ({ label, attention: null, rows: plateRows })),
 		...(unknown.length === 0
@@ -372,6 +364,47 @@ export const platesOf = (
 
 const stampOf = (iso: string | null): number => (iso === null ? 0 : Date.parse(iso) || 0);
 const byTime = (left: string | null, right: string | null): number => stampOf(right) - stampOf(left);
+
+const needsSince = (member: WorkerRow): string | null => member.done?.at ?? member.lastActiveAt ?? member.at;
+
+const earliestOf = (stamps: readonly (string | null)[]): string | null =>
+	stamps.reduce<string | null>((earliest, iso) => {
+		if (iso === null) return earliest;
+		if (earliest === null) return iso;
+		return stampOf(iso) < stampOf(earliest) ? iso : earliest;
+	}, null);
+
+const latestOf = (stamps: readonly (string | null)[]): string | null =>
+	stamps.reduce<string | null>((latest, iso) => {
+		if (iso === null) return latest;
+		if (latest === null) return iso;
+		return stampOf(iso) > stampOf(latest) ? iso : latest;
+	}, null);
+
+const familyNeedsSince = (row: WorkerRow): string | null => {
+	const waiting = membersOf(row).filter((member) => member.own.work === "needs").map(needsSince);
+	return earliestOf(waiting.length === 0 ? [needsSince(row)] : waiting);
+};
+
+const familyPrompted = (row: WorkerRow): string | null => latestOf(membersOf(row).map((member) => member.promptedAt));
+
+const familyAt = (row: WorkerRow): string | null => latestOf(membersOf(row).map((member) => member.at));
+
+const WITHIN_WORK: Readonly<Record<RowWork, (left: WorkerRow, right: WorkerRow) => number>> = {
+	needs: (left, right) => stampOf(familyNeedsSince(left)) - stampOf(familyNeedsSince(right)),
+	working: (left, right) => stampOf(familyPrompted(right)) - stampOf(familyPrompted(left)),
+	done: (left, right) => stampOf(familyAt(right)) - stampOf(familyAt(left)),
+	idle: (left, right) => lastActive(right) - lastActive(left),
+};
+
+const byWork = (left: WorkerRow, right: WorkerRow): number =>
+	WORK_ORDER.indexOf(left.work) - WORK_ORDER.indexOf(right.work) ||
+	WITHIN_WORK[left.work](left, right) ||
+	left.slot.localeCompare(right.slot);
+
+const byPrompted = (left: WorkerRow, right: WorkerRow): number =>
+	stampOf(familyPrompted(right)) - stampOf(familyPrompted(left)) ||
+	left.slot.localeCompare(right.slot);
 
 export const sortedRows = (
 	rows: readonly WorkerRow[],
@@ -394,17 +427,23 @@ export const sortedRows = (
 		case "active":
 			return held.sort((left, right) => byTime(left.lastActiveAt ?? left.at, right.lastActiveAt ?? right.at));
 		case "state":
-			return held.sort((left, right) => WORK_ORDER.indexOf(left.work) - WORK_ORDER.indexOf(right.work));
+			return held.sort(byWork);
 	}
 };
 
-const liftFiled = (children: readonly WorkerRow[], filed: ReadonlySet<string>): { kept: WorkerRow[]; lifted: WorkerRow[] } => {
+const liftFiled = (
+	children: readonly WorkerRow[],
+	home: string | null,
+	folderOf: ReadonlyMap<string, string>,
+): { kept: WorkerRow[]; lifted: WorkerRow[] } => {
 	const kept: WorkerRow[] = [];
 	const lifted: WorkerRow[] = [];
 	for (const child of children) {
-		const inner = liftFiled(child.children, filed);
+		const own = folderOf.get(child.slot) ?? null;
+		const isElsewhere = own !== null && own !== home;
+		const inner = liftFiled(child.children, isElsewhere ? own : home, folderOf);
 		const rebuilt = inner.lifted.length === 0 ? child : rebubbled(child, inner.kept);
-		if (filed.has(child.slot)) lifted.push(rebuilt);
+		if (isElsewhere) lifted.push(rebuilt);
 		else kept.push(rebuilt);
 		lifted.push(...inner.lifted);
 	}
@@ -412,8 +451,8 @@ const liftFiled = (children: readonly WorkerRow[], filed: ReadonlySet<string>): 
 };
 
 const folderPlatesOf = (tops: readonly WorkerRow[], folders: FolderRecord): WorkerPlate[] => {
-	const filed = new Set(folders.folders.flatMap((folder) => slotsIn(folders, folder.id)));
-	const lifted = tops.map((top) => liftFiled(top.children, filed));
+	const folderOf = new Map(folders.folders.flatMap((folder) => slotsIn(folders, folder.id).map((slot) => [slot, folder.id] as const)));
+	const lifted = tops.map((top) => liftFiled(top.children, folderOf.get(top.slot) ?? null, folderOf));
 	const rows = [
 		...tops.map((top, at) => (lifted[at]!.lifted.length === 0 ? top : rebubbled(top, lifted[at]!.kept))),
 		...lifted.flatMap((each) => each.lifted),
@@ -433,6 +472,6 @@ const folderPlatesOf = (tops: readonly WorkerRow[], folders: FolderRecord): Work
 	const loose = rows.filter((row) => left.has(row.slot));
 	return [
 		...plates,
-		...(loose.length === 0 ? [] : [{ label: "Unfiled", attention: null, id: UNFILED, unfiled: true, rows: loose }]),
+		...(loose.length === 0 ? [] : [{ label: "Unfiled", attention: null, id: UNFILED, unfiled: true, rows: [...loose].sort(byPrompted) }]),
 	];
 };

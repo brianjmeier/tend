@@ -965,7 +965,7 @@ mod tests {
 
         let upload_at_limit = operational(
             DaemonMethod::Post,
-            "/v1/rpc/machines.upload",
+            "/v1/rpc/machines.upload.append",
             Some(&vec![b'x'; MAX_MACHINE_UPLOAD_REQUEST_BYTES]),
         );
         assert_eq!(validate_request(&upload_at_limit), Ok(()));

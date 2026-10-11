@@ -48,6 +48,7 @@ export const restingSessionsOf = (station: TendBoardStation): readonly TendBoard
 
 export const FRAME_WORD: Readonly<Record<string, string>> = {
   provisioning: "Provisioning",
+  building: "Building",
   reconnecting: "Reconnecting",
   "station-unavailable": "Unreachable",
   "duplicate-id": "Duplicate",
@@ -67,7 +68,7 @@ const UNNAMED: RequestNames = { station: () => undefined, session: () => undefin
 export const frameRecoveryLabel = (kind: string): string | null =>
   kind === "reload-failing" ? "Reload station" : kind.startsWith("carry-") ? null : "Retry connection"
 
-export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "reconnecting"
+export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "building" || kind === "reconnecting"
 
 const scrollLeftAt = new Map<string, number>()
 

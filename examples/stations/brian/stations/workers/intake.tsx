@@ -28,14 +28,6 @@ export const letDraftGo = (dispatch: RegionProps["dispatch"], slot: string): voi
 	void dispatch("discardDraft", { slot }).catch(() => {});
 };
 
-export const restDraft = (dispatch: RegionProps["dispatch"], slot: string): void => {
-	void dispatch("restDraft", { slot }).catch(() => {});
-};
-
-export const reviveDraft = (dispatch: RegionProps["dispatch"], slot: string): void => {
-	void dispatch("reviveDraft", { slot }).catch(() => {});
-};
-
 export const draftSessionOf = <Session extends Pick<TendBoardSession, "id" | "displayName">>(sessions: readonly Session[], slot: string | null): Session | undefined =>
 	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);
 

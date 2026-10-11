@@ -39,7 +39,7 @@ export type RemoteCarry = {
   readonly from: string
   readonly requestsTo: string
   readonly digest: string
-  readonly files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean }[]
+  readonly files: readonly { readonly path: string; readonly sha256: string; readonly executable: boolean; readonly link: string | null }[]
   readonly run: readonly string[]
 }
 

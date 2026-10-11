@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
@@ -455,6 +456,7 @@ const startSessionDaemon = async (
     subscribeToolChanges: sessions.subscribeToolChanges,
     procedures: buildProcedures({
       sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       drawStation: async () => {},
       actionTools: () => [],
       releaseMachinePin: async () => {},
@@ -1212,6 +1214,7 @@ describe("starting agent authorization", () => {
 
     const directReach = [
       expect.objectContaining({ name: "sessions.draw" }),
+      expect.objectContaining({ name: "sessions.reveal" }),
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.send" }),
       expect.objectContaining({ name: "sessions.messages" }),
@@ -3657,6 +3660,7 @@ describe("board comments over the wire", () => {
       writer,
       procedures: buildProcedures({
         sessions,
+        sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},

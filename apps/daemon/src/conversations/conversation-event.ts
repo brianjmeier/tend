@@ -3,6 +3,7 @@ import type { Refuse } from "../../../../packages/protocol/src/decode"
 import {
   expectBoolean,
   expectKeys,
+  expectNonNegativeInteger,
   expectOneOf,
   expectRecord,
   expectString,
@@ -41,7 +42,7 @@ const decodeGatedAsk = (value: unknown, where: string, refuse: Refuse): GatedAsk
 }
 
 export const CONVERSATION_EVENT_KINDS = Object.freeze([
-  "status", "settled", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
+  "status", "settled", "background", "item", "delta", "request", "answered", "statusLine", "chips", "widget", "draft", "queue",
   "described", "history", "resume", "accepted", "refused", "withdrawn", "exited", "limit",
 ] as const)
 
@@ -125,6 +126,9 @@ export const decodeConversationEvent = (value: unknown, where: string, refuse: R
       const { gated, ...ask } = record
       return { ...(decodeConversationProgress(ask, where, refuse) as Extract<ConversationEvent, { kind: "request" }>), gated: decodeGatedAsk(gated, `${where}.gated`, refuse) }
     }
+    case "background":
+      expectKeys(record, ["kind", "tasks"], [], where, refuse)
+      return { kind, tasks: expectNonNegativeInteger(record.tasks, `${where}.tasks`, refuse) }
     case "status":
     case "settled":
     case "delta":

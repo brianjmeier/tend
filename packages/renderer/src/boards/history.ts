@@ -69,6 +69,9 @@ export const inverseOf = (board: BoardRecord, ops: readonly BoardOp[]): BoardOp[
       case "clear":
         held.shapes.forEach((shape, index) => inverses.push({ op: "add", shape, at: index }))
         break
+      case "edit":
+      case "mark":
+      case "measure":
       case "select":
       case "rename":
       case "drop":
@@ -100,6 +103,9 @@ export const applies = (board: BoardRecord, ops: readonly BoardOp[]): boolean =>
       case "unlink":
         if (!has(op.id)) return false
         break
+      case "edit":
+      case "mark":
+      case "measure":
       case "select":
       case "rename":
       case "clear":

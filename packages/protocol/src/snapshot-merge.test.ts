@@ -942,3 +942,24 @@ test("a fresh merger seeded with a machine's retained snapshot shows its rows be
   machine.restore({ revision: 41, stations: [station("workers", "Stale", "brian@dev.internal")] })
   expect(merger.current().stations).toMatchObject([{ title: "Workers live", sessions: [], frame: null }])
 })
+
+test("remote board snapshots preserve element anchors and advance when an anchor changes", () => {
+  const local = mutableSource({ revision: 1, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("remote@host", "remote")
+  machine.registerStation("docs", "Docs")
+  const stream = machine.beginStream("daemon", "stream")
+  const publish = (element: string, revision: number) => stream.publish({ revision, stations: [{
+    ...station("docs", "Docs", "remote@host", revision),
+    boards: { review: { revision, shapes: [
+      { id: "doc", kind: "html", x: 10, y: 20, w: 744, h: 700, html: '<p id="row">Finding</p>' },
+      { id: "ink", kind: "path", anchor: { page: "doc", element }, points: [{ x: 4, y: 5 }, { x: 20, y: 5 }] },
+    ] } },
+  }] })
+  publish("row", 1)
+  const first = merger.current()
+  expect(first.stations[0]!.boards!.review!.shapes[1]).toMatchObject({ anchor: { page: "doc", element: "row" } })
+  publish("title", 2)
+  expect(merger.current().revision).toBeGreaterThan(first.revision)
+  expect(merger.current().stations[0]!.boards!.review!.shapes[1]).toMatchObject({ anchor: { page: "doc", element: "title" } })
+})

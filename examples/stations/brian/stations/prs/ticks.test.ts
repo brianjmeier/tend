@@ -1432,6 +1432,32 @@ describe("Reviewing on", () => {
 			expect(commented(tend).some((event) => event.pr === 9 && event.body.startsWith(`<!-- tend:claim head=${headOf(9)} -->`))).toBe(true);
 		});
 
+		test("a provider wall belongs to one station and clears on reboot", async () => {
+			const other = await standing({ switches: { reviewing: "on" }, prs: [asked(11)] });
+			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7), asked(9, { requestedReviewers: [] })] });
+			await tend.tick();
+			tend.worker("sess-1", "failed", { category: "budget", message: "budget exhausted", retryable: false, httpStatus: 429 });
+			await tend.tick();
+			const failedAt = tend.now();
+			tend.github(9, { requestedReviewers: [ME] });
+			await tend.tick();
+			expect(started(tend).map((event) => event.pr)).toEqual([7]);
+			const review = tend.explain(9).lanes.review;
+			expect(review.wouldOpen).toEqual([]);
+			expect(review.checks).toContainEqual({
+				name: "isProviderUp", reason: "provider wall — reviews paused", doesWait: true, passed: false, skipped: null,
+				reads: [
+					{ path: "providerWallUntil", kind: "value", value: failedAt + 60 * 60_000 },
+					{ path: "readAt", kind: "value", value: tend.now() },
+				],
+			});
+			await other.tick();
+			expect(started(other).map((event) => event.pr)).toEqual([11]);
+			await tend.reboot();
+			await tend.tick();
+			expect(started(tend).map((event) => event.pr)).toEqual([7, 9]);
+		});
+
 		test("a reviewer archived outside without a word counts as a failure — restored and retried like a quit, and the fourth disappearance closes the claim", async () => {
 			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			await tend.tick();
@@ -2419,4 +2445,15 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 		await expect(tend.press.choose(3260, 0, "agent")).rejects.toThrow("Only a person sends a pick to a cheaper model");
 		expect(started(tend)).toHaveLength(1);
 	});
+});
+
+test("explain with only a PR lists opening moves without starting work or changing the switches", async () => {
+	const tend = await standing({ prs: [red(3675)] });
+	const before = tend.seen();
+	const fix = tend.explain(3675).lanes.fix;
+	expect(fix.wouldOpen.map((entry) => entry.moves)).toEqual([["Fixing on"], ["Press Fix"]]);
+	expect(fix.outstanding.map(idOf)).toEqual([`ci:${headOf(3675)}`]);
+	expect(tend.seen()).toEqual(before);
+	await tend.tick();
+	expect(started(tend)).toEqual([]);
 });

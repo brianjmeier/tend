@@ -5,7 +5,7 @@ import { BOARD_COLORS, type BoardTarget } from "../../../boards/src/board-geomet
 import type { BoardGoMark } from "../../../kit/src/board"
 import { PAGE_LINK_ATTRIBUTES, PAGE_NAVIGATING_ATTRIBUTES, PAGE_POLICY, PAGE_REMOVED_ELEMENTS, pageLinkTargetOf } from "../../../boards/src/page-policy"
 import type { DiagramResult } from "./mermaid-render"
-import { PAGE_BRIDGE_SCRIPT, type PageDrawn, type PageFrames, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
+import { PAGE_BRIDGE_SCRIPT, type PageAnchorPick, type PageDrawn, type PageFrames, type PageHit, type PageRegion, type PageRegionView, type PageBox, type PageLabelEdit, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
 import { PageDocument, type PageDocumentNews } from "./page-document"
 import { PAGE_KIT_STYLE } from "./page-kit"
 
@@ -16,7 +16,10 @@ export type HtmlElementTarget = BoardCommentElement
 export type HtmlPoint = PagePoint
 
 export type HtmlFrame = {
-  readonly locate: (selector: string) => (HtmlElementBox & { text: string }) | undefined
+  readonly editAt: (at: HtmlPoint) => Promise<boolean>
+  readonly scrollRegion: (at: HtmlPoint, dx: number) => Promise<number>
+  readonly anchorAt: (at: HtmlPoint) => Promise<PageAnchorPick | null>
+  readonly locate: (selector: string) => PageBox | undefined
   readonly measures: (selector: string) => boolean
   readonly pick: (at: HtmlPoint) => HtmlElementTarget | undefined
   readonly linkAt: (at: HtmlPoint) => BoardTarget | undefined
@@ -47,13 +50,14 @@ export type HtmlTokens = Readonly<Record<string, string>>
 
 const DEFAULT_STYLE = [
   "html{background:var(--tend-surface);color:var(--tend-ink);color-scheme:var(--tend-scheme);overflow:hidden}",
-  "body{margin:0}",
+  ":where(body){margin:0}",
   "[data-tend-hover]{outline:2px solid var(--tend-accent);outline-offset:1px}",
   "[data-tend-picked]{outline:2px solid var(--tend-accent);outline-offset:1px;background-color:var(--tend-accent-wash)}",
   "[data-tend-board-go]{cursor:pointer}",
   "[data-tend-board-glyph]{display:inline-flex;align-items:center;gap:.2em;margin-left:.3em;vertical-align:-.1em;color:var(--tend-accent);font-size:.8em;line-height:1}",
   "[data-tend-board-glyph] svg{width:1.1em;height:1.1em;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}",
   "[data-tend-board-glyph=stale]{color:var(--tend-muted)}",
+  "[data-tend-editing]{visibility:hidden}",
   PAGE_KIT_STYLE,
 ].join("")
 
@@ -143,6 +147,11 @@ export function HtmlPageStandIn({ box, outline }: {
 }
 
 export type HtmlShapeHooks = {
+  readonly onEdit: (edit: PageLabelEdit, source: string) => Promise<boolean>
+  readonly onEditing: (active: boolean) => void
+  readonly regions: readonly PageRegion[]
+  readonly regionView: PageRegionView
+  readonly drawings: readonly PageHit[]
   readonly goes: (to: BoardTarget) => BoardGoMark
   readonly picking: boolean
   readonly picked?: string

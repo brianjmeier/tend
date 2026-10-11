@@ -1,5 +1,5 @@
 
-import { BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
+import { BOARD_COLORS, BOARD_MAX_MERMAID_CHARS } from "../../../boards/src/board-geometry"
 import { cleanMermaidSvg, mermaidHeader } from "../../../boards/src/board-mermaid"
 import type { DiagramTheme } from "../../../kit/src/board-diagram-theme"
 import { keepMermaidStrokesReadable, keepMermaidTextReadable } from "./mermaid-text-contrast"
@@ -108,7 +108,7 @@ const roomFor = (): { element: HTMLElement | undefined; remove: () => void } => 
   return { element, remove: () => element.remove() }
 }
 
-const configure = (mermaid: MermaidModule, id: string, theme: DiagramTheme) =>
+const configure = (mermaid: MermaidModule, id: string, theme: DiagramTheme, sourceLength: number) =>
   mermaid.initialize({
     ...BASE_CONFIG,
     deterministicIds: true,
@@ -119,7 +119,7 @@ const configure = (mermaid: MermaidModule, id: string, theme: DiagramTheme) =>
     darkMode: theme.darkMode,
     themeVariables: { ...theme.themeVariables },
     fontFamily: theme.fontFamily,
-    maxTextSize: BOARD_MAX_MERMAID_CHARS,
+    maxTextSize: Math.max(BOARD_MAX_MERMAID_CHARS, sourceLength),
     secure: [...SECURED_KEYS],
   })
 
@@ -127,6 +127,22 @@ const refusalOf = (source: string): DiagramError | undefined => {
   if (source.length > BOARD_MAX_MERMAID_CHARS) return { message: SOURCE_TOO_LONG }
   if (mermaidHeader(source).keyword === "zenuml") return { message: ZENUML_REFUSAL }
   return undefined
+}
+
+const CLASS_DEF_TYPES = new Set(["flowchart", "flowchart-elk", "agentflow-beta", "graph", "classDiagram", "classDiagram-v2", "stateDiagram", "stateDiagram-v2", "erDiagram", "block", "block-beta", "requirementDiagram", "quadrantChart", "usecase-beta"])
+
+export const mermaidPaletteSource = (source: string, theme: DiagramTheme): string => {
+  const type = mermaidHeader(source).keyword
+  if (type === undefined || !CLASS_DEF_TYPES.has(type)) return source
+  const authored = new Set([...source.matchAll(/(?:^|[;\n])\s*classDef\s+((?:[\w-]+\s*,\s*)*[\w-]+)\s/gi)].flatMap(match => match[1]!.split(",").map(name => name.trim())))
+  const definitions = BOARD_COLORS.filter(color => !authored.has(color)).map(color => {
+    const { stroke, fill } = theme.boardClasses[color]
+    const styles = type === "quadrantChart"
+      ? `color:${fill},stroke-color:${stroke},stroke-width:1px`
+      : `stroke:${stroke},fill:${fill},color:${theme.themeVariables.primaryTextColor}`
+    return `classDef ${color} ${styles}`
+  })
+  return definitions.length === 0 ? source : `${source}\n${definitions.join("\n")}\n`
 }
 
 let queue: Promise<unknown> = Promise.resolve()
@@ -149,8 +165,10 @@ export const mermaidRenderer: DiagramRenderer = {
     return serialised(async () => {
       const room = roomFor()
       try {
-        configure(mermaid, id, theme)
-        const { svg } = await mermaid.render(id, source, room.element)
+        const coloured = mermaidPaletteSource(source, theme)
+        configure(mermaid, id, theme, coloured.length)
+        if (coloured !== source) await mermaid.parse(source, { suppressErrors: false })
+        const { svg } = await mermaid.render(id, coloured, room.element)
         const safe = cleanMermaidSvg(svg, id)
         if (room.element === undefined) return { svg: safe }
         room.element.innerHTML = safe

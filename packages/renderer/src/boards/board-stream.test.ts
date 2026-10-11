@@ -290,6 +290,19 @@ describe("createBoardStreamConsumer", () => {
     expect(refusing.failures.join(" ")).toContain("desk must be a string")
   })
 
+  test("a session's prompt clock rides the snapshot when present and is absent when not", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const stamped = { id: "sess-a1", callsign: "called-sess-a1", displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
+    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation({ sessions: [stamped] })] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].stations[0].sessions[0].lastPromptAt).toBe("2026-09-03T11:05:00.000Z")
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
+    expect(world.failures).toEqual([])
+    expect(Object.hasOwn(world.snapshots[1].stations[0].sessions[0], "lastPromptAt")).toBe(false)
+  })
+
   test("an unlisted session rides the snapshot unlisted", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

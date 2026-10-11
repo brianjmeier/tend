@@ -2,13 +2,13 @@
 import "../../test-support/test-dom"
 import { CANVAS_TEST_PROPS, shownBoard, shownBoardText } from "../../test-support/board-canvas"
 
-import { afterEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import type { BoardFocus } from "../../../kit/src/index"
-import { BoardCanvas, fitCamera, widthCamera, type DiagramTimers } from "./BoardCanvas"
+import { BoardCanvas, fitCamera, frameCamera, paddedBox, widthCamera, type DiagramTimers } from "./BoardCanvas"
 import { FOCUS_GLIDE_FRAMES, FOCUS_MARK_MS } from "./use-board-focus"
 
 afterEach(cleanup)
@@ -229,5 +229,91 @@ describe("a board opened to its width", () => {
     fireEvent.click(tabs[1]!)
     fireEvent.click(tabs[0]!)
     expect(shown()).toBe(moved)
+  })
+})
+
+describe("framing a target with room", () => {
+  test("a small box keeps scale 1 and its padded box stays centred", () => {
+    const box = { x: 0, y: 0, w: 100, h: 40 }
+    const padded = paddedBox(box)
+    expect(padded).toEqual({ x: -32, y: -32, w: 164, h: 104 })
+    const camera = frameCamera(padded, SHEET, "both")
+    expect(camera.scale).toBe(1)
+    expect(camera.x + (padded.x + padded.w / 2) * camera.scale).toBeCloseTo(SHEET.width / 2, 8)
+    expect(camera.y + (padded.y + padded.h / 2) * camera.scale).toBeCloseTo(SHEET.height / 2, 8)
+  })
+
+  test("a tall doc framed by width is top-aligned with its padding above it", () => {
+    const box = { x: 0, y: 0, w: 2000, h: 4000 }
+    const padded = paddedBox(box)
+    expect(padded).toEqual({ x: -300, y: -300, w: 2600, h: 4600 })
+    const camera = frameCamera(padded, SHEET, "width")
+    expect(camera.scale).toBeCloseTo(720 / 2600, 8)
+    const top = camera.y + padded.y * camera.scale
+    expect(top).toBeCloseTo(40, 6)
+    expect(camera.y + box.y * camera.scale).toBeGreaterThan(top)
+  })
+})
+
+describe("a target a narrow board cannot show at a readable size", () => {
+  const wide: BoardRecord = { name: "review", revision: 1, shapes: [{ id: "far", kind: "rect", x: 0, y: 0, w: 2000, h: 200 }] }
+  const original = globalThis.ResizeObserver
+  let report: (() => void) | null = null
+  class TestResizeObserver {
+    constructor(private readonly announce: ResizeObserverCallback) {}
+    observe() {
+      report = () => {
+        act(() => {
+          this.announce([], this as unknown as ResizeObserver)
+        })
+      }
+    }
+    unobserve() {}
+    disconnect() {
+      report = null
+    }
+  }
+  beforeEach(() => {
+    report = null
+    ;(globalThis as Record<string, unknown>).ResizeObserver = TestResizeObserver
+  })
+  afterEach(() => {
+    ;(globalThis as Record<string, unknown>).ResizeObserver = original
+  })
+  const size = (surface: HTMLElement, width: number) => {
+    surface.getBoundingClientRect = () => ({ width, height: 600, x: 0, y: 0, top: 0, left: 0, right: width, bottom: 600, toJSON: () => ({}) }) as DOMRect
+    report?.()
+  }
+
+  test("asks the desk for room once, and frames only after the board has widened", () => {
+    const asked: number[] = []
+    const it = mount(undefined, { onNeedsRoom: (px) => asked.push(px) })
+    const surface = it.view.getByRole("img", { name: "review" }).parentElement as HTMLElement
+    size(surface, 300)
+    it.rerender({ shape: "far", element: null, nonce: 1 }, wide)
+    expect(asked).toEqual([1732])
+    expect(it.mark()).toBeNull()
+    size(surface, 2000)
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+    expect(asked).toEqual([1732])
+  })
+
+  test("a target already readable asks for nothing", () => {
+    const asked: number[] = []
+    const it = mount({ shape: "near", element: null, nonce: 1 }, { onNeedsRoom: (px) => asked.push(px) })
+    expect(asked).toEqual([])
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+  })
+
+  test("a board that never widens is framed against it anyway once the wait is up", () => {
+    const asked: number[] = []
+    const it = mount(undefined, { onNeedsRoom: (px) => asked.push(px) })
+    const surface = it.view.getByRole("img", { name: "review" }).parentElement as HTMLElement
+    size(surface, 300)
+    it.rerender({ shape: "far", element: null, nonce: 1 }, wide)
+    expect(it.mark()).toBeNull()
+    it.advance(400)
+    expect(it.mark()?.getAttribute("data-board-focus")).toBe("shape")
+    expect(asked).toEqual([1732])
   })
 })

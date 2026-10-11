@@ -32,7 +32,6 @@ import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-
 import { projectAgentActionTools } from "../transport/procedures"
 import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
-import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const localSource: SnapshotSource = {
@@ -173,7 +172,9 @@ const world = (options?: {
       "sessions.send",
       "sessions.messages",
       "sessions.await",
-      "machines.upload",
+      "machines.upload.begin",
+      "machines.upload.append",
+      "machines.upload.complete",
       "machines.discard",
       "sessions.prompt",
       "sessions.fork",
@@ -2578,11 +2579,10 @@ test("the Worker reply action's outer remote wait outlives revive and prompt", a
   test("machine file calls and conversations follow their owning machine", async () => {
   const { routed, remoteCalls, localCalls } = world()
 
-  await routed.procedures["machines.upload"]!({
+  await routed.procedures["machines.upload.append"]!({
     machine: "brian@dev.internal",
-    name: "screen.png",
-    mimeType: "image/png",
-    sizeBytes: 3,
+    upload: "u-remote",
+    offset: 0,
     data: "cG5n",
   })
   await routed.procedures["machines.discard"]!({
@@ -2615,11 +2615,10 @@ test("the Worker reply action's outer remote wait outlives revive and prompt", a
   const remoteCatalog = await routed.procedures["sessions.agentInfo"]!({ id: "session-remote" })
   expect(remoteCatalog).toEqual({ remote: "sessions.agentInfo" })
   await routed.procedures["sessions.programs"]!({ id: "session-remote" })
-  await routed.procedures["machines.upload"]!({
+  await routed.procedures["machines.upload.append"]!({
     machine: "local",
-    name: "local.txt",
-    mimeType: "text/plain",
-    sizeBytes: 5,
+    upload: "u-local",
+    offset: 0,
     data: "bG9jYWw=",
   })
   await routed.procedures["machines.discard"]!({
@@ -2640,7 +2639,7 @@ test("the Worker reply action's outer remote wait outlives revive and prompt", a
       .filter(({ name }) => name !== "sessions.archived")
       .map(({ name }) => name),
   ).toEqual([
-    "machines.upload",
+    "machines.upload.append",
     "machines.discard",
     "sessions.prompt",
     "sessions.fork",
@@ -2652,26 +2651,24 @@ test("the Worker reply action's outer remote wait outlives revive and prompt", a
     "sessions.programs",
   ])
   expect(
-    remoteCalls.find(({ name }) => name === "machines.upload")?.input,
+    remoteCalls.find(({ name }) => name === "machines.upload.append")?.input,
   ).toEqual({
     machine: "brian@dev.internal",
-    name: "screen.png",
-    mimeType: "image/png",
-    sizeBytes: 3,
+    upload: "u-remote",
+    offset: 0,
     data: "cG5n",
   })
   expect(
     localCalls
       .filter(({ name }) => name !== "sessions.archived")
       .map(({ name }) => name),
-  ).toEqual(["machines.upload", "machines.discard", "sessions.prompt"])
+  ).toEqual(["machines.upload.append", "machines.discard", "sessions.prompt"])
   expect(
-    localCalls.find(({ name }) => name === "machines.upload")?.input,
+    localCalls.find(({ name }) => name === "machines.upload.append")?.input,
   ).toEqual({
     machine: "local",
-    name: "local.txt",
-    mimeType: "text/plain",
-    sizeBytes: 5,
+    upload: "u-local",
+    offset: 0,
     data: "bG9jYWw=",
   })
 })
@@ -2741,18 +2738,15 @@ test("the archive lists what it can reach and names the machine it cannot (h8)",
   })
 })
 
-test("machines.upload forwards under a deadline sized to its body", async () => {
+test("an upload's piece forwards under the deadline of a whole piece", async () => {
   const { routed, remoteCalls } = world()
-  const sizeBytes = 6 * 1024 * 1024
-  await routed.procedures["machines.upload"]!({
+  await routed.procedures["machines.upload.append"]!({
     machine: "brian@dev.internal",
-    name: "big.bin",
-    mimeType: "application/octet-stream",
-    sizeBytes,
+    upload: "u-remote",
+    offset: 0,
     data: "cG5n",
   })
-  expect(remoteCalls.find(({ name }) => name === "machines.upload")?.deadlineMs).toBe(uploadDeadlineMs(sizeBytes))
-  expect(uploadDeadlineMs(sizeBytes)).toBe(60_000 + 6 * 2_000)
+  expect(remoteCalls.find(({ name }) => name === "machines.upload.append")?.deadlineMs).toBe(60_000 + 8 * 2_000)
 })
 
 test("credentials.list names every host's credentials and whether each is entered; only names and a yes/no cross the link", async () => {

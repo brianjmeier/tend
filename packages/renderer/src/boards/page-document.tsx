@@ -3,7 +3,7 @@ import { useEffect, useRef, type RefObject } from "react"
 import type { BoardTarget } from "../../../boards/src/board-geometry"
 import type { BoardGoMark } from "../../../kit/src/board"
 import { pinchWheelDeltaY } from "./board-wheel"
-import { openPageBridge, PAGE_WATCH_MAX, type PageBox, type PageBridge, type PageDrawn, type PageEvent, type PageKeys, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
+import { openPageBridge, PAGE_WATCH_MAX, type PageAnchorPick, type PageBox, type PageBridge, type PageDrawn, type PageEvent, type PageKeys, type PageLinkAttributes, type PageOrder, type PagePoint } from "./page-bridge"
 import type { HtmlElementTarget, HtmlFrame, HtmlShapeHooks } from "./HtmlShape"
 
 export const PAGE_READY_MS = 4000
@@ -24,7 +24,7 @@ type PageMirror = {
   readonly watched: () => readonly string[]
 }
 
-export const pageMirrorOf = (watch: (selectors: readonly string[]) => void): PageMirror => {
+export const pageMirrorOf = (watch: (selectors: readonly string[]) => void, anchorAt: HtmlFrame["anchorAt"], scrollRegion: HtmlFrame["scrollRegion"], editAt: HtmlFrame["editAt"]): PageMirror => {
   let boxes: ReadonlyMap<string, PageBox | null> = new Map()
   let targets: readonly (BoardTarget | undefined)[] = []
   let held: HeldPress | null = null
@@ -50,6 +50,9 @@ export const pageMirrorOf = (watch: (selectors: readonly string[]) => void): Pag
     flush()
   }
   const frame: HtmlFrame = {
+    editAt,
+    scrollRegion,
+    anchorAt,
     locate: (selector) => {
       want(selector)
       return boxes.get(selector) ?? undefined
@@ -115,13 +118,17 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   const frame = useRef<HTMLIFrameElement>(null)
   const bridge = useRef<PageBridge | null>(null)
   const mirror = useRef<ReturnType<typeof pageMirrorOf> | null>(null)
+  const picks = useRef(new Map<number, { readonly answer: (pick: PageAnchorPick | null) => void; readonly stop: () => void }>())
+  const scrolls = useRef(new Map<number, { readonly answer: (dx: number) => void; readonly stop: () => void; readonly dx: number }>())
+  const editingRequests = useRef(new Map<number, { readonly answer: (started: boolean) => void; readonly stop: () => void }>())
+  const nextPick = useRef(0)
   const ready = useRef(false)
   const revision = useRef(0)
   const stopWaiting = useRef<(() => void) | null>(null)
   const news = useRef(onNews)
   news.current = onNews
   const latest = (): HtmlShapeHooks => hooks.current!
-  const { picking, picked, goes } = latest()
+  const { picking, picked, goes, drawings, regions, regionView } = latest()
 
   const send = (order: PageOrder) => {
     if (ready.current) bridge.current?.send(order)
@@ -142,10 +149,12 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
     if (event.kind === "ready") {
       if (event.nonce !== nonce || ready.current) return
       ready.current = true
+      send({ kind: "drawings", hits: latest().drawings })
       stopWaiting.current?.()
       stopWaiting.current = null
       revision.current += 1
       bridge.current?.send(pageOrder(html, revision.current, latest().picking, latest().picked ?? null))
+      send({ kind: "regions", regions: latest().regions, view: latest().regionView })
       if (held.watched().length > 0) bridge.current?.send({ kind: "watch", selectors: held.watched() })
       return
     }
@@ -153,10 +162,46 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
     const view = element.ownerDocument.defaultView
     if (view === null) return
     switch (event.kind) {
+      case "editing":
+        latest().onEditing(event.active)
+        return
+      case "edit-started": {
+        const pending = editingRequests.current.get(event.request)
+        if (pending !== undefined) { editingRequests.current.delete(event.request); pending.stop(); pending.answer(event.started) }
+        return
+      }
+      case "edited": {
+        const edit = { element: event.element, before: event.before, after: event.after }
+        void latest().onEdit(edit, html).then(committed => send({ kind: "edit-result", request: event.request, committed }), error => {
+          send({ kind: "edit-result", request: event.request, committed: false })
+          news.current(nonce, { kind: "broken", reason: error instanceof Error ? error.message : "The label edit failed." })
+        })
+        return
+      }
+      case "region-scrolled": {
+        const pending = scrolls.current.get(event.request)
+        if (pending !== undefined) {
+          scrolls.current.delete(event.request)
+          pending.stop()
+          pending.answer(event.dx)
+        }
+        return
+      }
+      case "anchor-pick": {
+        const pending = picks.current.get(event.request)
+        if (pending !== undefined) {
+          picks.current.delete(event.request)
+          pending.stop()
+          pending.answer(event.pick)
+        }
+        return
+      }
       case "height":
+        if (!latest().frames.visible(element)) return
         if (event.px > 0) news.current(nonce, { kind: "height", px: event.px })
         return
       case "boxes":
+        if (!latest().frames.visible(element)) return
         held.boxes(event.boxes)
         news.current(nonce, { kind: "frame", frame: held.frame })
         return
@@ -187,6 +232,11 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
         dispatch(new view.WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 0, deltaY: pinchWheelDeltaY(event.ratio), deltaMode: 0, clientX: at.x, clientY: at.y, ctrlKey: true }))
         return
       }
+      case "pointer": {
+        const at = clientOf(element, event.at)
+        dispatch(new view.PointerEvent(event.type, { bubbles: true, cancelable: true, composed: true, pointerId: event.id, pointerType: event.pointer, isPrimary: true, button: 0, buttons: event.type === "pointerup" || event.type === "pointercancel" ? 0 : 1, clientX: at.x, clientY: at.y, ...modifiersOf(event.keys) }))
+        return
+      }
       case "press": {
         const at = clientOf(element, event.at)
         const link = event.link === null ? undefined : held.targets()[event.link]
@@ -209,6 +259,16 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   }
 
   const close = () => {
+    for (const pending of editingRequests.current.values()) { pending.stop(); pending.answer(false) }
+    editingRequests.current.clear()
+    latest().onEditing(false)
+    for (const pending of scrolls.current.values()) { pending.stop(); pending.answer(pending.dx) }
+    scrolls.current.clear()
+    for (const pending of picks.current.values()) {
+      pending.stop()
+      pending.answer(null)
+    }
+    picks.current.clear()
     stopWaiting.current?.()
     stopWaiting.current = null
     bridge.current?.close()
@@ -220,7 +280,34 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
     close()
     const element = frame.current
     if (element === null) return
-    const held = mirror.current ?? pageMirrorOf((selectors) => send({ kind: "watch", selectors }))
+    const held = mirror.current ?? pageMirrorOf((selectors) => send({ kind: "watch", selectors }), at => {
+      if (!ready.current) return Promise.resolve(null)
+      const request = ++nextPick.current
+      return new Promise(answer => {
+        const stop = latest().frames.wait(PAGE_READY_MS, () => {
+          picks.current.delete(request)
+          answer(null)
+        })
+        picks.current.set(request, { answer, stop })
+        send({ kind: "anchor-at", request, at })
+      })
+    }, (at, dx) => {
+      if (!ready.current) return Promise.resolve(dx)
+      const request = ++nextPick.current
+      return new Promise(answer => {
+        const stop = latest().frames.wait(PAGE_READY_MS, () => { scrolls.current.delete(request); answer(dx) })
+        scrolls.current.set(request, { answer, stop, dx })
+        send({ kind: "region-scroll", request, at, dx })
+      })
+    }, at => {
+      if (!ready.current) return Promise.resolve(false)
+      const request = ++nextPick.current
+      return new Promise(answer => {
+        const stop = latest().frames.wait(PAGE_READY_MS, () => { editingRequests.current.delete(request); answer(false) })
+        editingRequests.current.set(request, { answer, stop })
+        send({ kind: "edit-at", request, at })
+      })
+    })
     mirror.current = held
     try {
       bridge.current = openPageBridge(element, latest().frames, onEvent)
@@ -242,6 +329,12 @@ export function PageDocument({ nonce, html, title, frameTitle, shell, shown, hoo
   useEffect(() => {
     sendLinkMarks()
   }, [goes])
+  useEffect(() => {
+    send({ kind: "drawings", hits: drawings })
+  }, [drawings])
+  useEffect(() => {
+    send({ kind: "regions", regions, view: regionView })
+  }, [regions, regionView])
   useEffect(() => {
     if (typeof MutationObserver === "undefined") return
     const observer = new MutationObserver(() => send({ kind: "tokens", tokens: tokens() }))

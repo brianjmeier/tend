@@ -1,3 +1,4 @@
+import { decodeSessionRevealed } from "../../../protocol/src/session-reveal"
 import type { Timers } from "../../../protocol/src/timers"
 import { CONNECTION_FAILURE_REASONS } from "../../../protocol/src/connection-state"
 
@@ -198,7 +199,7 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
   expectKeys(
     record,
     ["id", "callsign", "displayName", "alive", "machine", "terminal", "mail", "card"],
-    ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs", "unlisted"],
+    ["conversation", "createdAt", "lastActiveAt", "lastPromptAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"],
     where,
   )
   if (!isRecord(record.card)) refuse(`${where}.card must be an object`)
@@ -232,8 +233,10 @@ const decodeSession = (value: unknown, where: string): TendBoardSession => {
       : {}),
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt, `${where}.createdAt`) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) } : {}),
+    ...(Object.hasOwn(record, "lastPromptAt") ? { lastPromptAt: expectStamp(record.lastPromptAt, `${where}.lastPromptAt`) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId, `${where}.parentId`) } : {}),
     ...(Object.hasOwn(record, "desk") ? { desk: expectString(record.desk, `${where}.desk`) } : {}),
+    ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, `${where}.reveal`, refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrueWith(record.unlisted, `${where}.unlisted`, refuse) } : {}),
   }
 }

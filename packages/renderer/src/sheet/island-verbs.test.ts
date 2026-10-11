@@ -1,10 +1,11 @@
+import { decodeBoardShape } from "../../../boards/src/board-geometry"
 import { describe, expect, test } from "bun:test"
 
 import type { BoardShape } from "../../../boards/src/board-geometry"
 import { islandModelOf } from "./island-verbs"
 
 type Box = Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }>
-const rect = (extra: Partial<Box> = {}): BoardShape => ({
+const rect = (extra: Partial<Box> = {}): BoardShape => decodeBoardShape({
   id: "r1",
   kind: "rect",
   x: 0,
@@ -12,7 +13,7 @@ const rect = (extra: Partial<Box> = {}): BoardShape => ({
   w: 100,
   h: 60,
   ...extra,
-})
+}, "box", reason => { throw new Error(reason) })
 const text: BoardShape = { id: "t1", kind: "text", x: 0, y: 0, text: "note" }
 const arrow: BoardShape = { id: "a1", kind: "arrow", from: { x: 0, y: 0 }, to: { x: 10, y: 10 } }
 const never = () => false

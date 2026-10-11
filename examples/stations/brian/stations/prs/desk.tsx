@@ -14,7 +14,7 @@ import { PrAuthor } from "./PrFilters";
 import { prAge, prStateWord } from "./presentation";
 import { GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";
-import type { PrExplanation } from "./policy";
+import type { PrExplanation } from "./store";
 import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
@@ -243,7 +243,7 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 		setExplaining(true);
 		setExplainError(null);
 		try {
-			const result = await dispatchRef.current("explain", { pr: row.number, hypothesis: "current" });
+			const result = await dispatchRef.current("explain", { pr: row.number });
 			if (typeof result !== "object" || result === null || !("lanes" in result)) throw new Error("No explanation returned.");
 			setExplanation(result as PrExplanation);
 		} catch (error) {

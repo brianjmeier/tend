@@ -20,7 +20,7 @@ export type BoardCommentTarget = {
 
 export type BoardCommentReply = { author: BoardCommentAuthor; body: string; at: string }
 
-export type BoardComment = {
+type CommentData = {
   id: string
   target: BoardCommentTarget
   author: BoardCommentAuthor
@@ -34,6 +34,13 @@ export type BoardComment = {
   resolvedBy?: BoardCommentAuthor
   replies?: BoardCommentReply[]
 }
+
+export type BoardCommentChange =
+  | { edited?: never; marked?: never }
+  | { edited: { selector: string; before: string; after: string }; marked?: never }
+  | { marked: { shape: string; selector: string; text: string }; edited?: never }
+
+export type BoardComment = CommentData & BoardCommentChange
 
 export const carryPoint = (at: BoardPoint, then: BoardCommentBox | undefined, now: BoardCommentBox | undefined): BoardPoint => {
   if (then === undefined || now === undefined || !(then.w > 0 && then.h > 0)) return { x: at.x, y: at.y }
@@ -149,6 +156,26 @@ const decodeReply = (value: unknown, where: string, refuse: Refuse): BoardCommen
   }
 }
 
+const decodeChange = (value: Record<string, unknown>, where: string, refuse: Refuse): BoardCommentChange => {
+  if (Object.hasOwn(value, "edited") && Object.hasOwn(value, "marked")) refuse(`${where} carries one edit or mark`)
+  if (Object.hasOwn(value, "edited")) {
+    const edit = value.edited
+    if (!isRecord(edit)) refuse(`${where}.edited must be an edit`)
+    expectKeys(edit, ["selector", "before", "after"], [], `${where}.edited`, refuse)
+    const selector = decodeBoardCommentElement({ selector: edit.selector, text: "" }, `${where}.edited`, refuse).selector
+    if (typeof edit.before !== "string" || typeof edit.after !== "string" || edit.before.length > BOARD_COMMENT_MAX_CHARS || edit.after.length > BOARD_COMMENT_MAX_CHARS) refuse(`${where}.edited must carry before and after labels of at most ${BOARD_COMMENT_MAX_CHARS} characters`)
+    return { edited: { selector, before: edit.before, after: edit.after } }
+  }
+  if (Object.hasOwn(value, "marked")) {
+    const mark = value.marked
+    if (!isRecord(mark)) refuse(`${where}.marked must be a mark`)
+    expectKeys(mark, ["shape", "selector", "text"], [], `${where}.marked`, refuse)
+    const element = decodeBoardCommentElement({ selector: mark.selector, text: mark.text }, `${where}.marked`, refuse)
+    return { marked: { shape: expectId(mark.shape, `${where}.marked.shape`, refuse), selector: element.selector, text: element.text } }
+  }
+  return {}
+}
+
 export const decodeBoardComment = (value: unknown, where: string, refuse: Refuse): BoardComment => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const state = value.state
@@ -156,16 +183,18 @@ export const decodeBoardComment = (value: unknown, where: string, refuse: Refuse
     refuse(`${where}.state must be one of ${BOARD_COMMENT_STATES.join(", ")}`)
   }
   const common = ["id", "target", "author", "body", "state", "revision", "createdAt"]
+  const change = ["edited", "marked"]
   const sent = ["sentAt", "to"]
   const resolved = ["resolvedAt", "resolvedBy"]
-  if (state === "draft") expectKeys(value, common, [], where, refuse)
-  else if (state === "sent") expectKeys(value, [...common, ...sent], ["replies"], where, refuse)
-  else expectKeys(value, [...common, ...sent, ...resolved], ["replies"], where, refuse)
+  if (state === "draft") expectKeys(value, common, change, where, refuse)
+  else if (state === "sent") expectKeys(value, [...common, ...sent], ["replies", ...change], where, refuse)
+  else expectKeys(value, [...common, ...sent, ...resolved], ["replies", ...change], where, refuse)
   const revision = value.revision
   if (typeof revision !== "number" || !Number.isSafeInteger(revision) || revision < 0) {
     refuse(`${where}.revision must be a non-negative integer`)
   }
   const comment: BoardComment = {
+    ...decodeChange(value, where, refuse),
     id: expectId(value.id, `${where}.id`, refuse),
     target: decodeTarget(value.target, `${where}.target`, refuse),
     author: decodeBoardCommentAuthor(value.author, `${where}.author`, refuse),
@@ -204,11 +233,23 @@ export const decodeBoardComments = (value: unknown, where: string, refuse: Refus
   return comments
 }
 
-const cloneAuthor = (author: BoardCommentAuthor): BoardCommentAuthor =>
-  author === "user" ? "user" : "station" in author ? { station: author.station } : { session: author.session }
+const cloneAuthor = (author: BoardCommentAuthor): BoardCommentAuthor => {
+  if (author === "user") return "user"
+  if ("station" in author) return { station: author.station }
+  return { session: author.session }
+}
 
-export const cloneBoardComment = (comment: BoardComment): BoardComment => ({
-  ...comment,
+const cloneChange = (comment: BoardComment): BoardCommentChange => {
+  if (comment.edited !== undefined) return { edited: { ...comment.edited } }
+  if (comment.marked !== undefined) return { marked: { ...comment.marked } }
+  return {}
+}
+
+export const cloneBoardComment = (comment: BoardComment): BoardComment => {
+  const { edited: _edited, marked: _marked, ...data } = comment
+  return {
+  ...data,
+  ...cloneChange(comment),
   target: {
     shape: comment.target.shape,
     ...(comment.target.element === undefined
@@ -222,7 +263,8 @@ export const cloneBoardComment = (comment: BoardComment): BoardComment => ({
   ...(comment.replies === undefined
     ? {}
     : { replies: comment.replies.map((reply) => ({ ...reply, author: cloneAuthor(reply.author) })) }),
-})
+  }
+}
 
 export const boardCommentBytes = (comments: readonly BoardComment[] | undefined): number =>
   comments === undefined ? 0 : encoder.encode(JSON.stringify(comments)).length

@@ -30,8 +30,8 @@ const IDENTIFIERS = new Set(`
 contextWindow contextPercent contextTokens context_management contextPercentOf contextFillOf modelContextWindow
 model_context_window contextCompaction contextUsage environment_context turn_context generate_context
 useContext createContext AnnotationContext ToolPresentationContext ClockContext StatusContext
-ContentContext TipDelayContext TimersContext IdsContext RailContext DeskCueContext ChatLinkNoticeContext
-ChatLinkMachineContext ChatSessionRefsContext WorkerDoorContext TestContext RuntimeContext CompletionContext PiEventContext
+ContentContext TipDelayContext TimersContext IdsContext RailContext ChatLinkNoticeContext
+ChatLinkMachineContext ChatSessionRefsContext WorkerDoorContext DeskContext TestContext RuntimeContext CompletionContext PiEventContext
 PiCommandContext ProcedureExecutionContext DiagnosticContext DiagnosticContextV1
 DIAGNOSTIC_CONTEXT_BYTE_LIMIT acceptedDiagnosticContext decodeNativeDiagnosticContext
 telemetry_context_crosses_the_native_seal networkApprovalContext BrowserContext
@@ -49,6 +49,7 @@ const PHRASES = new RegExp([
   "execution context", "trace context", "secure context", "SECURE context",
   "StatusContext", "__typename", "context: \"deploy", "context state \\}",
   "tauri::", "cx: &mut Context", "--no-context-files",
+  "\\(frame, previous, context\\)", "\\(request, context\\)",
   "portable context", "the program rewrites its context", "the context carries the two facts", "context\\.resume", "context\\?: \\{ readonly resume",
   "context: \\{ readonly commandId", "printFactsOf", "reserved (id )?`context`", "id: \"context\"", "label: \"context\"",
   "\"context \\d", "\\bcontext \\d", "glance's context",

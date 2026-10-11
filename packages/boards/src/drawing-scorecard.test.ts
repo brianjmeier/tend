@@ -1,3 +1,4 @@
+import { decodeBoardShape } from "./board-geometry"
 import { describe, expect, test } from "bun:test"
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -16,7 +17,7 @@ const board = (shapes: BoardShape[]): BoardRecord => ({ revision: 1, shapes })
 const rect = (id: string, x: number, y: number, w = 100, h = 50, text?: string): BoardShape =>
   ({ id, kind: "rect", x, y, w, h, ...(text === undefined ? {} : { text }) })
 const arrow = (id: string, from: string | BoardPoint, to: string | BoardPoint, extra: Partial<Extract<BoardShape, { kind: "arrow" }>> = {}): BoardShape =>
-  ({ id, kind: "arrow", from, to, ...extra })
+  decodeBoardShape({ id, kind: "arrow", from, to, ...extra }, "arrow", reason => { throw new Error(reason) })
 
 
 describe("the scorer counts each defect once", () => {

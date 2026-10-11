@@ -61,9 +61,13 @@ not import renderer or application implementations.
 
 `Desk` is the shared chat and board composition. Tend uses it for every session
 chat, chats placed in authored detail views, and conversation board windows.
-It owns resizing, tucking and restoring the two regions; old remembered file
-regions are discarded. Renderer adapters supply the conversation, board and
-layout persistence. Session openings do not depend on a station's `Desk`
+It owns resizing, tucking and restoring its regions. Given the session's files,
+it adds a Files region, tucked until opened: the session's working folder as a
+read-only tree and one open file, re-read every two seconds while the region is
+visible. Given the session's latest reveal (`sessions.reveal`), it opens that
+file or board once, remembers in its layout bytes which reveal it has shown, and
+keeps one chip above the chat that shows it again. Renderer adapters supply the
+conversation, board, files and layout persistence. Session openings do not depend on a station's `Desk`
 export. That export remains available for opaque authored detail keys.
 An authored detail view that supplies its own board places its conversation
 inside the same kit `Desk`; the conversation reuses that Desk instead of

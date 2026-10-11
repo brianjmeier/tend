@@ -13,6 +13,7 @@ import { openStateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 
 const root = process.argv[2]
 if (!root) throw new Error("An isolated proof root is required.")
@@ -33,6 +34,7 @@ try {
     scope: runtime.scope("services"), socketPath, writer,
     procedures: buildProcedures({
       sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       drawStation: (id, draw) => host.drawStation(id, draw),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},

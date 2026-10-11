@@ -727,6 +727,25 @@ describe("manual spec completion", () => {
 })
 
 describe("starting", () => {
+  test("Start waits for spec with no spec as its reason, then delegates in the tick that credits spec without a source write", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }], { speccing: "on", starting: "on" })
+    expect(tend.store.explain("THE-1").start.suspended).toMatchObject({ reason: "no spec" })
+    expect(tend.row("THE-1")).toMatchObject({ headline: "No spec", press: "spec", isSpecced: false })
+    expect(delegated(tend)).toEqual([])
+    await tend.tick()
+    expect(delegated(tend)).toEqual([])
+    expect(tend.store.explain("THE-1").start.suspended).toMatchObject({ reason: "no spec" })
+    const readsBefore = tend.reads()
+    tend.report("sess-1", { kind: "nothing", reason: "The ticket already names the complete scope" })
+    await tend.tick(0.5)
+    expect(tend.reads()).toBe(readsBefore)
+    expect(tend.store.explain("THE-1").start.suspended).toBeNull()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Building", isSpecced: true })
+    expect(delegated(tend)).toMatchObject([{ ticket: "THE-1" }])
+    await tend.tick(0.5)
+    expect(delegated(tend)).toHaveLength(1)
+  })
+
   test("Start requires a spec: with starting on and speccing off an unspecced Now ticket waits for Spec; with both on the spec lands, then a builder is asked of Workers with the ticket's ref", async () => {
     const tend = await standing([{ id: "THE-1", status: "inProgress", title: "Emit Deadline events" }], { starting: "on" })
     await tend.tick()

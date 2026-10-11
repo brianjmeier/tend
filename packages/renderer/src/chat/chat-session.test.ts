@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import type { SentTurn } from "../../../protocol/src/conversation-pages"
+import { ConversationReadFailure, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -1496,6 +1496,48 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a reconnect after the banner goes live once the conversation answers a read, though an idle conversation sends no snapshot", async () => {
+    const w = world({ productionReconnect: true })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("still here")]))
+    w.flush()
+
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(w.controller.getModel().connection).toBe("lost")
+
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 1 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(w.controller.getModel().connection).toBe("live")
+    w.controller.stop()
+  })
+
+  test("a reconnect that drops again before its read answers stays behind the banner", async () => {
+    let answer: (value: unknown) => void = () => {}
+    const w = world({ productionReconnect: true, transcript: () => new Promise(resolve => { answer = resolve }) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(1, [user("still here")]))
+    w.flush()
+
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 1 })
+    w.close()
+    w.flush()
+    answer({})
+    await new Promise(resolve => setTimeout(resolve, 0))
+    expect(w.controller.getModel().connection).toBe("lost")
+    w.controller.stop()
+  })
+
   test("a mid-run snapshot retires one optimistic copy per NEWLY confirmed one", async () => {
     const w = world()
     w.emit({ kind: "hello", epoch: 1 })
@@ -1931,6 +1973,50 @@ describe("a resting session's seed (h8, ledger 255)", () => {
     w.flush()
     expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["now"])
   })
+
+  test("a view holding a live snapshot adopts the resting answer's rows and exit null", async () => {
+    const w = world({ transcript: () => Promise.resolve({
+      held: false, epoch: 1, revision: 5, status: "exited", exit: null, program: PROGRAM,
+      items: [{ item: user("A") }, { item: user("B") }, { item: user("C") }],
+    }) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(5, [user("A"), user("B")]))
+    w.flush()
+    expect(w.controller.getModel().entries).toHaveLength(2)
+    await w.controller.seed()
+    w.flush()
+    expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["A", "B", "C"])
+    expect(w.controller.getModel().status).toBe("exited")
+    expect(w.controller.getModel().exit).toBeNull()
+    w.controller.stop()
+  })
+
+  test("a stale-cursor on an older read after rest re-syncs through the resting answer", async () => {
+    let reads = 0
+    const w = world({ transcript: () => {
+      if (++reads === 1) return Promise.reject(new ConversationReadFailure("stale-cursor", "The conversation changed while history was loading."))
+      return Promise.resolve({
+        held: false, epoch: 1, revision: 6, status: "exited", exit: null, program: PROGRAM,
+        items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }],
+      })
+    } })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(5, [{ item: user("A"), cursor: "e0" }], 1, { page: {
+      timeline: { sessionId: "sess-1", incarnation: "one", epoch: 1, generation: 1 },
+      mode: "recent",
+      entries: [{ key: "k0", entryId: "e0", version: "1", order: 0 }],
+      before: "before-0", after: null, start: 0, end: 1, total: 1, continuedTurn: false,
+    } }))
+    w.flush()
+    const loading = w.controller.loadHistory("older")
+    for (let i = 0; i < 8; i += 1) { w.flush(); await Promise.resolve() }
+    await loading
+    w.flush()
+    expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["A", "B"])
+    expect(w.controller.getModel().status).toBe("exited")
+    expect(w.controller.getModel().exit).toBeNull()
+    w.controller.stop()
+  })
 })
 
 test("messages held while the program is busy survive a run starting before its snapshot arrives", async () => {
@@ -2053,5 +2139,87 @@ describe("queued messages delivered together", () => {
     w.flush()
     expect(w.controller.getModel().queued.map(row => row.text)).toEqual(["yes"])
     w.controller.stop()
+  })
+})
+
+test("a rested chat opened fresh shows its transcript though the stream's hello names the epoch before the resting read answers", async () => {
+  let answer: () => void = () => {}
+  const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({
+    held: false, epoch: 4, revision: 8, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }],
+  }))) })
+  const seeding = w.controller.seed()
+  w.emit({ kind: "hello", epoch: 4 })
+  w.flush()
+  answer()
+  await seeding
+  w.flush()
+  expect(w.controller.getModel().hasSynced).toBe(true)
+  expect(w.controller.getModel().entries).toHaveLength(2)
+})
+
+test("a resting read that answers for an older epoch than the stream's hello is not drawn", async () => {
+  let answer: () => void = () => {}
+  const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({
+    held: false, epoch: 4, revision: 8, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }],
+  }))) })
+  const seeding = w.controller.seed()
+  w.emit({ kind: "hello", epoch: 5 })
+  w.flush()
+  answer()
+  await seeding
+  w.flush()
+  expect(w.controller.getModel().entries).toHaveLength(0)
+})
+
+describe("a resting chat whose first read fails reads again", () => {
+  const resting = { held: false, epoch: 13, revision: 145, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }] }
+
+  test("a read refused while the machine redeploys is read again when the stream comes back", async () => {
+    let reads = 0
+    const w = world({ transcript: () => ++reads === 1
+      ? Promise.reject(new Error("The machine \"dev-brian\" is unreachable."))
+      : Promise.resolve(resting) })
+    await w.controller.seed()
+    w.flush()
+    w.close()
+    await w.pass(10)
+    w.emit({ kind: "hello", epoch: 13 })
+    await w.pass(10)
+    w.flush()
+    expect(reads).toBe(2)
+    expect(w.controller.getModel().hasSynced).toBe(true)
+    expect(w.controller.getModel().entries).toHaveLength(2)
+  })
+
+  test("after the lost banner, the reconnect's read draws the resting transcript", async () => {
+    const w = world({ productionReconnect: true, transcript: () => Promise.resolve(resting) })
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 13 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("live")
+    expect(w.controller.getModel().hasSynced).toBe(true)
+  })
+
+  test("a hello naming a new epoch while the first read is out reads the new epoch's transcript", async () => {
+    let answers: (() => void)[] = []
+    const w = world({ transcript: () => new Promise(resolve => answers.push(() => resolve(resting))) })
+    w.emit({ kind: "hello", epoch: 12 })
+    const seeding = w.controller.seed()
+    w.emit({ kind: "hello", epoch: 13 })
+    answers.shift()!()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    answers.shift()!()
+    await seeding
+    w.flush()
+    expect(w.controller.getModel().hasSynced).toBe(true)
   })
 })

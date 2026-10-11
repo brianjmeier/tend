@@ -9,9 +9,6 @@ test("the Workers station collects a self-contained source snapshot", async () =
   const files = new Set(snapshot.files.map(file => file.path))
   expect(files.has("tend.station.ts")).toBe(true)
   expect(files.has("tend.view.tsx")).toBe(true)
-  for (const helper of ["rooted-read", "file-reference", "typescript-completion"]) {
-    expect(files.has(`lib/file-authoring/${helper}.ts`)).toBe(true)
-  }
 })
 
 test("the Retrospective station collects a self-contained source snapshot: its view bundle reaches the kit, never a tend value", async () => {

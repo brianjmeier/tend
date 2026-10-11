@@ -1,3 +1,4 @@
+import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
@@ -8,12 +9,12 @@ import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect } from "./lib/lanes/memory"
-import { engineFor, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
+import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
-import { hasGivenUp, hasMyChangeRequest, isAdrCleared, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
+import { hasGivenUp, hasMyChangeRequest, isNotAdr, isAsked, isAuthor, isBusy, isCiGreenForReview, isClaimedByAnother, isMine, isMuted, isNotReviewedAtHead, isNotWaitingOnSubWorker, isOpenForReview, isRunning, isStopping, isUnreviewedAtHead, leadingRefusal, liveClaimerOf, owesFix as isFixOwed, stops, waits, wantsReview, type Holds } from "./rules"
 
 export type LaterGroup = "waiting" | "with-author" | "drafts" | "muted"
 export type Tone = "bad" | "warn" | "ok" | "none"
@@ -81,7 +82,7 @@ const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null &
 type OnFacts = (gh: GitHubFacts, me: string) => boolean
 const always: OnFacts = () => true
 
-type GateRule = { tone: Tone; holds: OnFacts; says: (gh: GitHubFacts, me: string) => string }
+type GateRule = { readonly tone: Tone; readonly holds: OnFacts; readonly says: (gh: GitHubFacts, me: string) => string }
 const gate = (tone: Tone, holds: OnFacts, says: GateRule["says"]): GateRule => ({ tone, holds, says })
 const mentions = (logins: string[]) => logins.map((login) => `@${login}`).join(", ")
 const threadsReason = (gh: GitHubFacts, me: string) => `${threadsAwaitingAuthor(gh, me).length} threads await you`
@@ -96,12 +97,12 @@ const rereviewWaitReason = (gh: GitHubFacts) => {
     ...(reasked.length > 0 ? [`re-review asked of ${mentions(reasked)}`] : []),
   ].join(" · ")
 }
-const CI: GateRule[] = [
+const CI: readonly GateRule[] = [
   gate("bad", (gh) => gh.isCiFailing, () => "✕ failing"),
   gate("ok", (gh) => gh.isCiGreen, () => "✓ green"),
   gate("warn", always, () => "running"),
 ]
-const REVIEW: GateRule[] = [
+const REVIEW: readonly GateRule[] = [
   gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
   gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsReason),
   gate("warn", hasStaleChangeRequest, rereviewWaitReason),
@@ -109,18 +110,18 @@ const REVIEW: GateRule[] = [
   gate("warn", (gh) => gh.requestedReviewers.length > 0, asksReason),
   gate("warn", always, () => "waiting for a review"),
 ]
-const REBASE: GateRule[] = [
+const REBASE: readonly GateRule[] = [
   gate("bad", (gh) => gh.hasConflicts, (gh) => `${gh.headRef} → ${gh.baseRef} · conflict`),
   gate("ok", always, (gh) => `${gh.headRef} → ${gh.baseRef}`),
 ]
-const LAND: GateRule[] = [
+const LAND: readonly GateRule[] = [
   gate("bad", wasDequeued, (gh) => `dropped from the merge queue · ${gh.dequeued?.reason}`),
   gate("ok", (gh) => gh.isQueued, () => "in the merge queue"),
   gate("ok", (gh) => gh.isAutoMergeOn, () => "auto merge on"),
   gate("warn", isReadyToLand, () => "ready"),
   gate("none", always, () => "auto merge off"),
 ]
-const GATES: { id: GateId; table: GateRule[] }[] = [{ id: "ci", table: CI }, { id: "review", table: REVIEW }, { id: "rebase", table: REBASE }, { id: "land", table: LAND }]
+const GATES: readonly { readonly id: GateId; readonly table: readonly GateRule[] }[] = [{ id: "ci", table: CI }, { id: "review", table: REVIEW }, { id: "rebase", table: REBASE }, { id: "land", table: LAND }]
 
 export const gatesOf = (gh: GitHubFacts, me: string): Gate[] =>
   GATES.map(({ id, table }) => {
@@ -182,7 +183,7 @@ const needsManualReview = (pr: PullRequest) => pr.memory.mode === "off" || pr.gh
 const isAskedOfMe: Holds    = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && isAsked(pr, me)
 const isRereviewDue: Holds  = (pr, me) => isTheirsToReview(pr, me) && isCiGreenForReview(pr, me) && needsManualReview(pr) && hasReviewedAnOlderHead(pr.gh) && (pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr))
 const isApprovedWithoutMe: Holds = (pr, me) => isTheirsToReview(pr, me) && hasReviewedAnOlderHead(pr.gh) && pr.gh.isApproved
-const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && isAdrCleared(pr, me) && isCiGreenForReview(pr, me) && wantsReview(pr, me)
+const canVolunteer: Holds   = (pr, me) => isTheirsToReview(pr, me) && doesPass([isNotAdr], pr, me) && isCiGreenForReview(pr, me) && wantsReview(pr, me)
 const isAnotherAgentsToVolunteerFor: Holds = (pr, me) => canVolunteer(pr, me) && isClaimedByAnother(pr, me)
 const isAutomaticReviewDue: Holds = (pr, me) => pr.memory.mode === "on" && canVolunteer(pr, me)
 
@@ -234,7 +235,7 @@ const askedHeadline = (pr: PullRequest, me: string) => ["asked you", ...claimFac
 type Said = { headline: string; tone: Tone; gate: GateId | null }
 type Situation = { plate: Plate; press: Press; state: LifeState; said: Said }
 type Says = (pr: PullRequest, me: string) => Said
-const says = (headline: (pr: PullRequest, me: string) => string, tone: Tone, gate: GateId | null = null): Says => (pr, me) => ({ headline: headline(pr, me), tone, gate })
+const says = (headline: (pr: PullRequest, me: string) => string, tone: Tone, gate: GateId | null): Says => (pr, me) => ({ headline: headline(pr, me), tone, gate })
 const saysNext: Says = (pr, me) => {
   const [nearest] = nextsOf(pr, me)
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
@@ -250,47 +251,107 @@ const notHeld = ruled(isNotWaitingOnSubWorker)
 const working = on("isWorking", "no worker running", isWorking)
 const isReviewedHere = (f: Facts) => f.pr.gh.myLastReviewAt === f.pr.gh.head && f.review.outstanding.length === 0
 const isBroken = (f: Facts) => isAuthor(f.pr, f.me) && gatesOf(f.pr.gh, f.me).some((gate) => gate.tone === "bad")
+
+type LifeFacts = Facts & { state: LifeState }
+const life = engineFor<LifeFacts>()
+const isRestingAndBroken = life.check("isRestingAndBroken", "not resting with a bad gate", (f) => f.state === "resting" && isBroken(f))
+const LIFE = life.table<LifeState>([
+  life.branch("Broken", [isRestingAndBroken], () => "broken"),
+], life.otherwise("Row state", (f) => f.state))
+
+type HeadlineFacts = Facts & { plate: Plate; said: Said }
+const headlines = engineFor<HeadlineFacts>()
+const isLaterReviewedHere = headlines.check("isLaterReviewedHere", "not later with a reviewed head and nothing owed", (f) => f.plate === "later" && isReviewedHere(f))
+const HEADLINES = headlines.table<Said>([
+  headlines.branch("Reviewed here", [isLaterReviewedHere], (f) => ({ ...f.said, headline: reviewedAtHeadReason(f.pr) })),
+], headlines.otherwise("Row headline", (f) => f.said))
 const shown = (plate: Plate, press: Press, state: LifeState, said: Says) => (f: Facts): Situation =>
-  ({ plate, press, state: state === "resting" && isBroken(f) ? "broken" : state, said: plate === "later" && isReviewedHere(f) ? { ...said(f.pr, f.me), headline: reviewedAtHeadReason(f.pr) } : said(f.pr, f.me) })
+  ({ plate, press, state, said: said(f.pr, f.me) })
 const row = (name: string, checks: readonly Check<Facts>[], plate: Plate, press: Press, state: LifeState, said: Says): Branch<Facts, Situation> => prs.branch(name, checks, shown(plate, press, state, said))
 
 export const SITUATIONS = prs.table<Situation>([
-  row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none")),
-  row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn")),
-  row("Report refused", [on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad")),
-  row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn")),
-  row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none")),
-  row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok")),
-  row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok")),
-  row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok")),
-  row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok")),
-  row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok")),
-  row("Fix ready", [on("isFixHeld", "no fix held", isFixHeld)], "needsYou", "push", "needs", says((pr) => heldHeadline("Fix ready", pr), "warn")),
-  row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok")),
-  row("Review sent", [on("isReviewSent", "no review sent to the worker", isReviewSent)], "yours", null, "resting", says(() => "Review sent to the worker", "none")),
-  row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn")),
-  row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn")),
-  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused)], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad")),
-  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix], "needsYou", "fix", "needs", says(gaveUpReason, "bad")),
-  row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad")),
-  row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad")),
-  row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none")),
-  row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none")),
+  row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none", null)),
+  row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn", null)),
+  row("Report refused", [on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad", null)),
+  row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
+  row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
+  row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
+  row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
+  row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
+  row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),
+  row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok", null)),
+  row("Fix ready", [on("isFixHeld", "no fix held", isFixHeld)], "needsYou", "push", "needs", says((pr) => heldHeadline("Fix ready", pr), "warn", null)),
+  row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok", null)),
+  row("Review sent", [on("isReviewSent", "no review sent to the worker", isReviewSent)], "yours", null, "resting", says(() => "Review sent to the worker", "none", null)),
+  row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
+  row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
+  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused)], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
+  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
+  row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad", null)),
+  row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none", null)),
+  row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none", null)),
   row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),
-  row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed", pr), "ok")),
+  row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed", pr), "ok", null)),
   row("Ready to land", [on("canLand", "not ready to land", canLand)], "yours", "autoMerge", "needs", saysNext),
-  row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Ready", pr), "ok")),
+  row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Ready", pr), "ok", null)),
   row("Landing", [on("isOnItsWay", "not queued, or auto merge waits on something", (pr) => isOnItsWay(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),
   row("Yours", [ruled(isMine)], "yours", null, "resting", saysNext),
-  row("Reviewed", [on("hasReviewLanded", "no review landed at this head", hasReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Reviewed", pr), "ok")),
-  row("Theirs, muted", [on("isMutedForMe", "not theirs and muted", isMutedForMe)], "later", "unmute", "resting", says(() => "muted", "none")),
+  row("Reviewed", [on("hasReviewLanded", "no review landed at this head", hasReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Reviewed", pr), "ok", null)),
+  row("Theirs, muted", [on("isMutedForMe", "not theirs and muted", isMutedForMe)], "later", "unmute", "resting", says(() => "muted", "none", null)),
   row("Asked you", [on("isAskedOfMe", "not asked of you", isAskedOfMe), owesReview], "needsYou", "review", "needs", says(askedHeadline, "warn", "review")),
   row("Re-review due", [on("isRereviewDue", "no re-review due", isRereviewDue), owesReview], "needsYou", "review", "needs", says(rereviewHeadline, "warn", "review")),
-  row("Approved without you", [on("isApprovedWithoutMe", "not approved without you", isApprovedWithoutMe)], "later", null, "resting", says(() => "approved without you", "none")),
-  row("Another agent's", [on("isAnotherAgentsToVolunteerFor", "no other agent on it", isAnotherAgentsToVolunteerFor)], "later", null, "resting", says(claimedHeadline, "none")),
-  row("Automatic review queued", [on("isAutomaticReviewDue", "not reviewed automatically", isAutomaticReviewDue), owesReview], "later", null, "resting", says(() => "automatic review queued", "none")),
-  row("Volunteer", [on("canVolunteer", "not open to volunteer", canVolunteer), owesReview], "volunteers", null, "resting", says(() => "", "none")),
-], prs.otherwise("Later", shown("later", null, "resting", says(reviewSkipReason, "none"))))
+  row("Approved without you", [on("isApprovedWithoutMe", "not approved without you", isApprovedWithoutMe)], "later", null, "resting", says(() => "approved without you", "none", null)),
+  row("Another agent's", [on("isAnotherAgentsToVolunteerFor", "no other agent on it", isAnotherAgentsToVolunteerFor)], "later", null, "resting", says(claimedHeadline, "none", null)),
+  row("Automatic review queued", [on("isAutomaticReviewDue", "not reviewed automatically", isAutomaticReviewDue), owesReview], "later", null, "resting", says(() => "automatic review queued", "none", null)),
+  row("Volunteer", [on("canVolunteer", "not open to volunteer", canVolunteer), owesReview], "volunteers", null, "resting", says(() => "", "none", null)),
+], prs.otherwise("Later", shown("later", null, "resting", says(reviewSkipReason, "none", null))))
+
+const presentationOf = (facts: Facts, situation: Situation): Situation => ({
+  ...situation,
+  state: life.show(LIFE, { ...facts, state: situation.state }).value,
+  said: headlines.show(HEADLINES, { ...facts, plate: situation.plate, said: situation.said }).value,
+})
+
+const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger): Facts => {
+  const pr = underMode(bare, isAuthor(bare, me) ? switches.fixing : switches.reviewing)
+  const reviewing = underMode(bare, switches.reviewing)
+  const route = routeOf(pr, me)
+  const reviewLaneFor = laneNamed(route.lane) ?? reviewLane
+  const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
+  const review = standingOf(reviewing, route.lane, me, ledger, reviewLaneFor.rules)
+  return { pr, me, fix, review }
+}
+
+const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {
+  const matched = table.rows.find(row => row.name === shown.matched) ?? table.otherwise
+  const readsOf = (check: Check<F, F, string>, passed: boolean) => ({
+    name: check.name, reason: check.reason, doesWait: check.waits, passed,
+    reads: trace(check.holds, facts, facts.me).reads,
+  })
+  return {
+    matched: shown.matched,
+    checks: matched.checks.map(check => readsOf(check, true)),
+    passedOver: shown.passedOver.map(entry => {
+      const row = table.rows.find(row => row.name === entry.row)
+      const check = row?.checks.find(check => check.name === entry.failed.name)
+      if (check === undefined) throw new Error(`Missing row check: ${entry.row}/${entry.failed.name}`)
+      return { ...entry, failed: { ...entry.failed, reads: readsOf(check, false).reads } }
+    }),
+  }
+}
+
+export const explainRow = (bare: PullRequest, me: string, switches: Switches, ledger: Ledger) => {
+  const facts = factsOfRow(bare, me, switches, ledger)
+  const situation = prs.show(SITUATIONS, facts)
+  const lifeFacts: LifeFacts = { ...facts, state: situation.value.state }
+  const headlineFacts: HeadlineFacts = { ...facts, plate: situation.value.plate, said: situation.value.said }
+  return {
+    ...evidenceOf(SITUATIONS, situation, facts),
+    life: evidenceOf(LIFE, life.show(LIFE, lifeFacts), lifeFacts),
+    headline: evidenceOf(HEADLINES, headlines.show(HEADLINES, headlineFacts), headlineFacts),
+  }
+}
 
 type Later = { group: LaterGroup; holds: Holds }
 const LATER: Later[] = [
@@ -406,14 +467,13 @@ export type PrsDraw = {
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null, departure: Departure | null): Row => {
   const { gh, memory } = bare
   const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
-  const pr = underMode(bare, isAuthor(bare, me) ? switches.fixing : switches.reviewing)
+  const facts = factsOfRow(bare, me, switches, ledger)
+  const { pr, fix, review } = facts
   const reviewing = underMode(bare, switches.reviewing)
   const route = routeOf(pr, me)
   const reviewLaneFor = laneNamed(route.lane) ?? reviewLane
-  const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
-  const review = standingOf(reviewing, route.lane, me, ledger, reviewLaneFor.rules)
-  const situation = prs.show(SITUATIONS, { pr, me, fix, review })
-  const { plate, press, state, said } = situation.value
+  const situation = prs.show(SITUATIONS, facts)
+  const { plate, press, state, said } = presentationOf(facts, situation.value)
   const laterGroup = plate === "later" ? pick(LATER, pr, me).group : null
   const mine = isAuthor(pr, me)
   const gates = gatesOf(gh, me)

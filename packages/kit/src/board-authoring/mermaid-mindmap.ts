@@ -1,3 +1,4 @@
+import { boardBoxShape } from "../../../boards/src/board-geometry"
 import type { BoardOp, BoardPatchInput, BoardReadBoard } from "../../../tend/src/handle"
 import { BOARD_MAX_ID_CHARS, BOARD_MAX_OPS_PER_PATCH, BOARD_MAX_SHAPES } from "../../../boards/src/board-geometry"
 import { MERMAID_HEADER_KEYWORDS } from "../../../boards/src/board-mermaid"
@@ -127,7 +128,7 @@ function sizeOf(node: MindmapNode): { w: number; h: number } {
       h: lines.length * BOARD_TEXT_LINE_OF(BOARD_TEXT_SIZE_PX.s) }
   }
   const w = Math.max(MIN_BOX.w, Math.min(MAX_WIDTH, labelWidth + BOARD_BOX_TEXT_INSET_PX * 2))
-  const fitted = fitBoxToText({ id: "measure", kind: node.kind, x: 0, y: 0, w, h: MIN_BOX.h, text: node.text })
+  const fitted = fitBoxToText(boardBoxShape({ id: "measure", kind: node.kind, x: 0, y: 0, w, h: MIN_BOX.h, text: node.text }))
   return { w: fitted.w, h: fitted.h }
 }
 
@@ -166,7 +167,7 @@ export function mermaidMindmap(source: string, input: MindmapInput): {
     if (!finite(x, y, x + size.w, y + size.h)) refuse("layout coordinates overflow.")
     return node.kind === "text"
       ? { id: ids[index]!, kind: "text", text: node.text, x, y: y + size.h / 2, wrapWidth: MAX_WIDTH }
-      : { id: ids[index]!, kind: node.kind, text: node.text, x, y, w: size.w, h: size.h }
+      : boardBoxShape({ id: ids[index]!, kind: node.kind, text: node.text, x, y, w: size.w, h: size.h })
   })
   const bounds = nodeShapes.map(shape => boardShapeBounds(shape)!)
   const x0 = Math.min(...bounds.map(bound => bound.x0)), y0 = Math.min(...bounds.map(bound => bound.y0))

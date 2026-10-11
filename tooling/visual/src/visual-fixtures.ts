@@ -1,3 +1,5 @@
+import { personArtifact } from "../../../packages/boards/src/board-person-artifacts"
+import { fixtureSessionFiles } from "./session-files-fixture"
 import { callsignOf } from "../../../apps/daemon/src/state/callsign"
 import { endsBoard } from "./ends-fixture"
 import { presentFixtureStation } from "./presentation-fixtures"
@@ -29,17 +31,12 @@ import type {
 } from "../../../packages/protocol/src/client"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
-import type {
-  FilesListEntry,
-  DeskReveal,
-} from "../../../examples/stations/brian/lib/desk-types"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
 import type { PrsDrawLike } from "../../../examples/stations/brian/stations/prs/presentation"
 import { decisionOf, type Checks as PrChecks, type PrReading, type Row as PrRow } from "../../../examples/stations/brian/stations/prs/view"
 import { placed } from "../../../examples/stations/brian/stations/prs/view-presentation"
 import { HELD_SECTION, PR_BOARD } from "../../../examples/stations/brian/stations/prs/memory"
 import type { StationRender } from "../../../packages/kit/src/station-view"
-import { grepFiles } from "../../../examples/stations/brian/lib/grep-output"
 
 const S2_DRAWS_AT = Date.parse("2026-09-03T12:00:00Z")
 const slidTimes = <T,>(value: T, delta: number): T => {
@@ -905,11 +902,11 @@ const htmlCommentsBoard = (comments: readonly BoardComment[]): BoardRecord => ({
   shapes: [...HTML_COMMENTS_SHAPES],
   ...(comments.length === 0 ? {} : { comments: [...comments] }),
 })
-const manyPagesChart = (seed: number): string =>
-  `<svg viewBox="0 0 200 40" width="100%" height="40">${Array.from({ length: 40 }, (_, bar) => {
-    const tall = 4 + ((seed * 31 + bar * 17) % 34)
-    return `<rect x="${bar * 5}" y="${40 - tall}" width="4" height="${tall}" rx="1" fill="${bar % 7 === 0 ? "#d9534f" : "#5b8def"}"/>`
-  }).join("")}</svg>`
+const manyPagesChart = (seed: number): string => {
+  const bars = Array.from({ length: 40 }, (_, bar) => ({ bar, tall: 4 + ((seed * 31 + bar * 17) % 34) }))
+  const path = (red: boolean) => bars.filter(({ bar }) => (bar % 7 === 0) === red).map(({ bar, tall }) => `M${bar * 5 + 2},40v-${tall}`).join("")
+  return `<svg viewBox="0 0 200 40" width="100%" height="40"><path d="${path(false)}" fill="none" stroke="#5b8def" stroke-width="4"/><path d="${path(true)}" fill="none" stroke="#d9534f" stroke-width="4"/></svg>`
+}
 const manyPagesCard = (page: number, section: number, card: number): string =>
   `<div class="card"><h3>job-${page}-${section}-${card}</h3>${manyPagesChart(page * 97 + section * 13 + card)}` +
   `<p>Attempt ${card + 1} of ${section + 2}: ${card % 3 === 0 ? "<b class=flaky>flaky</b> — passed on retry after the cache warmed" : "<b class=real>real</b> — the same assertion failed on both runners"}.</p></div>`
@@ -929,6 +926,10 @@ const manyPagesHtml = (page: number): string =>
 const MANY_PAGES_SHAPES: BoardRecord["shapes"] = Array.from({ length: 16 }, (_, page) => ({
   id: `page-${page + 1}`, kind: "html" as const, x: (page % 4) * 760, y: Math.floor(page / 4) * 5600, w: 720, h: 3000, html: manyPagesHtml(page),
 }))
+const MANY_PAGES_MARKS: BoardRecord["shapes"] = Array.from({ length: 1984 }, (_, index) => ({
+  id: `many-mark-${index}`, kind: "rect", x: 12 + (index % 12) * 52, y: 40 + Math.floor((index % 124) / 12) * 28, w: 44, h: 24,
+  text: `${index}`, anchor: { page: `page-${Math.floor(index / 124) + 1}`, element: `p${Math.floor(index / 124)}-s0` },
+}))
 const MANY_PAGES_COMMENTS: readonly BoardComment[] = [
   {
     id: "bc-many-1", target: { shape: "page-1", element: { selector: "#title", text: "CI trust report 1" }, at: { x: 40, y: 40 }, box: { x: 0, y: 0, w: 720, h: 3000 } },
@@ -944,7 +945,7 @@ const manyPagesStations = (): readonly TendBoardStation[] =>
           sessions: held.sessions.map((session) =>
             session.id !== "w-extract" || session.conversation === undefined
               ? session
-              : { ...session, conversation: { ...session.conversation, boards: { review: { name: "CI & agent trust", revision: 1, shapes: [...MANY_PAGES_SHAPES], comments: [...MANY_PAGES_COMMENTS] } } } },
+              : { ...session, conversation: { ...session.conversation, boards: { review: { name: "CI & agent trust", revision: 1, shapes: [...MANY_PAGES_SHAPES, ...MANY_PAGES_MARKS], comments: [...MANY_PAGES_COMMENTS] } } } },
           ),
         },
   )
@@ -991,10 +992,45 @@ const KIT_PAGE = `<title>PR #3806 · throttle fix</title>
 <pre class="mermaid" id="kit-flow">flowchart LR
   review[Review event] --> gate{Throttle?}
   gate -->|over limit| drop[Drop]
-  gate -->|ok| verify[Verify evidence]
+  gate -->|ok| verify[Verify evidence]:::accent
 </pre>
 <div class="tend-pair" id="kit-change"><div data-label="Before"><pre>const limit = THROTTLE[repo]</pre></div><div data-label="After"><pre>const limit = throttle.of(repo)</pre></div></div>
 <table class="tend-table" id="kit-table"><tr><th>Check</th><th>State</th></tr><tr><td>Unit tests</td><td>338/338</td></tr><tr><td>Threads</td><td>10 open</td></tr></table>`
+
+const DOC_PAGE = `<title>One gate keeps retries honest</title>
+<h1 id="title">One gate keeps retries honest</h1>
+<p class="tend-meta" id="metadata">CI trust · two runners · evidence from three attempts</p>
+<p id="finding">Retry only checks whose failures disagree. A repeated failure needs a fix, and a flaky failure needs another observation.</p>
+<figure class="tend-board" id="flow"><figcaption>One decision before every retry</figcaption></figure>
+<h2 id="evidence">Both runners agree on the failure</h2>
+<table><tr><th>Check</th><th>Runner A</th><th>Runner B</th></tr><tr id="row-3806"><td>Throttle</td><td>Failed</td><td>Failed</td></tr><tr id="row-3810"><td>Cache</td><td>Passed</td><td>Failed</td></tr></table>
+<div class="tend-callout" id="decision">Keep the throttle failure visible; retry the cache check.</div>
+<h3 id="change">Inject the policy at the caller</h3>
+<pre id="code">const result = await verify({ policy: throttle.of(repo), evidence: runnerFailures, revision: currentHead });</pre>`
+
+const docsStations = (): readonly TendBoardStation[] =>
+  htmlCommentsStations([]).map(held => ({ ...held, sessions: held.sessions.map(session =>
+    session.id === "w-extract" && session.conversation !== undefined
+      ? { ...session, conversation: { ...session.conversation, boards: { review: { name: "Docs on boards", revision: 1, shapes: [
+          { id: "doc", kind: "html", x: 40, y: 40, w: 744, h: 700, html: DOC_PAGE },
+          { id: "compare", kind: "rect", x: 24, y: 40, w: 160, h: 56, text: "Compare failures", anchor: { page: "doc", element: "flow" } },
+          { id: "retry", kind: "rect", x: 240, y: 40, w: 160, h: 56, text: "Retry flaky checks", color: "accent", fill: "wash", anchor: { page: "doc", element: "flow" } },
+          { id: "next", kind: "arrow", from: "compare", to: "retry", anchor: { page: "doc", element: "flow" } },
+          { id: "row-mark", kind: "ellipse", x: -4, y: -4, w: 670, h: 48, anchor: { page: "doc", element: "row-3806" }, color: "brick" },
+          { id: "narrow-doc", kind: "html", x: 840, y: 40, w: 360, h: 900, html: DOC_PAGE },
+          { id: "wide-doc", kind: "html", x: 1240, y: 40, w: 1040, h: 700, html: DOC_PAGE },
+        ] } } } }
+      : session) }))
+
+const phoneDocsStations = (): readonly TendBoardStation[] => docsStations().map(station => ({ ...station, sessions: station.sessions.map(session => {
+  const board = session.conversation?.boards?.review
+  if (session.id !== "w-extract" || session.conversation === undefined || board === undefined) return session
+  return { ...session, conversation: { ...session.conversation, boards: { review: { ...board, shapes: board.shapes.filter(shape => shape.id !== "narrow-doc" && shape.id !== "wide-doc").map(shape => {
+    if (shape.kind === "html") return { ...shape, w: 360 }
+    if (shape.id === "row-mark" && shape.kind === "ellipse") return { ...shape, w: 304 }
+    return shape
+  }) } } } }
+}) }))
 
 const htmlPagesBoard = (): BoardRecord => ({
   name: "Pages and shapes",
@@ -1371,7 +1407,6 @@ const workflowBoardStations = (): readonly TendBoardStation[] => {
     {
       ...workers,
       sessions: workers.sessions.map(orchestrating),
-      draw: { ...(workers.draw as object), files: { [WF_OWNER]: { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } } },
       ...fixtureView("brian-workers"),
     },
     ...s2SubagentStations.filter((entry) => entry.id !== "workers"),
@@ -1514,280 +1549,19 @@ const ago = (minutes: number): string => new Date(FIXTURE_NOW - minutes * 60_000
 
 
 const WORKERS_DESK_ROOT = { name: "worker:s-extract", label: "monorepo · main" } as const
-const DESK_FOCUS_PATH = "apps/dashboard/lib/notification-center/focus.ts"
-const DESK_FOCUS_TS = `/**
- * Thread-scoped notification focus: the gate between a deep link landing
- * in the dashboard and the card it names being selected on screen.
- *
- * A notification carries an href and a thread id. The href resolves to a
- * workspace route; the route owns a thread index (fetched, cached, and
- * refreshed on its own clock); the thread names a card the notification
- * center may or may not have mounted yet. Focus fires only when all three
- * agree, and it never fires on a card that is not there.
- */
-
-import type { WorkspaceRouteId } from '../workspace/routes'
-import { parseWorkspaceRoute } from '../workspace/routes'
-
-export type NotificationThreadStatus = 'open' | 'paused' | 'resolved'
-
-export interface NotificationThread {
-  readonly id: string
-  readonly cardId: string
-  readonly status: NotificationThreadStatus
-  readonly updatedAt: number
-}
-
-/** A route's cached index of threads, keyed both ways. */
-export interface NotificationThreadIndex {
-  readonly byId: ReadonlyMap<string, NotificationThread>
-  readonly byCard: ReadonlyMap<string, NotificationThread>
-  /** When the index was last confirmed against the server. */
-  readonly freshAt: number
-}
-
-/** What a deep link asks for: the route it points into and the thread. */
-export interface NotificationIntent {
-  readonly href: string
-  readonly threadId: string
-  readonly source: 'push' | 'email' | 'in-app'
-}
-
-export interface SelectOptions {
-  readonly reveal: 'before-content' | 'center' | 'none'
-}
-
-/**
- * The surface the focus logic reads and writes: the index per route, the
- * fetch state per route, and which cards are mounted. Kept as an interface
- * so the notification center and its tests can hand different ones in.
- */
-export interface NotificationFocusSurface {
-  threadIndex(scope: WorkspaceRouteId): NotificationThreadIndex | undefined
-  isFetching(scope: WorkspaceRouteId): boolean
-  isMounted(cardId: string): boolean
-  select(threadId: string, options: SelectOptions): void
-}
-
-/** How long a cached index is trusted without a status check. */
-export const INDEX_FRESHNESS_MS = 30_000
-
-/** The reveal a deep link asks for when it lands: the card's header in
- *  view and the content below it free to scroll, so a long thread does
- *  not open at its tail. */
-export const DEEP_LINK_REVEAL: SelectOptions = { reveal: 'before-content' }
-
-/**
- * The route a deep link points into, or null when the href is not one of
- * ours (an external link, a malformed one, a route we no longer serve).
- */
-export function resolveWorkspaceRouteId(href: string): WorkspaceRouteId | null {
-  let url: URL
-  try {
-    url = new URL(href, 'https://dashboard.local')
-  } catch {
-    return null
-  }
-  const route = parseWorkspaceRoute(url.pathname)
-  if (route === undefined) return null
-  return route.id
-}
-
-/** Whether an index is fresh enough to be believed without a status check. */
-export function isIndexFresh(index: NotificationThreadIndex, now: number = Date.now()): boolean {
-  return now - index.freshAt < INDEX_FRESHNESS_MS
-}
-
-/**
- * The thread a deep link names, when the surface already holds it. This
- * does not consult fetch state: callers that need to know whether the
- * index can be trusted go through isThreadScopedNotificationFocusReady.
- */
-export function findDeepLinkedThread(
-  surface: NotificationFocusSurface,
-  intent: NotificationIntent,
-): NotificationThread | undefined {
-  const scope = resolveWorkspaceRouteId(intent.href)
-  if (scope === null) return undefined
-  return surface.threadIndex(scope)?.byId.get(intent.threadId)
-}
-
-/**
- * Which card a thread would land on, for the callers that scroll a list
- * into place before the focus fires (the mobile shell, the print view).
- */
-export function cardForThread(
-  surface: NotificationFocusSurface,
-  intent: NotificationIntent,
-): string | undefined {
-  const thread = findDeepLinkedThread(surface, intent)
-  if (thread === undefined) return undefined
-  return surface.isMounted(thread.cardId) ? thread.cardId : undefined
-}
-
-/**
- * Whether the focus may fire now. Every early return here is a case the
- * deep link once got wrong in production: a route we do not serve, an
- * index that has not arrived, an index that is cached but being refreshed,
- * a thread the index does not hold, a paused thread whose fetch only looks
- * settled, and a card the notification center has not mounted.
- */
-export function isThreadScopedNotificationFocusReady(
-  surface: NotificationFocusSurface,
-  intent: NotificationIntent,
-): boolean {
-  const scope = resolveWorkspaceRouteId(intent.href)
-  if (scope === null) return false
-  const index = surface.threadIndex(scope)
-  if (index === undefined) return false
-
-  // A cached index that is fresh-but-stale still defeats the
-  // deep link: the card the notification points at may not be
-  // in it yet. Wait for status freshness before selecting.
-  if (surface.isFetching(scope)) return false
-
-  const thread = index.byId.get(intent.threadId)
-  if (thread === undefined) return false
-  if (thread.status === 'paused') {
-    // paused fetches look settled to the caller — treat them
-    // as unsettled or the focus fires on an empty card
-    return false
-  }
-  return surface.isMounted(thread.cardId)
-}
-
-export function selectDeepLinkedCard(
-  surface: NotificationFocusSurface,
-  intent: NotificationIntent,
-): void {
-  if (!isThreadScopedNotificationFocusReady(surface, intent)) return
-  surface.select(intent.threadId, { reveal: 'before-content' })
-}
-`
-
-const deskFiles = new Map<string, { text: string; generation: number }>(
-  (
-    [
-      ["apps/dashboard/lib/comments/comment-thread.ts", "export type CommentThread = { readonly id: string; readonly cardId: string; readonly resolved: boolean }\n"],
-      ["apps/dashboard/lib/comments/mention-composer.ts", "export const MENTION_PATTERN = /@([a-z0-9_-]+)/gi\n"],
-      [DESK_FOCUS_PATH, DESK_FOCUS_TS],
-      [
-        "apps/dashboard/lib/notification-center/gc-case-focus-surface.ts",
-        "import type { NotificationFocusSurface } from './focus'\n\n/** The GC case list as a focus surface: one route, one mounted list. */\nexport function gcCaseFocusSurface(): NotificationFocusSurface {\n  throw new Error('not wired in this fixture')\n}\n",
-      ],
-      [
-        "apps/dashboard/lib/notification-center/notification-deep-link-prefetch.ts",
-        "import { resolveWorkspaceRouteId, type NotificationIntent } from './focus'\n\n/** Warm the thread index for a deep link before the route mounts. */\nexport function prefetchDeepLink(intent: NotificationIntent): void {\n  const scope = resolveWorkspaceRouteId(intent.href)\n  if (scope === null) return\n  void scope\n}\n",
-      ],
-      ["test/focus.test.ts", "import { test } from 'bun:test'\n\ntest.todo('a paused thread does not fire the focus')\n"],
-      ["pred-eng/deadline-events.ts", "export type DeadlineEvent = { readonly caseId: string; readonly dueAt: string }\n"],
-      ["src/index.ts", "export {}\n"],
-    ] as const
-  ).map(([path, text]) => [path, { text, generation: 0 }]),
-)
-
-const deskRevision = (text: string, generation: number): string => {
-  let out = ""
-  for (let seed = 0; seed < 8; seed++) {
-    let hash = (0x811c9dc5 ^ Math.imul(seed + 1, 0x9e3779b1) ^ generation) >>> 0
-    for (let index = 0; index < text.length; index++) {
-      hash ^= text.charCodeAt(index)
-      hash = Math.imul(hash, 0x01000193) >>> 0
-    }
-    out += hash.toString(16).padStart(8, "0")
-  }
-  return out
-}
-const deskFocusLine = (line: number): string => DESK_FOCUS_TS.split("\n")[line - 1] ?? ""
-const deskListing = (folder: string): FilesListEntry[] | null => {
-  const prefix = folder === "" ? "" : `${folder}/`
-  const held = [...deskFiles].filter(([path]) => path.startsWith(prefix))
-  if (folder !== "" && held.length === 0) return null
-  const directories: string[] = []
-  const files: FilesListEntry[] = []
-  for (const [path, file] of held) {
-    const rest = path.slice(prefix.length)
-    const slash = rest.indexOf("/")
-    if (slash < 0) files.push({ name: rest, kind: "file", bytes: new TextEncoder().encode(file.text).length })
-    else if (!directories.includes(rest.slice(0, slash))) directories.push(rest.slice(0, slash))
-  }
-  return [...directories.map((name): FilesListEntry => ({ name, kind: "directory" })), ...files]
-}
-
-const filesDispatcher =
-  (owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } }) =>
-  async (stationId: string, action: string, input: object): Promise<object> => {
+const newWorkerDispatcher =
+  (owner: { readonly stationId: string }) =>
+  async (stationId: string, action: string): Promise<object> => {
     if (stationId !== owner.stationId) throw new Error(`The harness answers the ${owner.stationId} station's actions only, not ${stationId}.${action}.`)
-    const named = input as Record<string, unknown>
-    const root = typeof named.root === "string" ? named.root : ""
-    const path = typeof named.path === "string" ? named.path : ""
-    const file = deskFiles.get(path)
-    const fileAnswer = (held: { text: string; generation: number }) => ({ revision: deskRevision(held.text, held.generation), text: held.text })
     switch (action) {
-      case "filesList": {
-        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
-        const entries = deskListing(path)
-        if (entries === null) throw new Error(`There is no folder at ${path} under ${owner.root.label}.`)
-        return { root, path, entries, truncated: false, limit: 200 }
-      }
-      case "filesRead": {
-        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
-        if (file === undefined) throw new Error(`There is no file at ${path} under ${owner.root.label}.`)
-        return fileAnswer(file)
-      }
-      case "filesSave": {
-        if (root !== owner.root.name) throw new Error(`The file root "${root}" is not configured.`)
-        if (file === undefined) throw new Error(`There is no file at ${path} under ${owner.root.label}.`)
-        if (typeof named.text !== "string") throw new Error("A save needs text.")
-        if (named.expectedRevision !== deskRevision(file.text, file.generation)) return { kind: "conflict", saved: fileAnswer(file) }
-        file.text = named.text
-        file.generation += 1
-        return { kind: "saved", revision: deskRevision(file.text, file.generation) }
-      }
-      case "filesComplete":
-        return { version: typeof named.version === "number" ? named.version : 0, items: [] }
       case "newWorker":
       case "prestart":
         return new Promise<object>(() => {})
-      case "filesStatus":
-        return {
-          kind: "git",
-          branch: "brian/notification-focus",
-          head: "9f2c1e7a4b3d5e6f708192a3b4c5d6e7f8091a2b",
-          changes: [
-            { path: DESK_FOCUS_PATH, kind: "modified", staged: false },
-            { path: "apps/dashboard/lib/notification-center/focus.test.ts", kind: "untracked", staged: false },
-          ],
-          truncated: false,
-          fingerprint: "harness-desk-1",
-        }
-      case "filesIndex":
-        return { paths: [...deskFiles.keys()].sort(), truncated: false, source: "git" }
-      case "filesGrep":
-        return grepFiles([...deskFiles].map(([held, file]) => [held, file.text] as const), typeof named.query === "string" ? named.query : "")
-      case "filesSymbols": {
-        const query = typeof named.query === "string" ? named.query.toLowerCase() : ""
-        const known = [
-          { name: "focusNotification", kind: "function", path: DESK_FOCUS_PATH, line: 118, column: 16 },
-          { name: "NotificationThread", kind: "interface", path: DESK_FOCUS_PATH, line: 17, column: 17 },
-          { name: "NotificationThreadIndex", kind: "interface", path: DESK_FOCUS_PATH, line: 25, column: 17 },
-        ]
-        return { symbols: known.filter((symbol) => symbol.name.toLowerCase().includes(query)), truncated: false }
-      }
       default:
-        throw new Error(`The ${owner.stationId} harness answers the desk's file actions; not "${action}".`)
+        throw new Error(`The ${owner.stationId} harness answers the New worker draft only; not "${action}".`)
     }
   }
 
-const deskCue: DeskReveal = {
-  root: WORKERS_DESK_ROOT.name,
-  path: DESK_FOCUS_PATH,
-  range: { start: { line: 127, column: 0 }, end: { line: 130, column: deskFocusLine(130).length } },
-  note: "this is the race",
-  revision: deskRevision(DESK_FOCUS_TS, 0),
-  at: ago(3),
-  by: "agent",
-}
 
 
 const S2_DESK_BRANCH = "brian/the-4289-foundation-workspace-document-registry"
@@ -1839,8 +1613,6 @@ const brianWorkersStation: TendBoardStation = {
   },
   draw: {
     ...(s2Draws.workers as object),
-    files: { "w-extract": { root: WORKERS_DESK_ROOT.name, label: WORKERS_DESK_ROOT.label, lsp: { kind: "on" } } },
-    reveal: { "w-extract": deskCue },
     folders: {
       grouping: "folder",
       folders: [
@@ -2200,62 +1972,6 @@ const cardDeskStation: TendBoardStation = {
 const s2CardDeskStations: readonly TendBoardStation[] = [cardDeskStation, ...s2Stations.slice(1)]
 
 const ARRIVING_PATH = "apps/dashboard/lib/notification-center/gc-case.ts"
-const ARRIVING_TS = [
-  "import type { NotificationIntent, WorkspaceRouteId } from './focus'",
-  "import { resolveWorkspaceRouteId } from './focus'",
-  "",
-  "/** A GC case as the notification center points at it: one route, one",
-  " *  thread, and the moment the case was last touched by anyone. */",
-  "export interface GcCase {",
-  "  readonly id: string",
-  "  readonly routeId: WorkspaceRouteId",
-  "  readonly threadId: string",
-  "  readonly touchedAt: number",
-  "}",
-  "",
-  "export interface GcCaseIndex {",
-  "  readonly cases: readonly GcCase[]",
-  "  readonly builtAt: number",
-  "}",
-  "",
-  "const CASE_ROUTE = /^\\/cases\\/([a-z0-9-]+)$/i",
-  "",
-  "export function caseIdOf(href: string): string | null {",
-  "  const match = CASE_ROUTE.exec(new URL(href, 'https://dashboard.local').pathname)",
-  "  return match === null ? null : match[1]!",
-  "}",
-  "",
-  "export function findCase(index: GcCaseIndex, intent: NotificationIntent): GcCase | null {",
-  "  const id = caseIdOf(intent.href)",
-  "  if (id === null) return null",
-  "  return index.cases.find((held) => held.id === id) ?? null",
-  "}",
-  "",
-  "export function routeOf(gcCase: GcCase): WorkspaceRouteId | null {",
-  "  return resolveWorkspaceRouteId(`/cases/${gcCase.id}`) ?? gcCase.routeId",
-  "}",
-  "",
-  "/** Which case the focus should land on when a deep link names one that",
-  " *  the index no longer holds: the case touched most recently on the same",
-  " *  route, or none — never a guess across routes. */",
-  "export function fallbackCase(index: GcCaseIndex, intent: NotificationIntent): GcCase | null {",
-  "  const wanted = resolveWorkspaceRouteId(intent.href)",
-  "  if (wanted === null) return null",
-  "  let best: GcCase | null = null",
-  "  for (const held of index.cases) {",
-  "    if (held.routeId !== wanted) continue",
-  "    if (best === null || held.touchedAt > best.touchedAt) best = held",
-  "  }",
-  "  return best",
-  "}",
-  "",
-  "/** True while the index is young enough to answer a deep link without a",
-  " *  round trip; a stale index is rebuilt before the focus moves. */",
-  "export function isCaseIndexFresh(index: GcCaseIndex, now: number = Date.now(), maxAgeMs = 30_000): boolean {",
-  "  return now - index.builtAt <= maxAgeMs",
-  "}",
-  "",
-].join("\n")
 const arrivalDeskStation: TendBoardStation = {
   ...cardDeskStation,
   sessions: cardDeskStation.sessions.map((session) => {
@@ -2290,50 +2006,6 @@ const arrivalDeskStation: TendBoardStation = {
 }
 const s2ArrivalDeskStations: readonly TendBoardStation[] = [arrivalDeskStation, ...s2Stations.slice(1)]
 
-export const ARRIVAL_AFTER_MS = 2500
-export const arrivingFilesDispatcher = (
-  owner: { readonly stationId: string; readonly root: { readonly name: string; readonly label: string } },
-  now: () => number = Date.now,
-) => {
-  const before = filesDispatcher(owner)
-  let missedAt: number | null = null
-  let arrived = false
-  const file = { text: ARRIVING_TS, generation: 0 }
-  return async (stationId: string, action: string, input: object): Promise<object> => {
-    const named = input as Record<string, unknown>
-    const path = typeof named.path === "string" ? named.path : ""
-    const folder = ARRIVING_PATH.slice(0, ARRIVING_PATH.lastIndexOf("/"))
-    const arriving = stationId === owner.stationId && named.root === owner.root.name && path === ARRIVING_PATH
-    switch (action) {
-      case "filesStatus": {
-        if (missedAt !== null && now() - missedAt >= ARRIVAL_AFTER_MS) arrived = true
-        const answer = (await before(stationId, action, input)) as { branch: string; changes: readonly object[]; fingerprint: string }
-        return arrived
-          ? { ...answer, branch: "brian/gc-case-focus", changes: [...answer.changes, { path: ARRIVING_PATH, kind: "added", staged: true }], fingerprint: "harness-desk-2" }
-          : answer
-      }
-      case "filesRead":
-        if (arriving && arrived) return { revision: deskRevision(file.text, file.generation), text: file.text }
-        if (arriving) {
-          missedAt ??= now()
-          throw new Error(`ENOENT: no such file or directory, open '/Users/brian/dev/monorepo/${ARRIVING_PATH}'`)
-        }
-        return before(stationId, action, input)
-      case "filesList": {
-        const answer = (await before(stationId, action, input)) as { entries: FilesListEntry[] }
-        return arrived && path === folder
-          ? { ...answer, entries: [...answer.entries, { name: ARRIVING_PATH.slice(folder.length + 1), kind: "file", bytes: new TextEncoder().encode(file.text).length }] }
-          : answer
-      }
-      case "filesIndex": {
-        const answer = (await before(stationId, action, input)) as { paths: string[] }
-        return arrived ? { ...answer, paths: [...answer.paths, ARRIVING_PATH].sort() } : answer
-      }
-      default:
-        return before(stationId, action, input)
-    }
-  }
-}
 const REMEMBERED_EXTRACT_DESK =
   '{"v":1,"opened":["files","board","chat"],"sizes":{"files":6,"board":4,"chat":3},"tucked":["board"],"file":"apps/dashboard/lib/notification-center/focus.ts"}'
 const rememberedWorkersStation: TendBoardStation = {
@@ -2635,6 +2307,9 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "html-comments-fresh-dark": ready(htmlCommentsStations([]), "dark", s2Pins),
   "html-pages": ready(htmlPagesStations(), "light", s2Pins),
   "html-pages-dark": ready(htmlPagesStations(), "dark", s2Pins),
+  "docs": ready(docsStations(), "light", s2Pins),
+  "docs-dark": ready(docsStations(), "dark", s2Pins),
+  "docs-phone": ready(phoneDocsStations(), "light", s2Pins),
   "html-pages-many": ready(manyPagesStations(), "light", s2Pins),
   stations: ready(stationsBoard, "light", s2Pins),
   agents: ready(stationsBoard, "light", s2Pins),
@@ -2734,6 +2409,7 @@ const unstagedVerbs = {
   archive: refuseSpeakably,
   rename: refuseSpeakably,
   desk: () => Promise.resolve(),
+  files: fixtureSessionFiles,
   restore: refuseSpeakably,
   delete: refuseSpeakably,
   deleteArchived: refuseSpeakably,
@@ -2796,7 +2472,9 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
     type: "file",
     machine,
     id: `fixture-${input.name}`,
-    ...input,
+    name: input.name,
+    mimeType: input.mimeType,
+    sizeBytes: input.content.size,
   }),
   discard: async () => {},
 }
@@ -2805,7 +2483,7 @@ const workersDeskClientOptions: FakeTendClientOptions = {
   chat: s2Chat("w-extract"),
   machineFiles: fixtureMachineFiles,
   fetchViewBundle: fetchFixtureView,
-  dispatchAction: filesDispatcher({ stationId: "workers", root: WORKERS_DESK_ROOT }),
+  dispatchAction: newWorkerDispatcher({ stationId: "workers" }),
 }
 
 const workersStation = (repositories: readonly string[], login: string): TendStation => ({
@@ -2993,6 +2671,9 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "html-comments-fresh-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "docs": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "docs-phone": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
+  "docs-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "html-pages-many": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView, patchBoard: applyWhiteboardPatch, boardComments: visualBoardCommentsPort() },
   "view-fetch-failed": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
   "view-fetch-failed-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: failingViewBundle("fetch") },
@@ -3013,7 +2694,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "desk-workers": workersSettingsClient(["example-org/monorepo"]),
   "desk-cards": workersDeskClientOptions,
   "desk-cards-dark": workersDeskClientOptions,
-  "desk-cards-arrival": { ...workersDeskClientOptions, dispatchAction: arrivingFilesDispatcher({ stationId: "workers", root: WORKERS_DESK_ROOT }) },
+  "desk-cards-arrival": workersDeskClientOptions,
   "desk-workers-dark": workersSettingsClient(["example-org/monorepo"]),
   "desk-workers-remembered": workersDeskClientOptions,
   "desk-workers-remembered-dark": workersDeskClientOptions,
@@ -3037,10 +2718,13 @@ let wiredClient: FakeTendClient | undefined
 export const wireVisualWhiteboard = (client: FakeTendClient): void => {
   wiredClient = client
 }
+export const readVisualBoard = (session: string, board: string): BoardRecord | undefined => wiredClient?.getState().snapshot?.stations.flatMap(station => station.sessions).find(held => held.id === session)?.conversation?.boards?.[board]
+
 export async function applyWhiteboardPatch(input: {
   session?: string
   board: string
   ops: BoardOp[]
+  expectedRevision?: number
 }): Promise<void> {
   const client = wiredClient
   if (client === undefined) return
@@ -3048,7 +2732,29 @@ export async function applyWhiteboardPatch(input: {
   if (state.status !== "ready" || state.snapshot === undefined) return
   const written = document.documentElement
   written.dataset.visualPatches = String(Number(written.dataset.visualPatches ?? 0) + 1)
-  const apply = (board: BoardRecord | undefined) => applyOpsLocally(board, input.ops)
+  const apply = (board: BoardRecord | undefined): BoardRecord | undefined => {
+    if (input.expectedRevision !== undefined && (board?.revision ?? 0) !== input.expectedRevision) throw new Error("The board revision changed.")
+    let held = applyOpsLocally(board, input.ops)
+    if (held === undefined) return undefined
+    const revision = held.revision
+    let minted = 0
+    for (const op of input.ops) {
+      if (op.op === "edit") {
+        const page: BoardShape | undefined = held.shapes.find(shape => shape.id === op.id)
+        if (page?.kind !== "html") throw new Error("The label belongs to a page.")
+        const doc = new DOMParser().parseFromString(page.html, "text/html")
+        const named = [...doc.querySelectorAll("[id]")].filter(element => element.id === op.element)
+        const element = named[0]
+        if (named.length !== 1 || element === undefined || [...element.childNodes].some(node => node.nodeType !== 3) || element.textContent !== op.before) throw new Error("The label changed.")
+        element.textContent = op.after
+        const html = doc.documentElement.outerHTML
+        const edited: BoardShape = { ...page, html }
+        held = { ...held, shapes: held.shapes.map((shape): BoardShape => shape.id === page.id ? edited : shape) }
+      }
+      if (op.op === "edit" || op.op === "mark") held = { ...personArtifact({ ...held, revision: revision - 1 }, op, htmlCommentsAt(0), `bc-${revision}-${minted += 1}`), revision }
+    }
+    return held
+  }
   client.publish({
     ...state,
     snapshot: {
@@ -3177,7 +2883,7 @@ export const visualAgentHand = {
 export const getVisualClientOptions = (
   name: string,
 ): FakeTendClientOptions | undefined => {
-  const options = visualClientOptions[name]
+  const options = { ...visualClientOptions[name], sessions: visualClientOptions[name]?.sessions ?? unstagedVerbs }
   return ["archived", "archived-dark", "board-links", "board-links-dark"].includes(name)
     ? { ...options, boardArchive: archivedBoardPort() }
     : options

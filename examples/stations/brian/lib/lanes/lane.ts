@@ -1,6 +1,6 @@
 
 import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
-import { doesPass, rule, wait, type Rule } from "../rules-engine/rules"
+import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
 
 export type CallerKind = "user" | "agent"
@@ -35,18 +35,21 @@ export type Handoff<S, L extends string> = (from: L, to: L, subject: S) => Sessi
 export const fresh = <S, L extends string>(): Handoff<S, L> => () => null
 
 export type Lane<S, D, Io, W extends string = string, L extends string = string, C extends string = string> = {
-  name: L
-  switch: W | null
-  needsWorker: boolean
-  rules: Rule<S>[]
-  work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
-  ownsSessions?: boolean
+  readonly name: L
+  readonly switch: W | null
+  readonly needsWorker: boolean
+  readonly rules: readonly Rule<S>[]
+  readonly work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
+  readonly ownsSessions?: boolean
 }
 
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
 
 const readAtOf = <S extends Remembered<unknown>>(subject: S) => subject.readAt ?? Infinity
 export const hasCaughtUp = <S extends Remembered<unknown>>(subject: S) => readAtOf(subject) > subject.memory.actedAt
+
+export const pressSkip = <F>(subjectOf: (facts: F) => { memory: { pressed: boolean } }): Skip<F> => ({ reason: "press", when: (facts) => subjectOf(facts).memory.pressed })
+export const skipOnPress = <S extends { memory: { pressed: boolean } }, I>(check: Rule<S, I>): Rule<S, I> => ({ ...check, skip: pressSkip((subject: S) => subject) })
 
 export const memoryRules = <S extends Remembered<unknown, L>, L extends string = string>(stampOf: (subject: S) => Stamp, source = "the source") => ({
   isCaughtUp:        wait<S>("isCaughtUp",        `${source} has not caught up`, hasCaughtUp),
@@ -58,10 +61,10 @@ export const memoryRules = <S extends Remembered<unknown, L>, L extends string =
   hasNoOpenQuestion: rule<S>("hasNoOpenQuestion", "asks you",                  (s) => s.memory.question === null),
   hasNoDraft:        rule<S>("hasNoDraft",        "draft waits for Post",      (s) => s.memory.draft === null),
   isNotHandled:      (lane: L, how: { durable?: boolean; reason?: string } = {}) =>
-    rule<S>("isNotHandled", how.reason ?? "handled at this stamp", (s) => s.memory.pressed || !(how.durable === true ? isHandledFor(s.memory, lane) : isHandledBy(s.memory, stampOf(s), lane))),
-  isNotGivenUp:      rule<S>("isNotGivenUp",      "gave up at this head",    (s) => s.memory.pressed || !hasGivenUp(s.memory, stampOf(s))),
-  isAllowed:         rule<S>("isAllowed",         "switch off",                (s) => s.memory.pressed || s.memory.mode !== "off"),
-})
+    skipOnPress(rule<S>("isNotHandled", how.reason ?? "handled at this stamp", (s) => !(how.durable === true ? isHandledFor(s.memory, lane) : isHandledBy(s.memory, stampOf(s), lane)))),
+  isNotGivenUp:      skipOnPress(rule<S>("isNotGivenUp", "gave up at this head", (s) => !hasGivenUp(s.memory, stampOf(s)))),
+  isAllowed:         skipOnPress(rule<S>("isAllowed", "switch off", (s) => s.memory.mode !== "off")),
+} as const)
 
 export const underMode = <S extends Remembered<D, L>, D, L extends string>(subject: S, mode: Mode): S => ({ ...subject, memory: { ...subject.memory, mode } })
 export const asSeenBy = <S extends Remembered<D, L>, D, L extends string>(subject: S, lane: L, mode: Mode): S => ({ ...subject, memory: { ...asReadBy(subject.memory, lane), mode } })

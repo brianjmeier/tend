@@ -1,5 +1,6 @@
 
-import { BOARD_ACCENT_WASH, BOARD_PALETTE } from "../../boards/src/board-palette"
+import { BOARD_COLORS, type BoardColor } from "../../boards/src/board-geometry"
+import { BOARD_WASH_OPACITY, BOARD_ACCENT_WASH, BOARD_PALETTE } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 export type DiagramAppearance = "light" | "dark"
@@ -25,6 +26,7 @@ export type DiagramTheme = {
   readonly darkMode: boolean
   readonly fontFamily: string
   readonly themeVariables: Readonly<Record<string, string>>
+  readonly boardClasses: Readonly<Record<BoardColor, { readonly stroke: string; readonly fill: string }>>
 }
 
 const REFERENCE: Record<DiagramAppearance, Record<DiagramToken, string>> = {
@@ -160,6 +162,11 @@ export const diagramThemeOf = (tokens: DiagramTokens, appearance: DiagramAppeara
     appearance,
     darkMode: appearance === "dark",
     fontFamily: font,
+    boardClasses: Object.fromEntries(BOARD_COLORS.map(color => {
+      const stroke = opaque(`board-${color}`)
+      const fill = compositeOver({ ...parseCssColor(stroke)!, a: BOARD_WASH_OPACITY }, paper)
+      return [color, { stroke, fill }]
+    })) as Record<BoardColor, { stroke: string; fill: string }>,
     themeVariables: {
       background: "transparent",
       fontFamily: font,

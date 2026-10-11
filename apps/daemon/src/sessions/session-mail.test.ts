@@ -22,6 +22,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createSessionHost, type HostingPort, type SessionHost } from "./session-host"
+import { createMailDelivery } from "./mail-delivery"
 import {
   createSessionMail,
   MAIL_SHUTDOWN_MESSAGE,
@@ -457,6 +458,174 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken[0]).toContain("from outside")
   })
 
+  test("mail a station's action sends to the agent that invoked it is spoken into that agent", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    await world.host.verbsFor("workers").send(
+      { id, delivery: "queue", body: "Worker delegation failed before it started." },
+      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id }, tags: ["launch-failure"] },
+    )
+    await world.host.mailDelivery.settled()
+
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("Worker delegation failed before it started.")
+  })
+
+  test("held mail the conversation drops is delivered again, and once spoken is not delivered a third time", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const handed: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (_id: string, message: string) => {
+        spoken.push(message)
+        const held = Promise.withResolvers<void>()
+        handed.push(held)
+        return { spoken: held.promise }
+      },
+    } as never)
+
+    await world.host.mail.send({ id, delivery: "queue", body: "your lane failed" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(0)
+    handed[0]!.reject(new Error("The mail was not spoken because it was put to rest."))
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    handed[1]!.resolve()
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+    await becomeConversation(world, id, { status: "idle", revision: 5 })
+    await world.host.mailDelivery.settled()
+
+    expect(spoken).toHaveLength(2)
+    expect(spoken.every((message) => message.includes("your lane failed"))).toBe(true)
+  })
+
+  test("mail the agent read from its own mailbox counts as heard, so dropping the held copy wakes nothing", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const handed: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
+    const revives: string[] = []
+    world.host.wireConversations({
+      revive: async (recipientId: string) => { revives.push(recipientId) },
+      deliverMail: async () => {
+        const held = Promise.withResolvers<void>()
+        handed.push(held)
+        return { spoken: held.promise }
+      },
+    } as never)
+
+    await world.host.mail.send({ id, delivery: "queue", body: "stop" }, asUser)
+    await world.host.mailDelivery.settled()
+    await world.host.mail.messages({}, { kind: "agent", sessionId: id })
+    await becomeConversation(world, id, { status: "exited", revision: 5 }, false)
+    handed[0]!.reject(new Error("The mail was not spoken because its agent program exited."))
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+
+    expect(handed).toHaveLength(1)
+    expect(revives).toEqual([])
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+  })
+
+  test("a station reading a session's mailbox is not the agent hearing it", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const handed: Array<ReturnType<typeof Promise.withResolvers<void>>> = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => {
+        const held = Promise.withResolvers<void>()
+        handed.push(held)
+        return { spoken: held.promise }
+      },
+    } as never)
+
+    await world.host.mail.send({ id, delivery: "queue", body: "your lane failed" }, asUser)
+    await world.host.mailDelivery.settled()
+    await world.host.verbsFor("workers").messages({ id })
+    handed[0]!.reject(new Error("The mail was not spoken because it was put to rest."))
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+
+    expect(handed).toHaveLength(2)
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(0)
+  })
+
+  test("mail spoken before a restart is not delivered again by the next daemon", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => ({ spoken: Promise.resolve() }),
+    } as never)
+    await world.host.mail.send({ id, delivery: "queue", body: "already heard" }, asUser)
+    await Promise.resolve()
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(1)
+
+    const afterRestart: string[] = []
+    const next = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: sessionRecord(world, id)!.machine,
+      port: {
+        revive: async () => {},
+        deliverMail: async (_id, message) => {
+          afterRestart.push(message)
+          return { spoken: Promise.resolve() }
+        },
+      },
+    })
+    await next.settled()
+
+    expect(afterRestart).toEqual([])
+  })
+
+  test("mail handed over but never spoken before a restart is delivered by the next daemon", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => ({ spoken: new Promise<void>(() => {}) }),
+    } as never)
+    await world.host.mail.send({ id, delivery: "queue", body: "held when the daemon stopped" }, asUser)
+    await world.host.mailDelivery.settled()
+    expect(sessionRecord(world, id)!.mail!.spoken).toBe(0)
+
+    const afterRestart: string[] = []
+    const next = createMailDelivery({
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      machineId: sessionRecord(world, id)!.machine,
+      port: {
+        revive: async () => {},
+        deliverMail: async (_id, message) => {
+          afterRestart.push(message)
+          return { spoken: Promise.resolve() }
+        },
+      },
+    })
+    await next.settled()
+
+    expect(afterRestart).toHaveLength(1)
+    expect(afterRestart[0]).toContain("held when the daemon stopped")
+  })
+
   test("concurrent mail shares one wake of a resting session", async () => {
     const world = await openWorld()
     const id = await spawn(world)
@@ -526,6 +695,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
                 mail: {
                   revision: MAIL_MAX_MESSAGES,
                   bytes: MAIL_MAX_MESSAGES,
+                  spoken: MAIL_MAX_MESSAGES,
                   messages: Array.from(
                     { length: MAIL_MAX_MESSAGES },
                     (_unused, index) => ({
@@ -565,7 +735,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
           session.id === id
             ? {
                 ...session,
-                mail: { revision: 1, bytes: 1024 * 1024, messages: [] },
+                mail: { revision: 1, bytes: 1024 * 1024, spoken: 1, messages: [] },
               }
             : session,
         ),
@@ -1199,7 +1369,7 @@ describe("the mailbox rides its session's life", () => {
 
     expect(session.mail!.messages.map((message) => message.body)).toEqual(["durable", "answer"])
     expect(session.inputRevision).toBe(2)
-    const restoredMail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: runtime.scope("services"), writer: restored, relations: () => [], clock: testClock({ startsAt: 0 }) })
+    const restoredMail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: runtime.scope("services"), writer: restored, relations: () => [], heard: () => {}, clock: testClock({ startsAt: 0 }) })
     await restoredMail.send(input, author)
     expect(restored.current().stations[0]!.sessions[0]!.mail!.revision).toBe(2)
     await expect(restoredMail.send({ ...input, expectedInputRevision: 1 }, author)).rejects.toThrow("changed on retry")
@@ -1214,7 +1384,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
     const pending = mail.await({ session: { id, until: "gone" } }, asUser)
     const outcome = pending.catch(error => error)
     try {
@@ -1233,7 +1403,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const { timers, scheduled } = fakeTimers()
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
     mail.drain()
     expect(await mail.await({ session: { id, until: "alive" } }, asUser,
       { signal: AbortSignal.abort() })).toEqual({ kind: "session", state: "alive" })
@@ -1251,7 +1421,7 @@ describe("mail wait ownership", () => {
         const id = await spawn(world)
         const owner = runtime.scope("services")
         const { timers, scheduled } = fakeTimers()
-        const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
+        const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
         const caller = new AbortController()
         const outcome = mail.await({ message: { afterRevision: 0 } },
           { kind: "agent", sessionId: id }, { signal: caller.signal }).then(
@@ -1285,7 +1455,7 @@ describe("mail wait ownership", () => {
       const owner = runtime.scope("services")
       const caller = new AbortController()
       const { timers, scheduled } = fakeTimers()
-      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...{
+      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...{
         ...timers,
         setTimeout(callback, delayMs) {
           const handle = timers.setTimeout(callback, delayMs)
@@ -1314,7 +1484,7 @@ describe("mail wait ownership", () => {
     const { timers, scheduled } = fakeTimers()
     for (let round = 0; round < 20; round++) {
       const activation = owner.child()
-      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: activation, writer: world.writer, relations: () => [], clock: { now: () => 0, ...timers } })
+      const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: activation, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...timers } })
       for (let wait = 0; wait < 10; wait++) {
         const answer = mail.await({ session: { id, until: "gone" }, timeoutMs: 1 }, asUser)
         scheduled.at(-1)!.callback()
@@ -1335,7 +1505,7 @@ describe("mail wait ownership", () => {
     const id = await spawn(world)
     const owner = runtime.scope("services")
     const failure = new Error("timer unavailable")
-    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], clock: { now: () => 0, ...{
+    const mail = createSessionMail({mintId: () => `msg-${TEST_IDS().slice(0, 13)}`,  scope: owner, writer: world.writer, relations: () => [], heard: () => {}, clock: { now: () => 0, ...{
       setTimeout() { throw failure }, clearTimeout() {},
     } } })
     try {

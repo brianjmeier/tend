@@ -156,3 +156,55 @@ describe("an error read out of what Mermaid throws", () => {
     expect(diagramErrorOf(new Error(""))).toEqual({ message: "Mermaid refused the source" })
   })
 })
+
+describe("the doc diagram palette", () => {
+  test("adds six theme-resolved classes to every supporting grammar and preserves the source's own classes", async () => {
+    const { mermaidPaletteSource } = await import("./mermaid-render")
+    const sources = [
+      "flowchart TD\n A:::accent --> B",
+      "graph LR\n A --> B",
+      "flowchart-elk TD\n A --> B",
+      "agentflow-beta TD\n A --> B",
+      "classDiagram\n class A",
+      "classDiagram-v2\n class A",
+      "stateDiagram-v2\n A --> B",
+      "stateDiagram\n A --> B",
+      "erDiagram\n A ||--o{ B : owns",
+      "block-beta\n A",
+      "block\n A",
+      "requirementDiagram\n requirement A {\n id: 1\n text: Finding\n risk: low\n verifymethod: test\n }",
+      "quadrantChart\n A:::accent: [0.5, 0.5]",
+      'usecase-beta\n actor A\n B("Find")\n A --> B',
+    ]
+    for (const source of sources) {
+      const coloured = mermaidPaletteSource(source, theme)
+      for (const name of ["ink", "accent", "green", "amber", "brick", "muted"]) expect(coloured).toContain(`classDef ${name} `)
+      expect(coloured).toStartWith(`${source}\n`)
+      expect(await mermaidRenderer.parse(coloured)).toBeUndefined()
+    }
+    const authored = "flowchart TD\n A:::accent\n classDef accent, green fill:#fff,stroke:#123"
+    const kept = mermaidPaletteSource(authored, theme)
+    expect(kept.match(/classDef accent/g)).toHaveLength(1)
+    expect(kept).not.toContain("classDef green ")
+    expect(mermaidPaletteSource("sequenceDiagram\n A->>B: Hello", theme)).toBe("sequenceDiagram\n A->>B: Hello")
+  })
+
+  test("render errors name the original source line after palette injection", async () => {
+    const source = "flowchart TD\n A --> B\n C[["
+    const expected = await mermaidRenderer.parse(source)
+    if (expected === undefined) throw new Error("The invalid source unexpectedly parsed")
+    const result = await mermaidRenderer.render("palette-error-line", source, theme)
+    expect(result).toEqual({ error: expected })
+  })
+})
+
+test("generated palette styles fit the render budget while authored source still stops at 50,000 characters", async () => {
+  const { mermaidPaletteSource } = await import("./mermaid-render")
+  const prefix = "flowchart TD\n A[\""
+  const suffix = "\"]:::accent"
+  const source = prefix + "p".repeat(BOARD_MAX_MERMAID_CHARS - prefix.length - suffix.length) + suffix
+  await mermaidRenderer.render("palette-at-limit", source, theme)
+  const module = await loadMermaid()
+  expect(module.mermaidAPI.getConfig().maxTextSize).toBeGreaterThanOrEqual(mermaidPaletteSource(source, theme).length)
+  expect(await mermaidRenderer.render("palette-past-limit", `${source} `, theme)).toEqual({ error: { message: SOURCE_TOO_LONG } })
+})

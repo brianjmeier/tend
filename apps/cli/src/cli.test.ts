@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../daemon/src/sessions/session-files"
 import { testIds } from "../../daemon/src/test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
@@ -669,6 +670,7 @@ describe("the person's drafts, from a session's shell", () => {
       writer,
       procedures: buildProcedures({
         sessions,
+        sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},

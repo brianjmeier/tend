@@ -114,6 +114,8 @@ Done 2026-10-09: see [after F1-C](../backlog/station-foundation/f1a-baseline/REA
 
 ### F1-D · The flip
 
+Done 2026-10-10: see [after F1-D](../backlog/station-foundation/f1a-baseline/README.md#after-f1-d-the-switch-2026-10-10).
+
 One release changes light and dark values together across renderer, daemon and
 mobile (synchronized build IDs under the release contract). The board palette
 is retuned against the new paper and re-passes its ΔE and contrast rules; the

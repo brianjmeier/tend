@@ -7,7 +7,6 @@ import { LEAD_REF } from "./lead-ref";
 
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
-	"filesList", "filesStatus", "filesIndex", "filesGrep", "filesSymbols", "filesRead", "filesComplete",
 ] as const;
 export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "babysit", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
@@ -63,7 +62,6 @@ export const leadSkill = (station: string) => leadSkillOf({
 		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
 		`One Worker: \`actions.${station}.inspect\` \`{sessionId}\` its record (goal, state, result, workspace, mail); \`actions.${station}.readWorkerTranscript\` \`{workerId}\` a page of its conversation (\`read\`/\`cursor\`, or \`contentId\`/\`offset\`, page further); \`actions.${station}.readWorkerBoards\` \`{workerId}\` its boards.`,
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
-		`A Worker's own code, as its desk shows it: \`actions.${station}.filesList\`, \`filesStatus\`, \`filesIndex\`, \`filesGrep\`, \`filesSymbols\`, \`filesRead\` and \`filesComplete\` with its \`{sessionId, machine, root, path}\` — read-only; you never save into a Worker's clone. (Each is \`actions.${station}.<name>\`: \`actions.${station}.filesList\`, \`actions.${station}.filesStatus\`, \`actions.${station}.filesIndex\`, \`actions.${station}.filesGrep\`, \`actions.${station}.filesSymbols\`, \`actions.${station}.filesRead\`, \`actions.${station}.filesComplete\`.)`,
 	],
 	presses: [
 		`Words to a Worker: \`actions.${station}.replyToWorker\` with \`{workerId, text}\` — it reaches the Worker as his composer's prompt, in his voice, marked as relayed by you. "Push it" is words too.`,

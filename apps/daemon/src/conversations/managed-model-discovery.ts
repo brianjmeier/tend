@@ -279,14 +279,14 @@ export const createModelCatalogShelf = (options: {
     try {
       const inventory = await discovery.discover(program, cwd, signal)
       if (entry.runner.accepting) {
-        entry.catalog = { ...inventory, observationCwd: cwd, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false, selectable: true }
+        entry.catalog = { ...inventory, observationCwd: cwd, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false }
         options.onChanged(program)
       }
       return true
     } catch (error) {
       if (error instanceof DiscoveryCleanupFailure) throw error
       if (entry.runner.accepting && entry.catalog) {
-        entry.catalog = { ...entry.catalog, stale: true, selectable: false }
+        entry.catalog = { ...entry.catalog, stale: true }
         options.onChanged(program)
       }
       return false

@@ -11,6 +11,7 @@ export type ScreenSession = {
 	machine?: string;
 	createdAt?: string;
 	lastActiveAt?: string;
+	lastPromptAt?: string;
 	inputRevision?: number;
 	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ConversationAsk };
 };

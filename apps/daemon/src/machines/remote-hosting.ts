@@ -7,11 +7,13 @@ import {
   open,
   readFile,
   readdir,
+  readlink,
   rename,
   rm,
+  symlink,
 } from "node:fs/promises"
 import { constants } from "node:fs"
-import { dirname, join } from "node:path"
+import { dirname, join, posix } from "node:path"
 
 import { createSerialWorker } from "../runtime/serial-worker"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -425,14 +427,16 @@ const readManifest = async (
   }
 }
 
-export type CarryEntryKind = "file" | "directory" | "other"
+export type CarryEntryKind = "file" | "directory" | "link" | "other"
 
 export type CarryEntry = { readonly kind: CarryEntryKind; readonly ino: number; readonly mtimeMs: number; readonly mode: number }
 
 export type CarryFilesystem = {
   entry(path: string): Promise<CarryEntry | null>
   read(path: string): Promise<Uint8Array>
+  readLink(path: string): Promise<string>
   create(path: string, bytes: Uint8Array, mode: number): Promise<void>
+  createLink(target: string, path: string): Promise<void>
   append(path: string, text: string): Promise<void>
   rename(from: string, to: string): Promise<void>
   remove(path: string): Promise<void>
@@ -450,12 +454,14 @@ export const nodeCarryFilesystem: CarryFilesystem = {
   entry: async (path) => {
     const stat = await lstat(path).catch((error: unknown) => missingAs(error, null))
     if (stat === null) return null
+    if (stat.isSymbolicLink()) return { kind: "link", ino: stat.ino, mtimeMs: stat.mtimeMs, mode: stat.mode }
     return { kind: stat.isFile() ? "file" : stat.isDirectory() ? "directory" : "other", ino: stat.ino, mtimeMs: stat.mtimeMs, mode: stat.mode }
   },
   read: async (path) => {
     const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW)
     try { return new Uint8Array(await handle.readFile()) } finally { await handle.close() }
   },
+  readLink: (path) => readlink(path),
   create: async (path, bytes, mode) => {
     const handle = await open(path, "wx", mode)
     try {
@@ -463,6 +469,9 @@ export const nodeCarryFilesystem: CarryFilesystem = {
       await handle.chmod(mode)
       await handle.sync()
     } finally { await handle.close() }
+  },
+  createLink: async (target, path) => {
+    await symlink(target, path)
   },
   append: async (path, text) => {
     const handle = await open(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600)
@@ -500,7 +509,7 @@ export type CarryHosting = {
 
 export const CARRY_RUN_DEADLINE_MS = 10 * 60_000
 
-export type CarryUploadFile = { readonly path: string; readonly contents: string; readonly executable: boolean }
+export type CarryUploadFile = { readonly path: string; readonly contents: string; readonly executable: boolean; readonly link: string | null }
 
 export type HostCarrySyncInput = {
   readonly machineId: string
@@ -528,7 +537,7 @@ export type CarryReceipt = {
   readonly runFailed: string | null
 }
 
-type StagedCarryFile = { readonly path: string; readonly byteLength: number; readonly sha256: string; readonly executable: boolean }
+type StagedCarryFile = { readonly path: string; readonly byteLength: number; readonly sha256: string; readonly executable: boolean; readonly link: string | null }
 type StagedCarry = { readonly version: 1; readonly digest: string; readonly run: readonly string[]; readonly files: readonly StagedCarryFile[] }
 type LedgerEntry = { readonly path: string; readonly byteLength: number; readonly sha256: string }
 
@@ -545,6 +554,20 @@ const decodeCarryPath = (path: unknown): string[] => {
     throw refused()
   }
   return parts
+}
+
+const decodeCarryLink = (path: string, link: unknown): string | null => {
+  if (link === null) return null
+  if (
+    typeof link !== "string" || link.length === 0 || link.length > 1024 || link.startsWith("/") ||
+    link.includes("\\") || /[\u0000-\u001f\u007f\u0085\u2028\u2029]/.test(link)
+  ) throw refused()
+  const segments = link.split("/")
+  const climbs = segments.findIndex(segment => segment !== "..")
+  const names = segments.slice(climbs)
+  const isDescending = climbs !== -1 && names.length > 0 && names.every(segment => segment.length > 0 && segment !== "." && segment !== ".." && segment.length <= 255)
+  if (!isDescending || climbs > path.split("/").length - 1) throw refused()
+  return link
 }
 
 const decodeCarryIdentity = (input: { readonly machineId: unknown; readonly stationId: unknown; readonly carry: unknown }, machineId: string): { slot: string; digest: string } => {
@@ -564,7 +587,8 @@ const decodeStagedCarry = (value: unknown, digest: string): StagedCarry => {
     if (!isRecord(file) || typeof file.path !== "string" || !Number.isSafeInteger(file.byteLength) || typeof file.sha256 !== "string" ||
       !transferDigestValue.test(file.sha256) || typeof file.executable !== "boolean") throw refused()
     decodeCarryPath(file.path)
-    return { path: file.path, byteLength: file.byteLength as number, sha256: file.sha256, executable: file.executable }
+    const link = decodeCarryLink(file.path, file.link)
+    return { path: file.path, byteLength: file.byteLength as number, sha256: file.sha256, executable: file.executable, link }
   })
   if (carriedTreeDigest(files, value.run as string[], sha256Of) !== digest) throw refused()
   return { version: 1, digest, run: value.run as string[], files }
@@ -1487,9 +1511,10 @@ export const startRemoteHostingController = (options: {
     const files = carry.files.map((file: unknown) => {
       if (!isRecord(file) || typeof file.executable !== "boolean") throw refused()
       const parts = decodeCarryPath(file.path)
+      const path = parts.join("/")
+      const link = decodeCarryLink(path, file.link)
       const bytes = decodeBase64(file.contents, maximumBytes - total, decode)
       total += bytes.byteLength
-      const path = parts.join("/")
       if (paths.has(path) || directories.has(path)) throw refused()
       paths.add(path)
       for (let index = 1; index < parts.length; index++) {
@@ -1497,7 +1522,11 @@ export const startRemoteHostingController = (options: {
         if (paths.has(directory)) throw refused()
         directories.add(directory)
       }
-      return { path, parts, bytes, sha256: sha256Of(bytes), executable: file.executable }
+      if (link !== null) {
+        if (bytes.byteLength !== 0) throw refused()
+        return { path, parts, bytes, sha256: sha256Of(Buffer.from(link)), executable: false, link }
+      }
+      return { path, parts, bytes, sha256: sha256Of(bytes), executable: file.executable, link }
     })
     return { run: carry.run as string[], files }
   }
@@ -1517,7 +1546,7 @@ export const startRemoteHostingController = (options: {
         version: 1,
         digest,
         run: upload.run,
-        files: upload.files.map(file => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: file.sha256, executable: file.executable })),
+        files: upload.files.map(file => ({ path: file.path, byteLength: file.bytes.byteLength, sha256: file.sha256, executable: file.executable, link: file.link })),
       }
       if (carriedTreeDigest(staged.files, staged.run, sha256Of) !== digest) throw refused()
       const incomingName = `${CARRY_INCOMING_PREFIX}${options.randomId()}`
@@ -1525,8 +1554,10 @@ export const startRemoteHostingController = (options: {
       try {
         if (!(await ensureCarryDirectories(places.staging, [incomingName, "files"]))) throw refused()
         for (const file of upload.files) {
-          if (!(await ensureCarryDirectories(join(incoming, "files"), file.parts.slice(0, -1)))) throw refused()
-          await carryFiles.create(join(incoming, "files", ...file.parts), file.bytes, 0o600)
+          if (file.link === null) {
+            if (!(await ensureCarryDirectories(join(incoming, "files"), file.parts.slice(0, -1)))) throw refused()
+            await carryFiles.create(join(incoming, "files", ...file.parts), file.bytes, 0o600)
+          }
         }
         await carryFiles.create(join(incoming, "manifest.json"), new TextEncoder().encode(JSON.stringify(staged)), 0o600)
         await carryFiles.removeTree(join(places.staging, digest))
@@ -1566,8 +1597,11 @@ export const startRemoteHostingController = (options: {
       const kept = ledger.get(path)
       if (kept !== undefined) next.set(path, kept)
     }
-    const digestOnMachine = async (path: string, entry: CarryEntry | null): Promise<string | null> =>
-      entry?.kind === "file" ? sha256Of(await carryFiles.read(path)) : null
+    const digestOnMachine = async (path: string, entry: CarryEntry | null): Promise<string | null> => {
+      if (entry?.kind === "file") return sha256Of(await carryFiles.read(path))
+      if (entry?.kind === "link") return sha256Of(Buffer.from(await carryFiles.readLink(path)))
+      return null
+    }
     const journal = (path: string, sha256: string | null) =>
       carryFiles.append(places.journal, `${JSON.stringify({ path, sha256 })}\n`)
 
@@ -1583,34 +1617,61 @@ export const startRemoteHostingController = (options: {
         continue
       }
       const before = await carryFiles.entry(target)
-      if (before !== null && before.kind !== "file") {
-        conflict(null)
-        continue
-      }
-      const now = await digestOnMachine(target, before)
-      if (before !== null && now === file.sha256 && isExecutable(before) === file.executable) {
-        skipped.push(file.path)
+      if (file.link !== null) {
+        if (before !== null && before.kind !== "link") {
+          conflict(await digestOnMachine(target, before))
+        } else {
+          const now = before === null ? null : sha256Of(Buffer.from(await carryFiles.readLink(target)))
+          if (now === file.sha256) {
+            skipped.push(file.path)
+            next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
+          } else if (now !== null && !isOurs(file.path, now)) {
+            conflict(now)
+          } else {
+            await journal(file.path, file.sha256)
+            const incoming = join(places.slot, `${CARRY_INCOMING_PREFIX}${options.randomId()}`)
+            await carryFiles.createLink(file.link, incoming)
+            const after = await carryFiles.entry(target)
+            if (!sameCarryEntry(before, after)) {
+              await carryFiles.remove(incoming)
+              conflict(await digestOnMachine(target, after))
+            } else {
+              await carryFiles.rename(incoming, target)
+              written.push(file.path)
+              next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
+            }
+          }
+        }
+      } else {
+        if (before !== null && before.kind !== "file") {
+          conflict(await digestOnMachine(target, before))
+          continue
+        }
+        const now = await digestOnMachine(target, before)
+        if (before !== null && now === file.sha256 && isExecutable(before) === file.executable) {
+          skipped.push(file.path)
+          next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
+          continue
+        }
+        if (now !== null && now !== file.sha256 && !isOurs(file.path, now)) {
+          conflict(now)
+          continue
+        }
+        const bytes = await carryFiles.read(join(places.staging, staged.digest, "files", ...parts))
+        if (sha256Of(bytes) !== file.sha256) throw refused()
+        await journal(file.path, file.sha256)
+        const incoming = join(places.slot, `${CARRY_INCOMING_PREFIX}${options.randomId()}`)
+        await carryFiles.create(incoming, bytes, file.executable ? 0o700 : 0o600)
+        const after = await carryFiles.entry(target)
+        if (!sameCarryEntry(before, after)) {
+          await carryFiles.remove(incoming)
+          conflict(await digestOnMachine(target, after))
+          continue
+        }
+        await carryFiles.rename(incoming, target)
+        written.push(file.path)
         next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
-        continue
       }
-      if (now !== null && now !== file.sha256 && !isOurs(file.path, now)) {
-        conflict(now)
-        continue
-      }
-      const bytes = await carryFiles.read(join(places.staging, staged.digest, "files", ...parts))
-      if (sha256Of(bytes) !== file.sha256) throw refused()
-      await journal(file.path, file.sha256)
-      const incoming = join(places.slot, `${CARRY_INCOMING_PREFIX}${options.randomId()}`)
-      await carryFiles.create(incoming, bytes, file.executable ? 0o700 : 0o600)
-      const after = await carryFiles.entry(target)
-      if (!sameCarryEntry(before, after)) {
-        await carryFiles.remove(incoming)
-        conflict(await digestOnMachine(target, after))
-        continue
-      }
-      await carryFiles.rename(incoming, target)
-      written.push(file.path)
-      next.set(file.path, { path: file.path, byteLength: file.byteLength, sha256: file.sha256 })
     }
 
     const carried = new Set(staged.files.map(file => file.path))
@@ -1618,8 +1679,10 @@ export const startRemoteHostingController = (options: {
     for (const path of tracked) {
       const target = join(places.slot, ...decodeCarryPath(path))
       const before = await carryFiles.entry(target)
-      if (before === null || before.kind !== "file") continue
-      const now = sha256Of(await carryFiles.read(target))
+      if (before === null || (before.kind !== "file" && before.kind !== "link")) continue
+      const now = before.kind === "link"
+        ? sha256Of(Buffer.from(await carryFiles.readLink(target)))
+        : sha256Of(await carryFiles.read(target))
       if (!isOurs(path, now)) {
         conflicts.push({ path, carried: null, onMachine: now })
         keepLedger(path)

@@ -10,6 +10,7 @@ import type {
   ConversationWithdrawInput,
   AgentProgram,
   ChildTransport,
+  ProgramEffort,
   ConversationAnswer,
   ConversationAskRequest,
   ConversationEvent,
@@ -830,6 +831,7 @@ export const fakeAgent = (options?: { executable?: string; args?: string[]; deli
   const transport = fakeAgentTransport(options?.deliveries)
   return Object.freeze({
     id: "fake-agent",
+    effort: { kind: "none" } satisfies ProgramEffort,
     files,
     command: ({ stateDir, files: prepared, resume, newId }: Parameters<AgentProgram["command"]>[0]) => {
       const script = prepared?.["fake-agent.mjs"]

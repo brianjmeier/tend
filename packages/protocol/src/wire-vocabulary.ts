@@ -38,6 +38,7 @@ export const ICON_NAMES = Object.freeze([
   "brain",
   "terminal",
   "file",
+  "folder",
   "wrench",
   "package",
   "pointer",
@@ -100,6 +101,7 @@ export const FRAME_KINDS = Object.freeze([
   "station-unavailable",
   "duplicate-id",
   "provisioning",
+  "building",
   "reconnecting",
   "reload-failing",
   "unpinned-activation",
@@ -129,7 +131,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 export const WIRE_PROTOCOL_VERSION = 1
 
-export const TEND_BUILD_VERSION = "0.0.1-alpha.90"
+export const TEND_BUILD_VERSION = "0.0.1-alpha.97"
 
 declare const TEND_BUILD_METADATA: string | undefined
 

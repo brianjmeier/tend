@@ -7,7 +7,7 @@ const destination = { station: "design", board: "map" }
 const source = "mindmap\n  root[Root]\n    First\n      One\n    Second\n      Two"
 const insert = (text = source) => {
   const patch = mermaidMindmap(text, { destination, board: { revision: 0, shapes: [] }, namespace: "idea", origin: { x: 0, y: 0 } }).patch
-  return applyBoardPatch({ map: { revision: 0, shapes: [] } }, "map", patch.ops, () => false)!.map!
+  return applyBoardPatch({ map: { revision: 0, shapes: [] } }, "map", patch.ops, () => false, { artifacts: "agent" })!.map!
 }
 const revise = (text: string, board: ReturnType<typeof insert>) => reviseMindmap(text, { destination, board, namespace: "idea" })
 
@@ -27,7 +27,7 @@ test("canonical source has two-space indentation and board top-to-bottom sibling
   if (first.kind !== "text" || second.kind !== "text") throw new Error("expected text")
   const reordered = applyBoardPatch({ map: board }, "map", [
     { op: "set", id: first.id, fields: { y: second.y + 200 } },
-  ], () => false)!.map!
+  ], () => false, { artifacts: "agent" })!.map!
   expect(mindmapSource(reordered, "idea").source).toContain("    Second\n      Two\n    First\n      One")
   expect(revise(mindmapSource(reordered, "idea").source, reordered).unchanged).toBe(true)
 })
@@ -36,9 +36,9 @@ test("a hand-moved child keeps its position when a sibling is added", () => {
   const board = insert()
   const child = board.shapes.find(shape => shape.kind === "text" && shape.text === "First")!
   if (child.kind !== "text") throw new Error("expected text")
-  const moved = applyBoardPatch({ map: board }, "map", [{ op: "set", id: child.id, fields: { x: child.x + 90 } }], () => false)!.map!
+  const moved = applyBoardPatch({ map: board }, "map", [{ op: "set", id: child.id, fields: { x: child.x + 90 } }], () => false, { artifacts: "agent" })!.map!
   const plan = revise("mindmap\n  root[Root]\n    First\n      One\n    New\n    Second\n      Two", moved)
-  const changed = applyBoardPatch({ map: moved }, "map", plan.patch.ops, () => false)!.map!
+  const changed = applyBoardPatch({ map: moved }, "map", plan.patch.ops, () => false, { artifacts: "agent" })!.map!
   expect(changed.shapes.find(shape => shape.id === child.id)).toMatchObject({ x: child.x + 90 })
   expect(changed.shapes.some(shape => shape.kind === "text" && shape.text === "New")).toBe(true)
   const canonical = mindmapSource(changed, "idea").source
@@ -54,7 +54,7 @@ test("foreign rewiring refuses by line ID without a patch", () => {
   const foreign = { id: "foreign", kind: "text" as const, x: 900, y: 0, text: "foreign" }
   const rewired = applyBoardPatch({ map: { ...board, shapes: [...board.shapes, foreign] } }, "map", [
     { op: "set", id: line.id, fields: { to: foreign.id } },
-  ], () => false)!.map!
+  ], () => false, { artifacts: "agent" })!.map!
   expect(() => mindmapSource(rewired, "idea")).toThrow(line.id)
   expect(() => revise(source, rewired)).toThrow("foreign")
 })
@@ -64,7 +64,7 @@ test("a changed explicit label updates in place and leaves a bound text branch a
   const root = board.shapes.find(shape => shape.kind === "rect")!
   const plan = revise("mindmap\n  root[New Root]\n    First\n      One\n    Second\n      Two", board)
   expect(plan.summary.changed).toBe(1)
-  const changed = applyBoardPatch({ map: board }, "map", plan.patch.ops, () => false)!.map!
+  const changed = applyBoardPatch({ map: board }, "map", plan.patch.ops, () => false, { artifacts: "agent" })!.map!
   expect(changed.shapes.find(shape => shape.id === root.id)).toMatchObject({ text: "New Root" })
   expect(changed.shapes.filter(shape => shape.kind === "line")).toHaveLength(4)
 })

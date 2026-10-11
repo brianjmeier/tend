@@ -7,7 +7,7 @@ import type {
 import { listedSessions } from "./listed-sessions"
 
 export type TendObservedSession = Readonly<Pick<TendBoardSession,
-  "id" | "callsign" | "displayName" | "alive" | "machine" | "createdAt" | "lastActiveAt" | "parentId"
+  "id" | "callsign" | "displayName" | "alive" | "machine" | "createdAt" | "lastActiveAt" | "lastPromptAt" | "parentId"
 >> & {
   readonly conversation?: Readonly<Pick<TendBoardConversation, "program" | "status" | "model">>
 }
@@ -49,6 +49,7 @@ export const observeStations = (state: TendClientState): TendObservedStations | 
         id: session.id, callsign: session.callsign, displayName: session.displayName, alive: session.alive, machine: session.machine,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+        ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
         ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
         ...(session.conversation === undefined ? {} : { conversation: {
           program: session.conversation.program, status: session.conversation.status,

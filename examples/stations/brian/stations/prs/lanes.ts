@@ -93,15 +93,15 @@ const tellHeld = (pr: PullRequest, review: Review, io: Io) => {
 
 export type ReviewLanding = { kind: "landed"; kept: Review | null } | { kind: "moved" }
 export type ReviewRoute = {
-  lane: "review" | "self-review"
-  isPublic: boolean
-  returnsToAuthor: boolean
-  launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
-  brief: (pr: PullRequest, me: string, closer: boolean) => string
-  landing: string
-  preparation: string
-  land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<ReviewLanding>
-  hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
+  readonly lane: "review" | "self-review"
+  readonly isPublic: boolean
+  readonly returnsToAuthor: boolean
+  readonly launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
+  readonly brief: (pr: PullRequest, me: string, closer: boolean) => string
+  readonly landing: string
+  readonly preparation: string
+  readonly land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<ReviewLanding>
+  readonly hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
 const onGitHub: ReviewRoute = {
   lane: "review",
@@ -174,10 +174,10 @@ export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {
   return closeComment(pr.gh.head, said)
 }
 
-const mine = [isCaughtUp, isMine, isOpen]
-const theirs = [isCaughtUp, isNotMine, isOpen]
-const idle = [isNotMuted, isNotStopping, isNotBusy, hasNoOpenQuestion]
-const unclaimed = [...idle, hasNoDraft]
+const mine = [isCaughtUp, isMine, isOpen] as const
+const theirs = [isCaughtUp, isNotMine, isOpen] as const
+const idle = [isNotMuted, isNotStopping, isNotBusy, hasNoOpenQuestion] as const
+const unclaimed = [...idle, hasNoDraft] as const
 
 export const fixLane: Lane = {
   name: "fix",

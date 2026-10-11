@@ -4,44 +4,23 @@ import type { TendMachineFileUpload, TendUploadedFile } from "../../../protocol/
 export const MAX_ATTACHED_IMAGES = 4
 export const MAX_ATTACHED_FILES = 8
 const MAX_IMAGE_BYTES = 8 * 1024 * 1024
-const MAX_FILE_BYTES = 10 * 1024 * 1024
-
-const fileData = async (file: File): Promise<string> => {
-  const bytes = new Uint8Array(await file.arrayBuffer())
-  let binary = ""
-  for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000))
-  }
-  return btoa(binary)
-}
 
 export const isImage = (file: { readonly type?: string; readonly mimeType?: string }): boolean =>
   (file.type ?? file.mimeType ?? "").startsWith("image/")
 
-export const uploadFromFile = async (
+export const uploadFromFile = (
   file: File,
   note: string | null,
-): Promise<{ readonly upload: TendMachineFileUpload } | { readonly refusal: string }> => {
-  const limit = isImage(file) ? MAX_IMAGE_BYTES : MAX_FILE_BYTES
-  if (file.size <= 0 || file.size > limit) {
-    return {
-      refusal: isImage(file)
-        ? `“${file.name}” must be a readable image under 8 MiB.`
-        : `“${file.name}” must be a readable file between 1 byte and 10 MiB.`,
-    }
-  }
-  try {
-    return {
-      upload: {
-        name: file.name || "file",
-        mimeType: file.type || "application/octet-stream",
-        sizeBytes: file.size,
-        data: await fileData(file),
-        note,
-      },
-    }
-  } catch {
-    return { refusal: `“${file.name}” could not be read.` }
+): { readonly upload: TendMachineFileUpload } | { readonly refusal: string } => {
+  if (file.size <= 0) return { refusal: `“${file.name}” is empty.` }
+  if (isImage(file) && file.size > MAX_IMAGE_BYTES) return { refusal: `“${file.name}” must be an image under 8 MiB.` }
+  return {
+    upload: {
+      name: file.name || "file",
+      mimeType: file.type || "application/octet-stream",
+      content: file,
+      note,
+    },
   }
 }
 

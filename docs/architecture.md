@@ -339,14 +339,19 @@ served the same snapshots without the person's draft board comments
 (`apps/daemon/src/boards/draft-privacy.ts`); the person's socket and paired
 devices receive drafts so an unsent comment follows the person between
 devices.
-The user-only `machines.upload` and `machines.discard` infrastructure calls
-address a machine rather than a session. The machine strategy executes them
-in process for local stations or forwards them to the owning SSH daemon.
+The user-only `machines.upload.begin`, `machines.upload.append`,
+`machines.upload.complete` and `machines.discard` infrastructure calls address
+a machine rather than a session. The machine strategy executes them in process
+for local stations or forwards them to the owning SSH daemon. An upload has no
+size cap: the client sends it in 8 MiB pieces at consecutive offsets, `begin`
+reserves its declared size against the machine's attachment allowance and
+free-space reserve, and an upload left idle for ten minutes is dropped.
 
 Request budgets are defined by `packages/protocol/src/request-limits.ts` and
 mirrored in `native/tend-shell/src/request_limits.rs`: ordinary request bodies
-cap at 64 KiB; only `POST /v1/rpc/machines.upload` gets 16 MiB to carry a
-base64-encoded file of up to 10 MiB. The daemon, phone gateway, relay, and native
+cap at 64 KiB; only `POST /v1/rpc/machines.upload.append` gets room for one
+base64-encoded piece of a file (`MACHINE_UPLOAD_CHUNK_BYTES`, 8 MiB) plus the
+ordinary bound. The daemon, phone gateway, relay, and native
 proxies apply the route-specific limit while reading the body. Sealed control
 frames reserve the further base64 expansion and envelope overhead. Transport
 chunking or an absent `Content-Length` does not bypass the budget.
@@ -445,8 +450,8 @@ No wait it makes on the peer is unbounded: unary calls and view reads have
 the five-second deadline, the board stream's header fetch the same, the
 board stream's reads and the forwarded conversation stream's reads a
 five-minute idle bound (the hosting daemon says "still here" every minute),
-and `machines.upload` forwards under `uploadDeadlineMs` (sixty seconds plus
-two per MiB, `request-limits.ts`). Every refusal it raises is a
+and `machines.upload.append` forwards under `uploadDeadlineMs` of one whole
+piece (sixty seconds plus two per MiB, `request-limits.ts`). Every refusal it raises is a
 `MachineUnavailable` carrying the unchanged speakable sentence plus a
 `reason` — `transport`, `deadline`, `refused`, `skew`, `local`,
 `daemon-not-running` — and a `cause`; a protocol refusal and a hello of

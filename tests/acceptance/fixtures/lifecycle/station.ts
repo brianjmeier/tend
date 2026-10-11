@@ -210,7 +210,9 @@ export const lifecycleStation = (ports: {
                 await ports.store.update((state) => { workerIn(state, slot).sessionId = spawned.id; (state.observedAlive ??= {})[slot] = true })
                 await draw(tend, { ...worker, sessionId: spawned.id })
               } catch (error) {
-                await ports.store.update((state) => { workerIn(state, slot).launchFailure = { message: error instanceof Error ? error.message : String(error) } })
+                const message = error instanceof Error ? error.message : String(error)
+                await ports.store.update((state) => { workerIn(state, slot).launchFailure = { message } })
+                if (supervisor) await tend.sessions.send({ id: supervisor, body: `${input.goal}: failed before it started: ${message}`, delivery: "queue" })
               }
             })()
             return { result, teardown: () => result }

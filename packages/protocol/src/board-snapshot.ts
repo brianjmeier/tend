@@ -1,3 +1,4 @@
+import type { SessionRevealed } from "./session-reveal"
 import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
@@ -60,8 +61,10 @@ export type WireSession = {
   conversation?: WireConversationSummary
   createdAt?: string
   lastActiveAt?: string
+  lastPromptAt?: string
   parentId?: string
   desk?: string
+  reveal?: SessionRevealed
   unlisted?: true
 }
 

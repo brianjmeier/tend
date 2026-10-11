@@ -1,4 +1,4 @@
-export type Check<F, G extends F = F, K extends string = "refused"> = { name: string; reason: string; hold: K; waits: boolean; holds: (f: F) => f is G }
+export type Check<F, G extends F = F, K extends string = "refused"> = { readonly name: string; readonly reason: string; readonly hold: K; readonly waits: boolean; readonly holds: (f: F) => f is G }
 export type Refusal<K extends string> = { name: string; hold: K; reason: string }
 export type Evidence = { name: string; reason: string; passed: boolean }
 export type Branch<F, R> = { name: string; checks: readonly Check<F, F, string>[]; value: (f: F) => R }
@@ -8,7 +8,7 @@ export type Gate<K extends string> = { kind: "open"; checks: Evidence[] } | { ki
 
 type UnionToIntersection<U> = (U extends unknown ? (k: U) => void : never) extends (k: infer I) => void ? I : never
 type GuardOf<C> = C extends Check<any, infer G, any> ? G : never
-export type Narrowed<F, Cs extends readonly Check<F, any, any>[]> = F & UnionToIntersection<GuardOf<Cs[number]>>
+type Narrowed<F, Cs extends readonly Check<F, any, any>[]> = F & UnionToIntersection<GuardOf<Cs[number]>>
 
 export const engineFor = <F>() => {
   const check = (name: string, reason: string, holds: (f: F) => boolean): Check<F, F> =>

@@ -1,3 +1,7 @@
+import { replacePageLabel } from "../boards/page-source"
+import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
+import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
+import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
   BOARD_MAX_BYTES,
@@ -10,6 +14,7 @@ import {
   BOARDS_MAX_PER_SESSION,
   cloneBoard,
   decodeBoardShape,
+  decodeBoardPlacement,
   mergeShapeFields,
   isBoxKind,
   isFramedKind,
@@ -30,7 +35,6 @@ import {
 } from "../../../../packages/boards/src/board-geometry"
 import { boardDrawing } from "../../../../packages/boards/src/board-comments"
 import { fitBoxToText } from "../../../../packages/boards/src/board-text"
-import { routeBoard } from "../../../../packages/boards/src/board-route"
 import type { MailCaller } from "./session-mail"
 import type {
   StationRecord,
@@ -56,7 +60,6 @@ import {
   type BoardReadBoard,
   type SpawnLink,
 } from "../../../../packages/tend/src/index"
-import { layoutBoardText } from "../../../../packages/boards/src/board-layout"
 import { pageRemovalsOf, type PageReport } from "../../../../packages/boards/src/page-policy"
 import { boardToImage } from "../boards/board-image"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -132,6 +135,25 @@ const decodeOps = (value: unknown[]): BoardOp[] => {
     if (!isRecord(entry)) speakably(`ops[${index}] must be an object.`)
     const where = `ops[${index}] (${String(entry.op)})`
     switch (entry.op) {
+      case "edit": {
+        only(entry, ["id", "element", "before", "after"], where)
+        if (typeof entry.element !== "string" || entry.element.length === 0 || entry.element.length > 1024) speakably(`${where}.element must name an element id.`)
+        if (typeof entry.before !== "string" || typeof entry.after !== "string" || entry.before.length > BOARD_COMMENT_MAX_CHARS || entry.after.length > BOARD_COMMENT_MAX_CHARS) speakably(`${where} needs before and after labels of at most ${BOARD_COMMENT_MAX_CHARS} characters.`)
+        return { op: "edit", id: id(entry.id, `${where}.id`), element: entry.element, before: entry.before, after: entry.after }
+      }
+      case "mark": {
+        only(entry, ["id", "part", "quote"], where)
+        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
+        return { op: "mark", id: id(entry.id, `${where}.id`), part: entry.part, quote: decodeBoardCommentElement(entry.quote, `${where}.quote`, refuse) }
+      }
+      case "measure": {
+        only(entry, ["id", "part", "anchor", "placement", "gone"], where)
+        if (entry.part !== "shape" && entry.part !== "from" && entry.part !== "to") speakably(`${where}.part must be shape, from or to.`)
+        if (typeof entry.gone !== "boolean") speakably(`${where}.gone must be a boolean.`)
+        const probe = decodeBoardShape({ id: "probe", kind: "text", x: 0, y: 0, text: "", anchor: entry.anchor }, where, refuse)
+        if (probe.anchor === undefined) speakably(`${where} needs an anchor.`)
+        return { op: "measure", id: id(entry.id, `${where}.id`), part: entry.part, anchor: probe.anchor, placement: decodeBoardPlacement(entry.placement, where, refuse), gone: entry.gone }
+      }
       case "add": {
         for (const key of Object.keys(entry)) {
           if (!["op", "shape", "at"].includes(key)) speakably(`${where} does not take "${key}".`)
@@ -583,6 +605,23 @@ const noBoardTargets: BoardTargetCheck = (_to, where) => {
   speakably(`${where}: this board takes no links to other boards.`)
 }
 
+const isAnchored = (shape: BoardShape): boolean =>
+  boardAnchorParts(shape).some((part) => part.value.anchor !== undefined)
+
+const withoutMarksOn = (board: BoardRecord, shapeIds: ReadonlySet<string>): BoardRecord => {
+  const comments = board.comments
+  if (comments === undefined || shapeIds.size === 0) return board
+  const kept = comments.filter((comment) =>
+    comment.marked === undefined || comment.state !== "draft" || !shapeIds.has(comment.marked.shape),
+  )
+  if (kept.length === comments.length) return board
+  if (kept.length === 0) {
+    const { comments: _drafts, ...drawing } = board
+    return drawing
+  }
+  return { ...board, comments: kept }
+}
+
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -594,7 +633,9 @@ export const applyBoardPatch = (
     shelf?: Shelf
     create?: boolean
     boardTarget?: BoardTargetCheck
-  } = {},
+    anchorReports?: BoardAnchorReport[]
+    artifacts: { at: string; mintId: () => string } | "agent"
+  },
 ): BoardsRecord | undefined => {
   const {
     selector = "user",
@@ -619,6 +660,7 @@ export const applyBoardPatch = (
   let board: BoardRecord = existing ?? { revision: 0, shapes: [] }
   let dropped = false
   const touched = new Set<string>()
+  const unmarked = new Set<string>()
   let moved = false
   const refuse: Refuse = (detail) => speakably(`${detail}.`)
   const shapeAt = (id: string, where: string) => {
@@ -638,6 +680,33 @@ export const applyBoardPatch = (
     }
     const where = `ops[${at}] (${op.op})`
     switch (op.op) {
+      case "edit": {
+        if (selector !== "user") speakably("Only the person edits page labels in place.")
+        if (options.artifacts === "agent") speakably("A label edit needs the person's artifact timestamp.")
+        const page = board.shapes.find(shape => shape.id === op.id)
+        if (page?.kind !== "html") speakably("A label edit names an HTML page.")
+        const html = replacePageLabel(page.html, op.element, op.before, op.after)
+        const edited = decodeBoardShape({ ...page, html }, `shape ${page.id}`, refuse)
+        board = { ...board, shapes: board.shapes.map(shape => shape.id === page.id ? edited : shape) }
+        board = personArtifact(board, op, options.artifacts.at, options.artifacts.mintId())
+        moved = true
+        break
+      }
+      case "mark":
+        if (selector !== "user") speakably("Only the person sends anchored marks.")
+        if (options.artifacts === "agent") speakably("A mark needs the person's artifact timestamp.")
+        board = personArtifact(board, op, options.artifacts.at, options.artifacts.mintId())
+        break
+      case "measure": {
+        if (selector !== "user") speakably("Only the person measures page anchors.")
+        const next = measureBoardAnchor(board, op)
+        if (next !== board && op.gone) {
+          options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
+          unmarked.add(op.id)
+        }
+        board = next
+        return
+      }
       case "add": {
         if (op.shape.kind === "mermaid") {
           speakably(`${where}: new Mermaid blocks are unavailable; convert supported Mermaid with boardMermaid to editable shapes.`)
@@ -664,6 +733,7 @@ export const applyBoardPatch = (
         if (!sameBoardLink(standing.link, op.shape.link)) {
           speakably(`${where}: a replace carries the shape's link through unchanged — use link/unlink to change it.`)
         }
+        if (isAnchored(standing) && !isAnchored(op.shape)) unmarked.add(op.shape.id)
         replace(index, op.shape)
         touched.add(op.shape.id)
         moved = true
@@ -684,6 +754,7 @@ export const applyBoardPatch = (
         if (merged.kind === "mermaid" && standing.kind !== "mermaid") {
           speakably(`${where}: new Mermaid blocks are unavailable; set may edit only an existing Mermaid block under the same id.`)
         }
+        if (isAnchored(standing) && !isAnchored(merged)) unmarked.add(op.id)
         replace(index, merged)
         touched.add(op.id)
         moved = true
@@ -691,6 +762,7 @@ export const applyBoardPatch = (
       }
       case "remove": {
         const index = shapeAt(op.id, where)
+        unmarked.add(op.id)
         const { selection: standingSelection, selectedBy, ...rest } = board
         const selection = standingSelection?.filter((id) => id !== op.id) ?? []
         board = {
@@ -755,6 +827,7 @@ export const applyBoardPatch = (
     delete boards[boardId]
     return Object.keys(boards).length === 0 ? undefined : boards
   }
+  if (unmarked.size > 0) board = withoutMarksOn(board, unmarked)
   if (touched.size > 0) {
     board = {
       ...board,
@@ -773,7 +846,37 @@ export const applyBoardPatch = (
       }),
     }
   }
-  if (moved) board = routeBoard(layoutBoardText(board))
+  for (const shape of board.shapes) {
+    for (const { value } of boardAnchorParts(shape)) {
+      if (value.anchor !== undefined) {
+        const page = board.shapes.find(candidate => candidate.id === value.anchor!.page)
+        const prior = existing?.shapes.find(candidate => candidate.id === value.anchor!.page)
+        if (page?.kind !== "html" && !(page === undefined && prior?.kind === "html")) speakably(`Shape ${shape.id} anchor page ${value.anchor.page} must be an HTML shape.`)
+      }
+    }
+  }
+  const settledAnchors = settleBoardAnchors(board, existing ?? board)
+  board = settledAnchors.board
+  if (board !== existing) options.anchorReports?.push(...settledAnchors.reports)
+  for (const shape of board.shapes) {
+    for (const part of boardAnchorParts(shape)) {
+      if (part.value.anchor !== undefined) {
+        const anchor = part.value.anchor
+        const page = board.shapes.find(candidate => candidate.id === anchor.page)
+        if (page?.kind !== "html") speakably(`Shape ${shape.id} anchor page ${anchor.page} must be an HTML shape.`)
+        const seen = new Set([shape.id])
+        let parent: BoardShape | undefined = page
+        while (parent?.anchor !== undefined) {
+          if (seen.has(parent.id)) speakably(`Shape ${shape.id} has a cyclic page anchor.`)
+          seen.add(parent.id)
+          parent = board.shapes.find(candidate => candidate.id === parent!.anchor!.page)
+        }
+      }
+    }
+  }
+  if (moved) board = layoutAnchoredBoard(board)
+  else board = routeAcrossAnchors(board)
+  if (board === existing) return standing
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = bytesOf(next)
   measured.set(next, bytes)
@@ -883,8 +986,9 @@ const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | u
 export const createSessionBoards = (options: {
   writer: StateWriter
   now: () => Date
+  mintId: () => string
 }): SessionBoards => {
-  const { writer, now } = options
+  const { writer, now, mintId } = options
 
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
@@ -898,6 +1002,7 @@ export const createSessionBoards = (options: {
       speakably(missing)
     }
     const ops = decodeOps(decoded.ops as unknown[])
+    const anchorReports: BoardAnchorReport[] = []
     const create = decoded.create === true
     const expectedRevision = decoded.expectedRevision as number | undefined
     if (
@@ -906,12 +1011,16 @@ export const createSessionBoards = (options: {
     ) {
       speakably("board.patch expectedRevision must be a nonnegative safe integer.")
     }
+    if (ops.some(op => op.op === "edit") && expectedRevision === undefined) speakably("A label edit requires expectedRevision.")
     const restore = ops.some((op) => op.op === "restore")
     const closing = ops.some((op) => op.op === "drop")
     if (create && restore) {
       speakably('A restore brings back a closed board; it does not take "create".')
     }
     const closedAt = now().toISOString()
+    const artifacts: { at: string; mintId: () => string } | "agent" = isPerson(caller)
+      ? { at: closedAt, mintId }
+      : "agent"
     const pages = pagesOf(ops)
     const paged: BoardPatchAnswer = pages === undefined ? {} : { pages }
 
@@ -935,6 +1044,8 @@ export const createSessionBoards = (options: {
             shelf: stationShelf(station.id),
             create,
             boardTarget: boardTargetCheck(document, caller),
+            anchorReports,
+            artifacts,
           },
         )
         const { boards: _old, ...rest } = station
@@ -1004,6 +1115,8 @@ export const createSessionBoards = (options: {
           },
           create,
           boardTarget: boardTargetCheck(document, caller),
+            anchorReports,
+            artifacts,
         },
       )
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run
@@ -1040,6 +1153,7 @@ export const createSessionBoards = (options: {
       answer = revised.answer
       return { document: revised.document, keeps: revised.keeps }
     })
+    if (anchorReports.length > 0) return { ...answer, anchors: anchorReports }
     return answer
   }
 

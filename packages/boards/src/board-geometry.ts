@@ -6,7 +6,16 @@ import { holderOfTarget } from "./board-holder"
 
 export type BoardPoint = { x: number; y: number }
 
-export type BoardAnchor = BoardPoint | string
+export type BoardElementAnchor = { page: string; element: string }
+
+export type BoardPlacement = BoardPoint & { scale: number }
+
+export type BoardAttachment =
+  | { anchor?: never; placement?: never }
+  | { anchor: BoardElementAnchor; placement?: never }
+  | { anchor: BoardElementAnchor; placement: BoardPlacement }
+
+export type BoardAnchor = (BoardPoint & BoardAttachment) | string
 
 export type BoardTarget =
   | { session: string; station?: never; board: string; shape?: string }
@@ -130,7 +139,7 @@ export type BoardFileRange = { from: number; to: number }
 
 type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string }
 
-export type BoardShape =
+type ShapeData =
   | (ShapeBase & {
       kind: "html"
       x: number
@@ -204,6 +213,21 @@ export type BoardShape =
       h: number
       source: string
     })
+
+export type BoardShape = ShapeData & BoardAttachment
+
+export const boardBoxShape = (shape: Omit<Extract<ShapeData, { kind: "ellipse" | "diamond" }>, "kind"> & { kind: "rect" | "ellipse" | "diamond" }): Extract<BoardShape, { kind: "rect" | "ellipse" | "diamond" }> => {
+  switch (shape.kind) {
+    case "rect": return { ...shape, kind: "rect" }
+    case "ellipse": return { ...shape, kind: "ellipse" }
+    case "diamond": return { ...shape, kind: "diamond" }
+  }
+}
+
+export const boardLineShape = (shape: Omit<Extract<ShapeData, { kind: "line" }>, "kind"> & { kind: "arrow" | "line" }): Extract<BoardShape, { kind: "arrow" | "line" }> => {
+  if (shape.kind === "arrow") return { ...shape, kind: "arrow" }
+  return { ...shape, kind: "line" }
+}
 
 export type BoardShapeKind = BoardShape["kind"]
 
@@ -488,7 +512,7 @@ export const BOARDS_MAX_PER_SESSION = 64
 export const BOARDS_MAX_PER_STATION = 64
 export const BOARDS_MAX_BYTES_PER_SESSION = 2 * 1024 * 1024
 export const BOARDS_MAX_BYTES_PER_STATION = 16 * 1024 * 1024
-export const BOARD_MAX_SHAPES = 500
+export const BOARD_MAX_SHAPES = 2000
 export const BOARD_MAX_PATH_POINTS = 2_000
 export const BOARD_MAX_HTML_CHARS = 131_072
 export const BOARD_MAX_TEXT_CHARS = 2_000
@@ -545,14 +569,38 @@ export const decodeBoardPoint = (
   }
 }
 
-const decodeAnchor = (
-  value: unknown,
-  where: string,
-  refuse: Refuse,
-): BoardAnchor =>
-  typeof value === "string"
-    ? expectId(value, where, refuse)
-    : decodeBoardPoint(value, where, refuse)
+const decodeElementAnchor = (value: unknown, where: string, refuse: Refuse): BoardElementAnchor => {
+  if (!isRecord(value)) refuse(`${where} must name a page and element`)
+  expectKeys(value, ["page", "element"], [], where, refuse)
+  const element = expectText(value.element, `${where}.element`, 1024, refuse)
+  if (element.length === 0) refuse(`${where}.element must not be empty`)
+  return { page: expectId(value.page, `${where}.page`, refuse), element }
+}
+
+export const decodeBoardPlacement = (value: unknown, where: string, refuse: Refuse): BoardPlacement => {
+  if (!isRecord(value)) refuse(`${where} must be a placement`)
+  expectKeys(value, ["x", "y", "scale"], [], where, refuse)
+  const scale = expectFinite(value.scale, `${where}.scale`, refuse)
+  if (scale <= 0 || scale > 1000) refuse(`${where}.scale must be positive and at most 1000`)
+  return { x: expectFinite(value.x, `${where}.x`, refuse), y: expectFinite(value.y, `${where}.y`, refuse), scale }
+}
+
+const attachmentOf = (value: Record<string, unknown>, where: string, refuse: Refuse): BoardAttachment => {
+  if (!Object.hasOwn(value, "anchor")) {
+    if (Object.hasOwn(value, "placement")) refuse(`${where}.placement needs an anchor`)
+    return {}
+  }
+  const anchor = decodeElementAnchor(value.anchor, `${where}.anchor`, refuse)
+  if (!Object.hasOwn(value, "placement")) return { anchor }
+  return { anchor, placement: decodeBoardPlacement(value.placement, `${where}.placement`, refuse) }
+}
+
+const decodeAnchor = (value: unknown, where: string, refuse: Refuse): BoardAnchor => {
+  if (typeof value === "string") return expectId(value, where, refuse)
+  if (!isRecord(value)) refuse(`${where} must be a point or shape id`)
+  expectKeys(value, ["x", "y"], ["anchor", "placement"], where, refuse)
+  return { x: expectFinite(value.x, `${where}.x`, refuse), y: expectFinite(value.y, `${where}.y`, refuse), ...attachmentOf(value, where, refuse) }
+}
 
 export const decodeBoardTarget = (value: unknown, where: string, refuse: Refuse): BoardTarget => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
@@ -654,11 +702,16 @@ const decodeFileRange = (
 }
 
 const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
-const BASE_OPTIONAL_KEYS = ["link", "color", "group"] as const
+const BASE_OPTIONAL_KEYS = ["link", "color", "group", "anchor", "placement"] as const
 
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
   if (merged.group === null) delete merged.group
+  if (merged.anchor === null) {
+    delete merged.anchor
+    delete merged.placement
+  }
+  if (merged.placement === null || (Object.hasOwn(fields, "anchor") && !Object.hasOwn(fields, "placement"))) delete merged.placement
   if (merged.corners === "round" || merged.kind !== "rect") delete merged.corners
   if (merged.fill === "none" || merged.kind !== "rect") delete merged.fill
   if (isLineKind(standing.kind)) {
@@ -682,7 +735,8 @@ export const decodeBoardShape = (
   ) {
     refuse(`${where}.kind must be one of ${BOARD_SHAPE_KINDS.join(", ")}`)
   }
-  const base = (): ShapeBase => ({
+  const base = (): ShapeBase & BoardAttachment => ({
+    ...attachmentOf(value, where, refuse),
     id: expectId(value.id, `${where}.id`, refuse),
     ...(Object.hasOwn(value, "link")
       ? { link: decodeLink(value.link, `${where}.link`, refuse) }
@@ -866,7 +920,7 @@ export const decodeBoardShape = (
       return { ...page, html }
     }
     case "mermaid": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group", "anchor", "placement"], where, refuse)
       const size = (field: "w" | "h"): number => {
         const n = expectFinite(value[field], `${where}.${field}`, refuse)
         if (n <= 0) refuse(`${where}.${field} must be above 0`)
@@ -889,7 +943,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
-        ["range", "revision", "color", "group"],
+        ["range", "revision", "color", "group", "anchor", "placement"],
         where,
         refuse,
       )
@@ -1013,10 +1067,16 @@ export const decodeClosedBoards = (
 const clonePoint = (point: BoardPoint): BoardPoint => ({ x: point.x, y: point.y })
 
 const cloneAnchor = (anchor: BoardAnchor): BoardAnchor =>
-  typeof anchor === "string" ? anchor : clonePoint(anchor)
+  typeof anchor === "string" ? anchor : { ...clonePoint(anchor), ...cloneAttachment(anchor) }
+
+const cloneAttachment = (shape: BoardAttachment): BoardAttachment => {
+  if (shape.anchor === undefined) return {}
+  const anchor = { ...shape.anchor }
+  return shape.placement === undefined ? { anchor } : { anchor, placement: { ...shape.placement } }
+}
 
 export const cloneBoardShape = (shape: BoardShape): BoardShape => {
-  const link = shape.link === undefined ? {} : { link: cloneBoardLink(shape.link) }
+  const link = { ...cloneAttachment(shape), ...(shape.link === undefined ? {} : { link: cloneBoardLink(shape.link) }) }
   switch (shape.kind) {
     case "rect":
     case "ellipse":
@@ -1077,3 +1137,35 @@ export const cloneBoards = (boards: BoardsRecord): BoardsRecord =>
   Object.fromEntries(
     Object.entries(boards).map(([id, board]) => [id, cloneBoard(board)]),
   )
+
+export const boardElementSelector = (element: string): string => {
+  if (/^[a-zA-Z_][\w-]*$/.test(element)) return `#${element}`
+  const quoted = element.replace(/["\\\n\r\f]/g, char => `\\${char.codePointAt(0)!.toString(16)} `)
+  return `[id="${quoted}"]`
+}
+
+export const transformBoardShape = (shape: BoardShape, origin: BoardPoint, scale: number): BoardShape => {
+  const point = (at: BoardPoint) => ({ ...at, x: origin.x + at.x * scale, y: origin.y + at.y * scale })
+  if (shape.kind === "path") return { ...shape, points: shape.points.map(point) }
+  if (shape.kind === "arrow" || shape.kind === "line") {
+    const from = typeof shape.from === "string" ? shape.from : point(shape.from)
+    const to = typeof shape.to === "string" ? shape.to : point(shape.to)
+    if (shape.kind === "arrow" && shape.points !== undefined) return { ...shape, from, to, points: shape.points.map(point) }
+    return { ...shape, from, to }
+  }
+  if (shape.kind === "text") return { ...shape, ...point(shape), ...(shape.wrapWidth === undefined ? {} : { wrapWidth: shape.wrapWidth * scale }) }
+  return { ...shape, ...point(shape), w: shape.w * scale, h: shape.h * scale }
+}
+
+export const shiftBoardShape = (shape: BoardShape, delta: BoardPoint): BoardShape => transformBoardShape(shape, delta, 1)
+
+export const freeBoardShape = (shape: BoardShape, origin: BoardPoint, scale: number): BoardShape => {
+  const free: Record<string, unknown> = { ...transformBoardShape(shape, origin, scale) }
+  if (shape.kind === "arrow" || shape.kind === "line") {
+    if (typeof shape.from !== "string" && shape.from.anchor !== undefined) free.from = shape.from
+    if (typeof shape.to !== "string" && shape.to.anchor !== undefined) free.to = shape.to
+  }
+  delete free.anchor
+  delete free.placement
+  return decodeBoardShape(free, "freed shape", reason => { throw new Error(reason) })
+}

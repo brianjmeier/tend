@@ -5,6 +5,8 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from "react"
 
@@ -12,6 +14,7 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
+import { boardElementSelector } from "../../../boards/src/board-geometry"
 import { Desk as KitDesk, Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
@@ -20,10 +23,13 @@ import { loadView, regionPropsOf, type ViewModule } from "../stations/RegionView
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { rememberDeskFor } from "./desk-memory"
+import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
 import { useInDesk } from "../../../kit/src/desk"
 
 export const DESK_LOADING_WORDS = "Opening the desk…"
+
+type BoardsProps = ComponentProps<NonNullable<DeskProps["Boards"]>> & { readonly onNeedsRoom?: (px: number) => void }
 
 const speakable = (error: unknown): string =>
   error instanceof Error && error.message.length > 0
@@ -111,7 +117,9 @@ export const conversationFor = (
         revision={session.conversation?.revision}
         onRemember={(bytes) => rememberDesk(session.id, bytes)}
         {...(boardRequest === undefined ? {} : { boardRequest })}
-        board={<Boards address={{ session: session.id }} focus={null} />}
+        files={deskFilesFor(client, session, sshHost)}
+        reveal={session.reveal ?? null}
+        board={(aim, needsRoom) => <Boards address={{ session: session.id }} {...(aim === null ? {} : { boardId: aim.board })} focus={aim === null || aim.shape === null ? null : { shape: aim.shape, element: aim.element === null ? null : { selector: boardElementSelector(aim.element) }, nonce: aim.nonce }} onNeedsRoom={needsRoom} />}
         chat={chat}
       />
     )
@@ -120,8 +128,8 @@ export const conversationFor = (
 export const boardsFor = (
   client: TendClientPort,
   stations: () => readonly TendBoardStation[],
-): NonNullable<DeskProps["Boards"]> =>
-  function Boards({ address: asked, boardId, onOpenCard, place, focus, reachOf }) {
+): ComponentType<BoardsProps> =>
+  function Boards({ address: asked, boardId, onOpenCard, place, focus, reachOf, onNeedsRoom }) {
     const all = stations()
     const pane = usePaneHolder(asked, all)
     const { holder: address, carryOut } = pane
@@ -153,6 +161,7 @@ export const boardsFor = (
           {...(onOpenCard === undefined ? {} : { onOpenCard })}
           {...(place === undefined ? {} : { place })}
           {...(focus === null ? {} : { focus })}
+          {...(onNeedsRoom === undefined ? {} : { onNeedsRoom })}
           {...(reachOf === undefined ? {} : { reachOf })}
           {...(carryOut === null ? {} : { onCarryOut: (at: { readonly x: number; readonly y: number }, board: string) => carryOut(board, at) })}
         />

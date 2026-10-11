@@ -136,7 +136,7 @@ test("the carry filter collects a subtree with its executable bits and dot-names
   const collected = collectCarriedSource(fs, root, everything)
   expect(collected.manifest.files.map(file => [file.path, file.executable])).toEqual([[".lessons-index", false], ["lessons.md", false], ["skills/run.sh", true]])
   expect(collected.skipped).toEqual(["linked.md"])
-  expect(collected.sourceDigest).toBe(carriedSubtreeDigest(collected.manifest.files))
+  expect(collected.sourceDigest).toBe(carriedSubtreeDigest(collected.manifest.files.map(file => ({ ...file, link: null }))))
   expect(decodeCapturedCarriedSource(JSON.parse(JSON.stringify(collected)))).toEqual(collected)
   const captured = captureCarriedSource(fs, root, collected.manifest)
   expect(captured).toEqual(collected)

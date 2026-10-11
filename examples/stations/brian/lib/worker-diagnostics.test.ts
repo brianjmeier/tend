@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { ConversationTranscriptRow, ProgramDescription } from "tend";
 import { piTransport } from "tend/agents";
 
-import { BUDGET_EXHAUSTED, diagnosticText, modelsFromInfo, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
+import { BUDGET_EXHAUSTED, diagnosticText, finalMessageOf, modelsFromInfo, resultFromTranscript, type WorkerTranscript } from "./worker-diagnostics";
 
 test("Worker discovery keeps exact Claude/Codex aliases and Pi routes with public cost only", () => {
 	const models = modelsFromInfo({ models: { models: [
@@ -76,6 +76,38 @@ describe("a worker that died on the provider", () => {
 		expect(resultFromTranscript(recovered, "now", true).status).toBe("succeeded");
 		const failedAgain = projected([said("Ready"), asked("again"), error("400 invalid request")]);
 		expect(resultFromTranscript(failedAgain, "now", true)).toMatchObject({ status: "failed", error: { retryable: false } });
+	});
+});
+
+describe("the last message a lane leaves behind", () => {
+	const turn = (parts: unknown[], role = "agent") => ({ item: { role, parts } });
+	const said = (text: string) => ({ kind: "text", text });
+	const tool = { kind: "tool", callId: "c1", name: "read", state: "done" };
+	const thinking = { kind: "thinking", text: "private" };
+	const note = { kind: "note", text: "a note", note: "system" };
+
+	test("is the last agent turn after the last user turn", () => {
+		expect(finalMessageOf({ items: [
+			turn([said("An earlier word")]),
+			turn([said("Name this work")], "user"),
+			turn([said("Opened draft PR #12")]),
+		] })).toBe("Opened draft PR #12");
+		expect(finalMessageOf({ items: [turn([said("Ignored before the last prompt")]), turn([said("go")], "user")] })).toBeNull();
+		expect(finalMessageOf({ items: [{ role: "agent", parts: [said("Raw, unwrapped")] }] })).toBe("Raw, unwrapped");
+	});
+
+	test("ignores tool, note and thinking parts, joining only the text", () => {
+		expect(finalMessageOf({ items: [turn([tool, thinking, note, said("first"), said("second")])] })).toBe("first\n\nsecond");
+	});
+
+	test("is null when the last agent turn has no text, or there is no agent turn at all", () => {
+		expect(finalMessageOf({ items: [turn([tool, thinking, note])] })).toBeNull();
+		expect(finalMessageOf({ items: [turn([said("go")], "user")] })).toBeNull();
+		expect(finalMessageOf({ items: [] })).toBeNull();
+	});
+
+	test("keeps the start and marks the cut at eight thousand characters", () => {
+		expect(finalMessageOf({ items: [turn([said("x".repeat(9_000))])] })).toBe(`${"x".repeat(8_000)}…`);
 	});
 });
 

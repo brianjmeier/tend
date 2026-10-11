@@ -20,6 +20,7 @@ import type { ShellProps } from "../../../packages/renderer/src/shell/Shell"
 import { DECIDED_AGES, DECIDED_RENDER, getVisualState, getVisualClientOptions, visualAgentHand, wireVisualWhiteboard } from "./visual-fixtures"
 import { StationView } from "../../../packages/kit/src/station-view"
 import { createVisualTendClient } from "./visual-client"
+import { withVisualReveal } from "./session-files-fixture"
 import type { WorkspaceTree } from "../../../packages/renderer/src/boards/workspace-layout"
 import { installScreenMark } from "../../../packages/kit/src/screen"
 import { ChatSendFixture } from "./chat-send-fixture"
@@ -77,7 +78,7 @@ function DecidedStationStage() {
 }
 
 function renderApp() {
-const state = getVisualState(stateName)
+const state = withVisualReveal(getVisualState(stateName), params.get("reveal"))
 const client = createVisualTendClient(state, getVisualClientOptions(stateName))
 wireVisualWhiteboard(client)
 ;(window as unknown as { tendVisual?: unknown }).tendVisual = { agentHand: visualAgentHand }
@@ -472,23 +473,6 @@ if (layoutParam === "g3configure") {
     else if (attempt < 60) window.setTimeout(() => press(attempt + 1), 50)
   }
   window.setTimeout(() => press(0), 200)
-}
-if (layoutParam === "x1workers" || layoutParam === "x2workersplit") {
-  const pressOne = (selector: string, then: () => void, attempt = 0) => {
-    const button = document.querySelector<HTMLButtonElement>(selector)
-    if (button !== null && !button.disabled) {
-      button.click()
-      window.setTimeout(then, 120)
-    } else if (attempt < 60) window.setTimeout(() => pressOne(selector, then, attempt + 1), 60)
-  }
-  window.setTimeout(
-    () =>
-      pressOne('[data-desk-cue] button:not([aria-label]), [data-worker-desk] button[aria-label^="Reveal the agent\'s lines"]', () => {
-        if (ui === "board") pressOne("[data-desk-board-door] button", () => {})
-        else if (ui !== "cue") pressOne("[data-file-editor-bubble] button", () => {})
-      }),
-    300,
-  )
 }
 const pastHome = layoutParam !== null && /^(m3prs|requests|m4session|m5sheet|g2archive|g3settings|g3agents|g3stations|g3configure|g4desk|g4desk3473|g5menu|g6intake|g19home|x1workers|x2workersplit|w1workflow|b1backlog|b2ticket|b3refinement|r1retro|p1pantry|k1upkeep|k2uplifter)$/.test(layoutParam)
 const shellInitial: ShellProps["initial"] | undefined = ui.startsWith("palette")

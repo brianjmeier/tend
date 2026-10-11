@@ -119,6 +119,7 @@ const archivingSessions = (archived: string[]): TendSessionVerbsPort => ({
   delete: async () => {},
   deleteArchived: async () => ({ deleted: 0, skipped: 0 }),
   desk: async () => {},
+  files: { list: async () => { throw new Error("no files here") }, read: async () => { throw new Error("no files here") } },
   rename: async () => {},
   send: async () => {},
   messages: async (_id, afterRevision) => ({ messages: [], nextRevision: afterRevision }),

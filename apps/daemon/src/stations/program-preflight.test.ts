@@ -133,6 +133,7 @@ describe("the first-run check on a station's declared programs", () => {
     let asked = 0
     const agent: AgentProgram = {
       id: "custom",
+      effort: { kind: "none" },
       transport: piTransport(),
       command: () => {
         asked += 1

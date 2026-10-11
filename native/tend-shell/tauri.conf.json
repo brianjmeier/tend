@@ -1,7 +1,7 @@
 {
   "$schema": "../../node_modules/@tauri-apps/cli/config.schema.json",
   "productName": "Tend",
-  "version": "0.0.1-alpha.90",
+  "version": "0.0.1-alpha.97",
   "identifier": "dev.michiadas.tend",
   "build": {
     "beforeDevCommand": {
@@ -37,7 +37,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' blob: 'sha256-SMs6vkThrMX90ieWLVpN9BCb4WRGlfp3zcSkW7oPAhA='; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; script-src 'self' blob: 'sha256-vbQJMjjevprVJOzGEMZJaXLxDBDJDwEU2lG8/MLc8DI='; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; connect-src ipc: http://ipc.localhost"
     }
   },
   "plugins": {

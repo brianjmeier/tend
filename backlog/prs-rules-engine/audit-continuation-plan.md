@@ -100,11 +100,10 @@ lost-response restart, and unrelated-subject progress tests.
 
 Own `stations/pantry/lease-policy.ts`, `pool.ts`, and `pool.test.ts` under
 `examples/stations/brian/`.
-The discovered private-helper caller
-`tooling/verification/rules-engine-prolog/index.test.ts` is also owned by Luna
-for adaptation to the resolved placement/evaluation interface. Its unchanged
-real offline SWI baseline passes all eight tests. The existing runtime is
-reused locally after matching its lockfile; no dependency is installed.
+The now-retired offline Prolog caller test was also owned by Luna for
+adaptation to the resolved placement/evaluation interface. Its unchanged
+real offline SWI baseline passed all eight tests. The existing runtime was
+reused locally after matching its lockfile; no dependency was installed.
 
 - Move matching shared-instance eligibility and oldest idle-instance selection
   into the placement owner. Pass pool state, lease mode/schema identity,

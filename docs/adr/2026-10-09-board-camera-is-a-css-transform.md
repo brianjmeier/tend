@@ -84,3 +84,20 @@ them are in `backlog/board-artifacts/evidence/board-camera-perf/`.
   (`backlog/board-artifacts/evidence/board-camera-perf/static-probe-results.txt`).
 - Text stays sharp after a zoom. In both engines, a screenshot after
   zooming in matched one taken after `will-change` was removed.
+
+## Drawing over live pages (2026-10-10)
+
+WebKit composites a live page's iframe above ordinary SVG graphics that follow
+its `foreignObject`. Native doc diagrams therefore use SVG paint surfaces
+inside later `foreignObject` elements. Consecutive drawings share a surface;
+pages retain their place in the stack, and handles and previews use the last
+surface. Each surface keeps an identity `viewBox`; its HTML offset cancels its
+board-space box. The original root SVG remains the only camera, with the same
+CSS transform, `toBoard`, input and settled-page rules. An iframe gains no SVG
+ancestor transform.
+
+Region clips and geometry are measured in board units. Phone region scaling
+changes those displayed coordinates and label pixels, while stored coordinates
+remain native offsets from the region. The visible-ink headed WebKit cap probe
+passes below 100 ms at 2,000 shapes; its results follow the initial cap proof in
+`backlog/board-artifacts/evidence/board-camera-perf/ba12-anchors.md`.

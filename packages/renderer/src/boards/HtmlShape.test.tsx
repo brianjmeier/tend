@@ -42,6 +42,11 @@ const byRows: PageLayout = {
 type Heard = { heights: number[]; frames: (HtmlFrame | undefined)[] }
 
 const hooksOf = (frames: PageFrames, heard: Heard = { heights: [], frames: [] }, more: Partial<HtmlShapeHooks> = {}): HtmlShapeHooks => ({
+  onEdit: () => Promise.resolve(false),
+  onEditing: () => {},
+  regions: [],
+  regionView: { phone: false, screenScale: 1, wheelPage: 800 },
+  drawings: [],
   goes: PLAIN_GOES,
   picking: false,
   live: true,
@@ -471,4 +476,129 @@ describe("a page's outline, what stands in for it when it is shown small", () =>
     expect(pageOutlineOf("<h1>Report</h1><h2>Runners</h2>", "page-1")).toEqual({ title: "Report", headings: ["Runners"] })
     expect(pageOutlineOf("<p>Only words.</p>", "page-1")).toEqual({ title: "page-1", headings: [] })
   })
+})
+
+test("a drawing pick reports the innermost id and its words without giving the parent access to the document", async () => {
+  const { heard } = await mount('<section id="outer"><p id="row"><span>Row 3806</span></p></section>', {
+    height: 300,
+    elementAt: doc => doc.querySelector("span"),
+  })
+  const picked = await lastFrame(heard).anchorAt({ x: 10, y: 20 })
+  expect(picked?.element).toBe("row")
+  expect(picked?.text).toBe("Row 3806")
+  expect(picked?.box).toEqual({ x: 0, y: 0, w: 0, h: 0 })
+})
+
+test("a drag on a drawing above a live page reaches the board through the private bridge", async () => {
+  const { frame, page } = await mount('<p id="row">A finding</p>', byRows, { drawings: [{ kind: "box", x: 0, y: 0, w: 100, h: 100, filled: true }] })
+  const heard: string[] = []
+  for (const type of ["pointerdown", "pointermove", "pointerup"]) frame.addEventListener(type, () => heard.push(type))
+  page.press({ x: 20, y: 20 }, { to: { x: 40, y: 30 } })
+  await waitFor(() => expect(heard).toEqual(["pointerdown", "pointermove", "pointerup"]))
+})
+
+const regionLayout: PageLayout = {
+  height: 800,
+  elementAt: doc => doc.querySelector("figure"),
+  bounds: element => {
+    if (element.localName === "figure") return { x: 32, y: 180, w: 296, h: Number.parseFloat(element.firstElementChild?.getAttribute("style")?.match(/height:\s*([\d.]+)px/)?.[1] ?? "0") + 26 }
+    return { x: 32, y: 180, w: 296, h: Number.parseFloat(element.getAttribute("style")?.match(/height:\s*([\d.]+)px/)?.[1] ?? "120") }
+  },
+}
+const regionHooks = {
+  regions: [{ element: "flow", bounds: { x: 24, y: 40, w: 400, h: 56 }, minimumLabel: 12 }],
+  regionView: { phone: false, screenScale: 1, wheelPage: 800 },
+}
+
+test("a diagram region grows from drawing bounds and leaves its caption below the drawing", async () => {
+  const { heard, page } = await mount('<figure class="tend-board" id="flow"><figcaption>One decision</figcaption></figure>', regionLayout, regionHooks)
+  const frame = lastFrame(heard)
+  frame.locate("#flow")
+  await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { origin: { x: 32, y: 180 }, scale: 1, clip: { x: 32, y: 180, w: 296, h: 120 } } }))
+  expect(page.doc.querySelector("figure")?.lastElementChild?.localName).toBe("figcaption")
+})
+
+test("horizontal region scroll reaches its edge then returns the remaining board pan", async () => {
+  const { heard } = await mount('<figure class="tend-board" id="flow"><figcaption>Flow</figcaption></figure>', regionLayout, regionHooks)
+  const frame = lastFrame(heard)
+  frame.locate("#flow")
+  await waitFor(() => expect(frame.locate("#flow")).toHaveProperty("region"))
+  expect(await frame.scrollRegion({ x: 50, y: 220 }, 200)).toBe(48)
+  expect(frame.locate("#flow")).toMatchObject({ region: { origin: { x: -120, y: 180 }, scale: 1 } })
+  expect(await frame.scrollRegion({ x: 50, y: 220 }, -200)).toBe(-48)
+})
+
+test("a phone region stops shrinking at a 10.5 px label, then scrolls", async () => {
+  const { heard } = await mount('<figure class="tend-board" id="flow"><figcaption>Flow</figcaption></figure>', regionLayout, { ...regionHooks, regionView: { phone: true, screenScale: 1, wheelPage: 800 } })
+  const frame = lastFrame(heard)
+  frame.locate("#flow")
+  await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { scale: .875, clip: { w: 296, h: 105 } } }))
+  expect(await frame.scrollRegion({ x: 50, y: 220 }, 200)).toBe(104)
+})
+test("the phone floor limits only the region's own shrink, so zooming the board out still shrinks its labels", async () => {
+  const { heard } = await mount('<figure class="tend-board" id="flow"><figcaption>Flow</figcaption></figure>', regionLayout, { ...regionHooks, regionView: { phone: true, screenScale: .5, wheelPage: 800 } })
+  const frame = lastFrame(heard)
+  frame.locate("#flow")
+  await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { scale: .875, clip: { h: 105 } } }))
+})
+
+test("the inside of an outline mark leaves the doc's native text drag alone", async () => {
+  const { frame, page, heard: frames } = await mount('<p id="row">A finding</p>', byRows, { drawings: [{ kind: "box", x: 0, y: 0, w: 100, h: 100, filled: false }] })
+  const heard: string[] = []
+  for (const type of ["pointerdown", "pointermove", "pointerup"]) frame.addEventListener(type, () => heard.push(type))
+  page.press({ x: 20, y: 20 }, { to: { x: 40, y: 30 } })
+  await lastFrame(frames).anchorAt({ x: 20, y: 20 })
+  expect(heard).toEqual([])
+})
+
+test("a hidden page cannot overwrite measured anchor positions; showing it publishes its boxes", async () => {
+  const pages = bridgedPages({ ...byRows, height: 200 })
+  let visible = false
+  const heard: Heard = { heights: [], frames: [] }
+  render(<HtmlShape html={PAGE} title="hidden" {...hooksOf({ ...pages.frames, visible: () => visible }, heard)} />)
+  await waitFor(() => expect(pages.pages).toHaveLength(1))
+  await waitFor(() => expect(pages.latest().doc.querySelector("h1")?.textContent).toBe("Good ideas need room."))
+  const frame = lastFrame(heard)
+  frame.locate("#title")
+  await frame.anchorAt({ x: 10, y: 20 })
+  await frame.anchorAt({ x: 10, y: 20 })
+  expect(frame.measures("#title")).toBe(false)
+  expect(heard.heights).toEqual([])
+  visible = true
+  pages.latest().report(300)
+  await waitFor(() => expect(frame.measures("#title")).toBe(true))
+  expect(heard.heights).toEqual([300])
+})
+
+test("double-clicking a leaf label edits in place and sends its before and after through the bridge", async () => {
+  const edits: { element: string; before: string; after: string; source: string }[] = []
+  const { page } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async (edit, source) => { edits.push({ ...edit, source }); return true } })
+  page.press({ x: 10, y: 20 }, { clicks: 2 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  const editor = page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!
+  editor.value = "After & true"
+  page.key("Enter")
+  await waitFor(() => expect(edits).toEqual([{ element: "title", before: "Before", after: "After & true", source: '<h1 id="title">Before</h1>' }]))
+  expect(page.doc.querySelector("#title")?.textContent).toBe("After & true")
+})
+
+test("a double click that lands on a drawing does not start a label edit", async () => {
+  const edits: unknown[] = []
+  const { page } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async (edit) => { edits.push(edit); return true }, drawings: [{ kind: "box", x: 0, y: 0, w: 100, h: 100, filled: true }] })
+  page.press({ x: 10, y: 20 }, { clicks: 2 })
+  expect(page.doc.querySelector("textarea[data-tend-edit]")).toBeNull()
+  expect(edits).toEqual([])
+})
+test("Escape cancels a label edit, and a refused edit restores the old words", async () => {
+  const { page, heard } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async () => false })
+  await lastFrame(heard).editAt({ x: 10, y: 20 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!.value = "Cancelled"
+  page.key("Escape")
+  expect(page.doc.querySelector("#title")?.textContent).toBe("Before")
+  await lastFrame(heard).editAt({ x: 10, y: 20 })
+  await waitFor(() => expect(page.doc.querySelector("textarea[data-tend-edit]")).not.toBeNull())
+  page.doc.querySelector<HTMLTextAreaElement>("textarea[data-tend-edit]")!.value = "Refused"
+  page.key("Enter")
+  await waitFor(() => expect(page.doc.querySelector("#title")?.textContent).toBe("Before"))
 })

@@ -14,6 +14,7 @@ export type ScenarioConfiguration = { scenario: Scenario; goal: string; supervis
 
 export const scenarioProgram = (runtimeExecutable: string, runnerPath: string): AgentProgram => ({
   id: "lifecycle-scenario",
+  effort: { kind: "none" },
   command: ({ stateDir, resume }) => ({ executable: runtimeExecutable, args: [runnerPath, "--session", piSessionFileOf(stateDir, resume)] }),
   transport: piTransport(),
 })

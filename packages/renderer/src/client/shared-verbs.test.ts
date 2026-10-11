@@ -108,49 +108,57 @@ describe("the desk a session was left on", () => {
 })
 
 describe("the machine file upload", () => {
+  const hostedNotes = {
+    type: "file" as const,
+    machine: "dev@host",
+    id: "hosted-notes.txt",
+    name: "notes.txt",
+    mimeType: "text/plain",
+    sizeBytes: 5,
+  }
+  const answerUpload = (name: string): unknown =>
+    name === "machines.upload.begin" ? { upload: "u-1" } : name === "machines.upload.complete" ? hostedNotes : null
+
   test("uploads bytes to the named machine and decodes its opaque handle", async () => {
     const calls: Array<{ name: string; body: object }> = []
     const ports = wireVerbs(async (name, body) => {
       calls.push({ name, body })
-      return {
-        type: "file",
-        machine: "dev@host",
-        id: "hosted-notes.txt",
-        name: "notes.txt",
-        mimeType: "text/plain",
-        sizeBytes: 5,
-      }
+      return answerUpload(name)
     })
 
     await expect(
       ports.machineFiles.upload("dev@host", {
         name: "notes.txt",
         mimeType: "text/plain",
-        sizeBytes: 5,
-        data: "bm90ZXM=",
+        content: new Blob(["notes"]),
         note: "Read it first.",
       }),
-    ).resolves.toEqual({
-      type: "file",
-      machine: "dev@host",
-      id: "hosted-notes.txt",
-      name: "notes.txt",
-      mimeType: "text/plain",
-      sizeBytes: 5,
-    })
+    ).resolves.toEqual(hostedNotes)
     expect(calls).toEqual([
       {
-        name: "machines.upload",
-        body: {
-          machine: "dev@host",
-          name: "notes.txt",
-          mimeType: "text/plain",
-          sizeBytes: 5,
-          data: "bm90ZXM=",
-          note: "Read it first.",
-        },
+        name: "machines.upload.begin",
+        body: { machine: "dev@host", name: "notes.txt", mimeType: "text/plain", sizeBytes: 5, note: "Read it first." },
       },
+      { name: "machines.upload.append", body: { machine: "dev@host", upload: "u-1", offset: 0, data: "bm90ZXM=" } },
+      { name: "machines.upload.complete", body: { machine: "dev@host", upload: "u-1" } },
     ])
+  })
+
+  test("a file larger than one request goes in consecutive pieces that rebuild it exactly", async () => {
+    const appended: Array<{ offset: number; bytes: Buffer }> = []
+    const ports = wireVerbs(async (name, body) => {
+      if (name === "machines.upload.append") {
+        const { offset, data } = body as { offset: number; data: string }
+        appended.push({ offset, bytes: Buffer.from(data, "base64") })
+      }
+      return answerUpload(name)
+    })
+    const bytes = new Uint8Array(20 * 1024 * 1024 + 3).map((_, index) => index % 251)
+
+    await ports.machineFiles.upload("dev@host", { name: "big.bin", mimeType: "application/octet-stream", content: new Blob([bytes]), note: null })
+
+    expect(appended.map(({ offset }) => offset)).toEqual([0, 8 * 1024 * 1024, 16 * 1024 * 1024])
+    expect(Buffer.concat(appended.map(({ bytes: piece }) => piece)).equals(Buffer.from(bytes))).toBe(true)
   })
 
   test("discards an uploaded handle on its owning machine", async () => {

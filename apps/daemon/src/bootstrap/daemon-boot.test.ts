@@ -5,6 +5,7 @@ import {
   createBootStamps,
   daemonHostingPollInterval,
   reconcileDaemonBeforeServing,
+  reconcileStationsAfterServing,
 } from "./daemon-boot"
 
 test("local recovery gates serving while remote convergence remains background-owned", async () => {
@@ -52,6 +53,55 @@ test("local recovery gates serving while remote convergence remains background-o
 test("only reading-daemon discovery owns a background station poll", () => {
   expect(daemonHostingPollInterval("local")).toBeUndefined()
   expect(daemonHostingPollInterval("brian@dev.internal")).toBe(0)
+})
+
+test("the after-serving pass returns while the station build is still open and publishes once it finishes", async () => {
+  const gate = Promise.withResolvers<void>()
+  const events: string[] = []
+  let stops = 0
+  const running = reconcileStationsAfterServing({
+    own: () => { stops += 1 },
+    hosting: {
+      reconcileBeforeServing: async () => {
+        events.push("hosting")
+        await gate.promise
+      },
+    },
+    sessions: {
+      pollOnce: async () => { events.push("pollOnce") },
+      startPolling: () => { events.push("startPolling") },
+    },
+    onLive: () => { events.push("onLive") },
+    onFailure: () => { events.push("onFailure") },
+  })
+
+  await Promise.resolve()
+  expect(events).toEqual(["hosting"])
+  expect(stops).toBe(1)
+  gate.resolve()
+  await expect(running).resolves.toBe("live")
+  expect(events).toEqual(["hosting", "pollOnce", "startPolling", "onLive"])
+})
+
+test("a failed after-serving pass resolves failed, reports the error and keeps the retry poll", async () => {
+  const failure = new Error("the station pass failed")
+  const events: string[] = []
+  let reported: unknown
+  const running = reconcileStationsAfterServing({
+    own: () => {},
+    hosting: { reconcileBeforeServing: async () => { events.push("hosting"); throw failure } },
+    sessions: {
+      pollOnce: async () => { events.push("pollOnce") },
+      startPolling: () => { events.push("startPolling") },
+    },
+    onLive: () => { events.push("onLive") },
+    onFailure: (error) => { reported = error; events.push("onFailure") },
+  })
+
+  await expect(running).resolves.toBe("failed")
+  expect(reported).toBe(failure)
+  expect(events).toEqual(["hosting", "onFailure", "startPolling"])
+  expect(events).not.toContain("onLive")
 })
 
 test("source reservations restore before any discovery and corrupt recovery refuses serving", async () => {

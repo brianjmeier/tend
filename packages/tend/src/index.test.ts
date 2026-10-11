@@ -14,6 +14,7 @@ import {
   type AgentProgram,
   type AgentModelCatalogRow,
   type ConversationTransport,
+  type ProgramEffort,
   type ManagedWork,
   type Tend,
   type TendToolName,
@@ -190,6 +191,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.revive",
     "sessions.move",
     "sessions.draw",
+    "sessions.reveal",
     "sessions.archive",
     "sessions.restore",
     "sessions.delete",
@@ -248,14 +250,14 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-four writes and sixteen reads, each wearing its kind", () => {
+test("the catalogue is thirty-five writes and sixteen reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
 
   expect(
     [...kinds].filter(([, kind]) => kind === "verb").map(([name]) => name),
-  ).toHaveLength(34)
+  ).toHaveLength(35)
   expect(
     [...kinds].filter(([, kind]) => kind === "read").map(([name]) => name),
   ).toEqual([
@@ -436,7 +438,7 @@ test("board comments: a session is served list, reply and resolve with nothing i
 test("the board.patch description names every board cap and the pattern that fits under them", () => {
   const patch = TEND_TOOL_DEFINITIONS.find((candidate) => candidate.name === "board.patch")!.description
   expect(patch).toContain(
-    "A board holds 1 MiB and 500 shapes and a page 131072 characters; a conversation holds 64 boards whose open boards share 2 MiB, and a station's boards share 16 MiB. At a cap, put the work on one board as pages behind an index page, as the refusal says.",
+    "A board holds 1 MiB and 2000 shapes and a page 131072 characters; a conversation holds 64 boards whose open boards share 2 MiB, and a station's boards share 16 MiB. At a cap, put the work on one board as pages behind an index page, as the refusal says.",
   )
 })
 
@@ -968,7 +970,7 @@ describe("machines", () => {
 
   test("an agent program's transport is checked where it is written (SDK-03)", () => {
     const terminal = fakeTerminal()
-    const agent = { id: "custom", command: () => ({ executable: "x", args: [] }) }
+    const agent = { id: "custom", effort: { kind: "none" } satisfies ProgramEffort, command: () => ({ executable: "x", args: [] }) }
     expect(() => local({ terminal, agent: agent as never })).toThrow(/ChildTransport/)
     const transport = {
       kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],
@@ -1036,7 +1038,7 @@ describe("machines", () => {
 
   test("the agents list is validated — a broken program, a non-array and a duplicate refuse", () => {
     const terminal = fakeTerminal()
-    const bare = { id: "bare", command: () => ({ executable: "x", args: [] }) }
+    const bare = { id: "bare", effort: { kind: "none" } satisfies ProgramEffort, command: () => ({ executable: "x", args: [] }) }
     expect(() => local({ terminal, agents: [bare] as never })).toThrow(/ChildTransport/)
     expect(() => local({ terminal, agents: "pi" as never })).toThrow(/agents must be an array/)
     expect(() => local({ terminal, agents: [pi(), pi()] })).toThrow(/twice/)

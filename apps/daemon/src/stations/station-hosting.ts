@@ -139,6 +139,7 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "reload-failing",
   "station-unavailable",
   "unpinned-activation",
+  "building",
 ]
 
 const RUNNING_CODE_KINDS: readonly FrameKind[] = ["loop-failing", "arrival-failing"]
@@ -484,6 +485,7 @@ export type StationHost = {
   releaseOwned(stationId: string, input: StationReleaseInput, lease: MutationLease): Promise<void>
   installPreparedReplacement(input: PreparedStationReplacement): Promise<StationReplacementResult>
   reconcileBeforeServing(): Promise<void>
+  markStationsBuilding(): Promise<void>
   startPolling(): void
   tick(): Promise<void>
   reload(
@@ -675,6 +677,7 @@ export const startStationHosting = (options: {
         alive: session.alive,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+        ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
         ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
         ...(session.unlisted === true ? { unlisted: true as const } : {}),
         ...(session.run?.kind === "conversation"
@@ -1210,6 +1213,10 @@ export const startStationHosting = (options: {
     }
     const activation = activationOf(stationId)
     if (activation === undefined) {
+      const record = writer.current().stations.find(candidate => candidate.id === stationId)
+      if (record?.conditions.some(condition => condition.kind === "building")) {
+        throw new Error(`The station "${stationId}" is still building; it takes calls once it is live.`)
+      }
       throw new Error(`The station "${stationId}" is not running.`)
     }
     const actions = activation.config.actions
@@ -2814,6 +2821,19 @@ export const startStationHosting = (options: {
     return beforeServing
   }
 
+  const markStationsBuilding = async (): Promise<void> => {
+    if (!admitting()) return
+    await writer.writeIfChanged(document => {
+      let changed = false
+      const stations: StationRecord[] = document.stations.map(record => {
+        if (record.conditions.some(condition => condition.kind === "building")) return record
+        changed = true
+        return { ...record, conditions: [...record.conditions, { kind: "building", detail: "Building this station; it goes live when its build finishes." }] }
+      })
+      return changed ? { ...document, stations } : undefined
+    })
+  }
+
   const observe = (running: Promise<void>): Effect.Effect<void> =>
     Effect.async<void>((resume) => {
       const settled = running.then(() => undefined, (error: unknown) => { latch(error) })
@@ -4061,6 +4081,7 @@ export const startStationHosting = (options: {
     releaseOwned,
     reconcileReleasedSource,
     reconcileBeforeServing,
+    markStationsBuilding,
     startPolling,
     tick,
     reload: async (stationId, expectedFingerprint, retainedInvocationId) => {

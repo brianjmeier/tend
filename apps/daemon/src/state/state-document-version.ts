@@ -287,6 +287,7 @@ const agentPolicy: StateDocumentRung = {
   },
 }
 const unlistedSessions = bumpOnly("sessions spawned unlisted stay off every list until shown")
+const sessionReveals = bumpOnly("a session remembers the last thing it revealed on its desk")
 
 const closedBoardRecency: StateDocumentRung = {
   summary: "closed boards record when they closed",
@@ -478,6 +479,27 @@ const readyVersionsActivate: StateDocumentRung = {
   }),
 }
 
+const mailSpoken: StateDocumentRung = {
+  summary: "a mailbox remembers how far its mail was spoken into the session",
+  apply: (raw) => {
+    const spokenSession = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "mail", ifRecord((mail) => ({ ...mail, spoken: mail.revision }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, spokenSession)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", spokenSession),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -499,6 +521,8 @@ const LADDER: readonly StateDocumentRung[] = [
   fallbackProbes,
   closedBoardFiles,
   readyVersionsActivate,
+  mailSpoken,
+  sessionReveals,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

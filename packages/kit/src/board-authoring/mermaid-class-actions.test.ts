@@ -12,7 +12,7 @@ const fixture = () => {
     read: async () => ({ boards: { sheet: board } }),
     patch: async (patch: BoardPatchInput) => {
       patches.push(patch)
-      board = applyBoardPatch({ sheet: board }, "sheet", patch.ops, () => true)!.sheet!
+      board = applyBoardPatch({ sheet: board }, "sheet", patch.ops, () => true, { artifacts: "agent" })!.sheet!
       return { revision: board.revision }
     },
   } } as unknown as Pick<Tend, "board">

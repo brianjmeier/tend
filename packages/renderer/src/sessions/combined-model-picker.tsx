@@ -34,7 +34,6 @@ export type CombinedModelPickerProps = {
   readonly note?: string
   readonly emptyMessage?: string
   readonly modelLabel?: string
-  readonly disabled: boolean
 }
 
 const matches = (choice: ModelChoice, query: string): boolean => {
@@ -78,7 +77,7 @@ const choiceOwnerFor = (scope: object, sessionId: string, program: string): Choi
 }
 
 export function CombinedModelPicker(props: CombinedModelPickerProps) {
-  const { sessionId, face, active, busy, blocked, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, disabled, retryTimers } = props
+  const { sessionId, face, active, busy, blocked, open, onOpenChange, modelName, currentModel, rows, defaultKey, onModel, onDefault, loadPrograms, loadCatalog, onProgramModel, note, emptyMessage, modelLabel, retryTimers } = props
   const [tab, setTab] = useState(face.program)
   const [query, setQuery] = useState("")
   const container = useRef<HTMLDivElement | null>(null)
@@ -154,20 +153,20 @@ export function CombinedModelPicker(props: CombinedModelPickerProps) {
   const catalogNote = liveModels
     ? [note, busy ? "Model changes apply to the next turn." : null].filter(Boolean).join(" · ") || undefined
     : target?.note
-  const modelDisabled = liveModels ? disabled : busy || !target?.selectable
+  const modelDisabled = !liveModels && (busy || !targetReady)
   const shownModelName = optimistic?.modelName ?? modelName
   const loadingModels = target?.program === tab && target.status === "loading"
   const choose = (choice: ModelChoice) => {
     if (blocked) return
     if (liveModels) {
-      if (disabled || selectedCurrent.current) return
+      if (selectedCurrent.current) return
       selectedCurrent.current = true
-    } else if (busy || !targetReady || !target.selectable) return
+    } else if (busy || !targetReady) return
     intents.controls.run("choice", "choose", { program: tab, model: choice, choice: { face: faceOfRow(programs, tab), modelName: shortModel(choice.name), before: facts.current, targetValue: choice.value } } satisfies Selection)
     onOpenChange(false)
   }
   const chooseCurrentDefault = (choice: ModelChoice | null) => {
-    if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || busy || blocked || disabled) return
+    if (onDefault === undefined || tab !== currentProgram || currentProgram !== face.program || busy || blocked) return
     onDefault(choice)
   }
 

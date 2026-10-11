@@ -408,7 +408,7 @@ describe("the Pull requests page", () => {
 			const eligible = view.container.querySelector(`[data-pr="${eligibleNumber}"]`) as HTMLElement;
 			openMenu(within(eligible).getByRole("button", { name: `More on #${eligibleNumber}` }));
 			fireEvent.click(view.getByRole("menuitem", { name: "Review" }));
-			await waitFor(() => expect(tend.explain(eligibleNumber, "current").lanes.review.assigned.length).toBeGreaterThan(0));
+			await waitFor(() => expect(tend.explain(eligibleNumber).lanes.review.assigned.length).toBeGreaterThan(0));
 
 			const blocked = view.container.querySelector('[data-pr="3463"]') as HTMLElement;
 			openMenu(within(blocked).getByRole("button", { name: "More on #3463" }));
@@ -1133,7 +1133,7 @@ describe("the held desk is the desk's own resizable row, remembered beside the a
 		const first = rememberingDeskOf(arranged({ board: 1, chat: 5 }, []));
 		fireEvent.doubleClick(first.view.getByRole("separator", { name: "Resize Board" }));
 		expect(first.written.map((write) => write.session)).toEqual([lane.id]);
-		expect(JSON.parse(first.written[0]!.desk!)).toEqual({ v: 2, opened: ["board", "chat"], sizes: { board: 1, chat: 1 }, tucked: [] });
+		expect(JSON.parse(first.written[0]!.desk!)).toMatchObject({ v: 3, sizes: { board: 1, chat: 1 }, tucked: ["files"] });
 		expect(first.region("chat")!.style.flexGrow).toBe("1");
 		cleanup();
 		const reopened = rememberingDeskOf(first.written[0]!.desk!);
@@ -1144,7 +1144,7 @@ describe("the held desk is the desk's own resizable row, remembered beside the a
 	test("the board's stub brings it back from the rail, and See it on the board still frames the hold's section", () => {
 		const { view, written } = rememberingDeskOf(arranged({ board: 4, chat: 3 }, ["board"]));
 		fireEvent.click(view.getByRole("button", { name: "Bring Board back" }));
-		expect(JSON.parse(written.at(-1)!.desk!).tucked).toEqual([]);
+		expect(JSON.parse(written.at(-1)!.desk!).tucked).toEqual(["files"]);
 		const rail = view.container.querySelector("[data-decision]") as HTMLElement;
 		fireEvent.click(within(rail).getByRole("button", { name: "See it on the board" }));
 		expect(JSON.parse(view.container.querySelector("[data-board]")!.getAttribute("data-focus")!)).toMatchObject({ shape: "held-why", element: null });
@@ -1293,11 +1293,11 @@ test("the PR desk separates still-owed work from handled work", () => {
 
 test("Explain work runs the same read-only policy action the agents can call", async () => {
 	const source: World = { now: NOW, prs: [mine(3260, { ci: "failing" })] };
-	const result = explainPr(pullsOf(source)[0]!, DEV, emptyLedger(), lanes, { fixing: "off", reviewing: "off" }, "current");
+	const result = explainPr(pullsOf(source)[0]!, DEV, emptyLedger(), lanes, { fixing: "off", reviewing: "off" });
 	const calls: Array<{ action: string; input: object }> = [];
 	const view = deskOf(drawOf(source), "3260", async (action, input) => { calls.push({ action, input }); return result; });
 	fireEvent.click(view.getByRole("button", { name: "Explain work" }));
-	await waitFor(() => expect(calls.filter((call) => call.action === "explain")).toEqual([{ action: "explain", input: { pr: 3260, hypothesis: "current" } }]));
+	await waitFor(() => expect(calls.filter((call) => call.action === "explain")).toEqual([{ action: "explain", input: { pr: 3260 } }]));
 	await waitFor(() => expect(view.getByText("switch off")).toBeDefined());
 });
 
@@ -1324,7 +1324,7 @@ test("an interrupted public review offers Verify outcome beside its notice, with
 	const n = 3696;
 	const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
 	await tend.tick();
-	const assignment = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+	const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
 	tend.githubRefusesPostAfterEffectOnce("GitHub accepted the review but lost its response");
 	await tend.reports.review("sess-1", { pr: n, assignmentId: assignment });
 	tend.worker("sess-1", "resting");
@@ -1356,7 +1356,7 @@ test("an interrupted public review offers Verify outcome beside its notice, with
 	await waitFor(() => expect(calls.filter((call) => call.action === "reconcile")).toHaveLength(2));
 	await waitFor(() => expect(view.getByRole("button", { name: "Verify outcome" }).getAttribute("aria-busy")).toBe("true"));
 	pending.resolve();
-	await waitFor(() => expect(tend.explain(n, "current").history.total).toBeGreaterThan(0));
+	await waitFor(() => expect(tend.explain(n).history.total).toBeGreaterThan(0));
 	const recovered = tend.draw();
 	view.rerender(<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: recovered } as unknown as TendViewRuntime["station"] }}><Desk {...deskProps(String(n))} draw={recovered} dispatch={dispatch} /></TendViewProvider>);
 	expect(view.queryByRole("button", { name: "Verify outcome" })).toBeNull();
@@ -1378,7 +1378,7 @@ test("a held Post's uncertain effect offers Verify outcome without posting again
 		const n = 3697;
 		const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] });
 		await tend.tick();
-		const assignment = tend.explain(n, "current").lanes.review.assigned[0]!.assignmentIds[0]!;
+		const assignment = tend.explain(n).lanes.review.assigned[0]!.assignmentIds[0]!;
 		await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, hold: true });
 		tend.worker("sess-1", "resting");
 		await tend.tick();

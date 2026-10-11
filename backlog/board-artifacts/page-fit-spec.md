@@ -2,7 +2,8 @@
 
 Created: 2026-10-08
 Re-scoped: 2026-10-09, against main at 27890b377 and Brian's rulings of 2026-10-09
-State: settled; [BA-08](issues/08-page-fit.md) is ready-for-agent
+Ruled: 2026-10-11; Brian's rulings below replace decisions 1, 2, 4 and 5 of 2026-10-09
+State: built in part; [BA-08](issues/08-page-fit.md) is ready-for-agent on the 2026-10-11 rulings
 
 An agent writing a page gives its width and never plans around Tend's limits
 with scripts. The case: Brian's "PRs lead" (2026-10-08) had 22 explainer agents
@@ -25,40 +26,43 @@ never measure pixels", and the page paragraph in
 `packages/tend/src/agent-guidance.ts:117-131` says "Tend draws a page as tall
 as its content, so never measure pixels; choose its width".
 
-That removes the first rule. The earlier proposal's `h: "content"` value and
-its daemon-side "column below a page" model are dropped; see decisions 1 and 2.
+That removes the first rule for the person. It leaves a stored number that
+agents still guess and the daemon's geometry still reads; decisions 1 and 2 remove it.
 
 ## Decisions
 
-1. **No `h: "content"` value; numeric `h` stays, as the first frame.** Every page
-   is already content height on the canvas, so a second form would mean nothing
-   the renderer does not already do, and would add a union to the schema, the
-   decoders and every geometry switch. This resolves open question 4: moot.
-   Alternative not taken: make `"content"` the only form for new pages.
-2. **No column refusal.** The daemon's geometry (`routeBoard` in
-   `session-boards.ts`, `board-fit.ts`, `board-svg.ts` behind `board.image`, the
-   kit's `occupied-space.ts` behind `boardPlace`) still reads the authored `h`,
-   so it can place a shape under the visible bottom of a long page. Guidance
-   carries this instead: pages stand side by side, nothing goes below a page.
-   This resolves open question 1: moot, since no refusal exists to apply to the
-   person's drags. Alternative not taken: the column model, a refusal shared by
-   both hands for a gap guidance closes for agents and the person sees and fixes.
+1. **New pages take `h: "content"`; numeric `h` survives only on old boards.**
+   (Brian, 2026-10-11.) `add` of an html shape refuses a number; old pages with
+   a numeric `h` decode and draw as before, and `set` may move one to
+   `"content"`, never back. The renderer's `fittedPages` already measures every
+   page; a content page draws at `w` tall until measured. No viewer writes a
+   height back: viewing never patches geometry (BA-06), and height varies with
+   viewer width, fonts and theme. Alternative not taken: keep numeric `h` as a
+   first frame (the 2026-10-09 decision), which left agents a number to guess.
+2. **A content page owns the column below its top; agents may not draw in it.**
+   (Brian, 2026-10-11.) The daemon knows `x`, `y`, `w` and nothing more, so
+   its geometry treats a content page as running down from `y` with no bottom:
+   `routeBoard` (`board-route.ts`) avoids the column and attaches lines at the top edge,
+   `board-fit.ts` and the kit's `occupied-space.ts` behind `boardPlace` treat
+   it as open below, and `board-svg.ts` behind `board.image` draws a frame open
+   at the bottom. An agent's `board.patch` refuses a bounded shape that would
+   start inside the column; the person's drags may overlap. Alternative not
+   taken: no refusal, guidance only (the 2026-10-09 decision).
 3. **One board per piece of work, one page per item, an index page first.** The
    guidance already says "one page per item and an index page, all on one
    board". Taught, not enforced by a count.
-4. **Open boards in a conversation share 2 MiB; a board holds 1 MiB;
-   `BOARDS_MAX_PER_SESSION` becomes 64.** (Brian, 2026-10-09.) The 8-board cap
-   dates from the first board commit (b49a311dd) with no rationale. Bytes are
-   the cost: the board stream (`daemon-server.ts:550-569`, one object capped at
-   `STREAM_BOARD_MAX_BYTES` = 32 MiB) carries every conversation's open boards,
-   and the state document rewrites them. 2 MiB is today's worst case
-   (8 × 256 KiB), so the change is cost-neutral per conversation. The count of
-   64 matches `BOARDS_MAX_PER_STATION` and guards the tab strip.
-   `BOARD_MAX_SHAPES` (500) and `BOARD_MAX_HTML_CHARS` (131072) stay.
-5. **A station's boards share 16 MiB.** Raising `BOARD_MAX_BYTES` to 1 MiB
-   raises a station's worst case from 64 × 256 KiB = 16 MiB to 64 MiB, past the
-   32 MiB stream cap on its own. A 16 MiB station budget keeps today's worst
-   case. This is the recommendation; Brian's ruling named conversations only.
+4. **Open boards in a conversation share 8 MiB; a board holds 2 MiB;
+   `BOARDS_MAX_PER_SESSION` is 64.** (Brian: 64 on 2026-10-09, the budgets
+   grown on 2026-10-11.) The 8-board cap dates from the first board commit
+   (b49a311dd) with no rationale. Bytes are the cost: the board stream
+   (`daemon-server.ts:550-569`, one object capped at `STREAM_BOARD_MAX_BYTES` =
+   32 MiB) carries every conversation's open boards, and the state document
+   rewrites them. `BOARD_MAX_SHAPES` (500) and `BOARD_MAX_HTML_CHARS` (131072) stay.
+5. **The whole snapshot is a budget too; a station's boards share 16 MiB.**
+   Four full conversations now reach 32 MiB, and a snapshot past it closes the
+   stream for every conversation. A write that would carry every holder's open
+   boards past `STREAM_BOARD_MAX_BYTES` refuses, naming the cap. The station
+   budget stays 16 MiB, as built.
 6. **Closing never loses a board.** (Brian, 2026-10-09.) Today `withClosed`
    (`session-boards.ts:284-292`) keeps the newest 8 closed boards and drops the
    rest silently: the PRs lead's plan to close 15 would have lost 7. That is a
@@ -90,12 +94,17 @@ its daemon-side "column below a page" model are dropped; see decisions 1 and 2.
 ## Refusals
 
 - Conversation budget: `This conversation's open boards would be N bytes;
-  they share 2 MiB: b-1 ("…") 900 KiB, b-2 ("…") 600 KiB, … Close a finished
+  they share 8 MiB: b-1 ("…") 900 KiB, b-2 ("…") 600 KiB, … Close a finished
   board, or put this work on one board as pages with an index page.`
 - Station budget: the same wording with `The station "<id>"'s boards` and 16 MiB.
-- Board bytes: `Board b-… ("…") would be N bytes; a board holds 1 MiB. Put
+- Board bytes: `Board b-… ("…") would be N bytes; a board holds 2 MiB. Put
   whole pages on another board and link to them from the index page; do not
   split a page.`
+- Snapshot: `Every conversation's and station's open boards would be N bytes;
+  the board stream carries 32 MiB. Close a finished board here or elsewhere.`
+- Column (agents only): `Shape s-… would start under page p-…, whose height is
+  its content. Place it beside the page or above it.`
+- Numeric page height: `Pages take h: "content"; Tend measures them.`
 - Count (64): `This conversation holds 64 boards, the most it can: b-1 ("…"),
   … Put the next item on one of these as a page.` The restore refusal at
   `session-boards.ts:801-804` uses the same text.
@@ -105,29 +114,29 @@ its daemon-side "column below a page" model are dropped; see decisions 1 and 2.
 
 ## Guidance
 
-`packages/tend/src/agent-guidance.ts`'s page paragraph keeps everything it says
-now and gains: pages stand side by side, never one under another; one board
-holds a piece of work; the index page links to each page; at a cap, do what the
-refusal says. It never mentions pixels, chunking, height files or closing
-boards to make room. `docs/board-authoring.md` gains a short "Pages" section
-with the same rules and the caps. The `board.patch` description, which names
-no board cap today, gains one sentence naming them.
+Built 2026-10-09: the page paragraph in `packages/tend/src/agent-guidance.ts`
+teaches side-by-side pages, one board per piece of work, the index page and
+following a refusal; `docs/board-authoring.md` has a "Pages" section; the
+`board.patch` description names the caps. The 2026-10-11 rulings change three
+places: "h is only its first frame" becomes "a page takes `h: "content"` and a
+width" in the paragraph, the description and the "Pages" section, and the
+caps they name become 8 MiB and 2 MiB.
 
 ## Exclusions
 
-- Any new `h` form, measured heights written back, and the column refusal
-  (decisions 1 and 2).
-- Daemon-side geometry reading measured heights: `routeBoard`, `board-fit`,
-  `board.image`'s frame and `boardPlace` keep the authored `h`.
-- Renderer and stream performance for large boards, and growing the budgets
-  once that work lands.
+- Measured heights written back, and the column refusal for the person's drags.
+- Renderer and stream performance for large boards.
 - Board links themselves (BA-07); the index page's links use whatever BA-07
   ships, and a plain index page with no links meets this ticket.
 - The PRs-lead worker's prompt, auto-layout or repacking of authored pages,
   scrolling inside canvas frames, mobile, cross-session links.
 
-## Open questions for Brian
+## Rulings
 
-1. Station budget of 16 MiB (decision 5): keep today's worst case, or another
-   number?
-2. Should the budgets grow once the renderer performance work lands?
+- 2026-10-09: 64 boards; 2 MiB per conversation, 1 MiB per board; every closed
+  board kept in its own file with no cap. Built (see BA-08).
+- 2026-10-11: the column refusal applies to agents only; the budgets grow now
+  to 8 MiB per conversation and 2 MiB per board; one file per closed board with
+  no cap (as built); `h: "content"` is the only form for new pages. These
+  replace decisions 1, 2, 4 and 5 of 2026-10-09. The 16 MiB station budget
+  stands as built.

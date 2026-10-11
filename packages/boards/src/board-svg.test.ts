@@ -90,7 +90,7 @@ describe("boardToSvg", () => {
     expect(image.svg).toContain("&lt;b&gt; &amp; &quot;q&quot;")
     expect(image.svg).toContain("⇢ sess-w")
     expect(image.svg).toMatch(/<rect x="200"[^>]*stroke="#0a87b8"/)
-    expect(image.svg).toMatch(/<rect x="0"[^>]*stroke="#1a1a1c"/)
+    expect(image.svg).toMatch(/<rect x="0"[^>]*stroke="#292430"/)
   })
 
   test("a board link prints the board it goes to beneath its box, and keeps the box's own centred words", () => {
@@ -137,13 +137,13 @@ describe("boardToSvg", () => {
       ]),
     )
     expect(image.svg).toMatch(/<line x1="0" y1="0" x2="100" y2="0"[^>]*\/><polyline data-arrowhead="to-arrow" data-head="arrow" points="91,4 100,0 91,-4"[^>]*fill="none"/)
-    expect(image.svg).toMatch(/<line x1="0" y1="40" x2="88" y2="40"[^>]*\/><polygon data-arrowhead="to-triangle" data-head="triangle" points="100,40 88,35 88,45" stroke="#1a1a1c" stroke-width="1.25" fill="#ffffff"/)
-    expect(image.svg).toMatch(/<line x1="0" y1="80" x2="84" y2="80"[^>]*\/><polygon data-arrowhead="to-diamond" data-head="diamond" points="100,80 92,75 84,80 92,85" stroke="#1a1a1c"[^>]*fill="#ffffff"/)
-    expect(image.svg).toMatch(/<line x1="0" y1="120" x2="84" y2="120"[^>]*\/><polygon data-arrowhead="to-filled-diamond" data-head="filled-diamond" points="100,120 92,115 84,120 92,125" stroke="#1a1a1c"[^>]*fill="#1a1a1c"/)
-    expect(image.svg).toMatch(/<line x1="200" y1="0" x2="300" y2="0"[^>]*\/><polyline data-arrowtail="from-arrow" data-head="arrow" points="209,-4 200,0 209,4"[^>]*stroke="#a2543f"/)
-    expect(image.svg).toMatch(/<line x1="212" y1="40" x2="300" y2="40"[^>]*\/><polygon data-arrowtail="from-triangle"[^>]*points="200,40 212,45 212,35" stroke="#a2543f"[^>]*fill="#ffffff"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="40" x2="88" y2="40"[^>]*\/><polygon data-arrowhead="to-triangle" data-head="triangle" points="100,40 88,35 88,45" stroke="#292430" stroke-width="1.25" fill="#fffefd"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="80" x2="84" y2="80"[^>]*\/><polygon data-arrowhead="to-diamond" data-head="diamond" points="100,80 92,75 84,80 92,85" stroke="#292430"[^>]*fill="#fffefd"/)
+    expect(image.svg).toMatch(/<line x1="0" y1="120" x2="84" y2="120"[^>]*\/><polygon data-arrowhead="to-filled-diamond" data-head="filled-diamond" points="100,120 92,115 84,120 92,125" stroke="#292430"[^>]*fill="#292430"/)
+    expect(image.svg).toMatch(/<line x1="200" y1="0" x2="300" y2="0"[^>]*\/><polyline data-arrowtail="from-arrow" data-head="arrow" points="209,-4 200,0 209,4"[^>]*stroke="#a64743"/)
+    expect(image.svg).toMatch(/<line x1="212" y1="40" x2="300" y2="40"[^>]*\/><polygon data-arrowtail="from-triangle"[^>]*points="200,40 212,45 212,35" stroke="#a64743"[^>]*fill="#fffefd"/)
     expect(image.svg).toMatch(/<line x1="216" y1="80" x2="300" y2="80"[^>]*\/><polygon data-arrowtail="from-diamond"/)
-    expect(image.svg).toMatch(/<polygon data-arrowtail="from-filled-diamond"[^>]*stroke="#a2543f"[^>]*fill="#a2543f"/)
+    expect(image.svg).toMatch(/<polygon data-arrowtail="from-filled-diamond"[^>]*stroke="#a64743"[^>]*fill="#a64743"/)
     for (const head of heads) expect(image.svg).not.toContain(`data-arrowhead="from-${head}"`)
     expect(image.svg).toMatch(/<line x1="0" y1="200" x2="100" y2="200"[^>]*stroke-dasharray="7.5 5"\/>/)
     expect(image.svg).toMatch(/<line x1="200" y1="200" x2="288" y2="200"[^>]*stroke-dasharray="7.5 5"\/><polygon data-arrowhead="dashed-arrow"(?:(?!dasharray)[^>])*\/>/)
@@ -158,10 +158,10 @@ describe("boardToSvg", () => {
         { id: "n", kind: "text", x: 0, y: 90, text: "note" },
       ]),
     )
-    expect(image.svg).toContain('stroke="#5b63c9"')
-    expect(image.svg).toContain('fill="#5b63c9">go<')
-    expect(image.svg).toMatch(/font-size="24" font-weight="600" fill="#a2543f">Title</)
-    expect(image.svg).toMatch(/font-size="12" fill="#1a1a1c">note</)
+    expect(image.svg).toContain('stroke="#7a5c92"')
+    expect(image.svg).toContain('fill="#7a5c92">go<')
+    expect(image.svg).toMatch(/font-size="24" font-weight="600" fill="#a64743">Title</)
+    expect(image.svg).toMatch(/font-size="12" fill="#292430">note</)
   })
 
   test("the image draws every colour, and the selection, in the board's light palette (BD-40)", () => {
@@ -194,7 +194,7 @@ describe("boardToSvg", () => {
   test("linked authored titles export at the same top-left title coordinates with whitespace", () => {
     const image = boardToSvg(board([{ id: "linked", kind: "rect", x: 20, y: 30, w: 180, h: 100, text: "  one  two\nthree", link: { session: "worker" } }]))
     expect(image.svg).toContain('<text x="30" y="46.8" text-anchor="start" xml:space="preserve"')
-    expect(image.svg).toContain('font-size="12.5" font-weight="600" fill="#1a1a1c">  one  two</text>')
+    expect(image.svg).toContain('font-size="12.5" font-weight="600" fill="#292430">  one  two</text>')
     expect(image.svg).toContain('>three</text>')
   })
 
@@ -256,7 +256,7 @@ describe("a Mermaid diagram in the image", () => {
 
   test("three diagrams draw as their own boxes, each naming its type, its title and board.read", () => {
     const image = boardToSvg(board(diagrams))
-    expect(image.svg).toMatch(/<rect x="0" y="0" width="640" height="400" rx="2" stroke="#1a1a1c"[^>]*stroke-dasharray="6 4"\/>/)
+    expect(image.svg).toMatch(/<rect x="0" y="0" width="640" height="400" rx="2" stroke="#292430"[^>]*stroke-dasharray="6 4"\/>/)
     expect(image.svg).toMatch(/<rect x="700" y="0" width="320" height="200"[^>]*stroke-dasharray/)
     expect(image.svg).toMatch(/<rect x="0" y="460" width="300" height="120"[^>]*stroke-dasharray/)
     expect(texts(image.svg)).toEqual([
@@ -336,7 +336,7 @@ test("the canvas and the image place every edge label at the same rect, over the
       const top = label.y - ((label.lines.length - 1) * BOARD_TEXT_LINE_OF(12)) / 2
       return label.lines.map((line, index) => ({ x: at(label.x), y: at(top + index * BOARD_TEXT_LINE_OF(12)), line, width: label.width }))
     })
-    const image = [...boardToSvg(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#ffffff"[^>]*>([^<]*)<\/text>/g)]
+    const image = [...boardToSvg(drawn).svg.matchAll(/<text x="([^"]*)" y="([^"]*)"[^>]*stroke="#fffefd"[^>]*>([^<]*)<\/text>/g)]
       .map((match) => ({ x: match[1]!, y: match[2]!, line: match[3]! }))
     expect({ file, image }).toEqual({ file, image: canvas.map(({ x, y, line }) => ({ x, y, line })) })
     for (const { line, width } of canvas) expect(line.length * BOARD_LABEL_CHAR_PX).toBeLessThanOrEqual(width)
@@ -352,7 +352,7 @@ test("an opt-in ER relationship label survives storage and the image keeps it be
   const label = boardArrowLabel(line, routeMidpoint(route), stored.shapes)
   expect(Math.abs(label.y - 100)).toBeGreaterThan(label.height / 2)
   const svg = boardToSvg(stored).svg
-  const printed = /<text x="([^"]+)" y="([^"]+)"[^>]*stroke="#ffffff"[^>]*>1 places 0\.\.\*<\/text>/.exec(svg)
+  const printed = /<text x="([^"]+)" y="([^"]+)"[^>]*stroke="#fffefd"[^>]*>1 places 0\.\.\*<\/text>/.exec(svg)
   expect(printed).not.toBeNull()
   expect(Number(printed![1])).toBe(label.x)
   expect(Number(printed![2])).toBe(label.y)

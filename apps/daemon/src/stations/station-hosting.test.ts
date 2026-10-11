@@ -714,6 +714,32 @@ test("boot restores the last-good controller, view and session when current sour
   expect(stationsOf(restarted.writer).find(c => c.id === "retained")?.conditions).toEqual([])
 })
 
+test("a restart that serves before its first pass marks each station building, refuses its calls, and reconcile clears it", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  await restarted.host.markStationsBuilding()
+  expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([
+    { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+  ])
+  await expect(restarted.host.invokeAction("workers", "version", {})).rejects.toThrow('The station "workers" is still building; it takes calls once it is live.')
+  await restarted.host.reconcileBeforeServing()
+  expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([])
+  expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({ answer: "pinned" })
+})
+
+test("a station with no record still refuses as not running while the board is building", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  await restarted.host.markStationsBuilding()
+  await expect(restarted.host.invokeAction("ghost", "version", {})).rejects.toThrow('The station "ghost" is not running.')
+})
+
 test("a remote identity replacement proves its transfer before retiring the previous owner", async () => {
   let active: string | undefined
   let breakCollection = false
@@ -6353,7 +6379,7 @@ export default defineStation({
     const { stationsRoot, writer, host } = await openWorld()
     await writeStationDirectory(stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await host.tick()
-    await createSessionBoards({ writer, now: () => new Date() }).patch(
+    await createSessionBoards({ writer, now: () => new Date(), mintId: () => "bc-test" }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
@@ -6371,7 +6397,7 @@ export default defineStation({
     const world = await openWorld()
     await writeStationDirectory(world.stationsRoot, "workers", staticStationSource("workers", "Workers"))
     await world.host.tick()
-    await createSessionBoards({ writer: world.writer, now: () => new Date() }).patch(
+    await createSessionBoards({ writer: world.writer, now: () => new Date(), mintId: () => "bc-test" }).patch(
       { station: "workers", board: "plan", create: true, ops: [{ op: "add", shape: boardRect("parser") }] },
       { kind: "user" },
     )
@@ -8170,7 +8196,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-const custom = { id: "custom", label: "Custom", transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
+const custom = { id: "custom", label: "Custom", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
 export default defineStation({
   id: "agents",
   title: "Agents",
@@ -8199,7 +8225,7 @@ test("a declared program warms its catalog without a session", async () => {
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
 const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-const agent = { id: "catalog-fixture", transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
+const agent = { id: "catalog-fixture", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
 export default defineStation({ id: "inventory", title: "Inventory", machine: local({ terminal, agent }) })
 `
   await writeStationDirectory(stationsRoot, "inventory", source)
@@ -8307,7 +8333,7 @@ export default defineStation({ id: ${JSON.stringify(id)}, title: ${JSON.stringif
     const claude = host.agentPrograms(stationId).find(program => program.id === "claude-code")
     const catalog = await claude!.modelCatalog!({ signal: new AbortController().signal })
     expect(catalog).toMatchObject({
-      rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false, selectable: true,
+      rows: [{ value: "opus", name: "Opus 5.5" }], updatedAt: "2026-10-02T12:00:00.000Z", stale: false,
     })
     expect(catalog.observationCwd).toBe(join(stationsRoot, "first"))
   }
@@ -8333,7 +8359,7 @@ describe("carried trees", () => {
       await writeFile(join(tree, ".tend-carry"), "pi/\n")
       await writeFile(join(tree, "pi", "AGENTS.md"), "agents")
     }
-    await symlink(join(setup, "pi", "AGENTS.md"), join(setup, "pi", "linked.md"))
+    await symlink(join(elsewhere, "pi", "AGENTS.md"), join(setup, "pi", "linked.md"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const synced: Array<{ stationId: string; carries: readonly { slot: string; from: string; digest: string; files: readonly { path: string }[] }[] }> = []
     const frames: Array<{ stationId: string; kind: string; detail: string | null }> = []
@@ -8375,6 +8401,16 @@ describe("carried trees", () => {
     await writeFile(join(world.setup, "pi", "AGENTS.md"), "agents, changed")
     await world.host.tick()
     expect(world.lastSync("carrier").carries[0]!.digest).not.toBe(firstDigest)
+  })
+
+  test("a link inside a carry root is carried rather than skipped, so the station never wears carry-skipped for it", async () => {
+    const world = await openCarryWorld()
+    await rm(join(world.setup, "pi", "linked.md"))
+    await symlink("AGENTS.md", join(world.setup, "pi", "inside.md"))
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await world.host.tick()
+    expect(world.lastSync("carrier").carries.map(carry => carry.files.map(file => file.path))).toEqual([["pi/AGENTS.md", "pi/inside.md"]])
+    expect(world.frameOf("carrier", "carry-skipped")).toBeNull()
   })
 
   test("carriedDeclarations names the station's directory, the machine it carries to, and only the carries the fence admitted, with each resolved from", async () => {

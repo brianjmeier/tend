@@ -196,12 +196,12 @@ function useAttachments(
 ): {
   readonly attachments: readonly TendUploadedFile[]
   readonly setAttachments: Dispatch<SetStateAction<readonly TendUploadedFile[]>>
-  readonly encoding: number
+  readonly uploading: number
   readonly attachFiles: (files: Iterable<File>) => void
   readonly discard: (file: TendUploadedFile) => void
 } {
   const [attachments, setAttachments] = useState<readonly TendUploadedFile[]>([])
-  const [encoding, setEncoding] = useState(0)
+  const [uploading, setUploading] = useState(0)
   const pending = useRef({ files: 0, images: 0 })
   const attachFiles = useCallback(
     (files: Iterable<File>) => {
@@ -214,10 +214,10 @@ function useAttachments(
       if (chosen.length === 0) return
       const images = chosen.filter(isImage).length
       pending.current = { files: pending.current.files + chosen.length, images: pending.current.images + images }
-      setEncoding((count) => count + 1)
+      setUploading((count) => count + 1)
       void Promise.all(
         chosen.map(async (file) => {
-          const read = await uploadFromFile(file, null)
+          const read = uploadFromFile(file, null)
           if ("refusal" in read) {
             toast(read.refusal)
             return null
@@ -234,7 +234,7 @@ function useAttachments(
         })
         .finally(() => {
           pending.current = { files: pending.current.files - chosen.length, images: pending.current.images - images }
-          setEncoding((count) => count - 1)
+          setUploading((count) => count - 1)
         })
     },
     [attachments, client, machine, toast],
@@ -243,7 +243,7 @@ function useAttachments(
     setAttachments((held) => held.filter((entry) => entry.id !== file.id))
     void client.machineFiles.discard(file).catch((error: unknown) => toast(reasonOf(error, `Tend could not discard “${file.name}”.`)))
   }
-  return { attachments, setAttachments, encoding, attachFiles, discard }
+  return { attachments, setAttachments, uploading, attachFiles, discard }
 }
 
 export type SessionSurfaceProps = {
@@ -426,7 +426,7 @@ function Connected({
     }
     controller.draft(typeof next === "function" ? next(controller.getModel().draft) : next)
   }, [controller])
-  const { attachments, setAttachments, encoding, attachFiles, discard } = useAttachments(client, session.machine, toast)
+  const { attachments, setAttachments, uploading, attachFiles, discard } = useAttachments(client, session.machine, toast)
   useEffect(() => {
     if (editing.recoveredFiles.length === 0) return
     const restored = editing.recoveredFiles
@@ -451,7 +451,7 @@ function Connected({
     })
   }
   const canContinue = alive && model.status === "idle" && model.busy === null && model.pendingRequests.length === 0 &&
-    !hasWordsOnTheWay && attachments.length === 0 && encoding === 0 && settingOf(model.program, CONTINUE_SETTING)?.kind === "action"
+    !hasWordsOnTheWay && attachments.length === 0 && uploading === 0 && settingOf(model.program, CONTINUE_SETTING)?.kind === "action"
   const currentAttachments = useRef(attachments)
   currentAttachments.current = attachments
   const sendingBoardFile = useRef(false)
@@ -662,7 +662,7 @@ function Connected({
       setDraft("")
       return
     }
-    if (encoding > 0) {
+    if (uploading > 0) {
       toast("A file is still attaching — one moment.")
       return
     }
@@ -703,10 +703,6 @@ function Connected({
         : boardDeltaDelivery(wordsWithBlock, prepared.delta)
       if (delivery.kind === "inline" && isLongMessage(delivery.spoken)) {
         const folded = longMessageFile(delivery.spoken, mintId())
-        if ("refusal" in folded) {
-          toast(folded.refusal)
-          return
-        }
         delivery = { kind: "upload", spoken: folded.message, upload: folded.upload }
       }
     } catch (error) {
@@ -768,7 +764,7 @@ function Connected({
       void (async () => {
         let uploaded: TendUploadedFile | undefined
         try {
-          const read = attaching.kind === "file" ? await uploadFromFile(attaching.file, attaching.note) : { upload: attaching.upload }
+          const read = attaching.kind === "file" ? uploadFromFile(attaching.file, attaching.note) : { upload: attaching.upload }
           if ("refusal" in read) throw new Error(read.refusal)
           uploaded = await client.machineFiles.upload(session.machine, read.upload)
           if (currentAttachments.current.length !== attachments.length ||
@@ -836,16 +832,13 @@ function Connected({
       return true
     }
     if (words === "/effort") {
-      if (effortIsFact) toast(`${effortSetting.label} is not picked here: it is a fact of the launch.`)
-      else openLevel()
+      openLevel()
       return true
     }
     return false
   }
 
   const levels = palette.levels
-  const effortSetting = settingOf(model.program, "effort")
-  const effortIsFact = effortSetting?.kind === "text"
   const openLevel = () => {
     if (levels.length > 0) setPopover(held => held === "level" ? null : "level")
     else toast("The program has not described its effort yet.")
@@ -1124,8 +1117,7 @@ function Connected({
   const fresh = freshModels?.sessionId === sessionId && freshModels.epoch === model.epoch ? freshModels : null
   const models = fresh?.rows ?? (alive ? palette.models : [])
   const catalog = fresh?.catalog ?? null
-  const catalogExpired = !alive && catalog?.selectable === false
-  const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalogExpired ? " · too old to select; waiting for refresh" : catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
+  const catalogNote = catalog === null ? undefined : `Catalog updated ${catalog.updatedAt.slice(0, 16).replace("T", " ")} UTC${catalog.stale || failedModelRead === sessionId || stamp - Date.parse(catalog.updatedAt) >= 60 * 60_000 ? " · may be stale" : ""}`
   const recentKeys = (recents ?? []).map(modelValueOf)
   const recentsKey = recentKeys.join("\n")
   const modelRows = useMemo(() => {
@@ -1204,7 +1196,7 @@ function Connected({
   const seenEntries = useRef(model.entries.length)
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
-  const lost = model.exit !== null || model.connection === "lost" || model.connection === "over"
+  const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
   const loading = !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   const asks: readonly ConversationAskRequest[] = [
@@ -1292,7 +1284,6 @@ function Connected({
       onProgramModel={(program, choice) => controller.configure({ setting: "program", value: program, targetModel: { value: choice.value } })}
       failureReason={() => controller.getModel().notices.filter(notice => notice.tone === "error").at(-1)?.message ?? null}
       {...(catalogNote === undefined ? {} : { note: catalogNote })}
-      disabled={catalogExpired}
       {...(!alive ? { emptyMessage: client.chat.agentInfo === undefined ? "Model catalog unavailable" : failedModelRead === sessionId ? "Model catalog unavailable; retry shortly" : "Loading models…" } : {})}
       {...(modelLabel === undefined ? {} : { modelLabel })}
     />
@@ -1312,7 +1303,7 @@ function Connected({
     ...(modelLabel === undefined ? {} : { modelLabel }), ...(levelLabel === undefined ? {} : { levelLabel }),
     modelOpen: popover === "model", levelOpen: popover === "level",
     onModel: () => setPopover(held => held === "model" ? null : "model"),
-    ...(effortIsFact ? {} : { onLevel: openLevel }),
+    onLevel: openLevel,
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
   const deferredWidgets = model.details?.find(item => item.field === "widgets")?.content
@@ -1551,7 +1542,7 @@ function Connected({
             chips={
               <ComposerChips
                 attachments={attachments}
-                encoding={encoding}
+                uploading={uploading}
                 stash={stash}
                 onDiscard={discard}
                 onRestore={(index) => {
@@ -1571,7 +1562,7 @@ function Connected({
             {...(canContinue ? { onContinue: continueRun, continuing } : {})}
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
-            {...(effortIsFact ? {} : { onLevel: openLevel })}
+            onLevel={openLevel}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />}
@@ -1609,20 +1600,20 @@ function Connected({
 
 function ComposerChips({
   attachments,
-  encoding,
+  uploading,
   stash,
   onDiscard,
   onRestore,
   onForget,
 }: {
   readonly attachments: readonly TendUploadedFile[]
-  readonly encoding: number
+  readonly uploading: number
   readonly stash: readonly string[]
   readonly onDiscard: (file: TendUploadedFile) => void
   readonly onRestore: (index: number) => void
   readonly onForget: (index: number) => void
 }) {
-  if (attachments.length === 0 && stash.length === 0 && encoding === 0) return null
+  if (attachments.length === 0 && stash.length === 0 && uploading === 0) return null
   return (
     <div className="flex flex-wrap gap-1 px-3 pt-2">
       {attachments.map((file) => (
@@ -1633,7 +1624,7 @@ function ComposerChips({
           </button>
         </Chip>
       ))}
-      {encoding > 0 ? <Chip>attaching…</Chip> : null}
+      {uploading > 0 ? <Chip>attaching…</Chip> : null}
       {stash.map((text, index) => (
         <Chip key={`stash-${index}`} tone="accent" className="gap-1 pr-0">
           <LinkButton className="truncate" title="Restore" onClick={() => onRestore(index)}>

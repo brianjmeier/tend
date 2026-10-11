@@ -151,10 +151,10 @@ test("each pinned Mermaid docs example converts or names its unsupported constru
       const planned = convert(example.source)
       expect(planned.patch.ops.length).toBeGreaterThan(0)
       const empty = { revision: 0, shapes: [] }
-      const board = applyBoardPatch({ board: empty }, "board", planned.patch.ops, () => false)!.board!
+      const board = applyBoardPatch({ board: empty }, "board", planned.patch.ops, () => false, { artifacts: "agent" })!.board!
       const read = classSource(board, "docs")
       const replay = convert(read.source)
-      const restored = applyBoardPatch({ board: empty }, "board", replay.patch.ops, () => false)!.board!
+      const restored = applyBoardPatch({ board: empty }, "board", replay.patch.ops, () => false, { artifacts: "agent" })!.board!
       expect({ index: index + 1, shapes: restored.shapes }).toEqual({ index: index + 1, shapes: board.shapes })
     } else {
       expect(() => readClassDiagram(example.source)).toThrow(example.because)

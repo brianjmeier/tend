@@ -9,7 +9,7 @@ const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => hand
 const row = (over: Partial<WorkerRow>): WorkerRow => ({
 	slot: "slot-1", sessionId: "sess-1", name: "Fix the registry", life: "working", work: "working", word: "working",
 	own: { work: "working", word: "working" }, hand: "running the tests", ask: null, chips: [], branch: "brian/the-123-registry",
-	cue: null, monitors: null, at: null, lastActiveAt: "2026-10-08T12:00:00.000Z", machine: "dev-brian",
+	monitors: null, at: null, lastActiveAt: "2026-10-08T12:00:00.000Z", promptedAt: null, machine: "dev-brian",
 	ticket: "THE-123", project: { id: "p-1", name: "Registry" }, children: [], ...over,
 });
 

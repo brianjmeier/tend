@@ -3,7 +3,6 @@ import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, PR_BOARD, type Armed, type Memory as StoredMemory, type QuestionOption, type Report, type Session } from "../memory"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
-import { resetProviderWall } from "../rules"
 import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
@@ -12,7 +11,6 @@ import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
 import { prMonitor, tickStation } from "../checks"
-import type { Hypothesis } from "../policy"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
@@ -197,7 +195,6 @@ const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["s
 
 export const tendOf = async (world: World, options: TendFixtureOptions = {}) => {
   const dev = world.me ?? DEV
-  resetProviderWall()
   let nowMs = Date.parse(world.now ?? NOW)
   const ejectedCommits = new Map<number, { head: string; at: number }>()
   const committedAtOf = (pull: WorldPull): number => {
@@ -720,7 +717,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
     },
     store: () => store,
-    explain: (pr: number, hypothesis: Hypothesis) => store.explain(pr, hypothesis),
+    explain: (pr: number) => store.explain(pr),
     remembered: async (pr: number): Promise<Memory> => {
       const memory = store.read().memories.get(pr)
       const session = memory === undefined ? null : currentSession(memory)

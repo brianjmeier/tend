@@ -19,6 +19,7 @@ import {
   type ConversationItem,
   type MessageDelivery,
   type ProgramDescription,
+  type ProgramEffort,
   type ProgramSetting,
   type UsageLimit,
 } from "../../../../packages/tend/src/index"
@@ -65,6 +66,7 @@ export type ConversationState = {
   status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping" | "failed"> | "starting"
   hasTurnFailed: boolean
   busy: string | null
+  backgroundTasks: number
   items: readonly ConversationRow[]
   pendingRequests: readonly ConversationAskRequest[]
   statusLine: string | null
@@ -90,6 +92,7 @@ export const initialConversationState = (
   sent,
   status: "starting",
   busy: null,
+  backgroundTasks: 0,
   hasTurnFailed: false,
   items: [],
   pendingRequests: [],
@@ -115,6 +118,47 @@ export const withContinueAction = (state: ConversationState, available: boolean)
   if (available ? current?.kind === "action" : current === undefined) return state
   const settings = state.program.settings.filter(setting => setting.id !== RESERVED_SETTINGS.continue)
   if (available) settings.push({ id: RESERVED_SETTINGS.continue, label: "Continue", kind: "action" })
+  return { ...state, revision: state.revision + 1, program: { ...state.program, settings } }
+}
+
+const sameChoiceSetting = (
+  current: ProgramSetting | undefined,
+  next: Extract<ProgramSetting, { kind: "choice" }>,
+): boolean =>
+  current !== undefined && current.kind === "choice" && current.id === next.id && current.label === next.label &&
+  current.value === next.value && current.options.length === next.options.length &&
+  current.options.every((option, index) => {
+    const other = next.options[index]!
+    return option.value === other.value && option.label === other.label &&
+      option.description === other.description && option.resolves === other.resolves
+  })
+
+export const withEffortSetting = (
+  state: ConversationState,
+  effort: ProgramEffort,
+  worn: string | undefined,
+): ConversationState => {
+  if (!hasDescribed(state.program)) return state
+  const current = settingOf(state.program, RESERVED_SETTINGS.effort)
+  if (effort.kind === "none") {
+    if (current === undefined) return state
+    const settings = state.program.settings.filter(setting => setting.id !== RESERVED_SETTINGS.effort)
+    return { ...state, revision: state.revision + 1, program: { ...state.program, settings } }
+  }
+  const described = current?.kind === "choice" ? current : undefined
+  const options = described !== undefined && described.options.length > 0
+    ? described.options
+    : effort.levels.map(level => ({ value: level, label: level }))
+  const value = described?.value ?? worn
+  const next: Extract<ProgramSetting, { kind: "choice" }> = {
+    id: RESERVED_SETTINGS.effort,
+    label: described?.label ?? "Effort",
+    kind: "choice",
+    options,
+    ...(value === undefined ? {} : { value }),
+  }
+  if (sameChoiceSetting(current, next)) return state
+  const settings = [...state.program.settings.filter(setting => setting.id !== RESERVED_SETTINGS.effort), next]
   return { ...state, revision: state.revision + 1, program: { ...state.program, settings } }
 }
 
@@ -244,6 +288,10 @@ export const reduceConversationEvent = (
       return { state: { ...bumped(state), limit: event.limit, isLimitNew: true }, coarse: true }
     case "settled":
       return reduceSettled(state)
+    case "background":
+      return state.backgroundTasks === event.tasks
+        ? { state: bumped(state), coarse: false }
+        : { state: { ...bumped(state), backgroundTasks: event.tasks }, coarse: true }
     case "delta":
     case "history":
     case "resume":
@@ -278,6 +326,14 @@ export const withExit = (
   busy: null,
   pendingRequests: [],
   exit,
+})
+
+export const withRest = (state: ConversationState): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  status: "exited",
+  busy: null,
+  pendingRequests: [],
 })
 
 

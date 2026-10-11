@@ -47,7 +47,7 @@ const FIX_REPORT = [
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   FIX_OPTIONS,
-]
+] as const
 
 const TO_WORKERS = (pr: number) => `If the fix turns into work a person should direct — a design call, scope well past what this PR asks, a long back-and-forth — send yourself to Workers instead of filing a report: \`actions.prs.to-workers\` with \`{pr: ${pr}, reason}\`, \`reason\` one specific sentence saying why. The PR is converted to draft, and once you end your turn you move to Workers with this conversation, checkout and board, where the person directs you. End your turn right after the call.`
 
@@ -60,7 +60,7 @@ const REVIEW_REPORT = [
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   REVIEW_OPTIONS,
-]
+] as const
 
 const SELF_REVIEW_REPORT = [
   FILE_THE_REPORT,
@@ -73,7 +73,7 @@ const SELF_REVIEW_REPORT = [
 
 const rebaseOnto = (pr: PullRequest) => `\`git fetch origin ${pr.gh.baseRef}\` and rebase onto FETCH_HEAD — this clone is --single-branch, so \`origin/${pr.gh.baseRef}\` is not a real ref here`
 
-const PROMOTED: Readonly<Record<string, { what: string; after: string }>> = {
+const PROMOTED: Readonly<Record<string, { readonly what: string; readonly after: string }>> = {
   true: { what: "draft", after: " After a pushed report, the PRs station marks this PR ready for review." },
   false: { what: "PR", after: "" },
 }

@@ -32,7 +32,9 @@ import {
 import {
   createBootStamps,
   daemonHostingPollInterval,
-  reconcileDaemonBeforeServing,
+  reconcileDaemonStations,
+  reconcileStationsAfterServing,
+  restoreDaemonBeforeServing,
 } from "./daemon-boot"
 import { isDaemonMachineId, isRemoteMachineId } from "../machines/machine-id"
 import { openMachineEndpoint } from "../machines/machine-endpoint"
@@ -75,6 +77,7 @@ import { createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
 import { createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { createMachineEndpointLedgerOwner } from "../machines/machine-endpoint-ledger"
 import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
 import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
@@ -575,14 +578,19 @@ const boot = bootDaemonWithRollback({
 
     sessions.wireHosting(hosting)
 
-    await reconcileDaemonBeforeServing({
+    await restoreDaemonBeforeServing({
       sourcePublications: stationLoads,
       remoteHosting,
-      hosting,
-      sessions,
     })
-    stamp("local hosting pass done")
-    publicationRelay?.start()
+    stamp("source reservations restored")
+    const isServingBeforeStations = machineId === "local"
+    if (isServingBeforeStations) {
+      await hosting.markStationsBuilding()
+    } else {
+      await reconcileDaemonStations({ hosting, sessions })
+      stamp("local hosting pass done")
+      publicationRelay?.start()
+    }
     runtime.checkpoint()
 
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
@@ -682,6 +690,8 @@ const boot = bootDaemonWithRollback({
       },
       accounts: agentAccounts,
     })
+    const sessionFiles = createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) })
+    sessions.wireFiles(sessionFiles)
     const localProcedures = buildProcedures({
       sessions,
       agents,
@@ -697,6 +707,7 @@ const boot = bootDaemonWithRollback({
       readStationHistory,
       composer,
       machineFiles,
+      sessionFiles,
       drawStation: (stationId, view) => hosting.drawStation(stationId, view),
       actionTools: (audience) => hosting.actionTools(audience),
       stationActions: () => hosting.localStationActions(),
@@ -825,6 +836,23 @@ const boot = bootDaemonWithRollback({
     await socketEndpoint.capture()
     stamp("server listening")
     runtime.checkpoint()
+    const stationsAfterServing = (): Promise<"live" | "failed"> => {
+      if (!isServingBeforeStations) return Promise.resolve("live" as const)
+      return reconcileStationsAfterServing({
+        own: (stop) => runtime.own(stop, "services"),
+        hosting,
+        sessions,
+        onLive: () => {
+          stamp("local hosting pass done")
+          publicationRelay?.start()
+        },
+        onFailure: (error) => {
+          daemonLog.error("Boot: the first station pass failed; stations stay building until the next pass.", error)
+          publicationRelay?.start()
+        },
+      })
+    }
+    const stationsLive = stationsAfterServing()
     if (gateway !== undefined) await gateway.open(server.arm)
     machineGatewayReady = true
     runtime.checkpoint()
@@ -845,12 +873,16 @@ const boot = bootDaemonWithRollback({
     hosting.startPolling()
     runtime.checkpoint()
 
-    void startBootRevive(runtime, {
-      clock: { now: realClock.now, ...realTimers },
-      document: writer.current(),
-      machineId,
-      revive: (id) => sessions.userVerbs().revive(id),
-    }).catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
+    const bootRevive = (async () => {
+      if (await stationsLive !== "live") return
+      await startBootRevive(runtime, {
+        clock: { now: realClock.now, ...realTimers },
+        document: writer.current(),
+        machineId,
+        revive: (id) => sessions.userVerbs().revive(id),
+      })
+    })().catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
+    runtime.own(() => bootRevive.then(() => undefined), "services")
 
     return {
       writer,

@@ -26,7 +26,7 @@ let nextSession = 0
 function mount(overrides: Partial<Parameters<typeof CombinedModelPicker>[0]> = {}) {
   const calls: unknown[] = []
   const props: Parameters<typeof CombinedModelPicker>[0] = {
-    sessionId: `picker-${++nextSession}`, face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, disabled: false, retryTimers: testClock({ startsAt: 0 }).timers,
+    sessionId: `picker-${++nextSession}`, face: { program: "pi", label: "Pi" }, active: true, busy: false, blocked: false, retryTimers: testClock({ startsAt: 0 }).timers,
     open: true, onOpenChange: () => {}, modelName: null, currentModel: null,
     rows, defaultKey: null, onModel: choice => { calls.push(["model", choice.value]) },
     onDefault: choice => { calls.push(["default", choice?.value ?? null]) }, loadPrograms: async () => programs,
@@ -107,20 +107,21 @@ test("an open chat menu retries an unavailable target catalog and can choose its
   expect(retry.clock.armed()).toBe(0)
 })
 
-test("a stale chat target becomes selectable when its open-menu retry refreshes", async () => {
+test("a stale chat target stays choosable while its open-menu retry refreshes the note", async () => {
   const retry = retryClock()
   let reads = 0
-  const catalog = { updatedAt: "2026-09-28T12:00:00.000Z", stale: false, selectable: true }
+  const catalog = { updatedAt: "2026-09-28T12:00:00.000Z", stale: false }
   const view = mount({ retryTimers: retry.timers, loadCatalog: async program => ({
     status: "ok", sourceProgram: program, models: { models: [{ value: "sonnet", label: "Sonnet 5" }],
-      catalog: ++reads === 1 ? { ...catalog, stale: true, selectable: false } : catalog },
+      catalog: ++reads === 1 ? { ...catalog, stale: true } : catalog },
   }) })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   const row = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
-  expect(row.getAttribute("aria-disabled")).toBe("true")
-  await retry.fire(1_000)
   expect(row.getAttribute("aria-disabled")).toBeNull()
+  expect(dialog.textContent).toContain("may be stale")
+  await retry.fire(1_000)
+  expect(dialog.textContent).not.toContain("may be stale")
   fireEvent.click(row)
   await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "sonnet"]]))
   expect(reads).toBe(2)
@@ -279,17 +280,6 @@ test("a pending answer keeps the picker closed", () => {
   expect((view.getByRole("button", { name: /Provider and model: Pi/ }) as HTMLButtonElement).disabled).toBe(true)
 })
 
-test("a stale nonselectable catalog remains visible and cannot configure", async () => {
-  const view = mount({ disabled: true, note: "Catalog too old to select" })
-  const dialog = view.getByRole("dialog", { name: "Provider and model" })
-  await within(dialog).findByRole("tab", { name: "Pi" })
-  expect(within(dialog).getByRole("status").textContent).toContain("too old")
-  const choice = within(dialog).getAllByRole("menuitemradio", { name: /DeepSeek/ })[0]!
-  expect(choice.getAttribute("aria-disabled")).toBe("true")
-  fireEvent.click(choice)
-  expect(view.calls).toEqual([])
-})
-
 test("a target model choice makes one atomic program/model call after browse", async () => {
   const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [
     { value: "sonnet", label: "Sonnet 5", cost: { input: 3, output: 15 } },
@@ -358,15 +348,15 @@ test("a late target catalog cannot paint after browsing back", async () => {
   expect(view.calls).toEqual([])
 })
 
-test("a target catalog marked too old stays visible but cannot switch", async () => {
+test("a target catalog an older station still marks unselectable switches like any stale catalog", async () => {
   const view = mount({ loadCatalog: async () => ({ status: "ok", sourceProgram: "claude-code", models: { models: [{ provider: "anthropic", id: "claude-sonnet-5", name: "Sonnet 5" }], catalog: { updatedAt: "2026-09-25T18:00:00.000Z", stale: true, selectable: false } } }) })
   const dialog = view.getByRole("dialog", { name: "Provider and model" })
   fireEvent.click(await within(dialog).findByRole("tab", { name: "Claude Code" }))
   const row = await within(dialog).findByRole("menuitemradio", { name: /Sonnet 5/ })
-  expect(row.getAttribute("aria-disabled")).toBe("true")
-  expect(dialog.textContent).toContain("too old to select")
+  expect(row.getAttribute("aria-disabled")).toBeNull()
+  expect(dialog.textContent).toContain("Catalog updated 2026-09-25 18:00 UTC · may be stale")
   fireEvent.click(row)
-  expect(view.calls).toEqual([])
+  await waitFor(() => expect(view.calls).toEqual([["program-model", "claude-code", "anthropic/claude-sonnet-5"]]))
 })
 
 test("only the current program tab can change the station default", async () => {
@@ -463,7 +453,7 @@ test("the mounted dialog owns focus, traps Tab, and restores the opener", async 
   const Controlled = () => {
     const [open, setOpen] = useState(false)
     const [clock] = useState(() => testClock({ startsAt: 0 }))
-    return <CombinedModelPicker sessionId="focus" blocked={false} disabled={false} retryTimers={clock.timers} face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
+    return <CombinedModelPicker sessionId="focus" blocked={false} retryTimers={clock.timers} face={{ program: "pi", label: "Pi" }} active busy={false} open={open} onOpenChange={setOpen} modelName={null} currentModel={null} rows={rows} defaultKey={null} onModel={() => {}} onDefault={() => {}} loadPrograms={async () => programs} loadCatalog={async () => ({ status: "unavailable", sourceProgram: "claude-code", models: { models: [] } })} onProgramModel={async () => true} />
   }
   const view = render(<Controlled />)
   const trigger = view.getByRole("button", { name: /Provider and model:/ })

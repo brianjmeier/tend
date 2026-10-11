@@ -176,7 +176,6 @@ describe("decode folds the recording into Tend's events", () => {
     const plan = fold([OPENCODE_TAPE[64]!], set.memo)
     expect(kinds(plan.events)).toEqual(["described", "accepted"])
     expect(of(plan.events, "described")[0]!.program.settings![1]).toMatchObject({ id: "permissionMode", value: "plan" })
-    expect(() => transport.encode({ kind: "configure", setting: "effort", value: "high" }, { commandId: "c", resume })).toThrow(/model variant/)
     expect(() => transport.encode({ kind: "configure", setting: "fork", value: "msg_x" }, { commandId: "c", resume })).toThrow(/no fork/)
     expect(() => transport.encode({ kind: "configure", setting: "model", value: 3 }, { commandId: "c", resume })).toThrow(/takes one of its values/)
     expect(transport.encode({ kind: "configure", setting: "variant", value: "high" }, { commandId: "c", resume }))

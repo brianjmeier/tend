@@ -20,7 +20,7 @@ export type ModelChoice = ModelRoute & {
   readonly legacy?: boolean
 }
 
-export type ModelCatalogAge = { readonly updatedAt: string; readonly stale: boolean; readonly selectable: boolean }
+export type ModelCatalogAge = { readonly updatedAt: string; readonly stale: boolean }
 
 export type PaletteCommand = { readonly id: string; readonly label: string; readonly description?: string }
 
@@ -171,8 +171,8 @@ export const modelsFromInfo = (answer: unknown): readonly ModelChoice[] => {
 
 export const catalogAgeFromInfo = (answer: unknown): ModelCatalogAge | null => {
   const catalog = recordOf(recordOf(recordOf(answer)?.models)?.catalog)
-  if (catalog === undefined || typeof catalog.updatedAt !== "string" || !Number.isFinite(Date.parse(catalog.updatedAt)) || typeof catalog.stale !== "boolean" || typeof catalog.selectable !== "boolean") return null
-  return { updatedAt: catalog.updatedAt, stale: catalog.stale, selectable: catalog.selectable }
+  if (catalog === undefined || typeof catalog.updatedAt !== "string" || !Number.isFinite(Date.parse(catalog.updatedAt)) || typeof catalog.stale !== "boolean") return null
+  return { updatedAt: catalog.updatedAt, stale: catalog.stale }
 }
 
 export const paletteOf = (program: ProgramDescription): AgentPalette => {

@@ -1451,14 +1451,18 @@ test("publication authority gate excludes a synthetic removal tombstone", async 
 
 describe("carried trees", () => {
   const sha = (text: string) => new Bun.CryptoHasher("sha256").update(text).digest("hex")
-  type Carried = { readonly path: string; readonly text: string; readonly executable?: true }
+  type Carried = { readonly path: string; readonly text?: string; readonly executable?: true; readonly link?: string }
   const upload = (slot: string, files: readonly Carried[], run: readonly string[] = []) => {
-    const listed = files.map(file => ({ path: file.path, sha256: sha(file.text), executable: file.executable === true }))
+    const listed = files.map(file => file.link === undefined
+      ? { path: file.path, sha256: sha(file.text!), executable: file.executable === true, link: null }
+      : { path: file.path, sha256: sha(file.link), executable: false, link: file.link })
     return {
       slot,
       digest: carriedTreeDigest(listed, run, sha256Hex),
       run,
-      files: files.map(file => ({ path: file.path, contents: Buffer.from(file.text).toString("base64"), executable: file.executable === true })),
+      files: files.map(file => file.link === undefined
+        ? { path: file.path, contents: Buffer.from(file.text!).toString("base64"), executable: file.executable === true, link: null }
+        : { path: file.path, contents: "", executable: false, link: file.link }),
     }
   }
 
@@ -1473,8 +1477,10 @@ describe("carried trees", () => {
     const filesystem: CarryFilesystem = {
       entry: path => nodeCarryFilesystem.entry(path),
       read: path => nodeCarryFilesystem.read(path),
+      readLink: path => nodeCarryFilesystem.readLink(path),
       list: path => nodeCarryFilesystem.list(path),
       create: async (path, bytes, mode) => { await mutate("create", path); await nodeCarryFilesystem.create(path, bytes, mode) },
+      createLink: async (target, path) => { await mutate("createLink", path); await nodeCarryFilesystem.createLink(target, path) },
       append: async (path, text) => { await mutate("append", path); await nodeCarryFilesystem.append(path, text) },
       rename: async (from, to) => { await mutate("rename", to); await nodeCarryFilesystem.rename(from, to) },
       remove: async path => { await mutate("remove", path); await nodeCarryFilesystem.remove(path) },
@@ -1676,5 +1682,70 @@ describe("carried trees", () => {
     await world.controller.syncCarry({ machineId: world.machineId, stationId: "workers", carry: tree })
     await expect(world.controller.activateCarry({ machineId: world.machineId, stationId: "workers", carry: { slot: "setup", digest: tree.digest } }))
       .rejects.toThrow("A carry is applied only to a station active on this machine.")
+  })
+
+  test("a carried link lands as a symlink with the exact relative target, and an unchanged one is skipped", async () => {
+    const carried = await openCarried()
+    const files = [{ path: "pi/lessons.md", text: "one" }, { path: "pi/current.md", link: "lessons.md" }]
+    expect(await carried.carry(files)).toMatchObject({
+      written: ["pi/lessons.md", "pi/current.md"], deleted: [], skipped: [], conflicts: [], runFailed: null,
+    })
+    const landed = await fsPromises.lstat(join(carried.slot, "pi", "current.md"))
+    expect(landed.isSymbolicLink()).toBe(true)
+    expect(await fsPromises.readlink(join(carried.slot, "pi", "current.md"))).toBe("lessons.md")
+    expect(await carried.carry(files)).toMatchObject({ written: [], deleted: [], skipped: ["pi/lessons.md", "pi/current.md"], conflicts: [] })
+  })
+
+  test("a machine-side file where the carry lands a link is a conflict and keeps the machine's bytes", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "pi/lessons.md", text: "one" }])
+    await writeFile(join(carried.slot, "pi", "current.md"), "the machine's own")
+    const receipt = await carried.carry([{ path: "pi/lessons.md", text: "one" }, { path: "pi/current.md", link: "lessons.md" }])
+    expect(receipt).toMatchObject({
+      written: [], deleted: [], skipped: ["pi/lessons.md"],
+      conflicts: [{ path: "pi/current.md", carried: sha("lessons.md"), onMachine: sha("the machine's own") }],
+    })
+    expect(await carried.read("pi/current.md")).toBe("the machine's own")
+  })
+
+  test("a link whose target escapes the slot is refused at sync", async () => {
+    const carried = await openCarried()
+    await expect(carried.controller.syncCarry({ machineId: carried.world.machineId, stationId: "workers", carry: upload("setup", [{ path: "current.md", link: "../../x" }]) }))
+      .rejects.toThrow("The hosted station transfer was refused.")
+    await expect(carried.controller.syncCarry({ machineId: carried.world.machineId, stationId: "workers", carry: upload("setup", [{ path: "current.md", link: "a/../../x" }]) }))
+      .rejects.toThrow("The hosted station transfer was refused.")
+  })
+
+  test("a link that climbs after a name is refused, so links chained through each other cannot leave the slot", async () => {
+    const carried = await openCarried()
+    await expect(carried.controller.syncCarry({ machineId: carried.world.machineId, stationId: "workers", carry: upload("setup", [{ path: "p/q/r", link: "../.." }]) }))
+      .rejects.toThrow("The hosted station transfer was refused.")
+    for (const link of ["r/../../x", "./x", "x/", "../../../x"]) {
+      await expect(carried.controller.syncCarry({ machineId: carried.world.machineId, stationId: "workers", carry: upload("setup", [{ path: "p/q/s", link }]) }))
+        .rejects.toThrow("The hosted station transfer was refused.")
+    }
+  })
+
+  test("a link that climbs no higher than its own folder and then only descends is carried", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "pi/agent/skills/x/SKILL.md", text: "skill" }, { path: "claude/skills/x", link: "../../pi/agent/skills/x" }])
+    expect(await fsPromises.readlink(join(carried.slot, "claude", "skills", "x"))).toBe("../../pi/agent/skills/x")
+    expect(await fsPromises.readFile(join(carried.slot, "claude", "skills", "x", "SKILL.md"), "utf8")).toBe("skill")
+  })
+
+  test("a link the carry drops and the machine left alone is deleted", async () => {
+    const carried = await openCarried()
+    await carried.carry([{ path: "pi/lessons.md", text: "one" }, { path: "pi/current.md", link: "lessons.md" }])
+    expect((await fsPromises.lstat(join(carried.slot, "pi", "current.md"))).isSymbolicLink()).toBe(true)
+    expect(await carried.carry([{ path: "pi/lessons.md", text: "one" }])).toMatchObject({ written: [], deleted: ["pi/current.md"], conflicts: [] })
+    expect(await fsPromises.lstat(join(carried.slot, "pi", "current.md")).catch(() => undefined)).toBeUndefined()
+  })
+
+  test("a tree without links changes nothing: regular files land and none is a link", async () => {
+    const carried = await openCarried()
+    expect(await carried.carry([{ path: "notes.md", text: "n" }])).toMatchObject({ written: ["notes.md"], skipped: [], conflicts: [], deleted: [] })
+    const landed = await fsPromises.lstat(join(carried.slot, "notes.md"))
+    expect(landed.isFile()).toBe(true)
+    expect(landed.isSymbolicLink()).toBe(false)
   })
 })

@@ -218,7 +218,6 @@ describe("decode folds the recording into Tend's events", () => {
       { type: "rate_limit_event", rate_limit_info: {} },
       { type: "rate_limit_event", rate_limit_info: { status: "allowed", resetsAt: 1790132400, rateLimitType: "seven_day" } },
       { type: "system", subtype: "thinking_tokens", estimated_tokens: 50 },
-      { type: "system", subtype: "task_started", task_id: "a611887e54f9bfe66", task_type: "local_agent", description: "Run printf sub" },
       { type: "system", subtype: "background_tasks_changed", tasks: [] },
       { type: "stream_event", event: { type: "content_block_delta", index: 9, delta: { type: "text_delta", text: "never opened" } } },
       { type: "user", message: { role: "user", content: "hello from a subagent" }, parent_tool_use_id: "toolu_parent" },
@@ -227,6 +226,32 @@ describe("decode folds the recording into Tend's events", () => {
     ]) {
       expect(transport.decode(stranger, CLAUDE_MEMO0)).toEqual({ events: [], memo: CLAUDE_MEMO0 })
     }
+  })
+
+  test("the program's own background tasks are counted open, kept through progress, and closed by notification", () => {
+    const opened = transport.decode({ type: "system", subtype: "task_started", task_id: "t1", task_type: "local_agent" }, CLAUDE_MEMO0)
+    expect(opened.events).toEqual([{ kind: "background", tasks: 1 }])
+    const stillOpen = transport.decode({ type: "system", subtype: "task_progress", task_id: "t1" }, opened.memo)
+    expect(stillOpen).toEqual({ events: [], memo: opened.memo })
+    const closed = transport.decode({ type: "system", subtype: "task_notification", task_id: "t1", status: "completed" }, stillOpen.memo)
+    expect(closed.events).toEqual([{ kind: "background", tasks: 0 }])
+    expect((closed.memo as ClaudeMemo).tasks).toEqual([])
+  })
+
+  test("a task_updated to a terminal status closes the task, and a late notification is silent", () => {
+    const opened = transport.decode({ type: "system", subtype: "task_started", task_id: "t1", task_type: "local_agent" }, CLAUDE_MEMO0)
+    const updated = transport.decode({ type: "system", subtype: "task_updated", task_id: "t1", patch: { status: "failed" } }, opened.memo)
+    expect(updated.events).toEqual([{ kind: "background", tasks: 0 }])
+    const notification = transport.decode({ type: "system", subtype: "task_notification", task_id: "t1", status: "completed" }, updated.memo)
+    expect(notification).toEqual({ events: [], memo: updated.memo })
+  })
+
+  test("two open tasks report their count and close one at a time", () => {
+    const first = transport.decode({ type: "system", subtype: "task_started", task_id: "t1" }, CLAUDE_MEMO0)
+    const second = transport.decode({ type: "system", subtype: "task_started", task_id: "t2" }, first.memo)
+    expect(second.events).toEqual([{ kind: "background", tasks: 2 }])
+    const closed = transport.decode({ type: "system", subtype: "task_updated", task_id: "t1", patch: { status: "stopped" } }, second.memo)
+    expect(closed.events).toEqual([{ kind: "background", tasks: 1 }])
   })
 })
 
@@ -754,13 +779,13 @@ describe("encode turns every verb into Claude Code's lines", () => {
       ])
     }
     expect(() => transport.encode({ kind: "configure", setting: "permissionMode", value: "" }, context)).toThrow(/takes a mode/)
-    expect(() => transport.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/at launch/)
+    expect(() => transport.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/no setting "effort"/)
     expect(() => transport.encode({ kind: "configure", setting: "fork", value: "abc" }, context)).toThrow(/no fork/)
     expect(() => transport.encode({ kind: "configure", setting: "outputStyle", value: "Concise" }, context)).toThrow(/no setting "outputStyle"/)
   })
 })
 
-describe("the launch's effort is on the line from the first describe (Brian, 2026-09-23: [mark] [model] [effort])", () => {
+describe("the transport names no effort: the daemon owns the effort setting", () => {
   const foldWith = (launched: ChildTransport, frames: readonly unknown[]): ConversationEvent[] =>
     frames.reduce<{ events: ConversationEvent[]; memo: unknown }>((folded, frame) => {
       const { events, memo: next } = launched.decode(frame, folded.memo)
@@ -769,21 +794,9 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
   const effortOf = (events: readonly ConversationEvent[]) =>
     of(events, "described").map(described => described.program.settings!.find(setting => setting.id === "effort"))
 
-  test("a transport launched with an effort describes it as the reserved effort setting before any turn's init, and keeps it through the init; one launched without describes none", () => {
-    const launched = claudeCodeTransport({ effort: "high" })
-    const described = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isInit)))
-    expect(described).toEqual([{ id: "effort", label: "Effort", kind: "text", value: "high" }])
-    const afterInit = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isResult)))
-    expect(afterInit.length).toBeGreaterThan(1)
-    expect(afterInit.every(setting => setting?.kind === "text" && setting.value === "high")).toBe(true)
-    expect(effortOf(fold(slice(answers("tend-cmd-1#describe"), isInit)).events)).toEqual([undefined])
-    expect(() => launched.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/at launch/)
-  })
-
-  test("claudeCode({ effort }) launches the transport that wears it", () => {
-    const program = claudeCode({ effort: "max" })
-    expect(effortOf(foldWith(program.transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([{ id: "effort", label: "Effort", kind: "text", value: "max" }])
-    expect(effortOf(foldWith(claudeCode().transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
+  test("neither a program whose launch option names an effort nor one without describes an effort setting", () => {
+    expect(effortOf(foldWith(claudeCodeTransport(), slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
+    expect(effortOf(foldWith(claudeCode({ effort: "max" }).transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
   })
 
   const modelOf = (events: readonly ConversationEvent[]) =>

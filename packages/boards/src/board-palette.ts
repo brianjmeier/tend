@@ -5,31 +5,31 @@ export type BoardAppearance = "light" | "dark"
 
 export const BOARD_PALETTE: Readonly<Record<BoardAppearance, Readonly<Record<BoardColor, string>>>> = {
   light: {
-    ink: "#1a1a1c",
-    accent: "#5b63c9",
-    green: "#387f4b",
-    amber: "#a06b0d",
-    brick: "#a2543f",
-    muted: "#6a6a72",
+    ink: "#292430",
+    accent: "#7a5c92",
+    green: "#3d7653",
+    amber: "#8f641e",
+    brick: "#a64743",
+    muted: "#6e6676",
   },
   dark: {
-    ink: "#f2f2f4",
-    accent: "#a3a9f2",
-    green: "#7fca8f",
-    amber: "#e0bb66",
-    brick: "#d99a7c",
-    muted: "#909099",
+    ink: "#f0ebf2",
+    accent: "#c6a9de",
+    green: "#9fcaa5",
+    amber: "#d9bf86",
+    brick: "#eaa9a5",
+    muted: "#a39aab",
   },
 }
 
 export const BOARD_ACCENT_WASH: Readonly<Record<BoardAppearance, string>> = {
-  light: "rgb(91 99 201 / 9%)",
-  dark: "rgb(163 169 242 / 14%)",
+  light: "rgb(122 92 146 / 9%)",
+  dark: "rgb(198 169 222 / 14%)",
 }
 
 export const BOARD_PAPER: Readonly<Record<BoardAppearance, string>> = {
-  light: "#ffffff",
-  dark: "#202022",
+  light: "#fffefd",
+  dark: "#26222b",
 }
 
 export const BOARD_WASH_OPACITY = 0.12

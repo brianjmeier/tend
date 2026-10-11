@@ -1,5 +1,7 @@
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
+import { uploadMachineFile } from "../../../protocol/src/machine-file-upload"
+import { encodeBase64 } from "../../../protocol/src/frames"
 import {
   decodeAgentAccountListing,
   decodeAgentAccountRow,
@@ -12,6 +14,7 @@ import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswe
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import type {
   TendBoardViewerFace,
@@ -53,6 +56,10 @@ const decodeViewerFace = (
     return { kind: announced.kind, name: (viewer as { name: string }).name }
   }
   return { kind: announced.kind, name: announced.name ?? announced.kind }
+}
+
+const refuseFilesAnswer = (detail: string): never => {
+  throw new Error(`The daemon answered with a malformed file listing: ${detail}.`)
 }
 
 export type ProcedureCall = (name: string, body: object, signal?: AbortSignal) => Promise<unknown>
@@ -313,6 +320,13 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+const decodeUploadToken = (value: unknown): string => {
+  if (!isObject(value) || typeof value.upload !== "string") {
+    throw new Error("The daemon answered a malformed upload.")
+  }
+  return value.upload
+}
+
 const decodeUploadedFile = (value: unknown): TendUploadedFile => {
   if (
     !isObject(value) ||
@@ -522,6 +536,12 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
       },
+      files: {
+        list: async (id, path) =>
+          decodeSessionFolderListing(await call("sessions.files.list", { id, path }), "sessions.files.list", refuseFilesAnswer),
+        read: async (id, path, known) =>
+          decodeSessionFileReading(await call("sessions.files.read", { id, path, known }), "sessions.files.read", refuseFilesAnswer),
+      },
       rename: async (id, identity) => {
         await call("sessions.rename", { id, ...identity })
       },
@@ -541,10 +561,14 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     machineFiles: {
-      upload: async (machine, input) =>
-        decodeUploadedFile(
-          await call("machines.upload", { machine, ...input }),
-        ),
+      upload: (machine, input) =>
+        uploadMachineFile({
+          begin: async (start) => decodeUploadToken(await call("machines.upload.begin", start)),
+          append: async ({ bytes, ...piece }) => {
+            await call("machines.upload.append", { ...piece, data: encodeBase64(bytes) })
+          },
+          complete: async (end) => decodeUploadedFile(await call("machines.upload.complete", end)),
+        }, machine, input),
       discard: async (file) => {
         await call("machines.discard", file)
       },

@@ -9,9 +9,8 @@ import { prepareHostSnapshot } from "./host-snapshot"
 import { writeAuditBootstrap } from "./bootstrap"
 import { OWNED_TAILWIND_VIEWS, splitFrameworkStylePrefix } from "./view-style-fixture"
 
-const [file, option] = Bun.argv.slice(2)
+const [file] = Bun.argv.slice(2)
 assert.ok(file)
-assert.ok(option === undefined || option === "--worker-desk-only")
 const manifest: AuditManifest = JSON.parse(await readFile(file, "utf8"))
 await doctor(manifest)
 const repo = resolve(import.meta.dir, "../../..")
@@ -27,7 +26,7 @@ const requestsBefore = await callOwned(manifest, "requests.list", { stationId: "
 const source = join(manifest.scratch, "qa-worker-after-" + crypto.randomUUID())
 await mkdir(source, { mode: 0o700 })
 await cp(join(manifest.stations, "workers"), source, { recursive: true, dereference: true })
-const frontend = option === "--worker-desk-only" ? ["desk/worker-desk.tsx"] : ["desk/desk-file-door.tsx", "desk/desk-file-tree.tsx", "desk/desk-tree-status.ts", "desk/worker-desk.tsx", "tend.view.tsx"]
+const frontend = ["tend.view.tsx"]
 const sourceHashes = []
 for (const path of frontend) {
   const current = await readFile(join(repo, "examples/stations/brian/stations/workers", path))

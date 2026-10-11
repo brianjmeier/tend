@@ -200,8 +200,7 @@ const decodeCache = (value: unknown, now: number): AgentModelCatalog => {
       reasoning: model.reasoning as boolean, input: model.input as ("text" | "image")[],
       cost: { input: cost.input as number, output: cost.output as number } };
   });
-  return { rows, updatedAt: cache.updatedAt, stale: now - observed >= LITELLM_CATALOG_REFRESH_MS,
-    selectable: now - observed <= 2 * LITELLM_CATALOG_REFRESH_MS };
+  return { rows, updatedAt: cache.updatedAt, stale: now - observed >= LITELLM_CATALOG_REFRESH_MS };
 };
 
 const decodeAttempt = (value: unknown, now: number): number | undefined => {
