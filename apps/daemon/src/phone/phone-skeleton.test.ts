@@ -230,8 +230,8 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
     body: JSON.stringify({ code, name: "the skeleton's phone", publicKey: enrolment.publicKey }),
   })
   expect(paired.status).toBe(200)
-  const answer = (await paired.json()) as { deviceId: string; token?: string }
-  const device = await enrolment.remember(answer.deviceId, undefined)
+  const answer = (await paired.json()) as { deviceId: string }
+  const device = await enrolment.remember(answer.deviceId)
   const client = createPageTendClient({ buildRule: sameVersion, isolatedViews: null,
     fetch: network.fetch,
     session: createSessionPort({ fetch: network.fetch, credential, device }),

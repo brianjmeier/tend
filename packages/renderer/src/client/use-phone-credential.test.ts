@@ -66,9 +66,15 @@ const store = (initial: StoredDevice | null = null): DeviceStore & { held: () =>
   let held = initial
   return { held: () => held, read: () => held, write: (device) => { held = device } }
 }
+const rememberedVault = createMemoryKeyVault()
+const remembered: StoredDevice = await (await createDeviceCredentialPort({
+  subtle: crypto.subtle,
+  vault: rememberedVault,
+  store: { read: () => null, write: () => {} },
+  now: () => 0,
+}).enrol()).remember("dev-1")
 const credentialOn = (held: DeviceStore) =>
-  createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store: held, now: () => 0 })
-const remembered: StoredDevice = { deviceId: "dev-1", credential: { kind: "secret", token: "t".repeat(48) } }
+  createDeviceCredentialPort({ subtle: crypto.subtle, vault: rememberedVault, store: held, now: () => 0 })
 
 describe("the phone's credential at boot", () => {
   test("a relay page fragment alone cannot create a phone key or replace a remembered device", async () => {
@@ -87,7 +93,7 @@ describe("the phone's credential at boot", () => {
     const order: string[] = []
     const fetch: FetchLike = async () => {
       order.push("exchange")
-      return Response.json({ token: "u".repeat(48), deviceId: "dev-2" })
+      return Response.json({ deviceId: "dev-2" })
     }
     const held = store(remembered)
     const { result } = renderHook(() =>

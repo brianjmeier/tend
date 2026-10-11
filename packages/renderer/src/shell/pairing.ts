@@ -56,7 +56,6 @@ export {
 
 export interface PairedDevice {
   readonly deviceId: string
-  readonly token?: string
 }
 
 export type PairOutcome =
@@ -76,7 +75,7 @@ export const pairWithCode = async ({
   readonly fetch: FetchLike
   readonly code: string
   readonly name: string
-  readonly publicKey?: JsonWebKey | undefined
+  readonly publicKey: JsonWebKey
 }): Promise<PairOutcome> => {
   let response: Response
   try {
@@ -84,7 +83,7 @@ export const pairWithCode = async ({
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name, ...(publicKey === undefined ? {} : { publicKey }) }),
+      body: JSON.stringify({ code, name, publicKey }),
     })
   } catch {
     return { kind: "unreachable", message: UNREACHABLE_SENTENCE }
@@ -99,14 +98,11 @@ export const pairWithCode = async ({
     if (
       typeof payload === "object" &&
       payload !== null &&
-      typeof (payload as { deviceId?: unknown }).deviceId === "string"
+      typeof (payload as { deviceId?: unknown }).deviceId === "string" &&
+      (payload as { token?: unknown }).token === undefined
     ) {
-      const { token, deviceId } = payload as { token?: unknown; deviceId: string }
-      const secret = typeof token === "string" ? token : undefined
-      if ((publicKey === undefined) !== (secret !== undefined)) {
-        return { kind: "unreachable", message: UNREACHABLE_SENTENCE }
-      }
-      return { kind: "paired", device: { deviceId, ...(secret === undefined ? {} : { token: secret }) } }
+      const { deviceId } = payload as { deviceId: string }
+      return { kind: "paired", device: { deviceId } }
     }
     return { kind: "unreachable", message: UNREACHABLE_SENTENCE }
   }

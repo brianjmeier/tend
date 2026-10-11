@@ -1,10 +1,9 @@
 /**
  * The phone's credential, whole (mobile §2 / §3.2): does this page remember
- * a device, or did it arrive carrying a code? Pairing enrols a credential —
- * a keypair on a secure context, nothing on plain http — exchanges the
- * code, and remembers the daemon's answer; the client then rides the
- * session that credential opens. And the ways the daemon can stop knowing
- * this page: a 401 `device-unpaired` forgets the device and lands on the
+ * a device, or did it arrive carrying a code? Pairing enrols a keypair and
+ * exchanges the code, then remembers the daemon's answer; the client rides
+ * the session that credential opens. And the ways the daemon can stop
+ * knowing this page: a 401 `device-unpaired` forgets the device and lands on the
  * pairing screen (no retry could help), a build skew reloads the page once
  * — this page IS the daemon's build, so a reinstalled Mac serves the
  * matching one on the next load — and a proof older than the daemon
@@ -107,7 +106,6 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
       if (outcome.kind === "paired") {
         const device = await enrolment.remember(
           outcome.device.deviceId,
-          outcome.device.token,
           fingerprint === null ? undefined : { fingerprint },
         )
         setState({ phase: "paired", device, client: openClient(device) })

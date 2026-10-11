@@ -196,7 +196,7 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
     store: { read: () => stored, write: device => { stored = device } }, now: clock.now })
   const enrolment = await credential.enrol()
   const audience = { route: "home", fingerprint: "a".repeat(32) }
-  const device = await enrolment.remember("retained-device", undefined, { fingerprint: audience.fingerprint })
+  const device = await enrolment.remember("retained-device", { fingerprint: audience.fingerprint })
   const key = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
   const world = { online: true, cookie: false, revoked: false, refused: false, denyCookie: false,
     firstBoardEnds: false, nonceCalls: 0, proofs: 0, verified: 0, holdProof: undefined as Promise<void> | undefined }

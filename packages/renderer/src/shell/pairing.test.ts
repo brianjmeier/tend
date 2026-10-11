@@ -95,34 +95,32 @@ describe("the device store", () => {
     const storage = memoryStorage()
     const store = createStorageDeviceStore(storage)
     expect(store.read()).toBeNull()
-    const secret = { deviceId: "dev-1", credential: { kind: "secret" as const, token: "t".repeat(48) } }
-    store.write(secret)
-    expect(JSON.parse(storage.getItem(DEVICE_STORE_KEY)!)).toEqual(secret)
-    expect(store.read()).toEqual(secret)
-    const key = { deviceId: "dev-2", credential: { kind: "key" as const } }
-    store.write(key)
-    expect(store.read()).toEqual(key)
+    const device = { deviceId: "dev-1", credential: { kind: "key" as const } }
+    store.write(device)
+    expect(JSON.parse(storage.getItem(DEVICE_STORE_KEY)!)).toEqual(device)
+    expect(store.read()).toEqual(device)
     store.write(null)
     expect(storage.getItem(DEVICE_STORE_KEY)).toBeNull()
   })
 
-  test("reads the shape before sessions as a secret, and a malformed entry as nothing", () => {
+  test("a saved secret device reads as no device, and a malformed entry as nothing", () => {
     const storage = memoryStorage()
+    const store = createStorageDeviceStore(storage)
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ token: "t".repeat(48), deviceId: "dev-1" }))
-    expect(createStorageDeviceStore(storage).read()).toEqual({
-      deviceId: "dev-1",
-      credential: { kind: "secret", token: "t".repeat(48) },
-    })
+    expect(store.read()).toBeNull()
+    storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "dev-1", credential: { kind: "secret", token: "t".repeat(48) } }))
+    expect(store.read()).toBeNull()
     storage.setItem(DEVICE_STORE_KEY, "{not json")
-    expect(createStorageDeviceStore(storage).read()).toBeNull()
+    expect(store.read()).toBeNull()
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ token: 1 }))
-    expect(createStorageDeviceStore(storage).read()).toBeNull()
+    expect(store.read()).toBeNull()
     storage.setItem(DEVICE_STORE_KEY, JSON.stringify({ deviceId: "d", credential: { kind: "other" } }))
-    expect(createStorageDeviceStore(storage).read()).toBeNull()
+    expect(store.read()).toBeNull()
   })
 })
 
 describe("the exchange", () => {
+  const publicKey = { kty: "EC", crv: "P-256", x: "x", y: "y" }
   const answering =
     (response: () => Response) =>
     async (path: string, init?: RequestInit): Promise<Response> => {
@@ -131,26 +129,12 @@ describe("the exchange", () => {
       expect(JSON.parse(init?.body as string)).toEqual({
         code: "7KQ4-M2XD",
         name: "Android phone",
+        publicKey,
       })
       return response()
     }
 
-  test("a 200 with a secret pairs a page that offered no key", async () => {
-    const outcome = await pairWithCode({
-      fetch: answering(() =>
-        Response.json({ token: "t".repeat(48), deviceId: "dev-1" }),
-      ),
-      code: "7KQ4-M2XD",
-      name: "Android phone",
-    })
-    expect(outcome).toEqual({
-      kind: "paired",
-      device: { token: "t".repeat(48), deviceId: "dev-1" },
-    })
-  })
-
   test("a page that offered a key sends it and gets no secret back", async () => {
-    const publicKey = { kty: "EC", crv: "P-256", x: "x", y: "y" }
     const outcome = await pairWithCode({
       fetch: async (path, init) => {
         expect(path).toBe("/v1/pair")
@@ -183,12 +167,13 @@ describe("the exchange", () => {
         ),
         code: "7KQ4-M2XD",
         name: "Android phone",
+        publicKey,
       })
       expect(outcome).toEqual({ kind: "refused", message: REFUSED_SENTENCE })
     }
   })
 
-  test("anything else — a 404 socket, a thrown fetch, a 200 without a token — is not answering", async () => {
+  test("anything else — a 404 socket, a thrown fetch, a 200 with no device id — is not answering", async () => {
     const cases: (() => Response)[] = [
       () => new Response(null, { status: 404 }),
       () => Response.json({ hello: true }),
@@ -198,6 +183,7 @@ describe("the exchange", () => {
         fetch: answering(response),
         code: "7KQ4-M2XD",
         name: "Android phone",
+        publicKey,
       })
       expect(outcome).toEqual({ kind: "unreachable", message: UNREACHABLE_SENTENCE })
     }
@@ -205,6 +191,7 @@ describe("the exchange", () => {
       fetch: () => Promise.reject(new TypeError("Failed to fetch")),
       code: "7KQ4-M2XD",
       name: "Android phone",
+      publicKey,
     })
     expect(thrown).toEqual({ kind: "unreachable", message: UNREACHABLE_SENTENCE })
   })

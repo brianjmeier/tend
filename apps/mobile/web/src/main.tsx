@@ -21,7 +21,7 @@ import { PairedRoot, pagePorts } from "./PairedRoot"
 import { sameVersion } from "../../../../packages/protocol/src/build-version"
 
 const deviceCredential: DeviceCredentialPort = createDeviceCredentialPort({
-  subtle: window.isSecureContext ? window.crypto.subtle : undefined,
+  subtle: window.crypto.subtle,
   vault: createIndexedDbKeyVault(window.indexedDB),
   store: createStorageDeviceStore(window.localStorage),
   now: Date.now,

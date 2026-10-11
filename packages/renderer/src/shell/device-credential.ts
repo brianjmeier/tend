@@ -20,9 +20,7 @@ export const KEY_STORE = "keys"
 
 export type StoredDevice = {
   readonly deviceId: string
-  readonly credential:
-    | { readonly kind: "secret"; readonly token: string }
-    | { readonly kind: "key" }
+  readonly credential: { readonly kind: "key" }
   readonly home?: { readonly fingerprint: string }
 }
 
@@ -47,14 +45,8 @@ export const createStorageDeviceStore = (storage: Storage): DeviceStore => ({
       if (typeof parsed !== "object" || parsed === null) return null
       const deviceId = parsed.deviceId
       if (typeof deviceId !== "string") return null
-      if (typeof parsed.token === "string") {
-        return { deviceId, credential: { kind: "secret", token: parsed.token } }
-      }
       const credential = parsed.credential as Record<string, unknown> | undefined
       if (credential?.kind === "key") return { deviceId, credential: { kind: "key" }, ...homeOf(parsed) }
-      if (credential?.kind === "secret" && typeof credential.token === "string") {
-        return { deviceId, credential: { kind: "secret", token: credential.token }, ...homeOf(parsed) }
-      }
       return null
     } catch {
       return null
@@ -134,102 +126,76 @@ const base64url = (bytes: ArrayBuffer): string =>
     .replace(/=+$/, "")
 
 export interface DeviceCredentialPorts {
-  readonly subtle: SubtleCrypto | undefined
+  readonly subtle: SubtleCrypto
   readonly vault: KeyVault
   readonly store: DeviceStore
   readonly now: () => number
 }
 
 export interface Enrolment {
-  readonly publicKey: JsonWebKey | undefined
+  readonly publicKey: JsonWebKey
   readonly remember: (
     deviceId: string,
-    token: string | undefined,
     home?: { readonly fingerprint: string },
   ) => Promise<StoredDevice>
 }
 
 export interface DeviceCredentialPort {
-  readonly mode: () => "key" | "secret"
   readonly remembered: () => StoredDevice | null
   readonly enrol: () => Promise<Enrolment>
   readonly prove: (device: StoredDevice, challenge?: SessionChallenge) => Promise<SessionProof | null>
   readonly forget: () => Promise<void>
 }
 
-export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): DeviceCredentialPort => {
-  const mode = (): "key" | "secret" => (ports.subtle === undefined ? "secret" : "key")
-  return {
-    mode,
-    remembered: () => ports.store.read(),
-    enrol: async () => {
-      const subtle = ports.subtle
-      if (subtle === undefined) {
-        return {
-          publicKey: undefined,
-          remember: async (deviceId, token, home) => {
-            if (token === undefined) throw new Error("The daemon paired this device without a secret.")
-            const device: StoredDevice = {
-              deviceId,
-              credential: { kind: "secret", token },
-              ...(home === undefined ? {} : { home }),
-            }
-            ports.store.write(device)
-            return device
-          },
+export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): DeviceCredentialPort => ({
+  remembered: () => ports.store.read(),
+  enrol: async () => {
+    const pair = await ports.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+      "sign",
+      "verify",
+    ])
+    const exported = await ports.subtle.exportKey("jwk", pair.publicKey)
+    return {
+      publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y },
+      remember: async (deviceId, home) => {
+        await ports.vault.save(deviceId, pair)
+        const device: StoredDevice = {
+          deviceId,
+          credential: { kind: "key" },
+          ...(home === undefined ? {} : { home }),
         }
-      }
-      const pair = await subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
-        "sign",
-        "verify",
-      ])
-      const exported = await subtle.exportKey("jwk", pair.publicKey)
-      return {
-        publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y },
-        remember: async (deviceId, _token, home) => {
-          await ports.vault.save(deviceId, pair)
-          const device: StoredDevice = {
-            deviceId,
-            credential: { kind: "key" },
-            ...(home === undefined ? {} : { home }),
-          }
-          ports.store.write(device)
-          return device
-        },
-      }
-    },
-    prove: async (device, challenge) => {
-      if (device.credential.kind === "secret") {
-        return { kind: "secret", secret: device.credential.token }
-      }
-      const subtle = ports.subtle
-      if (subtle === undefined || challenge === undefined) return null
-      const pair = await ports.vault.load(device.deviceId)
-      if (pair === null) return null
-      const { nonce, audience } = challenge
-      const ts = ports.now()
-      const signature = await subtle.sign(
-        { name: "ECDSA", hash: "SHA-256" },
-        pair.privateKey,
-        new TextEncoder().encode(sessionProofMessage(nonce, device.deviceId, ts, audience)),
-      )
-      return {
-        kind: "signature",
-        version: SESSION_PROOF_VERSION,
-        nonce,
-        ts,
-        route: audience.route,
-        fingerprint: audience.fingerprint,
-        signature: base64url(signature),
-      }
-    },
-    forget: async () => {
-      const device = ports.store.read()
-      ports.store.write(null)
-      if (device?.credential.kind === "key") await ports.vault.forget(device.deviceId)
-    },
-  }
-}
+        ports.store.write(device)
+        return device
+      },
+    }
+  },
+  prove: async (device, challenge) => {
+    if (challenge === undefined) return null
+    const pair = await ports.vault.load(device.deviceId)
+    if (pair === null) return null
+    const { nonce, audience } = challenge
+    const ts = ports.now()
+    const signature = await ports.subtle.sign(
+      { name: "ECDSA", hash: "SHA-256" },
+      pair.privateKey,
+      new TextEncoder().encode(sessionProofMessage(nonce, device.deviceId, ts, audience)),
+    )
+    return {
+      kind: "signature",
+      version: SESSION_PROOF_VERSION,
+      nonce,
+      ts,
+      route: audience.route,
+      fingerprint: audience.fingerprint,
+      signature: base64url(signature),
+    }
+  },
+  forget: async () => {
+    const device = ports.store.read()
+    ports.store.write(null)
+    if (device !== null) await ports.vault.forget(device.deviceId)
+  },
+})
 
 
 export type SessionOpening =
@@ -260,19 +226,14 @@ export const createSessionPort = (ports: {
   open: async (signal) => {
     try {
       signal?.throwIfAborted()
-      let proof: SessionProof | null
-      if (ports.device.credential.kind === "secret") {
-        proof = await ports.credential.prove(ports.device)
-      } else {
-        const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include", signal })
-        signal?.throwIfAborted()
-        if (!challenge.ok) return { kind: "unreachable" }
-        const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
-        if (audience === undefined) return { kind: "outdated" }
-        const { nonce } = (await challenge.json()) as { nonce?: unknown }
-        if (typeof nonce !== "string") return { kind: "unreachable" }
-        proof = await ports.credential.prove(ports.device, { nonce, audience })
-      }
+      const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include", signal })
+      signal?.throwIfAborted()
+      if (!challenge.ok) return { kind: "unreachable" }
+      const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
+      if (audience === undefined) return { kind: "outdated" }
+      const { nonce } = (await challenge.json()) as { nonce?: unknown }
+      if (typeof nonce !== "string") return { kind: "unreachable" }
+      const proof = await ports.credential.prove(ports.device, { nonce, audience })
       signal?.throwIfAborted()
       // Local signing can be temporarily unavailable; it is not the home's
       // verdict on the remembered key or device identity.

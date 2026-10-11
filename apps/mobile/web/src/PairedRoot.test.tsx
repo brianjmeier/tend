@@ -79,7 +79,7 @@ const networkArm = () => {
   let opened: ReturnType<typeof liveStream> | null = null
   const fetch: FetchLike = async (path, init) => {
     calls.push(`${init?.method ?? "GET"} ${path}`)
-    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1", ...(JSON.parse(init!.body as string).publicKey === undefined ? { token: "s".repeat(48) } : {}) })
+    if (path === "/v1/pair") return Response.json({ deviceId: "phone-1" })
     if (path === "/v1/session/nonce") return Response.json({ nonce: "fresh-home-nonce" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
     if (revoked) {
       return new Response(JSON.stringify({ error: { code: DEVICE_UNPAIRED_CODE, message: "This device is not paired with Tend." } }), { status: 401, headers: { "content-type": "application/json" } })
@@ -118,7 +118,7 @@ test("cold home recovery and peer refusal keep the same key; only a fresh home u
   const clock = manualTimers({ startsAt: 0 }), store = memoryStore(), vault = createMemoryKeyVault()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault, store, now: clock.now })
   const enrolment = await credential.enrol(), fingerprint = "z".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
-  const device = await enrolment.remember("retained-phone", undefined, { fingerprint })
+  const device = await enrolment.remember("retained-phone", { fingerprint })
   const pair = await vault.load(device.deviceId)
   const publicKey = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
   const homeLine = `wss://relay.example/h/${installation}/pipe`, peerLine = `wss://relay.example/i/${installation}/m/${route}/pipe`
@@ -263,7 +263,7 @@ test("revocation in the native phone returns to QR-only pairing and hands a fres
   const arm = networkArm()
   const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: () => 0 })
   const view = render(
     <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={arm.fetch} hash="#pair=7KQ4-M2XD" takePairingInvitation={async () => ({ code: "7KQ4-M2XD", fingerprint: "a".repeat(32) })} replaceHash={() => {}} userAgent="Android" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
@@ -296,6 +296,9 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   const calls: string[] = []
   const fetch: FetchLike = async (path, init) => {
     calls.push(`${init?.method ?? "GET"} ${path}`)
+    if (path === "/v1/session/nonce") {
+      return Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${"a".repeat(32)}` } })
+    }
     if (path === "/v1/session") {
       return new Response(JSON.stringify({ error: { code: SESSION_PROOF_OUTDATED_CODE, message: "Update Tend." } }), { status: 426, headers: { "content-type": "application/json" } })
     }
@@ -303,9 +306,8 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   }
   const clock = manualTimers({ startsAt: 0 })
   const store = memoryStore()
-  const device: StoredDevice = { deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } }
-  store.write(device)
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: () => 0 })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  const device = await (await credential.enrol()).remember("phone-1")
   const view = render(
     <PairedRoot isolatedViews={null} page={document} browser={window} credential={credential} fetch={fetch} hash="" replaceHash={() => {}} userAgent="iPhone" reload={() => {}} skewStore={window.sessionStorage} timers={clock.timers} now={clock.now} leaseId={() => "lease"} />,
   )
@@ -314,15 +316,15 @@ test("a phone whose Tend app is older than the daemon's proof is told to update 
   expect(view.queryByRole("textbox", { name: "Pairing code" })).toBeNull()
   expect(view.queryByText(/pair/i)).toBeNull()
   expect(store.held()).toEqual(device)
-  expect(calls).toEqual(["POST /v1/session"])
+  expect(calls).toEqual(["GET /v1/session/nonce", "POST /v1/session"])
 })
 
 test("a ready paired home refreshes its machine destinations once per connection", async () => {
   const arm = networkArm()
   const store = memoryStore()
-  store.write({ deviceId: "phone-1", credential: { kind: "secret", token: "s".repeat(48) } })
   const clock = manualTimers({ startsAt: 0 })
-  const credential = createDeviceCredentialPort({ subtle: undefined, vault: createMemoryKeyVault(), store, now: clock.now })
+  const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
+  await (await credential.enrol()).remember("phone-1")
   const installation = "a".repeat(26), route = "b".repeat(26)
   let lineCalls = 0
   const fetch: FetchLike = async (path, init) => {
@@ -348,7 +350,7 @@ test("a native phone joins its authenticated home and peer concurrently without 
   const clock = manualTimers({ startsAt: 0 })
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
   const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
-  await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  await (await credential.enrol()).remember("phone-1", { fingerprint })
   const answer = { fingerprint, lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] }
   await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
   const browser = nativeBrowser()
@@ -391,7 +393,7 @@ test("a cached peer opens from the trusted installation origin while the Mac is 
   const clock = manualTimers({ startsAt: 0 }), peer = networkArm(), store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
   const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
-  const device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const device = await (await credential.enrol()).remember("phone-1", { fingerprint })
   const answer = { fingerprint, lines: [{ kind: "relay", url: `wss://relay.example/h/${installation}/pipe` }], machines: [{ machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }] }
   await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })
   const browser = nativeBrowser(), homeBase = `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/`, peerBase = `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/`
@@ -426,7 +428,7 @@ test("a successful home heartbeat admits a late machine grant and retires a revo
   const clock = manualTimers({ startsAt: 0 }), arm = networkArm(), peer = networkArm(), store = memoryStore()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
   const fingerprint = "c".repeat(32), installation = "a".repeat(26), route = "b".repeat(26)
-  const device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const device = await (await credential.enrol()).remember("phone-1", { fingerprint })
   const homeLine = `wss://relay.example/h/${installation}/pipe`
   const machine = { machineId: "brian@devbox", routeId: route, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${installation}/m/${route}/pipe` }
   let granted = false, lineReads = 0
@@ -472,7 +474,7 @@ test("home and six peer API origins share one device key and keep owner actions 
   const clock = manualTimers({ startsAt: 0 }), store = memoryStore(), browser = nativeBrowser()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
   const fingerprint = "z".repeat(32), installation = "a".repeat(26)
-  const device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const device = await (await credential.enrol()).remember("phone-1", { fingerprint })
   const homeLine = `wss://relay.example/h/${installation}/pipe`
   const machines = [..."bcdefg"].map((letter, index) => ({ machineId: `owner@peer-${index}.internal`, routeId: letter.repeat(26), fingerprint: letter.repeat(32), line: `wss://relay.example/i/${installation}/m/${letter.repeat(26)}/pipe` }))
   const answer = { fingerprint, lines: [{ kind: "relay", url: homeLine }], machines }
@@ -520,7 +522,7 @@ test("home and six peer API origins share one device key and keep owner actions 
 test("a pinned LAN-only home opens through its native API port without a relay catalog or another device key", async () => {
   const clock = manualTimers({ startsAt: 0 }), store = memoryStore(), arm = networkArm(), browser = nativeBrowser()
   const credential = createDeviceCredentialPort({ subtle: crypto.subtle, vault: createMemoryKeyVault(), store, now: clock.now })
-  const fingerprint = "a".repeat(32), device = await (await credential.enrol()).remember("phone-1", undefined, { fingerprint })
+  const fingerprint = "a".repeat(32), device = await (await credential.enrol()).remember("phone-1", { fingerprint })
   const base = `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/`
   const paths: string[] = []
   const fetch: FetchLike = async (path, options) => {

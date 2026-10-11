@@ -374,7 +374,7 @@ async function browserAcceptance(): Promise<void> {
               body: JSON.stringify({ code, name: "Browser phone", publicKey: enrol.publicKey }) })
             if (!response.ok) throw Error(await response.text())
             const value = await response.json()
-            await enrol.remember(value.deviceId, value.token, { fingerprint })
+            await enrol.remember(value.deviceId, { fingerprint })
             return value.deviceId
           },
           session: async (baseUrl?: string) => {
