@@ -46,6 +46,7 @@ import { bootTestHosting, serveTestDaemon, testFingerprinter } from "./test-daem
 
 const AGENT_DIRECT_REACH = [
   "sessions.draw",
+  "sessions.reveal",
   "sessions.archive",
   "sessions.send",
   "sessions.messages",
@@ -648,6 +649,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "sessions.revive",
       "sessions.move",
       "sessions.draw",
+      "sessions.reveal",
       "sessions.archive",
       "sessions.restore",
       "sessions.delete",
