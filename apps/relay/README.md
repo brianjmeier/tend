@@ -32,8 +32,9 @@ per route under Bun.
   33rd concurrent pipe is refused (4429).
 - `https://<relay>/r/<route>` — browser guidance only: install the Tend app and
   scan its pairing QR. It forwards no application request.
-- `/health` (and `/`) — relay health: `{"relay":"tend","routes":<count>}`,
-  without contacting an endpoint.
+- `/health` (and `/`) — relay health: the Worker answers `{"relay":"tend"}`;
+  the Bun program adds its live route count,
+  `{"relay":"tend","routes":<count>}`. Neither contacts an endpoint.
 
 Opening a former browser page shows only instructions to install the Tend app
 and scan its pairing QR. Public pairing lookup is gone; there is no code-to-home

@@ -2018,6 +2018,67 @@ fragments. The packaged iPad Simulator app accepts the wrapper, reaches that
 route's reconnect document during an outage, and returns to the same route on
 a cold launch without another URL.
 
+## D049 — One door: the sealed channel through a route relay
+
+**Status:** Accepted on 2026-10-10 by Brian's rulings 1–7 in the plan.
+
+**Decision:** No daemon listener answers a phone outside a sealed `/pipe`, and
+that LAN listener ships switched off. A phone holds one kind of credential: a
+non-extractable P-256 key it proved at pairing, and a refused session makes it
+forget every saved trust and show the QR. The phone reaches HOME and every
+machine only through a route relay, which knows each endpoint only as a route
+id derived from that endpoint's own signing key. Each endpoint owns one P-256
+ECDSA relay key: HOME mints its own at first boot into `gateway.json`
+`relayKey`; each devbox mints its own during SSH activation into
+`machine-endpoint-v2.json` and reports only its public route, which the Mac
+records. The endpoint proves route ownership to the relay by signing its
+challenge; the private key never leaves its machine. The relay stores nothing
+durable, sees no installation id, and holds no secret. Every machine re-enrolls
+over the SSH activation it already uses. No build from before the cutover can
+be rolled back to, updated to, or selected for a devbox.
+
+**Why:** Each cut deletes a class of states rather than adding a rule. Removing
+every plaintext door deletes the states where a listener answers without the
+seal and where a captured credential stands in for a key. Giving each endpoint
+its own relay key, and making the route the hash of that key, deletes the
+shared-secret states: there is no home secret to leak, no enrollment that makes
+one machine vouch for another, and no fence that must persist to keep a stale
+credential off a route. A relay that stores nothing deletes the states where a
+disconnection or a restart leaves a route claimed by a key that no longer holds
+it. Dropping the pre-cutover grants at first boot deletes the states where an old
+credential outlives the door that admitted it.
+
+**Supersedes:** D037's maintenance bootstrap is deleted; machines re-enroll
+through the ordinary SSH activation. The first boot past the cutover drops every
+pre-cutover phone grant. D038's machine route grammar
+`/i/<installation>/m/<machine>/` is replaced by `/r/<route>/`; D038's option-1
+isolation — the native door serves the trusted shell itself — is unchanged.
+D010/D016–D019/D022/D025/D026's relay fences no longer exist.
+
+**Behavioral proof required:** `apps/relay/route-relay.test.ts` — "two
+independently created installations on one relay reach only their own routes",
+"a claim by a key that does not own the route is refused", "a cross-tenant claim
+is refused", "a replayed claim is refused", "the endpoint door's transitions are
+exact", "nothing the relay receives or keeps names an installation or links two
+machines", and "a fresh relay knows no route until its key holder claims again".
+`apps/daemon/src/phone/phone-gateway-arm.test.ts` — "every arm listener answers
+no plaintext, loopback included" and "a canary through the arm's sealed line
+never crosses in plaintext". `apps/daemon/src/phone/phone-gateway.test.ts` —
+"with the LAN line off, enabling opens no listener and names only the relay
+line", "pairing without a P-256 key is refused on every door and spends no
+code", and "the first boot past the cutover drops every pre-cutover phone
+grant". `apps/daemon/src/phone/home-link.test.ts` — "two homes on one route
+relay never answer each other's phones".
+`apps/daemon/src/machines/machine-link.test.ts` — "a machine claims its route
+with its own key and serves a sealed pipe with HOME absent".
+`apps/daemon/src/machines/managed-phone-maintenance.test.ts` — "the devbox mints
+its own endpoint key only inside an activation and reports only its route" and
+"a pre-cutover phone route retires to inert and nothing else is touched".
+`packages/renderer/src/client/use-phone-credential.test.ts` — "a refused session
+forgets every saved store and shows the QR without minting a key".
+`apps/cli/src/cli.test.ts` — "a rollback target older than the cutover is
+refused before anything moves".
+
 ## In-flight decisions
 
 New decisions are appended here before their implementation. Review findings

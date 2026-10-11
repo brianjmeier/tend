@@ -1652,10 +1652,10 @@ apps/
   cli/                    CLI entry, commands and bin/tend
   desktop/                desktop React entry and native capability adapters
   mobile/
-    web/                  daemon-served phone entry into the shared renderer
+    web/                  bundled phone entry into the shared renderer
     bootstrap/            small packaged pairing/reconnect page
     *.sh                  mobile build and packaging orchestration
-  relay/                  common relay core, Bun/Worker adapters, durable authority
+  relay/                  route relay core, Bun/Worker runtimes
   site/                   public site
 packages/
   tend/src/               public author SDK, action schemas, default adapters
@@ -1778,50 +1778,50 @@ settles those tradeoffs.
 
 A phone presents the same daemon-owned work as the desktop. Trusted workflows
 and their sessions run on their owning local or remote daemon; the phone hosts
-presentation and connection machinery. Its small packaged bootstrap loads the
-daemon-served phone page, which shares the renderer with desktop. This section
-explains how the phone finds the daemon, proves its identity, and keeps sealed
-traffic opaque to intermediate carriers.
+presentation and connection machinery. Its native shell carries the bundled
+phone page; no daemon serves a page. This section explains how the phone finds
+each daemon, proves its identity, and keeps sealed traffic opaque to every
+carrier.
 
 ```text
-Phone webview: apps/mobile/bootstrap → daemon-served apps/mobile/web
-        │ fetch through the stable local HTTP door
-Native: native/tend-shell/src/connection/{proxy,line,seal}.rs
-        │ sealed frames over one WebSocket, nearest available line first
-        ├─ LAN ────────────────────────────────► daemon /pipe
-        ├─ IPv6 ───────────────────────────────► daemon /pipe
-        └─ relay ─► apps/relay/ ────────────────► daemon outbound relay link
-                    forwards sealed frames       │
-                                                 ▼
+Phone shell: native/tend-shell/src/connection → bundled apps/mobile/web
+        │ requests over one local door
+        │ sealed frames over one WebSocket through the relay
+        └─ relay ─► apps/relay/r/<route>/pipe ─► daemon /r/<route>/endpoint
+                    forwards sealed frames         │
+                                                   ▼
 Daemon: phone-gateway → sealed-door → paired-phone daemon routes
         apps/daemon/src/phone/ and transport/
 ```
 
-**Three lines, nearest first.** `GET /v1/lines` on the arm answers the
-home's seal fingerprint and every door it has: `lan` (the private address),
-`ipv6` (the first global IPv6 address, so a phone on the same provider goes
-direct), and `relay` (the pipe door on whichever relay the home link is
-dialled into). The launcher tries them in that order and remembers the set.
-The arm listens on the private address, loopback, and the global IPv6
-address; nothing is ever open inbound beyond those, and the relay line
-exists because the daemon dialled *out*.
+**One line, through the relay.** The phone reaches HOME and every enrolled
+machine only through the route relay. Each endpoint dials *out* to the relay's
+endpoint door and claims the route its own key names; the phone opens that
+route's pipe door and the relay joins the two. The gateway's own LAN and IPv6
+`/pipe` doors still exist, but the shipped daemon starts with `lan: "off"`, so
+nothing answers a phone outside the relay's seal; unit 5 switches the LAN line
+on. `GET /v1/lines` on the arm answers the endpoint's seal fingerprint and the
+one `relay` line it has. The relay keeps a route only while its key holder's
+socket lives, so a fresh relay knows no route until it is claimed again.
 
 **Identity, four things, each with one owner.**
 
 | What | Minted by | Kept in | Proves |
 |---|---|---|---|
-| Home id + secret | daemon, first run | `gateway.json` | the home to a relay (`{"t":"auth"}`), and the routing key in every phone URL |
+| Relay key (P-256 ECDSA) | HOME mints its own at first boot into `gateway.json` `relayKey`; each devbox mints its own during SSH activation into `machine-endpoint-v2.json` and reports only its route, which the Mac records | `gateway.json` `relayKey`; the machine's `machine-endpoint-v2.json` | the endpoint to the relay: the route id is the base32 SHA-256 of the key's public point, and the endpoint signs the relay's nonce with it; the private key never leaves its machine |
 | Seal key (P-256, static) | daemon, first read | `gateway.json` `seal` | the home to a phone: its fingerprint rides the QR, the phone pins it |
-| Device credential | pairing | the phone (secret, or a non-extractable key) | the phone to the arm; a revoke ends it |
+| Device credential | pairing | the phone (a non-extractable key) | the phone to the endpoint; a revoke ends it |
 | Session | `POST /v1/session` | daemon memory + an HttpOnly cookie | one phone on one route for an hour, renewed quietly, asked again per streamed chunk; a key's proof names that route and its seal ([D038](decisions.md#d038--the-maintenance-machine-serves-a-phone-door-but-never-pairing-authority), amended) |
 
 Pairing is physical-presence-shaped: the desktop shows a short code, the
 phone trades it for a credential, and the code dies on its first success,
-its tenth minute, or its fifth wrong guess. The QR is `#pair=<code>&key=<fp>`.
-Settings › Phone holds the two knobs that matter: **Relay**, one editable
-URL (`gateway.relay`, default `DEFAULT_RELAY_URL`, the Worker), and **New
-key** (`gateway.rekey`), which mints a fresh seal key and means every paired
-phone scans again — the confirm sentence says so.
+its tenth minute, or its fifth wrong guess. The QR is
+`https://<relay>/r/<route>/#pair=<code>&key=<fp>`. A phone holds one
+credential, a non-extractable P-256 key; a refused session forgets every saved
+trust and shows the QR. Settings › Phone holds the two knobs that matter:
+**Relay**, one editable URL (`gateway.relay`, default `DEFAULT_RELAY_URL`, the
+Worker), and **New key** (`gateway.rekey`), which mints a fresh seal key and
+means every paired phone scans again — the confirm sentence says so.
 
 **The seal (`apps/daemon/src/phone/seal.ts` ↔
 `native/tend-shell/src/connection/seal.rs`).** One wire, two
@@ -1847,54 +1847,55 @@ the same keys. Counters mean neither side may reorder; a frame that does not
 open ends the line with `4400`, a hello for another home with `4403`. What
 a carrier sees of a sealed line is that it exists.
 
-**The relay (`apps/relay/`).** One program, `relay-core.ts`, in two runtimes that
-a phone or a home cannot tell apart (`relay-suite.ts` runs the same
-expectations against both): `worker.ts`, a Cloudflare Durable Object that
-hibernates while nothing is in flight and is the default; and `relay.ts`, a
-Bun server for a box you own — a LAN machine via `run-local.sh`, a
-container via the `Dockerfile`, a Fly machine via `fly.toml`, all the same
-program. Live routing lasts only while a socket is connected. Authority is
-separate: home and machine generation fences persist through the runtime's
-storage adapter, preventing a stale credential from reclaiming a route after
-reconnect or restart. `home-fence.ts`, `machine-fence.ts` and their shared
-`ownership-fence.ts` own that authority; socket routing consumes it.
+**The relay (`apps/relay/`).** One program, `route-relay-core.ts`, in two
+runtimes that a phone or an endpoint cannot tell apart. `route-worker.ts` is a
+Cloudflare Worker named `tend-door`: one Durable Object (`TendRouteDoor`,
+binding `ROUTES`) per route, which hibernates while nothing is in flight.
+`relay.ts` is a Bun server for a box you own — a LAN machine via
+`run-local.sh`, a container via the `Dockerfile`, a Fly machine via
+`fly.toml`, all the same program. An endpoint proves the route the URL names
+with a key: the relay sends `{t:"challenge", nonce}`, the endpoint answers
+`{t:"claim", publicKey, signature}` over `tend-route-claim/1.<nonce>.<route>`,
+and the relay answers `{t:"hello", origin, base:"/r/<route>", version,
+doors:["pipe"]}`. A claim that does not hash to the route is refused
+(`4403`); a claim after the five-second grace is closed (`4409`). The relay
+stores nothing: it holds a route's endpoint socket and its pipes only while
+they live, sees no installation id, and the core has no storage port.
 
 | Door | Who | What the relay sees |
 |---|---|---|
-| `wss://<relay>/hosts` | home or enrolled machine | authentication and route identity, pipe control frames and ciphertext |
-| `wss://<relay>/h/<home>/pipe` | phone's sealed line | route and connection metadata; application bytes remain encrypted |
-| `wss://<relay>/i/<installation>/m/<machine>/pipe` | machine route's sealed line | separately fenced route; endpoint refuses if it has no seal key |
-| `https://<relay>/…` | browser | installation/scan-QR guidance; no app, asset, API or conversation forwarding |
+| `wss://<relay>/r/<route>/endpoint` | HOME or an enrolled machine | the route id, the challenge and claim, pipe control frames and ciphertext |
+| `wss://<relay>/r/<route>/pipe` | the phone's sealed line | the route id and connection metadata; application bytes remain encrypted |
+| `https://<relay>/r/<route>` | browser | install-the-app and scan-the-QR guidance; no app, asset, API or conversation forwarding |
 
-Frames on the daemon socket are `pipe-open`/`pipe-close{code,reason}` plus
-ciphertext chunks under the pipe id, authentication, pairing-code registration
-(home authority only), and `ping`/`pong`. The daemon link does not answer
-plaintext `req` or `abort` controls. Request framing, response streaming and
-cancellation live inside each authenticated sealed door. The gateway serves its
-page unchanged at the root for LAN and the launcher's local proxy; no relay base
-tag or cookie-path rewriting remains.
+Frames on an endpoint's socket are `pipe-open`/`pipe-close{code,reason}` plus
+ciphertext chunks under the pipe id, the claim handshake, `ping`/`pong`, and
+`refused`. A pipe control before the claim, a second claim, or a text frame on
+a pipe closes the socket. Request framing, response streaming and cancellation
+live inside each sealed door.
 
-Bounds: the 33rd pipe on one endpoint is refused (`4429`); a phone that stops
-reading is dropped at 4 MiB buffered (`4413`); an unavailable endpoint closes
-a pipe at once (`4502`). Request bodies inside the seal retain the shared
-64 KiB ordinary / 16 MiB upload route budgets described in §2, with control-frame
-and ciphertext overhead allowances. The relay retains authority fences and sees
-routing/authentication and connection metadata; it is not a stateless privacy
-boundary. It cannot decrypt the sealed application payload.
+Bounds: the 33rd pipe on one route is refused (`4429`); a phone that stops
+reading is dropped at 4 MiB buffered (`4413`); an unavailable endpoint closes a
+pipe at once (`4502`); an endpoint silent for a minute is closed (`4408`).
+Request bodies inside the seal retain the shared 64 KiB ordinary / 16 MiB
+upload route budgets described in §2, with control-frame and ciphertext overhead
+allowances. The relay sees route ids, claim outcomes, connection metadata,
+timing and frame sizes; it holds no reusable secret and cannot decrypt the
+sealed application payload.
 
 **The mobile bootstrap (`apps/mobile/bootstrap/`).** Its packaged page scans
 the full QR minted by the trusted Mac or Linux installation and hands the
-Rust side that pinned home's lines and fingerprint (`open_line`). There is no
-typed-code relay lookup. `LineKeeper` dials the nearest line and
-keeps it the way autossh keeps a tunnel: the door on `127.0.0.1` never
-moves, a dead line is redialled behind it on the next request, and while
-the home is away the page sees a `502` with a sentence ("Tend at home is
-not on the line") rather than a broken socket. `proxy.rs` is a hyper HTTP/1.1 server on that door: it passes Host
-and Origin through, strips hop-by-hop headers, and turns each request into
-one sealed request line; a body nobody reads is dropped and the line
-carries on. The page then fetches as it would on the LAN and knows nothing
-about relays. The launcher remembers `{lines, fingerprint}` and opens the
-door on its own next launch.
+Rust side that pinned route and fingerprint (`open_line`). There is no
+typed-code relay lookup. `LineKeeper` dials the relay and keeps the line the
+way autossh keeps a tunnel: the door on `127.0.0.1` never moves, a dead line is
+redialled behind it on the next request, and while HOME is away the page sees a
+`502` with a sentence ("Tend at home is not on the line") rather than a broken
+socket. `proxy.rs` is a hyper HTTP/1.1 server on that door: it serves the
+bundled trusted shell, passes Host and Origin through for the API, strips
+hop-by-hop headers, and turns each request into one sealed request line; a body
+nobody reads is dropped and the line carries on. The page then fetches as it
+would anywhere and knows nothing about relays. The launcher remembers the route
+and opens the door on its own next launch.
 
 **Liveness, both ends, and the named states.** The carrier (`relay-link.ts`,
 which also carries machine endpoints) pings its relay 30 s after the greeting
@@ -1904,7 +1905,7 @@ pong is `heartbeat-missed{n}`: the next probe goes at once, and only the
 policy's fourth miss (`HEARTBEAT_MISSES_BEFORE_DEAD`, never one) hangs the
 line up (`4408`); then it redials on `RELAY_LINK_LADDER_MS` (1 s doubling to
 30 s) for as long as the gateway is on. A socket that opens and never says
-hello is refused after `RELAY_LINK_HELLO_DEADLINE_MS` (15 s), and a `refused`
+hello is refused after `RELAY_LINK_HELLO_DEADLINE_MS` (20 s), and a `refused`
 control is terminal — `exhausted`, no redial — until `connect()` is called
 again (a new relay, a rotation, the person's hand). `HomeLinkStatus` carries
 the typed `connection` beside `state`, so Settings › Phone can say
@@ -1929,10 +1930,10 @@ dials outside its lock through one shared dial, so requests that find the line
 dead await the same attempt, and answers `state()` — the same union, which the
 `line_state` command hands the launcher. A reconnect on any of these lines
 restarts the stream whole (a new hello and a complete snapshot); nothing is
-replayed. The arm's own `/pipe` and both relay doors honour
-buffered bytes: the answer loop pauses at a 4 MiB ceiling, and the sealed
-door counts the bytes it has accepted but not yet sealed, so the ceiling
-holds against the seal chain and no socket runs into a runtime's
+replayed. The relay's route doors and the arm's own `/pipe` (when unit 5 turns
+it on) honour buffered bytes: the answer loop pauses at a 4 MiB ceiling, and
+the sealed door counts the bytes it has accepted but not yet sealed, so the
+ceiling holds against the seal chain and no socket runs into a runtime's
 backpressure limit.
 
 **Where to change it.** A new thing the phone may do is a daemon route

@@ -9,41 +9,41 @@ does not prove the others.
 | Pairing authority | Trusted installation gateway | The endpoint that mints the QR and accepts its short-lived, one-use secret to enrol a device. |
 | Device grant | Home authority and each authenticating daemon | The home-issued public-key revision that a machine has durably acknowledged. |
 
-`/h/<home>/pipe` is the sealed route to the installation gateway. The QR from
-the installed Mac or Linux computer names and pins this authority; the relay
-does not look up typed codes. `/i/<installation>/m/<machine>/pipe` addresses one
-machine route; it is
-not an obsolete spelling of `/h/`. The native app opens both kinds together:
-the shared installation view merges their owned snapshots, and the same shared
-ownership rules used by daemon routing address reads and writes to the owning
-daemon. The Mac remains the pairing authority; mobile machine reads do not pass
-through it. Relay page URLs return
-installation guidance only; they cannot carry plaintext app or API requests.
-A machine route without a seal key refuses a pipe rather than falling back to
-plaintext. Direct LAN pages and the bundled launcher remain separate paths.
+`/r/<route>/pipe` is the sealed route to one endpoint, HOME or a machine. The
+QR from the installed Mac or Linux computer names and pins the HOME route; the
+relay does not look up typed codes. Each machine reports its own route, which
+the Mac records; a machine route is not an obsolete spelling of HOME's. The
+native app opens HOME and the enrolled machine routes together: the shared
+installation view merges their owned snapshots, and the same shared ownership
+rules used by daemon routing address reads and writes to the owning daemon. The
+Mac remains the pairing authority; mobile machine reads do not pass through it.
+Relay page URLs return install-the-app guidance only; they cannot carry app or
+API requests. A route without a seal key refuses a pipe rather than falling back
+to plaintext.
 
-Under [D037 and D038](decisions.md#d037--the-sole-pre-product-install-may-use-a-maintenance-bootstrap),
-the existing maintenance devbox serves its own phone app and authenticates
-existing public device grants. It refuses pairing. That maintenance install alone does not
-synchronize later pairing changes. Normal managed setup now enrolls only after
-a committed station activation, synchronizes the home's public device grants,
-proves the private and sealed machine identity, and publishes the pinned route
-only after the exact durable grant acknowledgment. Revocation remains pending
-for an unreachable machine until it acknowledges the replacement revision.
+[D038](decisions.md#d038--the-maintenance-machine-serves-a-phone-door-but-never-pairing-authority)
+keeps pairing authority with the trusted installation: a machine route serves
+API data only and refuses pairing. Managed setup enrolls only after a committed
+station activation, synchronizes the home's public device grants, proves the
+machine's own route key hashes to the route the Mac recorded, and publishes the
+pinned route only after the exact durable grant acknowledgment. Revocation
+remains pending for an unreachable machine until it acknowledges the replacement
+revision. [D049](decisions.md#d049--one-door-the-sealed-channel-through-a-route-relay)
+replaces D037's maintenance bootstrap: machines re-enroll through the ordinary
+SSH activation.
 
-On every native home and machine line, the local door serves
-the mobile shell and its static assets from the native build. The mobile
-release builds those assets before packaging Android and iOS; a native build
-without them refuses the page. Only plain `/v1/` API paths go to the selected
-machine. An exact `/v1/views/<station>/<fingerprint>` response is retyped as
-inert text at the native door and imported only in a sandboxed, opaque-origin
-frame. The trusted frame carries its own React, kit runtime and design-system
-sheet. It imports a bundle once per href and updates draw/session props without
-remounting the component. Its only parent message is a bounded action on that
-same station. Direct browser access to the maintenance machine remains the
-D037 exception described above. D038's release gate requires integrated
-normal enrollment, sync/revoke, Mac-off behavior, authored isolation, and
-review with the actual signed mobile packages; local proofs alone do not lift it.
+On every native HOME and machine line, the local door serves the mobile shell
+and its static assets from the native build. The mobile release builds those
+assets before packaging Android and iOS; a native build without them refuses
+the page. Only plain `/v1/` API paths go to the selected machine. An exact
+`/v1/views/<station>/<fingerprint>` response is retyped as inert text at the
+native door and imported only in a sandboxed, opaque-origin frame. The trusted
+frame carries its own React, kit runtime and design-system sheet. It imports a
+bundle once per href and updates draw/session props without remounting the
+component. Its only parent message is a bounded action on that same station.
+D038's release gate requires integrated normal enrollment, sync/revoke, Mac-off
+behavior, authored isolation, and review with the actual signed mobile packages;
+local proofs alone do not lift it.
 
 The app and its one device-key vault keep one stable native origin. Every owner
 has an independent API-only loopback listener, addressed by a destination hash
@@ -85,18 +85,18 @@ path polls or starts a timed retry loop.
 
 - `apps/mobile/bootstrap/pair-url.js` parses addresses, invitations and native
   incoming URLs. It does not select or persist a connection.
-- `apps/mobile/bootstrap/connection-model.js` distinguishes machine, pairing
-  authority, direct gateway and sealed destinations. It owns the launcher's
-  `tend.address` and `tend.line` keys; pairing fragments are transient. The
-  native connection store owns the pinned home and verified machine catalog.
+- `apps/mobile/bootstrap/connection-model.js` distinguishes the pairing
+  authority from the sealed destinations. It owns the launcher's `tend.address`
+  and `tend.line` keys; pairing fragments are transient. The native connection
+  store owns the pinned HOME route and verified machine catalog.
 - `apps/mobile/bootstrap/launcher.js` owns QR scanning, opening, retry and
   camera lifecycle. Ordinary startup resumes the saved home even when offline;
   the bundled reader then mounts its verified peer catalog.
   Scanning selects the pinned home named by that full QR. An incoming machine
   URL selects that exact machine without performing pairing.
 - `apps/mobile/web/src/native-pairing.ts` adapts QR scanning to the bundled
-  launcher. The served React form does not ask a relay page or machine route
-  to look up a typed code.
+  launcher. The bundled form does not ask a relay page or machine route to look
+  up a typed code.
 - `native/tend-shell/src/mobile.rs` owns the temporary `PairingHandoff`:
   the return URL and `PairingDraft`. The launcher alone can grant a selected
   origin permission to request this handoff. That native IPC permission is
@@ -124,11 +124,10 @@ audience: update the app; the key and the pairing stand. Nothing a machine
 route serves stays in the webview's HTTP cache. Audience binding alone did
 not isolate a compromised machine; the native trusted shell and opaque region
 frame now close its executable page and region paths for native selection.
-The direct-browser maintenance route and unbridged authored Desk, present and
-conversation exports remain outside that proof and use the generic fallback.
-D038 requires signed-package review before automatic machine doors ship:
-Mac-off reading, grant revocation, and every executed authored surface must
-pass the integrated security checks.
+Unbridged authored Desk, present and conversation exports remain outside that
+proof and use the generic fallback. D038 requires signed-package review before
+automatic machine doors ship: Mac-off reading, grant revocation, and every
+executed authored surface must pass the integrated security checks.
 
 Lookup has an eight-second deadline spanning response headers and body;
 page probing has a three-second deadline; native handoff preparation has an

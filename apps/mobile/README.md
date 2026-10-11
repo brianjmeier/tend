@@ -93,8 +93,8 @@ and then re-applies Tend's few edits through `gen-patch.sh` — idempotently, so
 an existing project is simply patched again:
 
 - Android (`app/build.gradle.kts`): `usesCleartextTraffic` becomes `"true"`
-  for every build type (the template says `"false"` outside debug; the gateway
-  is plain http on the LAN / overlay), and the release build type signs with
+  for every build type (the template says `"false"` outside debug; the
+  launcher's local door is plain http), and the release build type signs with
   the Android debug keystore (`~/.android/debug.keystore`, created on the first
   build) so the APK installs by file without a store or a real key. A plain
   `--debug` build also works but ships an unstripped Rust library (~118 MB).
@@ -129,25 +129,28 @@ it, and allow installs from that app when Android asks.
 Then, on the installed computer: Settings → Connections → Allow connections,
 make a pairing QR, and scan it with Tend on the phone.
 
-## The sealed line (2026-09-03)
+## The sealed line
 
 The shell's second native ability, beside the camera: a local door. The
-complete QR carries the computer's seal fingerprint (`#pair=…&key=…`). The
-launcher hands the shell the pipe door the QR named
-(`wss://<relay>/h/<id>/pipe`) and the fingerprint (`open_line`); the shell
-dials it, proves the home by the fingerprint (`../../native/tend-shell/src/connection/seal.rs`, the native port
-of `apps/daemon/src/transport/seal.ts`), and serves the daemon's page to the webview from
-`http://127.0.0.1:<port>/` (`../../native/tend-shell/src/connection/proxy.rs`, a hyper server; `../../native/tend-shell/src/connection/line.rs`,
-the sealed request line). Nothing between the phone and the Mac reads a
-byte, and the page is a secure context, so the P-256 device key works as it
-does behind https. The launcher remembers `{lines, fingerprint}`
-(`localStorage` `tend.line`) and opens the door on its own next launch; the
-page's own device record does the rest. A QR without a key is refused.
+complete QR carries the computer's seal fingerprint and names its route
+(`https://<relay>/r/<route>/#pair=…&key=…`). The launcher hands the shell the
+pipe door that route names (`wss://<relay>/r/<route>/pipe`) and the fingerprint
+(`open_line`); the shell dials it, proves the endpoint by the fingerprint
+(`../../native/tend-shell/src/connection/seal.rs`, the native port of
+`apps/daemon/src/phone/seal.ts`), and serves the bundled phone page to the
+webview from `http://127.0.0.1:<port>/`
+(`../../native/tend-shell/src/connection/proxy.rs`, a hyper server;
+`../../native/tend-shell/src/connection/line.rs`, the sealed request line).
+Nothing between the phone and the computer reads a byte, and the page is a
+secure context, so the P-256 device key works as it does behind https. The
+launcher remembers the route and fingerprint (`localStorage` `tend.line`) and
+opens the door on its own next launch; the page's own device record does the
+rest. A QR without a key is refused.
 
 The line is kept the way autossh keeps a tunnel: the door on 127.0.0.1 never
 moves, and a dropped line is dialed again behind it on the next request
-(`LineKeeper`), the doors tried nearest first. While the home is away the
-door answers 502 and the page's own retry ladder paces the redials.
+(`LineKeeper`). While the home is away the door answers 502 and the page's own
+retry ladder paces the redials.
 
 Tests: `cargo test` in `../../native/tend-shell/` — the seal's unit tests and
 `tests/interop.rs`, which runs `bun tests/home.ts` (the daemon's real
@@ -165,17 +168,13 @@ remain outside the shell (`tend/docs/mobile-app-plan.md`).
 
 ## Scan (the launcher reads the desktop's QR)
 
-Every address gets a bounded pre-flight request for the exact page the launcher
-will open. The hard three-second race is independent of fetch cancellation, so
-a stalled HTTPS relay request cannot leave the shell on “Opening…” forever. An
-answered offline relay page still opens and performs its own same-address retry.
+The launcher's first press is **Scan**: the camera reads the complete pairing
+QR shown by Tend on the computer. The native shell opens the pinned route and
+verifies the home's seal fingerprint before the trusted page may consume the
+one-use invitation. There is no typed-code or typed-address pairing fallback.
 If a scan's camera closes without an answer (seen on emulators without Google's
 ML Kit decoder), the form re-arms itself when the launcher returns to view.
-
-The launcher's first press is **Scan**: the camera reads the complete pairing
-QR shown by Tend on the computer. The native shell verifies its home route
-and pin before the trusted page may consume the one-use invitation. There is
-no typed-code or typed-address pairing fallback. The parse lives in
+The parse lives in
 `bootstrap/pair-url.js` (`bun test apps/mobile/test/pair-url.test.js`).
 
 - Native side: `tauri-plugin-barcode-scanner` (mobile targets only, `lib.rs`),
@@ -204,9 +203,9 @@ Xcode project it produces is what a device build uses too.
 
 iOS `RunEvent::Opened` supplies an incoming URL to the page through the
 one-shot `take_opened_url` command. Only this launcher's relay origin and exact
-`/i/<installation>/m/<machine>/` grammar are accepted. The validated route is
-remembered before its first bounded probe, so a force-quit or an outage does
-not send the next launch back to the legacy Mac route. The registered
+`/r/<route>/` grammar are accepted. The validated route is remembered before
+its first bounded probe, so a force-quit or an outage does not send the next
+launch back to the saved home. The registered
 `tend://open?url=<encoded direct URL>` wrapper exercises the same native event
 in Simulator; a physical install can receive the direct HTTPS value through
 `devicectl --payload-url`.
@@ -255,12 +254,13 @@ by the installed computer app.
 ## Pairing uses the computer's QR
 
 Turn on phone connections in Tend on a Mac or Linux computer, then scan the
-complete pairing QR with the installed phone app. The QR names the home route,
-one-use code, and seal fingerprint. The native shell verifies the pinned home
-door and gives its page one short-lived pairing invitation. A typed code,
-bare-code QR, relay page, or machine route cannot start pairing. The relay
-origin is baked into `bootstrap/launcher.js` as `RELAY_ORIGIN` — the deployment's
-one edit. The app icon is regenerated from
+complete pairing QR with the installed phone app. The QR is
+`https://tend-door.tend-relay.workers.dev/r/<route>/#pair=…&key=…`: it names the
+endpoint's route, a one-use code, and the seal fingerprint. The native shell
+opens that pinned route and gives its page one short-lived pairing invitation.
+A typed code, bare-code QR, relay page, or machine route cannot start pairing.
+The relay origin is baked into `bootstrap/launcher.js` as `RELAY_ORIGIN` — the
+deployment's one edit. The app icon is regenerated from
 `../../native/tend-shell/icons/icon-1024.png` by `gen_patch_icons` (gen-patch.sh) on every
 build, so a fresh `tauri android init`/`ios init` never ships the template's
 logo.
