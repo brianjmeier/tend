@@ -27,6 +27,29 @@ export type RouteSocket = {
   ping?(): void
 }
 
+export type RouteEndpointFacts =
+  | {
+    readonly role: "endpoint"
+    readonly route: string
+    readonly phase: "challenged"
+    readonly nonce: string
+    readonly deadline: number
+  }
+  | {
+    readonly role: "endpoint"
+    readonly route: string
+    readonly phase: "claimed"
+    readonly nextPipeId: number
+  }
+
+export type RoutePipeFacts = { readonly role: "pipe"; readonly route: string; readonly id: number }
+
+export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts
+
+export type RestoredEndpointState =
+  | { readonly phase: "challenged"; readonly nonce: string; readonly deadline: number }
+  | { readonly phase: "claimed"; readonly nextPipeId: number }
+
 export type RouteRelayCoreOptions = {
   readonly now: () => number
   readonly timers: Timers
@@ -34,6 +57,7 @@ export type RouteRelayCoreOptions = {
   readonly subtle: SubtleCrypto
   readonly build: string
   readonly origin: (request: Request) => string
+  readonly remember: (socket: RouteSocket, facts: RouteSocketFacts) => void
 }
 
 export type EndpointSession = {
@@ -51,6 +75,8 @@ export type PipeSession = {
 export type RouteRelayCore = {
   classify(request: Request): { kind: "endpoint" | "pipe" | "page"; route: string } | { kind: "elsewhere" }
   endpointOpened(socket: RouteSocket, route: string, request: Request): EndpointSession
+  restoreEndpoint(socket: RouteSocket, route: string, state: RestoredEndpointState): EndpointSession
+  restorePipe(socket: RouteSocket, route: string, id: number): void
   pipeOpened(socket: RouteSocket, route: string): PipeSession | { refused: number; reason: string }
   sweep(): void
   liveRoutes(): readonly string[]
@@ -133,32 +159,69 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     endpoint.pipes.clear()
   }
 
-  const endpointOpened: RouteRelayCore["endpointOpened"] = (socket, route, request) => {
-    const nonce = nonceOf(options.random(32))
-    let outstanding: string | undefined = nonce
+  type EndpointStart =
+    | {
+      readonly phase: "challenged"
+      readonly nonce: string
+      readonly deadline: number
+      readonly announce: boolean
+    }
+    | { readonly phase: "claimed"; readonly nextPipeId: number }
+
+  const restoredRequest = (route: string): Request => new Request(`https://route.invalid/r/${route}/endpoint`)
+
+  const buildEndpoint = (
+    socket: RouteSocket,
+    route: string,
+    request: Request,
+    start: EndpointStart,
+  ): EndpointSession => {
+    let outstanding: string | undefined
     let endpoint: Endpoint | undefined
     let ended = false
     let queue: Promise<void> = Promise.resolve()
-    socket.send(encodeRouteControl({ t: "challenge", nonce }))
+    let handle: unknown
+    let hasClaimTimer = false
 
-    const handle = options.timers.setTimeout(() => {
-      claimTimers.delete(handle)
-      if (ended || endpoint !== undefined) return
-      ended = true
-      try {
-        socket.send(encodeRouteControl({ t: "refused", reason: "the claim took too long" }))
-      } catch {
-      }
-      try {
-        socket.close(ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
-      } catch {
-      }
-    }, ROUTE_CLAIM_GRACE_MS)
-    claimTimers.add(handle)
+    const rememberFacts = (facts: RouteSocketFacts) => {
+      options.remember(socket, facts)
+    }
+
+    const armClaim = (delayMs: number) => {
+      handle = options.timers.setTimeout(() => {
+        claimTimers.delete(handle)
+        hasClaimTimer = false
+        if (ended || endpoint !== undefined) return
+        ended = true
+        try {
+          socket.send(encodeRouteControl({ t: "refused", reason: "the claim took too long" }))
+        } catch {
+        }
+        try {
+          socket.close(ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
+        } catch {
+        }
+      }, delayMs)
+      hasClaimTimer = true
+      claimTimers.add(handle)
+    }
 
     const clearClaim = () => {
+      if (!hasClaimTimer) return
       options.timers.clearTimeout(handle)
       claimTimers.delete(handle)
+      hasClaimTimer = false
+    }
+
+    if (start.phase === "challenged") {
+      outstanding = start.nonce
+      if (start.announce) socket.send(encodeRouteControl({ t: "challenge", nonce: start.nonce }))
+      rememberFacts({ role: "endpoint", route, phase: "challenged", nonce: start.nonce, deadline: start.deadline })
+      armClaim(Math.max(0, start.deadline - options.now()))
+    } else {
+      endpoint = { route, socket, pipes: new Map(), nextPipe: start.nextPipeId, lastHeard: options.now() }
+      endpoints.set(route, endpoint)
+      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
     }
 
     const refuse = (reason: string, code: number) => {
@@ -200,6 +263,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       }
       endpoint = { route, socket, pipes: new Map(), nextPipe: 1, lastHeard: options.now() }
       endpoints.set(route, endpoint)
+      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
     }
 
     const receiveText = async (message: string): Promise<void> => {
@@ -321,6 +385,36 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     }
   }
 
+  const endpointOpened: RouteRelayCore["endpointOpened"] = (socket, route, request) => {
+    const nonce = nonceOf(options.random(32))
+    return buildEndpoint(socket, route, request, {
+      phase: "challenged",
+      nonce,
+      deadline: options.now() + ROUTE_CLAIM_GRACE_MS,
+      announce: true,
+    })
+  }
+
+  const restoreEndpoint: RouteRelayCore["restoreEndpoint"] = (socket, route, state) => {
+    const request = restoredRequest(route)
+    if (state.phase === "challenged") {
+      return buildEndpoint(socket, route, request, {
+        phase: "challenged",
+        nonce: state.nonce,
+        deadline: state.deadline,
+        announce: false,
+      })
+    }
+    return buildEndpoint(socket, route, request, { phase: "claimed", nextPipeId: state.nextPipeId })
+  }
+
+  const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id) => {
+    const endpoint = endpoints.get(route)
+    if (endpoint === undefined) return
+    endpoint.pipes.set(id, socket)
+    if (endpoint.nextPipe <= id) endpoint.nextPipe = id + 1
+  }
+
   const pipeOpened: RouteRelayCore["pipeOpened"] = (socket, route) => {
     const endpoint = endpoints.get(route)
     if (endpoint === undefined) return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "no endpoint holds this route" }
@@ -330,6 +424,8 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     const id = endpoint.nextPipe
     endpoint.nextPipe += 1
     endpoint.pipes.set(id, socket)
+    options.remember(socket, { role: "pipe", route, id })
+    options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
     try {
       endpoint.socket.send(encodeRouteControl({ t: "pipe-open", id }))
     } catch {
@@ -356,6 +452,8 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   return {
     classify,
     endpointOpened,
+    restoreEndpoint,
+    restorePipe,
     pipeOpened,
     sweep: () => {
       const at = options.now()

@@ -13,6 +13,7 @@ type LocalWorkerRuntimeOptions = {
   readonly homes: readonly string[]
   readonly variables?: Readonly<Record<string, string>>
   readonly externalUrl?: string
+  readonly config?: string
 }
 
 type WorkerProcess = {
@@ -138,6 +139,8 @@ export class LocalWorkerRuntime {
         "--no-install",
         "wrangler",
         "dev",
+        "--config",
+        this.options.config ?? "wrangler.legacy.toml",
         "--port",
         String(this.options.port),
         "--ip",

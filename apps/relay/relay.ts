@@ -61,6 +61,8 @@ export const startRelay = (options: RelayOptions = {}): Relay => {
       const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? url.host
       return `${proto}://${host}`
     },
+    remember: () => {
+    },
   })
   const routeSocket = (ws: Bun.ServerWebSocket<SocketData>): RouteSocket => ({
     send: (data) => {
