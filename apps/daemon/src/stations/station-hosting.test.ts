@@ -8170,7 +8170,7 @@ const terminal: Terminal = {
   kill: async () => {},
   attach: () => ({ argv: ["fake"] }),
 }
-const custom = { id: "custom", label: "Custom", transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
+const custom = { id: "custom", label: "Custom", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "custom", args: [] }) }
 export default defineStation({
   id: "agents",
   title: "Agents",
@@ -8199,7 +8199,7 @@ test("a declared program warms its catalog without a session", async () => {
 import { defineStation, local, type Terminal } from "tend"
 import { pi } from "tend/agents"
 const terminal: Terminal = { id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["fake"] }) }
-const agent = { id: "catalog-fixture", transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
+const agent = { id: "catalog-fixture", effort: { kind: "none" as const }, transport: pi().transport, command: () => ({ executable: "unused", args: [] }), modelDiscovery: { protocol: "codex-app-server" as const, command: () => ({ executable: ${JSON.stringify(process.execPath)}, args: ["-e", ${JSON.stringify(fake)}] }) } }
 export default defineStation({ id: "inventory", title: "Inventory", machine: local({ terminal, agent }) })
 `
   await writeStationDirectory(stationsRoot, "inventory", source)
