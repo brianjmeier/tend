@@ -133,8 +133,13 @@ const challengeNonce = (socket: FakeSocket): string => {
   return control.nonce
 }
 
+const RELAY_HOST = "relay.test"
+
+const claimTextFor = async (key: RelayKey, host: string, route: string, nonce: string): Promise<string> =>
+  encodeRouteControl(await signClaim(subtle, key, host, nonce, route))
+
 const claimText = async (key: RelayKey, route: string, nonce: string): Promise<string> =>
-  encodeRouteControl(await signClaim(subtle, key, nonce, route))
+  claimTextFor(key, RELAY_HOST, route, nonce)
 
 const lastPipeOpenId = (socket: FakeSocket): number => {
   for (let index = socket.sent.length - 1; index >= 0; index -= 1) {
@@ -147,11 +152,14 @@ const lastPipeOpenId = (socket: FakeSocket): number => {
   throw new Error("no pipe-open arrived at the endpoint")
 }
 
-const beginEndpoint = (core: Core, route: string): { socket: FakeSocket; session: EndpointSession } => {
+const beginEndpointAt = (core: Core, route: string, host: string): { socket: FakeSocket; session: EndpointSession } => {
   const socket = fakeSocket()
-  const session = core.endpointOpened(socket, route, new Request(`https://relay.test/r/${route}/endpoint`))
+  const session = core.endpointOpened(socket, route, new Request(`https://relay.test/r/${route}/endpoint`, { headers: { host } }))
   return { socket, session }
 }
+
+const beginEndpoint = (core: Core, route: string): { socket: FakeSocket; session: EndpointSession } =>
+  beginEndpointAt(core, route, RELAY_HOST)
 
 const openEndpoint = async (core: Core, route: string, key: RelayKey) => {
   const endpoint = beginEndpoint(core, route)
@@ -217,7 +225,7 @@ test("a cross-tenant claim is refused", async () => {
   const nonce = challengeNonce(attacker.socket)
 
   const signing = await subtle.importKey("jwk", bMachine.privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"])
-  const message = new TextEncoder().encode(claimMessage(nonce, aMachineRoute))
+  const message = new TextEncoder().encode(claimMessage(RELAY_HOST, nonce, aMachineRoute))
   const signature = new Uint8Array(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signing, message))
   const claim: RouteClaim = {
     t: "claim",
@@ -228,6 +236,23 @@ test("a cross-tenant claim is refused", async () => {
 
   expect(attacker.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
   expect(core.liveRoutes()).toEqual([])
+})
+
+test("a claim relayed from another relay is refused", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+
+  const relayed = beginEndpointAt(core, route, "relay-a.example")
+  await relayed.session.text(await claimTextFor(machine, "relay-b.example", route, challengeNonce(relayed.socket)))
+  expect(relayed.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
+  expect(controls(relayed.socket).some((control) => control.t === "refused")).toBe(true)
+
+  const own = beginEndpointAt(core, route, "relay-a.example")
+  await own.session.text(await claimTextFor(machine, "relay-a.example", route, challengeNonce(own.socket)))
+  expect(controls(own.socket).some((control) => control.t === "hello")).toBe(true)
+  expect(core.liveRoutes()).toEqual([route])
 })
 
 test("a replayed claim is refused", async () => {
@@ -453,9 +478,31 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
     phase: "challenged",
     nonce: challenged.nonce,
     deadline: challenged.deadline,
+    host: challenged.host,
   })
   await lateClock.advance(0)
   expect(pending.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
+
+  const hostFacts: RouteSocketFacts[] = []
+  const hostSource = recordingCore(testClock({ startsAt: 0 }), hostFacts)
+  const hostKey = await mintRelayKey(subtle)
+  const hostRoute = await routeOfKey(hostKey)
+  const dialled = beginEndpointAt(hostSource, hostRoute, "relay-a.example")
+  const recorded = hostFacts[0]
+  if (recorded === undefined || recorded.role !== "endpoint" || recorded.phase !== "challenged") {
+    throw new Error("no challenged endpoint fact was recorded")
+  }
+  expect(recorded.host).toBe("relay-a.example")
+  const restoredCore = coreFor(testClock({ startsAt: 0 }))
+  const restoredSession = restoredCore.restoreEndpoint(dialled.socket, hostRoute, {
+    phase: "challenged",
+    nonce: recorded.nonce,
+    deadline: recorded.deadline,
+    host: recorded.host,
+  })
+  await restoredSession.text(await claimTextFor(hostKey, "relay-a.example", hostRoute, recorded.nonce))
+  expect(controls(dialled.socket).some((control) => control.t === "hello")).toBe(true)
+  expect(restoredCore.liveRoutes()).toEqual([hostRoute])
 })
 
 test("a replaced or silent endpoint is remembered as retired", async () => {
@@ -595,7 +642,7 @@ test("over the Bun relay, a real endpoint and phone exchange bytes through /r/",
   try {
     const endpoint = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
     const challenge = await nextControl(endpoint, ["challenge"])
-    endpoint.send(encodeRouteControl(await signClaim(subtle, key, challenge.nonce as string, route)))
+    endpoint.send(encodeRouteControl(await signClaim(subtle, key, `127.0.0.1:${relay.port}`, challenge.nonce as string, route)))
     await nextControl(endpoint, ["hello"])
 
     const pendingPipeOpen = nextControl(endpoint, ["pipe-open"])

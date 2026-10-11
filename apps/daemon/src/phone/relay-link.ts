@@ -329,7 +329,9 @@ const createRelayLink = (options: {
   const open = () => {
     if (stopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
-    const dialUrl = `${relayOriginOf(relayUrl)}${routePath(options.greeting.route, "endpoint")}`
+    const dialOrigin = relayOriginOf(relayUrl)
+    const dialUrl = `${dialOrigin}${routePath(options.greeting.route, "endpoint")}`
+    const relayHost = new URL(dialOrigin).host
     let live: LinkSocket
     try {
       live = dial(dialUrl)
@@ -385,7 +387,7 @@ const createRelayLink = (options: {
         switch (control.t) {
           case "challenge": {
             const greeting = options.greeting
-            void signClaim(greeting.subtle, greeting.key, control.nonce, greeting.route)
+            void signClaim(greeting.subtle, greeting.key, relayHost, control.nonce, greeting.route)
               .then((claim) => { send(live, encodeRouteControl(claim)) })
               .catch((error: unknown) => report(
                 `[tend ${options.endpointKind}] the route claim was not signed: ${error instanceof Error ? error.message : String(error)}`,

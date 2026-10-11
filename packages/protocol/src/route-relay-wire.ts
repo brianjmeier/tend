@@ -159,18 +159,22 @@ export const routeIdOf = async (subtle: SubtleCrypto, publicJwk: JsonWebKey): Pr
   return base32Encode(digest).slice(0, ROUTE_ID_LENGTH)
 }
 
-export const claimMessage = (nonce: string, route: string): string => `tend-route-claim/1.${nonce}.${route}`
+const isClaimHost = (host: string): boolean => host.length > 0 && !host.includes("/")
+
+export const claimMessage = (host: string, nonce: string, route: string): string =>
+  `tend-route-claim/2.${host}.${nonce}.${route}`
 
 export const signClaim = async (
   subtle: SubtleCrypto,
   key: RelayKey,
+  host: string,
   nonce: string,
   route: string,
 ): Promise<RouteClaim> => {
   const { x, y } = key.publicJwk
   if (x === undefined || y === undefined) throw new Error("A route key needs its public x and y coordinates.")
   const signing = await subtle.importKey("jwk", key.privateJwk, ECDSA, false, ["sign"])
-  const message = new TextEncoder().encode(claimMessage(nonce, route))
+  const message = new TextEncoder().encode(claimMessage(host, nonce, route))
   const signature = new Uint8Array(await subtle.sign(ECDSA_SIGN, signing, message))
   return {
     t: "claim",
@@ -181,18 +185,20 @@ export const signClaim = async (
 
 export const verifyClaim = async (
   subtle: SubtleCrypto,
+  host: string,
   route: string,
   nonce: string,
   claim: RouteClaim,
 ): Promise<boolean> => {
   try {
+    if (!isClaimHost(host)) return false
     if (!isRoutePublicKey(claim.publicKey)) return false
     if (typeof claim.signature !== "string") return false
     if ((await routeIdOf(subtle, claim.publicKey)) !== route) return false
     const signature = base64UrlDecode(claim.signature)
     if (signature === undefined) return false
     const key = await subtle.importKey("jwk", claim.publicKey, ECDSA, false, ["verify"])
-    const message = new TextEncoder().encode(claimMessage(nonce, route))
+    const message = new TextEncoder().encode(claimMessage(host, nonce, route))
     return await subtle.verify(ECDSA_SIGN, key, signature, message)
   } catch {
     return false

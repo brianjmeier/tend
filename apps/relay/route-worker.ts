@@ -146,7 +146,7 @@ export class TendRouteDoor extends DurableObject<Env> {
     }
     for (const held of endpoints) {
       const state = held.facts.phase === "challenged"
-        ? { phase: "challenged" as const, nonce: held.facts.nonce, deadline: held.facts.deadline }
+        ? { phase: "challenged" as const, nonce: held.facts.nonce, deadline: held.facts.deadline, host: held.facts.host }
         : { phase: "claimed" as const, nextPipeId: held.facts.nextPipeId }
       this.sessions.set(held.ws, this.core.restoreEndpoint(this.routeSocket(held.ws), held.facts.route, state))
     }

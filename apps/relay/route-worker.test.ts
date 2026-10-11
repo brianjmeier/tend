@@ -109,7 +109,7 @@ await withLocalWorker("route worker", runtime, () => {
 
     const endpoint = new WebSocket(`${relay.wsUrl}/r/${route}/endpoint`)
     const challenge = await nextControl(endpoint, ["challenge"])
-    endpoint.send(encodeRouteControl(await signClaim(subtle, key, challenge.nonce as string, route)))
+    endpoint.send(encodeRouteControl(await signClaim(subtle, key, new URL(relay.wsUrl).host, challenge.nonce as string, route)))
     await nextControl(endpoint, ["hello"])
 
     const pendingPipeOpen = nextControl(endpoint, ["pipe-open"])
@@ -144,7 +144,7 @@ await withLocalWorker("route worker", runtime, () => {
     const route = await routeIdOf(subtle, owner.publicJwk)
     const endpoint = new WebSocket(`${relay.wsUrl}/r/${route}/endpoint`)
     const challenge = await nextControl(endpoint, ["challenge"])
-    endpoint.send(encodeRouteControl(await signClaim(subtle, foreign, challenge.nonce as string, route)))
+    endpoint.send(encodeRouteControl(await signClaim(subtle, foreign, new URL(relay.wsUrl).host, challenge.nonce as string, route)))
     expect((await closedWith(endpoint)).code).toBe(4403)
   })
 })

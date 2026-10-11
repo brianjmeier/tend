@@ -53,6 +53,7 @@ export type RouteEndpointFacts =
     readonly phase: "challenged"
     readonly nonce: string
     readonly deadline: number
+    readonly host: string
   }
   | {
     readonly role: "endpoint"
@@ -68,7 +69,7 @@ export type RouteRetiredFacts = { readonly role: "retired" }
 export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts | RouteRetiredFacts
 
 export type RestoredEndpointState =
-  | { readonly phase: "challenged"; readonly nonce: string; readonly deadline: number }
+  | { readonly phase: "challenged"; readonly nonce: string; readonly deadline: number; readonly host: string }
   | { readonly phase: "claimed"; readonly nextPipeId: number }
 
 export type RouteRelayCoreOptions = {
@@ -205,10 +206,13 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       readonly nonce: string
       readonly deadline: number
       readonly announce: boolean
+      readonly host: string
     }
     | { readonly phase: "claimed"; readonly nextPipeId: number }
 
   const restoredRequest = (route: string): Request => new Request(`https://route.invalid/r/${route}/endpoint`)
+
+  const hostOfRequest = (request: Request): string => request.headers.get("host") ?? new URL(request.url).host
 
   const buildEndpoint = (
     socket: RouteSocket,
@@ -216,7 +220,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     request: Request,
     start: EndpointStart,
   ): EndpointSession => {
-    let outstanding: string | undefined
+    let pending: { readonly nonce: string; readonly host: string } | undefined
     let endpoint: Endpoint | undefined
     let ended = false
     let queue: Promise<void> = Promise.resolve()
@@ -250,9 +254,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     }
 
     if (start.phase === "challenged") {
-      outstanding = start.nonce
+      pending = { nonce: start.nonce, host: start.host }
       if (start.announce) socket.send(encodeRouteControl({ t: "challenge", nonce: start.nonce }))
-      rememberFacts({ role: "endpoint", route, phase: "challenged", nonce: start.nonce, deadline: start.deadline })
+      rememberFacts({ role: "endpoint", route, phase: "challenged", nonce: start.nonce, deadline: start.deadline, host: start.host })
       armClaim(Math.max(0, start.deadline - options.now()))
     } else {
       endpoint = { route, socket, pipes: new Map(), nextPipe: start.nextPipeId, lastHeard: options.now() }
@@ -315,15 +319,15 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           malformed("the endpoint must claim first")
           return
         }
-        const presented = outstanding
-        outstanding = undefined
+        const presented = pending
+        pending = undefined
         if (presented === undefined) {
           malformed("the endpoint must claim first")
           return
         }
         let owns = false
         try {
-          owns = await verifyClaim(options.subtle, route, presented, control)
+          owns = await verifyClaim(options.subtle, presented.host, route, presented.nonce, control)
         } catch {
           owns = false
         }
@@ -431,6 +435,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       nonce,
       deadline: options.now() + ROUTE_CLAIM_GRACE_MS,
       announce: true,
+      host: hostOfRequest(request),
     })
   }
 
@@ -442,6 +447,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         nonce: state.nonce,
         deadline: state.deadline,
         announce: false,
+        host: state.host,
       })
     }
     return buildEndpoint(socket, route, request, { phase: "claimed", nextPipeId: state.nextPipeId })
