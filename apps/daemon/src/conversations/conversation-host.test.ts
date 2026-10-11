@@ -1497,6 +1497,21 @@ describe("the conversation host", () => {
     )
   })
 
+  test("a Board state file that is gone is left off the prompt, which still sends; any other gone file still refuses", async () => {
+    const { host, files } = await world({})
+    const { id } = await host.spawnInto("workers", { displayName: "Lost board", program: fakeProgram })
+    const upload = (name: string) =>
+      uploadTestFile(files, { machine: "local", name, mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: null })
+    const board = await upload("tend-board-state.txt")
+    const other = await upload("notes.txt")
+    await files.discard(board)
+    await files.discard(other)
+
+    await host.prompt(id, { delivery: "queue", recall: null, message: "What changed?", attachments: [board] })
+    const { id: elsewhere } = await host.spawnInto("workers", { displayName: "Lost notes", program: fakeProgram })
+    await expect(host.prompt(elsewhere, { delivery: "queue", recall: null, message: "Read this.", attachments: [other] })).rejects.toThrow("no longer available")
+  })
+
   test("a prompt claims its uploaded files until the conversation is deleted", async () => {
     let now = 1_000
     const { host, writer, files } = await world({

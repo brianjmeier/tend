@@ -45,7 +45,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { ConversationReadFailure, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -1059,7 +1059,7 @@ export const createConversationHost = (options: {
   writer: StateWriter
   socketPath: string
   conversationsDirectory: string
-  files: Pick<MachineFileStore, "machineId" | "begin" | "append" | "complete" | "discard" | "claim" | "claimedBy" | "releaseSession">
+  files: Pick<MachineFileStore, "machineId" | "begin" | "append" | "complete" | "discard" | "resolve" | "claim" | "claimedBy" | "releaseSession">
   machineId?: string
   programAdapterBinDirectory?: string
   inheritedPath?: string
@@ -2715,7 +2715,10 @@ export const createConversationHost = (options: {
     }
     const prepared: PreparedAttachment[] = []
     let inlined = 0
+    const isLostBoardFile = async (attachment: UploadedFile): Promise<boolean> =>
+      attachment.name === BOARD_FILE_NAME && !(await machineFiles.resolve(attachment).then(() => true, () => false))
     for (const attachment of attachments) {
+      if (await isLostBoardFile(attachment)) continue
       const { path, note } = await machineFiles.claim(id, attachment)
       const inline = attachment.mimeType.startsWith("image/") &&
         attachment.sizeBytes <= MAX_INLINE_IMAGE_BYTES &&
