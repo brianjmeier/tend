@@ -90,6 +90,15 @@ The NIGHT canonical project is now adopted locally from checked main
 `26301a3e9` for scope routing. Its evidence, ticket IDs and acceptance criteria
 are preserved; project grouping does not reclassify those outcomes.
 
+## Upkeep
+
+Reports Brian and the daemons file from inside Tend, worked by an uplifter and
+landed with the fix ([skill](../examples/stations/brian/stations/upkeep/skill.ts)).
+
+| Ticket | Type | Status |
+| --- | --- | --- |
+| [UPK-01 — The prs loop retries a read a moving pull request interrupted](upkeep/issues/01-pr-loop-retries-when-a-pull-request-changes.md) | bug | done |
+
 ## NIGHT reliability — seven scoped projects
 
 [Canonical Night program](night-reliability/spec.md) ·
