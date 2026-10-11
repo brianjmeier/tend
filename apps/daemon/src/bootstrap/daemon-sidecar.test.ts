@@ -728,17 +728,21 @@ test("startup rollback preserves lock and socket endpoints replaced by a success
   expect(production).toContain("await lockEndpoint.capture()")
 })
 
-test("local recovery gates serving and remote polling starts only after endpoint capture", async () => {
+test("source reservations gate serving and the local station pass runs after the server listens", async () => {
   const source = await Bun.file(
     new URL("./daemon-sidecar.ts", import.meta.url),
   ).text()
-  const recoveryBarrier = source.indexOf("await reconcileDaemonBeforeServing({")
+  const reservations = source.indexOf("await restoreDaemonBeforeServing({")
+  const building = source.indexOf("await hosting.markStationsBuilding()")
   const serverStart = source.indexOf("await startDaemonServer(")
+  const afterServing = source.indexOf("reconcileStationsAfterServing(")
   const socketCapture = source.indexOf("await socketEndpoint.capture()")
   const pollingStart = source.indexOf("hosting.startPolling()")
 
-  expect(recoveryBarrier).toBeGreaterThanOrEqual(0)
-  expect(serverStart).toBeGreaterThan(recoveryBarrier)
+  expect(reservations).toBeGreaterThanOrEqual(0)
+  expect(building).toBeGreaterThan(reservations)
+  expect(serverStart).toBeGreaterThan(building)
+  expect(afterServing).toBeGreaterThan(serverStart)
   expect(socketCapture).toBeGreaterThan(serverStart)
   expect(pollingStart).toBeGreaterThan(socketCapture)
 })
@@ -1361,7 +1365,10 @@ test.each([
   try {
     const log = await readyLogOf(daemon, 15_000)
     expect(log).not.toContain("Fatal")
-    expect(log.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, ""))).toEqual([
+    const bootStamps = (text: string) =>
+      text.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, "")) ?? []
+    const listening = bootStamps(log).indexOf("Boot: server listening")
+    expect(bootStamps(log).slice(0, listening + 1)).toEqual([
       "Boot: artifact generation captured",
       "Boot: lock claimed",
       "Boot: pre-rename layout migrated",
@@ -1371,9 +1378,20 @@ test.each([
       "Boot: machine files started",
       "Boot: conversations reconciled",
       "Boot: publication authority opened",
-      "Boot: local hosting pass done",
+      "Boot: source reservations restored",
       "Boot: server listening",
     ])
+    const passDone = await (async () => {
+      const deadline = performance.now() + 15_000
+      for (;;) {
+        const text = await readFile(daemon.logPath, "utf8")
+        if (text.includes("Boot: local hosting pass done")) return bootStamps(text)
+        if (daemon.child.exitCode !== null) throw new Error(`The daemon exited ${daemon.child.exitCode}: ${text}`)
+        if (performance.now() > deadline) throw new Error(`The local station pass did not finish within 15 s: ${text}`)
+        await Bun.sleep(50)
+      }
+    })()
+    expect(passDone.indexOf("Boot: local hosting pass done")).toBeGreaterThan(passDone.indexOf("Boot: server listening"))
     const health = await fetch("http://tend.local/v1/health", { unix: daemon.socketPath })
     expect(health.status).toBe(200)
     expect(((await health.json()) as { status: string }).status).toBe("ready")
