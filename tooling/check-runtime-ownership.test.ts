@@ -107,7 +107,6 @@ describe("check-runtime-ownership", () => {
     expect(standaloneRuntimes.map((allowance) => allowance.file)).toEqual([
       "apps/daemon/src/bootstrap/daemon-sidecar.ts",
       "apps/daemon/src/bootstrap/phone-probe-entry.ts",
-      "apps/daemon/src/machines/remote-maintenance-bootstrap-ssh.ts",
       "apps/daemon/src/machines/remote-user-service-upgrade.ts",
     ])
   })

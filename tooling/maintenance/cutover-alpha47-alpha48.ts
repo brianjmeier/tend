@@ -16,7 +16,7 @@ import { observePersistentRemoteDaemon, provePersistentRemoteDaemonAdoption } fr
 import { createRemoteUserServicePlan } from "../../apps/daemon/src/machines/remote-user-service"
 import { decodeRemoteStateAuthorityProbe, remoteStateAuthorityProbeCommand } from "../../apps/daemon/src/machines/remote-state-authority"
 import { TEND_BUILD_ID } from "../../packages/protocol/src/wire-vocabulary"
-import { proveMacClientClosed } from "./bootstrap-remote"
+import { proveMacClientClosed } from "./mac-client-closed"
 
 const usage = "Usage: bun tooling/maintenance/cutover-alpha47-alpha48.ts stage|cutover --host <ssh-alias> --machine-id <id> --artifacts <final-sidecar-directory> --interrupt-active-turns"
 const sha = (bytes: Uint8Array | string) => createHash("sha256").update(bytes).digest("hex")

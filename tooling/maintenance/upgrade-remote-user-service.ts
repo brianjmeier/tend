@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
 
-import { proveMacClientClosed } from "./bootstrap-remote"
+import { proveMacClientClosed } from "./mac-client-closed"
 import { moveRemoteUserServiceOverSsh } from "../../apps/daemon/src/machines/remote-user-service-upgrade"
 import { UNIT_LADDER, type UnitRungName } from "../../apps/daemon/src/machines/remote-user-service"
 
