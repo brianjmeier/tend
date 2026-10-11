@@ -20,7 +20,7 @@ export type PageLabelEdit = { readonly element: string; readonly before: string;
 
 export type PageRegion = { readonly element: string; readonly bounds: BoardCommentBox; readonly minimumLabel: number | null }
 export type PageRegionView = { readonly phone: boolean; readonly screenScale: number; readonly wheelPage: number }
-export type PageMeasuredBox = BoardCommentBox & ({ readonly region?: never } | { readonly region: { readonly origin: PagePoint; readonly scale: number; readonly clip: BoardCommentBox } })
+export type PageMeasuredBox = BoardCommentBox & ({ readonly region?: never } | { readonly region: { readonly origin: PagePoint; readonly scale: number; readonly clip: BoardCommentBox; readonly stored: PagePoint } })
 export type PageBox = PageMeasuredBox & { readonly text: string }
 
 type PageHitArea = ({ readonly kind: "box" | "ellipse" | "diamond"; readonly filled: boolean } & BoardCommentBox) | { readonly kind: "stroke"; readonly points: readonly PagePoint[]; readonly width: number }
@@ -118,11 +118,12 @@ const regionBoxOf = (value: unknown): PageMeasuredBox | null => {
   if (box === null || !record(value)) return null
   if (!Object.hasOwn(value, "region")) return box
   const region = value.region
-  if (!record(region) || !exactly(region, "clip,origin,scale") || !record(region.origin) || !exactly(region.origin, "x,y") || !finite(region.scale, 1000) || region.scale <= 0) return null
+  if (!record(region) || !exactly(region, "clip,origin,scale,stored") || !record(region.origin) || !exactly(region.origin, "x,y") || !record(region.stored) || !exactly(region.stored, "x,y") || !finite(region.scale, 1000) || region.scale <= 0) return null
   const origin = pointOf(region.origin)
+  const stored = pointOf(region.stored)
   const clip = boxOf(region.clip)
-  if (origin === null || clip === null || !record(region.clip) || !exactly(region.clip, "h,w,x,y")) return null
-  return { ...box, region: { origin, clip, scale: region.scale } }
+  if (origin === null || stored === null || clip === null || !record(region.clip) || !exactly(region.clip, "h,w,x,y")) return null
+  return { ...box, region: { origin, clip, scale: region.scale, stored } }
 }
 
 const keysOf = (value: unknown): PageKeys | null => {

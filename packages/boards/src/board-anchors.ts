@@ -9,7 +9,7 @@ export const sameElementAnchor = (a: BoardElementAnchor, b: BoardElementAnchor):
 
 const decodedEntities: Record<string, string> = { quot: "\"", apos: "'", lt: "<", gt: ">", amp: "&" }
 
-const decodedAttribute = (value: string): string => value.replace(/&#(\d+);|&#x([0-9a-f]+);|&(quot|apos|lt|gt|amp);/gi, (match, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
+export const decodedAttribute = (value: string): string => value.replace(/&#(\d+);|&#x([0-9a-f]+);|&(quot|apos|lt|gt|amp);/gi, (match, dec: string | undefined, hex: string | undefined, name: string | undefined) => {
   if (dec !== undefined) return String.fromCodePoint(Number(dec))
   if (hex !== undefined) return String.fromCodePoint(Number.parseInt(hex, 16))
   return decodedEntities[name!.toLowerCase()] ?? match
@@ -62,6 +62,10 @@ export const measureBoardAnchor = (board: BoardRecord, measure: BoardAnchorMeasu
   const shape = board.shapes.find(shape => shape.id === measure.id)
   const value = shape === undefined ? undefined : boardAnchorParts(shape).find(part => part.part === measure.part)?.value
   if (shape === undefined || value?.anchor === undefined || !sameElementAnchor(value.anchor, measure.anchor)) return board
+  if (measure.gone) {
+    const page = board.shapes.find(candidate => candidate.id === measure.anchor.page && candidate.kind === "html")
+    if (page?.kind === "html" && pageIds(page.html).has(measure.anchor.element)) return board
+  }
   if (!measure.gone && value.placement?.x === measure.placement.x && value.placement.y === measure.placement.y && value.placement.scale === measure.placement.scale) return board
   let next: BoardShape
   if (measure.part === "shape") next = { ...shape, placement: measure.placement, anchor: measure.anchor }
@@ -108,7 +112,7 @@ export const settleBoardAnchors = (board: BoardRecord, before: BoardRecord): { b
     }
     return next
   })
-  return { board: { ...board, shapes }, reports }
+  return { board: shapes.some((shape, index) => shape !== board.shapes[index]) ? { ...board, shapes } : board, reports }
 }
 
 export const projectedAnchorShape = (shape: BoardShape, board: BoardRecord): BoardShape => {

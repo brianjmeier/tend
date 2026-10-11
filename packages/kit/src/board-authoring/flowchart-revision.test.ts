@@ -18,17 +18,17 @@ const shapeById = (board: FullBoard, id: string) => board.shapes.find(shape => s
 const drawn = (): FullBoard => {
   const empty: FullBoard = { revision: 0, shapes: [{ id: "note", kind: "text", x: -300, y: 0, text: "Keep" }] }
   const plan = mermaidFlowchart(source, { destination, board: empty, namespace: "flow", origin: { x: 100, y: 100 } })
-  const inserted = applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false)!
+  const inserted = applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false, { artifacts: "agent" })!
   const edited = applyBoardPatch(inserted, "design", [
     { op: "set", id: "flow:0:node:C", fields: { x: 900, y: 40, color: "green" } },
     { op: "set", id: "flow:0:edge:3", fields: { points: [{ x: 50, y: 300 }] } },
-  ], () => false)!
+  ], () => false, { artifacts: "agent" })!
   return edited.design!
 }
 
 const revise = (board: FullBoard, next: string) => {
   const plan = reviseFlowchart(next, { destination, board, namespace: "flow" })
-  const after = applyBoardPatch({ design: board }, "design", plan.patch.ops, () => false)!.design!
+  const after = applyBoardPatch({ design: board }, "design", plan.patch.ops, () => false, { artifacts: "agent" })!.design!
   return { plan, after }
 }
 
@@ -126,7 +126,7 @@ test("direction is read from the drawing, so a diagram dragged sideways reads ba
     { op: "set", id: "flow:0:node:B", fields: { x: 400, y: 0 } },
     { op: "set", id: "flow:0:node:C", fields: { x: 800, y: 0 } },
     { op: "set", id: "flow:0:node:D", fields: { x: 800, y: 200 } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   expect(flowchartSource(sideways, "flow").source.startsWith("flowchart LR")).toBe(true)
 })
 
@@ -134,16 +134,16 @@ test("the lens refuses to guess: labels it cannot spell, shapes it did not draw,
   const board = drawn()
   const renamed = applyBoardPatch({ design: board }, "design", [
     { op: "set", id: "flow:0:node:A", fields: { text: 'Receive "request"' } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   expect(() => flowchartSource(renamed, "flow")).toThrow("flow:0:node:A cannot be written in Mermaid; change it with board.patch")
   const intruded = applyBoardPatch({ design: board }, "design", [
     { op: "add", shape: { id: "flow:0:node:Z", kind: "text", x: 0, y: 0, text: "hand note" } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   expect(() => flowchartSource(intruded, "flow")).toThrow("flow:0:node:Z is not a flowchart shape")
   expect(() => reviseFlowchart(source, { destination, board: intruded, namespace: "flow" })).toThrow("not a flowchart shape")
   const stranger = applyBoardPatch({ design: board }, "design", [
     { op: "add", shape: { id: "flow:0:edge:9", kind: "arrow", from: "note", to: "flow:0:node:A" } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   expect(() => flowchartSource(stranger, "flow")).toThrow("does not join two nodes of its diagram")
   expect(() => flowchartSource(board, "other")).toThrow("nothing is drawn under other")
   expect(() => reviseFlowchart("flowchart TD\n  subgraph S\n  A[X]\n  end", { destination, board, namespace: "flow" })).toThrow("subgraph")
@@ -159,7 +159,7 @@ test("new nodes avoid hand-moved survivors, other diagrams and foreign boxes wit
     { op: "set", id: "flow:0:node:C", fields: { x: e.x, y: e.y } },
     { op: "add", shape: { id: "foreign", kind: "rect", x: f.x, y: f.y, w: 300, h: 90 } },
     { op: "add", shape: { id: "flow:1:node:X", kind: "rect", text: "Stay", x: f.x, y: f.y + 160, w: 300, h: 90 } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   const { plan, after } = revise(occupied, next)
   const added = after.shapes.filter(shape => shape.id.endsWith(":E") || shape.id.endsWith(":F"))
   for (const node of added) {
@@ -194,7 +194,7 @@ const withoutDiagrams = (board: FullBoard, indices: number[]): FullBoard => {
     ...doomed.filter(shape => shape.kind === "arrow"),
     ...doomed.filter(shape => shape.kind !== "arrow"),
   ].map(shape => ({ op: "remove" as const, id: shape.id }))
-  return applyBoardPatch({ design: board }, "design", removals, () => false)!.design!
+  return applyBoardPatch({ design: board }, "design", removals, () => false, { artifacts: "agent" })!.design!
 }
 
 test("a drawing holding only a later diagram is unchanged by a source that leaves the same gap", () => {
@@ -235,7 +235,7 @@ test("a sparse drawing pairs source blocks with sorted indices; relabel, append 
 const inserted = (next: string): FullBoard => {
   const empty: FullBoard = { revision: 0, shapes: [] }
   const plan = mermaidFlowchart(next, { destination, board: empty, namespace: "flow", origin: { x: 100, y: 100 } })
-  return applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false)!.design!
+  return applyBoardPatch({ design: empty }, "design", plan.patch.ops, () => false, { artifacts: "agent" })!.design!
 }
 
 const chainSource = (ids: (index: number) => string): string => {
@@ -280,7 +280,7 @@ test("a new node clears foreign notes and ink as it clears foreign boxes (BD-31)
   const marked = applyBoardPatch({ design: board }, "design", [
     { op: "add", shape: { id: "memo", kind: "text", x: 110, y: 600, text: "call the vendor first" } },
     { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 150, y: 640 }, { x: 200, y: 700 }, { x: 240, y: 650 }] } },
-  ], () => false)!.design!
+  ], () => false, { artifacts: "agent" })!.design!
   const { after } = revise(marked, `${source}\n C --> E[Done]`)
   const added = shapeById(after, "flow:0:node:E")
   if (added === undefined || !("w" in added)) throw new Error("expected box")

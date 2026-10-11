@@ -92,7 +92,7 @@ test("a long finding wraps at the fitted cap and its row grows; short columns st
 
 test("every cell already fits its words, so the daemon's fit leaves the grid as drawn", () => {
   const plan = boardTable(ledger({ rows: [plain("supercalifragilisticexpialidocious-and-more", "a\nb\nc", "")] }))
-  const applied = applyBoardPatch(undefined, "pr", plan.patch.ops, () => false, { create: true })!.pr!
+  const applied = applyBoardPatch(undefined, "pr", plan.patch.ops, () => false, { artifacts: "agent", create: true })!.pr!
   const sent = plan.patch.ops.flatMap(op => op.op === "add" ? [op.shape] : [])
   expect(applied.shapes).toEqual(sent as BoardShape[])
 })

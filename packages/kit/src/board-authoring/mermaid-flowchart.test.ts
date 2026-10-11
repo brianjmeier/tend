@@ -119,11 +119,11 @@ test("the existing pure board patcher inserts and independently edits the conver
   if (!("shapes" in input.board)) throw new Error("expected full board")
   const plan = mermaidFlowchart(diagram, input)
   const original = { architecture: input.board }
-  const inserted = applyBoardPatch(original, "architecture", plan.patch.ops, () => false)!
+  const inserted = applyBoardPatch(original, "architecture", plan.patch.ops, () => false, { artifacts: "agent" })!
   const changed = applyBoardPatch(inserted, "architecture", [
     { op: "set", id: "review1:0:node:A", fields: { x: 40, text: "Changed independently" } },
     { op: "set", id: "review1:0:edge:1", fields: { text: "approved" } },
-  ], () => false)!
+  ], () => false, { artifacts: "agent" })!
   expect(changed.architecture!.revision).toBe(14)
   expect(changed.architecture!.shapes.find(shape => shape.id === "personal-note")).toEqual(input.board.shapes[0])
   expect(changed.architecture!.shapes.find(shape => shape.id === "review1:0:node:A"))
@@ -482,7 +482,7 @@ test("a disconnected component is laid out as its own block beside the first", (
 
 const drawnAndScored = (source: string) => {
   const plan = mermaidFlowchart(source, { ...options(), board: { revision: 0, shapes: [] } })
-  const board = applyBoardPatch(undefined, "b", plan.patch.ops, () => true, { create: true })!.b!
+  const board = applyBoardPatch(undefined, "b", plan.patch.ops, () => true, { artifacts: "agent", create: true })!.b!
   return scoreDrawing(board)
 }
 

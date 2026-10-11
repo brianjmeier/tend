@@ -52,7 +52,7 @@ test("parallel transitions have separate ordered-pair IDs and independent event 
   expect(arrows[0]?.id).not.toBe(arrows[1]?.id)
   expect(arrows.map(shape => shape.text)).toEqual(["accept", "reject"])
   const patch = mermaidState("stateDiagram-v2\nA --> B: accept\nA --> B: reject", { ...input(), board: { revision: 0, shapes: [] } }).patch
-  const drawn = applyBoardPatch(undefined, "map", patch.ops, () => true, { create: true })!.map!
+  const drawn = applyBoardPatch(undefined, "map", patch.ops, () => true, { artifacts: "agent", create: true })!.map!
   expect(scoreDrawing(drawn).labelOverlaps).toBe(0)
 })
 
@@ -74,7 +74,7 @@ test("six-state fixture with choice, fork, join and a loop does not route throug
     Archived --> Merge
     Merge --> [*]`
   const plan = mermaidState(source, { ...input(), board: { revision: 0, shapes: [] } })
-  const drawn = applyBoardPatch(undefined, "map", plan.patch.ops, () => true, { create: true })!.map!
+  const drawn = applyBoardPatch(undefined, "map", plan.patch.ops, () => true, { artifacts: "agent", create: true })!.map!
   const score = scoreDrawing(drawn)
   expect(score.nodes).toBe(11)
   expect(score.through).toBe(0)

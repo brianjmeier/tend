@@ -30,6 +30,7 @@ import {
   type BoardsRecord,
   type ClosedBoardsRecord,
 } from "../../../../packages/boards/src/board-geometry"
+import type { BoardComment } from "../../../../packages/boards/src/board-comments"
 import {
   createSessionBoards,
   linkShapeInDocument,
@@ -108,7 +109,7 @@ const world = async (): Promise<{
     }
     return undefined
   }
-  return { writer, boards: createSessionBoards({ writer, now: ticking() }), boardsOf, directory }
+  return { writer, boards: createSessionBoards({ writer, now: ticking(), mintId: minting() }), boardsOf, directory }
 }
 
 const ticking = (): (() => Date) => {
@@ -117,6 +118,11 @@ const ticking = (): (() => Date) => {
     at += 1_000
     return new Date(at)
   }
+}
+
+const minting = (): (() => string) => {
+  let minted = 0
+  return () => `bc-${minted += 1}`
 }
 
 const closedOf = (writer: StateWriter, id: string): ClosedBoardsRecord | undefined => {
@@ -596,7 +602,7 @@ describe("board.patch", () => {
     expect(await closedFilesIn(directory)).toEqual(ids.map((board) => `sess-plan/${board}.json`).sort())
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
       ids.map((board) => ({ sessionId: "sess-plan", boardId: board, name: `Plan ${board}` })),
     )
@@ -624,12 +630,12 @@ describe("board.patch", () => {
         throw new OwnerFileCommitUncertainError(join(directory, "state-document.json"), new Error("directory sync refused"))
       },
     }
-    const failing = createSessionBoards({ writer: uncertain, now: ticking() })
+    const failing = createSessionBoards({ writer: uncertain, now: ticking(), mintId: minting() })
     await expect(failing.patch({ session: "sess-plan", board: "plan", ops: [{ op: "drop" }] }, user)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
     await writer.close()
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual([{ sessionId: "sess-plan", boardId: "plan", name: "Plan" }])
     await again.patch({ session: "sess-plan", board: "plan", ops: [{ op: "restore" }] }, user)
     expect(await again.read({ session: "sess-plan", board: "plan" }, user)).toMatchObject({ boards: { plan: { name: "Plan", shapes: [rect("kept")] } } })
@@ -753,7 +759,7 @@ describe("board.patch", () => {
       { name: `Old ${index}`, closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString() },
     ])))
     expect(readFileSync(path, "utf8")).not.toContain("kept-old-0")
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
       ids.map((board, index) => ({ sessionId: "sess-plan", boardId: board, name: `Old ${index}` })),
     )
@@ -779,7 +785,7 @@ describe("board.patch", () => {
 
     const reopened = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     expect(await closedFilesIn(directory)).toEqual(["sess-plan/kept.json"])
-    const again = createSessionBoards({ writer: reopened, now: ticking() })
+    const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
     expect(await again.read({ session: "sess-plan", board: "live" }, user)).toMatchObject({ boards: { live: { shapes: [rect("live")] } } })
     await again.patch({ session: "sess-plan", board: "kept", ops: [{ op: "restore" }] }, user)
     expect(await again.read({ session: "sess-plan", board: "kept" }, user)).toMatchObject({ boards: { kept: { shapes: [rect("kept")] } } })
@@ -1538,7 +1544,7 @@ describe("file cards", () => {
         },
       ],
     }))
-    let boards = createSessionBoards({ writer, now: () => new Date() })
+    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
     await boards.patch(
       {
         session: "sess-plan",
@@ -1570,7 +1576,7 @@ describe("file cards", () => {
     expect(drawn).not.toContain("blob:sha256")
     await writer.close()
     writer = await open()
-    boards = createSessionBoards({ writer, now: () => new Date() })
+    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
     const reopened = await boards.read({ board: "plan" }, own)
     const kept = "boards" in reopened ? reopened.boards.plan : undefined
     expect(kept !== undefined && "shapes" in kept ? kept.shapes.map((shape) => shape.id) : []).toEqual([
@@ -1619,7 +1625,7 @@ describe("Mermaid diagrams", () => {
       ...document,
       stations: [{ id: "planner", title: "Planner", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [conversation("sess-plan")] }],
     }))
-    let boards = createSessionBoards({ writer, now: () => new Date() })
+    let boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
     expect(sources).toHaveLength(38)
     await seedLegacy(writer, sources.map(({ id, source }, index) => diagram(id, source, index * 700)))
     expect(sourcesOf(await shapesOf(boards))).toEqual(sources.map(({ id, source }) => [id, source]))
@@ -1637,7 +1643,7 @@ describe("Mermaid diagrams", () => {
 
     await writer.close()
     writer = await open()
-    boards = createSessionBoards({ writer, now: () => new Date() })
+    boards = createSessionBoards({ writer, now: () => new Date(), mintId: minting() })
     expect(sourcesOf(await shapesOf(boards))).toEqual(replaced)
     await writer.close()
   })
@@ -1745,7 +1751,7 @@ describe("station boards", () => {
       ],
     }))
     const held = () => writer.current().stations.find((c) => c.id === "prs")?.boards
-    return { writer, boards: createSessionBoards({ writer, now: () => new Date() }), held, directory }
+    return { writer, boards: createSessionBoards({ writer, now: () => new Date(), mintId: minting() }), held, directory }
   }
   const review = { kind: "agent", sessionId: "sess-review" } as const
   const fixer = { kind: "agent", sessionId: "sess-fix" } as const
@@ -2302,4 +2308,57 @@ test("an anchored mark carries the element selector and quote and repeated moves
   const comments = boardsOf("sess-plan")!["mark-batch"]!.comments!
   expect(comments).toHaveLength(1)
   expect(comments[0]).toMatchObject({ state: "draft", target: { shape: "doc", element: { selector: "#row", text: "Row 3806" } }, marked: { shape: "ink", selector: "#row", text: "Row 3806" } })
+})
+
+test("a gone measure for a page that still holds its element leaves the board untouched and records no anchor", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "stale-measure" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row 3806</p>' } },
+    { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 8 }, { x: 40, y: 8 }], anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 } } },
+  ] }, user)
+  const before = boardsOf("sess-plan")!["stale-measure"]!
+  const answer = await boards.patch({ ...on, ops: [{ op: "measure", id: "ink", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 }, gone: true }] }, user)
+  const after = boardsOf("sess-plan")!["stale-measure"]!
+  expect(after.revision).toBe(before.revision)
+  expect(after.shapes).toEqual(before.shapes)
+  expect(answer.anchors).toBeUndefined()
+})
+
+test("an anchored ink marked and then removed leaves no draft mark behind", async () => {
+  const { boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "drop-ink" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row 3806</p>' } },
+    { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 } } },
+    { op: "mark", id: "ink", part: "shape", quote: { selector: "#row", text: "Row 3806" } },
+  ] }, user)
+  expect(boardsOf("sess-plan")!["drop-ink"]!.comments).toHaveLength(1)
+  await boards.patch({ ...on, ops: [{ op: "remove", id: "ink" }] }, user)
+  expect(boardsOf("sess-plan")!["drop-ink"]!.comments).toBeUndefined()
+})
+
+test("a sent mark survives the removal of the shape it was drawn on", async () => {
+  const { writer, boards, boardsOf } = await world()
+  const on = { session: "sess-plan", board: "sent-ink" }
+  await boards.patch({ ...on, create: true, ops: [
+    { op: "add", shape: { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 300, html: '<p id="row">Row 3806</p>' } },
+    { op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "doc", element: "row" }, placement: { x: 32, y: 180, scale: 1 } } },
+    { op: "mark", id: "ink", part: "shape", quote: { selector: "#row", text: "Row 3806" } },
+  ] }, user)
+  const draft = boardsOf("sess-plan")!["sent-ink"]!.comments![0]!
+  const sent: BoardComment = { ...draft, state: "sent", sentAt: "2026-10-01T09:00:00.000Z", to: "sess-plan" }
+  await writer.write((document: StateDocument) => ({
+    ...document,
+    stations: document.stations.map((station) => ({
+      ...station,
+      sessions: station.sessions.map((candidate) => {
+        if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
+        const board = candidate.run.boards!["sent-ink"]!
+        return { ...candidate, run: { ...candidate.run, boards: { ...candidate.run.boards, "sent-ink": { ...board, comments: [sent] } } } } as SessionRecord
+      }),
+    })),
+  }))
+  await boards.patch({ ...on, ops: [{ op: "remove", id: "ink" }] }, user)
+  expect(boardsOf("sess-plan")!["sent-ink"]!.comments?.map((comment) => comment.id)).toEqual([sent.id])
 })

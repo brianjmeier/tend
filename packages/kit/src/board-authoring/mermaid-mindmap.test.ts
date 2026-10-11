@@ -50,13 +50,13 @@ test("comments are unsaid; unsupported semantics refuse the entire source", () =
 
 test("a bound line follows a text node moved through the real patcher", () => {
   const plan = mermaidMindmap("mindmap\n Root\n  Child", input())
-  const inserted = applyBoardPatch({ architecture: { revision: 0, shapes: [] } }, "architecture", plan.patch.ops, () => false)!
+  const inserted = applyBoardPatch({ architecture: { revision: 0, shapes: [] } }, "architecture", plan.patch.ops, () => false, { artifacts: "agent" })!
   const root = inserted.architecture!.shapes.find(shape => shape.kind === "text" && shape.text === "Root")!
   const line = inserted.architecture!.shapes.find(shape => shape.kind === "line")!
   if (root.kind !== "text" || line.kind !== "line") throw new Error("expected text and line")
   expect(line.from).toBe(root.id)
   const beforeEnds = boardArrowEnds(line, new Map(inserted.architecture!.shapes.map(shape => [shape.id, shape])))!
-  const moved = applyBoardPatch(inserted, "architecture", [{ op: "set", id: root.id, fields: { x: root.x + 90 } }], () => false)!
+  const moved = applyBoardPatch(inserted, "architecture", [{ op: "set", id: root.id, fields: { x: root.x + 90 } }], () => false, { artifacts: "agent" })!
   const movedRoot = moved.architecture!.shapes.find(shape => shape.id === root.id)!
   const movedLine = moved.architecture!.shapes.find(shape => shape.id === line.id)!
   expect(movedRoot).toMatchObject({ x: root.x + 90 })

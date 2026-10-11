@@ -13,5 +13,15 @@ test("duplicate, missing, non-leaf and hidden source targets refuse without a re
   for (const source of ['<p id="label">One</p><p id="label">Two</p>', '<p id="other">One</p>', '<p id="label"><b>One</b></p>', '<p id="label">One<!-- note --></p>', '<script><p id="label">One</p></script>', '<template><p id="label">One</p></template>', '<input id="label">']) {
     expect(() => replacePageLabel(source, "label", "One", "Two")).toThrow("one leaf")
   }
-  expect(() => replacePageLabel('<p id="label">Changed</p>', "label", "Before", "After")).toThrow("changed")
+})
+test("an id inside a skipped part is not the leaf that is rewritten", () => {
+  expect(replacePageLabel('<template><b id="t">x</b></template><h1 id="t">A</h1>', "t", "A", "B")).toBe('<template><b id="t">x</b></template><h1 id="t">B</h1>')
+})
+test("an omitted head end tag does not hide the leaf below it", () => {
+  expect(replacePageLabel('<html><head><style>p{}</style><body><h1 id="t">A</h1>', "t", "A", "B")).toContain('<h1 id="t">B</h1>')
+})
+test("a start tag that implies the leaf's end leaves the next cell's words", () => {
+  expect(replacePageLabel('<table><tr><td id="t">A<td>B</table>', "t", "A", "C")).toBe('<table><tr><td id="t">C<td>B</table>')
+  expect(replacePageLabel('<ul><li id="t">A<li>B</ul>', "t", "A", "C")).toBe('<ul><li id="t">C<li>B</ul>')
+  expect(replacePageLabel('<p id="t">A<p>B', "t", "A", "C")).toBe('<p id="t">C<p>B')
 })

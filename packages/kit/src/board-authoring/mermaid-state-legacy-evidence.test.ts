@@ -19,6 +19,6 @@ test("static restored legacy BoardRecord decodes and carries exactly the native 
 
 test("the current Board writer cannot create the static legacy Mermaid shape", () => {
   const board = decodeBoard(restored, "legacy restored fixture", refuse)
-  expect(() => applyBoardPatch(undefined, "machine", [{ op: "add", shape: board.shapes[0]! }], () => false, { create: true }))
+  expect(() => applyBoardPatch(undefined, "machine", [{ op: "add", shape: board.shapes[0]! }], () => false, { artifacts: "agent", create: true }))
     .toThrow("new Mermaid blocks are unavailable")
 })

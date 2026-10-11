@@ -17,6 +17,10 @@ test("a stale measurement cannot attach a freed or retargeted mark", () => {
   expect(measureBoardAnchor(free, { id: "ink", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 3, y: 4, scale: 1 }, gone: false })).toBe(free)
 })
 
+test("a gone measure for an element the page still holds leaves the shape anchored and the board identical", () => {
+  expect(measureBoardAnchor(board, { id: "ink", part: "shape", anchor: { page: "doc", element: "row" }, placement: { x: 3, y: 4, scale: 1 }, gone: true })).toBe(board)
+})
+
 test("layout treats each anchored element as its own drawing surface", () => {
   const source: BoardRecord = { revision: 1, shapes: [
     { id: "doc", kind: "html", x: 0, y: 0, w: 744, h: 900, html: '<figure id="flow"></figure>' },

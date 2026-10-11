@@ -50,6 +50,10 @@ test("a frame message is one of seven typed events, each bounded; anything else 
   expect(decodePageEvent("height")).toBeNull()
 })
 
+test("a region box without a stored origin is refused", () => {
+  expect(decodePageEvent({ kind: "boxes", boxes: [{ selector: "#a", box: { x: 1, y: 2, w: 3, h: 4, text: "A", region: { origin: { x: 0, y: 0 }, scale: 1, clip: { x: 0, y: 0, w: 1, h: 1 } } } }] })).toBeNull()
+})
+
 test("the bridge opens only on an opaque-origin frame, hands it one port, and takes at most its rate of messages a second", async () => {
   const shared = document.createElement("iframe")
   shared.setAttribute("sandbox", "allow-scripts allow-same-origin")

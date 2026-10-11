@@ -87,11 +87,12 @@ const openWorld = async (directory?: string): Promise<World> => {
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: home })
   let minute = 0
   let minted = 0
-  const boards = createSessionBoards({ writer, now: () => at(minute) })
+  const mintId = () => `bc-${++minted}`
+  const boards = createSessionBoards({ writer, now: () => at(minute), mintId })
   const comments = createBoardComments({
     writer,
     instant: () => at(minute).toISOString(),
-    mintId: () => `bc-${++minted}`,
+    mintId,
     mintMessageId: () => `msg-${minted}`,
   })
   if (fresh) {
@@ -209,6 +210,24 @@ describe("the person's drafts", () => {
     await world.comments.draft({ ...review, target: { shape: "pointer", at: { x: 150, y: 60 } }, body: "Why this way?" }, person)
     expect(world.board().comments?.[0]?.target).toEqual({ shape: "pointer", at: { x: 150, y: 60 } })
     expect(world.board().comments).toHaveLength(1)
+    await world.writer.close()
+  })
+
+  test("a draft on a drawing anchored inside the page may carry that element; any other element on a non-page shape is refused", async () => {
+    const world = await openWorld()
+    await world.boards.patch({ ...review, ops: [
+      { op: "set", id: "page", fields: { html: '<h1 id="title">First</h1><p id="flow">Flow</p>' } },
+      { op: "add", shape: { id: "flow-note", kind: "rect", x: 24, y: 32, w: 100, h: 40, anchor: { page: "page", element: "flow" } } },
+    ] }, own)
+    const target = { shape: "flow-note", element: { selector: "#flow", text: "Flow" }, at: { x: 40, y: 40 } }
+    expect(await world.comments.draft({ ...review, target, body: "Here." }, person)).toEqual({ comment: "bc-1" })
+    expect(world.board().comments?.[0]?.target).toEqual({ shape: "flow-note", element: { selector: "#flow", text: "Flow" }, at: { x: 40, y: 40 }, box: { x: 24, y: 32, w: 100, h: 40 } })
+    expect(await refusal(world.comments.draft({ ...review, target: { ...target, element: { selector: "#other", text: "" } }, body: "?" }, person))).toBe(
+      'An element is picked inside an HTML shape; "flow-note" is a rect.',
+    )
+    expect(await refusal(world.comments.draft({ ...review, target: { ...onNote, element: { selector: "#flow", text: "" } }, body: "?" }, person))).toBe(
+      'An element is picked inside an HTML shape; "note" is a rect.',
+    )
     await world.writer.close()
   })
 
@@ -587,6 +606,34 @@ describe("the bounds", () => {
     await world.boards.patch({ ...review, ops: [{ op: "drop" }] }, person)
     await world.boards.patch({ ...review, ops: [{ op: "restore" }] }, person)
     expect(world.board().comments?.map((comment) => comment.body)).toEqual(["keep me"])
+    await world.writer.close()
+  })
+
+  test("a full comment list still lets an anchored drawing move, and adds no mark", async () => {
+    const world = await openWorld()
+    await world.boards.patch({ ...review, ops: [{ op: "add", shape: { id: "ink", kind: "path", points: [{ x: 4, y: 5 }, { x: 40, y: 5 }], anchor: { page: "page", element: "title" }, placement: { x: 24, y: 12, scale: 1 } } }] }, person)
+    await world.writer.write((document: StateDocument) => ({
+      ...document,
+      stations: document.stations.map((station) => ({
+        ...station,
+        sessions: station.sessions.map((candidate) => {
+          if (candidate.id !== "sess-plan" || candidate.run?.kind !== "conversation") return candidate
+          const board = candidate.run.boards!.review!
+          const comments = Array.from({ length: 70 }, (_, index): BoardComment => ({
+            id: `bc-full-${index}`, target: { shape: "note", at: { x: 1, y: 1 } }, author: "user", body: "y".repeat(BOARD_COMMENT_MAX_CHARS),
+            state: "draft", revision: board.revision, createdAt: "2026-09-23T09:00:00.000Z",
+          }))
+          return { ...candidate, run: { ...candidate.run, boards: { review: { ...board, comments } } } } as SessionRecord
+        }),
+      })),
+    }))
+    const held = world.board().comments!.length
+    await world.boards.patch({ ...review, ops: [
+      { op: "set", id: "ink", fields: { points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] } },
+      { op: "mark", id: "ink", part: "shape", quote: { selector: "#title", text: "First" } },
+    ] }, person)
+    expect(world.board().shapes.find((shape) => shape.id === "ink")).toMatchObject({ points: [{ x: 8, y: 5 }, { x: 44, y: 5 }] })
+    expect(world.board().comments).toHaveLength(held)
     await world.writer.close()
   })
 

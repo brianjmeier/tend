@@ -1,6 +1,6 @@
 import { DrawingLayer, drawingLayers } from "./drawing-layer"
 import { dragRegion, type RegionDrag } from "./region-drag"
-import { boardAnchorParts, boardPageOrigin, lineAnchorPages, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
+import { boardAnchorParts, boardPageOrigin, lineAnchorPages, pageIds, sameElementAnchor, type BoardAnchorMeasure } from "../../../boards/src/board-anchors"
 
 import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutlineOf, PLAIN_GOES, type HtmlElementTarget, type PageDiagrams, type HtmlFrame, type HtmlShapeHooks } from "./HtmlShape"
 import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
@@ -1183,7 +1183,7 @@ export const anchorDrawing = async (shape: BoardShape, board: BoardRecord, frame
         if (found !== null && found !== undefined) {
           const anchor = { page: page.id, element: found.element }
           quote(anchor, { selector: boardElementSelector(found.element), text: found.text, box: { x: found.box.x, y: found.box.y, w: found.box.w, h: found.box.h } })
-          return { anchor, placement: { x: (found.box.region?.origin ?? found.box).x, y: (found.box.region?.origin ?? found.box).y, scale: found.box.region?.scale ?? 1 }, page }
+          return { anchor, placement: { x: (found.box.region?.stored ?? found.box).x, y: (found.box.region?.stored ?? found.box).y, scale: 1 }, page }
         }
       }
     }
@@ -1215,8 +1215,12 @@ export const anchorMeasurements = (board: BoardRecord, frames: ReadonlyMap<strin
   const selector = boardElementSelector(value.anchor.element)
   const box = frame?.locate(selector)
   if (frame === undefined || !frame.measures(selector)) return []
-  const origin = box?.region?.origin ?? box
-  const placement = origin === undefined ? value.placement ?? { x: 0, y: 0, scale: 1 } : { x: origin.x, y: origin.y, scale: box?.region?.scale ?? 1 }
+  if (box === undefined) {
+    const page = board.shapes.find(candidate => candidate.id === value.anchor.page && candidate.kind === "html")
+    if (page?.kind === "html" && pageIds(page.html).has(value.anchor.element)) return []
+  }
+  const stored = box?.region?.stored ?? box
+  const placement = stored === undefined ? value.placement ?? { x: 0, y: 0, scale: 1 } : { x: stored.x, y: stored.y, scale: 1 }
   if (box !== undefined && value.placement?.x === placement.x && value.placement.y === placement.y && value.placement.scale === placement.scale) return []
   return [{ id: shape.id, part, anchor: value.anchor, placement, gone: box === undefined }]
 }))
@@ -1837,23 +1841,21 @@ export function BoardCanvas({
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
   const startComment = (shape: BoardShape, at: BoardPoint, element?: HtmlElementTarget) => {
-    let target = shape
     let quoted = element
     if (shape.anchor !== undefined) {
       const page = byId.get(shape.anchor.page)
       if (page?.kind === "html") {
-        target = page
         const selector = boardElementSelector(shape.anchor.element)
         const found = htmlFrames.current.get(page.id)?.locate(selector)
         const cached = pickedQuotes.current.get(JSON.stringify(shape.anchor))
         quoted = { selector, text: found?.text ?? cached?.text ?? "", ...(found === undefined ? {} : { box: { x: found.x, y: found.y, w: found.w, h: found.h } }) }
       }
     }
-    const painted = boxOf(target)
+    const painted = boxOf(shape)
     composerOpener.current = undefined
     setComposer({
       kind: "new",
-      target: { shape: target.id, ...(quoted === undefined ? {} : { element: quoted }), at, ...(painted === undefined ? {} : { box: painted }) },
+      target: { shape: shape.id, ...(quoted === undefined ? {} : { element: quoted }), at, ...(painted === undefined ? {} : { box: painted }) },
       board: activeId ?? "",
     })
   }

@@ -3104,6 +3104,7 @@ export async function applyWhiteboardPatch(input: {
     let held = applyOpsLocally(board, input.ops)
     if (held === undefined) return undefined
     const revision = held.revision
+    let minted = 0
     for (const op of input.ops) {
       if (op.op === "edit") {
         const page: BoardShape | undefined = held.shapes.find(shape => shape.id === op.id)
@@ -3117,7 +3118,7 @@ export async function applyWhiteboardPatch(input: {
         const edited: BoardShape = { ...page, html }
         held = { ...held, shapes: held.shapes.map((shape): BoardShape => shape.id === page.id ? edited : shape) }
       }
-      if (op.op === "edit" || op.op === "mark") held = { ...personArtifact({ ...held, revision: revision - 1 }, op, htmlCommentsAt(0)), revision }
+      if (op.op === "edit" || op.op === "mark") held = { ...personArtifact({ ...held, revision: revision - 1 }, op, htmlCommentsAt(0), `bc-${revision}-${minted += 1}`), revision }
     }
     return held
   }

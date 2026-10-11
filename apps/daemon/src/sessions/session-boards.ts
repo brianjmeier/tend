@@ -1,7 +1,7 @@
 import { replacePageLabel } from "../boards/page-source"
 import { personArtifact } from "../../../../packages/boards/src/board-person-artifacts"
 import { decodeBoardCommentElement, BOARD_COMMENT_MAX_CHARS } from "../../../../packages/boards/src/board-comments"
-import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, pageIds, sameElementAnchor, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
+import { layoutAnchoredBoard, routeAcrossAnchors, boardAnchorParts, measureBoardAnchor, settleBoardAnchors, type BoardAnchorReport } from "../../../../packages/boards/src/board-anchors"
 
 import {
   BOARD_MAX_BYTES,
@@ -605,6 +605,23 @@ const noBoardTargets: BoardTargetCheck = (_to, where) => {
   speakably(`${where}: this board takes no links to other boards.`)
 }
 
+const isAnchored = (shape: BoardShape): boolean =>
+  boardAnchorParts(shape).some((part) => part.value.anchor !== undefined)
+
+const withoutMarksOn = (board: BoardRecord, shapeIds: ReadonlySet<string>): BoardRecord => {
+  const comments = board.comments
+  if (comments === undefined || shapeIds.size === 0) return board
+  const kept = comments.filter((comment) =>
+    comment.marked === undefined || comment.state !== "draft" || !shapeIds.has(comment.marked.shape),
+  )
+  if (kept.length === comments.length) return board
+  if (kept.length === 0) {
+    const { comments: _drafts, ...drawing } = board
+    return drawing
+  }
+  return { ...board, comments: kept }
+}
+
 export const applyBoardPatch = (
   standing: BoardsRecord | undefined,
   boardId: string,
@@ -617,7 +634,8 @@ export const applyBoardPatch = (
     create?: boolean
     boardTarget?: BoardTargetCheck
     anchorReports?: BoardAnchorReport[]
-  } & ({ artifacts?: never } | { artifacts: { at: string } }) = {},
+    artifacts: { at: string; mintId: () => string } | "agent"
+  },
 ): BoardsRecord | undefined => {
   const {
     selector = "user",
@@ -642,6 +660,7 @@ export const applyBoardPatch = (
   let board: BoardRecord = existing ?? { revision: 0, shapes: [] }
   let dropped = false
   const touched = new Set<string>()
+  const unmarked = new Set<string>()
   let moved = false
   const refuse: Refuse = (detail) => speakably(`${detail}.`)
   const shapeAt = (id: string, where: string) => {
@@ -663,25 +682,28 @@ export const applyBoardPatch = (
     switch (op.op) {
       case "edit": {
         if (selector !== "user") speakably("Only the person edits page labels in place.")
-        if (options.artifacts === undefined) speakably("A label edit needs the person's artifact timestamp.")
+        if (options.artifacts === "agent") speakably("A label edit needs the person's artifact timestamp.")
         const page = board.shapes.find(shape => shape.id === op.id)
         if (page?.kind !== "html") speakably("A label edit names an HTML page.")
         const html = replacePageLabel(page.html, op.element, op.before, op.after)
         const edited = decodeBoardShape({ ...page, html }, `shape ${page.id}`, refuse)
         board = { ...board, shapes: board.shapes.map(shape => shape.id === page.id ? edited : shape) }
-        board = personArtifact(board, op, options.artifacts.at)
+        board = personArtifact(board, op, options.artifacts.at, options.artifacts.mintId())
         moved = true
         break
       }
       case "mark":
         if (selector !== "user") speakably("Only the person sends anchored marks.")
-        if (options.artifacts === undefined) speakably("A mark needs the person's artifact timestamp.")
-        board = personArtifact(board, op, options.artifacts.at)
+        if (options.artifacts === "agent") speakably("A mark needs the person's artifact timestamp.")
+        board = personArtifact(board, op, options.artifacts.at, options.artifacts.mintId())
         break
       case "measure": {
         if (selector !== "user") speakably("Only the person measures page anchors.")
         const next = measureBoardAnchor(board, op)
-        if (next !== board && op.gone) options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
+        if (next !== board && op.gone) {
+          options.anchorReports?.push({ id: op.id, element: op.anchor.element, gone: true })
+          unmarked.add(op.id)
+        }
         board = next
         return
       }
@@ -711,6 +733,7 @@ export const applyBoardPatch = (
         if (!sameBoardLink(standing.link, op.shape.link)) {
           speakably(`${where}: a replace carries the shape's link through unchanged — use link/unlink to change it.`)
         }
+        if (isAnchored(standing) && !isAnchored(op.shape)) unmarked.add(op.shape.id)
         replace(index, op.shape)
         touched.add(op.shape.id)
         moved = true
@@ -731,6 +754,7 @@ export const applyBoardPatch = (
         if (merged.kind === "mermaid" && standing.kind !== "mermaid") {
           speakably(`${where}: new Mermaid blocks are unavailable; set may edit only an existing Mermaid block under the same id.`)
         }
+        if (isAnchored(standing) && !isAnchored(merged)) unmarked.add(op.id)
         replace(index, merged)
         touched.add(op.id)
         moved = true
@@ -738,6 +762,7 @@ export const applyBoardPatch = (
       }
       case "remove": {
         const index = shapeAt(op.id, where)
+        unmarked.add(op.id)
         const { selection: standingSelection, selectedBy, ...rest } = board
         const selection = standingSelection?.filter((id) => id !== op.id) ?? []
         board = {
@@ -802,6 +827,7 @@ export const applyBoardPatch = (
     delete boards[boardId]
     return Object.keys(boards).length === 0 ? undefined : boards
   }
+  if (unmarked.size > 0) board = withoutMarksOn(board, unmarked)
   if (touched.size > 0) {
     board = {
       ...board,
@@ -831,7 +857,7 @@ export const applyBoardPatch = (
   }
   const settledAnchors = settleBoardAnchors(board, existing ?? board)
   board = settledAnchors.board
-  options.anchorReports?.push(...settledAnchors.reports)
+  if (board !== existing) options.anchorReports?.push(...settledAnchors.reports)
   for (const shape of board.shapes) {
     for (const part of boardAnchorParts(shape)) {
       if (part.value.anchor !== undefined) {
@@ -850,6 +876,7 @@ export const applyBoardPatch = (
   }
   if (moved) board = layoutAnchoredBoard(board)
   else board = routeAcrossAnchors(board)
+  if (board === existing) return standing
   const next: BoardRecord = { ...board, revision: (existing?.revision ?? 0) + 1 }
   const bytes = bytesOf(next)
   measured.set(next, bytes)
@@ -959,8 +986,9 @@ const cardsOf = (ops: readonly BoardOp[], machine: string): BoardCardReach[] | u
 export const createSessionBoards = (options: {
   writer: StateWriter
   now: () => Date
+  mintId: () => string
 }): SessionBoards => {
-  const { writer, now } = options
+  const { writer, now, mintId } = options
 
   const patch: SessionBoards["patch"] = async (input, caller, callOptions) => {
     const decoded = decodeTendToolInput("board.patch", input)
@@ -990,6 +1018,9 @@ export const createSessionBoards = (options: {
       speakably('A restore brings back a closed board; it does not take "create".')
     }
     const closedAt = now().toISOString()
+    const artifacts: { at: string; mintId: () => string } | "agent" = isPerson(caller)
+      ? { at: closedAt, mintId }
+      : "agent"
     const pages = pagesOf(ops)
     const paged: BoardPatchAnswer = pages === undefined ? {} : { pages }
 
@@ -1014,7 +1045,7 @@ export const createSessionBoards = (options: {
             create,
             boardTarget: boardTargetCheck(document, caller),
             anchorReports,
-            artifacts: { at: closedAt },
+            artifacts,
           },
         )
         const { boards: _old, ...rest } = station
@@ -1085,7 +1116,7 @@ export const createSessionBoards = (options: {
           create,
           boardTarget: boardTargetCheck(document, caller),
             anchorReports,
-            artifacts: { at: closedAt },
+            artifacts,
         },
       )
       const { boards: _old, archivedBoards: standingArchive, boardViewers, ...restRun } = run

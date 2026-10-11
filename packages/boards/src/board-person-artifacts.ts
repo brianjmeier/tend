@@ -1,4 +1,4 @@
-import { BOARD_COMMENT_MAX_QUOTE_CHARS, BOARD_COMMENTS_MAX_BYTES, boardCommentBytes, decodeBoardComments, type BoardComment, type BoardCommentChange, type BoardCommentElement, type BoardCommentTarget } from "./board-comments"
+import { BOARD_COMMENT_MAX_QUOTE_CHARS, BOARD_COMMENTS_MAX_BYTES, BOARD_MAX_COMMENTS, boardCommentBytes, decodeBoardComments, type BoardComment, type BoardCommentChange, type BoardCommentElement, type BoardCommentTarget } from "./board-comments"
 import { boardElementSelector, boardArrowEnds, type BoardRecord } from "./board-geometry"
 import { boardAnchorParts, boardPageOrigin, projectedAnchorShape } from "./board-anchors"
 import { boardShapeBox } from "./board-layout"
@@ -7,7 +7,7 @@ import { speakably } from "../../protocol/src/errors"
 
 type PersonOp = Extract<BoardOp, { op: "edit" | "mark" }>
 
-export const personArtifact = (board: BoardRecord, op: PersonOp, at: string): BoardRecord => {
+export const personArtifact = (board: BoardRecord, op: PersonOp, at: string, id: string): BoardRecord => {
   const comments = [...board.comments ?? []]
   let change: BoardCommentChange
   let target: BoardCommentTarget
@@ -52,15 +52,14 @@ export const personArtifact = (board: BoardRecord, op: PersonOp, at: string): Bo
     body = comments[index]?.body ?? `Marked ${selector} with ${shape.kind} ${JSON.stringify(shape.id)}.`
   }
   const previous = comments[index]
-  let ordinal = comments.length
-  let id = `bc-${board.revision + 1}-${ordinal}`
-  while (comments.some(comment => comment.id === id)) { ordinal += 1; id = `bc-${board.revision + 1}-${ordinal}` }
   const comment: BoardComment = { id: previous?.id ?? id, author: "user", state: "draft", body, target, revision: board.revision + 1, createdAt: previous?.createdAt ?? at, ...change }
   if (index < 0) comments.push(comment)
   else comments[index] = comment
   const kept = comments.filter(comment => comment.edited === undefined || comment.edited.before !== comment.edited.after)
+  const bytes = boardCommentBytes(kept)
+  if (op.op === "mark" && (kept.length > BOARD_MAX_COMMENTS || bytes > BOARD_COMMENTS_MAX_BYTES)) return board
   if (kept.length > 0) decodeBoardComments(kept, "The board's comments", reason => speakably(`${reason}.`))
-  if (boardCommentBytes(kept) > BOARD_COMMENTS_MAX_BYTES) speakably("The board's comments are full; send or delete drafts before making another mark.")
+  if (bytes > BOARD_COMMENTS_MAX_BYTES) speakably("The board's comments are full; send or delete drafts before making another mark.")
   const { comments: _old, ...drawing } = board
   return kept.length === 0 ? drawing : { ...drawing, comments: kept }
 }

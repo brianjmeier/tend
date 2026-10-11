@@ -1,6 +1,7 @@
 import "../../test-support/test-dom"
 import { expect, test } from "bun:test"
-import { anchoredBoard, anchoredEdits, hitDrawingShape } from "./BoardCanvas"
+import { anchoredBoard, anchoredEdits, anchorMeasurements, hitDrawingShape } from "./BoardCanvas"
+import { measureBoardAnchor } from "../../../boards/src/board-anchors"
 import { pageMirrorOf } from "./page-document"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 
@@ -55,14 +56,14 @@ test("anchored drawings appear above their page even when the patch added them f
 
 test("scrolling a region shifts its drawing origin while retaining native shape coordinates", () => {
   const { page, frames } = mirror()
-  page.boxes(new Map([["#flow", { x: 32, y: 180, w: 296, h: 120, text: "Flow", region: { origin: { x: -120, y: 180 }, scale: 1, clip: { x: 32, y: 180, w: 296, h: 120 } } }]]))
+  page.boxes(new Map([["#flow", { x: 32, y: 180, w: 296, h: 120, text: "Flow", region: { origin: { x: -120, y: 180 }, scale: 1, clip: { x: 32, y: 180, w: 296, h: 120 }, stored: { x: 32, y: 180 } } }]]))
   expect(anchoredBoard(board, frames).shapes[1]).toMatchObject({ x: 4, y: 412 })
   expect(board.shapes[1]).toMatchObject({ x: 24, y: 32 })
 })
 
 test("a scaled region projects geometry and manual resizing back into native units", () => {
   const { page, frames } = mirror()
-  page.boxes(new Map([["#flow", { x: 32, y: 180, w: 296, h: 120, text: "Flow", region: { origin: { x: 32, y: 180 }, scale: .5, clip: { x: 32, y: 180, w: 296, h: 120 } } }]]))
+  page.boxes(new Map([["#flow", { x: 32, y: 180, w: 296, h: 120, text: "Flow", region: { origin: { x: 32, y: 180 }, scale: .5, clip: { x: 32, y: 180, w: 296, h: 120 }, stored: { x: 32, y: 180 } } }]]))
   expect(anchoredBoard(board, frames).shapes[1]).toMatchObject({ x: 144, y: 396, w: 50, h: 20 })
   expect(anchoredEdits([{ op: "set", id: "box", fields: { x: 152, y: 405, w: 80, h: 30 } }], board, frames)).toEqual([
     { op: "set", id: "box", fields: { x: 40, y: 50, w: 160, h: 60 } },
@@ -72,4 +73,27 @@ test("a scaled region projects geometry and manual resizing back into native uni
 test("the displayed width of a scaled text label remains selectable", () => {
   const shape = { id: "label", kind: "text" as const, x: 200, y: 200, text: "ABCDEFGHIJ", anchor: { page: "doc", element: "flow" } }
   expect(hitDrawingShape([shape], { x: 300, y: 200 }, () => undefined, 8, () => 1.75)?.id).toBe("label")
+})
+
+const regionBoard: BoardRecord = { revision: 1, shapes: [
+  { id: "doc", kind: "html", x: 100, y: 200, w: 744, h: 900, html: '<figure id="flow"></figure>' },
+  { id: "box", kind: "rect", x: 24, y: 32, w: 100, h: 40, anchor: { page: "doc", element: "flow" } },
+] }
+
+const regionBoxes = (origin: { x: number; y: number }, scale: number) => new Map([["#flow", { x: 32, y: 180, w: 296, h: 120, text: "Flow", region: { origin, scale, clip: { x: 32, y: 180, w: 296, h: 120 }, stored: { x: 32, y: 180 } } }]])
+
+test("a region anchor measured across scroll offsets and phone scales sends one stored placement and then none", () => {
+  const { page, frames } = mirror()
+  page.boxes(regionBoxes({ x: -120, y: 180 }, 1))
+  const first = anchorMeasurements(regionBoard, frames)
+  expect(first).toEqual([{ id: "box", part: "shape", anchor: { page: "doc", element: "flow" }, placement: { x: 32, y: 180, scale: 1 }, gone: false }])
+  const settled = measureBoardAnchor(regionBoard, first[0]!)
+  page.boxes(regionBoxes({ x: 32, y: 396 }, 2))
+  expect(anchorMeasurements(settled, frames)).toEqual([])
+})
+
+test("a frame that cannot locate an element the page source still holds sends no gone measure", () => {
+  const { page, frames } = mirror()
+  page.boxes(new Map([["#flow", null]]))
+  expect(anchorMeasurements(regionBoard, frames)).toEqual([])
 })

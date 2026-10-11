@@ -581,6 +581,14 @@ test("double-clicking a leaf label edits in place and sends its before and after
   await waitFor(() => expect(edits).toEqual([{ element: "title", before: "Before", after: "After & true", source: '<h1 id="title">Before</h1>' }]))
   expect(page.doc.querySelector("#title")?.textContent).toBe("After & true")
 })
+
+test("a double click that lands on a drawing does not start a label edit", async () => {
+  const edits: unknown[] = []
+  const { page } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async (edit) => { edits.push(edit); return true }, drawings: [{ kind: "box", x: 0, y: 0, w: 100, h: 100, filled: true }] })
+  page.press({ x: 10, y: 20 }, { clicks: 2 })
+  expect(page.doc.querySelector("textarea[data-tend-edit]")).toBeNull()
+  expect(edits).toEqual([])
+})
 test("Escape cancels a label edit, and a refused edit restores the old words", async () => {
   const { page, heard } = await mount('<h1 id="title">Before</h1>', byRows, { onEdit: async () => false })
   await lastFrame(heard).editAt({ x: 10, y: 20 })

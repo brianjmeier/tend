@@ -300,7 +300,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     var region = regionOf(element);
     if (region === null) return box;
     var clip = boxOf(region.viewport);
-    box.region = { origin: { x: clip.x - region.x0 * region.scale - region.scroll, y: clip.y - region.y0 * region.scale }, scale: region.scale, clip: clip };
+    box.region = { origin: { x: clip.x - region.x0 * region.scale - region.scroll, y: clip.y - region.y0 * region.scale }, scale: region.scale, clip: clip, stored: { x: clip.x - region.x0, y: clip.y - region.y0 } };
     return box;
   };
   var applyRegions = function () {
@@ -693,8 +693,8 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
     prevent(event);
     if (!isTrusted(event)) return;
     var dx = deltaXOf(event), dy = deltaYOf(event), mode = deltaModeOf(event), zoom = ctrlOf(event) || metaOf(event);
+    if (!zoom && shiftOf(event)) { if (dx === 0) dx = dy; dy = 0; }
     if (!zoom && regions.length > 0) {
-      if (shiftOf(event)) { if (dx === 0) dx = dy; dy = 0; }
       var unit = 1;
       if (mode === 1) unit = 16;
       if (mode === 2) unit = regionView.wheelPage;
@@ -803,6 +803,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
   }, true);
   listen(w, "dblclick", function (event) {
     if (!isTrusted(event)) return;
+    if (hitsDrawing(clientX(event), clientY(event))) return;
     if (startEdit({ x: clientX(event), y: clientY(event) })) { prevent(event); stopNow(event); }
   }, true);
   listen(w, "keydown", function (event) {

@@ -13,7 +13,7 @@ import {
   type BoardCommentBox,
   type BoardCommentTarget,
 } from "../../../../packages/boards/src/board-comments"
-import type { BoardRecord } from "../../../../packages/boards/src/board-geometry"
+import { boardElementSelector, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { boardShapeBox } from "../../../../packages/boards/src/board-layout"
 import { TEND_BOARD_COMMENTS_HEADER } from "../../../../packages/tend/src/agent-guidance"
 import {
@@ -261,7 +261,10 @@ export const createBoardComments = (options: {
       const shape = board.shapes.find((candidate) => candidate.id === aimed.shape)
       if (shape === undefined) speakably(`The board "${boardId}" holds no shape "${aimed.shape}".`)
       if (aimed.element !== undefined && shape.kind !== "html") {
-        speakably(`An element is picked inside an HTML shape; "${shape.id}" is a ${shape.kind}.`)
+        const anchor = shape.anchor
+        if (anchor === undefined || aimed.element.selector !== boardElementSelector(anchor.element)) {
+          speakably(`An element is picked inside an HTML shape; "${shape.id}" is a ${shape.kind}.`)
+        }
       }
       if (aimed.element !== undefined && aimed.element.selector.trim().length === 0) {
         speakably("An element needs the selector that finds it.")

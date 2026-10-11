@@ -119,13 +119,13 @@ A ||--o{ B : second`
 
 test("a native relationship follows an independently moved entity through the ordinary board patcher", () => {
   const plan = mermaidEr("erDiagram\nA ||--o{ B : owns", options())
-  const inserted = applyBoardPatch({ schema: { revision: 7, shapes: [] } }, "schema", plan.patch.ops, () => false)!.schema!
+  const inserted = applyBoardPatch({ schema: { revision: 7, shapes: [] } }, "schema", plan.patch.ops, () => false, { artifacts: "agent" })!.schema!
   const line = inserted.shapes.find(shape => shape.kind === "line")
   if (line?.kind !== "line") throw new Error("expected bound native line")
   const before = boardArrowRoute(line, new Map(inserted.shapes.map(shape => [shape.id, shape])))!
   const moved = applyBoardPatch({ schema: inserted }, "schema", [
     { op: "set", id: "schema:0:er:node:B", fields: { x: 800 } },
-  ], () => false)!.schema!
+  ], () => false, { artifacts: "agent" })!.schema!
   const changed = moved.shapes.find(shape => shape.id === line.id)
   if (changed?.kind !== "line") throw new Error("relationship must remain a line")
   const after = boardArrowRoute(changed, new Map(moved.shapes.map(shape => [shape.id, shape])))!
@@ -173,7 +173,7 @@ test("a five-entity ER fixture keeps six native relationships out of other boxes
       string productInventoryNumber PK
     }`
   const plan = mermaidEr(source, options({ revision: 0, shapes: [] }))
-  const stored = applyBoardPatch({ schema: { revision: 0, shapes: [] } }, "schema", plan.patch.ops, () => false)!.schema!
+  const stored = applyBoardPatch({ schema: { revision: 0, shapes: [] } }, "schema", plan.patch.ops, () => false, { artifacts: "agent" })!.schema!
   const score = scoreDrawing(stored)
   expect([score.nodes, score.edges, score.through]).toEqual([5, 6, 0])
   const byId = new Map(stored.shapes.map(shape => [shape.id, shape]))

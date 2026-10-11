@@ -3329,7 +3329,7 @@ test("two shapes with colliding UUID prefixes both remain on the board", async (
   let boards: Record<string, BoardRecord> | undefined = { plan: initial }
   const client = createFakeTendClient({ status: "ready", snapshot: { revision: 1, stations: [] }, settings: { appearance: "light", stationsDirectory: "/test/stations" } }, {
     patchBoard: async (input) => {
-      boards = applyBoardPatch(boards, input.board, input.ops, () => true)
+      boards = applyBoardPatch(boards, input.board, input.ops, () => true, { artifacts: "agent" })
     },
   })
   const view = render(

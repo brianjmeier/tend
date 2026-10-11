@@ -13,7 +13,7 @@ const agentBoard = () => {
   let board: BoardRecord | undefined
   const apply = (ops: readonly BoardOp[]) => {
     board = applyBoardPatch(board === undefined ? undefined : { [BOARD]: board }, BOARD, ops, () => true,
-      board === undefined ? { create: true } : { selector: { session: SESSION } })![BOARD]!
+      board === undefined ? { artifacts: "agent", create: true } : { artifacts: "agent", selector: { session: SESSION } })![BOARD]!
     return { revision: board.revision }
   }
   const tend = {
