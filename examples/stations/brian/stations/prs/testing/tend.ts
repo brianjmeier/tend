@@ -230,6 +230,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let nestedCursorFault: "missing" | "stalled" | "cyclic" | null = null
   let cyclicFirstCursor: string | null = null
   let duringNestedRead: (() => void) | null = null
+  let duringEveryNestedRead: (() => void) | null = null
   let restoreRefusal: string | null = null
   let archiveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
@@ -365,6 +366,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
             const change = duringNestedRead
             duringNestedRead = null
             change?.()
+            duringEveryNestedRead?.()
             const current = pulls.get(variables.number)
             const page = current === undefined ? null : nestedPageOf(reviewNodeForQuery(sourceNode(current), query), variables)
             if (page !== null && nestedCursorFault === "stalled" && "comments" in page && page.comments !== undefined) {
@@ -645,6 +647,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     acknowledgedReports: () => [...acknowledgedReports],
     githubBreaksNestedCursorOnce: (how: "missing" | "stalled" | "cyclic") => { nestedCursorFault = how },
     whileNestedGitHubAnswers: (change: () => void) => { duringNestedRead = change },
+    whileEveryNestedGitHubAnswers: (change: (() => void) | null) => { duringEveryNestedRead = change },
     githubRefusesRestoreOnce: (reason: string) => { restoreRefusal = reason },
     githubRefusesAutoMergeOnce: (reason: string) => { autoMergeRefusal = reason },
     githubRefusesAutoMergeOffOnce: (reason: string) => { autoMergeOffRefusal = reason },

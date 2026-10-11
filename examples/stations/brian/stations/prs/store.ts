@@ -27,6 +27,10 @@ export type Budget = { cost: number; remaining: number; limit: number; resetAt: 
 
 export class GitHubRateLimited extends Resting { constructor(readonly resetAt: number) { super(resetAt) } }
 
+class SourceMovedOn extends Error {}
+
+const READ_ATTEMPTS = 2
+
 export type StoreState = LaneStoreState<PullRequest, Review, LaneName, SwitchName, number, HeldFor> & { prs: PullRequest[]; budget: Budget | null }
 
 export const budgetFloorMs = (budget: Budget | null, now: number): number => {
@@ -279,15 +283,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) } })
 
-  const readAllPages = async (): Promise<GitHubFacts[]> => {
+  let spent: Budget | null = null
+  const account = (page: { rateLimit?: Page["rateLimit"] }) => {
+    if (page.rateLimit !== undefined) spent = { ...page.rateLimit, cost: (spent?.cost ?? 0) + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
+  }
+  const readOnce = async (): Promise<GitHubFacts[]> => {
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
     const nodes: PullNode[] = []
-    let read: Budget | null = null
     let after: string | null = null
-    const account = (page: { rateLimit?: Page["rateLimit"] }) => {
-      if (page.rateLimit !== undefined) read = { ...page.rateLimit, cost: (read?.cost ?? 0) + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
-    }
     const completeNested = async (node: PullNode): Promise<PullNode> => {
       let current = node
       const seenCursors = new Set<string>()
@@ -310,7 +314,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         })) as NestedPage
         account(page)
         const continued = page.repository.pullRequest
-        if (continued === null || continued.number !== node.number || continued.headRefOid !== node.headRefOid) throw new Error(`PR #${node.number} changed during nested source reading`)
+        if (continued === null || continued.number !== node.number || continued.headRefOid !== node.headRefOid) throw new SourceMovedOn(`PR #${node.number} changed during nested source reading`)
         current = {
           ...current,
           comments: commentsBefore === null ? current.comments : olderPage(current.comments, continued.comments, commentsBefore, node.number, "comments"),
@@ -361,8 +365,20 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }
     if (stackWatchText(nextWatches) !== stackWatchText(stackWatches)) await io.file.write(stackWatchPath(io.settings.statePath), stackWatchText(nextWatches))
     stackWatches = nextWatches
-    budget = read
     return facts
+  }
+  const readAllPages = async (): Promise<GitHubFacts[]> => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        const facts = await readOnce()
+        budget = spent
+        return facts
+      }
+      catch (error) {
+        if (!(error instanceof SourceMovedOn)) throw error
+        if (attempt >= READ_ATTEMPTS) { budget = spent; throw error }
+      }
+    }
   }
 
   const source: Source<GitHubFacts, PullRequest, Review, LaneName, number, HeldFor> = {
@@ -547,7 +563,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     index = projectIndexOf(published)
     builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
     await settleDepartures()
-    return core.tick()
+    try { await core.tick() }
+    catch (error) { if (!(error instanceof SourceMovedOn)) throw error }
   }
   const explain = (n: number) => {
     const pr = core.subjectOf(n)

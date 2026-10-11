@@ -69,11 +69,32 @@ test("a head changed between outer and nested pages is retried from a new comple
   ] })
   tend.github(40, { rereviewAsks: comments })
   tend.whileNestedGitHubAnswers(() => tend.github(40, { head: "b".repeat(40) }))
-  await expect(tend.refresh()).rejects.toThrow("changed during nested source reading")
-  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  tend.githubQueries.length = 0
   await tend.refresh()
+  const outerReads = tend.githubQueries.filter((entry) => entry.variables.number === undefined)
+  expect(outerReads).toHaveLength(2)
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
   expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+})
+
+test("a source that keeps moving is deferred, not failed, and the next tick recovers", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [
+    { number: 40, requestedReviewers: [ME], ci: "green" },
+    { number: 41, author: ME, ci: "green", reviewBot: "reviewedHead" },
+  ] })
+  tend.github(40, { rereviewAsks: comments })
+  await tend.refresh()
+  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  let bumps = 0
+  tend.whileEveryNestedGitHubAnswers(() => tend.github(40, { head: (++bumps).toString(16).padStart(40, "0") }))
+  tend.github(41, { ci: "failing" })
+  await tend.refresh()
+  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  expect(tend.explain(40).lanes.review.outstanding.filter((item) => idOf(item).startsWith("ask:"))).toHaveLength(comments.length)
+  tend.whileEveryNestedGitHubAnswers(null)
+  tend.github(40, { head: "c".repeat(40) })
+  await tend.refresh()
+  expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
 })
 
 test("nested windows on a later PR page still leave its sibling's fix visible", async () => {
