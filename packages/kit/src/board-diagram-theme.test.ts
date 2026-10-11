@@ -10,7 +10,7 @@ import {
   diagramThemeOf,
   parseCssColor,
 } from "./board-diagram-theme"
-import { BOARD_PALETTE } from "../../boards/src/board-palette"
+import { BOARD_PALETTE, BOARD_WASH_OPACITY } from "../../boards/src/board-palette"
 import { S2_DARK, S2_LIGHT } from "./tokens"
 
 describe("reading a colour as a browser writes it back", () => {
@@ -110,8 +110,11 @@ describe("the diagram theme", () => {
 test("diagram palette classes use each resolved board colour and its 12 percent wash over paper", () => {
   const light = diagramThemeOf({}, "light")
   const dark = diagramThemeOf({}, "dark")
-  expect(light.boardClasses.accent).toEqual({ stroke: "#5b63c9", fill: "#ebecf9" })
-  expect(dark.boardClasses.accent).toEqual({ stroke: "#a3a9f2", fill: "#30303b" })
+  for (const [theme, appearance] of [[light, "light"], [dark, "dark"]] as const) {
+    const accent = theme.boardClasses.accent
+    expect(accent.stroke).toBe(BOARD_PALETTE[appearance].accent)
+    expect(accent.fill).toBe(compositeOver({ ...parseCssColor(BOARD_PALETTE[appearance].accent)!, a: BOARD_WASH_OPACITY }, parseCssColor(theme.themeVariables.mainBkg!)!))
+  }
   const custom = diagramThemeOf({ "board-accent": "#000000", "board-paper": "#ffffff" }, "light")
   expect(custom.boardClasses.accent).toEqual({ stroke: "#000000", fill: "#e0e0e0" })
   expect(Object.keys(light.boardClasses)).toEqual(["ink", "accent", "green", "amber", "brick", "muted"])

@@ -331,7 +331,7 @@ export const PAGE_BRIDGE_SCRIPT = String.raw`(function (w) {
       region.scale = 1;
       if (regionView.phone) {
         var fit = MathMin(1, boxOf(element).w / region.width);
-        var floor = spec === null || spec.minimumLabel === null ? 0 : 10.5 / (spec.minimumLabel * regionView.screenScale);
+        var floor = spec === null || spec.minimumLabel === null ? 0 : MathMin(1, 10.5 / spec.minimumLabel);
         region.scale = MathMax(fit, floor);
       }
       var style = styleOf(region.viewport);

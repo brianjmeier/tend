@@ -113,6 +113,6 @@ Each line: the decision, then the alternative not taken.
     probe in WebKit (under 100 ms per frame, as BA-10). If the probe fails at
     2000, the cap is what passes, and the ticket says so. Not a separate
     allowance per region: one budget is one thing to learn.
-13. **On a phone a region shrinks to a floor, then scrolls.** It scales down to
+13. **On a phone a region shrinks to a floor, then scrolls.** The person's board zoom still scales it like everything else. It scales down to
     fit the column until its smallest label would drop below 10.5 px on
     screen. Past that it stays at that scale and scrolls sideways as in 11.

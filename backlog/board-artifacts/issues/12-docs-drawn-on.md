@@ -92,3 +92,9 @@ camera and the binding on-screen outcome, this was treated as a decision beyond
 the spec: phone scaling may exceed 1 to preserve the stated floor. The question
 remains available for the lead to override. Headed mobile WebKit verifies
 10.5 px labels at both 100% and 50% board zoom.
+
+Ruled 2026-10-10, with the Tendy session's agreement: the floor limits only
+the region's own shrink-to-fit on a phone. The person's board zoom scales a
+region like everything else, and a region never grows above 1 to fight it.
+Readable text comes from opening the board or region at full size, as in
+TENDY-13, not from a floor that resists zoom.

@@ -74,13 +74,16 @@ export const bridgedPages = (layout: PageLayout) => {
       const measure = win.Element.prototype.getBoundingClientRect
       win.Element.prototype.getBoundingClientRect = function (this: Element) {
         const rect = measure.call(this)
+        if (this.ownerDocument !== doc) return rect
         if (layout.bounds !== undefined && this !== root) {
           const box = layout.bounds(this)
           return { ...rect, x: box.x, y: box.y, left: box.x, top: box.y, right: box.x + box.w, bottom: box.y + box.h, width: box.w, height: box.h, toJSON: () => box } as DOMRect
         }
         return this === root ? ({ ...rect, height, bottom: height, toJSON: () => ({}) } as DOMRect) : rect
       }
+      const pointAt = win.Document.prototype.elementFromPoint
       win.Document.prototype.elementFromPoint = function (this: Document, x: number, y: number) {
+        if (this !== doc) return pointAt.call(this, x, y)
         return layout.elementAt(this, { x, y })
       }
       Object.assign(win, {

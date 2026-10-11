@@ -535,11 +535,11 @@ test("a phone region stops shrinking at a 10.5 px label, then scrolls", async ()
   await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { scale: .875, clip: { w: 296, h: 105 } } }))
   expect(await frame.scrollRegion({ x: 50, y: 220 }, 200)).toBe(104)
 })
-test("the phone floor still holds when the board camera made native labels too small", async () => {
+test("the phone floor limits only the region's own shrink, so zooming the board out still shrinks its labels", async () => {
   const { heard } = await mount('<figure class="tend-board" id="flow"><figcaption>Flow</figcaption></figure>', regionLayout, { ...regionHooks, regionView: { phone: true, screenScale: .5, wheelPage: 800 } })
   const frame = lastFrame(heard)
   frame.locate("#flow")
-  await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { scale: 1.75, clip: { h: 210 } } }))
+  await waitFor(() => expect(frame.locate("#flow")).toMatchObject({ region: { scale: .875, clip: { h: 105 } } }))
 })
 
 test("the inside of an outline mark leaves the doc's native text drag alone", async () => {
