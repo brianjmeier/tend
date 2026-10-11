@@ -1,10 +1,10 @@
 # BA-08 — Work fits a board, and closing never loses one
 
 ID: BA-08
-Status: built — evidence below
+Status: ready-for-agent — the 2026-10-09 scope is built (evidence below); the 2026-10-11 rulings are not
 Type: feature
 Created: 2026-10-08
-Re-scoped: 2026-10-09
+Re-scoped: 2026-10-09; ruled again 2026-10-11
 Spec: [Work that fits a board](../page-fit-spec.md)
 Blocked by: none
 Related: BA-07 (an index page's links); page height shipped on main in 27890b377
@@ -18,17 +18,34 @@ placers or board-closing plans again. Closing a board never loses it.
 
 Example: the PRs lead asks 22 agents for explainers. Each returns one page. The
 lead writes one board: an index page, then the 22 pages side by side. If they
-pass 1 MiB, the rest go on a second board. If the lead later closes 15 boards,
+pass 2 MiB, the rest go on a second board. Every page is `h: "content"`, and
+nothing the lead draws lands under one. If the lead later closes 15 boards,
 all 15 are in history and each can be restored.
 
-## Already on main (not this ticket)
+## Already on main
 
-Pages draw as tall as their content at their authored width, renderer-local,
-with `h` kept as written as the first frame (27890b377). The `board.patch`
-description and the guidance already say never to measure pixels. The earlier
-`h: "content"` value and the column refusal are dropped (spec decisions 1, 2).
+Pages draw as tall as their content at their authored width, renderer-local
+(27890b377). The 2026-10-09 scope below is built: 64 boards, budgets,
+refusals, closed-board files, guidance.
 
-## Settled scope
+## Remaining: Brian's rulings of 2026-10-11
+
+- html `h` is `number | "content"`. `add` takes only `"content"` and refuses a
+  number with the spec's wording; old numeric-`h` pages decode and draw as
+  before; `set` may move one to `"content"`, never back. `board.read` returns
+  what is stored. A content page draws at `w` tall until `fittedPages` measures it.
+- Daemon and kit geometry use the column model for content pages: `routeBoard`
+  avoids the column and attaches lines at the top edge; `board-fit.ts`,
+  `occupied-space.ts` (`boardPlace`) and `board-svg.ts` (`board.image`) treat
+  it as open below. An agent's `board.patch` refuses a bounded shape that would
+  start inside the column; the person's drags may overlap.
+- `BOARDS_MAX_BYTES_PER_SESSION` becomes 8 MiB and `BOARD_MAX_BYTES` 2 MiB;
+  the station budget stays 16 MiB. A write that would carry every holder's open
+  boards past `STREAM_BOARD_MAX_BYTES` (32 MiB) refuses with the snapshot wording.
+- Guidance, the `board.patch` description and the "Pages" section say a page
+  takes `h: "content"` and name the new caps.
+
+## Settled scope (2026-10-09, built)
 
 - `BOARDS_MAX_PER_SESSION` = 64; `BOARD_MAX_BYTES` = 1 MiB; a conversation's open
   boards share 2 MiB; a station's boards share 16 MiB.
@@ -47,13 +64,29 @@ description and the guidance already say never to measure pixels. The earlier
 
 ## Explicit exclusions
 
-Any new `h` form or written-back height; the column refusal; daemon geometry
-(`routeBoard`, `board-fit`, `board.image`, `boardPlace`) reading measured
-heights; renderer and stream performance and budget growth; board links (BA-07);
-the PRs-lead prompt; auto-layout of pages; scrolling inside frames; mobile;
-cross-session links.
+Measured heights written back; the column refusal for the person's drags;
+renderer and stream performance; board links (BA-07); the PRs-lead prompt;
+auto-layout of pages; scrolling inside frames; mobile; cross-session links.
 
 ## Acceptance criteria
+
+Remaining (2026-10-11):
+
+- [ ] `board.patch` adds a page with `h: "content"` and refuses one with a
+  numeric `h`; `board.read` returns it as written; a board of numeric-`h`
+  pages decodes and draws as before, and `set` moves one to `"content"` but
+  refuses moving it back.
+- [ ] An arrow to a content page attaches at its top; routing avoids its
+  column; `board.image` draws it open below; `boardPlace` never places under
+  it; an agent adding a box under it is refused with the column wording,
+  beside it succeeds, and the person's drag under it is kept.
+- [ ] Open boards totalling 7 MiB in one conversation are accepted and 9 MiB
+  refuse; a 1.9 MiB board is accepted and a 2.1 MiB board refuses with "a
+  board holds 2 MiB"; a write that would take the whole snapshot past 32 MiB
+  refuses with the snapshot wording.
+- [ ] Guidance and catalogue tests assert `h: "content"` and the new caps.
+
+Built (2026-10-09, at the budgets of that day):
 
 - [x] Nine open boards in one conversation totalling under 2 MiB are accepted;
   a 65th board refuses with the count wording, listing the boards.
@@ -85,7 +118,8 @@ cross-session links.
 
 ## Done clause
 
-Done when an agent can put any number of pages on one board up to 1 MiB, every
+Done when an agent can put any number of `h: "content"` pages on one board up
+to 2 MiB without stating a height, nothing it draws lands under a page, every
 cap it meets names the pattern that fits, and no close ever drops a board.
 
 ## Owned paths
@@ -100,6 +134,12 @@ cap it meets names the pattern that fits, and no close ever drops a board.
   (closed-board files, start-up sweep, migration)
 - `packages/tend/src/agent-guidance.ts`, `packages/tend/src/catalogue.ts`
   (a board.patch sentence naming the caps) and their tests; `docs/board-authoring.md`
+- For the 2026-10-11 scope also: `packages/boards/src/board-fit.ts`,
+  `board-svg.ts`, `board-route.ts` and `board-anchors.ts`;
+  `packages/kit/src/board-authoring/occupied-space.ts`; the html `h` decoders in
+  `packages/renderer/src/boards/board-stream.ts` and
+  `apps/daemon/src/transport/daemon-channel-client.ts`; `fittedPages` in
+  `packages/renderer/src/boards/BoardCanvas.tsx`; and their tests
 - this folder
 
 ## Comments
@@ -143,3 +183,9 @@ packages/kit/src/board-authoring packages/renderer/src/boards` (2303 pass) and
 (384 pass); `npx tsc --noEmit -p packages/renderer`;
 `npx tsc --project tsconfig.json --noEmit`;
 `PATH="/opt/homebrew/bin:$PATH" bun run check-deps`.
+
+2026-10-11 — Brian overrode the 2026-10-09 re-scope: `h: "content"` is the only
+form for new pages; a content page owns the column below its top, refused for
+agents only; budgets grow to 8 MiB per conversation and 2 MiB per board; one
+file per closed board with no cap stands as built. Back to ready-for-agent for
+the remaining scope above.
