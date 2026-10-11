@@ -16,6 +16,7 @@ import { expect, test } from "bun:test"
 
 import { INSPECT_LONE_PREVIOUS_BUILD, RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
 import {
+  CLEAR_ORPHAN_PREVIOUS_BUILDS,
   CLEAR_PERSISTENT_CANDIDATE_START,
   decodePersistentActiveCustody,
   INSPECT_PERSISTENT_ACTIVE_CUSTODY,
@@ -127,6 +128,9 @@ record() {
   printf '%s\\n' "$1" > "$root/previous-build-${"a".repeat(16)}"
   chmod 600 "$root/previous-build-${"a".repeat(16)}"
 }
+orphans() {
+  /bin/sh -c ${shellQuote(CLEAR_ORPHAN_PREVIOUS_BUILDS)} tend-previous-build-orphans "$root" "$expected_uid"
+}
 ${body}
 `
 
@@ -188,6 +192,21 @@ manifest_before=$(cat "$previous/manifest.incoming")
 [ ! -e "$active/manifest.incoming" ]
 [ "$manifest_before" = "$(cat "$active/manifest")" ]
 [ "$probe_before" = "$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery leaves the promoted predecessor's record for orphan clearing", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$previous" previous
+generation "$incoming" disposable
+mv "$previous/manifest" "$previous/manifest.incoming"
+record 0.1.7
+[ "$(recover restore:active.previous-${"a".repeat(16)}:0.1.7)" = valid ]
+[ ! -e "$previous" ]
+[ -e "$root/previous-build-${"a".repeat(16)}" ]
+[ "$(orphans)" = previous-build-orphans-cleared-v1 ]
+[ ! -e "$root/previous-build-${"a".repeat(16)}" ]
 `))
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
 }, 30_000)

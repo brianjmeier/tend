@@ -90,6 +90,7 @@ import {
   type RemoteUserServicePlan,
 } from "./remote-user-service"
 import {
+  CLEAR_ORPHAN_PREVIOUS_BUILDS,
   CLEAR_PERSISTENT_CANDIDATE_START,
   CLEAR_PREVIOUS_BUILD,
   decodePreviousBuild,
@@ -1593,6 +1594,14 @@ export const createRemoteDaemonProvisioner = (options: {
     if (state !== "valid" && state !== "invalid" && state !== "missing") {
       throw unavailable(options.connection.id)
     }
+    await requireSuccess([
+      "sh",
+      "-c",
+      CLEAR_ORPHAN_PREVIOUS_BUILDS,
+      "tend-previous-build-orphans",
+      plan.root,
+      remoteUid,
+    ])
     return state
   }
 
@@ -3301,6 +3310,14 @@ export const createRemoteDaemonProvisioner = (options: {
                 root,
                 remoteUid,
                 previousActive,
+              ])
+              await requireSuccess([
+                "sh",
+                "-c",
+                CLEAR_ORPHAN_PREVIOUS_BUILDS,
+                "tend-previous-build-orphans",
+                root,
+                remoteUid,
               ])
               await requireSuccess([
                 "sh",

@@ -11,6 +11,7 @@ import {
   observePersistentActiveCustody,
   persistentStartIntentLine,
   CLEAR_PERSISTENT_CANDIDATE_START,
+  CLEAR_ORPHAN_PREVIOUS_BUILDS,
   CLEAR_PREVIOUS_BUILD,
   MARK_PERSISTENT_CANDIDATE_START,
   READ_PREVIOUS_BUILD,
@@ -232,6 +233,63 @@ describe("persistent active custody", () => {
         const refused = run(directory, READ_PREVIOUS_BUILD, "tend-previous-build-read", previousOf(directory))
         expect({ label, refused: refused.exitCode !== 0 }).toEqual({ label, refused: true })
       }
+    } finally {
+      await Promise.all(created.map((directory) => rm(directory, { recursive: true, force: true })))
+    }
+  }, 30_000)
+
+  test.skipIf(!hasShellFixture)("orphaned predecessor records are removed and live ones kept", async () => {
+    const held = "a".repeat(16)
+    const orphan = "b".repeat(16)
+    const created: string[] = []
+    const makeRoot = async (): Promise<string> => {
+      const directory = await mkdtemp(join(tmpdir(), "tend-previous-orphans-"))
+      await chmod(directory, 0o700)
+      created.push(directory)
+      return directory
+    }
+    const clearOrphans = (directory: string) =>
+      fixtureCommand(directory, [
+        "/bin/sh",
+        "-c",
+        CLEAR_ORPHAN_PREVIOUS_BUILDS,
+        "tend-previous-build-orphans",
+        directory,
+        expectedUid,
+      ])
+    const names = async (directory: string): Promise<readonly string[]> =>
+      (await readdir(directory)).sort()
+
+    try {
+      const live = await makeRoot()
+      await mkdir(join(live, `active.previous-${held}`), { mode: 0o700 })
+      await Promise.all([
+        writeFile(join(live, `previous-build-${held}`), "0.1.6\n", { mode: 0o600 }),
+        writeFile(join(live, `previous-build-${orphan}`), "0.1.7\n", { mode: 0o600 }),
+        writeFile(join(live, "unrelated"), "keep\n", { mode: 0o600 }),
+      ])
+      const cleared = clearOrphans(live)
+      expect({ exitCode: cleared.exitCode, stdout: cleared.stdout?.toString() ?? "" }).toEqual({
+        exitCode: 0,
+        stdout: "previous-build-orphans-cleared-v1\n",
+      })
+      expect(await names(live)).toEqual([`active.previous-${held}`, `previous-build-${held}`, "unrelated"])
+
+      const malformed = await makeRoot()
+      await Promise.all([
+        writeFile(join(malformed, `previous-build-${orphan}`), "0.1.7\n", { mode: 0o600 }),
+        writeFile(join(malformed, "previous-build-xyz"), "0.1.7\n", { mode: 0o600 }),
+      ])
+      expect(clearOrphans(malformed).exitCode).not.toBe(0)
+      expect(await names(malformed)).toEqual([`previous-build-${orphan}`, "previous-build-xyz"])
+
+      const open = await makeRoot()
+      await Promise.all([
+        writeFile(join(open, `previous-build-${orphan}`), "0.1.7\n", { mode: 0o600 }),
+        writeFile(join(open, `previous-build-${held}`), "0.1.6\n", { mode: 0o644 }),
+      ])
+      expect(clearOrphans(open).exitCode).not.toBe(0)
+      expect(await names(open)).toEqual([`previous-build-${held}`, `previous-build-${orphan}`])
     } finally {
       await Promise.all(created.map((directory) => rm(directory, { recursive: true, force: true })))
     }

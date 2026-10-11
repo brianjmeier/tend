@@ -421,3 +421,38 @@ rm -- "$target"
 sync -f "$root"
 printf 'previous-build-cleared-v1\\n'
 `
+
+export const CLEAR_ORPHAN_PREVIOUS_BUILDS = `
+set -eu
+[ "$#" = 2 ]
+root=$1
+expected_uid=$2
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+${PREVIOUS_BUILD_RECORD_CHECKS}
+records=$(find "$root" -mindepth 1 -maxdepth 1 -name 'previous-build-*' -printf '%f\\n') || exit 1
+records=$(printf '%s\\n' "$records" | sort) || exit 1
+orphan_names=''
+while IFS= read -r name; do
+  case "$name" in
+    '') ;;
+    *)
+      printf '%s\\n' "$name" | grep -Eq '^previous-build-[0-9a-f]{16}$' || exit 1
+      suffix=\${name#previous-build-}
+      if [ ! -e "$root/active.previous-$suffix" ] && [ ! -L "$root/active.previous-$suffix" ]; then
+        previous_build_record "$root" "$expected_uid" "active.previous-$suffix" > /dev/null || exit 1
+        orphan_names="$orphan_names
+$name"
+      fi ;;
+  esac
+done <<TEND_ORPHAN_PREVIOUS_BUILDS
+$records
+TEND_ORPHAN_PREVIOUS_BUILDS
+for orphan_name in $orphan_names; do
+  rm -- "$root/$orphan_name"
+done
+sync -f "$root"
+printf 'previous-build-orphans-cleared-v1\\n'
+`

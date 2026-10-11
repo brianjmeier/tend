@@ -242,6 +242,7 @@ const fakeConnection = (
       if (command[3] === "tend-gc") return gcAnswer(options?.signal)
       if (command[3] === "tend-recovery-previous-inspect") return inspectAnswer()
       if (command[3] === "tend-recover") return recoverAnswer()
+      if (command[3] === "tend-previous-build-orphans") return result(0, "previous-build-orphans-cleared-v1\n")
       const response = answer(command, options?.stdin)
       return command[3] === "tend-start" &&
         response.exitCode === 0 &&
@@ -1081,6 +1082,23 @@ test("persistent authority upgrades an older exact service before forwarding its
     ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
     ["/tmp/tend-ssh-501/remote.sock", "/tmp/tend-daemon-1000/tend.sock"],
   ])
+})
+
+test("an orphaned predecessor record is cleared after its generation and after recovery", async () => {
+  const { fake, provisioner } = persistentUpgradeFixture("ready")
+  await provisioner.deploy()
+  const commandAt = (label: string) =>
+    fake.calls.findIndex((call) => call.argv[3] === label)
+  const orphanAts = fake.calls
+    .map((call, index) => ({ index, label: call.argv[3] ?? "" }))
+    .filter((call) => call.label === "tend-previous-build-orphans")
+    .map((call) => call.index)
+  const recoverAt = commandAt("tend-recover")
+  const cleanAt = commandAt("tend-active-clean-previous")
+  expect(recoverAt).toBeGreaterThanOrEqual(0)
+  expect(cleanAt).toBeGreaterThanOrEqual(0)
+  expect(orphanAts.some((index) => index > recoverAt && index < cleanAt)).toBe(true)
+  expect(orphanAts.some((index) => index > cleanAt)).toBe(true)
 })
 
 test("replacing an older remote build reports the convergence before the service stops", async () => {
@@ -2317,6 +2335,7 @@ describe("remote Tend daemon provisioning", () => {
           return result(0)
         }
         if (remote.includes("'tend-recover'")) return result(0, "valid\n")
+        if (remote.includes("'tend-previous-build-orphans'")) return result(0, "previous-build-orphans-cleared-v1\n")
         if (remote.includes("tend-prepare")) return result(0)
         if (remote.includes("/v1/health")) return result(0, health())
         if (argv.includes("exit")) return result(0)
@@ -2447,6 +2466,7 @@ describe("remote Tend daemon provisioning", () => {
         }
         if (command[3] === "tend-recover") return result(0, "valid\n")
         if (command[3] === "tend-recovery-previous-inspect") return result(0, "no-previous\n")
+        if (command[3] === "tend-previous-build-orphans") return result(0, "previous-build-orphans-cleared-v1\n")
         if (command[0] === "curl") return result(0, health())
         throw new Error(`unexpected command: ${argv.join(" ")}`)
       },
