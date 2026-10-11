@@ -712,7 +712,7 @@ export function TendApp({
           if (["duplicate-id", "reload-failing"].includes(station.frame?.kind ?? "")) {
             return finish(new Error(`Station ${stationId} failed to load its pending configuration.`))
           }
-          if (["station-unavailable", "provisioning", "reconnecting"].includes(station.frame?.kind ?? "")) {
+          if (["station-unavailable", "provisioning", "building", "reconnecting"].includes(station.frame?.kind ?? "")) {
             if (!isOutstanding) return finish(new Error(`Station ${stationId} is unavailable while applying configuration.`))
           }
         }

@@ -149,6 +149,7 @@ describe("frameOf", () => {
       "station-unavailable",
       "duplicate-id",
       "provisioning",
+      "building",
       "reconnecting",
       "reload-failing",
       "unpinned-activation",
@@ -163,6 +164,27 @@ describe("frameOf", () => {
       "carry-run-failed",
       "carry-failed",
     ])
+  })
+
+  test("building stands after provisioning and before reconnecting", () => {
+    expect(
+      frameOf([
+        { kind: "reconnecting", detail: "dev-brian answered nothing for 20s" },
+        { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+      ]),
+    ).toEqual({
+      kind: "building",
+      detail: "Building this station; it goes live when its build finishes.",
+    })
+    expect(
+      frameOf([
+        { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+        { kind: "provisioning", detail: "Uploading the Tend daemon to dev-brian…" },
+      ]),
+    ).toEqual({
+      kind: "provisioning",
+      detail: "Uploading the Tend daemon to dev-brian…",
+    })
   })
 })
 

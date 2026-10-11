@@ -101,6 +101,7 @@ export const FRAME_KINDS = Object.freeze([
   "station-unavailable",
   "duplicate-id",
   "provisioning",
+  "building",
   "reconnecting",
   "reload-failing",
   "unpinned-activation",

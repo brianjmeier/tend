@@ -714,6 +714,32 @@ test("boot restores the last-good controller, view and session when current sour
   expect(stationsOf(restarted.writer).find(c => c.id === "retained")?.conditions).toEqual([])
 })
 
+test("a restart that serves before its first pass marks each station building, refuses its calls, and reconcile clears it", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  await restarted.host.markStationsBuilding()
+  expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([
+    { kind: "building", detail: "Building this station; it goes live when its build finishes." },
+  ])
+  await expect(restarted.host.invokeAction("workers", "version", {})).rejects.toThrow('The station "workers" is still building; it takes calls once it is live.')
+  await restarted.host.reconcileBeforeServing()
+  expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([])
+  expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({ answer: "pinned" })
+})
+
+test("a station with no record still refuses as not running while the board is building", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  await restarted.host.markStationsBuilding()
+  await expect(restarted.host.invokeAction("ghost", "version", {})).rejects.toThrow('The station "ghost" is not running.')
+})
+
 test("a remote identity replacement proves its transfer before retiring the previous owner", async () => {
   let active: string | undefined
   let breakCollection = false

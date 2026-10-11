@@ -54,6 +54,7 @@ describe("the signals", () => {
   test("reads no other frame that way", () => {
     for (const kind of [
       "provisioning",
+      "building",
       "loop-failing",
       "station-unavailable",
       "reload-failing",
