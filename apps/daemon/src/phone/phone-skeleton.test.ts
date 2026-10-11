@@ -45,6 +45,9 @@ import { installScreenMark } from "../../../../packages/kit/src/screen"
 import type { StationHost } from "../stations/station-hosting"
 import type { DaemonServer } from "../transport/daemon-server"
 import { createPhoneGateway, gatewayDocumentAt, type PhoneGateway } from "./phone-gateway"
+import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
+import { realClock } from "../runtime/timers"
+import { LINE_AUDIENCE_HEADER } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { SessionHost } from "../sessions/session-host"
 import type { StateWriter } from "../state/state-writer"
 import { bootTestHosting, serveTestDaemon, testProcedures } from "../test-support/test-daemon"
@@ -62,6 +65,7 @@ type World = {
 
 const running: World[] = []
 const screenStops: Array<() => void> = []
+const openLines: SealedLine[] = []
 let restoreRendererEnvironment = () => {}
 
 beforeEach(() => {
@@ -87,6 +91,7 @@ beforeEach(() => {
 afterEach(async () => {
   cleanup()
   for (const stop of screenStops.splice(0)) stop()
+  for (const line of openLines.splice(0)) line.close()
   restoreRendererEnvironment()
   for (const world of running.splice(0)) {
     await Promise.all([world.server.stop(), world.sessions.stop(), world.gateway.stop()])
@@ -150,24 +155,30 @@ type PageNetworkCall = {
   readonly path: string
 }
 
-const pageNetwork = (base: string) => {
+const pageNetwork = (line: SealedLine, stamp: string) => {
   let cookie: string | undefined
   let connected = true
   let connection = new AbortController()
   const calls: PageNetworkCall[] = []
   const doFetch = async (input: string, init?: RequestInit): Promise<Response> => {
-    const url = new URL(input, base)
+    const url = new URL(input, "http://phone.local")
     calls.push({ method: init?.method ?? "GET", path: url.pathname })
     if (!connected) throw new TypeError("the phone's network is offline")
     const headers = new Headers(init?.headers)
     if (cookie !== undefined) headers.set("cookie", cookie)
-    const response = await fetch(url.href, {
-      ...init,
-      headers,
+    const response = await line.fetch(url.pathname + url.search, {
+      method: init?.method ?? "GET",
+      headers: Object.fromEntries(headers),
+      ...(typeof init?.body === "string" ? { body: init.body } : {}),
       signal: connection.signal,
     })
     const set = response.headers.get("set-cookie")
     if (set !== null) cookie = set.split(";")[0]
+    if (url.pathname === "/v1/session/nonce") {
+      const stamped = new Headers(response.headers)
+      stamped.set(LINE_AUDIENCE_HEADER, stamp)
+      return new Response(response.body, { status: response.status, headers: stamped })
+    }
     return response
   }
   return {
@@ -195,26 +206,32 @@ const memoryStore = (): DeviceStore => {
 }
 
 const openPairedPhone = async (world: World, clock: ManualTimers) => {
-  const { url } = await socketRpc(world, "gateway.configure", { enabled: true })
-  const network = pageNetwork(url as string)
+  await socketRpc(world, "gateway.configure", { enabled: true })
+  const status = await socketRpc(world, "gateway.status")
+  const lan = (status.lines as Array<{ kind: string; url: string }>).find((candidate) => candidate.kind === "lan")!
+  const fingerprint = status.fingerprint as string
+  const socket = new WebSocket(lan.url) as unknown as SealSocket
+  const line = await openSealedLine({ timers: realClock, socket, fingerprint })
+  openLines.push(line)
+  const network = pageNetwork(line, `home.${fingerprint}`)
 
   const minted = await socketRpc(world, "devices.pair")
   const code = (minted.code as { code: string }).code
   const credential = createDeviceCredentialPort({
-    subtle: undefined,
+    subtle: crypto.subtle,
     vault: createMemoryKeyVault(),
     store: memoryStore(),
-    now: () => 0,
+    now: clock.now,
   })
   const enrolment = await credential.enrol()
   const paired = await network.fetch("/v1/pair", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, name: "the skeleton's phone" }),
+    body: JSON.stringify({ code, name: "the skeleton's phone", publicKey: enrolment.publicKey }),
   })
   expect(paired.status).toBe(200)
   const answer = (await paired.json()) as { deviceId: string; token?: string }
-  const device = await enrolment.remember(answer.deviceId, answer.token)
+  const device = await enrolment.remember(answer.deviceId, undefined)
   const client = createPageTendClient({ buildRule: sameVersion, isolatedViews: null,
     fetch: network.fetch,
     session: createSessionPort({ fetch: network.fetch, credential, device }),
@@ -230,6 +247,9 @@ const postsTo = (
   path: string,
 ): readonly PageNetworkCall[] =>
   calls.filter((call) => call.method === "POST" && call.path === path)
+
+const proofCalls = (calls: readonly PageNetworkCall[]): number =>
+  calls.filter((call) => call.path === "/v1/session" || call.path === "/v1/session/nonce").length
 
 describe("the phone's walking skeleton", () => {
   test("a station on disk renders on a paired phone through the real arm, a verb round-trips, a revoke lands on the pairing sentence", async () => {
@@ -316,19 +336,19 @@ describe("the phone's walking skeleton", () => {
     expect(view.container.querySelector("[data-page-header] [aria-label='More']")).toBeNull()
     expect(postsTo(network.calls, "/v1/rpc/sessions.archive")).toHaveLength(writesBefore)
 
-    const proofsBeforeRetry = postsTo(network.calls, "/v1/session").length
+    const proofsBeforeRetry = proofCalls(network.calls)
     await act(async () => {
       fireEvent.click(retry)
     })
     await waitFor(() => {
-      expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeRetry + 1)
+      expect(proofCalls(network.calls)).toBe(proofsBeforeRetry + 1)
       expect(clock.pending()).toContain(REOPEN_LADDER_MS[0])
     })
     expect(main.getAttribute("aria-disabled")).toBe("true")
     expect(main.textContent).toContain("worker one")
     expect(view.getByRole("alert").textContent).toContain("daemon lost")
 
-    const proofsBeforeReconnect = postsTo(network.calls, "/v1/session").length
+    const proofsBeforeReconnect = proofCalls(network.calls)
     network.reconnect()
     await act(async () => {
       await clock.next()
@@ -339,7 +359,7 @@ describe("the phone's walking skeleton", () => {
     expect(main.hasAttribute("aria-disabled")).toBe(false)
     expect(view.queryByRole("alert")).toBeNull()
     expect(main.textContent).toContain("worker one")
-    expect(postsTo(network.calls, "/v1/session")).toHaveLength(proofsBeforeReconnect)
+    expect(proofCalls(network.calls)).toBe(proofsBeforeReconnect)
 
     fireEvent.click(view.getByText("worker one"))
     const headerMore = () => view.container.querySelector("[data-page-header] [aria-label='More']") as HTMLElement | null

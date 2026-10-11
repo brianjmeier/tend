@@ -38,9 +38,7 @@ import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/ho
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
-  encodeLineAudience,
   HOME_ROUTE,
-  LINE_AUDIENCE_HEADER,
   ORIGIN_REFUSED_CODE,
   PAIR_BURNT_CODE,
   PAIR_REFUSED_CODE,
@@ -71,6 +69,7 @@ export const PAIRING_CODE_MAX_ATTEMPTS = 5
 export const LAST_SEEN_WRITE_INTERVAL_MS = 60_000
 export const GATEWAY_RESPONSE_BOUND = 1024 * 1024
 export const PHONE_APP_MISSING_SENTENCE = "The phone app was not built into this Tend."
+export const PLAIN_REFUSED_SENTENCE = "Open Tend with the Tend app on your phone."
 
 export type GatewayDevice = {
   readonly id: string
@@ -485,7 +484,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
   }
 }
 
-type DoorLabel = { readonly route: string | undefined; readonly direct: boolean; readonly secrets: boolean }
+type DoorLabel = { readonly route: string | undefined; readonly secrets: boolean }
 
 /** The SSH activation adapter takes only this port, not the gateway's phone
  * routes. It must run its final recheck, credential/pin publication and any
@@ -583,9 +582,8 @@ export const createPhoneGateway = async (options: {
     clock: { now, ...options.timers },
     random: options.random,
   })
-  const homeDoor: DoorLabel = { route: HOME_ROUTE, direct: false, secrets: true }
-  const directArm: DoorLabel = { route: HOME_ROUTE, direct: true, secrets: true }
-  const machineDoor: DoorLabel = { route: options.machineRoute, direct: false, secrets: false }
+  const homeDoor: DoorLabel = { route: HOME_ROUTE, secrets: true }
+  const machineDoor: DoorLabel = { route: options.machineRoute, secrets: false }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
     if (placement === "relay-only" && options.relay !== undefined) {
@@ -626,9 +624,6 @@ export const createPhoneGateway = async (options: {
       now,
     })
   }
-  /* The arm has two doors on one port: the private address the phone
-     types at home, and loopback — where anything that forwards to the arm
-     speaks to, so a Wi-Fi change never moves it. */
   let door: ArmSocket | undefined
   let loopbackDoor: ArmSocket | undefined
   let ipv6Door: { socket: ArmSocket; address: string } | undefined
@@ -871,7 +866,7 @@ export const createPhoneGateway = async (options: {
     })
   }
 
-  const servePair = async (request: Request, via: DoorLabel): Promise<Response> => {
+  const servePair = async (request: Request): Promise<Response> => {
     const body = await readJsonBody(request)
     if (body instanceof Response) return body
     if (
@@ -885,14 +880,8 @@ export const createPhoneGateway = async (options: {
     if (body.publicKey !== undefined && publicKey === undefined) {
       return errorResponse("Pairing takes a P-256 public key, or none.")
     }
-    /* A new device on the sealed home door must carry its own key. Keep the
-       direct HTTP arm's LAN bearer compatibility;
-       a keyless sealed request cannot spend a live pairing code. */
-    if (!via.direct && publicKey === undefined) {
-      return errorResponse("A secure phone connection requires a P-256 public key.", {
-        status: 403,
-        code: PAIR_REFUSED_CODE,
-      })
+    if (publicKey === undefined) {
+      return errorResponse("A secure phone connection requires a P-256 public key.", { status: 403, code: PAIR_REFUSED_CODE })
     }
     const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
     switch (outcome.kind) {
@@ -1020,15 +1009,9 @@ export const createPhoneGateway = async (options: {
     if (document.home === undefined && pathname === "/v1/pair") {
       return new Response(null, { status: 404 })
     }
-    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request, via)
+    if (request.method === "POST" && pathname === "/v1/pair") return servePair(request)
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
-      const audience = via.direct ? audienceAt(via) : undefined
-      return Response.json({ nonce: sessions.nonce() }, {
-        headers: {
-          "cache-control": "no-store",
-          ...(audience === undefined ? {} : { [LINE_AUDIENCE_HEADER]: encodeLineAudience(audience) }),
-        },
-      })
+      return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
     }
     if (request.method === "POST" && pathname === "/v1/session") return serveSession(request, via)
 
@@ -1238,6 +1221,9 @@ export const createPhoneGateway = async (options: {
   }
 
 
+  const answerPlain = async (): Promise<Response> =>
+    new Response(PLAIN_REFUSED_SENTENCE, { status: 426, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } })
+
   const startListening = async (): Promise<void> => {
     if (
       placement === "relay-only" ||
@@ -1247,11 +1233,10 @@ export const createPhoneGateway = async (options: {
       return
     }
     const hostname = bindAddress()
-    const answerDirect = (request: Request) => answer(request, directArm)
-    const opened = listen({ timers: options.timers, hostname, port: document.port, fetch: answerDirect, pipe: armPipe })
+    const opened = listen({ timers: options.timers, hostname, port: document.port, fetch: answerPlain, pipe: armPipe })
     if (hostname !== "127.0.0.1" && hostname !== "localhost") {
       try {
-        loopbackDoor = listen({ timers: options.timers, hostname: "127.0.0.1", port: opened.port, fetch: answerDirect, pipe: armPipe })
+        loopbackDoor = listen({ timers: options.timers, hostname: "127.0.0.1", port: opened.port, fetch: answerPlain, pipe: armPipe })
       } catch (error) {
         await opened.stop()
         throw new Error(
@@ -1267,7 +1252,7 @@ export const createPhoneGateway = async (options: {
     if (ipv6 !== undefined && options.bind === undefined) {
       try {
         ipv6Door = {
-          socket: listen({ timers: options.timers, hostname: ipv6.address, port: opened.port, fetch: answerDirect, pipe: armPipe }),
+          socket: listen({ timers: options.timers, hostname: ipv6.address, port: opened.port, fetch: answerPlain, pipe: armPipe }),
           address: ipv6.address,
         }
       } catch (error) {
