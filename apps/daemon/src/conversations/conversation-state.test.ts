@@ -131,6 +131,16 @@ describe("the run pill", () => {
   })
 })
 
+describe("the program's own background work", () => {
+  test("the background event sets the open-task count and clears it back to none", () => {
+    expect(initialConversationState(1).backgroundTasks).toBe(0)
+    const opened = fold([{ kind: "background", tasks: 2 }])
+    expect(opened.backgroundTasks).toBe(2)
+    const closed = fold([{ kind: "background", tasks: 0 }], opened)
+    expect(closed.backgroundTasks).toBe(0)
+  })
+})
+
 describe("the usage limit", () => {
   const warning = { window: "seven_day", resetsAt: "2026-09-23T03:00:00.000Z", utilization: 0.42, exhausted: false, detail: "42% used." }
   const spent = { window: "five_hour", resetsAt: "2026-09-16T16:20:00.000Z", exhausted: true, detail: "You've hit your usage limit." }

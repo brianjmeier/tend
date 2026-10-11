@@ -118,7 +118,7 @@ const handDrivenPiChild = () => {
   }
 }
 
-const controlledPiChild = (heldVerb: "respond" | "abort" = "respond") => {
+const controlledPiChild = (heldVerb: "respond" | "abort" | "prompt" = "respond") => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
   const stdout = new ReadableStream<Uint8Array>({ start(controller) { emit = (bytes) => { controller.enqueue(bytes) } } })
@@ -130,7 +130,7 @@ const controlledPiChild = (heldVerb: "respond" | "abort" = "respond") => {
   let isHolding = true
   let isRefusing = false
   const answer = (id: string, command: string): void => {
-    const holds = heldVerb === "abort" ? command === "abort" : id.includes("#respond")
+    const holds = heldVerb === "abort" ? command === "abort" : heldVerb === "prompt" ? command === "prompt" : id.includes("#respond")
     if (holds && isHolding) { held.push({ id, command }); return }
     if (holds && isRefusing) { speak({ type: "response", id, command, success: false, error: "the proof read refused" }); return }
     speak({ type: "response", id, command, success: true, data: {} })
@@ -174,6 +174,23 @@ const immediateAckProgram = (id: string): AgentProgramSpawn => {
   const transport: ConversationTransport = {
     ...pi,
     encode: (request, station) => request.kind === "respond" ? [] : pi.encode(request, station),
+  }
+  return { id, effort: { kind: "none" }, transport, command: () => ({ executable: PRESENT, args: [] }) }
+}
+
+const backgroundProgram = (id: string): AgentProgramSpawn => {
+  const pi = piTransport()
+  const transport: ConversationTransport = {
+    ...pi,
+    decode: (frame, previous, context) => {
+      if (typeof frame === "object" && frame !== null) {
+        const spoken = frame as { readonly type?: unknown; readonly tasks?: unknown }
+        if (spoken.type === "background_test" && typeof spoken.tasks === "number") {
+          return { events: [{ kind: "background", tasks: spoken.tasks }], memo: previous }
+        }
+      }
+      return pi.decode(frame, previous, context)
+    },
   }
   return { id, effort: { kind: "none" }, transport, command: () => ({ executable: PRESENT, args: [] }) }
 }
@@ -1580,6 +1597,28 @@ describe("the conversation host", () => {
     await until(() => runOf(writer, id).summary.contextPercent === 5 ? true : undefined, "the second reading on the record")
     expect(summarizeConversation(host.transcript(id)!).contextPercent).toBe(5)
     expect(contextPercentOf(host.transcript(id)!.chips)).toBe(5)
+  })
+
+  test("a conversation spawned with a first prompt reads running from its first write, and a refused first prompt still refuses the spawn", async () => {
+    const child = controlledPiChild("prompt")
+    const { host, writer } = await world({ spawnProcess: () => child.process as never })
+    const documents: StateDocument[] = []
+    const unsubscribe = writer.subscribe(document => documents.push(document))
+    try {
+      const spawning = host.spawnInto("workers", { displayName: "Prompted", program: fakeProgram, prompt: "first words" })
+      const id = await until(() => writer.current().stations.flatMap(station => station.sessions).find(session => session.displayName === "Prompted")?.id, "the record")
+      await until(() => child.written.some(frame => frame.type === "prompt") ? true : undefined, "the held first prompt")
+      expect(host.transcript(id)?.status).toBe("running")
+      const summaries = documents.flatMap(document => {
+        const session = document.stations.flatMap(station => station.sessions).find(candidate => candidate.id === id)
+        return session?.run?.kind === "conversation" ? [session.run.summary] : []
+      })
+      const firstWritten = summaries.filter(summary => summary.revision > 0).sort((a, b) => a.revision - b.revision)[0]
+      expect(firstWritten?.status).toBe("running")
+      child.refuse()
+      await expect(spawning).rejects.toThrow(/refused its first prompt/)
+      expect(recordOf(writer, id)).toBeUndefined()
+    } finally { unsubscribe() }
   })
 
   test("a resting read without the program at hand shapes the record through a transport this daemon has seen, and reads empty before one", async () => {
@@ -9391,6 +9430,38 @@ describe("releasing idle conversations", () => {
     expect(recordOf(writer, id)?.alive).toBe(true)
     await clock.advance(IDLE_MS)
     await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release after the second settle")
+  })
+
+  test("a revived conversation given a later prompted turn is not released at the first timer's deadline but afterIdleMinutes after the later settle", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await host.spawnInto("workers", { displayName: "Revived turn", program: fakeProgram })
+    await host.rest(id)
+    await host.revive(id, { program: fakeProgram })
+    await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS - 60_000)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "later attempt" }), "later attempt")
+    await clock.advance(60_000)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release after the later settle")
+  })
+
+  test("an idle conversation with its program's own background work open is not released until a background event closes it", async () => {
+    const clock = manualTimers({ startsAt: 0 })
+    const child = controlledPiChild()
+    const { host, writer } = await world({ hostTimers: clock.timers, hostClock: clock, spawnProcess: () => child.process as never })
+    await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: MINUTES } } }))
+    const { id } = await host.spawnInto("workers", { displayName: "Background", program: backgroundProgram("fake-pi-background") })
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    child.speak({ type: "background_test", tasks: 1 })
+    await until(() => host.transcript(id)?.backgroundTasks === 1 ? true : undefined, "the open task")
+    await clock.advance(IDLE_MS)
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    child.speak({ type: "background_test", tasks: 0 })
+    await until(() => host.transcript(id)?.backgroundTasks === 0 ? true : undefined, "the closed task")
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release after the background work ended")
   })
 
   test("with no release written, a settled conversation stays", async () => {

@@ -981,6 +981,7 @@ type Running = {
   transcriptReadGeneration: number
   stop: ConversationStop
   turnSequence: number
+  activity: number
   isTurnOver: boolean
   programQueue: readonly ConversationQueued[]
   continuationStop?: { readonly turn: number; accepted: boolean; settled: boolean }
@@ -1706,6 +1707,7 @@ export const createConversationHost = (options: {
   const hearContinuation = (entry: Running, event: ConversationEvent): void => {
     if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") {
       entry.turnSequence += 1
+      entry.activity += 1
       entry.continuationStop = undefined
     }
     if (event.kind === "settled" && entry.continuationStop?.turn === entry.turnSequence) entry.continuationStop.settled = true
@@ -1752,6 +1754,13 @@ export const createConversationHost = (options: {
     entry.state = reduceConversationEvent(entry.state, { kind: "status", status }).state
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     writeSummaryReported(entry)
+  }
+
+  const markRunning = (entry: Running): void => {
+    wearStatus(entry, "running")
+    markedRunning.add(entry)
+    entry.activity += 1
+    options.turnBegan(entry.sessionId)
   }
 
   const programOf = (entry: Running): string => {
@@ -1902,6 +1911,7 @@ export const createConversationHost = (options: {
       transcriptReadGeneration: 0,
       stop: "none",
       turnSequence: 0,
+      activity: 0,
       isTurnOver: true,
       programQueue: [],
       nativeContinue: false,
@@ -2179,6 +2189,7 @@ export const createConversationHost = (options: {
         await removeRecord()
         throw error
       }
+      if (input.prompt !== undefined && input.prompt !== "") markRunning(entry)
       await startLane(entry, async () => {
         const worn = await wearConfigured(entry, configured)
         if (worn !== undefined) speakably(`The conversation refused its configuration: ${worn}.`)
@@ -2238,11 +2249,11 @@ export const createConversationHost = (options: {
 
   const isReleasable = (entry: Running): boolean =>
     entry.state.status === "idle" && entry.state.busy === null && entry.state.pendingRequests.length === 0 &&
-    entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
+    entry.state.backgroundTasks === 0 && entry.programQueue.length === 0 && heldQueueOf(entry.sessionId).length === 0
 
-  const release = (entry: Running, turn: number): Promise<void> =>
+  const release = (entry: Running, activity: number): Promise<void> =>
     withGate(entry.sessionId, async () => {
-      if (running.get(entry.sessionId) !== entry || entry.turnSequence !== turn || !isReleasable(entry)) return
+      if (running.get(entry.sessionId) !== entry || entry.activity !== activity || !isReleasable(entry)) return
       await stopResting(entry.sessionId, entry, "idle")
     })
 
@@ -2250,15 +2261,15 @@ export const createConversationHost = (options: {
 
   const armRelease = (entry: Running): void => {
     const minutes = writer.current().agents?.release?.afterIdleMinutes
-    if (minutes === undefined || !entry.scope.accepting || !isReleasable(entry) || releaseArmed.get(entry) === entry.turnSequence) return
-    const turn = entry.turnSequence
-    releaseArmed.set(entry, turn)
+    if (minutes === undefined || !entry.scope.accepting || !isReleasable(entry) || releaseArmed.get(entry) === entry.activity) return
+    const activity = entry.activity
+    releaseArmed.set(entry, activity)
     entry.scope.runFork(foreignCallback<void>((settle) => {
       const timer = timers.setTimeout(() => { settle.succeed(undefined) }, minutes * 60_000)
       return () => { timers.clearTimeout(timer) }
     }).pipe(Effect.andThen(Effect.sync(() => {
-      if (releaseArmed.get(entry) === turn) releaseArmed.delete(entry)
-      report(operations, () => release(entry, turn), `[tend] the idle conversation "${entry.sessionId}" could not be released:`)
+      if (releaseArmed.get(entry) === activity) releaseArmed.delete(entry)
+      report(operations, () => release(entry, activity), `[tend] the idle conversation "${entry.sessionId}" could not be released:`)
     }))))
   }
 
@@ -3006,12 +3017,9 @@ export const createConversationHost = (options: {
   const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>): Promise<CommandOutcome> => {
     const echoes = entry.transport.liveHistory === "events"
     const stopped = entry.continuationStop
-    const isMarked = entry.state.status === "idle" && running.get(entry.sessionId) === entry
-    if (isMarked) {
-      wearStatus(entry, "running")
-      markedRunning.add(entry)
-      options.turnBegan(entry.sessionId)
-    }
+    const isAlreadyMarked = markedRunning.has(entry)
+    const isMarked = isAlreadyMarked || (entry.state.status === "idle" && running.get(entry.sessionId) === entry)
+    if (isMarked && !isAlreadyMarked) markRunning(entry)
     const markedAt = statusesHeard.get(entry) ?? 0
     const sent = entry.client.request(request)
     if (echoes && running.get(entry.sessionId) === entry) {

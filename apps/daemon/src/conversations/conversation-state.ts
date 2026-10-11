@@ -66,6 +66,7 @@ export type ConversationState = {
   status: Exclude<ConversationStatus, "waiting" | "compacting" | "stopping" | "failed"> | "starting"
   hasTurnFailed: boolean
   busy: string | null
+  backgroundTasks: number
   items: readonly ConversationRow[]
   pendingRequests: readonly ConversationAskRequest[]
   statusLine: string | null
@@ -91,6 +92,7 @@ export const initialConversationState = (
   sent,
   status: "starting",
   busy: null,
+  backgroundTasks: 0,
   hasTurnFailed: false,
   items: [],
   pendingRequests: [],
@@ -286,6 +288,10 @@ export const reduceConversationEvent = (
       return { state: { ...bumped(state), limit: event.limit, isLimitNew: true }, coarse: true }
     case "settled":
       return reduceSettled(state)
+    case "background":
+      return state.backgroundTasks === event.tasks
+        ? { state: bumped(state), coarse: false }
+        : { state: { ...bumped(state), backgroundTasks: event.tasks }, coarse: true }
     case "delta":
     case "history":
     case "resume":

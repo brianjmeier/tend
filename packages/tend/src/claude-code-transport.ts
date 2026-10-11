@@ -401,6 +401,7 @@ export type ClaudeMemo = {
   readonly tools: Readonly<Record<string, string>>
   readonly compacted: boolean
   readonly statusLine: string | null
+  readonly tasks: readonly string[]
   readonly facts: {
     readonly sessionId?: string
     readonly cwd?: string
@@ -425,6 +426,7 @@ export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   tools: {},
   compacted: false,
   statusLine: null,
+  tasks: [],
   facts: {},
 })
 
@@ -764,10 +766,35 @@ const decodeInit = (memo: ClaudeMemo, frame: Record<string, unknown>, launched: 
   }
 }
 
+const TASK_DONE = new Set(["completed", "failed", "stopped", "killed"])
+
+const closeTask = (memo: ClaudeMemo, taskId: string): Fold => {
+  if (!memo.tasks.includes(taskId)) return nothing(memo)
+  const tasks = memo.tasks.filter(task => task !== taskId)
+  return { events: [{ kind: "background", tasks: tasks.length }], memo: { ...memo, tasks } }
+}
+
 const decodeSystem = (memo: ClaudeMemo, frame: Record<string, unknown>, launched: ClaudeResume | undefined): Fold => {
   switch (frame.subtype) {
     case "init":
       return decodeInit(memo, frame, launched)
+    case "task_started": {
+      const taskId = stringOf(frame.task_id)
+      if (taskId === undefined || memo.tasks.includes(taskId)) return nothing(memo)
+      const tasks = [...memo.tasks, taskId]
+      return { events: [{ kind: "background", tasks: tasks.length }], memo: { ...memo, tasks } }
+    }
+    case "task_updated": {
+      const taskId = stringOf(frame.task_id)
+      const patch = isRecord(frame.patch) ? frame.patch : undefined
+      const status = patch === undefined ? undefined : stringOf(patch.status)
+      if (taskId === undefined || status === undefined || !TASK_DONE.has(status)) return nothing(memo)
+      return closeTask(memo, taskId)
+    }
+    case "task_notification": {
+      const taskId = stringOf(frame.task_id)
+      return taskId === undefined ? nothing(memo) : closeTask(memo, taskId)
+    }
     case "status": {
       const events: ConversationEvent[] = []
       let next = memo

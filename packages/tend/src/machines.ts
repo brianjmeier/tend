@@ -487,6 +487,7 @@ export type ProgramDescription = {
 export type ConversationEvent =
   | { readonly kind: "status"; readonly status: "idle" | "running" | "exited"; readonly busy?: string }
   | { readonly kind: "settled"; readonly cursor?: string }
+  | { readonly kind: "background"; readonly tasks: number }
   | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string }
   | { readonly kind: "delta"; readonly delta: ConversationDelta }
   | {
