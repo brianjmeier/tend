@@ -71,7 +71,7 @@ const world = async (
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
-  const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -683,7 +683,7 @@ describe("the gateway arm", () => {
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -731,7 +731,7 @@ describe("the gateway arm", () => {
     })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }],
@@ -780,7 +780,7 @@ describe("the gateway arm", () => {
       bindings.push({ hostname: binding.hostname, fetch: binding.fetch, pipe: binding.pipe })
       return { port: 49152, stop: async () => {} }
     }
-    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: runtime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }, { kind: "ipv6", address: "2001:db8::1" }],

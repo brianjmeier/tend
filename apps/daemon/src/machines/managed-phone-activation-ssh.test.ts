@@ -41,7 +41,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   const homeFile = gatewayDocumentAt(stateDirectory)
   await homeFile.save({ enabled: true, port: 7420, devices: [], grantRevision: 0,
     home: { id: installationId } })
-  const home = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: runtime.scope("services"), placement: "relay-only", document: homeFile })
+  const home = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: runtime.scope("services"), placement: "relay-only", document: homeFile })
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
   const calls: string[] = []

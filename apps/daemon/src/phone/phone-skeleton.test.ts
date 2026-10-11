@@ -127,7 +127,7 @@ const openWorld = async (): Promise<World> => {
   await writeFile(join(stateDirectory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const hosting = await bootTestHosting({ runtime, stationsRoot, stateDirectory, socketPath })
   const { writer, sessions, host } = hosting
-  const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(stateDirectory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],

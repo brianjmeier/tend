@@ -122,7 +122,7 @@ describe("the home link", () => {
     const relayUrl = `ws://127.0.0.1:${relay.port}`
     const { key, route } = await mintedKey()
     const logged: string[] = []
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl,
       key,
@@ -149,7 +149,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     const { key, route } = await mintedKey()
     const fake = routeRelaySocket({ base: `/r/${route}` })
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
@@ -184,7 +184,7 @@ describe("the home link", () => {
     const { key, route } = await mintedKey()
     const seen: string[] = []
     const frames: string[] = []
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -235,7 +235,7 @@ describe("the home link", () => {
     let relay = relayOn()
     const clock = manualTimers()
     const { key, route } = await mintedKey()
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -268,7 +268,7 @@ describe("the home link", () => {
     const reported: string[] = []
     const fake = routeRelaySocket()
     const { key, route } = await mintedKey()
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
@@ -297,7 +297,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     const fake = routeRelaySocket()
     const { key, route } = await mintedKey()
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
@@ -323,7 +323,7 @@ describe("the home link", () => {
     const clock = manualTimers()
     const fake = routeRelaySocket()
     const { key, route } = await mintedKey()
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
@@ -352,7 +352,7 @@ describe("the home link", () => {
     const reported: string[] = []
     const dialed: Array<ReturnType<typeof routeRelaySocket>> = []
     const { key, route } = await mintedKey()
-    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
@@ -402,7 +402,7 @@ describe("the home link", () => {
         return releaseCancellation.promise
       },
     })
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -489,7 +489,7 @@ describe("two homes on one route relay", () => {
 const homeGateway = async (relayUrl: string) => {
   const clock = testClock({ startsAt: 0 })
   let document: GatewayDocument = { enabled: true, port: 7420, devices: [] }
-  const gateway = await createPhoneGateway({
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle,
     lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
     scope: fixtureScope(),
     placement: "relay-only",
@@ -531,7 +531,7 @@ test("a HOME relay callback runs after HELLO status and keeps capabilities advis
   const seen: Array<{ state: string; doors?: readonly string[] }> = []
   const clock = testClock({ startsAt: 0 })
   const { key, route } = await mintedKey()
-  const link = createHomeLink({ scope: fixtureScope(), timers: clock.timers, now: clock.now,
+  const link = createHomeLink({ subtle: crypto.subtle, scope: fixtureScope(), timers: clock.timers, now: clock.now,
     relayUrl: "wss://relay.test", key, route, dial: () => fake.socket,
     answer: async () => new Response("unused"),
     onRelayConnected: () => { seen.push({ state: link.status().state, doors: link.status().relayDoors }) },

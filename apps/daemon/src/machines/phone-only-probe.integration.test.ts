@@ -56,7 +56,7 @@ test("a private phone-only process serves only the sealed probe/control boundary
     probe = await openPhoneOnlyProbe({ runtime: createDaemonRuntime(),
       service, machineId, stateDirectory, markerDigest: marker.digest,
       probeArtifactPath: artifactPath, probeArtifactDigest: createHash("sha256").update(artifact).digest("hex"),
-      controlSocketPath, maximumSeconds: 45,
+      controlSocketPath, maximumSeconds: 45, subtle: crypto.subtle,
     }, { openEndpoint: async () => { links++; return { status: () => ({ kind: "connected" } as never), stop: async () => { stopped++ } } } })
     const binding = await fetch("http://tend.local/v1/machines/seal-binding", {
       unix: controlSocketPath, method: "POST", headers: { "content-type": "application/json" },
@@ -152,7 +152,7 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
     expect(await machinePhoneCredentialAdmission({ stateDirectory })).toBe("inert")
     probe = await openPhoneOnlyProbe({ runtime: createDaemonRuntime(), service, machineId, stateDirectory, markerDigest: marker.digest,
       probeArtifactPath: artifactPath, probeArtifactDigest: createHash("sha256").update(artifact).digest("hex"),
-      controlSocketPath, maximumSeconds: 45 })
+      controlSocketPath, maximumSeconds: 45, subtle: crypto.subtle })
     const bindingResponse = await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }) })

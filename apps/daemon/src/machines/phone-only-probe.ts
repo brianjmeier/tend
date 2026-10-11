@@ -129,6 +129,7 @@ export type PhoneOnlyProbeInput = Readonly<{
   probeArtifactDigest: string
   controlSocketPath: string
   maximumSeconds: number
+  subtle: SubtleCrypto
 }>
 
 /** The process has one small private control socket in addition to its
@@ -164,6 +165,7 @@ export const openPhoneOnlyProbe = async (
     const scope = runtime.scope("services")
     const gateway = await createPhoneGateway({
       now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
+      subtle: input.subtle,
       scope, lan: "off", placement: "relay-only", document: gatewayDocumentAt(input.stateDirectory),
       machineRoute: authorization.route,
     })
@@ -181,7 +183,7 @@ export const openPhoneOnlyProbe = async (
       scope, stateDirectory: input.stateDirectory, machineId: input.machineId,
       installationId: authorization.intent.installationId,
       relayUrl: authorization.intent.relay.trimEnd(), answer: gateway.answerFromAway,
-      openSealedPipe: gateway.openSealedPipe, key: authorization.key,
+      openSealedPipe: gateway.openSealedPipe, key: authorization.key, subtle: input.subtle,
     })
     if (endpoint === undefined) throw refused()
     runtime.own(() => endpoint.stop())
@@ -260,7 +262,7 @@ export const runPhoneOnlyProbeEntry = async (
   environment: Readonly<Record<string, string | undefined>>,
   runtime: DaemonRuntime,
 ): Promise<void> => {
-  const input = { ...parsePhoneOnlyProbeArguments(argv, environment), runtime }
+  const input = { ...parsePhoneOnlyProbeArguments(argv, environment), runtime, subtle: crypto.subtle }
   const stopped = Promise.withResolvers<void>()
   const signal = () => stopped.resolve()
   process.once("SIGTERM", signal)

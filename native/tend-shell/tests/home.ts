@@ -242,7 +242,7 @@ async function browserAcceptance(): Promise<void> {
     const scope = runtime.scope("services")
     const machineRoute = await routeIdOf(crypto.subtle, endpointKey.publicJwk)
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
-    const gateway = await createPhoneGateway({ lan: "on", now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
       ...(home ? { relay: { timers: realClock, url: relayUrl } } : { machineRoute }),
       ...(home ? { machineLines: async () => [...sources.values()].filter(source => source.installationId === home).map(({ installationId: _installation, ...source }) => source) } : {}),
@@ -318,7 +318,7 @@ async function browserAcceptance(): Promise<void> {
     } })
     let link: ReturnType<typeof createRouteLink> | undefined
     if (!home) {
-      link = createRouteLink({ timers: realClock, now: realClock.now, scope, relayUrl, key: endpointKey, route: machineRoute, endpointKind: "machine", answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link = createRouteLink({ subtle: crypto.subtle, timers: realClock, now: realClock.now, scope, relayUrl, key: endpointKey, route: machineRoute, endpointKind: "machine", answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
       link.connect()
     }
     const ready = Date.now() + 5_000

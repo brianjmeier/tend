@@ -336,7 +336,7 @@ describe("a sealed line through the relay", () => {
     const { key, route } = await mintedRoute()
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
-    const link: HomeLink = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link: HomeLink = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -408,7 +408,7 @@ describe("a sealed line through the relay", () => {
   test("a link without a seal key closes a phone's pipe unopened", async () => {
     const relay = relayOn()
     const { key, route } = await mintedRoute()
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -430,7 +430,7 @@ describe("a sealed line through the relay", () => {
     const relay = relayOn()
     const sealKey = await mintSealKey(subtle)
     const { key, route } = await mintedRoute()
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
       relayUrl: `ws://127.0.0.1:${relay.port}`,
       key,
@@ -522,7 +522,7 @@ test("a whole upload piece crosses a real relay's sealed WebSocket", async () =>
   const sealKey = await mintSealKey(subtle)
   const { key, route } = await mintedRoute()
   let received = 0
-  const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const link = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}`, key, route, sealKey,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },

@@ -108,7 +108,7 @@ const machineLink = (options: {
   openSealedPipe?: Parameters<typeof createRouteLink>[0]["openSealedPipe"]
   dial?: (url: string) => LinkSocket
 }): RelayLink =>
-  createRouteLink({
+  createRouteLink({ subtle: crypto.subtle,
     scope: fixtureScope(),
     relayUrl: options.relayUrl ?? "wss://relay.test",
     key: options.key ?? machineKey,

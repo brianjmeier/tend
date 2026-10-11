@@ -111,7 +111,7 @@ const activationIntent = async (args: readonly string[]): Promise<void> => {
   process.stdout.write("cleared-v1\n")
 }
 
-const gatewayPublish = async (args: readonly string[]): Promise<void> => {
+const gatewayPublish = async (args: readonly string[], subtle: SubtleCrypto): Promise<void> => {
   if (args.length !== 2) refused()
   const [path, uidText] = args as [string, string]
   if (!privatePath(path) || !path.endsWith("/gateway.json") || !UID.test(uidText)) refused()
@@ -150,8 +150,8 @@ const gatewayPublish = async (args: readonly string[]): Promise<void> => {
           Reflect.get(seal.privateJwk, "y") !== Reflect.get(seal.publicJwk, "y")) refused()
       const storedSeal = seal as Record<string, unknown>
       try {
-        await crypto.subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
-        await crypto.subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
+        await subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+        await subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
       } catch { refused() }
     }
   }
@@ -193,7 +193,7 @@ const machineEndpointKeyFromSource = (source: Uint8Array): MachineEndpointKey =>
   return decodeMachineEndpointKey(text, { machineId: stored.machineId, installationId: stored.installationId })
 }
 
-const phoneFiles = async (args: readonly string[]): Promise<void> => {
+const phoneFiles = async (args: readonly string[], subtle: SubtleCrypto): Promise<void> => {
   if (args.length < 3 || args.length > 4) refused()
   const [root, uidText, action, expectedFingerprint] = args as [string, string, string, string | undefined]
   const pinned = action === "prove"
@@ -255,9 +255,9 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
           Reflect.get(seal.privateJwk, "y") !== Reflect.get(seal.publicJwk, "y")) refused()
       const storedSeal = seal as Record<string, unknown>
       try {
-        await crypto.subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
-        await crypto.subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
-        provedFingerprint = await sealFingerprint(crypto.subtle, storedSeal.publicJwk as JsonWebKey)
+        await subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+        await subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
+        provedFingerprint = await sealFingerprint(subtle, storedSeal.publicJwk as JsonWebKey)
       } catch { refused() }
     }
   }
@@ -267,7 +267,7 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   const keyEntry = observed[2]
   if (keyEntry !== undefined) {
     const key = machineEndpointKeyFromSource(keyEntry.source)
-    const keyRoute = await routeOfMachineEndpointKey(crypto.subtle, key)
+    const keyRoute = await routeOfMachineEndpointKey(subtle, key)
     if (pinned) {
       if (values.route === "" || keyRoute !== values.route) refused()
     } else {
@@ -378,7 +378,7 @@ const markerPresent = async (path: string): Promise<boolean> => {
   catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error }
 }
 
-const endpointKey = async (args: readonly string[]): Promise<void> => {
+const endpointKey = async (args: readonly string[], subtle: SubtleCrypto): Promise<void> => {
   if (args.length !== 5) refused()
   const [state, uidText, machineId, installationId, action] = args as [string, string, string, string, string]
   if (!privatePath(state) || !state.endsWith("/state") || !UID.test(uidText) ||
@@ -388,7 +388,7 @@ const endpointKey = async (args: readonly string[]): Promise<void> => {
   await privateDirectory(state, uid)
   const standing = await readMachineEndpointKey({ stateDirectory: state, expected: { machineId, installationId }, ownerUid: uid })
   if (standing !== undefined) {
-    process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(crypto.subtle, standing)}\n`)
+    process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(subtle, standing)}\n`)
     return
   }
   if (action === "read") refused()
@@ -397,18 +397,18 @@ const endpointKey = async (args: readonly string[]): Promise<void> => {
   const incoming = `${path}.incoming`
   try { await stableFile(incoming, uid, ENDPOINT_KEY_BYTES); await unlink(incoming) }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
-  const key: MachineEndpointKey = { version: 2, machineId, installationId, relayKey: await mintRelayKey(crypto.subtle) }
+  const key: MachineEndpointKey = { version: 2, machineId, installationId, relayKey: await mintRelayKey(subtle) }
   const handle = await open(incoming, "wx", 0o600)
   try { await handle.writeFile(encodeMachineEndpointKey(key)); await handle.sync() } finally { await handle.close() }
   await rename(incoming, path)
   const directory = await open(state, "r")
   try { await directory.sync() } finally { await directory.close() }
-  process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(crypto.subtle, key)}\n`)
+  process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(subtle, key)}\n`)
 }
 
 /** Same-authority adoption of a phone route that already exists. No grant
  * snapshot, home identity, credential or seal is created by this operation. */
-const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
+const existingPhoneRoute = async (args: readonly string[], subtle: SubtleCrypto): Promise<void> => {
   if (args.length !== 3) refused()
   const [state, uidText, expectedFingerprint] = args as [string, string, string]
   if (!privatePath(state) || !state.endsWith("/state") || !UID.test(uidText) ||
@@ -436,7 +436,7 @@ const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
   const text = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes)
   if (text(relayFile.source) !== values.relay) refused()
   const key = machineEndpointKeyFromSource(keyFile.source)
-  if (await routeOfMachineEndpointKey(crypto.subtle, key) !== values.route) refused()
+  if (await routeOfMachineEndpointKey(subtle, key) !== values.route) refused()
   let gateway: unknown
   try { gateway = JSON.parse(text(gatewayFile.source)) } catch { refused() }
   if (!gateway || typeof gateway !== "object" || Array.isArray(gateway) ||
@@ -461,9 +461,9 @@ const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
   const storedSeal = seal as Record<string, unknown>
   let fingerprint: string
   try {
-    await crypto.subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
-    await crypto.subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
-    fingerprint = await sealFingerprint(crypto.subtle, storedSeal.publicJwk as JsonWebKey)
+    await subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+    await subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
+    fingerprint = await sealFingerprint(subtle, storedSeal.publicJwk as JsonWebKey)
   } catch { return refused() }
   if (expectedFingerprint !== "unrecorded" && fingerprint !== expectedFingerprint) refused()
   await noMarker()
@@ -652,18 +652,22 @@ const recoveryDrain = async (args: readonly string[]): Promise<void> => {
   process.stdout.write("transient-inert-v1\n")
 }
 
-export const runManagedPhoneMaintenance = async (operation: string | undefined, args: readonly string[]): Promise<void> => {
+export const runManagedPhoneMaintenance = async (
+  operation: string | undefined,
+  args: readonly string[],
+  io: { readonly subtle: SubtleCrypto },
+): Promise<void> => {
   switch (operation) {
     case "activation-intent": return activationIntent(args)
-    case "gateway-publish": return gatewayPublish(args)
-    case "phone-files": return phoneFiles(args)
+    case "gateway-publish": return gatewayPublish(args, io.subtle)
+    case "phone-files": return phoneFiles(args, io.subtle)
     case "retire-pre-cutover-phone-files": return retirePreCutoverPhoneFiles(args)
     case "phone-files-prove": {
       if (args.length !== 3) refused()
-      return phoneFiles([args[0]!, args[1]!, "prove", args[2]!])
+      return phoneFiles([args[0]!, args[1]!, "prove", args[2]!], io.subtle)
     }
-    case "endpoint-key": return endpointKey(args)
-    case "existing-phone-route": return existingPhoneRoute(args)
+    case "endpoint-key": return endpointKey(args, io.subtle)
+    case "existing-phone-route": return existingPhoneRoute(args, io.subtle)
     case "recovery-read": return recoveryRead(args)
     case "probe-artifact": return probeArtifact(args)
     case "transient-binding": return bindingAt(args, "transient")

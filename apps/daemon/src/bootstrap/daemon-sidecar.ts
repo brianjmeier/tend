@@ -657,6 +657,7 @@ const boot = bootDaemonWithRollback({
       admittedPhoneHome !== "off" || machineRoute !== undefined
         ? await createPhoneGateway({
             now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
+            subtle: crypto.subtle,
             timers: realTimers,
             scope: runtime.scope("services"),
             lan: "off",
@@ -913,6 +914,7 @@ const boot = bootDaemonWithRollback({
             answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,
             key: machineKey,
+            subtle: crypto.subtle,
           })
     runtime.checkpoint()
     hosting.startPolling()

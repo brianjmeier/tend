@@ -5,7 +5,7 @@ import { runManagedPhoneMaintenance } from "../../apps/daemon/src/machines/manag
 
 const bundlePath = Bun.argv[2]
 if (bundlePath === "--managed-phone-maintenance-v1") {
-  await runManagedPhoneMaintenance(Bun.argv[3], Bun.argv.slice(4))
+  await runManagedPhoneMaintenance(Bun.argv[3], Bun.argv.slice(4), { subtle: crypto.subtle })
 } else {
   if (bundlePath === undefined || !isAbsolute(bundlePath)) {
     throw new Error("The Tend Linux runtime needs an absolute daemon bundle path.")

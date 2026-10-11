@@ -521,6 +521,7 @@ export const createPhoneGateway = async (options: {
   now: () => number
   random: RandomSource
   randomId: () => string
+  subtle: SubtleCrypto
   report?: (message: string, error: unknown) => void
 }): Promise<PhoneGateway> => {
   let acceptingTransitions = true
@@ -579,11 +580,11 @@ export const createPhoneGateway = async (options: {
     await bootAwait(options.document.save(document))
   }
   if (document.seal === undefined) {
-    document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
+    document = { ...document, seal: await bootAwait(mintSealKey(options.subtle)) }
     await bootAwait(options.document.save(document))
   }
   if (document.relayKey === undefined && options.machineRoute === undefined) {
-    const minted = await bootAwait(mintRelayKey(crypto.subtle))
+    const minted = await bootAwait(mintRelayKey(options.subtle))
     document = { ...document, relayKey: minted, devices: [], grantRevision: nextGrantRevision(document) }
     await bootAwait(options.document.save(document))
     options.grantConvergence?.changed()
@@ -593,9 +594,9 @@ export const createPhoneGateway = async (options: {
   }
   let sealKey = document.seal
   let fingerprint =
-    sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
+    sealKey === undefined ? null : await bootAwait(sealFingerprint(options.subtle, sealKey.publicJwk))
   const relayKey = document.relayKey
-  const relayRoute = relayKey === undefined ? undefined : await bootAwait(routeIdOf(crypto.subtle, relayKey.publicJwk))
+  const relayRoute = relayKey === undefined ? undefined : await bootAwait(routeIdOf(options.subtle, relayKey.publicJwk))
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
   const buildLink = (): HomeLink | undefined => {
@@ -607,6 +608,7 @@ export const createPhoneGateway = async (options: {
       relayUrl: url,
       key: relayKey,
       route: relayRoute,
+      subtle: options.subtle,
       ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request, homeDoor),
@@ -1345,7 +1347,7 @@ export const createPhoneGateway = async (options: {
       }),
     rekey: () =>
       serialized(async () => {
-        const fresh = await mintSealKey(crypto.subtle)
+        const fresh = await mintSealKey(options.subtle)
         acceptingPipes = false
         try {
         for (const device of verifiedDevices()) {
@@ -1355,7 +1357,7 @@ export const createPhoneGateway = async (options: {
         await persist((current) => ({ ...current, seal: fresh, devices: [], grantRevision: nextGrantRevision(current) }))
         options.grantConvergence?.changed()
         sealKey = fresh
-        fingerprint = await sealFingerprint(crypto.subtle, fresh.publicJwk)
+        fingerprint = await sealFingerprint(options.subtle, fresh.publicJwk)
         await closeCarriedDoors()
         if (document.enabled && options.machineRoute === undefined) code.mint()
         await restartLink()

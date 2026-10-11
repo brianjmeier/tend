@@ -534,6 +534,7 @@ export type RouteLinkOptions = {
   relayUrl: string
   key: RelayKey
   route: string
+  subtle: SubtleCrypto
   answer: (request: Request) => Promise<Response>
   sealKey?: SealKey
   openSealedPipe?: SealedPipeFactory
@@ -550,7 +551,7 @@ export const createRouteLink = (options: RouteLinkOptions): RelayLink =>
   createRelayLink({
     scope: options.scope,
     relayUrl: options.relayUrl,
-    greeting: { kind: "claim", key: options.key, route: options.route, subtle: crypto.subtle },
+    greeting: { kind: "claim", key: options.key, route: options.route, subtle: options.subtle },
     endpointKind: options.endpointKind,
     disconnectReason: options.endpointKind === "home" ? "the phone gateway is off" : "the machine link is off",
     answer: options.answer,

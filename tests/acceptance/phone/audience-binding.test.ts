@@ -116,7 +116,7 @@ beforeAll(async () => {
       devices: [grant],
       ...(isHome ? { home: { id: INSTALLATION }, relayKey } : {}),
     }
-    const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
+    const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
@@ -126,7 +126,7 @@ beforeAll(async () => {
     if (isHome) {
       await eventually(() => gateway.status().away?.state === "connected")
     } else {
-      const link = createRouteLink({ timers: clock.timers, now: clock.now,
+      const link = createRouteLink({ subtle: crypto.subtle, timers: clock.timers, now: clock.now,
         scope,
         relayUrl,
         key: machineKey!,

@@ -24,6 +24,7 @@ export const openMachineEndpoint = async (options: {
   readonly answer: (request: Request) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
   readonly key: MachineEndpointKey
+  readonly subtle: SubtleCrypto
 }): Promise<MachineEndpoint | undefined> => {
   const key = options.key
 
@@ -33,7 +34,8 @@ export const openMachineEndpoint = async (options: {
     scope: options.scope,
     relayUrl: options.relayUrl,
     key: key.relayKey,
-    route: await routeOfMachineEndpointKey(crypto.subtle, key),
+    route: await routeOfMachineEndpointKey(options.subtle, key),
+    subtle: options.subtle,
     endpointKind: "machine",
     answer: options.answer,
     openSealedPipe: options.openSealedPipe,
