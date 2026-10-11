@@ -1307,14 +1307,36 @@ export const createChatController = (
   const confirmReconnected = (): void => {
     const fence = readFence
     const failures = consecutiveFailures
+    const epochAtRead = model.epoch
+    const revisionAtRead = lastRevision
     void boundedRead({ read: "recent" })
-      .then(() => {
+      .then((answer) => {
         if (stopped || fence !== readFence || failures !== consecutiveFailures || model.connection !== "lost") return
         consecutiveFailures = 0
         model = { ...model, connection: "live" }
         publish()
+        if (!model.hasSynced) applyRestingRead(answer, epochAtRead, revisionAtRead)
       })
       .catch(() => {})
+  }
+
+  let wantsRestingRead = false
+  let restingReadsOut = 0
+  const restingRead = async (): Promise<void> => {
+    const fence = readFence
+    const epochAtRead = model.epoch
+    const revisionAtRead = lastRevision
+    restingReadsOut += 1
+    const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
+      notice("error", error instanceof Error ? error.message : "the transcript could not be read")
+      return undefined
+    }).finally(() => { restingReadsOut -= 1 })
+    if (stopped) return
+    if (fence !== readFence) {
+      if (!model.hasSynced) await restingRead()
+      return
+    }
+    applyRestingRead(answer, epochAtRead, revisionAtRead)
   }
 
   let unsubscribe: () => void = () => {}
@@ -1344,6 +1366,7 @@ export const createChatController = (
             if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) confirmReconnected()
             publish()
           }
+          if (wantsRestingRead && !model.hasSynced && restingReadsOut === 0) void restingRead()
           return
         case "snapshot":
           applySnapshot(line.state, awaitingStreamBaseline)
@@ -1639,15 +1662,8 @@ export const createChatController = (
       return accepted
     },
     seed: async () => {
-      const fence = readFence
-      const epochAtRead = model.epoch
-      const revisionAtRead = lastRevision
-      const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
-        notice("error", error instanceof Error ? error.message : "the transcript could not be read")
-        return undefined
-      })
-      if (stopped || fence !== readFence) return
-      applyRestingRead(answer, epochAtRead, revisionAtRead)
+      wantsRestingRead = true
+      await restingRead()
     },
     notify: (tone, message) => {
       notice(tone, message)

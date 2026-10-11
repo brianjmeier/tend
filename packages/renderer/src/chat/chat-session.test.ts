@@ -2172,3 +2172,54 @@ test("a resting read that answers for an older epoch than the stream's hello is 
   w.flush()
   expect(w.controller.getModel().entries).toHaveLength(0)
 })
+
+describe("a resting chat whose first read fails reads again", () => {
+  const resting = { held: false, epoch: 13, revision: 145, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }] }
+
+  test("a read refused while the machine redeploys is read again when the stream comes back", async () => {
+    let reads = 0
+    const w = world({ transcript: () => ++reads === 1
+      ? Promise.reject(new Error("The machine \"dev-brian\" is unreachable."))
+      : Promise.resolve(resting) })
+    await w.controller.seed()
+    w.flush()
+    w.close()
+    await w.pass(10)
+    w.emit({ kind: "hello", epoch: 13 })
+    await w.pass(10)
+    w.flush()
+    expect(reads).toBe(2)
+    expect(w.controller.getModel().hasSynced).toBe(true)
+    expect(w.controller.getModel().entries).toHaveLength(2)
+  })
+
+  test("after the lost banner, the reconnect's read draws the resting transcript", async () => {
+    const w = world({ productionReconnect: true, transcript: () => Promise.resolve(resting) })
+    for (let failure = 1; failure <= 7; failure += 1) {
+      w.close()
+      w.flush()
+      if (failure < 7) await w.clock.next()
+    }
+    expect(await w.clock.next()).toBe(true)
+    w.emit({ kind: "hello", epoch: 13 })
+    await new Promise(resolve => setTimeout(resolve, 0))
+    w.flush()
+    expect(w.controller.getModel().connection).toBe("live")
+    expect(w.controller.getModel().hasSynced).toBe(true)
+  })
+
+  test("a hello naming a new epoch while the first read is out reads the new epoch's transcript", async () => {
+    let answers: (() => void)[] = []
+    const w = world({ transcript: () => new Promise(resolve => answers.push(() => resolve(resting))) })
+    w.emit({ kind: "hello", epoch: 12 })
+    const seeding = w.controller.seed()
+    w.emit({ kind: "hello", epoch: 13 })
+    answers.shift()!()
+    await new Promise(resolve => setTimeout(resolve, 0))
+    answers.shift()!()
+    await seeding
+    w.flush()
+    expect(w.controller.getModel().hasSynced).toBe(true)
+  })
+})
