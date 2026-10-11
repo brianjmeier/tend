@@ -1963,4 +1963,9 @@ runs before a version bump. CI runs both the five fast shards
 (`.github/workflows/tests.yml`) and the full gate
 (`.github/workflows/gate.yml`) on every pull request; the gate also runs on
 `main`, on every tag, nightly, and by hand. The whole pipeline targets
-under five minutes with a seven-minute ceiling — not yet verified.
+under five minutes with a seven-minute ceiling — not yet verified. On macOS
+the devbox shell scripts' fixtures run through Docker when
+`TEND_LINUX_SHELL_IMAGE` and `TEND_GNU_FILESYSTEM_IMAGE` name a local Linux
+image with GNU findutils (for example
+`public.ecr.aws/supabase/postgrest:v14.14`); tests that need a Linux host
+still skip.
