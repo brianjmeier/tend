@@ -32,6 +32,7 @@ import {
   type ConversationWithdrawAnswer,
   type PreparedAttachment,
   type ProgramDescription,
+  type ProgramEffort,
   type ProgramFace,
   type SessionRef,
   type SessionReviveOptions,
@@ -95,6 +96,7 @@ import {
   withExit,
   withItems,
   withContinueAction,
+  withEffortSetting,
   withRequestAnswered,
   withSentTurn,
   withSentTurns,
@@ -971,6 +973,8 @@ type Running = {
   epoch: number
   client: TransportClient
   readonly transport: ConversationTransport
+  readonly effort: ProgramEffort
+  wornEffort: string | undefined
   state: ConversationState
   turns: SentTurns
   transcriptReadGeneration: number
@@ -1709,7 +1713,11 @@ export const createConversationHost = (options: {
   }
 
   const projectContinuation = (entry: Running): boolean => {
-    const next = withContinueAction(entry.state, continuationReady(entry))
+    const next = withEffortSetting(
+      withContinueAction(entry.state, continuationReady(entry)),
+      entry.effort,
+      entry.wornEffort,
+    )
     if (next === entry.state) return false
     entry.state = next
     return true
@@ -1829,6 +1837,8 @@ export const createConversationHost = (options: {
     draft: string
     sent?: readonly string[]
     transport: ConversationTransport
+    effort: ProgramEffort
+    wornEffort: string | undefined
     resume: unknown
     executable: string
     args: string[]
@@ -1879,6 +1889,8 @@ export const createConversationHost = (options: {
       epoch: input.epoch,
       client,
       transport: input.transport,
+      effort: input.effort,
+      wornEffort: input.wornEffort,
       state: {
         ...initialConversationState(input.epoch, input.draft, input.transport.deliveries, input.sent),
         status: "idle",
@@ -2145,6 +2157,8 @@ export const createConversationHost = (options: {
           token,
           draft: input.draft ?? "",
           transport,
+          effort: input.program.effort,
+          wornEffort: configured.thinkingLevel ?? input.program.launchWear?.effort,
           resume: undefined,
           executable: launch.executable,
           args: launch.args,
@@ -2194,8 +2208,7 @@ export const createConversationHost = (options: {
     entry: Running,
     configured: ConversationConfigured,
   ): Promise<string | undefined> => {
-    const launchOnly = entry.transport.launchOnly ?? []
-    for (const change of wornChanges(configured).filter((worn) => !launchOnly.includes(worn.setting))) {
+    for (const change of wornChanges(configured).filter((worn) => worn.setting !== RESERVED_SETTINGS.effort || entry.effort.kind === "live")) {
       const outcome = await entry.client.send({ kind: "configure", ...change })
       if (outcome.kind === "refused") return outcome.message
     }
@@ -2617,6 +2630,9 @@ export const createConversationHost = (options: {
           return changed ? next : undefined
         })
       }
+      const workingProgram = options?.program !== undefined && options.program.id === run.program
+        ? options.program
+        : policy?.programOf(found.stationId, run.program)
       let entry: Running
       try {
         entry = await standUpChild({
@@ -2626,6 +2642,8 @@ export const createConversationHost = (options: {
           draft: run.draft ?? "",
           ...(run.sent === undefined ? {} : { sent: run.sent }),
           transport,
+          effort: workingProgram?.effort ?? { kind: "none" },
+          wornEffort: run.configured?.thinkingLevel ?? workingProgram?.launchWear?.effort,
           resume: derived.run.resume,
           executable: derived.runtime.executable,
           args: derived.runtime.args,
@@ -3520,6 +3538,8 @@ export const createConversationHost = (options: {
           draft: restoredDraft ?? run.draft ?? "",
           ...(run.sent === undefined ? {} : { sent: run.sent }),
           transport,
+          effort: program.effort,
+          wornEffort: launchConfigured.thinkingLevel ?? program.launchWear?.effort,
           resume: undefined,
           executable: launch.executable,
           args: launch.args,
@@ -3565,7 +3585,7 @@ export const createConversationHost = (options: {
         const wornEffort = settingOf(live.state.program, RESERVED_SETTINGS.effort) === undefined ? undefined : options?.effort
         const { thinkingLevel: _unworn, ...unworn } = launchConfigured
         const configured = options?.rewind !== undefined ? launchConfigured : wornEffort === undefined ? unworn : launchConfigured
-        if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined) {
+        if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined && live.effort.kind === "live") {
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.effort, value: wornEffort })
         }
         const didTargetLeave = provisional.failure !== undefined
@@ -4151,14 +4171,15 @@ export const createConversationHost = (options: {
     const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
     const id = `sess-probe-${randomId().slice(0, 13)}`
     const stateDir = stateDirOf(id)
-    const configured: ConversationConfigured = { model: probe.model, ...(program.effortSupported === true ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
+    const configured: ConversationConfigured = { model: probe.model, ...(program.effort.kind !== "none" ? { thinkingLevel: probe.effort } : {}), ...(probe.account === undefined ? {} : { account: probe.account }) }
     await mkdir(stateDir, { recursive: true, mode: 0o700 })
     try {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, program.files)
       const base = accountBaseOf(captureInherited(), program.id, configured)
       const launch = launchOf(program, { newId: randomId, stateDir, files: prepared.files, environment: launchEnvironment(base, undefined), wear: wearOf(configured) })
       const entry = await standUpChild({
-        sessionId: id, epoch: 1, token: mintToken(), draft: "", transport, resume: undefined,
+        sessionId: id, epoch: 1, token: mintToken(), draft: "", transport,
+        effort: program.effort, wornEffort: configured.thinkingLevel ?? program.launchWear?.effort, resume: undefined,
         executable: launch.executable, args: launch.args, cwd: stateDir,
         env: effectiveEnv(base, launch.env, undefined, mintToken()), stateDir, skills: undefined,
       })
@@ -4250,12 +4271,38 @@ export const createConversationHost = (options: {
     try { await attempt } finally { responds.delete(key) }
   }
 
+  const relaunchForEffort = async (
+    id: string,
+    entry: Running,
+    change: ConversationSettingChange,
+    guard?: (record: SessionRecord, ownerStationId: string) => void,
+  ): Promise<void> => {
+    const found = requireConversation(id)
+    guard?.(found.session, found.stationId)
+    if (entry.state.status !== "idle" || entry.state.busy !== null || entry.state.pendingRequests.length > 0) {
+      speakably("Wait for the conversation to settle before changing its effort.")
+    }
+    if (typeof change.value !== "string" || change.value === "") {
+      speakably("The effort setting takes one of its levels.")
+    }
+    const run = found.session.run
+    const program = policy === undefined || run?.kind !== "conversation" ? undefined : policy.programOf(found.stationId, run.program)
+    if (program === undefined) speakably("The conversation's program is no longer offered on this machine.")
+    await relaunchOnly(id, program, { effort: change.value })
+    await recordConfigured(id, { thinkingLevel: change.value }, guard)
+  }
+
   const configure = async (
     id: string,
     change: ConversationSettingChange,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
-  ): Promise<void> =>
-    withGate(id, async () => {
+  ): Promise<void> => {
+    const effortEntry = running.get(id)
+    if (change.setting === RESERVED_SETTINGS.effort && effortEntry?.effort.kind === "relaunch") {
+      await relaunchForEffort(id, effortEntry, change, options?.guard)
+      return
+    }
+    return withGate(id, async () => {
     const guardCurrent = () => {
       const found = requireConversation(id)
       options?.guard?.(found.session, found.stationId)
@@ -4298,9 +4345,15 @@ export const createConversationHost = (options: {
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: CONTINUE_INSTRUCTION }
       return
     }
+    if (change.setting === RESERVED_SETTINGS.effort && live.effort.kind === "none") {
+      const found = requireConversation(id)
+      const label = found.session.run?.kind === "conversation" ? programLabelOf(found.session.run) : live.sessionId
+      speakably(`${label} has no effort setting.`)
+    }
     if (change.setting !== RESERVED_SETTINGS.compact) {
       await request(live, { kind: "configure", ...change })
       if (worn !== undefined) await recordConfigured(id, worn)
+      if (change.setting === RESERVED_SETTINGS.effort && typeof change.value === "string") live.wornEffort = change.value
       return
     }
 
@@ -4310,6 +4363,7 @@ export const createConversationHost = (options: {
     guardCurrent()
     await request(live, { kind: "configure", setting: RESERVED_SETTINGS.compact, value: null }, { timeoutMs: CONVERSATION_COMPACTION_TIMEOUT_MS })
     })
+  }
 
   const recordConfigured = async (
     id: string,

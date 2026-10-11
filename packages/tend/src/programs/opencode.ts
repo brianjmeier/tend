@@ -1,4 +1,4 @@
-import type { AgentProgram } from "../machines"
+import type { AgentProgram, ProgramEffort } from "../machines"
 import { opencodeTransport } from "../opencode-transport"
 import { TEND_PRESENCE } from "../agent-guidance"
 import { speakably } from "../refusals"
@@ -124,7 +124,7 @@ export const opencode = (options?: {
     id: "opencode",
     label: "OpenCode",
     install: OPENCODE_INSTALL,
-    effortSupported: false,
+    effort: { kind: "none" } satisfies ProgramEffort,
     launchWear: { ...(model === undefined ? {} : { model }) },
     files,
     skills: Object.freeze(skillsOf("opencode", options?.guidance)),

@@ -832,16 +832,13 @@ function Connected({
       return true
     }
     if (words === "/effort") {
-      if (effortIsFact) toast(`${effortSetting.label} is not picked here: it is a fact of the launch.`)
-      else openLevel()
+      openLevel()
       return true
     }
     return false
   }
 
   const levels = palette.levels
-  const effortSetting = settingOf(model.program, "effort")
-  const effortIsFact = effortSetting?.kind === "text"
   const openLevel = () => {
     if (levels.length > 0) setPopover(held => held === "level" ? null : "level")
     else toast("The program has not described its effort yet.")
@@ -1306,7 +1303,7 @@ function Connected({
     ...(modelLabel === undefined ? {} : { modelLabel }), ...(levelLabel === undefined ? {} : { levelLabel }),
     modelOpen: popover === "model", levelOpen: popover === "level",
     onModel: () => setPopover(held => held === "model" ? null : "model"),
-    ...(effortIsFact ? {} : { onLevel: openLevel }),
+    onLevel: openLevel,
   }
   const visibleDetails = model.details?.filter(item => item.field !== "widgets")
   const deferredWidgets = model.details?.find(item => item.field === "widgets")?.content
@@ -1565,7 +1562,7 @@ function Connected({
             {...(canContinue ? { onContinue: continueRun, continuing } : {})}
             onAttach={() => fileInput.current?.click()}
             onModel={() => setPopover((held) => (held === "model" ? null : "model"))}
-            {...(effortIsFact ? {} : { onLevel: openLevel })}
+            onLevel={openLevel}
             onKeyDown={onKeyDown}
             onPaste={onPaste}
           />}

@@ -3047,41 +3047,6 @@ describe("the program's control is its mark (Brian, 2026-09-23)", () => {
     expect(await view.findByText("Sonnet")).toBeDefined()
   })
 
-  test.each([1440, 390])("an effort the program names as a fact — Claude Code's launch effort — is on the line and opens no picker, on a %dpx screen", async (width) => {
-    setScreenWidth(width)
-    const home = glance({ program: "claude-code", programLabel: "Claude Code", model: "anthropic/Opus 5", thinkingLevel: "low" })
-    const listing: ProgramDescription = {
-      settings: [
-        { id: "model", label: "Model", kind: "choice", value: "opus", worn: true, options: [{ value: "sonnet", label: "Sonnet" }, { value: "opus", label: "Opus" }] },
-        { id: "effort", label: "Effort", kind: "text", value: "high" },
-      ],
-      commands: [],
-      chips: [],
-    }
-    const client = createFakeTendClient(
-      { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [boardStation()] } },
-      { chat: chatPort({ status: "idle", items: [], program: listing }, { prompts: [], responses: [], forks: [], aborts: 0 }), sessions: { ...neverVerbs, send: async () => {}, revive: async () => {} } },
-    )
-    const view = render(<SessionSurface client={client} session={home} station={boardStation()} sessions={new Map([[home.id, home]])} />)
-    const trigger = await waitFor(() => view.getByRole("button", { name: /Provider and model: Claude Code/ }))
-    const toolbar = trigger.closest("[data-composer]") as HTMLElement
-    await waitFor(() => expect(within(toolbar).getByRole("button", { name: /Provider and model: Claude Code, Opus/ })).toBeDefined())
-    const effort = within(toolbar).getByText("high")
-    expect(effort.closest("button")).toBeNull()
-    expect(within(toolbar).queryByRole("button", { name: "high" })).toBeNull()
-    expect(within(toolbar).queryByText("low")).toBeNull()
-    fireEvent.click(effort)
-    expect(view.queryByRole("dialog")).toBeNull()
-    fireEvent.input(field(view), { target: { value: "/effort" } })
-    fireEvent.keyDown(field(view), { key: "Enter" })
-    fireEvent.keyDown(field(view), { key: "Enter" })
-    expect(view.queryByRole("dialog")).toBeNull()
-    await waitFor(() => expect(view.getByRole("status").textContent).toContain("Effort is not picked here: it is a fact of the launch."))
-    fireEvent.keyDown(field(view), { key: "ArrowUp", altKey: true })
-    expect(view.queryByRole("dialog")).toBeNull()
-    expect(within(toolbar).getByText("high")).toBeDefined()
-  })
-
   test.each([1440, 390])("a choice effort — pi's — is a press from first paint, before the program has described itself, and the same press once it has, on a %dpx screen", async (width) => {
     setScreenWidth(width)
     try {

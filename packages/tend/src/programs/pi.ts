@@ -1,4 +1,4 @@
-import type { AgentProgram } from "../machines"
+import type { AgentProgram, ProgramEffort } from "../machines"
 import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
@@ -50,8 +50,7 @@ export const pi = (options?: {
     id: "pi",
     label: "Pi",
     install: PI_INSTALL,
-    effortSupported: true,
-    efforts: PI_THINKING_LEVELS,
+    effort: { kind: "live", levels: PI_THINKING_LEVELS } satisfies ProgramEffort,
     ...(Object.keys(extensions).length === 0 ? {} : { files: Object.freeze({ ...extensions }) }),
     skills,
     transport: piTransport(),

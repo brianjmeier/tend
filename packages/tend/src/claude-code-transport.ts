@@ -375,8 +375,6 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
         }
         case RESERVED.compact:
           return [{ type: "user", message: { role: "user", content: "/compact" } }, proof(commandId, "prompt")]
-        case RESERVED.effort:
-          return speakably("Claude Code takes its effort at launch (claudeCode({ effort })), not mid-conversation.")
         case RESERVED.fork:
           return speakably("Claude Code has no fork: a branch is a new conversation.")
         default:
@@ -409,7 +407,6 @@ export type ClaudeMemo = {
     readonly version?: string
     readonly model?: string
     readonly launchModel?: string
-    readonly effort?: string
     readonly permissionMode?: string
     readonly outputStyle?: string
     readonly outputStyles?: readonly string[]
@@ -480,7 +477,6 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
     const current = modelValue !== undefined && !options.some(option => option.value === modelValue) ? [{ value: modelValue, label: modelNameOf(modelValue) }] : []
     settings.push({ id: RESERVED.model, label: "Model", kind: "choice", ...(modelValue === undefined ? {} : { value: modelValue }), worn: true, options: [...current, ...options] })
   }
-  if (facts.effort !== undefined) settings.push({ id: RESERVED.effort, label: "Effort", kind: "text", value: facts.effort })
   const mode = facts.permissionMode
   const modes = PERMISSION_MODES.map(({ value, label, description }) => ({ value, label, description }))
   const leading = mode !== undefined && !modes.some(option => option.value === mode) ? [{ value: mode, label: mode }] : []
@@ -1147,7 +1143,7 @@ export const claudeTranscriptRowsOf = (lines: readonly unknown[]): { item: Conve
 const select = selectOf(claudeTranscriptRowsOf)
 
 
-export type ClaudeLaunchFacts = { readonly model?: string; readonly effort?: string }
+export type ClaudeLaunchFacts = { readonly model?: string }
 
 /** Claude Code's transport, whole. Pure: the same frame and memo always
  *  answer the same events, memo and reply; no clock is read. The launch's
@@ -1155,7 +1151,6 @@ export type ClaudeLaunchFacts = { readonly model?: string; readonly effort?: str
 export const claudeCodeTransport = (launch: ClaudeLaunchFacts = {}): ChildTransport => {
   const facts: ClaudeMemo["facts"] = {
     ...(launch.model === undefined ? {} : { launchModel: launch.model }),
-    ...(launch.effort === undefined ? {} : { effort: launch.effort }),
   }
   const memo0: ClaudeMemo = Object.keys(facts).length === 0 ? CLAUDE_MEMO0 : Object.freeze({ ...CLAUDE_MEMO0, facts })
   return claudeCodeTransportWith(memo0)
@@ -1169,7 +1164,6 @@ const claudeCodeTransportWith = (memo0: ClaudeMemo): ChildTransport => Object.fr
   probe: [{ kind: "describe" as const }] as const,
   memo0,
   liveHistory: "transcript" as const,
-  launchOnly: [RESERVED.effort],
   transcript: {
     file: claudeSessionFileOf,
     select,

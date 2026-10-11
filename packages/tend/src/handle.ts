@@ -523,7 +523,7 @@ export type ConversationProgram = {
   state: ConversationProgramState
   available: boolean
   reason?: string
-  /** The efforts the program accepts (`AgentProgram.efforts`); absent when
+  /** The efforts the program accepts (`AgentProgram.effort`); absent when
    *  it names none. */
   efforts?: readonly string[]
 }

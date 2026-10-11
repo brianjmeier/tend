@@ -69,6 +69,7 @@ const FAKE_PI_BIN = new URL("../../../../tests/acceptance/agents/fake-pi", impor
 
 const piProgram = (id: string, ...extra: string[]): AgentProgramSpawn => ({
   id,
+  effort: { kind: "live", levels: ["off", "minimal", "low", "medium", "high", "xhigh"] },
   transport: piTransport(),
   command: ({ stateDir, resume }) => ({
     executable: "bun",
@@ -163,6 +164,7 @@ const PRESENT = process.execPath
 
 const controlledProgram = (id: string): AgentProgramSpawn => ({
   id,
+  effort: { kind: "none" },
   transport: piTransport(),
   command: () => ({ executable: PRESENT, args: [] }),
 })
@@ -173,7 +175,7 @@ const immediateAckProgram = (id: string): AgentProgramSpawn => {
     ...pi,
     encode: (request, station) => request.kind === "respond" ? [] : pi.encode(request, station),
   }
-  return { id, transport, command: () => ({ executable: PRESENT, args: [] }) }
+  return { id, effort: { kind: "none" }, transport, command: () => ({ executable: PRESENT, args: [] }) }
 }
 
 const askFrame = (requestId: string): unknown => ({ type: "extension_ui_request", id: requestId, method: "confirm", title: "Run the controlled thing?", message: "one controlled ask" })
@@ -1066,7 +1068,7 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     await expect(host.spawnInto("workers", {
       displayName: "Refused program",
-      program: { id: "refused", files: { "source.md": "authored" }, transport: piTransport(), command: () => { throw new Error("command refused") } },
+      program: { id: "refused", effort: { kind: "none" }, files: { "source.md": "authored" }, transport: piTransport(), command: () => { throw new Error("command refused") } },
     })).rejects.toThrow("command refused")
     expect(readdirSync(join(directory, "conversations"))).toEqual([])
     expect(writer.current().stations[0]?.sessions).toEqual([])
@@ -2223,7 +2225,7 @@ describe("the conversation host", () => {
     await expect(
       host.spawnInto("workers", {
         displayName: "Stillborn",
-        program: { id: "nope", transport: piTransport(), command: () => ({ executable: "/nonexistent/tend-no-such-agent", args: [] }) },
+        program: { id: "nope", effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "/nonexistent/tend-no-such-agent", args: [] }) },
         link: { session: planner, board: "plan", shape: "w" },
       }),
     ).rejects.toThrow()
@@ -2787,6 +2789,7 @@ describe("the conversation host", () => {
     const { host } = await world({ spawnProcess: () => pi.process })
     const program: AgentProgramSpawn = {
       id: "hand-driven-pi",
+      effort: { kind: "none" },
       transport: piTransport(),
       command: () => ({ executable: PRESENT, args: [] }),
     }
@@ -2828,6 +2831,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world({ spawnProcess: () => pi.process })
     const program: AgentProgramSpawn = {
       id: "hand-driven-exit",
+      effort: { kind: "none" },
       transport: piTransport(),
       command: () => ({ executable: PRESENT, args: [] }),
     }
@@ -2977,7 +2981,7 @@ describe("the second program through the same host", () => {
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
     await until(() => runOf(writer, id).summary.model === "Fake 2" ? true : undefined, "the model on the glance")
     await expect(host.configure(id, { setting: "model", value: "fake-9" })).rejects.toThrow(/no model "fake-9"/)
-    await expect(host.configure(id, { setting: "effort", value: "low" })).rejects.toThrow(/no setting "effort"/)
+    await expect(host.configure(id, { setting: "effort", value: "low" })).rejects.toThrow(/has no effort setting/)
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" } })
     await host.configure(id, { setting: "permissionMode", value: "careful" })
     expect(runOf(writer, id).configured).toEqual({ model: { modelId: "fake-2" }, settings: { permissionMode: "careful" } })
@@ -3118,12 +3122,14 @@ describe("program availability through the host", () => {
       {
         id: "fake-pi",
         label: "Fake Pi",
+        effort: { kind: "none" },
         transport: fakeProgram.transport,
         command: () => ({ executable: "peer-present", args: [], env: { PATH: bin } }),
       },
       {
         id: "ghost",
         label: "Ghost",
+        effort: { kind: "none" },
         transport: fakeProgram.transport,
         command: () => ({ executable: "peer-ghost", args: [], env: { PATH: bin } }),
       },
@@ -3152,6 +3158,7 @@ describe("program availability through the host", () => {
     const peer: AgentProgram = {
       id: "peer",
       label: "Peer",
+      effort: { kind: "none" },
       install: "install peer from its site",
       status: { args: ["auth", "status"], read: ({ exitCode }) => (exitCode === 0 ? "signed-in" : exitCode === 1 ? "signed-out" : undefined), signIn: "run `peer login`" },
       transport: fakeProgram.transport,
@@ -3176,12 +3183,14 @@ describe("program availability through the host", () => {
       {
         id: "fake-pi",
         label: "Fake Pi",
+        effort: { kind: "none" },
         transport: fakeProgram.transport,
         command: () => ({ executable: "peer-present", args: [], env: { PATH: bin } }),
       },
       {
         id: "ghost",
         label: "Ghost",
+        effort: { kind: "none" },
         install: "install ghost from its site",
         transport: fakeProgram.transport,
         command: () => ({ executable: "peer-ghost", args: [], env: { PATH: bin } }),
@@ -3189,6 +3198,7 @@ describe("program availability through the host", () => {
       {
         id: "guided",
         label: "Guided",
+        effort: { kind: "none" },
         files: { "guide.md": "# Be kind\n" },
         transport: fakeProgram.transport,
         command: ({ files }) => ({ executable: "peer-present", args: [files?.["guide.md"] ?? "no-file"], env: { PATH: bin } }),
@@ -3212,7 +3222,7 @@ describe("program availability through the host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Orphan", program: fakeProgram })
     await host.rest(id)
     const answer = await host.programs(id, [
-      { id: "other", label: "Other", transport: fakeProgram.transport, command: () => ({ executable: "sh", args: [] }) },
+      { id: "other", label: "Other", effort: { kind: "none" }, transport: fakeProgram.transport, command: () => ({ executable: "sh", args: [] }) },
     ])
     expect(answer.currentProgram).toBe("fake-pi")
     expect(answer.programs.map(row => row.id)).toEqual(["other"])
@@ -3231,6 +3241,7 @@ describe("program availability through the host", () => {
     const peer: AgentProgram = {
       id: "generic",
       label: "Generic",
+      effort: { kind: "none" },
       transport: fakeProgram.transport,
       command: () => ({ executable: "generic-provider", args: [] }),
     }
@@ -3250,6 +3261,7 @@ describe("program availability through the host", () => {
     const peer: AgentProgram = {
       id: "relative",
       label: "Relative",
+      effort: { kind: "none" },
       transport: fakeProgram.transport,
       command: () => ({ executable: "relative-provider", args: [], env: { PATH: "relative/bin" } }),
     }
@@ -3264,6 +3276,7 @@ describe("an ask the permission gate answers", () => {
     const pi = piTransport()
     return {
       id,
+      effort: { kind: "none" },
       transport: {
         ...pi,
         decode: (frame, memo) => {
@@ -3369,7 +3382,7 @@ describe("an answer's acknowledgement", () => {
 
 describe("conversation scope ownership", () => {
   const child = new URL("./test-support/pi-lifecycle-child.ts", import.meta.url).pathname
-  const program = (directory: string, ...flags: string[]): AgentProgramSpawn => ({ id: "lifecycle-fixture", transport: piTransport(),
+  const program = (directory: string, ...flags: string[]): AgentProgramSpawn => ({ id: "lifecycle-fixture", effort: { kind: "none" }, transport: piTransport(),
     command: () => ({ executable: process.execPath, args: [child, "--control-directory", directory, ...flags] }) })
   const waitFile = async (path: string) => {
     while (!await Bun.file(path).exists()) await Bun.sleep(5)
@@ -3605,6 +3618,7 @@ describe("the startup window between a transport's probe and the host's first su
 
   const floodingProgram = (id: string, handlers: { onLaunch?: (stateDir: string) => void; onProbe?: () => void; onFloodEnd?: () => void } = {}): AgentProgramSpawn => ({
     id,
+    effort: { kind: "none" },
     transport: floodingTransport(handlers.onProbe, handlers.onFloodEnd),
     command: ({ stateDir }) => { handlers.onLaunch?.(stateDir); return { executable: PRESENT, args: ["flood-agent"] } },
   })
@@ -3767,6 +3781,7 @@ describe("a live history read under one overall deadline", () => {
 
   const historyProgram = (id = "history-fixture"): AgentProgramSpawn => ({
     id,
+    effort: { kind: "none" },
     transport: historyTransport(),
     command: () => ({ executable: PRESENT, args: [] }),
   })
@@ -4359,23 +4374,42 @@ describe("configured agent launch storage", () => {
     await host.rest(id)
   })
 
-  test("a setting the transport takes only at launch is worn on the command line and never asked of the standing child", async () => {
+  test("configuring effort on a program that wears it on relaunch relaunches the conversation wearing the new effort", async () => {
     const commands: unknown[] = []
-    const { host, writer } = await world()
+    const base = fakeAgent({ executable: process.execPath })
     const program: AgentProgram = {
-      ...fakeProgram,
-      transport: { ...fakeProgram.transport, launchOnly: ["effort"] },
+      ...base,
+      effort: { kind: "relaunch", levels: ["low", "high"] },
       command: (input) => {
         commands.push(input.wear)
-        return fakeProgram.command(input)
+        return base.command(input)
       },
     }
+    const policy: ConversationPolicy = {
+      accounts: { overlayOf: () => ({}), markExhausted: async () => {}, clearExhausted: async () => {}, exhaustedAt: () => [] },
+      programOf: (_stationId, programId) => programId === program.id ? program : undefined,
+      strategies: () => [],
+    }
+    const { host, writer } = await world({ policy })
     const { id } = await host.spawnInto("workers", { displayName: "Launch effort", program, thinkingLevel: "low" })
+    await until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the launch settle")
     expect(commands).toEqual([{ effort: "low" }])
     const record = recordOf(writer, id)
     if (record?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(record.run.configured).toEqual({ thinkingLevel: "low" })
-    expect(summarizeConversation(host.transcript(id)!).thinkingLevel).not.toBe("low")
+    expect(summarizeConversation(host.transcript(id)!).thinkingLevel).toBe("low")
+    await host.configure(id, { setting: "effort", value: "high" })
+    expect(commands.at(-1)).toEqual({ effort: "high" })
+    expect(runOf(writer, id).configured).toEqual({ thinkingLevel: "high" })
+    expect(summarizeConversation(host.transcript(id)!).thinkingLevel).toBe("high")
+    await host.rest(id)
+  })
+
+  test("configuring effort on a program that names no effort refuses in its own words", async () => {
+    const { host } = await world()
+    const program: AgentProgram = { ...fakeProgram, effort: { kind: "none" } }
+    const { id } = await host.spawnInto("workers", { displayName: "No effort", program })
+    await expect(host.configure(id, { setting: "effort", value: "high" })).rejects.toThrow(/has no effort setting/)
     await host.rest(id)
   })
 
@@ -5955,7 +5989,7 @@ describe("the third program through the same host: Claude Code", () => {
     await second.host.rest(id)
   })
 
-  test("a revive whose launch names a model wears it over the kept one from the first describe, and a launch without an effort shows none — the kept effort leaves with the child's own word (Brian, 2026-09-23: nothing is guessed)", async () => {
+  test("a revive whose launch names a model wears it over the kept one from the first describe, and a launch without an effort offers its levels with no value chosen — the kept effort leaves with the child's own word (Brian, 2026-09-23: nothing is guessed)", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: "hello claude" })
     await settledOnRecord(host, writer, id, "You said: hello claude")
@@ -5970,7 +6004,9 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.revive(id, { program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
     const settings = rebooted.host.transcript(id)!.program.settings
     expect(settings.find(setting => setting.id === "model")).toMatchObject({ kind: "choice", value: "opus" })
-    expect(settings.find(setting => setting.id === "effort")).toBeUndefined()
+    const revivedEffort = settings.find(setting => setting.id === "effort")
+    expect(revivedEffort).toMatchObject({ kind: "choice", label: "Effort" })
+    expect(Object.hasOwn(revivedEffort!, "value")).toBe(false)
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "idle", epoch: 2, model: "Opus" })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "thinkingLevel")).toBe(false)
     const glance = projectSnapshot(rebooted.writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
@@ -6879,6 +6915,7 @@ describe("actual child working directory", () => {
     mkdirSync(stateDir, { recursive: true })
     const program: AgentProgramSpawn = {
       id: "cwd-raw",
+      effort: { kind: "none" },
       transport: fakeAgentTransport(),
       transcriptRoots: (input: TranscriptRootsInput) => {
         if (input.cwd !== undefined) received.push(input.cwd)

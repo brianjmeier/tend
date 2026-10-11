@@ -14,6 +14,7 @@ import {
   type AgentProgram,
   type AgentModelCatalogRow,
   type ConversationTransport,
+  type ProgramEffort,
   type ManagedWork,
   type Tend,
   type TendToolName,
@@ -968,7 +969,7 @@ describe("machines", () => {
 
   test("an agent program's transport is checked where it is written (SDK-03)", () => {
     const terminal = fakeTerminal()
-    const agent = { id: "custom", command: () => ({ executable: "x", args: [] }) }
+    const agent = { id: "custom", effort: { kind: "none" } satisfies ProgramEffort, command: () => ({ executable: "x", args: [] }) }
     expect(() => local({ terminal, agent: agent as never })).toThrow(/ChildTransport/)
     const transport = {
       kind: "child", framing: "ndjson", probe: [{ kind: "describe" }],
@@ -1036,7 +1037,7 @@ describe("machines", () => {
 
   test("the agents list is validated — a broken program, a non-array and a duplicate refuse", () => {
     const terminal = fakeTerminal()
-    const bare = { id: "bare", command: () => ({ executable: "x", args: [] }) }
+    const bare = { id: "bare", effort: { kind: "none" } satisfies ProgramEffort, command: () => ({ executable: "x", args: [] }) }
     expect(() => local({ terminal, agents: [bare] as never })).toThrow(/ChildTransport/)
     expect(() => local({ terminal, agents: "pi" as never })).toThrow(/agents must be an array/)
     expect(() => local({ terminal, agents: [pi(), pi()] })).toThrow(/twice/)

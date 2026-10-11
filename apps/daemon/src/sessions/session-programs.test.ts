@@ -26,6 +26,7 @@ afterEach(async () => {
 const program = (id: string): AgentProgram => ({
   id,
   label: id,
+  effort: { kind: "none" },
   transport: {
     kind: "child",
     framing: "ndjson",

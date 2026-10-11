@@ -170,7 +170,6 @@ const encode: ChildTransport["encode"] = (request, context) => {
           ack(commandId, "compact"),
         ]
       }
-      if (setting === RESERVED.effort) return speakably("OpenCode takes its model variant from its configuration, not mid-conversation.")
       if (setting === RESERVED.fork) return speakably("OpenCode has no fork before a message: it copies a whole session, so a branch is a new conversation.")
       const value = stringOf(request.value)
       if (value === undefined || value === "") return speakably(`OpenCode's "${setting}" setting takes one of its values.`)

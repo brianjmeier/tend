@@ -173,6 +173,14 @@ export type AgentWear = {
   readonly effort?: string
 }
 
+/** How a program takes an effort: "live" = the running program takes a new
+ *  effort through its transport's configure; "relaunch" = Tend relaunches the
+ *  conversation wearing the new effort. */
+export type ProgramEffort =
+  | { readonly kind: "none" }
+  | { readonly kind: "live"; readonly levels: readonly string[] }
+  | { readonly kind: "relaunch"; readonly levels: readonly string[] }
+
 /**
  * The agent program a station's conversations run (chat-surface §5) — the
  * conversation counterpart of `Terminal`, and like it, authoring-side code
@@ -208,12 +216,8 @@ export interface AgentProgram {
   /** A short authored note when an outer launcher is present but the
    *  program inside it was not probed, shown beside its selectable row. */
   readonly availabilityNote?: string
-  /** The efforts this program accepts, in its own spelling and order —
-   *  what a settings picker offers before any conversation runs it. Absent,
-   *  the program names no fixed effort vocabulary. */
-  readonly efforts?: readonly string[]
-  /** A program with no effort setting says so; absent means not yet known. */
-  readonly effortSupported?: boolean
+  /** How this program takes an effort — one interface for every program. */
+  readonly effort: ProgramEffort
   /** Model and effort this configured adapter already puts on a launch when
    * Tend's policy names neither. The adapter owns the meaning of its options. */
   readonly launchWear?: AgentWear
@@ -573,10 +577,6 @@ export interface ChildTransport {
    *  resting `"events"` session reads empty until revived, when the program
    *  replays its own history. */
   readonly liveHistory?: "history" | "transcript" | "events"
-  /** The reserved settings this program takes only at launch, through
-   *  `command({ wear })`: the daemon never asks a standing child to wear
-   *  one of them again. */
-  readonly launchOnly?: readonly string[]
   readonly transcript?: {
     file(stateDir: string, resume?: unknown, roots?: readonly string[]): string
     select(
@@ -633,14 +633,11 @@ export const expectConversationTransport = (value: unknown, where: string): Conv
   const limits = transport?.promptLimits
   const limitsOk = typeof limits === "object" && limits !== null &&
     Number.isSafeInteger(limits.attachments) && limits.attachments > 0 && Number.isSafeInteger(limits.images) && limits.images >= 0
-  const launchOnlyOk = transport?.launchOnly === undefined ||
-    (Array.isArray(transport.launchOnly) && transport.launchOnly.every(setting => typeof setting === "string" && setting !== ""))
   if (typeof transport !== "object" || transport === null || transport.kind !== "child" || transport.framing !== "ndjson" ||
-    !deliveriesOk || !limitsOk || !probeOk || !transcriptOk || !liveHistoryOk || !launchOnlyOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
+    !deliveriesOk || !limitsOk || !probeOk || !transcriptOk || !liveHistoryOk || typeof transport.encode !== "function" || typeof transport.decode !== "function") {
     speakably(`${where} needs a transport implementing the ChildTransport interface — kind "child", framing "ndjson", ` +
       `deliveries drawn from ${MESSAGE_DELIVERIES.join(", ")}, promptLimits of whole attachments and images, a probe of at least one describe/history read, encode, decode, ` +
-      "a transcript when liveHistory is \"transcript\", and none when it is \"events\", " +
-      "and launchOnly, when present, a list of setting ids.")
+      "a transcript when liveHistory is \"transcript\", and none when it is \"events\".")
   }
   return transport
 }
@@ -736,10 +733,15 @@ const expectAgentProgram = (value: unknown, where: string): AgentProgram => {
   if (agent.availabilityNote !== undefined && (!oneLine(agent.availabilityNote) || agent.availabilityNote.length > 160)) {
     speakably(`${where} needs an availability note of one non-empty line (at most 160 characters).`)
   }
-  if (agent.efforts !== undefined && (!Array.isArray(agent.efforts) || agent.efforts.length === 0 || !agent.efforts.every(oneLine))) {
-    speakably(`${where} needs efforts as a non-empty list of one-line words.`)
+  const isEffort = (value: unknown): value is ProgramEffort => {
+    if (!isNonNullObject(value)) return false
+    if (value.kind === "none") return true
+    if (value.kind !== "live" && value.kind !== "relaunch") return false
+    return Array.isArray(value.levels) && value.levels.length > 0 && value.levels.every(oneLine)
   }
-  if (agent.effortSupported !== undefined && typeof agent.effortSupported !== "boolean") speakably(`${where} effortSupported must be boolean.`)
+  if (!isEffort(agent.effort)) {
+    speakably(`${where} needs effort as { kind: "none" } or { kind: "live" | "relaunch", levels: [...] }.`)
+  }
   const wear = agent.launchWear as unknown
   if (wear !== undefined && (!isNonNullObject(wear) || Object.keys(wear).some(key => key !== "model" && key !== "effort") ||
     (wear.model !== undefined && (!oneLine(wear.model) || String(wear.model).length > 4096)) ||

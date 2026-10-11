@@ -1,4 +1,5 @@
 import { testIds } from "../test-support/ids"
+import type { AgentProgram } from "../../../../packages/tend/src/index"
 const TEST_IDS = testIds(0)
 import { keptBoard, keptTurn } from "../state/session-files"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
@@ -4696,7 +4697,7 @@ describe("the user's procedures", () => {
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake" }),
-        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+        agentProgram: () => ({ id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
       }),
     )
     host.wireConversations({
@@ -4726,8 +4727,9 @@ describe("the user's procedures", () => {
   test("a conversation spawn that names no model wears the station's default; one that names a model keeps it", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<Record<string, unknown>> = []
-    const program = {
+    const program: AgentProgram = {
       id: "pi",
+      effort: { kind: "none" },
       command: () => ({ executable: "pi", args: [] as string[] }),
       transport: piTransport(),
     }
@@ -4775,9 +4777,10 @@ describe("the user's procedures", () => {
   test("a conversation spawn that names a program starts on it, from the station's catalog; one the station does not offer refuses before anything launches (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ displayName: string; program: string }> = []
-    const programOf = (id: string) => ({
+    const programOf = (id: string): AgentProgram => ({
       id,
       label: id,
+      effort: { kind: "none" },
       command: () => ({ executable: id, args: [] as string[] }),
       transport: piTransport(),
     })
@@ -4813,9 +4816,10 @@ describe("the user's procedures", () => {
   test("the station's default model dresses a conversation on the declared agent alone: one picked onto another program starts on that program's own default (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ displayName: string; program: string; model: unknown }> = []
-    const programOf = (id: string) => ({
+    const programOf = (id: string): AgentProgram => ({
       id,
       label: id,
+      effort: { kind: "none" },
       command: () => ({ executable: id, args: [] as string[] }),
       transport: piTransport(),
     })
@@ -4855,9 +4859,10 @@ describe("the user's procedures", () => {
   test("a conversation runs on the spawn's words over the station's override, the daemon's default and the declared agent; a layer naming another program drops the lower model, effort and account", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ program: string; model?: unknown; thinkingLevel?: string; account?: string }> = []
-    const programOf = (id: string) => ({
+    const programOf = (id: string): AgentProgram => ({
       id,
       label: id,
+      effort: { kind: "none" },
       command: () => ({ executable: id, args: [] as string[] }),
       transport: piTransport(),
     })
@@ -4933,9 +4938,10 @@ describe("the user's procedures", () => {
   test("a session-owned station resolves as its owner: a spawn in a workflow node with no pick runs on the owner's station override, and an explicit pick still wins", async () => {
     const { writer, host } = await openWorld()
     const spawns: Array<{ stationId: string; program: string; model?: unknown }> = []
-    const programOf = (id: string) => ({
+    const programOf = (id: string): AgentProgram => ({
       id,
       label: id,
+      effort: { kind: "none" },
       command: () => ({ executable: id, args: [] as string[] }),
       transport: piTransport(),
     })
@@ -4971,7 +4977,7 @@ describe("the user's procedures", () => {
   test("the daemon's default is skipped on a station whose machine does not offer its program", async () => {
     const { writer, host } = await openWorld()
     const spawns: string[] = []
-    const pi = { id: "pi", label: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const pi: AgentProgram = { id: "pi", label: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake", agent: "pi" }),
@@ -5044,9 +5050,10 @@ describe("the user's procedures", () => {
   test("stations.programs judges the station's catalog for a session not yet started, with the declared agent current; a station without an agent refuses (AG-03)", async () => {
     const { writer, host } = await openWorld()
     const asked: Array<{ programs: string[]; defaultProgram: string }> = []
-    const programOf = (id: string) => ({
+    const programOf = (id: string): AgentProgram => ({
       id,
       label: id,
+      effort: { kind: "none" },
       command: () => ({ executable: id, args: [] as string[] }),
       transport: piTransport(),
     })
@@ -5150,7 +5157,7 @@ describe("the user's procedures", () => {
     host.wireHosting(
       hostingPort({
         declaredFacts: () => ({ machine: "local", terminal: "fake" }),
-        agentProgram: () => ({ id: "pi", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
+        agentProgram: () => ({ id: "pi", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }),
       }),
     )
     host.wireConversations({
@@ -5172,7 +5179,7 @@ describe("the user's procedures", () => {
 
   test("programs reads the owner host's catalog for the session's current station", async () => {
     const { writer, host } = await openWorld()
-    const peer = { id: "peer", label: "Peer", command: () => ({ executable: "peer", args: [] as string[] }), transport: piTransport() }
+    const peer: AgentProgram = { id: "peer", label: "Peer", effort: { kind: "none" }, command: () => ({ executable: "peer", args: [] as string[] }), transport: piTransport() }
     const asked: { value: string | null } = { value: null }
     const seen: Array<{ id: string; programs: readonly string[] }> = []
     host.wireHosting(
@@ -6003,8 +6010,8 @@ describe("a program switch through sessions.configure", () => {
 
   const switchWorld = async () => {
     const { writer, host } = await openWorld()
-    const programA = { id: "fake-a", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
-    const programB = { id: "fake-b", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const programA: AgentProgram = { id: "fake-a", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const programB: AgentProgram = { id: "fake-b", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
     const switched: Array<{ id: string; program: string; targetModel?: string }> = []
     host.wireHosting(
       hostingPort({
@@ -6083,7 +6090,7 @@ describe("a program switch through sessions.configure", () => {
 
   test("the single configured program remains the catalog when no list is declared", async () => {
     const { writer, host } = await openWorld()
-    const programA = { id: "fake-a", command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
+    const programA: AgentProgram = { id: "fake-a", effort: { kind: "none" }, command: () => ({ executable: "pi", args: [] as string[] }), transport: piTransport() }
     const switched: string[] = []
     host.wireHosting(
       hostingPort({

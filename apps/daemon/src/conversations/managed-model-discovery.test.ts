@@ -19,7 +19,7 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 const unusedFiles: ProgramFileLeases = { lease: async () => { throw new Error("This program declared no source files.") } }
 
 const program = (protocol: "pi-rpc" | "claude-initialize" | "codex-app-server" | "opencode-models"): AgentProgram => ({
-  id: protocol, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
+  id: protocol, effort: { kind: "none" }, transport: {} as AgentProgram["transport"], command: () => ({ executable: "unused", args: [] }),
   modelDiscovery: { protocol, command: () => ({ executable: "unused", args: protocol === "opencode-models" ? ["models"] : [] }) },
 })
 
@@ -666,6 +666,7 @@ test("every offered program that can describe its models is learned, and an auth
 test("class-backed programs keep prototype, nonenumerable state and private launch methods", async () => {
   class AuthoredProgram implements AgentProgram {
     #executable = process.execPath
+    readonly effort = { kind: "none" } as const
     readonly transport = {} as AgentProgram["transport"]
     get id() { return "class-backed" }
     get modelDiscovery() {

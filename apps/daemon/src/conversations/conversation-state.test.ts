@@ -6,12 +6,15 @@ import {
   initialConversationState,
   reduceConversationEvent,
   sentAfter,
+  settingOf,
   summarizeConversation,
   withConversationDraft,
+  withEffortSetting,
   withExit,
   withItems,
   withRequestAnswered,
   withStop,
+  RESERVED_SETTINGS,
   type ConversationState,
 } from "./conversation-state"
 import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
@@ -364,6 +367,48 @@ describe("a program's widgets", () => {
     expect(reduceConversationEvent(held, widget("w3", ["replaced"])).state.widgets).toHaveLength(64)
     const huge = reduceConversationEvent(initialConversationState(1), widget("huge", Array.from({ length: 17 }, () => "x".repeat(64 * 1024))))
     expect(huge.diagnostic).toMatch(/1 MiB/)
+  })
+})
+
+describe("the effort setting the daemon projects", () => {
+  const withSettings = (settings: ConversationState["program"]["settings"]) =>
+    fold([{ kind: "described", program: { settings: [...settings] } }])
+
+  test("kind none removes any effort setting and bumps the revision; without one it is the same state", () => {
+    const has = withSettings([{ id: "model", label: "Model", kind: "choice", options: [] }, { id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }] }])
+    const removed = withEffortSetting(has, { kind: "none" }, undefined)
+    expect(settingOf(removed.program, RESERVED_SETTINGS.effort)).toBeUndefined()
+    expect(removed.revision).toBe(has.revision + 1)
+    const none = withSettings([{ id: "model", label: "Model", kind: "choice", options: [] }])
+    expect(withEffortSetting(none, { kind: "none" }, undefined)).toBe(none)
+  })
+
+  test("kind live keeps the described choice, its label, options and value", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.effort, label: "Reasoning (next turn)", kind: "choice", value: "medium", worn: true, options: [{ value: "low", label: "low" }, { value: "medium", label: "medium" }] }])
+    const state = withEffortSetting(described, { kind: "live", levels: ["low", "high"] }, undefined)
+    expect(state).toBe(described)
+    const setting = settingOf(state.program, RESERVED_SETTINGS.effort)
+    expect(setting).toMatchObject({ id: RESERVED_SETTINGS.effort, label: "Reasoning (next turn)", kind: "choice", value: "medium" })
+    expect(setting?.kind === "choice" ? setting.options : []).toEqual([{ value: "low", label: "low" }, { value: "medium", label: "medium" }])
+  })
+
+  test("kind relaunch with no described setting writes the levels and the worn value", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.model, label: "Model", kind: "choice", options: [] }])
+    const state = withEffortSetting(described, { kind: "relaunch", levels: ["low", "high"] }, "high")
+    expect(settingOf(state.program, RESERVED_SETTINGS.effort)).toEqual({ id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }], value: "high" })
+    expect(state.revision).toBe(described.revision + 1)
+  })
+
+  test("a program that has not described itself yet is left alone", () => {
+    const bare = initialConversationState(1)
+    expect(withEffortSetting(bare, { kind: "relaunch", levels: ["low", "high"] }, "high")).toBe(bare)
+  })
+
+  test("the worn value fills a described setting that names none, and an unchanged projection is the same object", () => {
+    const described = withSettings([{ id: RESERVED_SETTINGS.effort, label: "Effort", kind: "choice", options: [{ value: "low", label: "low" }, { value: "high", label: "high" }] }])
+    const worn = withEffortSetting(described, { kind: "live", levels: ["low", "high"] }, "low")
+    expect(settingOf(worn.program, RESERVED_SETTINGS.effort)).toMatchObject({ value: "low" })
+    expect(withEffortSetting(worn, { kind: "live", levels: ["low", "high"] }, "low")).toBe(worn)
   })
 })
 

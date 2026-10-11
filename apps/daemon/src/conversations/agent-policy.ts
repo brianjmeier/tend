@@ -112,7 +112,7 @@ const observedHere = (
   (scope === "environment" || launchScope.kind === "known" && launchScope.cwd === catalog.observationCwd)
 export const resolveLaunchPreview = (
   choice: AgentChoice,
-  program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effortSupported" | "opaqueModelAliases">,
+  program: Pick<AgentProgram, "id" | "label" | "icon" | "launchWear" | "effort" | "opaqueModelAliases">,
   catalog: Pick<AgentModelCatalog, "rows" | "nativeDefault" | "aliases"> & Partial<Pick<AgentModelCatalog, "observationCwd">> | undefined,
   launchScope: LaunchPreviewScope,
 ): AgentLaunchPreview => {
@@ -130,7 +130,7 @@ export const resolveLaunchPreview = (
   if (model !== undefined && name !== undefined) shownModel = { kind: "named", value: model, name }
   const effort = choice.effort ?? program.launchWear?.effort ?? nativeHere?.effort
   let shownEffort: AgentLaunchPreview["effort"] = { kind: "unknown" }
-  if (program.effortSupported === false) shownEffort = { kind: "not-offered" }
+  if (program.effort.kind === "none") shownEffort = { kind: "not-offered" }
   if (effort !== undefined) shownEffort = { kind: "named", name: effort }
   return {
     program: { id: program.id, label: program.label ?? program.id, ...(program.icon === undefined ? {} : { icon: program.icon }) },

@@ -754,13 +754,13 @@ describe("encode turns every verb into Claude Code's lines", () => {
       ])
     }
     expect(() => transport.encode({ kind: "configure", setting: "permissionMode", value: "" }, context)).toThrow(/takes a mode/)
-    expect(() => transport.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/at launch/)
+    expect(() => transport.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/no setting "effort"/)
     expect(() => transport.encode({ kind: "configure", setting: "fork", value: "abc" }, context)).toThrow(/no fork/)
     expect(() => transport.encode({ kind: "configure", setting: "outputStyle", value: "Concise" }, context)).toThrow(/no setting "outputStyle"/)
   })
 })
 
-describe("the launch's effort is on the line from the first describe (Brian, 2026-09-23: [mark] [model] [effort])", () => {
+describe("the transport names no effort: the daemon owns the effort setting", () => {
   const foldWith = (launched: ChildTransport, frames: readonly unknown[]): ConversationEvent[] =>
     frames.reduce<{ events: ConversationEvent[]; memo: unknown }>((folded, frame) => {
       const { events, memo: next } = launched.decode(frame, folded.memo)
@@ -769,21 +769,9 @@ describe("the launch's effort is on the line from the first describe (Brian, 202
   const effortOf = (events: readonly ConversationEvent[]) =>
     of(events, "described").map(described => described.program.settings!.find(setting => setting.id === "effort"))
 
-  test("a transport launched with an effort describes it as the reserved effort setting before any turn's init, and keeps it through the init; one launched without describes none", () => {
-    const launched = claudeCodeTransport({ effort: "high" })
-    const described = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isInit)))
-    expect(described).toEqual([{ id: "effort", label: "Effort", kind: "text", value: "high" }])
-    const afterInit = effortOf(foldWith(launched, slice(answers("tend-cmd-1#describe"), isResult)))
-    expect(afterInit.length).toBeGreaterThan(1)
-    expect(afterInit.every(setting => setting?.kind === "text" && setting.value === "high")).toBe(true)
-    expect(effortOf(fold(slice(answers("tend-cmd-1#describe"), isInit)).events)).toEqual([undefined])
-    expect(() => launched.encode({ kind: "configure", setting: "effort", value: "low" }, context)).toThrow(/at launch/)
-  })
-
-  test("claudeCode({ effort }) launches the transport that wears it", () => {
-    const program = claudeCode({ effort: "max" })
-    expect(effortOf(foldWith(program.transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([{ id: "effort", label: "Effort", kind: "text", value: "max" }])
-    expect(effortOf(foldWith(claudeCode().transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
+  test("neither a program whose launch option names an effort nor one without describes an effort setting", () => {
+    expect(effortOf(foldWith(claudeCodeTransport(), slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
+    expect(effortOf(foldWith(claudeCode({ effort: "max" }).transport as ChildTransport, slice(answers("tend-cmd-1#describe"), isInit)))).toEqual([undefined])
   })
 
   const modelOf = (events: readonly ConversationEvent[]) =>

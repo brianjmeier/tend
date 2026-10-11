@@ -122,7 +122,7 @@ const candidateAvailability = async (
   return {
     ...row,
     ...(isProgramIcon(program.icon) ? { icon: program.icon } : {}),
-    ...(program.efforts === undefined ? {} : { efforts: [...program.efforts] }),
+    ...(program.effort.kind === "none" ? {} : { efforts: [...program.effort.levels] }),
   }
 }
 

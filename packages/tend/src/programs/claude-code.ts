@@ -1,4 +1,4 @@
-import type { AgentProgram, AgentWear } from "../machines"
+import type { AgentProgram, AgentWear, ProgramEffort } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
 import { TEND_PRESENCE } from "../agent-guidance"
 import { claudeCodeMcpConfig } from "../mcp-registration"
@@ -88,12 +88,12 @@ export const claudeCode = (options?: {
     id: "claude-code",
     label: "Claude Code",
     install: CLAUDE_CODE_INSTALL,
-    efforts: CLAUDE_EFFORTS,
+    effort: { kind: "relaunch", levels: CLAUDE_EFFORTS } satisfies ProgramEffort,
     opaqueModelAliases: ["default"],
     launchWear: { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) },
     files,
     skills,
-    transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }),
+    transport: claudeCodeTransport({ ...(model === undefined ? {} : { model }) }),
     modelDiscovery: !bare && extra.length === 0 ? {
       protocol: "claude-initialize" as const,
       command: () => ({ executable, args: [

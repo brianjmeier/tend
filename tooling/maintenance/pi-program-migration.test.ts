@@ -179,7 +179,7 @@ test("stopped migration dry-runs, backs up, stages sources, commits once and pre
         interrupted: intent.interrupted,
         skipMissing: [{ place: "archived" as const, stationId: "prs", id: "sess-missing", from: "devbox-pi" as const, epoch: 7, reason: "transcript-missing" as const }] },
       programs: Object.fromEntries(Object.entries(intent.targetFiles).map(([stationId, files]) => [stationId, {
-        id: "pi", files, transport: {} as never,
+        id: "pi", effort: { kind: "none" } as const, files, transport: {} as never,
         command: ({ stateDir }: { stateDir: string }) => ({ executable: "/bin/sh", args: ["-c", "exec nix develop --command pi --mode rpc --session", join(stateDir, "session.jsonl")] }),
       }])),
       activeSources: { workers: { fingerprint: "a".repeat(64), transferDigest: sourceDigest }, prs: { fingerprint: "a".repeat(64), transferDigest: sourceDigest } },

@@ -83,7 +83,7 @@ test.each([
 	await writeFile(join(bin, "agent"), '#!/bin/sh\nprintf "agent\\n"\n');
 	await chmod(join(bin, "nix"), 0o700);
 	await chmod(join(bin, "agent"), 0o700);
-	const program = inShell({ id: "agent", transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
+	const program = inShell({ id: "agent", effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
 	const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	const result = spawnSync(command.executable, command.args, { cwd: checkout, encoding: "utf8", env: { HOME: directory, PATH: `${bin}:/usr/bin:/bin`, TEND_PI_PARENT_PATH: "" } });
 	expect(result.stderr).toBe("");
@@ -94,7 +94,7 @@ test("a machine without nix starts the program plainly", () => scratch("tend-she
 	await writeFile(join(directory, "flake.nix"), "{}\n");
 	await writeFile(join(directory, "agent"), '#!/bin/sh\nprintf "agent\\n"\n');
 	await chmod(join(directory, "agent"), 0o700);
-	const program = inShell({ id: "agent", transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
+	const program = inShell({ id: "agent", effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "agent", args: [] }) }, "nix develop --command");
 	const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	const result = spawnSync(command.executable, command.args, { cwd: directory, encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status).toBe(0);
@@ -123,7 +123,7 @@ test("a program starts inside the dev shell with its arguments, environment and 
 	const peer = join(devBin, "peer-cli");
 	await writeFile(peer, '#!/bin/sh\nprintf "PATH=%s\\nAUTH_ROOT=%s\\n" "$PATH" "$AUTH_ROOT"\nprintf "ARG=%s\\n" "$@"\n');
 	await chmod(peer, 0o700);
-	const agent = inShell({ id: "peer", transport: piTransport(), command: () => ({ executable: "peer-cli", args: ["--mode", "rpc"], env: { AUTH_ROOT: "/private/auth" } }) }, shell);
+	const agent = inShell({ id: "peer", effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "peer-cli", args: ["--mode", "rpc"], env: { AUTH_ROOT: "/private/auth" } }) }, shell);
 	const launch = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory });
 	expect(launch.env).toEqual({ AUTH_ROOT: "/private/auth" });
 	const parent = "/usr/bin:/bin";
@@ -182,7 +182,7 @@ test("Claude Code leaves a Vertex-exporting dev shell without its Vertex environ
 	await writeFile(peer, '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CODE_USE_VERTEX-unset}" "${ANTHROPIC_VERTEX_PROJECT_ID-unset}" "${CLOUD_ML_REGION-unset}" "${GOOGLE_CLOUD_PROJECT-unset}" "${VERTEX_LOCATION-unset}"\n');
 	await chmod(peer, 0o700);
 	const run = (id: string, withAdapter: boolean) => {
-		const agent = inShell({ id, transport: piTransport(), command: () => ({ executable: "peer-cli", args: [] }) } as AgentProgram, shell);
+		const agent = inShell({ id, effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "peer-cli", args: [] }) } as AgentProgram, shell);
 		const launch = agent.command({ stateDir: directory } as Parameters<typeof agent.command>[0]);
 		return spawnSync(launch.executable, launch.args, {
 			encoding: "utf8",
