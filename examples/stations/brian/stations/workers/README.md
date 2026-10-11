@@ -34,15 +34,13 @@ supervisor and last change, and a count of the archived ones — because every
 Worker in full outgrows what an agent's tool can carry. Named with a root, it
 answers that tree the same way.
 
-Every delegated Worker starts with its goal and, when supervised, the
-supervisor's session id—the one fact it cannot discover for itself. Before it
-rests, it sends that supervisor exactly one terminal report — mail,
-`sessions.send { id, body, delivery: "queue" }` — a result on
-success, or a reason on failure. The report itself is the completion signal;
-the controller does not add redundant success mail. A startup failure, crash,
-or rest without a report is recorded durably and the controller sends the
-failure envelope, retrying delivery and waking a resting supervisor. Silence is
-never interpreted as success. A background Worker's natural end is report →
+Every delegated Worker starts with its goal and, when supervised, its
+supervisor's session id. The Worker ends with its result as its last message,
+and when it rests the controller delivers that message to its supervisor — a
+result on success, or a reason on failure. A startup failure, a crash, an
+archive, or a rest with no message is recorded durably and the controller
+sends the failure envelope, retrying delivery and waking a resting supervisor.
+Silence is never interpreted as success. A background Worker's natural end is
 rest → an explicit `archive`; at
 rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 
@@ -488,8 +486,8 @@ from spawn, kept in the durable launch recipe.
 
 
 A session in another station may instead delegate `role: "background"` for a
-bounded specialist. That Worker is its visible supervised child and sends a
-terminal report by session mail.
+bounded specialist. That Worker is its visible supervised child; when it
+rests, the controller delivers its last message to that session.
 
 A station's own code cannot call an action, so it asks through a Tend request
 instead (`tend.requests`, `lib/delegate-requests`): the Backlog opens a

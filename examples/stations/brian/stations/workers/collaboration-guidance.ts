@@ -26,12 +26,11 @@ not prove success: check the result status. Wait for bounded status updates,
 cancel a running child when work must stop, and retry only after it has
 stopped. Do not retry an unavailable action in a loop.
 
-If another Worker delegated you, inspect yourself to learn whether you have a
-supervisor. Before resting, send that supervisor one terminal report through
-sessions.send with delivery \`queue\`: the result on success or the reason on
-failure. Do not send a separate completion notice or call the frontline
-Worker's done action. Tend can report your rest to the supervisor if you omit
-your own report.
+If a Worker delegated you, your last message is your report: when you rest,
+Tend delivers it to whoever delegated you, with the failure if one stopped
+you. End with the result on success or the reason on failure. Never look up
+or address your supervisor, and do not send a separate report or call the
+frontline Worker's done action.
 
 Every message names its delivery. \`queue\` waits for the recipient's next turn
 boundary; \`steer\` interrupts after the current tool call and redirects work

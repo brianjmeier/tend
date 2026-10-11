@@ -124,6 +124,30 @@ export function resultFromTranscript(
 	}
 	return base;
 }
+const FINAL_MESSAGE_MAX = 8_000;
+const textOf = (parts: unknown): string =>
+	Array.isArray(parts)
+		? parts
+				.flatMap((part) => {
+					const record = recordOf(part);
+					return record.kind === "text" && typeof record.text === "string" ? [record.text] : [];
+				})
+				.join("\n\n")
+				.trim()
+		: "";
+export const finalMessageOf = (snapshot: WorkerTranscript): string | null => {
+	const items: readonly unknown[] = Array.isArray(snapshot.items) ? snapshot.items : [];
+	for (let i = items.length - 1; i >= 0; i--) {
+		const item = itemOf(items[i]);
+		if (item.role === "user") return null;
+		if (item.role === "agent") {
+			const message = textOf(item.parts);
+			if (message === "") return null;
+			return message.length <= FINAL_MESSAGE_MAX ? message : `${message.slice(0, FINAL_MESSAGE_MAX)}…`;
+		}
+	}
+	return null;
+};
 
 export type WorkerModel = {
 	id: string;
