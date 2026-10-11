@@ -390,6 +390,24 @@ test("a refused saved line forgets the launcher's lines and shows the scan", asy
   expect(view.departures).toEqual([]);
 });
 
+test("a refused machine line forgets nothing", async () => {
+  const view = await launcher("", "granted", {
+    incoming: `tend://open?url=${encodeURIComponent(`${machineAddress}#key=${machineFingerprint}`)}`,
+    home: homeLine,
+    machines: [machineDestination],
+    openLine: async ({ lines }) => {
+      if (lines[0] === machineLine) throw new Error(refusedSentence);
+      return "http://127.0.0.1:9137/";
+    },
+  });
+  await tick();
+  await tick();
+  expect(view.calls).not.toContain("forget_trust");
+  expect(JSON.parse(view.window.localStorage.getItem("tend.home-line"))).toEqual(homeLine);
+  expect(JSON.parse(view.window.localStorage.getItem("tend.machine-lines"))).toEqual([machineDestination]);
+  expect(view.window.document.getElementById("main-status").textContent).toContain("This machine's secure key changed. Open Tend from your paired computer first.");
+});
+
 test("a saved line the home is not on keeps retrying and never forgets", async () => {
   const timers = controlledTimers();
   const view = await launcher("", "granted", {

@@ -124,12 +124,17 @@ const openSealed = async (line, fragment, remember, pairingCode) => {
     await prepareConnection(local);
   } catch (error) {
     const reason = String(error);
-    if (reason.includes(REFUSED_SENTENCE)) {
+    const isSealRefused = reason.includes(REFUSED_SENTENCE);
+    if (isSealRefused && line.audience === "home") {
       opening = false;
       chooseConnection();
       say(mainStatus, "Scan the pairing QR from Tend on your computer.");
       show("form");
       await invoke("forget_trust").catch(() => {});
+      return;
+    }
+    if (isSealRefused) {
+      fail("This machine's secure key changed. Open Tend from your paired computer first.");
       return;
     }
     fail(`Tend could not be reached. Reconnecting… (${reason.slice(0, 120)})`);
