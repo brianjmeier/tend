@@ -44,7 +44,7 @@ const session = (boards?: unknown): TendBoardSession => ({
 
 const stage = (held: TendBoardSession, boards = true) =>
   render(
-    <Stage
+    <Stage sshHost={undefined}
       client={createFakeTendClient({ status: "ready" } as never)}
       appearance="light"
       boards={boards}
@@ -59,7 +59,7 @@ describe("the kit Desk on the stage", () => {
   test("every conversation opens chat and board in the kit Desk, including one with no drawing yet", async () => {
     const held = session({ plan: { name: "rollout", revision: 1, shapes: [] } })
     const view = render(
-      <Stage
+      <Stage sshHost={undefined}
         client={createFakeTendClient({ status: "ready" } as never)}
         appearance="light"
         session={held}
@@ -76,7 +76,7 @@ describe("the kit Desk on the stage", () => {
     expect(room.querySelector('[data-region="chat"] [data-the-chat]')).not.toBeNull()
     expect(room.querySelector(".chat-panel")).toBeNull()
     view.rerender(
-      <Stage client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} stations={[]} visible renderChat={() => <div data-the-chat="" />} />,
+      <Stage sshHost={undefined} client={createFakeTendClient({ status: "ready" } as never)} appearance="light" session={session()} stations={[]} visible renderChat={() => <div data-the-chat="" />} />,
     )
     expect(view.getByRole("separator", { name: "Resize Board" })).toBeDefined()
     await waitFor(() => expect(view.container.querySelector('[data-sheet]')).not.toBeNull())
@@ -95,7 +95,7 @@ describe("the kit Desk on the stage", () => {
     }
     const view = render(
       <BoardWindows.Provider value={windows}>
-        <Stage
+        <Stage sshHost={undefined}
           client={createFakeTendClient({ status: "ready" } as never)}
           appearance="light"
           session={held}
@@ -135,7 +135,7 @@ describe("the desktop's hand on a board", () => {
       },
     }
     const view = render(
-      <Stage
+      <Stage sshHost={undefined}
         client={createFakeTendClient({ status: "ready" } as never, {
           presence: {
             present: async (input) => {
@@ -173,7 +173,7 @@ describe("the desktop's hand on a board", () => {
         plan: { name: "rollout", revision: 1, shapes: [] },
       })
       const view = render(
-        <Stage
+        <Stage sshHost={undefined}
           boards={false}
           client={createFakeTendClient({ status: "ready" } as never, {
             presence: {
@@ -213,12 +213,12 @@ test("a warmed board opens immediately without mounting its presence while close
   })
   const held = session({ plan: { name: "plan", revision: 1, shapes: [] } })
   const props = { client, appearance: "light" as const, session: held, visible: true, renderChat: () => <div>Chat remains available</div> }
-  const view = render(<Stage {...props} stations={[]} boards={false} />)
+  const view = render(<Stage sshHost={undefined} {...props} stations={[]} boards={false} />)
   await preloadBoardCanvas()
   expect(view.getByText("Chat remains available")).toBeDefined()
   expect(view.queryByRole("region", { name: "Board" })).toBeNull()
   expect(presence).toEqual([])
-  view.rerender(<Stage {...props} stations={[]} boards />)
+  view.rerender(<Stage sshHost={undefined} {...props} stations={[]} boards />)
   expect(view.getByRole("region", { name: "Board" })).toBeDefined()
   expect(view.queryByText("Loading board…")).toBeNull()
   expect(presence).toEqual(["present"])

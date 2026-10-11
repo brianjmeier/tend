@@ -175,7 +175,6 @@ const LEADS = {
 		restDraft: "the New worker draft; ruled out with delegate", reviveDraft: "the New worker draft; ruled out with delegate",
 		holdDraftWords: "the New worker draft; ruled out with delegate", discardDraft: "the New worker draft; ruled out with delegate",
 		stationSource: "station replacement, ruled out (W4)", replaceStation: "station replacement, ruled out (W4)", landReplacement: "station replacement, ruled out (W4)",
-		filesSave: "writes into a Worker's clone; the lead reads code, never edits a Worker's",
 		ask: "a Worker's own question to Brian", wait: "a Worker's own rest read", models: "a Worker's own model catalogue",
 		next: "a workflow node's own step", leave: "a workflow node's own step",
 	} as Reasons },

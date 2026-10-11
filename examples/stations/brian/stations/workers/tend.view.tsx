@@ -167,7 +167,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.reveal ?? {}, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
+	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders, draw?.projects ?? []), [rows, groupBy, draw?.folders, draw?.projects]);
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);
@@ -374,7 +374,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			state: dotOf(row),
 			word: row.word,
 			age: ageOf(row.at, now),
-			chips: [...(project === null ? [] : [{ text: project.name }]), ...row.chips, ...(row.cue === null ? [] : [row.cue]), ...(row.monitors === null ? [] : [row.monitors])],
+			chips: [...(project === null ? [] : [{ text: project.name }]), ...row.chips, ...(row.monitors === null ? [] : [row.monitors])],
 			...(id !== null && stage.menuFor === id ? { menuOpen: true } : {}),
 			...(selectedSlots.has(row.slot) ? { selected: true } : {}),
 			...(row.hand === null ? {} : { hand: row.hand }),

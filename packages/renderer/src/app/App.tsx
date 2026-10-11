@@ -1241,6 +1241,7 @@ export function TendApp({
                 boards={facts.boards}
                 onBoardsChange={facts.onBoardsChange}
                 {...(facts.boardRequest === undefined ? {} : { boardRequest: facts.boardRequest })}
+                sshHost={fileLinkHostOf(machinePins.get(station.id))}
                 sheet={facts.sheet}
                 resolveSession={(id) =>
                   snapshot?.stations

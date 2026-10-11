@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../daemon/src/sessions/session-files"
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { mkdtemp } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -154,6 +155,7 @@ describe("tend mcp", () => {
       subscribeToolChanges: sessions.subscribeToolChanges,
       procedures: buildProcedures({
         sessions,
+        sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         updateLine: createUpdateLine(),
         drawStation: async () => {},
         actionTools: (audience) => audience.kind === "agent" ? actionsOf(audience.stationId) : [...actionsOf("workers"), ...actionsOf("prs")],

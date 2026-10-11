@@ -1,4 +1,5 @@
 import { uploadTestFile } from "../test-support/machine-file-uploads"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { unlinkSessionInDocument } from "../sessions/session-boards"
@@ -1217,6 +1218,7 @@ describe("the conversation host", () => {
     sessions.wireConversations(host)
     const procedures = buildProcedures({
       sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       drawStation: async () => {},
       actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
       releaseMachinePin: async () => {},
@@ -7580,6 +7582,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
   sessions.wireConversations(host)
   const procedures = buildProcedures({
     sessions,
+    sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
     drawStation: async () => {},
     actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
     releaseMachinePin: async () => {},

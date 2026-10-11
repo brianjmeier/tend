@@ -1,10 +1,7 @@
-import { existsSync } from "node:fs";
 import { homedir } from "node:os";
-import { isAbsolute, join } from "node:path";
 import { defineStation, type StationConfig } from "tend";
 
 import { type ManagedCommandRunner } from "./managed-command";
-import type { DeskRoot, DeskTypeScript } from "./desk-backend";
 import {
 	createManagedWorkspaces,
 	type ManagedRepositories,
@@ -149,20 +146,3 @@ export const createProfileWorkers = (
 		}),
 	};
 };
-
-const WORKSPACE_TSSERVER = join("node_modules", "typescript", "lib", "tsserver.js");
-
-export const workspaceTypeScript = (
-	profile: WorkflowProfile,
-	root: DeskRoot,
-	found: (executable: string) => boolean = serverFound,
-): DeskTypeScript => {
-	const { executable, args } = profile.execution.typescript;
-	if (!found(executable)) return { reason: `${executable} is not installed on this machine; completion is off.` };
-	const tsserverPath = join(root.absolutePath, WORKSPACE_TSSERVER);
-	if (!existsSync(tsserverPath)) return { reason: `${root.label} carries no ${WORKSPACE_TSSERVER}; completion is off.` };
-	return { configuration: { roots: { [root.name]: root.absolutePath }, root: root.name, executable, args, tsserverPath } };
-};
-
-const serverFound = (executable: string): boolean =>
-	isAbsolute(executable) ? existsSync(executable) : Bun.which(executable) !== null;

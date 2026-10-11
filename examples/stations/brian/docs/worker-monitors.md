@@ -138,8 +138,8 @@ has gone away must not fail the tick.
 ## UI
 
 The draw carries `monitors[sessionId]: MonitorFact[]` (stations/workers/monitors/monitor-facts.ts,
-node-free) beside `files` and `reveal`; `topRowsOf` folds them into one chip
-on the row after the cue (`monitorsChip`): `3 monitors` while none needs a
+node-free); `topRowsOf` folds them into one chip
+on the row (`monitorsChip`): `3 monitors` while none needs a
 look, `1 of 3 alert` once one does, `ran backlog.update` once an act
 monitor's action ran, every monitor `name · status` (or `name · ran
 <action>`) in the title. The session card gets the same chip after its repo · branch, redrawn

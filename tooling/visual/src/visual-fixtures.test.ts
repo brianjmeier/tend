@@ -8,8 +8,6 @@ import {
   getVisualClientOptions,
   getVisualState,
   visualStateNames,
-  ARRIVAL_AFTER_MS,
-  arrivingFilesDispatcher,
   wireVisualWhiteboard,
 } from "./visual-fixtures"
 
@@ -198,7 +196,7 @@ describe("the states themselves", () => {
     ])
   })
 
-  test("desk-workers stages Brian's Workers view over the roster draw with the Extract Worker's files entry and cue, its sessions on the pinned devbox", () => {
+  test("desk-workers stages Brian's Workers view over the roster draw, its sessions on the pinned devbox", () => {
     const state = getVisualState("desk-workers")
     const stations = state.snapshot?.stations ?? []
     const workers = stations.find((entry) => entry.id === "workers")
@@ -215,12 +213,8 @@ describe("the states themselves", () => {
 
     const draw = workers?.draw as {
       workers: { slot: string; sessionId: string | null; workspace?: { mode: string; cwd?: string } }[]
-      files: Record<string, { root: string; label: string; lsp: { kind: string } }>
-      reveal: Record<string, { root: string; path: string; note?: string; by: string }>
     }
     expect(draw.workers.find((worker) => worker.sessionId === "w-extract")?.workspace).toMatchObject({ mode: "isolated", cwd: "/home/brian/tend/s-extract" })
-    expect(draw.files).toEqual({ "w-extract": { root: "worker:s-extract", label: "monorepo · main", lsp: { kind: "on" } } })
-    expect(draw.reveal["w-extract"]).toMatchObject({ root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts", note: "this is the race", by: "agent" })
   })
 
   test("prs-desk lays the redesign's facts over Brian's #3075 — the Next and its then clause, a tone on every mark, the visible Fix and the kept report — and the board's other rows carry their plate, Next, tones and press (build brief 17)", () => {
@@ -281,79 +275,6 @@ describe("the client options", () => {
     expect(getVisualState("workers-setup").snapshot?.stations.find((station) => station.id === "workers")).toBeDefined()
   })
 
-  test("the desk-workers states answer the Workers station's file actions from the drawn tree under the Extract Worker's own root, and nothing else", async () => {
-    for (const name of ["desk-workers", "desk-workers-dark"]) {
-      const options = getVisualClientOptions(name)
-      expect(options?.chat).toBeDefined()
-      expect(options?.fetchViewBundle).toBeDefined()
-      const dispatch = options!.dispatchAction!
-      const root = (await dispatch("workers", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })) as { root: string; entries: { name: string }[] }
-      expect(root.root).toBe("worker:s-extract")
-      expect(root.entries.map((entry) => entry.name)).toEqual(["apps", "test", "pred-eng", "src"])
-      const read = (await dispatch("workers", "filesRead", { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/focus.ts" })) as { text: string }
-      expect(read.text.split("\n")[129]).toBe("  if (surface.isFetching(scope)) return false")
-      await expect(dispatch("workers", "filesList", { sessionId: "w-extract", root: "project", path: "" })).rejects.toThrow('The file root "project" is not configured.')
-      await expect(dispatch("files", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "" })).rejects.toThrow("workers station's actions only")
-    }
-  })
-
-  test("desk-cards-arrival: the tree moves under the desk on git's first answer a beat after a read of gc-case.ts has failed, and only then is it on disk (DK-12)", async () => {
-    const state = getVisualState("desk-cards-arrival")
-    const extract = state.snapshot!.stations.find((station) => station.id === "workers")!.sessions.find((session) => session.id === "w-extract")!
-    const cards = extract.conversation!.boards!.proof!.shapes.filter((shape) => shape.kind === "file").map((shape) => `${shape.id}:${shape.source.machine}`)
-    expect(cards).toEqual(["here1:dev-brian", "here2:dev-brian", "gone1:dev-brian"])
-    expect(extract.machine).toBe("dev-brian")
-    const shipped = getVisualClientOptions("desk-cards-arrival")!.dispatchAction!
-    const file = { sessionId: "w-extract", machine: "dev-brian", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center/gc-case.ts" }
-    await expect(shipped("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
-
-    let at = 1_000
-    const dispatch = arrivingFilesDispatcher({ stationId: "workers", root: { name: "worker:s-extract", label: "monorepo · main" } }, () => at)
-    const status = () => dispatch("workers", "filesStatus", { sessionId: "w-extract", root: "worker:s-extract" }) as Promise<{ branch: string; fingerprint: string }>
-    expect((await status()).fingerprint).toBe("harness-desk-1")
-    at += 60_000
-    expect((await status()).fingerprint).toBe("harness-desk-1")
-    await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT: no such file or directory")
-    at += ARRIVAL_AFTER_MS - 1
-    expect((await status()).fingerprint).toBe("harness-desk-1")
-    await expect(dispatch("workers", "filesRead", file)).rejects.toThrow("ENOENT")
-    at += 1
-    expect(await status()).toMatchObject({ branch: "brian/gc-case-focus", fingerprint: "harness-desk-2" })
-    const read = (await dispatch("workers", "filesRead", file)) as { text: string }
-    expect(read.text.split("\n").length).toBeGreaterThan(52)
-    const listed = (await dispatch("workers", "filesList", { sessionId: "w-extract", root: "worker:s-extract", path: "apps/dashboard/lib/notification-center" })) as { entries: { name: string }[] }
-    expect(listed.entries.map((entry) => entry.name)).toContain("gc-case.ts")
-    const index = (await dispatch("workers", "filesIndex", { sessionId: "w-extract", root: "worker:s-extract" })) as { paths: string[] }
-    expect(index.paths).toContain(file.path)
-  })
-
-  test("the Worker desk's dispatcher saves at the expected revision, reports a conflict without overwriting, answers completion and refuses a verb it does not serve", async () => {
-    const dispatch = getVisualClientOptions("desk-workers")!.dispatchAction!
-    const file = { sessionId: "w-extract", machine: "local", root: "worker:s-extract", path: "test/focus.test.ts" }
-    const before = (await dispatch("workers", "filesRead", file)) as { revision: string; text: string }
-
-    const conflict = (await dispatch("workers", "filesSave", { ...file, expectedRevision: "not-the-revision", text: "clobbered\n" })) as {
-      kind: string
-      saved: { text: string }
-    }
-    expect(conflict.kind).toBe("conflict")
-    expect(conflict.saved.text).toBe(before.text)
-
-    const saved = (await dispatch("workers", "filesSave", { ...file, expectedRevision: before.revision, text: `${before.text}// touched\n` })) as {
-      kind: string
-      revision: string
-    }
-    expect(saved.kind).toBe("saved")
-    expect(saved.revision).not.toBe(before.revision)
-    expect(((await dispatch("workers", "filesRead", file)) as { text: string }).text.endsWith("// touched\n")).toBe(true)
-
-    expect(await dispatch("workers", "filesComplete", { ...file, version: 7, position: { line: 1, column: 0 } })).toEqual({ version: 7, items: [] })
-
-    await expect(dispatch("workers", "filesReveal", { sessionId: "w-extract", root: "worker:s-extract", path: "test/focus.test.ts" })).rejects.toThrow(
-      'not "filesReveal"',
-    )
-  })
-
   test("the archived states answer the drawer's read with entries", async () => {
     for (const name of ["archived", "archived-dark"]) {
       const options = getVisualClientOptions(name)
@@ -388,8 +309,9 @@ describe("the client options", () => {
     }
   })
 
-  test("a state with no staged verbs has no options", () => {
-    expect(getVisualClientOptions("populated")).toBeUndefined()
+  test("a state with no staged verbs still reads the fixture working folder", async () => {
+    const listing = await getVisualClientOptions("populated")!.sessions!.files.list("any", "")
+    expect(listing.kind === "folder" ? listing.entries.map((entry) => entry.name) : []).toContain("src")
   })
 
   test("the failed-view states answer the Workers bundle with the failure they name", async () => {

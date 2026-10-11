@@ -125,11 +125,11 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  its own mailbox, waiting, its own station's model catalogue, mail to
  *  any session on its daemon, and Tend's update line. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
+  name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -393,6 +393,25 @@ export const TEND_TOOL_DEFINITIONS = [
       additionalProperties: false,
       required: ["id", "card"],
       properties: { id: nonEmptyStringToolSchema, card: {} },
+    },
+    agent: { omit: ["id"] },
+  },
+  {
+    name: "sessions.reveal",
+    kind: "verb",
+    description:
+      "Show the person something on this session's Desk: a file in the session's working folder, {file: \"src/app.ts\", line?: 12} (path relative to the working folder, line counting from 1), or one of this session's boards, {board: \"<board id>\", shape?: \"<shape id>\"} (framed on that shape). Their Desk opens it at once when they are looking, and the next time they open this session when they are not. Use it whenever you want them to look at something specific instead of describing where it is. A file that is not in the working folder, or a board or shape this session does not have, refuses.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: {
+        id: nonEmptyStringToolSchema,
+        file: nonEmptyStringToolSchema,
+        line: { type: "number", description: "1-based line in the file." },
+        board: nonEmptyStringToolSchema,
+        shape: nonEmptyStringToolSchema,
+      },
     },
     agent: { omit: ["id"] },
   },

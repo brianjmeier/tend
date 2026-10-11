@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../../apps/daemon/src/sessions/session-files"
 import { rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { randomUUID } from "node:crypto"
@@ -14,6 +15,7 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
   const forward = (name: string): ReturnType<typeof buildProcedures>[string] => (input, execution) => settingsProcedures()[name]!(input, execution)
   const settingsProcedures = () => settings ??= buildProcedures({
     sessions: world.sessions,
+    sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) }),
     drawStation: (station, draw) => world.host.drawStation(station, draw),
     actionTools: audience => world.host.actionTools(audience),
     reloadStation: (station, fingerprint, retainedInvocationId) => world.host.reload(station, fingerprint, retainedInvocationId),

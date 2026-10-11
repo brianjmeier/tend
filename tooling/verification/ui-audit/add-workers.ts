@@ -18,7 +18,7 @@ let sessionId = records.stations.find((station: any) => station.id === "workers"
 if (!sessionId) {
   sessionId = (await callOwned(manifest, "sessions.spawn", { stationId: "workers", displayName: "Pair on a private fixture file", conversation: { prompt: "Deterministic QA fixture is ready.", cwd: fixture.workspace } })).id
 }
-const ownership = { sessionId, workspace: fixture.workspace, fileRoot: fixture.root, board: "qa-board", stationId: "workers", receipt, programBoundary: "Shipped tend/testing fakeAgent: deterministic owned stdio peer; no LLM/provider/SSH", fileBoundary: "Production deskActions/createDeskBackend confined to the private fixture root; LSP is explicitly unconfigured", rendererBoundary: "Actual copied production WorkerDesk with trusted local-view platform adapter", shutdown: "Run stop-workers.ts with this manifest before stopping the current pre-fix capture harness." }
+const ownership = { sessionId, workspace: fixture.workspace, board: "qa-board", stationId: "workers", receipt, programBoundary: "Shipped tend/testing fakeAgent: deterministic owned stdio peer; no LLM/provider/SSH", shutdown: "Run stop-workers.ts with this manifest before stopping the current pre-fix capture harness." }
 await writeFile(join(manifest.evidence, "workers-fixture.json"), JSON.stringify(ownership, null, 2) + "\n")
 await callOwned(manifest, "actions.workers.redraw", {})
 const current = await callOwned(manifest, "board.read", { session: sessionId })
@@ -26,6 +26,4 @@ if (!current.boards[ownership.board]) await callOwned(manifest, "board.patch", {
   { op: "add", shape: { id: "qa-card", kind: "rect", x: 80, y: 60, w: 240, h: 100, text: "Keep the local result visible" } },
   { op: "add", shape: { id: "qa-note", kind: "text", x: 400, y: 70, text: "Private fixture board\nNo external workflow is connected" } },
 ] })
-const source = await callOwned(manifest, "actions.workers.filesRead", { sessionId, machine: "local", root: fixture.root, path: "src/notifications.ts" })
-await writeFile(join(manifest.evidence, "workers-file-baseline.json"), JSON.stringify(source, null, 2) + "\n")
 console.log(JSON.stringify(ownership, null, 2))

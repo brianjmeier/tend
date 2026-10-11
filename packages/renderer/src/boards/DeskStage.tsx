@@ -20,6 +20,7 @@ import { loadView, regionPropsOf, type ViewModule } from "../stations/RegionView
 import { fileLinkHostOf } from "../platform/machine-file-links"
 import { SessionSurface } from "../sessions/SessionSurface"
 import { rememberDeskFor } from "./desk-memory"
+import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
 import { useInDesk } from "../../../kit/src/desk"
 
@@ -111,7 +112,9 @@ export const conversationFor = (
         revision={session.conversation?.revision}
         onRemember={(bytes) => rememberDesk(session.id, bytes)}
         {...(boardRequest === undefined ? {} : { boardRequest })}
-        board={<Boards address={{ session: session.id }} focus={null} />}
+        files={deskFilesFor(client, session, sshHost)}
+        reveal={session.reveal ?? null}
+        board={(aim) => <Boards address={{ session: session.id }} {...(aim === null ? {} : { boardId: aim.board })} focus={aim === null || aim.shape === null ? null : { shape: aim.shape, element: null, nonce: aim.nonce }} />}
         chat={chat}
       />
     )

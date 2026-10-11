@@ -33,7 +33,7 @@ export function presentProfileWorkers(
 ): ReturnType<StationPresenter> {
 	const { draw, now } = props;
 	const sessions = props.sessions.filter((session) => !isLeadSession(session, LEAD_REF));
-	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, {}, now, draw?.login ?? null, [], draw?.filed ?? {});
+	const tops = topRowsOf(workersScreen(draw, sessions), draw?.workers ?? [], sessions, {}, now, draw?.login ?? null, [], draw?.filed ?? {});
 	const rows = flatten(tops);
 	const seen = new Set<string>();
 	const placed = rows.flatMap((row): (WorkerRow & { sessionId: string })[] => {

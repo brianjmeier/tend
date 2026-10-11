@@ -1,16 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
 
+import type { SessionRevealed } from "../../protocol/src/session-reveal"
+import { DeskFiles, type DeskFilesPort, type FileShowing } from "./desk-files"
+import { Press } from "./primitives"
 import { RegionRow, pruneLayout, restoreRegion, tuckRegion, type RegionLayout } from "./regions"
 import { useScreen } from "./screen"
 
-const KEYS = ["board", "chat"]
-const FIRST: RegionLayout = { sizes: { board: 4, chat: 3 }, tucked: [] }
+const KEYS = ["files", "board", "chat"]
+const FIRST: RegionLayout = { sizes: { files: 3, board: 4, chat: 3 }, tucked: ["files"] }
 const DeskContext = createContext(false)
 
 export const useInDesk = (): boolean => useContext(DeskContext)
 
-type Restored = { readonly layout: RegionLayout; readonly chatTuckedAt: number | null }
-const FRESH: Restored = { layout: FIRST, chatTuckedAt: null }
+type Restored = { readonly layout: RegionLayout; readonly chatTuckedAt: number | null; readonly revealSeen: number }
+const FRESH: Restored = { layout: FIRST, chatTuckedAt: null, revealSeen: 0 }
 
 const restore = (bytes: string | undefined): Restored => {
   if (bytes === undefined) return FRESH
@@ -18,24 +21,29 @@ const restore = (bytes: string | undefined): Restored => {
     const value: unknown = JSON.parse(bytes)
     if (typeof value !== "object" || value === null || Array.isArray(value)) return FRESH
     const saved = value as Record<string, unknown>
-    if (saved.v !== 1 && saved.v !== 2) return FRESH
+    if (saved.v !== 1 && saved.v !== 2 && saved.v !== 3) return FRESH
     const sizes = typeof saved.sizes === "object" && saved.sizes !== null && !Array.isArray(saved.sizes)
       ? Object.fromEntries(Object.entries(saved.sizes).filter(([key, size]) => KEYS.includes(key) && typeof size === "number" && Number.isFinite(size) && size > 0))
       : {}
     const tucked = Array.isArray(saved.tucked) ? saved.tucked.filter((key): key is string => typeof key === "string" && KEYS.includes(key)) : []
     return {
-      layout: { sizes: { ...FIRST.sizes, ...sizes }, tucked: [...new Set(tucked)] },
-      chatTuckedAt: saved.v === 2 && typeof saved.chatTuckedAt === "number" && Number.isSafeInteger(saved.chatTuckedAt) && saved.chatTuckedAt >= 0 ? saved.chatTuckedAt : null,
+      layout: { sizes: { ...FIRST.sizes, ...sizes }, tucked: [...new Set(saved.v === 3 ? tucked : ["files", ...tucked])] },
+      chatTuckedAt: saved.v !== 1 && typeof saved.chatTuckedAt === "number" && Number.isSafeInteger(saved.chatTuckedAt) && saved.chatTuckedAt >= 0 ? saved.chatTuckedAt : null,
+      revealSeen: typeof saved.revealSeen === "number" && Number.isSafeInteger(saved.revealSeen) && saved.revealSeen >= 0 ? saved.revealSeen : 0,
     }
   } catch {
     return FRESH
   }
 }
 
+/** A board to put on screen, framed on a shape when it names one. */
+export type BoardAim = { readonly nonce: number; readonly board: string; readonly shape: string | null }
+
 export type DeskSurfaceProps = {
   readonly label: string
   readonly chat: ReactNode
-  readonly board: ReactNode
+  /** The board region's content, given the board a reveal aims it at. */
+  readonly board: ReactNode | ((aim: BoardAim | null) => ReactNode)
   readonly sessionId?: string
   readonly remembered?: string
   readonly revision?: number
@@ -43,17 +51,22 @@ export type DeskSurfaceProps = {
   readonly boardOpen?: boolean
   readonly onBoardOpenChange?: (open: boolean) => void
   readonly boardRequest?: { readonly id: number }
+  /** The session's working folder; without it the Desk has no Files region. */
+  readonly files?: DeskFilesPort
+  /** The last thing the session revealed; the Desk opens each one once. */
+  readonly reveal?: SessionRevealed | null
 }
 
 export function Desk(props: DeskSurfaceProps) {
   return <DeskContent key={props.sessionId} {...props} />
 }
 
-function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, onRemember, boardOpen, onBoardOpenChange, boardRequest }: DeskSurfaceProps) {
+function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, onRemember, boardOpen, onBoardOpenChange, boardRequest, files, reveal = null }: DeskSurfaceProps) {
   const screen = useScreen()
   const [restored] = useState(() => restore(remembered))
   const [layout, setLayout] = useState(() => boardOpen === false ? tuckRegion(restored.layout, "board") : restored.layout)
   const held = useRef(layout)
+  const revealSeen = useRef(restored.revealSeen)
   const tuckedAt = useRef(layout.tucked.includes("chat") ? restored.chatTuckedAt ?? revision : null)
   const remember = useRef(onRemember)
   remember.current = onRemember
@@ -69,7 +82,7 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
     held.current = clean
     setLayout(clean)
     if (wasOpen !== isOpen) boardChanged.current?.(isOpen)
-    remember.current?.(JSON.stringify({ v: 2, opened: KEYS, sizes: clean.sizes, tucked: clean.tucked, ...(tuckedAt.current === null ? {} : { chatTuckedAt: tuckedAt.current }) }))
+    remember.current?.(JSON.stringify({ v: 3, opened: KEYS, sizes: clean.sizes, tucked: clean.tucked, revealSeen: revealSeen.current, ...(tuckedAt.current === null ? {} : { chatTuckedAt: tuckedAt.current }) }))
   }, [revision])
   useEffect(() => { boardChanged.current?.(!held.current.tucked.includes("board")) }, [])
   useEffect(() => {
@@ -86,6 +99,23 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
     const next = restoreRegion(held.current, "board", KEYS)
     if (next !== held.current) arrange(next)
   }, [requestId, arrange])
+  const [fileShowing, setFileShowing] = useState<FileShowing | null>(null)
+  const [boardAim, setBoardAim] = useState<BoardAim | null>(null)
+  const shows = useRef(0)
+  const show = useCallback((shown: SessionRevealed) => {
+    shows.current += 1
+    const nonce = shows.current
+    const target = shown.target
+    if (target.kind === "file") setFileShowing({ nonce, path: target.path, line: target.line })
+    else setBoardAim({ nonce, board: target.board, shape: target.shape })
+    revealSeen.current = Math.max(revealSeen.current, shown.nonce)
+    arrange(restoreRegion(held.current, target.kind === "file" ? "files" : "board", KEYS))
+  }, [arrange])
+  const showable = reveal === null || (reveal.target.kind === "file" && files === undefined) ? null : reveal
+  useEffect(() => {
+    if (showable === null || showable.nonce <= revealSeen.current) return
+    show(showable)
+  }, [showable, show])
   return (
     <DeskContext.Provider value={true}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-desk-surface="" data-session-desk={sessionId}>
@@ -96,20 +126,44 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
         layout={layout}
         onLayout={arrange}
         regions={[
+          ...(files === undefined ? [] : [{
+            key: "files", name: "Files", icon: "folder" as const, min: 240, minBlock: 240,
+            node: (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { height: "min(560px, 70dvh)", minHeight: 320 } : undefined}>
+                <DeskFiles files={files} watching={!layout.tucked.includes("files")} revision={revision} showing={fileShowing} />
+              </div>
+            ),
+          }]),
           {
             key: "board", name: "Board", label: "Board region", icon: "shapes", min: 560, minBlock: 240,
             node: layout.tucked.includes("board") ? null : (
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { minHeight: 320 } : undefined}>{board}</div>
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { minHeight: 320 } : undefined}>{typeof board === "function" ? board(boardAim) : board}</div>
             ),
           },
           {
             key: "chat", name: "Chat", icon: "leaf", min: 360, minBlock: 320,
             ...(layout.tucked.includes("chat") && tuckedAt.current !== null && revision > tuckedAt.current ? { dot: "unread" as const } : {}),
-            node: <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { height: "min(640px, 80dvh)", minHeight: 320 } : undefined}>{chat}</div>,
+            node: (
+              <div className="flex min-h-0 min-w-0 flex-1 flex-col" style={screen.kind === "phone" ? { height: "min(640px, 80dvh)", minHeight: 320 } : undefined}>
+                {showable === null ? null : (
+                  <div data-desk-revealed="" className="flex shrink-0 items-center border-b border-line px-2 py-1">
+                    <Press kind="quiet" size="sm" icon={showable.target.kind === "file" ? "file" : "shapes"} title="Show it again" onClick={() => show(showable)}>
+                      <span className="font-mono">{labelOf(showable.target)}</span>
+                    </Press>
+                  </div>
+                )}
+                {chat}
+              </div>
+            ),
           },
         ]}
       />
     </div>
     </DeskContext.Provider>
   )
+}
+
+const labelOf = (target: SessionRevealed["target"]): string => {
+  if (target.kind === "file") return target.line === null ? target.path : `${target.path}:${target.line}`
+  return target.shape === null ? target.board : `${target.board} · ${target.shape}`
 }

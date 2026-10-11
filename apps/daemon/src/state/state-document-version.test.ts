@@ -1307,8 +1307,8 @@ describe("the mail-spoken rung", () => {
       ({ id: `m${index + 1}`, revision: index + 1, from: { kind: "user" }, body: "x", createdAt: "2026-10-10T10:00:00Z", meta: { delivery: "queue" } })),
   })
 
-  test("is the newest rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the session-reveals rung", () => {
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1328,5 +1328,19 @@ describe("the mail-spoken rung", () => {
     const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
     raw.stations[0].sessions[0].mail = mailbox(1)
     expect(() => restore(raw)).toThrow(/"spoken"|spoken/)
+  })
+})
+
+describe("the session-reveals rung", () => {
+  const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
+
+  test("is the newest rung, and a document from before it climbs unchanged", () => {
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+    const legacy = documentOf([configuredSession("talk")])
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.schemaVersion = revealRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(revealRung))
+    expect(restored.document.stations[0]).toEqual(legacy.stations[0])
   })
 })

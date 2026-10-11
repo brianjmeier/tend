@@ -25,6 +25,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { startDaemonServer } from "../transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import { inProcessDiscoveryWorker } from "./in-process-discovery-worker"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 
 type HostingOptions = Parameters<typeof startStationHosting>[0]
 type LoadOptions = Parameters<typeof createStationLoadService>[0]
@@ -123,9 +124,12 @@ export const bootTestHosting = async (options: {
   return { writer, sessions, host }
 }
 
-export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<ProcedureOptions, "sessions">> = {}) =>
-  buildProcedures({
+export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<ProcedureOptions, "sessions">> = {}) => {
+  const sessionFiles = createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(world.sessions, process.cwd()) })
+  world.sessions.wireFiles(sessionFiles)
+  return buildProcedures({
     sessions: world.sessions,
+    sessionFiles,
     drawStation: (stationId, view) => world.host.drawStation(stationId, view),
     actionTools: (audience) => world.host.actionTools(audience),
     releaseMachinePin: async () => {},
@@ -133,6 +137,7 @@ export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<Proc
       world.host.reload(stationId, expectedFingerprint, retainedInvocationId),
     ...extra,
   })
+}
 
 export const serveTestDaemon = async (
   runtime: DaemonRuntime,

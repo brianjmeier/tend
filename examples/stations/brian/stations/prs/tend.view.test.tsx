@@ -1133,7 +1133,7 @@ describe("the held desk is the desk's own resizable row, remembered beside the a
 		const first = rememberingDeskOf(arranged({ board: 1, chat: 5 }, []));
 		fireEvent.doubleClick(first.view.getByRole("separator", { name: "Resize Board" }));
 		expect(first.written.map((write) => write.session)).toEqual([lane.id]);
-		expect(JSON.parse(first.written[0]!.desk!)).toEqual({ v: 2, opened: ["board", "chat"], sizes: { board: 1, chat: 1 }, tucked: [] });
+		expect(JSON.parse(first.written[0]!.desk!)).toMatchObject({ v: 3, sizes: { board: 1, chat: 1 }, tucked: ["files"] });
 		expect(first.region("chat")!.style.flexGrow).toBe("1");
 		cleanup();
 		const reopened = rememberingDeskOf(first.written[0]!.desk!);
@@ -1144,7 +1144,7 @@ describe("the held desk is the desk's own resizable row, remembered beside the a
 	test("the board's stub brings it back from the rail, and See it on the board still frames the hold's section", () => {
 		const { view, written } = rememberingDeskOf(arranged({ board: 4, chat: 3 }, ["board"]));
 		fireEvent.click(view.getByRole("button", { name: "Bring Board back" }));
-		expect(JSON.parse(written.at(-1)!.desk!).tucked).toEqual([]);
+		expect(JSON.parse(written.at(-1)!.desk!).tucked).toEqual(["files"]);
 		const rail = view.container.querySelector("[data-decision]") as HTMLElement;
 		fireEvent.click(within(rail).getByRole("button", { name: "See it on the board" }));
 		expect(JSON.parse(view.container.querySelector("[data-board]")!.getAttribute("data-focus")!)).toMatchObject({ shape: "held-why", element: null });

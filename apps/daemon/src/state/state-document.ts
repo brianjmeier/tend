@@ -33,6 +33,7 @@ import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQ
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
+import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -194,6 +195,7 @@ type SessionRecordCommon = {
   lastActiveAt?: string
   parentId?: string
   desk?: string
+  reveal?: SessionRevealed
   unlisted?: true
 }
 
@@ -438,6 +440,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
       : { lastActiveAt: session.lastActiveAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
     ...(session.desk === undefined ? {} : { desk: session.desk }),
+    ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
     ...(session.unlisted === true ? { unlisted: true as const } : {}),
     ...(session.run?.kind === "conversation"
       ? {
@@ -1104,6 +1107,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "lastActiveAt",
       "parentId",
       "desk",
+      "reveal",
       "subtitle",
       "refs",
       "unlisted",
@@ -1157,6 +1161,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       : {}),
     ...(Object.hasOwn(record, "desk")
       ? { desk: expectDesk(record.desk, `${where}.desk`) }
+      : {}),
+    ...(Object.hasOwn(record, "reveal")
+      ? { reveal: decodeSessionRevealed(record.reveal, `${where}.reveal`, refuse) }
       : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: expectTrue(record.unlisted, `${where}.unlisted`) } : {}),
   }

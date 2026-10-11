@@ -1,3 +1,4 @@
+import { decodeSessionRevealed } from "../../../../packages/protocol/src/session-reveal"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_PATH, decodeMachineGrantProjection, machineGrantDigest, type MachineGrantProjection, type MachineGrantReceipt } from "../machines/machine-device-grants"
 import { STREAM_OBJECT_ACCEPT, STREAM_INPUT_MAX_BYTES, isStreamObjectContentType } from "../../../../packages/protocol/src/stream-objects"
@@ -202,7 +203,7 @@ const SESSION_KEYS = [
 
 const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
-  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "subtitle", "refs", "unlisted"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -230,6 +231,7 @@ const decodeSession = (value: unknown): WireSession => {
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId) } : {}),
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
+    ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, "reveal", refuse) } : {}),
     ...(Object.hasOwn(record, "unlisted") ? { unlisted: decode.expectTrue(record.unlisted, "unlisted") } : {}),
   }
 }

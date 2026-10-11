@@ -10,7 +10,7 @@ const WORKERS_ACTIONS = [
 	"addMonitor", "watchSlack", "listMonitors",
 	"setMonitor", "removeMonitor", "requestTunnel", "releaseTunnel", "database", "releaseDatabase",
 	"folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder",
-	"removeFolder", "orderFolders", "sortFolder", "filesMoved", "filesReveal",
+	"removeFolder", "orderFolders", "sortFolder",
 	"boardPlace",
 ] as const;
 

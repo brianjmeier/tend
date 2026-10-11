@@ -23,8 +23,7 @@ import {
 	draftWordsInput,
 	type DelegateInput,
 } from "./action-inputs";
-import { isForeign, withDeskFacts, workerRoot, type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
-import { deskActions } from "./desk-actions";
+import { type WorkerCard, type WorkerRegion, type WorkersProjection, type WorkerSummary } from "./controller";
 import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
@@ -47,7 +46,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
 import { projectWorkers, workerCard } from "./lib/worker-delegation";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
-import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, workspaceTypeScript } from "./lib/profile-workers";
+import { admissionPolicyOf, createProfileWorkers, defineWorkerStation } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksPath, asksRecord } from "./lib/asks-record";
@@ -63,7 +62,6 @@ import type { RosterEntry } from "./lib/worker-roster";
 import { clonesOwnedBy, handingOver, registerArrival, takingOver } from "./lib/clone-transfer";
 import { arrivalBrief } from "./arrival-guidance";
 import { requestTunnel, tunnelPortInput } from "./lib/tunnel-requests";
-import { createDeskBackend, type DeskBackend, type DeskRoot } from "./lib/desk-backend";
 import { boardActions } from "tend/kit";
 import type { StewardRule } from "./folders/folder-access";
 import { createFolderStore } from "./folders/worker-folders-store";
@@ -132,14 +130,6 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	stationSource: "Copy a station's source",
 	replaceStation: "Stage a station change",
 	landReplacement: "Land a station change",
-	filesList: "List a Worker's files",
-	filesStatus: "Read a Worker's changes",
-	filesIndex: "Index a Worker's files",
-	filesGrep: "Search a Worker's files",
-	filesSymbols: "List a file's symbols",
-	filesRead: "Read a Worker's file",
-	filesSave: "Save a Worker's file",
-	filesComplete: "Complete a path in a Worker",
 };
 
 export type { WorkerRegion } from "./controller";
@@ -156,9 +146,6 @@ export type WorkersIo = {
 	readonly fetch: typeof fetch;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 };
-
-export const FOREIGN_WORKSPACE =
-	"This Worker works in a foreign workspace Tend never provisioned; there are no Files to pair on.";
 
 const tunnelActions = (profile: WorkflowProfile): Record<string, ActionSection<WorkerRegion, WorkerCard>> =>
 	profile.providers.tunnels
@@ -341,48 +328,22 @@ export const createWorkersStation = (
 			: {};
 
 
-	const rootFor = async (sessionId: string): Promise<DeskRoot | null> => {
-		const entries = await roster.entries();
-		const entry = entries.find((candidate) => candidate.sessionId === sessionId && candidate.archived !== true);
-		if (entry === undefined) return null;
-		if (isForeign(entry)) throw new Error(FOREIGN_WORKSPACE);
-		return workerRoot(entry);
-	};
 	const workerNamed = async (input: InferActionInput<typeof archiveInput>): Promise<(RosterEntry & { sessionId: string }) | null> => {
 		const isNamedBy = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
 			candidate.archived !== true && candidate.sessionId !== undefined && NAMED_BY[input.by](candidate, input.id);
 		return (await roster.entries()).find(isNamedBy) ?? null;
 	};
 	let standing: WorkersProjection | undefined;
-	const backends = new WeakMap<object, DeskBackend>();
-	const pairing = (tend: Tend<WorkerRegion, WorkerCard>): DeskBackend => {
-		let backend = backends.get(tend);
-		if (backend === undefined) {
-			backend = createDeskBackend(tend, {
-				commands: profile.execution.commands(tend),
-				runtime: io,
-				rootFor,
-				typescriptFor: (root) => workspaceTypeScript(profile, root),
-				cued: async (ctx) => {
-					const projection = standing ?? projectWorkers(await roster.entries(), ctx.sessions);
-					await tend.draw(await regionOf(tend, projection, ctx));
-				},
-			});
-			backends.set(tend, backend);
-		}
-		return backend;
-	};
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
-	const regionOf = async (tend: Tend<WorkerRegion, WorkerCard>, projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
+	const regionOf = async (projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
-		const facts = withDeskFacts(projection, ctx.sessions, pairing(tend));
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
 		const index = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
 		const rostered = new Set(projection.workers.map((worker) => worker.sessionId));
 		const loose = ctx.sessions.filter((session) => !rostered.has(session.id));
 		return {
-			...facts,
+			...projection,
 			...workersFiled(projection.workers, loose, index),
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
@@ -395,11 +356,11 @@ export const createWorkersStation = (
 	};
 	const publish = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection) => {
 		standing = projection;
-		await tend.draw(await regionOf(tend, projection, ctx));
+		await tend.draw(await regionOf(projection, ctx));
 	};
 	const drafted = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) => {
 		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
-		await tend.draw(await regionOf(tend, standing, ctx));
+		await tend.draw(await regionOf(standing, ctx));
 	};
 	const prestart = async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx: ActionProps) => {
 		if (ctx.agentChoice.kind !== "available") throw new Error(ctx.agentChoice.kind === "unavailable" ? ctx.agentChoice.reason : "Workers has no agent program to start this draft on.");
@@ -848,8 +809,6 @@ export const createWorkersStation = (
 					monitorActions.remove(input, callerOf(ctx.caller)),
 			},
 
-			...deskActions(pairing),
-
 			lead: {
 				description: "Open the Lead Worker: one conversation beside the page that sees every Worker, maps them on its board, proposes what to finish first, and presses for you on your word.",
 				input: {},
@@ -870,8 +829,8 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
-					const region = await regionOf(tend, await projectionNow(ctx), ctx);
-					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.reveal ?? {}, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {});
+					const region = await regionOf(await projectionNow(ctx), ctx);
+					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
 				},

@@ -68,6 +68,7 @@ import type {
 import type { ManagedWorkScope } from "../stations/managed-work"
 import type { StationMailRun } from "./session-mail"
 
+import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
 export { sameJsonPaint, toJsonPaint }
 
 const paint = (value: unknown, what: string): unknown => {
@@ -98,6 +99,7 @@ export type SessionVerbs = {
   revive(id: string, options?: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
+  reveal(id: string, what: SessionRevealInput): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
@@ -158,6 +160,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   revive: () => notBuilt("revive"),
   move: () => notBuilt("move"),
   draw: () => notBuilt("draw"),
+  reveal: () => notBuilt("reveal"),
   archive: () => notBuilt("archive"),
   restore: () => notBuilt("restore"),
   delete: () => notBuilt("delete"),
@@ -492,6 +495,10 @@ export const makeTendHandle = (options: {
       draw: async (id, card) => {
         assertLive()
         return sessionVerbs.draw(id, card)
+      },
+      reveal: async (id, what) => {
+        assertLive()
+        return sessionVerbs.reveal(id, what)
       },
       archive: async (id) => {
         assertLive()

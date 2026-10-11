@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { realClock } from "../runtime/timers"
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
@@ -92,6 +93,7 @@ const world = async (
     procedures: {
       ...buildProcedures({
         sessions,
+        sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         drawStation: async () => {},
         actionTools: () => [],
         releaseMachinePin: async () => {},

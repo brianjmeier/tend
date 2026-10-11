@@ -1,3 +1,4 @@
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../../apps/daemon/src/sessions/session-files"
 import { testIds } from "../../apps/daemon/src/test-support/ids"
 import { createDaemonRuntime, type DaemonRuntime } from "../../apps/daemon/src/runtime/daemon-runtime"
 import { realClock, realTimers, type Clock } from "../../apps/daemon/src/runtime/timers"
@@ -150,6 +151,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
     await host.reconcileBeforeServing()
     const local = buildProcedures({
       sessions,
+      sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       loadStation: input => loads.load({ kind: "user" }, input),
       machineFiles,
       drawStation: (stationId, view) => host.drawStation(stationId, view),

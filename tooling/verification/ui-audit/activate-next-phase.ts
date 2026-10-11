@@ -24,7 +24,6 @@ await until("the new QA Source's ordinary loop draw", async () => {
 const state = JSON.parse(await readFile(join(manifest.state, "state-document.json"), "utf8"))
 for (const expected of plan.expected.stations) assert.deepEqual(state.stations.find((station: { id: string }) => station.id === expected.id)?.draw, expected.draw, `${expected.id} draw changed during next-phase activation`)
 for (const expected of plan.expected.files) assert.equal(new Bun.CryptoHasher("sha256").update(await readFile(join(manifest.scratch, "qa-worker-workspace", expected.path))).digest("hex"), expected.sha256)
-for (const expected of plan.expected.workerUi) assert.equal(new Bun.CryptoHasher("sha256").update(await readFile(join(manifest.stations, "workers", expected.path))).digest("hex"), expected.sha256)
 for (const expected of plan.expected.stations) {
   const current = state.stations.find((station: { id: string }) => station.id === expected.id)
   assert.deepEqual(current.sessions.map((session: { id: string }) => session.id), expected.sessions.map((session: { id: string }) => session.id), "Session identities must survive owner replacement")

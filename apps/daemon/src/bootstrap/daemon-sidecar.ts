@@ -75,6 +75,7 @@ import { createConversationHost } from "../conversations/conversation-host"
 import { openAgentAccounts } from "../conversations/agent-accounts"
 import { createAgentSettings } from "../conversations/agent-settings"
 import { createMachineFileStore, freeBytesOn } from "../machines/machine-files"
+import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { createMachineEndpointLedgerOwner } from "../machines/machine-endpoint-ledger"
 import { machinePhoneCatalog } from "../machines/machine-phone-catalog"
 import { loadMachineGrantAuthority } from "../machines/machine-grant-authority"
@@ -682,6 +683,8 @@ const boot = bootDaemonWithRollback({
       },
       accounts: agentAccounts,
     })
+    const sessionFiles = createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) })
+    sessions.wireFiles(sessionFiles)
     const localProcedures = buildProcedures({
       sessions,
       agents,
@@ -697,6 +700,7 @@ const boot = bootDaemonWithRollback({
       readStationHistory,
       composer,
       machineFiles,
+      sessionFiles,
       drawStation: (stationId, view) => hosting.drawStation(stationId, view),
       actionTools: (audience) => hosting.actionTools(audience),
       stationActions: () => hosting.localStationActions(),

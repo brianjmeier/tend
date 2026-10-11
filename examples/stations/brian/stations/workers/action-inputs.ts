@@ -23,23 +23,6 @@ export const replyToWorkerInput = {
 	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it." },
 } as const;
 
-export const fileReference = { sessionId: "string", machine: "string", root: "string", path: "string" } as const;
-export const filesReadInput = {
-	...fileReference,
-	expectedRootPath: { type: "string", optional: true, description: "Refuse if the configured root no longer resolves to this canonical path." },
-	expectedRevision: { type: "string", optional: true, description: "Refuse if the bytes read no longer have this SHA-256 revision." },
-} as const;
-export const revealInput = {
-	root: { type: "string", optional: true, description: "Omit: your own workspace." },
-	path: { type: "string", description: "The file, relative to your workspace root." },
-	startLine: { type: "number", optional: true },
-	startColumn: { type: "number", optional: true },
-	endLine: { type: "number", optional: true },
-	endColumn: { type: "number", optional: true },
-	note: { type: "string", optional: true, description: "A short note in your own words; it wears the hand on the desk." },
-	revision: { type: "string", optional: true, description: "The saved revision you read, when you know it." },
-} as const;
-
 export const prestartInput = (profile: WorkflowProfile) => {
 	const { workspace, link } = delegateInput(profile);
 	return {

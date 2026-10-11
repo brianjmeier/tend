@@ -10,8 +10,10 @@ import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND, handFor } from "./hand"
 import { companionOf, reducedMotionIsRequested, useScreen, type BoardCompanion } from "../../../kit/src/screen"
 import { Banner, Desk, EmptyState, Press, Toast, type SessionOpening } from "../../../kit/src/index"
+import type { BoardAim } from "../../../kit/src/desk"
 import { Wait } from "../../../kit/src/loader"
 import { rememberDeskFor } from "./desk-memory"
+import { deskFilesFor } from "./desk-files-port"
 import { useFirstBoard } from "./use-first-board"
 import { TerminalAttachmentPanel } from "../platform/TerminalAttachmentPanel"
 
@@ -42,7 +44,9 @@ export function Stage({
   boardRequest,
   onBoardsChange,
   onTerminalState,
+  sshHost,
 }: {
+  readonly sshHost: string | undefined
   readonly boardRequest?: { readonly id: number }
   readonly onBoardsChange?: (open: boolean) => void
   readonly onTerminalState?: (status: "connecting" | "ready" | "closed" | "failed") => void
@@ -102,11 +106,13 @@ export function Stage({
         numbers !== undefined && numbers.length === 3 && numbers.every(Number.isFinite)
           ? { x: numbers[0]!, y: numbers[1]!, scale: numbers[2]! }
           : undefined
-      const canvas = away === null ? (
+      const statusLine = session.conversation.statusLine
+      const canvas = (aim: BoardAim | null) => away === null ? (
         <FirstSessionBoard key={session.id} client={client} session={over ? undefined : session}>
         <BoardCanvas
-          key={`board-${holderKey(holder)}`}
+          key={`board-${holderKey(holder)}${aim === null ? "" : `-${aim.board}`}`}
           client={client}
+          {...(aim === null ? {} : { initialBoardId: aim.board, ...(aim.shape === null ? {} : { focus: { shape: aim.shape, element: null, nonce: aim.nonce } }) })}
           {...(over ? { address: holder } : { session })}
           viewer={viewer}
           fitting="whole"
@@ -116,7 +122,7 @@ export function Stage({
           {...(initialCamera === undefined ? {} : { initialCamera })}
           active={sheetFacts?.focused !== false}
           keys={sheetFacts?.keys !== false && companion === undefined}
-          {...(session.conversation.statusLine === undefined || over ? {} : { agentHand: session.conversation.statusLine })}
+          {...(statusLine === undefined || over ? {} : { agentHand: statusLine })}
           {...(sheetFacts?.openSessionIds === undefined ? {} : { openSessionIds: sheetFacts.openSessionIds })}
           {...(sheetFacts?.onDelegate === undefined ? {} : { onDelegate: sheetFacts.onDelegate })}
           {...(resolveSession === undefined ? {} : { resolveSession })}
@@ -140,10 +146,12 @@ export function Stage({
             remembered={session.desk}
             revision={session.conversation.revision}
             onRemember={(bytes) => rememberDeskFor(client)(session.id, bytes)}
+            files={deskFilesFor(client, session, sshHost)}
             boardOpen={boards}
             {...(onBoardsChange === undefined ? {} : { onBoardOpenChange: onBoardsChange })}
             {...(boardRequest === undefined ? {} : { boardRequest })}
-            board={away === null ? canvas : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
+            reveal={session.reveal ?? null}
+            board={(aim) => away === null ? canvas(aim) : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
             chat={renderChat(undefined)}
           />
         </section>

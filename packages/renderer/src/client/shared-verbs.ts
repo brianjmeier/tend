@@ -14,6 +14,7 @@ import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswe
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
+import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
 import type {
   TendBoardViewerFace,
@@ -55,6 +56,10 @@ const decodeViewerFace = (
     return { kind: announced.kind, name: (viewer as { name: string }).name }
   }
   return { kind: announced.kind, name: announced.name ?? announced.kind }
+}
+
+const refuseFilesAnswer = (detail: string): never => {
+  throw new Error(`The daemon answered with a malformed file listing: ${detail}.`)
 }
 
 export type ProcedureCall = (name: string, body: object, signal?: AbortSignal) => Promise<unknown>
@@ -530,6 +535,12 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
         decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
       desk: async (id, desk) => {
         await call("sessions.desk", { id, desk })
+      },
+      files: {
+        list: async (id, path) =>
+          decodeSessionFolderListing(await call("sessions.files.list", { id, path }), "sessions.files.list", refuseFilesAnswer),
+        read: async (id, path, known) =>
+          decodeSessionFileReading(await call("sessions.files.read", { id, path, known }), "sessions.files.read", refuseFilesAnswer),
       },
       rename: async (id, identity) => {
         await call("sessions.rename", { id, ...identity })

@@ -18,6 +18,9 @@ import type { CredentialRow } from "../stations/station-credentials"
 import type { AgentSettings } from "../conversations/agent-settings"
 import type { SessionHost } from "../sessions/session-host"
 import type { MachineFileStore } from "../machines/machine-files"
+import type { SessionFiles } from "../sessions/session-files"
+import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
+import { decodeSessionFileStamp } from "../../../../packages/protocol/src/session-files"
 import type {
   HostActivateInput,
   HostCarryActivateInput,
@@ -389,6 +392,7 @@ export const buildProcedures = (options: {
   readStationSource?: (input: unknown) => Promise<StationSourceReceipt>
   readStationHistory?: (input: unknown) => Promise<StationHistoryReceipt>
   machineFiles?: Pick<MachineFileStore, "begin" | "append" | "complete" | "discard">
+  sessionFiles: SessionFiles
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
   stationActions?: () => StationActionListing[]
@@ -538,6 +542,16 @@ export const buildProcedures = (options: {
       } else {
         await user.draw(body.id as string, body.card)
       }
+    },
+    "sessions.reveal": async (input, execution) => {
+      const { id, ...what } = input as Record<string, unknown>
+      if (execution?.caller?.kind === "agent") {
+        await options.sessions
+          .agentVerbs(execution.caller.sessionId, localAgentToken(execution.caller))
+          .reveal(what as SessionRevealInput)
+        return
+      }
+      await user.reveal(id as string, what as SessionRevealInput)
     },
     "sessions.archive": async (input, execution) => {
       if (execution?.caller?.kind === "agent") {
@@ -814,6 +828,17 @@ export const buildProcedures = (options: {
       upload: expectString(body.upload, "machines.upload.complete upload"),
     })
   }
+  procedures["sessions.files.list"] = async (input, execution) => {
+    requireUser(execution)
+    const body = expectOnly(input, "sessions.files.list", ["id", "path"])
+    return options.sessionFiles.list(expectString(body.id, "id"), expectString(body.path, "path"))
+  }
+  procedures["sessions.files.read"] = async (input, execution) => {
+    requireUser(execution)
+    const body = expectOnly(input, "sessions.files.read", ["id", "path", "known"])
+    const known = body.known === null ? null : decodeSessionFileStamp(body.known, "sessions.files.read known", refuseProcedure)
+    return options.sessionFiles.read(expectString(body.id, "id"), expectString(body.path, "path"), known)
+  }
   procedures["machines.discard"] = async (input, execution) => {
     await requireMachineFiles(execution).discard(
       expectUploadedFile(input, "machines.discard"),
@@ -879,7 +904,7 @@ export const buildProcedures = (options: {
         const hasToolResource = resources.includes(AGENT_TOOL_RESOURCE)
         const paths = agentToolResourcePaths(name)
         const base = AGENT_BASE_TOOLS.includes(name) && (name !== "sessions.send" || mailPolicy === "base")
-        const baseDefault = name === "sessions.draw" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
+        const baseDefault = name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.messages" || name === "sessions.await"
         const ownPaths = agentToolOwnTargetPaths(name)
         const ownValues = name === "stations.models" ? [caller.stationId]
           : name === "sessions.messages" || name === "sessions.await" ? [caller.sessionId]

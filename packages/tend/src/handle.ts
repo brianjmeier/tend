@@ -336,6 +336,10 @@ export type UploadedFile = {
 /** A revive's guard. A conversation's revive is itself one admitted input:
  *  it advances inputRevision, so a caller holding a revision can revive only
  *  while nobody else has written to or revived the session since. */
+export type SessionRevealInput =
+  | { readonly file: string; readonly line?: number }
+  | { readonly board: string; readonly shape?: string }
+
 export type SessionReviveOptions = {
   /** Restart a live idle conversation while keeping its session and history.
    *  Requires expectedInputRevision so the user's view cannot refresh newer input. */
@@ -1038,6 +1042,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     move(id: string, stationId: string): Promise<void>
     /** Verb: update a session's card UI — the caller's slot on that card. */
     draw(id: string, card: Card): Promise<void>
+    /** Verb: put something in front of the person on a session's Desk —
+     *  a file in its working folder (at a line, when given) or one of its
+     *  own boards (framed on a shape, when given). A Desk on screen opens
+     *  it at once; otherwise the next time the session is opened. */
+    reveal(id: string, what: SessionRevealInput): Promise<void>
     /** Verb: archive a session — off the board into the document's
      *  archive, record kept whole; the terminal's session is killed. */
     archive(id: string): Promise<void>

@@ -7,7 +7,6 @@ import {
 	type FolderRecord,
 	type FolderSort,
 } from "./folders/worker-folders";
-import { cueChip, type DeskReveal } from "./lib/desk-types";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
@@ -46,7 +45,6 @@ export type WorkerRow = {
 	ask: ConversationAsk | null;
 	chips: WorkspaceChip[];
 	branch: string | null;
-	cue: string | null;
 	monitors: MonitorsChip | null;
 	at: string | null;
 	lastActiveAt: string | null;
@@ -196,11 +194,6 @@ export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined
 const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
 	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
 
-const cueOf = (sessionId: string | null, reveal: Readonly<Record<string, DeskReveal>>): string | null => {
-	const cue = sessionId === null ? undefined : reveal[sessionId];
-	return cue === undefined ? null : cueChip(cue);
-};
-
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
 	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
 
@@ -214,7 +207,6 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
 type RowFacts = {
 	readonly bySlot: ReadonlyMap<string, WorkerSummary>;
 	readonly sessions: ReadonlyMap<string, ScreenSession>;
-	readonly reveal: Readonly<Record<string, DeskReveal>>;
 	readonly monitors: MonitorFacts;
 	readonly now: number;
 	readonly login: string | null;
@@ -228,7 +220,7 @@ const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): 
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
-	const { reveal, monitors, now, login, asks } = facts;
+	const { monitors, now, login, asks } = facts;
 	const worker = facts.bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : facts.sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
@@ -249,7 +241,6 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		ask: askOf(session),
 		chips: workspaceChips(worker?.workspace, login),
 		branch: branchOf(worker?.workspace),
-		cue: cueOf(node.sessionId, reveal),
 		monitors: monitorsOf(node.sessionId, monitors),
 		at,
 		lastActiveAt: session?.lastActiveAt ?? null,
@@ -260,7 +251,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 };
 
 
-const looseRowOf = (session: ScreenSession, { reveal, now, asks, filed }: RowFacts): WorkerRow => {
+const looseRowOf = (session: ScreenSession, { now, asks, filed }: RowFacts): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
@@ -280,7 +271,6 @@ const looseRowOf = (session: ScreenSession, { reveal, now, asks, filed }: RowFac
 		ask: askOf(session),
 		chips: [],
 		branch: null,
-		cue: cueOf(session.id, reveal),
 		monitors: null,
 		at: session.createdAt ?? null,
 		lastActiveAt: session.lastActiveAt ?? null,
@@ -294,7 +284,6 @@ export const topRowsOf = (
 	screen: WorkersScreen,
 	workers: readonly WorkerSummary[],
 	sessions: readonly ScreenSession[],
-	reveal: Readonly<Record<string, DeskReveal>> = {},
 	monitors: MonitorFacts = {},
 	now: number,
 	login: string | null = null,
@@ -304,7 +293,6 @@ export const topRowsOf = (
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
 		sessions: new Map(sessions.map((session) => [session.id, session])),
-		reveal,
 		monitors,
 		now,
 		login,

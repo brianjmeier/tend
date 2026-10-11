@@ -247,8 +247,6 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   `workspaceChoice`.
 - `folder-actions.ts` — the folders (the page's fifth grouping): the filing
   rules read off the roster, the sweep, and the shelf's verbs.
-- `desk-actions.ts` — the desk's six verbs over the pairing backend
-  (`filesList` … `filesReveal`).
 - `lib/recovery-actions.ts` — diagnostics and recovery, each the delegation's
   own (`inspect`, `models`, `logs`, `cancel`, `wait`, `retry`,
   `clearSettled`, `clones`, `stopTree`).
@@ -257,20 +255,19 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   its native instruction route; Workers neither lists programs nor knows
   their flags. `lib/workflow-profile.ts` composes the programs, including
   pi's extensions, and the generic dev-shell wrapper preserves them.
-- `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`) and the
-  pairing facts (`workerRoot`, `withDeskFacts`).
+- `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`).
 
 The six folders beneath these: `workflows/` (a Worker's workflow: stage
 boxes on its board, each a station it owns that its sub-Workers work in, on
 any program; the `worker-collaboration` skill teaches it), `replacement/` (a
-Worker changing the station that runs it), `desk/` (the
-pairing desk and its standing), `monitors/` (a Worker's monitors), `folders/`
+Worker changing the station that runs it), `desk/` (a
+row's life word), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file). `mail-relations.ts` is the station's
 `mail.relations`: the tags it declares on mail between its sessions.
 
 The view (`tend.view.tsx`) is the page — plates, rows, the selection, the
 folders' carry — beside `intake.tsx` (New worker and the starting row) and
-`desk.tsx` (`Desk`, the done ask and the Pi
+`desk.tsx` (`Desk`, the New worker draft, and the Pi
 tool body, re-exported from `tend.view.tsx`). `view-model.ts` decides the
 forest, `view-model-rows.ts` the rows and plates, `profile-visibility.ts`
 the sidebar and ⌘K rows, `presentation.ts` the shell's related sessions.
@@ -337,10 +334,9 @@ one. Only the Worker's own session may say it; the word stands in the roster
 next so the agent ends its turn and waits.
 
 The page files a done Worker under Needs you with the word `done · PR #42 ·
-your call`, and the desk leads the conversation with it: the summary and the
-choice. Done is not the end: pushed or merged, the person may still follow up
+your call`. Done is not the end: pushed or merged, the person may still follow up
 in the same session, so nothing is offered to end it — Archive stays where it
-always is. With a PR, **Babysit #42 here** hands this very session to the PRs station —
+always is. With a PR, `babysit` hands this very session to the PRs station —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
 naming the session. The PR a Worker opens is a **draft**, and it hands it over
@@ -355,79 +351,18 @@ delegates one.
 
 ## The desk
 
-A Worker's desk (`desk/worker-desk.tsx`, and `docs/pairing-on-workers.md` for how
-it got there) stands over that Worker's own workspace, and since DK-07 it is the
-only desk in the tree — there is no pairing station and no second copy. Since
-DK-05 the row has **one destination in three placements**: pressing it opens
-this Worker's desk in the focused pane, ▣ opens it beside, ⌘-click opens it as
-a new tab, and the row's ⋯ splits and renames that same desk tab. There is no
-**Pair** verb — opening a Worker is pairing with it — and the row no longer
-opens a bare session tab, so pressing a row and pressing its sidebar entry now
-land in the same place. The sidebar and ⌘K rows land on the Worker's desk, titled with the Worker's name (the shell titles a desk tab
-from that row, so it never prints the session id). The root is the roster's — an isolated
-Worker's managed clone, or the shared checkout it joined, named
-`worker:<slot>` — so nothing is configured twice. A Worker still provisioning
-has no Files yet; a foreign one (dragged in from elsewhere) never has, and the
-desk says so. `worker-desk.tsx` keeps the desk itself; what the file actions
-answer is `desk-answers.ts`, the editor's dispatches `desk-transport.ts`, the
-`[tend file]` block `desk-attachment.ts`, the file tree `desk-file-tree.tsx`,
-⌘P `desk-file-door.tsx`; how the desk stands and what it remembers are `lib/desk-standing.ts` and `lib/desk-arrangement.ts`, shared with the PRs held desk.
+Since DK-05 the row has **one destination in three placements**: pressing it
+opens this Worker's session desk in the focused pane, ▣ opens it beside,
+⌘-click opens it as a new tab, and the row's ⋯ splits and renames that same
+desk tab. There is no **Pair** verb, and pressing a row and pressing its
+sidebar entry land in the same place. The sidebar and ⌘K rows land on the
+Worker's desk, titled with the Worker's name (the shell titles a desk tab from
+that row, so it never prints the session id). The session desk is Tend's own;
+this station's `Desk` export draws only the New worker draft.
 
-Nine actions serve the desk (`lib/desk-backend.ts`, root-agnostic):
-`filesList`, `filesRead`, `filesSave`, `filesComplete`, `filesStatus`,
-`filesIndex`, `filesGrep` and `filesSymbols` are user-only and answer only for a session on this station's board standing on
-this station's declared machine (Personal: this Mac; Work: the devbox, where
-the files are); `filesReveal` is the Worker's cue (`access: "station"`) — an
-agent may cue only its own session, and a cue opens nothing. `filesStatus` is
-`git status --porcelain=v2 --branch` over the root (`lib/git-status.ts` reads
-it): the branch git is on NOW, the head, every changed path and a fingerprint
-of the whole. Tend watches no filesystem, so the desk polls it while its file
-region is open and the window is visible (`lib/desk-watch.ts` sets the
-cadence; the window coming back into focus asks at once) — a changed
-fingerprint is the same word an agent's `filesMoved` is: the open folders are
-listed again and a clean buffer is read again (the kit editor's `refresh`
-nonce). The tree's eyebrow prints that branch in place of the roster's clone
-branch, a changed file wears git's letter (M · A · D · R · U · C) and a folder
-with a change under it a dot. A save carries up to 48 KiB — the wire bounds
-one RPC body at 64 KiB (`packages/protocol/src/request-limits.ts`), and larger
-files open but refuse to save in words. `filesIndex` is a bounded walk of
-the held-root lister under the root. Typed rows
-include files and directories, including empty and ignored directories; the
-file-only `paths` projection keeps existing editor calls compatible. Depth 64,
-directory-list limits (500 entries or 32 KiB), 20,000 rows and a 600 KiB
-serialized answer bound carry explicit partial reasons. Byte accounting uses the encoded JSON rows,
-compatibility paths and reason entries, including escaped names. `.git` metadata
-is excluded from traversal. ⌘P finds files and folders from anywhere by a few of their letters
-(`lib/fuzzy.ts`, fzf's reading: word starts, runs and the file's own name
-score; case never matters), prints the folder beside a file, and with
-nothing typed lists what git changed above the root; a path ending in `/`
-still browses that folder. The tree's filter searches the same index.
-Under the files, two more sections a beat after the typing stops:
-**Symbols** — `filesSymbols`, `workspace/symbol` on the same TypeScript
-server completion runs (`lib/file-authoring/typescript-completion.ts`
-`symbols()`; the server knows no project until a file is open in it, so the
-desk hands it the file it is showing as `anchorPath`, opened at version 0) —
-and **Content** — `filesGrep`, `git grep -z -n --column --untracked -F` (case
-matters only with a capital; `grep -r` outside a repository; 200 hits then
-`truncated`, `lib/grep-output.ts` reads both). `#name` asks for symbols
-alone, `>words` for lines alone; choosing either opens the file with that
-place selected, the way a cue's Reveal does. Where completion is off the
-Symbols section says so in the same words. The projection carries the facts the
-desk and the row read: `files[sessionId]` (root, label, LSP word) and
-`reveal[sessionId]`; a cued Worker's row wears a `reveal · file · lines` chip.
-Completion runs this profile's `typescript-language-server` over the
-workspace's own `node_modules/typescript/lib/tsserver.js` and is off, with the
-reason, when either is missing or where the file-authoring helper's
-process-group retirement is unproven (Linux today; files still work there).
-The prepared Pi skill tells a Worker about `filesReveal` and the `[tend file]`
-block the person's shared lines arrive in.
-
-Tests: `bun test` here (the five actions
-through the testing kit; the row's one destination and its cue chip; the
-`Desk` export) and `bun test ../../lib` (the backend over an
-owner's `rootFor`; the desk's behaviour carried from the shipped example).
-The harness state `visual.html?state=desk-workers&layout=x1workers` renders
-this desk from fixtures once `bun run tooling/visual/fixture-views.ts` has
+Tests: `bun test` here (the row's one destination; the `Desk` export). The
+harness state `visual.html?state=desk-workers&layout=x1workers` renders the
+Workers page from fixtures once `bun run tooling/visual/fixture-views.ts` has
 built the Workers fixture view.
 
 ## Monitors
