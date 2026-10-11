@@ -1680,6 +1680,7 @@ describe("one supervised SSH master per machine", () => {
       scope: daemonRuntime.scope("services"),
       connection,
       buildId: "0.1.8",
+      cutoverFloor: "0.1.0",
       bunVersion: "1.3.5",
       localSocketPath: `${runtimeDirectory}/remote.sock`,
       readArtifactDescriptor: async () =>

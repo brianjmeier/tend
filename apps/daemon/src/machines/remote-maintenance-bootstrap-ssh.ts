@@ -60,6 +60,7 @@ import { relayUrlForStateDirectory } from "../phone/relay-url"
 import { realTimers } from "../runtime/timers"
 import {
   TEND_BUILD_ID,
+  TEND_CUTOVER_FLOOR,
   isRecord,
   type ArtifactGeneration,
 } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -444,6 +445,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           scope,
           connection,
           buildId: TEND_BUILD_ID,
+          cutoverFloor: TEND_CUTOVER_FLOOR,
           bunVersion: Bun.version,
           localSocketPath,
           readArtifactDescriptor: async () => artifacts.descriptor,
@@ -502,6 +504,7 @@ export const bootstrapRemoteOverSsh = async (options: {
           scope,
           connection,
           buildId: TEND_BUILD_ID,
+          cutoverFloor: TEND_CUTOVER_FLOOR,
           bunVersion: Bun.version,
           localSocketPath,
           readArtifactDescriptor: async () => artifacts.descriptor,

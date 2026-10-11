@@ -1,6 +1,6 @@
 import type { DaemonLog } from "../runtime/daemon-log"
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
-import { describeBuildSkew, relateBuilds, type BuildSkew } from "../../../../packages/protocol/src/build-version"
+import { describeBuildSkew, isBelowFloor, relateBuilds, type BuildSkew } from "../../../../packages/protocol/src/build-version"
 
 export type DowngradeChoice = Readonly<{
   path: string
@@ -89,6 +89,7 @@ type Judged =
 
 export const createRemoteDowngrade = (options: {
   readonly buildId: string
+  readonly cutoverFloor: string
   readonly label: string
   readonly choice: DowngradeChoice | undefined
   readonly log: Pick<DaemonLog, "warn">
@@ -166,6 +167,12 @@ export const createRemoteDowngrade = (options: {
             if (remoteBuildId !== buildId) options.converging({ from: remoteBuildId, to: buildId })
             return { kind: "converge" }
           }
+          if (isBelowFloor(buildId, options.cutoverFloor)) {
+            judged = { kind: "kept" }
+            log.warn(`${label} keeps Tend ${remoteBuildId}: Tend ${buildId} predates ${options.cutoverFloor}, which moved phones to the new relay.`)
+            const skew: BuildSkew = { remoteBuildId, localBuildId: buildId, ...(choice === undefined ? {} : { choicePath: choice.path }) }
+            return { kind: "newer", skew }
+          }
           const chosen = choice === undefined ? undefined : await readChoice(choice, `${label} keeps Tend ${remoteBuildId}.`)
           if (choice !== undefined && chosen === remoteBuildId && (await spend(choice, remoteBuildId))) {
             judged = { kind: "downgraded", from: remoteBuildId }
@@ -183,6 +190,7 @@ export const createRemoteDowngrade = (options: {
             return isNewer(written) ? restoreFrom(stateDirectory, written, befores) : nothing
           }
           if (choice === undefined) return nothing
+          if (isBelowFloor(buildId, options.cutoverFloor)) return nothing
           const chosen = await readChoice(choice, "no downgrade is made.")
           if (chosen === undefined || !isNewer(chosen)) return nothing
           const { written, befores } = await inspect(stateDirectory, `the downgrade from Tend ${chosen} chosen in ${choice.path} waits for the next deploy.`)

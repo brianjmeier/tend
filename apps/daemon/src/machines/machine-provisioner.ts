@@ -1104,6 +1104,7 @@ export const createRemoteDaemonProvisioner = (options: {
   readonly scope: DaemonScope
   readonly connection: SshConnection
   readonly buildId: string
+  readonly cutoverFloor: string
   readonly bunVersion: string
   readonly localSocketPath: string
   readonly remoteRoot?: string
@@ -1248,6 +1249,7 @@ export const createRemoteDaemonProvisioner = (options: {
 
   const downgrades = createRemoteDowngrade({
     buildId: options.buildId,
+    cutoverFloor: options.cutoverFloor,
     label,
     choice: options.downgradeChoice,
     log,

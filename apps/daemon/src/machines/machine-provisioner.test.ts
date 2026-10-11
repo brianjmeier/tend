@@ -296,6 +296,7 @@ const options = (
     scope: provisionerScope,
     connection,
     buildId: "0.1.8",
+    cutoverFloor: "0.1.0",
     bunVersion: "1.3.5",
     localSocketPath: "/tmp/tend-ssh-501/remote.sock",
     readArtifactDescriptor: async () => {
@@ -1268,6 +1269,49 @@ test("a higher standing version is adopted, not replaced, until the downgrade is
       level: "warn",
       message:
         "dev-brian runs Tend 0.1.96; this Tend is 0.0.1-alpha.1 and did not downgrade it. Upgrade this Tend, or write 0.1.96 to /home/brian/.config/tend/state/machines/brian@dev.internal/downgrade to choose the downgrade.",
+      detail: undefined,
+    },
+    { level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined },
+  ])
+})
+
+test("a downgrade below the cutover floor is refused and the newer remote is kept", async () => {
+  const log = recordingLog()
+  let consumed = 0
+  const { fake, lifecycle, provisioner } = persistentUpgradeFixture(
+    "ready",
+    false,
+    { standing: "0.0.1-alpha.94", selected: "0.0.1-alpha.92" },
+    {
+      log,
+      cutoverFloor: "0.0.1-alpha.93",
+      downgradeChoice: {
+        path: "/choice",
+        read: async () => "0.0.1-alpha.94",
+        consume: async () => { consumed += 1 },
+        noteRemoteBuild: async () => {},
+      },
+    },
+  )
+
+  await expect(provisioner.deploy()).resolves.toEqual({
+    machineId: "brian@dev.internal",
+    socketPath: "/tmp/tend-ssh-501/remote.sock",
+    skew: {
+      remoteBuildId: "0.0.1-alpha.94",
+      localBuildId: "0.0.1-alpha.92",
+      choicePath: "/choice",
+    },
+  })
+  expect(consumed).toBe(0)
+  expect(lifecycle).toEqual(["forward"])
+  expect(fake.calls.filter((call) => call.stdin instanceof Uint8Array)).toEqual([])
+  expect(fake.calls.some((call) => call.argv[3] === "tend-state-before-restore")).toBe(false)
+  expect(log.lines).toEqual([
+    {
+      level: "warn",
+      message:
+        "dev-brian keeps Tend 0.0.1-alpha.94: Tend 0.0.1-alpha.92 predates 0.0.1-alpha.93, which moved phones to the new relay.",
       detail: undefined,
     },
     { level: "info", message: "Deployed the Tend daemon to dev-brian in 0 ms.", detail: undefined },

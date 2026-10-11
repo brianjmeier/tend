@@ -48,7 +48,7 @@ import {
 } from "./remote-machine-supervisor"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
-import { hasExactKeys, isRecord, TEND_BUILD_ID, type CarryFrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
+import { hasExactKeys, isRecord, TEND_BUILD_ID, TEND_CUTOVER_FLOOR, type CarryFrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 
 import { createRemoteStationOwnership } from "./remote-station-ownership"
 import { createRemoteCarries, type CarryOwner } from "./remote-carries"
@@ -531,6 +531,7 @@ export const createSshMachineGateway = (options: {
       scope,
       connection,
       buildId: TEND_BUILD_ID,
+      cutoverFloor: TEND_CUTOVER_FLOOR,
       bunVersion: Bun.version,
       localSocketPath,
       ...(options.remoteRoot === undefined
