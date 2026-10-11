@@ -88,3 +88,34 @@ body ("The person answered: …", "Claim …") and parsing them back.
   it; the setup mirror ships in the same alpha.
 - A body can still contain any text, including a line that looks like a
   header; the header is authoritative only because Tend writes it first.
+
+## Amendment 2026-10-11: mail is heard, or it goes again
+
+A supervisor never heard that its sub-Worker failed to launch, and an audit
+found mail could be committed and then lost on the way to the agent. Mail an
+action sends its own caller is signed as that caller, and delivery skipped
+everything signed by its recipient. Mail held behind a running turn lived only
+in memory. And delivery counted mail as delivered the moment it was handed
+over, so the held copy could be lost with nothing sending it again: when the
+program exited, when the session was rested, when the daemon restarted, or
+when the send at the turn's end failed.
+
+1. **Only an agent's own direct mail is withheld from it.** Mail signed by the
+   recipient but sent through an action (`meta.via.action`) is a station
+   addressing its caller, and is delivered.
+2. **The mailbox records how far it was heard** (`mail.spoken`, the
+   `mailSpoken` rung; older mailboxes count as heard through their revision).
+   Mail is heard when the turn carrying it starts, or when the agent reads its
+   own mailbox with `sessions.messages`. A station reading the mailbox never
+   counts, even inside an action that agent invoked: station reads are signed
+   by the station.
+3. **Mail that is not heard goes again.** If held mail is dropped (the program
+   exits, the session rests, the send fails), delivery starts again from the
+   record. Like any mail to a resting session, it wakes the recipient. A
+   daemon that boots delivers whatever its mailboxes have not heard. Delivery
+   is at least once: a send that fails after the program took it may be
+   spoken twice. It is never lost.
+4. **A busy conversation holds mail instead of refusing it.** The mail is
+   spoken when the operation ends, never during it: held mail drains only
+   when no turn runs and the program reports no `busy` word, and it is retried
+   whenever the conversation's lock is released.

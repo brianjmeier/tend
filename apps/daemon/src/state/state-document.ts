@@ -77,6 +77,7 @@ export const PROMPT_REQUESTS_KEPT = 64
 export type MailboxRecord = {
   revision: number
   bytes: number
+  spoken: number
   messages: SessionMessage[]
 }
 
@@ -686,7 +687,7 @@ const decodePromptRequests = (value: unknown, where: string): PromptRequestRecor
 const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(record, ["revision", "bytes", "messages"], where)
+  expectExactKeys(record, ["revision", "bytes", "spoken", "messages"], where)
   if (!Array.isArray(record.messages)) {
     refuse(`${where}.messages must be an array`)
   }
@@ -703,9 +704,12 @@ const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
   if (newest !== undefined && newest.revision > revision) {
     refuse(`${where}.revision is older than its newest message`)
   }
+  const spoken = expectRevision(record.spoken, `${where}.spoken`)
+  if (spoken > revision) refuse(`${where}.spoken is ahead of its revision`)
   return {
     revision,
     bytes: expectRevision(record.bytes, `${where}.bytes`),
+    spoken,
     messages,
   }
 }

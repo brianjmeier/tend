@@ -15,7 +15,7 @@ import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
-import { createMailDelivery, type MailDelivery } from "./mail-delivery"
+import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
 import {
   createSessionBoards,
   linkShapeInDocument,
@@ -401,7 +401,7 @@ export type ConversationCustody = {
       recall: string | null
     },
   ): Promise<void>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -588,6 +588,7 @@ export const createSessionHost = (options: {
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
+    heard: (id, through) => mailDelivery.heard(id, through),
   })
   const requests = createStationRequests({ scope, writer, clock: options.clock, mintId: () => `req_${randomId()}` })
   const mailDelivery = createMailDelivery({

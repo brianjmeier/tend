@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test } from "bun:test"
 import {
   TEST_TIMEOUT_MS,
   closeWorlds,
+  events,
   delegateWorker,
   expectOk,
   installStation,
@@ -16,6 +17,7 @@ import {
   waitForRest,
   type World,
 } from "./world"
+import type { AcceptanceEvent } from "./fixtures/events"
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
@@ -159,6 +161,31 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
         expect.stringContaining("came to rest without reporting"),
       ])
       expect(sessionById(world, lane.sessionId).alive).toBe(false)
+    }, TEST_TIMEOUT_MS)
+
+    test("a lane that cannot start is heard by the supervisor agent itself, not only filed in its mailbox", async () => {
+      const world = await openWorld()
+      await installStation(world, "workers")
+
+      const supervisor = await delegateWorker(world, {
+        role: "frontline",
+        goal: "Supervise a lane that cannot start", scenario: { kind: "coordinator", tag: "supervisor-unstartable",
+          lanes: [{ goal: "A lane that cannot start", scenario: { tag: "unstartable", kind: "refuse" } }],
+        },
+      })
+      const heardWords = (event: AcceptanceEvent): string => {
+        if (event.kind === "prompted") return String(event.message)
+        if (event.kind === "agent" && event.step === "mail") return JSON.stringify(event.bodies)
+        return ""
+      }
+      const heard = await until("the supervisor agent to hear the launch failure", async () =>
+        events(world).find((event) => event.tag === "supervisor-unstartable" && heardWords(event).includes("failed before it started")),
+      60_000)
+
+      expect(heardWords(heard)).toContain("A lane that cannot start")
+      expect((await mailbox(world, supervisor.sessionId)).map((message) => message.body)).toEqual([
+        expect.stringContaining("failed before it started"),
+      ])
     }, TEST_TIMEOUT_MS)
 
     test("a frontline Worker coming to rest never notifies", async () => {

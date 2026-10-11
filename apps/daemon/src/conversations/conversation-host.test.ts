@@ -8216,14 +8216,18 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await host.rest(id)
   })
 
-  test("while a compaction is running, mail refuses rather than queueing behind it", async () => {
+  test("mail that arrives while a compaction runs waits for it, then is spoken", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Mail gate", program: slowCompactProgram, prompt: "hello" })
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the initial settle")
     const compact = host.configure(id, { setting: "compact", value: null })
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "the busy word")
-    await expect(host.deliverMail(id, "queued mail", "queue")).rejects.toThrow(/busy/)
+    const { spoken } = await host.deliverMail(id, "queued mail", "queue")
+    expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "queued mail" }])
+    expect(said(host, id)).not.toContain("You said: queued mail")
     await compact
+    await spoken
+    await until(() => said(host, id).includes("You said: queued mail") ? true : undefined, "the held mail's turn")
   })
 })
 
@@ -9357,6 +9361,87 @@ describe("releasing idle conversations", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Stays", program: fakeProgram }, "first attempt")
     await clock.advance(10 * IDLE_MS)
     expect(recordOf(writer, id)?.alive).toBe(true)
+    await host.rest(id)
+  })
+})
+
+describe("mail held behind a turn is never lost", () => {
+  const mailed = async (options: { spawnProcess?: NonNullable<Parameters<typeof world>[0]>["spawnProcess"]; program?: AgentProgramSpawn; report?: Report } = {}) => {
+    const program = options.program ?? fakeProgram
+    const { host, writer, runtime, directory } = await world({
+      ...(options.spawnProcess === undefined ? {} : { spawnProcess: options.spawnProcess }),
+      ...(options.report === undefined ? {} : { report: options.report }),
+    })
+    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    sessions.wireHosting({
+      declaredFacts: () => ({ machine: "local", terminal: "unused", agent: program.id }),
+      agentProgram: () => program,
+      agentPrograms: () => [program],
+      runArrival: async () => {},
+      declaresSessionLifecycle: () => false,
+      runSessionRemoval: async () => {},
+      runSessionRestore: async () => {},
+      mailRelations: () => [],
+    })
+    const { id } = await host.spawnInto("workers", { displayName: "Supervisor", program })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
+    await sessions.mail.send({ id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
+    await until(() => host.transcript(id)?.queue.length === 1 ? true : undefined, "the held mail")
+    return { host, writer, sessions, id }
+  }
+
+  const spokenOnce = async (host: ConversationHost, id: string): Promise<void> => {
+    await until(() => said(host, id).includes("You said:") && said(host, id).includes("your lane failed") ? true : undefined, "the mail spoken")
+    const mailTurns = (host.transcript(id)?.items ?? []).filter(entry => entry.item.role === "user" && JSON.stringify(entry.item.parts).includes("your lane failed"))
+    expect(mailTurns).toHaveLength(1)
+  }
+
+  test("a conversation put to rest mid-turn wakes to the mail it was holding", async () => {
+    const { host, writer, sessions, id } = await mailed()
+    await host.rest(id)
+    await spokenOnce(host, id)
+    await sessions.mailDelivery.settled()
+    expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
+    await host.rest(id)
+  })
+
+  test("a program that dies mid-turn is revived and hears the mail it was holding", async () => {
+    const spawned: Bun.Subprocess<"pipe", "pipe", "pipe">[] = []
+    const { host, writer, sessions, id } = await mailed({ spawnProcess: input => {
+      const child = Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
+      spawned.push(child)
+      return child
+    } })
+    spawned[0]!.kill()
+    await spokenOnce(host, id)
+    await sessions.mailDelivery.settled()
+    expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
+    await host.rest(id)
+  })
+  test("held mail whose send is refused at the turn's end goes again", async () => {
+    let hasRefused = false
+    const refusingOnce: AgentProgramSpawn = {
+      ...fakeProgram,
+      transport: {
+        ...fakeProgram.transport,
+        encode: (request, context) => {
+          if (!hasRefused && request.kind === "prompt" && request.message.includes("your lane failed")) {
+            hasRefused = true
+            throw new Error("the program refused this prompt once")
+          }
+          return fakeProgram.transport.encode(request, context)
+        },
+      },
+    }
+    const reports: string[] = []
+    const { host, writer, sessions, id } = await mailed({ program: refusingOnce, report: (...parts: unknown[]) => { reports.push(parts.map(String).join(" ")) } })
+    await host.abort(id)
+    await spokenOnce(host, id)
+    expect(hasRefused).toBe(true)
+    await sessions.mailDelivery.settled()
+    expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
     await host.rest(id)
   })
 })

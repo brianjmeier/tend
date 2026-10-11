@@ -5,6 +5,7 @@ import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
 import { requireExpectedRevision } from "../sessions/input-revision"
+import type { HandedMail } from "../sessions/mail-delivery"
 import {
   compactOnTarget,
   modelOfValue,
@@ -930,7 +931,7 @@ export type ConversationHost = {
       recall: string | null
     },
   ): Promise<void>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   abort(id: string): Promise<void>
@@ -1042,6 +1043,10 @@ const boundedStatusRun = (timers: Timers): ProgramStatusRun => async (argv, { en
     throw failure
   }
 }
+
+type Told = { readonly spoken: () => void; readonly dropped: (why: string) => void }
+
+const UNTOLD: Told = { spoken: () => {}, dropped: () => {} }
 
 export const createConversationHost = (options: {
   scope: DaemonScope
@@ -1246,6 +1251,7 @@ export const createConversationHost = (options: {
       refreshing.delete(id)
       release()
       if (gates.get(id) === queued) gates.delete(id)
+      resumeHeld(id)
     }
   }
 
@@ -1748,7 +1754,7 @@ export const createConversationHost = (options: {
     report(entry.scope, () => answerGatedAsk({
       judge: (call) => options.judgeCall(entry.sessionId, door, call),
       answer: (value) => request(entry, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value }, ...(ask.detail === undefined ? {} : { detail: ask.detail }) }),
-      tell: (text) => deliverMail(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue"),
+      tell: (text) => deliverMail(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue").then(() => undefined),
     }, gated), `[tend] the gate could not answer an ask in "${entry.sessionId}":`)
   }
 
@@ -2762,7 +2768,7 @@ export const createConversationHost = (options: {
       const plan = planOf(live, input.delivery)
       if (plan.kind === "hold") {
         if (input.recall !== null) await keepTurn(live, { ...input, recall: input.recall })
-        hold(live, { from: "person", message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true })
+        hold(live, { from: "person", message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
         return
       }
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true)
@@ -2770,7 +2776,7 @@ export const createConversationHost = (options: {
     })
   }
 
-  type HeldPrompt = { readonly from: "person" | "mail"; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean }
+  type HeldPrompt = { readonly from: "person" | "mail"; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
   const acting = new Map<string, number>()
@@ -2801,11 +2807,12 @@ export const createConversationHost = (options: {
     const dropped = held.get(id) ?? []
     held.delete(id)
     if (dropped.length > 0) diagnose(`[tend] ${String(dropped.length)} held message(s) for "${id}" were dropped because ${why}.`)
+    for (const prompt of dropped) prompt.told.dropped(why)
   }
 
   const canDrain = (entry: Running): boolean => {
     const id = entry.sessionId
-    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) &&
+    return running.get(id) === entry && (held.get(id)?.length ?? 0) > 0 && entry.isTurnOver && !turnRuns(entry) && entry.state.busy === null &&
       !switching.has(id) && !governing.has(id) && !acting.has(id)
   }
 
@@ -2840,8 +2847,13 @@ export const createConversationHost = (options: {
               noteOn(id, `The held messages could not be sent: ${messageOf(error)}`)
               return undefined
             })
-          if (outcome !== undefined && hasStartedTurn(outcome)) entry.lastPrompt = words
-          else entry.isTurnOver = true
+          if (outcome !== undefined && hasStartedTurn(outcome)) {
+            entry.lastPrompt = words
+            for (const prompt of taken) prompt.told.spoken()
+          } else {
+            entry.isTurnOver = true
+            for (const prompt of taken) prompt.told.dropped("the turn carrying it did not start")
+          }
         })
       } finally {
         draining.delete(id)
@@ -3036,23 +3048,40 @@ export const createConversationHost = (options: {
   const hasStartedTurn = (outcome: CommandOutcome): boolean =>
     outcome.kind === "accepted" && (!("disposition" in outcome) || outcome.disposition === "started")
 
-  const deliverMail = (id: string, message: string, delivery: MessageDelivery): Promise<void> => {
-    const work = async (): Promise<void> => {
-    const entry = requireRunning(id)
-    if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
-    if (switching.has(id)) {
-      speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
+  const heldMail = (entry: Running, message: string): HandedMail => {
+    let told: Told = UNTOLD
+    const spoken = new Promise<void>((resolve, reject) => {
+      told = { spoken: resolve, dropped: (why) => reject(new Error(`The mail was not spoken because ${why}.`)) }
+    })
+    spoken.catch(() => undefined)
+    hold(entry, { from: "mail", message, recall: null, doesCarry: true, told })
+    return { spoken }
+  }
+
+  const deliverMail = (id: string, message: string, delivery: MessageDelivery): Promise<HandedMail> => {
+    const admitted = (): Running => {
+      const entry = requireRunning(id)
+      if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
+      if (switching.has(id)) {
+        speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
+      }
+      if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
+      return entry
     }
-    if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
-    const plan = planOf(entry, delivery)
-    if (plan.kind === "hold") {
-      hold(entry, { from: "mail", message, recall: null, doesCarry: true })
-      return
+    const work = async (): Promise<HandedMail> => {
+      const entry = admitted()
+      const plan = planOf(entry, delivery)
+      if (plan.kind === "hold") return heldMail(entry, message)
+      const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)
+      if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
+      return { spoken: Promise.resolve() }
     }
-    const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)
-    if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
+    if (gateHeld.has(id) && refreshing.has(id)) return withGate(id, work)
+    if (gateHeld.has(id)) {
+      assertOpen()
+      return Promise.resolve(heldMail(admitted(), message))
     }
-    return gateHeld.has(id) && refreshing.has(id) ? withGate(id, work) : withGateNow(id, work)
+    return withGateNow(id, work)
   }
 
   const transportOf = (id: string): ConversationTransport | undefined => {

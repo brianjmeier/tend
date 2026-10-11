@@ -2658,6 +2658,7 @@ describe("archive, restore, rename — amendment 01", () => {
                 mail: {
                   revision: 1,
                   bytes: 4,
+                  spoken: 1,
                   messages: [
                     {
                       id: "mail-1",

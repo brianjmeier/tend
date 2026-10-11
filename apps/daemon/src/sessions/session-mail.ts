@@ -182,7 +182,7 @@ export const appendToMailbox = (
   message: Omit<SessionMessage, "revision">,
   sessionId: string,
 ): MailboxRecord => {
-  const standing = mailbox ?? { revision: 0, bytes: 0, messages: [] }
+  const standing = mailbox ?? { revision: 0, bytes: 0, spoken: 0, messages: [] }
   const bytes = messageBodyBytes(message.body)
   if (standing.messages.length >= MAIL_MAX_MESSAGES) {
     speakably(
@@ -198,6 +198,7 @@ export const appendToMailbox = (
   return {
     revision,
     bytes: standing.bytes + bytes,
+    spoken: standing.spoken,
     messages: [...standing.messages, { ...message, revision }],
   }
 }
@@ -250,6 +251,7 @@ export const createSessionMail = (options: {
   report?: Report
   canSteer?: (id: string) => boolean
   relations: MailRelations
+  heard: (id: string, through: number) => void
 }): SessionMail => {
   const { writer, relations } = options
   const report = reporterOf(options.report)
@@ -424,6 +426,8 @@ export const createSessionMail = (options: {
       .filter((message) => message.revision > afterRevision)
       .slice(0, limit)
       .map(copyMessage)
+    const newest = page[page.length - 1]
+    if (caller.kind === "agent" && newest !== undefined) options.heard(id, newest.revision)
     return {
       messages: page,
       nextRevision: page[page.length - 1]?.revision ?? afterRevision,

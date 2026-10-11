@@ -5,7 +5,7 @@ import type {
   MessageDelivery,
   SessionMessage,
 } from "../../../../packages/tend/src/index"
-import { everySession, type SessionRecord, type StateDocument } from "../state/state-document"
+import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
@@ -13,13 +13,16 @@ import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { MAIL_DELIVERY_HEADER, mailHeaderLine } from "../../../../packages/protocol/src/conversation-pages"
 
+export type HandedMail = { readonly spoken: Promise<void> }
+
 export type MailDeliveryPort = {
   revive(id: string): Promise<void>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<void>
+  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
 }
 
 export type MailDelivery = {
   settled(): Promise<void>
+  heard(id: string, through: number): void
 }
 
 export const MAIL_DELIVERY_CLOSED_MESSAGE =
@@ -70,6 +73,17 @@ const undelivered = (
       !(message.from.kind === "agent" && message.from.sessionId === session.id && message.meta.via?.action === undefined),
   )
 
+type Batch = { readonly through: number; isSpoken: boolean }
+
+const withSpoken = (document: StateDocument, id: string, spoken: number): StateDocument => ({
+  ...document,
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((session) =>
+      session.id === id && session.mail !== undefined ? { ...session, mail: { ...session.mail, spoken } } : session),
+  })),
+})
+
 export const createMailDelivery = (options: {
   scope: DaemonScope
   writer: StateWriter
@@ -81,37 +95,91 @@ export const createMailDelivery = (options: {
   const report = reporterOf(options.report)
   const scope = options.scope.child()
   const handed = new Map<string, number>()
+  const spokenThrough = new Map<string, number>()
+  const unspoken = new Map<string, readonly Batch[]>()
   const refused = new Map<string, SessionRecord>()
   const running = new Map<string, Promise<void>>()
+  const recording = new Set<Promise<unknown>>()
 
   const mine = (session: SessionRecord): boolean =>
     session.machine === machineId
 
+  const spokenOf = (id: string, mailbox: MailboxRecord): number =>
+    Math.max(spokenThrough.get(id) ?? 0, mailbox.spoken)
+
+  const persistSpoken = (id: string, through: number): void => {
+    if (through <= (spokenThrough.get(id) ?? 0)) return
+    spokenThrough.set(id, through)
+    const recorded = writer.writeIfChanged((document) => {
+      const session = findLive(document, id)
+      if (session?.mail === undefined || session.mail.spoken >= through) return undefined
+      return withSpoken(document, id, through)
+    }).catch((error: unknown) => {
+      report(`[tend] how far mail was spoken into "${id}" could not be recorded:`, messageOf(error))
+    }).finally(() => recording.delete(recorded))
+    recording.add(recorded)
+  }
+
+  const settleSpoken = (id: string): void => {
+    const batches = unspoken.get(id) ?? []
+    const firstOpen = batches.findIndex((batch) => !batch.isSpoken)
+    const spoken = firstOpen === -1 ? batches : batches.slice(0, firstOpen)
+    if (spoken.length === 0) return
+    unspoken.set(id, batches.slice(spoken.length))
+    persistSpoken(id, spoken[spoken.length - 1]!.through)
+  }
+
+  const handOver = (id: string, through: number, spoken: Promise<void>): void => {
+    const batch: Batch = { through, isSpoken: false }
+    unspoken.set(id, [...(unspoken.get(id) ?? []), batch])
+    spoken.then(
+      () => {
+        batch.isSpoken = true
+        settleSpoken(id)
+      },
+      (error: unknown) => {
+        if (!(unspoken.get(id) ?? []).includes(batch)) return
+        report(`[tend] mail held for "${id}" was not spoken; it goes again:`, messageOf(error))
+        unspoken.delete(id)
+        refused.delete(id)
+        const mailbox = findLive(writer.current(), id)?.mail
+        handed.set(id, mailbox === undefined ? 0 : spokenOf(id, mailbox))
+        schedule(id)
+      },
+    )
+  }
+
   const atBoot = writer.current()
   for (const session of everySession(atBoot)) {
-    if (mine(session)) handed.set(session.id, session.mail?.revision ?? 0)
+    if (mine(session)) handed.set(session.id, session.mail?.spoken ?? 0)
   }
 
   const deliver = async (id: string): Promise<boolean> => {
     const session = findLive(writer.current(), id)
     if (session === undefined || !mine(session)) return false
-    const watermark = handed.get(id) ?? 0
     const mailbox = session.mail
-    if (mailbox === undefined || mailbox.revision <= watermark) return false
+    if (mailbox === undefined) return false
+    const watermark = handed.get(id) ?? mailbox.spoken
+    if (mailbox.revision <= watermark) return false
     const waiting = undelivered(session, watermark)
-    if (waiting.length > 0) {
-      try {
-        if (!session.alive) await port.revive(id)
-        if (session.run?.kind === "conversation") {
-          await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting))
-        }
-      } catch (error) {
-        refused.set(id, session)
-        throw error
-      }
-      refused.delete(id)
+    const through = waiting[waiting.length - 1]?.revision ?? mailbox.revision
+    if (waiting.length === 0) {
+      handed.set(id, through)
+      handOver(id, through, Promise.resolve())
+      return true
     }
-    handed.set(id, waiting[waiting.length - 1]?.revision ?? mailbox.revision)
+    try {
+      if (!session.alive) await port.revive(id)
+      const { spoken } = session.run?.kind === "conversation"
+        ? await port.deliverMail(id, mailDeliveryMessage(waiting, callsignsIn(writer.current())), deliveryOf(waiting))
+        : { spoken: Promise.resolve() }
+      refused.delete(id)
+      handed.set(id, through)
+      handOver(id, through, spoken)
+    } catch (error) {
+      refused.set(id, session)
+      throw error
+    }
     return true
   }
 
@@ -133,7 +201,7 @@ export const createMailDelivery = (options: {
 
   let unsubscribe = () => {}
   scope.own(() => unsubscribe())
-  unsubscribe = writer.subscribe((document) => {
+  const look = (document: StateDocument): void => {
     const onTheBoard = new Set<string>()
     for (const station of document.stations) {
       for (const session of station.sessions) {
@@ -155,12 +223,17 @@ export const createMailDelivery = (options: {
       if (shelved.has(id)) continue
       handed.delete(id)
       refused.delete(id)
+      spokenThrough.delete(id)
+      unspoken.delete(id)
     }
-  })
+  }
+  unsubscribe = writer.subscribe(look)
+  look(writer.current())
 
   return {
     settled: async () => {
-      await Promise.allSettled([...running.values()])
+      while (running.size + recording.size > 0) await Promise.allSettled([...running.values(), ...recording])
     },
+    heard: persistSpoken,
   }
 }
