@@ -6858,7 +6858,7 @@ describe("carried trees", () => {
   const sha = (text: string) => createHash("sha256").update(text).digest("hex")
   type Tree = Readonly<Record<string, string>>
   const carryOf = (tree: Tree, run: readonly string[] = []) => {
-    const files = Object.entries(tree).map(([path, text]) => ({ path, sha256: sha(text), executable: false }))
+    const files = Object.entries(tree).map(([path, text]) => ({ path, sha256: sha(text), executable: false, link: null }))
     return { slot: "setup", from: "/owner/setup", requestsTo: "workers", digest: carriedTreeDigest(files, run, sha256Hex), files, run }
   }
   type HostReply = { readonly conflicts?: readonly { path: string; carried: string | null; onMachine: string | null }[]; readonly runFailed?: string | null }
