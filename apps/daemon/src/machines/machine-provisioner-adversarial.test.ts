@@ -311,6 +311,8 @@ const retainedRemoteHolderFixture = (
     ) {
       return answer(0)
     }
+    if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+    if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
     if (argv[3] === "tend-recover") return answer(0, "valid\n")
     if (argv[0] === "curl") {
       return answer(
@@ -710,6 +712,8 @@ describe("remote provision transaction invariants", () => {
           return answer(0, `${process.getuid?.() ?? 0}\n`)
         if (argv[3] === "tend-preflight") return answer(0)
         if (argv[3] === "tend-recovery-mutation-check") return answer(0)
+        if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+        if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
         if (argv[3] === "tend-recover") return answer(0, "valid\n")
         if (argv[0] === "test") return answer(1)
         if (argv[0] === "curl") return answer(7)
@@ -894,6 +898,8 @@ describe("remote provision transaction invariants", () => {
       ) {
         return answer(0)
       }
+      if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+      if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
       if (argv[3] === "tend-recover") return answer(0, "valid\n")
       if (argv[0] === "curl") return answer(0, artifactHealth())
       throw new Error(`unexpected command: ${argv.join(" ")}`)
@@ -948,6 +954,8 @@ describe("remote provision transaction invariants", () => {
       ) {
         return answer(0)
       }
+      if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+      if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
       if (argv[3] === "tend-recover") return answer(0, "valid\n")
       if (argv[0] === "curl") return answer(0, artifactHealth())
       if (argv[3] === "tend-lock-stop") {
@@ -2538,6 +2546,8 @@ exec ${realFlock} "$@"
       if (argv[3] === "tend-preflight" || argv[3] === "tend-prepare") {
         return answer(0)
       }
+      if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+      if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
       if (argv[3] === "tend-recover") return answer(0, "valid\n")
       if (argv[3] === "tend-recovery-mutation-check") return answer(0)
       if (argv[0] === "curl") return answer(7)
@@ -2750,6 +2760,8 @@ exec ${realFlock} "$@"
       ) {
         return answer(0)
       }
+      if (argv[3] === "tend-previous-build-orphans") return answer(0, "previous-build-orphans-cleared-v1\n")
+      if (argv[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
       if (argv[3] === "tend-recover") return answer(0, "valid\n")
       if (argv[0] === "curl") {
         return answer(
