@@ -182,7 +182,7 @@ export const createWorkerRecovery = ({
 				status: "pending" as const,
 				workerId: entry.slot,
 				items: [],
-				failure: entry.launchFailure,
+				...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure }),
 			};
 		try {
 			const snapshot = await tend.sessions.transcript({ id: entry.sessionId });
@@ -198,7 +198,9 @@ export const createWorkerRecovery = ({
 				status: "ok" as const,
 				workerId: entry.slot,
 				sessionId: entry.sessionId,
-				result: resultFromTranscript(snapshot, now(), entry.completionReported),
+				...(hasSettled(snapshot)
+					? { result: resultFromTranscript(snapshot, now(), entry.completionReported) }
+					: {}),
 				items: snapshot.items.slice(start, end).map((item, offset) => ({ index: start + offset, ...logLineOf(item) })),
 				previousCursor: start > 0 ? `${version}:${Math.max(0, start - limit)}` : null,
 				nextCursor: end < snapshot.items.length ? `${version}:${end}` : null,
@@ -266,7 +268,7 @@ export const createWorkerRecovery = ({
 			return {
 				status: entry.launchFailure ? "failed" : "pending",
 				workerId: entry.slot,
-				failure: entry.launchFailure,
+				...(entry.launchFailure === undefined ? {} : { failure: entry.launchFailure }),
 			};
 		try {
 			let snapshot = await tend.sessions.transcript({ id: entry.sessionId });

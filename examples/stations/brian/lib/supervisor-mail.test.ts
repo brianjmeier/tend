@@ -318,3 +318,34 @@ test("nothing is mailed to a supervisor that is no longer on the board", async (
 
   expect(sent).toEqual([])
 })
+
+test("a lane that ran a turn and then rested mails exactly one rest notice", async () => {
+  const { roster, read } = rosterHolding([background()])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+  const sessions = sessionsOf(running("sess-boss"), idleAt("sess-sub", 5))
+
+  await tick(mail, tend, sessions, read())
+  await tick(mail, tend, sessions, read())
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain("came to rest without reporting")
+})
+
+test("the rest notice names the lane by its title, never by its goal", async () => {
+  const goal = "Fix the thing.\n\nThen report back with the details and open a PR."
+  const { roster, read } = rosterHolding([background({ goal })])
+  const { tend, sent } = tendOver()
+  const mail = createSupervisorMail({ roster: roster as never, now: () => CLOCK, monitors: async () => [] })
+
+  await tick(
+    mail,
+    tend,
+    sessionsOf(running("sess-boss"), { id: "sess-sub", displayName: "worker:sub · Fix the thing", alive: false }),
+    read(),
+  )
+
+  expect(sent).toHaveLength(1)
+  expect(sent[0]!.body).toContain('Worker lane "Fix the thing"')
+  expect(sent[0]!.body).not.toContain("Then report back")
+})

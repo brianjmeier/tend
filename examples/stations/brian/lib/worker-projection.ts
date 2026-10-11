@@ -267,10 +267,11 @@ export const projectWorkers = (
 	const bySession = bySessionId(entries);
 	const workers = entries.filter((entry) => entry.provisional !== true).map((entry): WorkerSummary => {
 		const session = entry.sessionId === undefined ? undefined : live.get(entry.sessionId);
+		const state = stateOf(entry, session);
 		return {
 			slot: entry.slot,
 			workerId: entry.slot,
-			...(entry.result === undefined
+			...(entry.result === undefined || state === "running"
 				? {}
 				: {
 						result: entry.result,
@@ -287,7 +288,7 @@ export const projectWorkers = (
 			goal: entry.goal,
 			...(entry.named?.ticket === undefined ? {} : { ticket: entry.named.ticket }),
 			...opt("launchTicket", launchTicketOf(entry)),
-			state: stateOf(entry, session),
+			state,
 			...(entry.archived === true ? { retirement: { kind: "archived" as const } }
 				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),
 			...(entry.workspace === undefined ? {} : { workspace: entry.workspace }),

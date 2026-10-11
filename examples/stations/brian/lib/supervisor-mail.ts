@@ -1,5 +1,7 @@
 import { omit } from "./decode";
+import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
+import { goalTitle } from "./text";
 import { diagnosticText, resultFromTranscript, type WorkerResult } from "./worker-diagnostics";
 import { isRetired } from "./worker-lifecycle";
 import type { MonitorRecord } from "./worker-monitors";
@@ -22,6 +24,7 @@ type RestScan = {
 	sessionId: string;
 	supervisor: string;
 	goal: string;
+	title: string;
 	previousRevision: number | undefined;
 	revision: number;
 	reported: boolean;
@@ -43,6 +46,13 @@ const supervisedLane = (
 
 const neverStarted = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
+
+const laneTitleOf = (entry: RosterEntry & { sessionId: string }, sessions: Seen): string => {
+	const session = sessions.get(entry.sessionId);
+	return session === undefined
+		? entry.named?.title ?? goalTitle(entry.goal)
+		: titleFromDisplayName(session.displayName);
+};
 
 const isArmed = (monitor: WaitingMonitor): boolean =>
 	monitor.enabled && monitor.paused === undefined && monitor.when !== "never";
@@ -109,7 +119,7 @@ const hasFailed = (result: WorkerResult | undefined): result is WorkerResult =>
 	result?.status === "failed" || result?.status === "cancelled";
 
 const completionMailBody = (claim: CompletionMail): string => {
-	const lane = `Worker lane "${claim.goal}" (${claim.slot}; session ${claim.sessionId})`;
+	const lane = `Worker lane "${claim.title}" (${claim.slot}; session ${claim.sessionId})`;
 	const sentence = `${lane} ${howItStopped(claim.stop, claim.result)}. Completion claim ${claim.restNotifiedAt}.`;
 	if (!hasFailed(claim.result)) return sentence;
 	return `${sentence}\n\n${JSON.stringify({ workerId: claim.slot, sessionId: claim.sessionId, result: claim.result, diagnostics: "actions.workers.logs", recovery: "Inspect the result before retrying; invalid requests require a corrected configuration." })}`;
@@ -201,6 +211,7 @@ export const createSupervisorMail = ({
 				sessionId: entry.sessionId,
 				supervisor: entry.supervisor,
 				goal: entry.goal,
+				title: laneTitleOf(entry, sessions),
 				previousRevision,
 				revision: mailbox.revision,
 				reported,
@@ -280,6 +291,7 @@ export const createSupervisorMail = ({
 						sessionId: entry.sessionId,
 						supervisor: entry.supervisor,
 						goal: entry.goal,
+						title: laneTitleOf(entry, sessions),
 						previousRevision: undefined,
 						revision: entry.restNotifiedRevision ?? 0,
 						reported: entry.completionReported ?? false,

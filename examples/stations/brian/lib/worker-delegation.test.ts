@@ -730,3 +730,71 @@ test("retrying a Worker whose launch failed keeps the workflow node, arrow and h
 	const { slot } = await delegation.retry(tend, ctx, { workerId: "f" }, { kind: "user" })
 	expect(read().find((entry) => entry.slot === slot)).toMatchObject({ retryOf: "f", launch: { workflow } })
 })
+
+const recoveryOf = (initial: any[]) => {
+  const fixture = stationIoFixture()
+  const { roster, read } = rosterOf(initial)
+  const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+    roster: roster as never,
+    cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+    workspacesAt: () => ({}) as never, settleHandovers: async () => {}, workspacesFor: () => ({}) as never,
+    now: () => new Date(fixture.clock.now()).toISOString(),
+    policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+  })
+  return { delegation, read }
+}
+
+test("a provisioning Worker's wait and logs answer JSON, carrying a launch failure only when there is one", async () => {
+  const tend = { sessions: {} } as unknown as WorkerTend
+  const ctx = { sessions: [] } as never
+
+  const clean = recoveryOf([pendingChild("p", "sess-a", "a")])
+  const logged = await clean.delegation.logs(tend, ctx, { workerId: "p", limit: 10 }, { kind: "user" })
+  expect(logged.status).toBe("pending")
+  expect(logged).not.toHaveProperty("failure")
+  expect(JSON.parse(JSON.stringify(logged)).failure).toBeUndefined()
+  const waited = await clean.delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 0 }, { kind: "user" })
+  expect(waited.status).toBe("pending")
+  expect(waited).not.toHaveProperty("failure")
+
+  const failed = recoveryOf([pendingChild("f", "sess-a", "a", { launchFailure: { at: "2026-10-09T00:00:00.000Z", message: "clone failed" } })])
+  const failLog = await failed.delegation.logs(tend, ctx, { workerId: "f", limit: 10 }, { kind: "user" })
+  expect(failLog).toMatchObject({ status: "pending", failure: { message: "clone failed" } })
+  const failWait = await failed.delegation.wait(tend, ctx, { workerId: "f", timeoutMs: 0 }, { kind: "user" })
+  expect(failWait).toMatchObject({ status: "failed", failure: { message: "clone failed" } })
+})
+
+test("logs carries a result only once the lane has settled", async () => {
+  const { delegation } = recoveryOf([worker("r", "sess-r")])
+  const ctx = { sessions: [glance("sess-r")] } as never
+  const transcript = { current: { items: [{ item: { role: "user", parts: [{ kind: "text", text: "go" }] } }], status: "running", revision: 1, epoch: 1 } }
+  const tend = { sessions: { transcript: async () => transcript.current } } as unknown as WorkerTend
+
+  const running = await delegation.logs(tend, ctx, { workerId: "r", limit: 10 }, { kind: "user" })
+  expect(running.status).toBe("ok")
+  expect(running).not.toHaveProperty("result")
+
+  transcript.current = { items: [{ item: { role: "user", parts: [{ kind: "text", text: "go" }] } }], status: "idle", revision: 2, epoch: 1 }
+  const settled = await delegation.logs(tend, ctx, { workerId: "r", limit: 10 }, { kind: "user" })
+  expect(settled).toMatchObject({ status: "ok" })
+  expect((settled as { result?: unknown }).result).toBeDefined()
+})
+
+test("a running Worker's projection drops a stale result and lastError; a resting one keeps them", () => {
+  const error = { category: "provider", message: "boom", retryable: false }
+  const result = { status: "succeeded" as const, at: "2026-10-09T00:00:00.000Z", summary: "Done.", error }
+  const entry = worker("a", "sess-a", { result })
+  const running = { id: "sess-a", displayName: "a", alive: true, conversation: { program: "pi", status: "running", revision: 5, epoch: 1, pendingRequests: 0 } }
+
+  const gone = projectWorkers([entry as never], [running as never], []).workers[0]!
+  expect(gone.state).toBe("running")
+  expect(gone.result).toBeUndefined()
+  expect(gone.lastError).toBeUndefined()
+
+  const idle = { ...running, conversation: { ...running.conversation, status: "idle" } }
+  const atRest = projectWorkers([entry as never], [idle as never], []).workers[0]!
+  expect(atRest.state).toBe("resting")
+  expect(atRest.result).toEqual(result)
+  expect(atRest.lastError).toEqual(error)
+})
+
