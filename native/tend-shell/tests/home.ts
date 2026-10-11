@@ -241,7 +241,7 @@ async function browserAcceptance(): Promise<void> {
     const runtime = createDaemonRuntime()
     const scope = runtime.scope("services")
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
-    const gateway = await createPhoneGateway({ now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
+    const gateway = await createPhoneGateway({ lan: "on", now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
       ...(home ? { relay: { timers: realClock, url: relayUrl } } : { machineRoute }),
       ...(home ? { machineLines: async () => [...sources.values()].filter(source => source.installationId === home).map(({ installationId: _installation, ...source }) => source) } : {}),

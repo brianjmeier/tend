@@ -57,7 +57,6 @@ export type GatewayStatus = {
   readonly listening: boolean
   readonly port: number
   readonly address: string | null
-  readonly url: string | null
   readonly addresses: readonly GatewayAddress[]
   readonly away: HomeLinkStatus | null
   readonly devices: readonly PairedPhoneView[]
@@ -255,7 +254,7 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
   if (!isRecord(value)) refuse("it must be an object")
   expectKeys(
     value,
-    ["enabled", "listening", "port", "address", "url", "addresses", "away", "devices", "code", "fingerprint", "lines", "relayUrl", "grantConvergence"],
+    ["enabled", "listening", "port", "address", "addresses", "away", "devices", "code", "fingerprint", "lines", "relayUrl", "grantConvergence"],
     "status",
   )
   if (typeof value.port !== "number" || !Number.isInteger(value.port)) refuse("port must be an integer")
@@ -295,7 +294,6 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
     listening: expectFlag(value.listening, "listening"),
     port: value.port,
     address: expectNullableText(value.address, "address"),
-    url: expectNullableText(value.url, "url"),
     addresses: value.addresses.map((entry, index) => decodeAddress(entry, `addresses[${index}]`)),
     away: value.away === null ? null : decodeHomeLinkStatus(value.away),
     devices: value.devices.map((entry, index) => decodePhoneView(entry, `devices[${index}]`)),

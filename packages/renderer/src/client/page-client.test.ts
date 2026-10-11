@@ -162,7 +162,6 @@ const gatewayStatus: TendGatewayStatus = {
   listening: true,
   port: 7420,
   address: "192.168.0.217",
-  url: "http://192.168.0.217:7420",
   addresses: [{ kind: "lan", address: "192.168.0.217" }],
   away: null,
   devices: [],

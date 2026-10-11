@@ -82,7 +82,7 @@ const world = async (
     await writeFile(join(dist, "assets", "app-1.js"), "export {}")
     phoneApp = phoneAppFromDirectory(dist)
   }
-  const gateway = await createPhoneGateway({ now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
+  const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
@@ -127,7 +127,7 @@ const world = async (
   }
   const enable = async () => {
     const { body } = await socketRpc("gateway.configure", { enabled: true })
-    return body.url as string
+    return `http://${body.address}:${body.port}`
   }
   return { directory, socketPath, socketRpc, enable, gateway, writer, clock }
 }
@@ -178,12 +178,12 @@ describe("the gateway arm", () => {
   test("off, nothing listens; on, the arm answers only through its sealed line", async () => {
     const it = await world()
     const { body: off } = await it.socketRpc("gateway.status")
-    expect(off).toMatchObject({ enabled: false, listening: false, url: null, code: null })
+    expect(off).toMatchObject({ enabled: false, listening: false, code: null })
 
     const base = await it.enable()
     expect(base).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/)
     const { body: on } = await it.socketRpc("gateway.status")
-    expect(on).toMatchObject({ enabled: true, listening: true, url: base, address: "127.0.0.1" })
+    expect(on).toMatchObject({ enabled: true, listening: true, address: "127.0.0.1" })
     expect(on.port).not.toBe(0)
     expect((on.code as { url: string | null }).url).toBeNull()
 
@@ -756,13 +756,14 @@ describe("the gateway arm", () => {
     retiringRuntime.scope("services").child(() => { siblingClosed = true })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-refused-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     })
     await gateway.open({ health: () => Response.json({ status: "ready" }), wire: async () => new Response(null, { status: 404 }) })
-    const base = gateway.status().url!
+    const live = gateway.status()
+    const base = `http://${live.address}:${live.port}`
     const other = await mintSealKey(crypto.subtle)
     const wrong = new WebSocket(`${base.replace(/^http/, "ws")}/pipe`) as unknown as SealSocket
     const peerClosed = new Promise<void>((resolve) => (wrong as unknown as WebSocket).addEventListener("close", () => resolve(), { once: true }))
@@ -797,7 +798,7 @@ describe("the gateway arm", () => {
     })
     const directory = await mkdtemp(join(tmpdir(), "tend-gateway-failed-"))
     await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: true, port: 0 }))
-    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: retiringRuntime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }],
@@ -846,7 +847,7 @@ describe("the gateway arm", () => {
       bindings.push({ hostname: binding.hostname, fetch: binding.fetch, pipe: binding.pipe })
       return { port: 49152, stop: async () => {} }
     }
-    const gateway = await createPhoneGateway({ now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
       scope: runtime.scope("services"),
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.0.2.1" }, { kind: "ipv6", address: "2001:db8::1" }],

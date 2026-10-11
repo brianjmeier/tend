@@ -17,7 +17,6 @@ const off: TendGatewayStatus = {
   listening: false,
   port: 7420,
   address: "192.168.0.217",
-  url: "http://192.168.0.217:7420",
   addresses: [{ kind: "lan", address: "192.168.0.217" }],
   away: null,
   devices: [],
@@ -462,10 +461,10 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     expect(cardState(view)).toBeNull()
   })
 
-  test("the sentence says the listener and the away link apart, from the fields alone", async () => {
+  test("the sentence names the away link, from the fields alone", async () => {
     const both = render(<PhoneSettings gateway={fakeGateway(on)} />)
     await waitFor(() =>
-      expect(sentence(both)).toBe("Connections are allowed; the local listener is running and the away link is connected."),
+      expect(sentence(both)).toBe("Connections are allowed and the away link is connected."),
     )
     expect(linkState(both)).toBe("connected")
     cleanup()
@@ -473,7 +472,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     const relayOnly = render(<PhoneSettings gateway={fakeGateway({ ...on, listening: false })} />)
     await waitFor(() =>
       expect(sentence(relayOnly)).toBe(
-        "Connections are allowed; the local listener is not running and the away link is connected.",
+        "Connections are allowed and the away link is connected.",
       ),
     )
     cleanup()
@@ -482,7 +481,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
       <PhoneSettings gateway={fakeGateway({ ...on, away: null, code: { ...on.code!, url: null } })} />,
     )
     await waitFor(() =>
-      expect(sentence(noLink)).toBe("Connections are allowed; the local listener is running and there is no away link."),
+      expect(sentence(noLink)).toBe("Connections are allowed and there is no away link."),
     )
     expect(noLink.getByText("no away link")).toBeDefined()
     expect(noLink.getByRole("switch", { name: "Allow connections" }).getAttribute("aria-checked")).toBe("true")
@@ -491,7 +490,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     const coming = render(<PhoneSettings gateway={fakeGateway(connecting)} />)
     await waitFor(() =>
       expect(sentence(coming)).toBe(
-        "Connections are allowed; the local listener is running and the away link is still connecting.",
+        "Connections are allowed and the away link is still connecting.",
       ),
     )
     expect(linkState(coming)).toBe("connecting")
@@ -508,21 +507,21 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
     )
     await waitFor(() =>
       expect(sentence(neither)).toBe(
-        "Connections are allowed; the local listener is not running and the away link is unavailable.",
+        "Connections are allowed and the away link is unavailable.",
       ),
     )
     expect(linkState(neither)).toBe("failed")
   })
 
-  test("a listener on the loopback address alone reads as running, never as reachable on the local network", async () => {
+  test("the sentence never claims reachability on the local network", async () => {
     const loopback = render(
       <PhoneSettings
-        gateway={fakeGateway({ ...on, address: "127.0.0.1", url: "http://127.0.0.1:7420", addresses: [] })}
+        gateway={fakeGateway({ ...on, address: "127.0.0.1", addresses: [] })}
       />,
     )
     await waitFor(() =>
       expect(sentence(loopback)).toBe(
-        "Connections are allowed; the local listener is running and the away link is connected.",
+        "Connections are allowed and the away link is connected.",
       ),
     )
     expect(sentence(loopback)).not.toContain("reach")

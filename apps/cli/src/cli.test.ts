@@ -275,7 +275,7 @@ describe("the commands", () => {
   })
 
   test("gateway asks the phone gateway's status, unstamped", async () => {
-    const status = { enabled: true, listening: true, url: "http://192.168.0.217:7420", devices: [] }
+    const status = { enabled: true, listening: true, devices: [] }
     const it = world({ "gateway.status": status })
     expect(await runTendCli(["gateway"], it.io)).toBe(EXIT_OK)
     expect(JSON.parse(it.stdout())).toEqual(status)

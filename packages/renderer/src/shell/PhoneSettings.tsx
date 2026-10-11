@@ -107,7 +107,7 @@ function switchSentence(status: TendGatewayStatus | null, issue: string | null):
           : status.away.state === "failed"
             ? "the away link is unavailable"
             : "the away link is off"
-  return `Connections are allowed; the local listener is ${status.listening ? "running" : "not running"} and ${awayClause}.`
+  return `Connections are allowed and ${awayClause}.`
 }
 
 export const NEW_KEY_SENTENCE = "Every paired device will need to scan again."

@@ -159,7 +159,7 @@ export const openPhoneOnlyProbe = async (
     const scope = runtime.scope("services")
     const gateway = await createPhoneGateway({
       now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
-      scope, placement: "relay-only", document: gatewayDocumentAt(input.stateDirectory),
+      scope, lan: "off", placement: "relay-only", document: gatewayDocumentAt(input.stateDirectory),
       machineRoute: authorization.intent.machineRouteId,
     })
     runtime.own(() => gateway.stop())

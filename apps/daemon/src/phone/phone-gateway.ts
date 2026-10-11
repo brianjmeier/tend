@@ -520,6 +520,7 @@ export type PhoneGateway = {
 
 export const createPhoneGateway = async (options: {
   scope: DaemonScope
+  lan: "off" | "on"
   timers: Timers
   placement?: Exclude<PhoneHomePlacement, "off">
   document: GatewayDocumentFile
@@ -698,20 +699,18 @@ export const createPhoneGateway = async (options: {
     const known = placement === "relay-only" ? [] : addresses()
     const address = (door === undefined ? preferredOf(known)?.address : liveAddress) ?? null
     const port = door?.port ?? document.port
-    const url = address === null || door === undefined ? null : `http://${address}:${port}`
     const live = code.current()
     const away = link?.status() ?? null
     const codeUrl =
       away?.url === undefined || away.url === null
         ? null
         : `${away.url}/#pair=${live?.code ?? ""}${fingerprint === null ? "" : `&key=${fingerprint}`}`
-    const reachableCode = url !== null || codeUrl !== null
+    const reachableCode = door !== undefined || codeUrl !== null
     return {
       enabled: document.enabled,
       listening: door !== undefined,
       port,
       address,
-      url,
       addresses: known,
       away,
       devices: verifiedDevices().map(({ credential: _credential, ...device }) => ({
@@ -1226,6 +1225,7 @@ export const createPhoneGateway = async (options: {
 
   const startListening = async (): Promise<void> => {
     if (
+      options.lan === "off" ||
       placement === "relay-only" ||
       routes === undefined ||
       door !== undefined

@@ -652,6 +652,7 @@ const boot = bootDaemonWithRollback({
             now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
             timers: realTimers,
             scope: runtime.scope("services"),
+            lan: "off",
             placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),

@@ -20,7 +20,7 @@ test("a surviving machine device touch cannot restore a revoked key from legacy 
   let saves = 0
   const open = async () => {
     const runtime = createDaemonRuntime()
-    const gateway = await createPhoneGateway({
+    const gateway = await createPhoneGateway({ lan: "on", 
       scope: runtime.scope("services"), timers: realClock, now: realClock.now,
       random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
       placement: "relay-only", machineRoute: route,

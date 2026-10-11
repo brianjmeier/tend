@@ -16,7 +16,6 @@ const status: GatewayStatus = {
   listening: true,
   port: 7420,
   address: "192.168.0.217",
-  url: "http://192.168.0.217:7420",
   addresses: [{ kind: "lan", address: "192.168.0.217" }],
   away: { state: "connected", since: "2026-08-30T10:00:00.000Z", url: "https://r/h/abc", relay: "wss://r/hosts" },
   devices: [
@@ -36,7 +35,7 @@ describe("the gateway's wire shapes", () => {
   test("a status the gateway spoke decodes to itself, and a quiet one too", () => {
     expect(decodeGatewayStatus(JSON.parse(JSON.stringify(status)))).toEqual(status)
     const quiet: GatewayStatus = {
-      enabled: false, listening: false, port: 7420, address: null, url: null,
+      enabled: false, listening: false, port: 7420, address: null,
       addresses: [], away: null, devices: [], code: null, fingerprint: null, lines: [], relayUrl: null,
     }
     expect(decodeGatewayStatus(quiet)).toEqual(quiet)

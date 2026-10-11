@@ -417,7 +417,6 @@ test("an explicitly selected devbox is reachable straight through the relay with
     expect(await gatewayStatus.json()).toMatchObject({
       enabled: true,
       listening: false,
-      url: null,
       away: { state: "connected" },
     })
     expect((await phoneRpc(line, "tools", {})).status).toBe(200)
