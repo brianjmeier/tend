@@ -107,7 +107,12 @@ export class TendRouteDoor extends DurableObject<Env> {
 
   private remembered(socket: RouteSocket, facts: RouteSocketFacts): void {
     const ws = this.raws.get(socket)
-    if (ws !== undefined) ws.serializeAttachment(facts)
+    if (ws !== undefined) {
+      try {
+        ws.serializeAttachment(facts)
+      } catch {
+      }
+    }
     if (facts.role === "endpoint") this.schedulePing()
   }
 
@@ -215,17 +220,21 @@ export class TendRouteDoor extends DurableObject<Env> {
   }
 
   override webSocketClose(ws: WebSocket): void {
-    this.pipes.get(ws)?.closed()
-    this.pipes.delete(ws)
-    this.sessions.get(ws)?.closed()
-    this.sessions.delete(ws)
+    this.forget(ws)
   }
 
   override webSocketError(ws: WebSocket): void {
+    this.forget(ws)
+  }
+
+  private forget(ws: WebSocket): void {
     this.pipes.get(ws)?.closed()
     this.pipes.delete(ws)
     this.sessions.get(ws)?.closed()
     this.sessions.delete(ws)
+    for (const [socket, raw] of this.raws) {
+      if (raw === ws) this.raws.delete(socket)
+    }
   }
 }
 

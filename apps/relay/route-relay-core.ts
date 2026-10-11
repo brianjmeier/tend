@@ -63,7 +63,9 @@ export type RouteEndpointFacts =
 
 export type RoutePipeFacts = { readonly role: "pipe"; readonly route: string; readonly id: number }
 
-export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts
+export type RouteRetiredFacts = { readonly role: "retired" }
+
+export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts | RouteRetiredFacts
 
 export type RestoredEndpointState =
   | { readonly phase: "challenged"; readonly nonce: string; readonly deadline: number }
@@ -194,6 +196,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       }
     }
     endpoint.pipes.clear()
+    options.remember(endpoint.socket, { role: "retired" })
   }
 
   type EndpointStart =
@@ -335,15 +338,18 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         }
         clearClaim()
         register()
-        socket.send(
-          encodeRouteControl({
-            t: "hello",
-            origin: options.origin(request),
-            base: routeBase(route),
-            version: options.build,
-            doors: ["pipe"],
-          }),
-        )
+        try {
+          socket.send(
+            encodeRouteControl({
+              t: "hello",
+              origin: options.origin(request),
+              base: routeBase(route),
+              version: options.build,
+              doors: ["pipe"],
+            }),
+          )
+        } catch {
+        }
         return
       }
 

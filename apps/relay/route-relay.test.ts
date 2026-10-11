@@ -17,6 +17,7 @@ import {
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPE_BUFFER_BOUND,
+  ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
   type RelayKey,
@@ -28,6 +29,7 @@ import {
   relayBuildOf,
   stampRelayBuild,
   type EndpointSession,
+  type RouteRelayCoreOptions,
   type RouteSocket,
   type RouteSocketFacts,
 } from "./route-relay-core"
@@ -75,7 +77,7 @@ const counterRandom = (): ((count: number) => Uint8Array) => {
   }
 }
 
-const coreFor = (clock: TestClock): Core =>
+const coreWith = (clock: TestClock, remember: RouteRelayCoreOptions["remember"]): Core =>
   createRouteRelayCore({
     now: clock.now,
     timers: clock.timers,
@@ -83,22 +85,30 @@ const coreFor = (clock: TestClock): Core =>
     subtle,
     build: "0.0.1-test+route-relay",
     origin: () => "https://relay.test",
-    remember: () => {
-    },
+    remember,
   })
 
+const coreFor = (clock: TestClock): Core => coreWith(clock, () => {})
+
 const recordingCore = (clock: TestClock, facts: RouteSocketFacts[]): Core =>
-  createRouteRelayCore({
-    now: clock.now,
-    timers: clock.timers,
-    random: counterRandom(),
-    subtle,
-    build: "0.0.1-test+route-relay",
-    origin: () => "https://relay.test",
-    remember: (_socket, recorded) => {
-      facts.push(recorded)
-    },
+  coreWith(clock, (_socket, recorded) => {
+    facts.push(recorded)
   })
+
+type RememberedFact = { readonly socket: RouteSocket; readonly facts: RouteSocketFacts }
+
+const factsCore = (clock: TestClock, remembered: RememberedFact[]): Core =>
+  coreWith(clock, (socket, facts) => {
+    remembered.push({ socket, facts })
+  })
+
+const lastFactFor = (remembered: readonly RememberedFact[], socket: RouteSocket): RouteSocketFacts | undefined => {
+  for (let index = remembered.length - 1; index >= 0; index -= 1) {
+    const entry = remembered[index]
+    if (entry !== undefined && entry.socket === socket) return entry.facts
+  }
+  return undefined
+}
 
 const endpointFactOf = (facts: readonly RouteSocketFacts[]) => {
   for (let index = facts.length - 1; index >= 0; index -= 1) {
@@ -446,6 +456,60 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
   })
   await lateClock.advance(0)
   expect(pending.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
+})
+
+test("a replaced or silent endpoint is remembered as retired", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const remembered: RememberedFact[] = []
+  const core = factsCore(clock, remembered)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+
+  const replaced = await openEndpoint(core, route, machine)
+  const replacement = await openEndpoint(core, route, machine)
+  expect(lastFactFor(remembered, replaced.socket)).toEqual({ role: "retired" })
+
+  await clock.advance(ROUTE_PONG_GRACE_MS + 1)
+  core.sweep()
+  expect(lastFactFor(remembered, replacement.socket)).toEqual({ role: "retired" })
+})
+
+test("a ping is answered once", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+
+  await endpoint.session.text(encodeRouteControl({ t: "ping", nonce: 9 }))
+
+  expect(controls(endpoint.socket).filter((control) => control.t === "pong")).toEqual([{ t: "pong", nonce: 9 }])
+})
+
+test("a socket that dies before hello is not thrown at", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+
+  const socket = fakeSocket()
+  let isGone = false
+  const dyingSocket: RouteSocket = {
+    send: (data) => {
+      if (isGone) throw new Error("the socket is gone")
+      socket.send(data)
+    },
+    close: (code, reason) => socket.close(code, reason),
+    buffered: () => socket.buffered(),
+    ping: () => socket.ping?.(),
+  }
+  const session = core.endpointOpened(dyingSocket, route, new Request(`https://relay.test/r/${route}/endpoint`))
+  const nonce = challengeNonce(socket)
+  isGone = true
+
+  await session.text(await claimText(machine, route, nonce))
+
+  expect(socket.closes).toEqual([])
 })
 
 test("a restored pipe whose endpoint is gone is refused", () => {
