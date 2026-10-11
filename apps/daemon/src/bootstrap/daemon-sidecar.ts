@@ -643,6 +643,7 @@ const boot = bootDaemonWithRollback({
         : await readMachineEndpointKey({
             stateDirectory,
             expected: { machineId, installationId: grantAuthority.installationId },
+            ownerUid: process.getuid?.(),
           })
     const machineRoute =
       machineKey === undefined

@@ -154,7 +154,7 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
       sha256(probeArtifact) !== input.probeArtifactDigest ||
       utf8(relay) !== intent.relay) throw refused()
   let key: MachineEndpointKey | undefined
-  try { key = await readMachineEndpointKey({ stateDirectory: input.stateDirectory, expected: { machineId: input.machineId, installationId: intent.installationId } }) }
+  try { key = await readMachineEndpointKey({ stateDirectory: input.stateDirectory, expected: { machineId: input.machineId, installationId: intent.installationId }, ownerUid: uid }) }
   catch { throw refused() }
   if (key === undefined) throw refused()
   const route = await routeOfMachineEndpointKey(crypto.subtle, key)

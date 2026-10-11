@@ -386,7 +386,7 @@ const endpointKey = async (args: readonly string[]): Promise<void> => {
   await noInput()
   const uid = Number(uidText)
   await privateDirectory(state, uid)
-  const standing = await readMachineEndpointKey({ stateDirectory: state, expected: { machineId, installationId } })
+  const standing = await readMachineEndpointKey({ stateDirectory: state, expected: { machineId, installationId }, ownerUid: uid })
   if (standing !== undefined) {
     process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(crypto.subtle, standing)}\n`)
     return

@@ -7,7 +7,6 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 
 import {
-  readMachineEndpointKey,
   routeOfMachineEndpointKey,
   type MachineEndpointKey,
 } from "./machine-endpoint-key"
@@ -24,15 +23,9 @@ export const openMachineEndpoint = async (options: {
   readonly relayUrl: string
   readonly answer: (request: Request) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
-  readonly key?: MachineEndpointKey
+  readonly key: MachineEndpointKey
 }): Promise<MachineEndpoint | undefined> => {
-  const key =
-    options.key ??
-    (await readMachineEndpointKey({
-      stateDirectory: options.stateDirectory,
-      expected: { machineId: options.machineId, installationId: options.installationId },
-    }))
-  if (key === undefined) return undefined
+  const key = options.key
 
   const link = createRouteLink({
     timers: options.clock,

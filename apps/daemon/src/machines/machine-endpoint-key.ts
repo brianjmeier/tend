@@ -86,16 +86,19 @@ export const routeOfMachineEndpointKey = async (
 
 const isPrivateMachineEndpointKeyFile = (
   metadata: Pick<Stats, "mode" | "nlink" | "uid">,
-  uid: number | undefined,
+  uid: number,
 ): boolean =>
   (metadata.mode & 0o777) === 0o600 &&
   metadata.nlink === 1 &&
-  (uid === undefined || metadata.uid === uid)
+  metadata.uid === uid
 
 export const readMachineEndpointKey = async (options: {
   readonly stateDirectory: string
   readonly expected: MachineEndpointKeyIdentity
+  readonly ownerUid: number | undefined
 }): Promise<MachineEndpointKey | undefined> => {
+  const ownerUid = options.ownerUid
+  if (ownerUid === undefined) throw refused()
   const path = machineEndpointKeyPath(options.stateDirectory)
   try {
     await lstat(path)
@@ -103,11 +106,10 @@ export const readMachineEndpointKey = async (options: {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
     throw refused()
   }
-  const uid = process.getuid?.()
   const bytes = await readStableRegularFile({
     path,
     maximumSize: MAXIMUM_DOCUMENT_BYTES,
-    accepts: (metadata) => isPrivateMachineEndpointKeyFile(metadata, uid),
+    accepts: (metadata) => isPrivateMachineEndpointKeyFile(metadata, ownerUid),
     refused,
   })
   let source: string
