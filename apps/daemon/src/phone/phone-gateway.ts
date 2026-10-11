@@ -577,6 +577,11 @@ export const createPhoneGateway = async (options: {
   })
   const homeDoor: DoorLabel = { route: HOME_ROUTE }
   const machineDoor: DoorLabel = { route: options.machineRoute }
+  const nextGrantRevision = (current: GatewayDocument): number => {
+    const revision = current.grantRevision ?? 0
+    if (revision >= Number.MAX_SAFE_INTEGER) throw new Error("The phone grant revision is exhausted.")
+    return revision + 1
+  }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined && options.machineRoute === undefined) {
     document = { ...document, home: await bootAwait(mintHomeIdentity(options.random)) }
@@ -587,8 +592,10 @@ export const createPhoneGateway = async (options: {
     await bootAwait(options.document.save(document))
   }
   if (document.relayKey === undefined && options.machineRoute === undefined) {
-    document = { ...document, relayKey: await bootAwait(mintRelayKey(crypto.subtle)) }
+    const minted = await bootAwait(mintRelayKey(crypto.subtle))
+    document = { ...document, relayKey: minted, devices: [], grantRevision: nextGrantRevision(document) }
     await bootAwait(options.document.save(document))
+    options.grantConvergence?.changed()
   }
   if (document.home !== undefined && options.grantConvergence !== undefined) {
     await bootAwait(options.grantConvergence.prepare(document.home.id))
@@ -652,11 +659,6 @@ export const createPhoneGateway = async (options: {
       if (leaseAbort.signal.aborted) throw new Error("The phone gateway has stopped.")
       return result
     })
-  }
-  const nextGrantRevision = (current: GatewayDocument): number => {
-    const revision = current.grantRevision ?? 0
-    if (revision >= Number.MAX_SAFE_INTEGER) throw new Error("The phone grant revision is exhausted.")
-    return revision + 1
   }
   const serialized = <T>(work: () => Promise<T>): Promise<T> => {
     if (!acceptingTransitions) return Promise.reject(new Error("The phone gateway has stopped."))

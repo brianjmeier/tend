@@ -10,6 +10,7 @@ import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { mintSealKey } from "./seal"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
@@ -398,6 +399,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
           },
         ],
         home: { id: MAC_HOME, secret: "0".repeat(64) },
+        relayKey: await mintRelayKey(crypto.subtle),
       },
     })
 

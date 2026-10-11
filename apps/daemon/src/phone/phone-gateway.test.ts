@@ -322,6 +322,85 @@ test("a machine swaps its live verifier after a committed grant revision and rem
   await home.stop()
 })
 
+test("the first boot past the cutover drops every pre-cutover phone grant", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-gateway-cutover-"))
+  const home = { id: "b".repeat(26), secret: "c".repeat(64) }
+  const preCutover = {
+    enabled: true,
+    port: DEFAULT_GATEWAY_PORT,
+    devices: [
+      { id: "phone-a", name: "Phone A", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-24T00:00:00.000Z" },
+      { id: "phone-b", name: "Phone B", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-24T00:00:00.000Z" },
+    ],
+    grantRevision: 4,
+    home,
+    seal: TEST_SEAL,
+  }
+  await writeFile(join(directory, "gateway.json"), JSON.stringify(preCutover))
+  const changes: number[] = []
+  const first = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    scope: fixtureScope(), placement: "relay-only",
+    document: gatewayDocumentAt(directory),
+    grantConvergence: { prepare: async () => {},
+      status: doc => ({ revision: doc.grantRevision ?? 0, machines: [] }),
+      changed: () => { changes.push(1) },
+    },
+  })
+  expect(first.status().devices).toEqual([])
+  expect(first.status().fingerprint).toBe(await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk))
+  expect(changes).toEqual([1])
+  const dropped = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")) as GatewayDocument
+  expect(dropped.devices).toEqual([])
+  expect(dropped.grantRevision).toBe(5)
+  expect(dropped.relayKey).toBeDefined()
+  expect(dropped.seal).toEqual(JSON.parse(JSON.stringify(TEST_SEAL)))
+  expect(dropped.home).toEqual(home)
+  await first.stop()
+
+  const second = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    scope: fixtureScope(),
+    document: gatewayDocumentAt(directory),
+    addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+    listen: fakeSockets().listen,
+  })
+  await second.open(fakeRoutes())
+  await second.setEnabled(true)
+  const paired = await second.pair(second.status().code!.code, "New phone", TEST_JWK)
+  expect(paired.kind).toBe("paired")
+  if (paired.kind !== "paired") throw new Error("unreachable")
+  await second.stop()
+  const afterPairing = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")) as GatewayDocument
+  expect(afterPairing.grantRevision).toBe(6)
+  expect(afterPairing.devices.map((device) => device.id)).toEqual([paired.deviceId])
+
+  const third = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    scope: fixtureScope(), placement: "relay-only",
+    document: gatewayDocumentAt(directory),
+  })
+  expect(third.status().devices.map((device) => device.id)).toEqual([paired.deviceId])
+  expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(6)
+  await third.stop()
+})
+
+test("a machine gateway never drops grants at boot", async () => {
+  let saves = 0
+  const machine = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    scope: fixtureScope(), placement: "relay-only", machineRoute: "a".repeat(26),
+    document: {
+      load: async () => ({
+        enabled: false,
+        port: DEFAULT_GATEWAY_PORT,
+        devices: [{ id: "phone-a", name: "Phone A", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-24T00:00:00.000Z" }],
+        seal: TEST_SEAL,
+      }),
+      save: async () => { saves += 1 },
+    },
+  })
+  expect(machine.status().devices.map((device) => device.id)).toEqual(["phone-a"])
+  expect(saves).toBe(0)
+  await machine.stop()
+})
+
 test("a daemon line answers no page", async () => {
   const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
@@ -581,7 +660,7 @@ describe("the host", () => {
     ])
     const onDisk = await readFile(join(directory, "gateway.json"), "utf8")
     const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; jwk: JsonWebKey } }> }
-    expect(JSON.parse(onDisk).grantRevision).toBe(1)
+    expect(JSON.parse(onDisk).grantRevision).toBe(2)
     expect(stored.devices[0]?.credential).toEqual({ kind: "publicKey", jwk: key.publicKey })
     expect(onDisk).toContain(String(key.publicKey.x))
 
@@ -594,7 +673,7 @@ describe("the host", () => {
     clock = 5_000 + LAST_SEEN_WRITE_INTERVAL_MS
     await gateway.touch(paired.deviceId)
     expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(clock).toISOString())
-    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(1)
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(2)
 
     const fingerprint = gateway.status().fingerprint!
     const nonce = ((await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce"))).json()) as { nonce: string }).nonce
@@ -623,7 +702,7 @@ describe("the host", () => {
     expect(revoked.devices).toEqual([])
     await gateway.stop()
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).devices).toEqual([])
-    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(2)
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(3)
   })
 
   test("pairing without a P-256 key is refused on every door and spends no code", async () => {
@@ -656,6 +735,7 @@ describe("the host", () => {
         { id: "legacy-secret", name: "Old secret phone", credential: { kind: "secret", digest: "a".repeat(64) }, pairedAt: "2026-09-01T00:00:00.000Z" },
         { id: "keyed", name: "Keyed phone", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-01T00:00:00.000Z" },
       ],
+      relayKey: TEST_RELAY_KEY,
     } })
     expect(gateway.status().devices.map((device) => device.id)).toEqual(["keyed"])
     await gateway.stop()
@@ -993,7 +1073,7 @@ describe("the home link on the host", () => {
     expect(calls.slice(-3)).toEqual(["close 1001", `dial wss://relay.test/r/${route}/endpoint`, "claim"])
     const saved = JSON.parse(await readFile(join(directory, "gateway.json"), "utf8"))
     expect(saved.devices).toEqual([])
-    expect(saved.grantRevision).toBe(2)
+    expect(saved.grantRevision).toBe(3)
     expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
     expect(await routeIdOf(crypto.subtle, saved.relayKey.publicJwk)).toBe(route)
     await gateway.stop()
@@ -1221,7 +1301,7 @@ test("home revoke commits before machine convergence is requested and reports pe
   const device = { id: "device-a", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [device], grantRevision: 1,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let refuseSave = false, confirmed = false
   const changes: number[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
@@ -1257,7 +1337,7 @@ test("home revoke commits before machine convergence is requested and reports pe
 
 test("enabling and enabled retries wake machine convergence only after durable listener success", async () => {
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let refuseSave = false, refuseListen = true
   let changes = 0, listening = 0
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now,
@@ -1296,7 +1376,7 @@ test("enabling and enabled retries wake machine convergence only after durable l
 
 test("pair and rekey publish their committed public-grant revision to active machines", async () => {
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   const changes: number[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
     random: fixedRandom(3),
