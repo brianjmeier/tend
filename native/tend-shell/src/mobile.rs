@@ -302,7 +302,7 @@ mod tests {
         use tauri::ipc::Origin;
         let mut authority = pairing_authority();
         for address in [
-            "https://tend-relay.tend-relay.workers.dev/h/selected/#pair=ABCD-EFGH",
+            "https://tend-door.tend-relay.workers.dev/h/selected/#pair=ABCD-EFGH",
             "http://127.0.0.1:41873/",
             "http://192.168.0.2:7420/",
             "https://custom.example:9443/h/selected/",
@@ -360,7 +360,7 @@ mod tests {
         for address in [
             "https://example.com/",
             "http://127.0.0.1:41874/",
-            "https://tend-relay.tend-relay.workers.dev.example.com/",
+            "https://tend-door.tend-relay.workers.dev.example.com/",
             "http://192.168.0.3:7420/",
         ] {
             assert!(

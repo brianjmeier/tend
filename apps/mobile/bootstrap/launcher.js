@@ -10,7 +10,7 @@ import {
 import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
-const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
+const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";
 
 const routeInLine = (line) => {
   const match = /^wss?:\/\/[^/]+\/r\/([a-z2-7]{26})\/pipe$/.exec(String(line));

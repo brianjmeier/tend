@@ -202,7 +202,7 @@ export async function prepare(run: string, source: string, relayOrigin: string, 
   const bootstrap = join(run, "qa-bootstrap")
   cpSync(join(candidate, "apps/mobile/bootstrap"), bootstrap, { recursive: true, errorOnExist: true, force: false })
   const launcher = join(bootstrap, "launcher.js")
-  const original = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";'
+  const original = 'const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";'
   const text = readFileSync(launcher, "utf8")
   if (text.split(original).length !== 2) throw new Error("Deployment relay literal changed")
   writeFileSync(launcher, text.replace(original, `const RELAY_ORIGIN = ${JSON.stringify(relayOrigin)};`))

@@ -217,7 +217,7 @@ export function prepareBootstrap(run: string, origin: string) {
   const port = Number(origin.slice(origin.lastIndexOf(":") + 1))
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("QA relay origin must be an explicit loopback port")
   const source = join(run, "candidate/apps/mobile/bootstrap"), entry = join(source, "launcher.js")
-  const literal = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";'
+  const literal = 'const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";'
   const text = readFileSync(entry, "utf8")
   if (text.split(literal).length !== 2) throw new Error("Expected exactly one deployment relay-origin literal")
   const target = join(run, "qa-bootstrap")

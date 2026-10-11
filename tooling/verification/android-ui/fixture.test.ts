@@ -49,7 +49,7 @@ test("launcher and failed lookup need actual accessibility text", () => {
 
 test("fixture keeps product bootstrap literal for a separate QA flavor", () => {
   const original = readFileSync(join(import.meta.dir, "../../../apps/mobile/bootstrap/launcher.js"), "utf8")
-  expect(original).toContain('const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";')
+  expect(original).toContain('const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";')
 })
 
 test("preparation copies the source and changes only the QA bootstrap origin", async () => {
@@ -59,7 +59,7 @@ test("preparation copies the source and changes only the QA bootstrap origin", a
     mkdirSync(join(source, "apps/mobile/bootstrap"), { recursive: true })
     mkdirSync(join(source, "node_modules"))
     mkdirSync(run)
-    const literal = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";'
+    const literal = 'const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";'
     writeFileSync(join(source, "apps/mobile/bootstrap/launcher.js"), literal)
     const calls: string[][] = []
     const command = async (args: string[]) => {

@@ -342,7 +342,7 @@ test("mobile build preserves paired QA bootstrap binding and refuses drift", asy
   for (const mutate of [false, true]) {
     const f = fixture()
     f.write("candidate/apps/mobile/bootstrap/index.html", '<script type="module" src="./launcher.js"></script>')
-    f.write("candidate/apps/mobile/bootstrap/launcher.js", 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";')
+    f.write("candidate/apps/mobile/bootstrap/launcher.js", 'const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";')
     const flavor = prepareBootstrap(f.root, "http://127.0.0.1:49152")
     f.manifest.bootstrapFlavor = flavor
     f.write("qa.tauri.json", JSON.stringify({ identifier: BUNDLE, build: { frontendDist: join(f.root, "qa-bootstrap") } }))
@@ -481,7 +481,7 @@ test("version failure creates no simulator; uncertain creation reconciles only i
 })
 
 test("bootstrap flavor is loopback-only, exact and bound before launch", async () => {
-  const f = fixture(), original = 'const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";\n'
+  const f = fixture(), original = 'const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";\n'
   const bootstrap = join(f.root, "candidate/apps/mobile/bootstrap")
   f.write("candidate/apps/mobile/bootstrap/index.html", '<script type="module" src="./launcher.js"></script>\n')
   f.write("candidate/apps/mobile/bootstrap/launcher.js", original)

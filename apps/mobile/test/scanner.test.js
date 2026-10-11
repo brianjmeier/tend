@@ -9,7 +9,7 @@ import * as deadline from "../bootstrap/deadline.js";
 const windows = [];
 afterEach(async () => { await Promise.all(windows.splice(0).map(window => window.happyDOM.close())); });
 
-const relayHost = "tend-relay.tend-relay.workers.dev";
+const relayHost = "tend-door.tend-relay.workers.dev";
 const rememberedHome = { lines: [`wss://${relayHost}/r/${"z".repeat(26)}/pipe`], fingerprint: "z".repeat(32), audience: "home" };
 
 const launcher = async (search = "?scan=1", permission = "granted", options = {}) => {
@@ -73,13 +73,13 @@ test("a typed code cannot select a relay home or start phone pairing", async () 
 
 test("a legacy typed-code handoff cannot replace an old route through the relay", async () => {
   const view = await launcher("?connect=1", "granted", {
-    address: "https://tend-relay.tend-relay.workers.dev/i/old/m/machine/",
+    address: "https://tend-door.tend-relay.workers.dev/i/old/m/machine/",
     pairingDraft: { initialCode: "ABCD-EFGH", appearance: "dark" },
     fetch: async () => Response.json({ home: "new-home" }),
   });
   expect(view.fetches).toEqual([]);
   expect(view.departures).toEqual([]);
-  expect(view.window.localStorage.getItem("tend.address")).toBe("https://tend-relay.tend-relay.workers.dev/i/old/m/machine/");
+  expect(view.window.localStorage.getItem("tend.address")).toBe("https://tend-door.tend-relay.workers.dev/i/old/m/machine/");
   expect(view.window.document.getElementById("code")).toBeNull();
   expect(view.calls).not.toContain("plugin:barcode-scanner|scan");
 });
