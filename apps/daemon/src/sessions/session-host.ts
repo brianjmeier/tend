@@ -38,6 +38,7 @@ const NO_LONGER_GATED = "This session was started under Tend's gate, which no lo
 
 import type { SessionFiles } from "./session-files"
 import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal"
+import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
 export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
@@ -3026,6 +3027,15 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         }
         if (target.shape !== null && !board.shapes.some((shape) => shape.id === target.shape)) {
           speakably(`The board "${target.board}" has no shape "${target.shape}".`)
+        }
+        if (target.element !== null) {
+          const shape = board.shapes.find((candidate) => candidate.id === target.shape)
+          if (shape?.kind !== "html") {
+            speakably(`The shape "${target.shape}" is not a doc; an element is named inside an html shape.`)
+          }
+          if (!pageIds(shape.html).has(target.element)) {
+            speakably(`The doc "${target.shape}" has no element "${target.element}".`)
+          }
         }
       }
       return { ...session, reveal: { nonce: (session.reveal?.nonce ?? 0) + 1, target } }

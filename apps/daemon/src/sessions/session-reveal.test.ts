@@ -41,7 +41,7 @@ const world = async () => {
       program: "pi",
       sessionFile: "/state/s1.jsonl",
       summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 },
-      boards: { plan: { revision: 1, shapes: [{ id: "parse", kind: "rect", x: 0, y: 0, w: 100, h: 40 }] } },
+      boards: { plan: { revision: 1, shapes: [{ id: "parse", kind: "rect", x: 0, y: 0, w: 100, h: 40 }, { id: "doc", kind: "html", x: 0, y: 100, w: 600, h: 400, html: "<h1 id='intro'>Hi</h1>" }] } },
     },
   }
   const writer = await openStateWriter({ now: testClock({ startsAt: 0 }).now, scope: runtime.scope("writer"), stateDirectory: join(root, "state") })
@@ -61,7 +61,17 @@ test("an agent reveals a file in its working folder, and each reveal takes the n
   await agent.reveal({ file: "src/app.ts", line: 1 })
   expect(revealed()).toEqual({ nonce: 1, target: { kind: "file", path: "src/app.ts", line: 1 } })
   await agent.reveal({ board: "plan", shape: "parse" })
-  expect(revealed()).toEqual({ nonce: 2, target: { kind: "board", board: "plan", shape: "parse" } })
+  expect(revealed()).toEqual({ nonce: 2, target: { kind: "board", board: "plan", shape: "parse", element: null } })
+})
+
+test("an agent reveals an element inside a doc, and a shape that is no doc or an element the doc lacks refuses", async () => {
+  const { host, revealed } = await world()
+  const agent = host.agentVerbs("s1", "a".repeat(32))
+  await agent.reveal({ board: "plan", shape: "doc", element: "intro" })
+  expect(revealed()).toEqual({ nonce: 1, target: { kind: "board", board: "plan", shape: "doc", element: "intro" } })
+  await expect(agent.reveal({ board: "plan", shape: "parse", element: "intro" })).rejects.toThrow('The shape "parse" is not a doc; an element is named inside an html shape.')
+  await expect(agent.reveal({ board: "plan", shape: "doc", element: "gone" })).rejects.toThrow('The doc "doc" has no element "gone".')
+  expect(revealed()).toEqual({ nonce: 1, target: { kind: "board", board: "plan", shape: "doc", element: "intro" } })
 })
 
 test("a reveal that names nothing the session has refuses in words, and records nothing", async () => {

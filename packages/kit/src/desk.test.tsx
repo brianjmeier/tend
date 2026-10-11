@@ -94,7 +94,7 @@ test("a revealed board hands the board region its aim", () => {
   const tree = (reveal: SessionRevealed | null) => <Desk label="Planner" boardOpen={false} reveal={reveal} chat={<div>Words</div>} board={(aim) => { aims.push(aim); return <div>Drawing {aim?.shape ?? "whole"}</div> }} />
   const view = render(tree(null))
   expect(view.queryByText(/Drawing/)).toBeNull()
-  view.rerender(tree({ nonce: 3, target: { kind: "board", board: "plan", shape: "parse" } }))
+  view.rerender(tree({ nonce: 3, target: { kind: "board", board: "plan", shape: "parse", element: null } }))
   expect(view.getByText("Drawing parse")).toBeDefined()
-  expect(aims.at(-1)).toMatchObject({ board: "plan", shape: "parse" })
+  expect(aims.at(-1)).toMatchObject({ board: "plan", shape: "parse", element: null })
 })

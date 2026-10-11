@@ -36,8 +36,9 @@ const restore = (bytes: string | undefined): Restored => {
   }
 }
 
-/** A board to put on screen, framed on a shape when it names one. */
-export type BoardAim = { readonly nonce: number; readonly board: string; readonly shape: string | null }
+/** A board to put on screen, framed on a shape when it names one — and on an
+ *  element inside that shape when it names one. */
+export type BoardAim = { readonly nonce: number; readonly board: string; readonly shape: string | null; readonly element: string | null }
 
 export type DeskSurfaceProps = {
   readonly label: string
@@ -107,7 +108,7 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
     const nonce = shows.current
     const target = shown.target
     if (target.kind === "file") setFileShowing({ nonce, path: target.path, line: target.line })
-    else setBoardAim({ nonce, board: target.board, shape: target.shape })
+    else setBoardAim({ nonce, board: target.board, shape: target.shape, element: target.element })
     revealSeen.current = Math.max(revealSeen.current, shown.nonce)
     arrange(restoreRegion(held.current, target.kind === "file" ? "files" : "board", KEYS))
   }, [arrange])

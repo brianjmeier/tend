@@ -54,6 +54,7 @@ describe("Tend agent guidance", () => {
       "never stacked one under another",
       "data-board-link",
       "link {id, to}",
+      "sessions.reveal",
       "At a cap, do what the refusal says",
       'figure class="tend-board" id="flow"',
       "680 px",

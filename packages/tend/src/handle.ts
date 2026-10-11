@@ -338,7 +338,7 @@ export type UploadedFile = {
  *  while nobody else has written to or revived the session since. */
 export type SessionRevealInput =
   | { readonly file: string; readonly line?: number }
-  | { readonly board: string; readonly shape?: string }
+  | { readonly board: string; readonly shape?: string; readonly element?: string }
 
 export type SessionReviveOptions = {
   /** Restart a live idle conversation while keeping its session and history.

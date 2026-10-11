@@ -89,7 +89,7 @@ export const withVisualReveal = (state: TendClientState, asked: string | null): 
   const revealOf = (session: TendBoardSession): SessionRevealed | null => {
     if (asked === "file") return { nonce: 1, target: { kind: "file", path: "src/app.ts", line: 7 } }
     const [board, drawn] = Object.entries(session.conversation?.boards ?? {})[0] ?? []
-    return board === undefined || drawn === undefined ? null : { nonce: 1, target: { kind: "board", board, shape: drawn.shapes[0]?.id ?? null } }
+    return board === undefined || drawn === undefined ? null : { nonce: 1, target: { kind: "board", board, shape: drawn.shapes[0]?.id ?? null, element: null } }
   }
   return {
     ...state,

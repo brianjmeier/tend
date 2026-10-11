@@ -118,6 +118,10 @@ element to another board with \`data-board-link="<board>"\` plus
 page on it), or link a box with board.patch \`link {id, to}\`. Never write where
 something is in words when a link can take the person there.
 
+To show the person something on a board, a whole doc or one part of it, call
+sessions.reveal with {board, shape} or {board, shape, element}. Tend opens the
+board and frames it; do not describe where it is in words.
+
 A conversation holds a limited number of boards and bytes. At a cap, do what
 the refusal says; do not close boards to make room or split work across
 conversations.

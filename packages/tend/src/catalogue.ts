@@ -400,7 +400,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.reveal",
     kind: "verb",
     description:
-      "Show the person something on this session's Desk: a file in the session's working folder, {file: \"src/app.ts\", line?: 12} (path relative to the working folder, line counting from 1), or one of this session's boards, {board: \"<board id>\", shape?: \"<shape id>\"} (framed on that shape). Their Desk opens it at once when they are looking, and the next time they open this session when they are not. Use it whenever you want them to look at something specific instead of describing where it is. A file that is not in the working folder, or a board or shape this session does not have, refuses.",
+      "Show the person something on this session's Desk instead of describing where it is: a file in the session's working folder, {file: \"src/app.ts\", line?: 12} (path relative to the working folder, line counting from 1), or one of this session's boards, {board: \"<board id>\", shape?: \"<shape id>\", element?: \"<element id>\"}: a board shape, a whole doc, or an element inside a doc (a section, widget or diagram region with an id, without #). Tend opens the board, makes room for it, and frames it with space around it. Their Desk opens it at once when they are looking, and the next time they open this session when they are not. A file that is not in the working folder, or a board, shape or doc element this session does not have, refuses.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -411,6 +411,7 @@ export const TEND_TOOL_DEFINITIONS = [
         line: { type: "number", description: "1-based line in the file." },
         board: nonEmptyStringToolSchema,
         shape: nonEmptyStringToolSchema,
+        element: nonEmptyStringToolSchema,
       },
     },
     agent: { omit: ["id"] },

@@ -8,7 +8,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/ren
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { createFakeTendClient, type TendBoardSession } from "../../../protocol/src/client"
 import type { BoardFocus } from "../../../kit/src/index"
-import { BoardCanvas, fitCamera, widthCamera, type DiagramTimers } from "./BoardCanvas"
+import { BoardCanvas, fitCamera, frameCamera, paddedBox, widthCamera, type DiagramTimers } from "./BoardCanvas"
 import { FOCUS_GLIDE_FRAMES, FOCUS_MARK_MS } from "./use-board-focus"
 
 afterEach(cleanup)
@@ -229,5 +229,28 @@ describe("a board opened to its width", () => {
     fireEvent.click(tabs[1]!)
     fireEvent.click(tabs[0]!)
     expect(shown()).toBe(moved)
+  })
+})
+
+describe("framing a target with room", () => {
+  test("a small box keeps scale 1 and its padded box stays centred", () => {
+    const box = { x: 0, y: 0, w: 100, h: 40 }
+    const padded = paddedBox(box)
+    expect(padded).toEqual({ x: -32, y: -32, w: 164, h: 104 })
+    const camera = frameCamera(padded, SHEET, "both")
+    expect(camera.scale).toBe(1)
+    expect(camera.x + (padded.x + padded.w / 2) * camera.scale).toBeCloseTo(SHEET.width / 2, 8)
+    expect(camera.y + (padded.y + padded.h / 2) * camera.scale).toBeCloseTo(SHEET.height / 2, 8)
+  })
+
+  test("a tall doc framed by width is top-aligned with its padding above it", () => {
+    const box = { x: 0, y: 0, w: 2000, h: 4000 }
+    const padded = paddedBox(box)
+    expect(padded).toEqual({ x: -300, y: -300, w: 2600, h: 4600 })
+    const camera = frameCamera(padded, SHEET, "width")
+    expect(camera.scale).toBeCloseTo(720 / 2600, 8)
+    const top = camera.y + padded.y * camera.scale
+    expect(top).toBeCloseTo(40, 6)
+    expect(camera.y + box.y * camera.scale).toBeGreaterThan(top)
   })
 })
