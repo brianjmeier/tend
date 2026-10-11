@@ -91,6 +91,13 @@ pub fn is_newer_build(than: &str, candidate: &str) -> bool {
     }
 }
 
+pub fn is_below_floor(build: &str, floor: &str) -> bool {
+    match (semver::Version::parse(build), semver::Version::parse(floor)) {
+        (Ok(build), Ok(floor)) => build.cmp_precedence(&floor).is_lt(),
+        _ => true,
+    }
+}
+
 fn release_name(version: &str) -> &str {
     version.split_once('-').map_or(version, |(_, prerelease)| prerelease)
 }
@@ -1335,6 +1342,14 @@ mod tests {
         assert!(!is_newer_build("0.0.1-alpha.86", "0.0.1-alpha.85+bbbbbbbbbbbb"));
         assert!(!is_newer_build("0.0.1-alpha.86", "not a build"));
         assert!(is_newer_build("0.0.1-alpha.9", "0.0.1-alpha.10"));
+    }
+
+    #[test]
+    fn a_build_below_the_floor_is_below_it() {
+        assert!(is_below_floor("0.0.1-alpha.92+aaaaaaaaaaaa", "0.0.1-alpha.93"));
+        assert!(!is_below_floor("0.0.1-alpha.93", "0.0.1-alpha.93"));
+        assert!(!is_below_floor("0.0.1-alpha.94+aaaaaaaaaaaa", "0.0.1-alpha.93"));
+        assert!(is_below_floor("not a build", "0.0.1-alpha.93"));
     }
 
     struct JoinBarrier {

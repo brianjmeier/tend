@@ -3,7 +3,7 @@ use super::update_checks::{UPDATE_CHECK_SOCKET, start_checks};
 use super::update_hold::{DaemonUpdatePermit, HOLD_KEEPALIVE, hold_when_idle};
 use super::update_stager::{MIB, Stager, layout_of, system_stage_io};
 use super::daemon_identity::is_build_identity;
-use super::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_newer_build};
+use super::updater::{ARTIFACT_CAP, Asked, Backend, Build, Checked, Download, Hold, Holding, InstallFailure, Installing, Phase, Preparing, Progress, Snapshot, StageFailure, Updater, Waited, Work, is_below_floor, is_newer_build};
 use super::{NativeState, wire_vocabulary};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -39,10 +39,12 @@ pub fn build_of(notes: &str) -> Option<Build> {
     words.next().is_none().then(|| Build { id: id.to_owned(), untested })
 }
 
-fn offered(running: &str, current: &semver::Version, version: &semver::Version, notes: Option<&str>) -> bool {
+fn offered(running: &str, current: &semver::Version, version: &semver::Version, notes: Option<&str>, floor: &str) -> bool {
     version > current
         && notes.and_then(build_of).is_some_and(|build| {
-            build.id.split('+').next() == Some(version.to_string().as_str()) && is_newer_build(running, &build.id)
+            build.id.split('+').next() == Some(version.to_string().as_str())
+                && is_newer_build(running, &build.id)
+                && !is_below_floor(&build.id, floor)
         })
 }
 
@@ -82,11 +84,12 @@ impl<R: Runtime> Backend for PluginBackend<R> {
         let app = self.app.clone();
         let executable = self.stager.as_ref().map(|stager| stager.layout.executable.clone()).map_err(String::clone);
         let running = self.running_build_id.clone();
+        let floor = wire_vocabulary::tend_cutover_floor();
         Box::pin(async move {
             let updater = app
                 .updater_builder()
                 .timeout(CHECK_TIMEOUT)
-                .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref()))
+                .version_comparator(move |current, release| offered(&running, &current, &release.version, release.notes.as_deref(), floor))
                 .executable_path(executable?)
                 .build()
                 .map_err(words)?;
@@ -225,7 +228,7 @@ fn install_updates_on<R: Runtime>(app: &AppHandle<R>, stager: Result<Stager, Str
     let announcer = app.clone();
     let restarter = app.clone();
     let current = app.package_info().version.to_string();
-    let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&current));
+    let kept = stager.as_ref().ok().and_then(|stager| stager.kept(&current, wire_vocabulary::tend_cutover_floor()));
     let owner = Updater::new(
         current,
         kept,
@@ -290,15 +293,26 @@ mod tests {
         let version = |text: &str| semver::Version::parse(text).unwrap();
         let current = version("0.0.1-alpha.89");
         let next = version("0.0.1-alpha.90");
-        assert!(offered(RUNNING_ID, &current, &next, Some(STAGED_ID)));
-        assert!(offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc untested")));
+        let floor = "0.0.1-alpha.0";
+        assert!(offered(RUNNING_ID, &current, &next, Some(STAGED_ID), floor));
+        assert!(offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc untested"), floor));
         assert_eq!(build_of("0.0.1-alpha.90+cccccccccccc untested"), Some(Build { id: STAGED_ID.into(), untested: true }));
-        assert!(!offered(RUNNING_ID, &current, &next, None));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("What changed")));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.91+cccccccccccc")));
-        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc tested")));
-        assert!(!offered("0.0.1-alpha.90+aaaaaaaaaaaa", &current, &next, Some(STAGED_ID)));
-        assert!(!offered(RUNNING_ID, &next, &next, Some(STAGED_ID)));
+        assert!(!offered(RUNNING_ID, &current, &next, None, floor));
+        assert!(!offered(RUNNING_ID, &current, &next, Some("What changed"), floor));
+        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.91+cccccccccccc"), floor));
+        assert!(!offered(RUNNING_ID, &current, &next, Some("0.0.1-alpha.90+cccccccccccc tested"), floor));
+        assert!(!offered("0.0.1-alpha.90+aaaaaaaaaaaa", &current, &next, Some(STAGED_ID), floor));
+        assert!(!offered(RUNNING_ID, &next, &next, Some(STAGED_ID), floor));
+    }
+
+    #[test]
+    fn the_channel_never_offers_a_build_below_the_cutover_floor() {
+        let version = |text: &str| semver::Version::parse(text).unwrap();
+        let current = version("0.0.1-alpha.89");
+        let next = version("0.0.1-alpha.90");
+        assert!(!offered(RUNNING_ID, &current, &next, Some(STAGED_ID), "0.0.1-alpha.91"));
+        assert!(offered(RUNNING_ID, &current, &next, Some(STAGED_ID), "0.0.1-alpha.90"));
+        assert!(offered(RUNNING_ID, &current, &next, Some(STAGED_ID), "0.0.1-alpha.0"));
     }
 
     enum Artifact {

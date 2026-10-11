@@ -72,6 +72,38 @@ pub(crate) fn tend_build_version() -> &'static str {
     })
 }
 
+pub(crate) fn tend_cutover_floor() -> &'static str {
+    static CUTOVER_FLOOR: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    CUTOVER_FLOOR.get_or_init(|| {
+        const ANCHOR: &str = "export const TEND_CUTOVER_FLOOR = ";
+        let start = WIRE_VOCABULARY_SOURCE.find(ANCHOR).unwrap_or_else(|| {
+            panic!(
+                "packages/protocol/src/wire-vocabulary.ts no longer declares TEND_CUTOVER_FLOOR. \
+                 native/tend-shell/src/desktop/updates.rs never offers a build below the cutover floor and \
+                 native/tend-shell/src/desktop/update_stager.rs never stages one — repoint this reader, do not \
+                 delete the check, or the shell hands out builds that cannot reach the new relay."
+            )
+        });
+        let rest = &WIRE_VOCABULARY_SOURCE[start + ANCHOR.len()..];
+        let literal = quoted_literals(rest.lines().next().unwrap_or(""))
+            .into_iter()
+            .next()
+            .unwrap_or_else(|| {
+                panic!(
+                    "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is no longer a double-quoted \
+                     literal on its declaring line, so native/tend-shell/src/desktop/updates.rs cannot read the \
+                     floor below which a build is never offered or kept."
+                )
+            });
+        assert!(
+            !literal.is_empty(),
+            "TEND_CUTOVER_FLOOR in packages/protocol/src/wire-vocabulary.ts is empty. Every build would read as \
+             below the floor and the shell would refuse every update it is offered."
+        );
+        literal
+    })
+}
+
 fn build_id_of(version: &str, metadata: Option<&str>) -> String {
     match metadata {
         Some(metadata) => format!("{version}+{metadata}"),
@@ -203,6 +235,11 @@ pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
 #[cfg(test)]
 mod tests {
     use super::build_id_of;
+
+    #[test]
+    fn the_cutover_floor_is_the_build_that_moved_phones_to_the_new_relay() {
+        assert_eq!(super::tend_cutover_floor(), "0.0.1-alpha.93");
+    }
 
     #[test]
     fn a_digested_build_is_the_version_and_the_digest_the_daemon_was_given() {

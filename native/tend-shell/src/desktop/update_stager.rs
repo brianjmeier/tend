@@ -2,7 +2,7 @@
 use super::daemon::DAEMON_PATH;
 use super::daemon_identity::{HealthResponse, has_valid_health_identity, health_build_id};
 use super::uds::{DaemonMethod, DaemonRequest, round_trip_classified};
-use super::updater::{Build, Download, InstallFailure, StageFailure, is_newer_build};
+use super::updater::{Build, Download, InstallFailure, StageFailure, is_below_floor, is_newer_build};
 use sha2::{Digest, Sha256};
 use std::ffi::CString;
 use std::fs::File;
@@ -52,6 +52,7 @@ pub struct StageIo {
     pub clone_bundle: CloneBundle,
     pub run: Run,
     pub running_build_id: RunningBuildId,
+    pub cutover_floor: &'static str,
 }
 
 pub struct Stager {
@@ -197,6 +198,10 @@ impl Stager {
         if !is_newer_build(&running, staged) {
             return Err(format!("Its daemon is {staged}, which is not newer than the running {running}."));
         }
+        let floor = self.io.cutover_floor;
+        if is_below_floor(staged, floor) {
+            return Err(format!("Its daemon is {staged}, which predates {floor}, the build that moved phones to the new relay."));
+        }
         let native = bundle.join("Contents").join("Resources").join("tend-station-sources").join("native");
         let prepared = (self.io.run)(
             &daemon,
@@ -223,11 +228,14 @@ impl Stager {
         Ok(bytes)
     }
 
-    pub fn kept(&self, current: &str) -> Option<String> {
+    pub fn kept(&self, current: &str, floor: &str) -> Option<String> {
         let plist = std::fs::read_to_string(self.layout.previous().join("Contents").join("Info.plist")).ok()?;
         let (_, after) = plist.split_once("<key>CFBundleShortVersionString</key>")?;
         let value = after.trim_start().strip_prefix("<string>")?;
         let version = value.split_once("</string>")?.0.trim();
+        if is_below_floor(version, floor) {
+            return None;
+        }
         is_newer_build(version, current).then(|| version.to_owned())
     }
 
@@ -334,6 +342,7 @@ pub fn system_stage_io(socket_path: PathBuf) -> StageIo {
         clone_bundle: Arc::new(clone_bundle),
         run: Arc::new(run_bounded),
         running_build_id: Arc::new(move || running_build_id(&socket_path)),
+        cutover_floor: super::wire_vocabulary::tend_cutover_floor(),
     }
 }
 
@@ -438,6 +447,7 @@ pub(super) mod fixture {
                     })
                 }),
                 running_build_id: Arc::new(|| Ok(RUNNING_ID.into())),
+                cutover_floor: "0.0.1-alpha.0",
             })
         }
         pub fn staged(&self, id: &str) -> PathBuf {
@@ -551,14 +561,25 @@ mod tests {
     fn the_kept_build_is_the_previous_bundle_only_while_it_is_older_than_the_running_one() {
         let world = World::new();
         let stager = world.stager();
-        assert_eq!(stager.kept("0.0.1-alpha.86"), None);
+        assert_eq!(stager.kept("0.0.1-alpha.86", "0.0.1-alpha.0"), None);
         let contents = world.layout.state.join("installs/previous/Tend.app/Contents");
         std::fs::create_dir_all(&contents).unwrap();
         std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1-alpha.85</string>\n</dict>").unwrap();
-        assert_eq!(stager.kept("0.0.1-alpha.86").as_deref(), Some("0.0.1-alpha.85"));
-        assert_eq!(stager.kept("0.0.1-alpha.85"), None);
+        assert_eq!(stager.kept("0.0.1-alpha.86", "0.0.1-alpha.0").as_deref(), Some("0.0.1-alpha.85"));
+        assert_eq!(stager.kept("0.0.1-alpha.85", "0.0.1-alpha.0"), None);
         std::fs::write(contents.join("Info.plist"), "running").unwrap();
-        assert_eq!(stager.kept("0.0.1-alpha.86"), None);
+        assert_eq!(stager.kept("0.0.1-alpha.86", "0.0.1-alpha.0"), None);
+    }
+
+    #[test]
+    fn a_kept_build_below_the_cutover_floor_is_not_offered() {
+        let world = World::new();
+        let stager = world.stager();
+        let contents = world.layout.state.join("installs/previous/Tend.app/Contents");
+        std::fs::create_dir_all(&contents).unwrap();
+        std::fs::write(contents.join("Info.plist"), "<dict>\n\t<key>CFBundleShortVersionString</key>\n\t<string>0.0.1-alpha.85</string>\n</dict>").unwrap();
+        assert_eq!(stager.kept("0.0.1-alpha.86", "0.0.1-alpha.0").as_deref(), Some("0.0.1-alpha.85"));
+        assert_eq!(stager.kept("0.0.1-alpha.86", "0.0.1-alpha.86"), None);
     }
 
     #[test]
