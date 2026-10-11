@@ -377,7 +377,7 @@ describe("authored children", () => {
     const node = view.getByRole("group", { name: "Station map" }).querySelector('[data-node="delivery"]') as HTMLElement
 
     const chunkA = within(node).getByRole("button", { name: /Chunk a/ })
-    expect(chunkA.className).toContain("pl-[34px]")
+    expect(chunkA.style.paddingLeft).toBe("34px")
     expect(chunkA.querySelector('[title="chunk a"]')).not.toBeNull()
     expect(chunkA.querySelector(`[title="${board.child.id}"]`)).not.toBeNull()
     expect(within(chunkA).getByText("settled")).toBeDefined()
@@ -436,9 +436,9 @@ describe("authored children", () => {
     expect(builderBlock.getAttribute("data-depth")).toBe("1")
     expect(testerBlock.getAttribute("data-depth")).toBe("2")
     expect(testerBlock.className).toContain("pl-[22px]")
-    expect(within(node).getByRole("button", { name: /Planner/ }).className).not.toContain("pl-[34px]")
-    expect(within(node).getByRole("button", { name: /Builder/ }).className).toContain("pl-[34px]")
-    expect(within(node).getByRole("button", { name: /Tester/ }).className).toContain("pl-[34px]")
+    expect(within(node).getByRole("button", { name: /Planner/ }).style.paddingLeft).toBe("")
+    expect(within(node).getByRole("button", { name: /Builder/ }).style.paddingLeft).toBe("34px")
+    expect(within(node).getByRole("button", { name: /Tester/ }).style.paddingLeft).toBe("34px")
     const lint = testerBlock.querySelector('[data-claim="lint"]') as HTMLElement
     expect(lint.getAttribute("data-place")).toBe("elsewhere")
     expect(lint.textContent).toContain("from Tester")
@@ -509,7 +509,7 @@ describe("authored children", () => {
     const child = aSession("sess-child-2222", { displayName: "Chunk d" })
     const view = render(<Harness props={propsOf({ draw: aDraw({ children: [aClaim("d", { originSessionId: "sess-away-9999", sessionId: child.id })] }), sessions: [child] })} />)
     const row = view.getByRole("button", { name: /Chunk d/ })
-    expect(row.className).not.toContain("pl-[34px]")
+    expect(row.style.paddingLeft).toBe("")
     fireEvent.click(view.getByRole("radio", { name: "List" }))
     const list = view.getByRole("list", { name: "Delivery facts" })
     expect(list.textContent).toContain("from sess-away-9999 (not on this board)")
