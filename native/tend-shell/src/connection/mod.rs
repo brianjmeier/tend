@@ -230,6 +230,31 @@ impl OriginIndex {
     }
 }
 
+fn forget_origins(root: &Path) -> Result<(), String> {
+    let directory = root.join("sealed-origins");
+    match std::fs::remove_file(directory.join("origins-v1.json")) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(_) => return Err(origin_error()),
+    }
+    match std::fs::remove_dir(&directory) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(_) => return Err(origin_error()),
+    }
+    std::fs::File::open(root).and_then(|file| file.sync_all()).map_err(|_| origin_error())
+}
+
+fn origins_or_unpaired(root: &Path) -> Result<Option<OriginIndex>, String> {
+    match OriginIndex::read(root) {
+        Ok(index) => Ok(Some(index)),
+        Err(_) => {
+            forget_origins(root)?;
+            Ok(None)
+        }
+    }
+}
+
 fn routing_id(value: &str) -> bool { value.len() == 26 && value.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
 
 fn seal_pin(fingerprint: &str) -> bool { fingerprint.len() == 32 && fingerprint.bytes().all(|byte| byte.is_ascii_lowercase() || (b'2'..=b'7').contains(&byte)) }
@@ -361,7 +386,7 @@ impl Held {
         if !catalog_from_selected_home(&catalog, &current.group, current.keeper.audience(), page, &current_url) {
             return Err("Only the selected home may publish machine destinations.".into());
         }
-        let mut index = OriginIndex::read(root)?;
+        let mut index = origins_or_unpaired(root)?.ok_or_else(origin_error)?;
         if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
         if index.value.catalog.as_ref() == Some(&catalog) { return Ok(()); }
         index.value.catalog = Some(catalog);
@@ -378,7 +403,7 @@ impl Held {
         if page.origin() != current_url.origin() || !matches!(page.path(), "/" | "/index.html") {
             return Err("Only the selected bundled Tend app may mount machine destinations.".into());
         }
-        let index = OriginIndex::read(root)?;
+        let index = origins_or_unpaired(root)?.ok_or_else(origin_error)?;
         if !index.value.origins.iter().any(|origin| origin.group == current.group && origin.port == current.door.address.port()) { return Err(origin_error()); }
         let catalog = match index.value.catalog {
             Some(mut catalog) => {
@@ -441,7 +466,7 @@ pub(crate) async fn mount_destinations(app: tauri::AppHandle, window: tauri::Web
 pub(crate) fn saved_destinations(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<Option<NativeCatalog>, String> {
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may read machine destinations.".into()); }
     let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
-    Ok(OriginIndex::read(&root)?.value.catalog)
+    Ok(origins_or_unpaired(&root)?.and_then(|index| index.value.catalog))
 }
 
 impl Held {
@@ -463,7 +488,11 @@ impl Held {
     async fn open_if_epoch(&self, root: &Path, lines: Vec<String>, fingerprint: String, audience: String, expected: Option<u64>) -> Result<Option<String>, String> {
         let mut slot = self.0.lock().await;
         if expected.is_some_and(|epoch| self.selection_epoch() != epoch) { return Ok(None); }
-        let mut index = OriginIndex::read(root)?;
+        let mut index = match origins_or_unpaired(root)? {
+            Some(index) => index,
+            None if audience == HOME_ROUTE => OriginIndex::read(root)?,
+            None => return Err("A machine opens only from the catalog its home sent.".into()),
+        };
         // An exact previously home-admitted pin can open the trusted shell
         // offline. Fresh invitations still prove the seal before creating or
         // replacing an origin; saved peers are read independently after mount.
@@ -540,6 +569,19 @@ impl Held {
             previous.keeper.close().await;
         }
     }
+
+    pub(crate) async fn forget(&self, root: &Path) -> Result<(), String> {
+        let mut slot = self.0.lock().await;
+        self.clear_pairing_intent();
+        if let Some(previous) = slot.take() {
+            let drained = previous.door.close_joined().await;
+            let sealed = previous.keeper.close_checked().await;
+            drained?;
+            sealed?;
+        }
+        drop(slot);
+        forget_origins(root)
+    }
 }
 
 #[tauri::command]
@@ -577,6 +619,27 @@ pub(crate) async fn close_line(window: tauri::WebviewWindow, held: State<'_, Hel
     if !trusted_launcher(window.label(), &window.url().map_err(|error| error.to_string())?) { return Err("Only the bundled Tend launcher may close a secure connection.".into()); }
     held.begin_explicit_selection();
     held.close().await;
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) async fn forget_trust(app: tauri::AppHandle, window: tauri::WebviewWindow, held: State<'_, Held>) -> Result<(), String> {
+    if window.label() != "main" { return Err("Only the phone app may forget its saved connections.".into()); }
+    let page = window.url().map_err(|error| error.to_string())?;
+    if !trusted_launcher(window.label(), &page) {
+        let door = {
+            let slot = held.0.lock().await;
+            slot.as_ref().and_then(|current| tauri::Url::parse(&current.door.url()).ok())
+        };
+        if !door.is_some_and(|local| page.origin() == local.origin() && matches!(page.path(), "/" | "/index.html")) {
+            return Err("Only the bundled Tend launcher may forget its saved connections.".into());
+        }
+    }
+    let root = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    held.forget(&root).await?;
+    window.clear_all_browsing_data().map_err(|error| error.to_string())?;
+    #[cfg(any(target_os = "android", target_os = "ios"))]
+    window.navigate(crate::mobile::scanner_url(cfg!(target_os = "android"))).map_err(|error| error.to_string())?;
     Ok(())
 }
 
@@ -691,6 +754,65 @@ mod tests {
         held.open(&root, machine.lines.clone(), machine.fingerprint.clone(), MACHINE.into()).await.unwrap();
         assert!(held.sync_catalog(&root, &page, NativeCatalog { home, machines: vec![machine] }).await.is_err(), "a trusted shell selected on a machine cannot author the home catalog");
         held.close().await;
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn forgetting_trust_removes_every_saved_origin_and_catalog() {
+        let root = std::env::temp_dir().join(format!("tend-forget-trust-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let home = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/r/{INSTALLATION}/pipe")], fingerprint: PIN.into() };
+        let machine = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/r/{MACHINE}/pipe")], fingerprint: "a".repeat(32) };
+        let second = NativeDestination { lines: vec![format!("ws://127.0.0.1:9/r/{}/pipe", "c".repeat(26))], fingerprint: "b".repeat(32) };
+        let mut index = OriginIndex::read(&root).unwrap();
+        index.value.catalog = Some(NativeCatalog { home: home.clone(), machines: vec![machine.clone(), second] });
+        index.save().unwrap();
+        let held = Held::default();
+        let local = held.open(&root, home.lines.clone(), home.fingerprint.clone(), HOME_ROUTE.into()).await.unwrap();
+        let page: tauri::Url = local.parse().unwrap();
+        held.mount_catalog(&root, &page).await.unwrap().unwrap();
+        let port = held.0.lock().await.as_ref().unwrap().door.address.port();
+        let mut index = OriginIndex::read(&root).unwrap();
+        index.value.origins.push(Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
+        index.save().unwrap();
+        assert_eq!(OriginIndex::read(&root).unwrap().value.origins.len(), 2);
+
+        held.forget(&root).await.unwrap();
+        assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err(), "the saved origins file is gone");
+        let reopened = OriginIndex::read(&root).unwrap();
+        assert!(reopened.value.origins.is_empty());
+        assert!(reopened.value.catalog.is_none());
+        assert!(tokio::net::TcpStream::connect(("127.0.0.1", port)).await.is_err(), "the previous door's port no longer accepts connections");
+        assert!(held.0.lock().await.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[tokio::test]
+    async fn forgetting_trust_with_nothing_saved_succeeds() {
+        let root = std::env::temp_dir().join(format!("tend-forget-empty-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let held = Held::default();
+        held.forget(&root).await.unwrap();
+        assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err());
+        assert!(held.0.lock().await.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_pre_cutover_catalog_is_forgotten_as_unpaired() {
+        let root = std::env::temp_dir().join(format!("tend-forget-cutover-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let old_home = format!("ws://127.0.0.1:9/h/{INSTALLATION}/pipe");
+        let old_machine = format!("ws://127.0.0.1:9/i/{INSTALLATION}/m/{MACHINE}/pipe");
+        let mut index = OriginIndex::read(&root).unwrap();
+        index.value.catalog = Some(NativeCatalog {
+            home: NativeDestination { lines: vec![old_home], fingerprint: PIN.into() },
+            machines: vec![NativeDestination { lines: vec![old_machine.clone()], fingerprint: "a".repeat(32) }],
+        });
+        index.save().unwrap();
+        assert!(OriginIndex::read(&root).is_err(), "the pre-cutover catalog is not a valid current index");
+
+        let held = Held::default();
+        let result = held.open(&root, vec![old_machine], "a".repeat(32), MACHINE.into()).await;
+        assert_eq!(result.unwrap_err(), "A machine opens only from the catalog its home sent.");
+        assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err(), "the unreadable index is forgotten");
+        assert!(OriginIndex::read(&root).unwrap().value.catalog.is_none());
         std::fs::remove_dir_all(root).unwrap();
     }
 

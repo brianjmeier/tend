@@ -126,6 +126,7 @@ fn connection_capability(origin: &str) -> tauri::ipc::CapabilityBuilder {
         .permission("pairing:allow-take-pairing-invitation")
         .permission("pairing:allow-sync-destinations")
         .permission("pairing:allow-mount-destinations")
+        .permission("pairing:allow-forget-trust")
 }
 
 #[tauri::command]
@@ -144,7 +145,7 @@ fn allow_connection(
     Ok(())
 }
 
-fn scanner_url(android: bool) -> tauri::Url {
+pub(crate) fn scanner_url(android: bool) -> tauri::Url {
     let address = if android {
         "http://tauri.localhost/index.html?scan=1"
     } else {
@@ -211,6 +212,7 @@ pub fn run() {
             crate::connection::line_state,
             crate::connection::close_line,
             crate::connection::saved_destinations,
+            crate::connection::forget_trust,
             take_opened_url
         ])
         .plugin(
@@ -222,7 +224,8 @@ pub fn run() {
                     return_to_connection,
                     allow_connection,
                     crate::connection::sync_destinations,
-                    crate::connection::mount_destinations
+                    crate::connection::mount_destinations,
+                    crate::connection::forget_trust
                 ])
                 .build(),
         );
@@ -321,7 +324,7 @@ mod tests {
                     .resolve_access("plugin:pairing|take_pairing_invitation", "main", "main", &remote)
                     .is_none()
             );
-            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations"] {
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations", "plugin:pairing|forget_trust"] {
                 assert!(authority.resolve_access(command, "main", "main", &remote).is_none(), "unselected {command} on {address}");
             }
             authority
@@ -338,7 +341,7 @@ mod tests {
                     .resolve_access("plugin:pairing|take_pairing_invitation", "main", "main", &remote)
                     .is_some()
             );
-            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations"] {
+            for command in ["plugin:pairing|sync_destinations", "plugin:pairing|mount_destinations", "plugin:pairing|forget_trust"] {
                 assert!(authority.resolve_access(command, "main", "main", &remote).is_some(), "selected {command} on {address}");
             }
             for command in [

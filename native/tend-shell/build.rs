@@ -15,6 +15,7 @@ fn main() {
             "allow_connection",
             "sync_destinations",
             "mount_destinations",
+            "forget_trust",
         ]),
     ))
     .expect("the native shell build configuration is valid");

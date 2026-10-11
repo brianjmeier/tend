@@ -33,6 +33,7 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
     if (command.endsWith("permissions")) return { camera: permission };
     if (command === "take_opened_url") return options.incoming ?? null;
     if (command === "saved_destinations") return options.catalog ?? null;
+    if (command === "forget_trust") return;
     if (command === "open_line" && options.openLine) return options.openLine(args);
     if (command === "open_line" && options.local) return options.local;
     if (command === "plugin:pairing|allow_connection") {
@@ -372,3 +373,35 @@ test("a saved home whose native shell cannot open never silently selects a peer 
   expect(view.departures).toEqual([]);
   expect(view.window.document.body.dataset.screen).toBe("error");
 })
+
+const refusedSentence = "The sealed line closed (4403 the phone expects another home).";
+
+test("a refused saved line forgets the launcher's lines and shows the scan", async () => {
+  const view = await launcher("", "granted", {
+    openLine: async () => { throw new Error(refusedSentence); },
+  });
+  await tick();
+  await tick();
+  expect(view.calls.filter(command => command === "forget_trust")).toHaveLength(1);
+  expect(view.requests.filter(request => request.command === "open_line")).toHaveLength(1);
+  expect(view.window.document.body.dataset.screen).toBe("form");
+  expect(view.window.getComputedStyle(form(view.window)).display).not.toBe("none");
+  expect(view.window.document.getElementById("main-status").textContent).toContain("Scan the pairing QR");
+  expect(view.departures).toEqual([]);
+});
+
+test("a saved line the home is not on keeps retrying and never forgets", async () => {
+  const timers = controlledTimers();
+  const view = await launcher("", "granted", {
+    openLine: async () => { throw new Error("Tend at home is not on the line (1006 the door closed)."); },
+    timers: timers.bindings,
+  });
+  await tick();
+  expect(view.calls).not.toContain("forget_trust");
+  const retry = timers.pending.find(timer => timer.delay === 1000);
+  expect(retry).toBeDefined();
+  retry.callback();
+  await tick();
+  expect(view.requests.filter(request => request.command === "open_line")).toHaveLength(2);
+  expect(view.calls).not.toContain("forget_trust");
+});

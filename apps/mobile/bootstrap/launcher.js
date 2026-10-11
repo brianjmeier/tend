@@ -11,6 +11,7 @@ import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 const RELAY_ORIGIN = "https://tend-door.tend-relay.workers.dev";
+const REFUSED_SENTENCE = "The sealed line closed (4403 the phone expects another home).";
 
 const routeInLine = (line) => {
   const match = /^wss?:\/\/[^/]+\/r\/([a-z2-7]{26})\/pipe$/.exec(String(line));
@@ -122,7 +123,16 @@ const openSealed = async (line, fragment, remember, pairingCode) => {
     local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, audience: line.audience, ...(pairingCode === undefined ? {} : { pairingCode }) });
     await prepareConnection(local);
   } catch (error) {
-    fail(`Tend could not be reached. Reconnecting… (${String(error).slice(0, 120)})`);
+    const reason = String(error);
+    if (reason.includes(REFUSED_SENTENCE)) {
+      opening = false;
+      chooseConnection();
+      say(mainStatus, "Scan the pairing QR from Tend on your computer.");
+      show("form");
+      await invoke("forget_trust").catch(() => {});
+      return;
+    }
+    fail(`Tend could not be reached. Reconnecting… (${reason.slice(0, 120)})`);
     scheduleReopen();
     return;
   }
