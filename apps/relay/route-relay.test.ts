@@ -574,6 +574,43 @@ test("a restored pipe whose endpoint is gone is refused", () => {
   }
 })
 
+test("a restored pipe whose id is taken or not yet issued is refused", () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const route = "c".repeat(26)
+  const endpointSocket = fakeSocket()
+  const session = core.restoreEndpoint(endpointSocket, route, { phase: "claimed", nextPipeId: 3 })
+
+  const socketA = fakeSocket()
+  const free = core.restorePipe(socketA, route, 1)
+  expect("refused" in free).toBe(false)
+  if ("refused" in free) throw new Error("the free pipe was refused")
+
+  const stolen = core.restorePipe(fakeSocket(), route, 1)
+  expect("refused" in stolen).toBe(true)
+  if ("refused" in stolen) {
+    expect(stolen.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+    expect(stolen.reason).toBe("that pipe is not this route's")
+  }
+
+  const payload = new Uint8Array([0x2a])
+  session.bytes(encodeChunk(1, payload))
+  expect(socketA.sent.at(-1)).toEqual(payload)
+
+  for (const id of [3, 7]) {
+    const notYet = core.restorePipe(fakeSocket(), route, id)
+    expect("refused" in notYet).toBe(true)
+    if ("refused" in notYet) {
+      expect(notYet.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+      expect(notYet.reason).toBe("that pipe is not this route's")
+    }
+  }
+
+  const opened = core.pipeOpened(fakeSocket(), route)
+  expect("refused" in opened).toBe(false)
+  expect(lastPipeOpenId(endpointSocket)).toBe(3)
+})
+
 const opened = (socket: WebSocket): Promise<void> =>
   new Promise((resolve, reject) => {
     socket.addEventListener("open", () => resolve())

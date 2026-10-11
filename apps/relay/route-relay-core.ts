@@ -457,8 +457,10 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id) => {
     const endpoint = endpoints.get(route)
     if (endpoint === undefined) return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "no endpoint holds this route" }
+    if (endpoint.pipes.has(id) || id >= endpoint.nextPipe) {
+      return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "that pipe is not this route's" }
+    }
     endpoint.pipes.set(id, socket)
-    if (endpoint.nextPipe <= id) endpoint.nextPipe = id + 1
     return pipeSession(endpoint, id, socket)
   }
 
