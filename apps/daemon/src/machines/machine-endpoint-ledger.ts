@@ -366,16 +366,14 @@ export const openMachineEndpointLedger = async (
       )) {
         throw refused()
       }
-      if (existing.route.kind === "awaiting" && existing.route.phoneActivationPending === true) {
-        const recorded: MachineEndpointIntent = {
-          ...existing,
-          route: { kind: "recorded", machineRouteId, phoneActivationPending: true },
-        }
-        return replace(machineId, recorded)
-      }
+      const isPending = existing.route.phoneActivationPending === true
       const recorded: MachineEndpointIntent = {
         ...existing,
-        route: { kind: "recorded", machineRouteId },
+        route: {
+          kind: "recorded",
+          machineRouteId,
+          ...(isPending ? { phoneActivationPending: true } : {}),
+        },
       }
       return replace(machineId, recorded)
     }),

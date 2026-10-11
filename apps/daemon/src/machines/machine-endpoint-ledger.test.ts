@@ -170,7 +170,7 @@ test("an awaiting machine records its route once and the receipt survives restar
   }
 })
 
-test("a different route replaces the recorded route and clears any pin and pending activation", async () => {
+test("a different route replaces the recorded route and its pin but keeps a pending activation", async () => {
   const stateDirectory = await temporaryState()
   try {
     const ledger = await openMachineEndpointLedger({
@@ -183,6 +183,32 @@ test("a different route replaces the recorded route and clears any pin and pendi
       machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" })
     await ledger.markPhoneActivationPending(MACHINE_A)
     expect(routeOf(ledger.entries()[0]!)).toMatchObject({ fingerprint: "a".repeat(32), phoneActivationPending: true })
+
+    const replaced = await ledger.recordRoute(MACHINE_A, ROUTE_B)
+    expect(replaced.route).toEqual({ kind: "recorded", machineRouteId: ROUTE_B, phoneActivationPending: true })
+    expect(replaced.route).not.toHaveProperty("fingerprint")
+
+    const restarted = await openMachineEndpointLedger({
+      stateDirectory,
+      installationId: INSTALLATION_ID,
+    })
+    expect(restarted.entries()).toEqual([replaced])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a different route for a machine with no pending activation records no pending flag", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const ledger = await openMachineEndpointLedger({
+      stateDirectory,
+      installationId: INSTALLATION_ID,
+    })
+    await ledger.ensure(MACHINE_A)
+    await ledger.recordRoute(MACHINE_A, ROUTE_A)
+    await ledger.confirmBinding({ version: 1, machineId: MACHINE_A, installationId: INSTALLATION_ID,
+      machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" })
 
     const replaced = await ledger.recordRoute(MACHINE_A, ROUTE_B)
     expect(replaced).toEqual(recorded(MACHINE_A, ROUTE_B))
