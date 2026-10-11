@@ -876,7 +876,7 @@ describe("fake-pi at truth", () => {
   })
 })
 
-describe("a turn Pi gives up on with a 429 is a spent limit", () => {
+describe("a turn Pi's provider account refuses is a spent limit", () => {
   const refusedReply = (errorMessage: string) => ({
     type: "message_end",
     message: { role: "assistant", content: [], stopReason: "error", errorMessage },
@@ -894,6 +894,34 @@ describe("a turn Pi gives up on with a 429 is a spent limit", () => {
       { type: "auto_retry_start", attempt: 1 },
       { type: "auto_retry_end", success: false },
       refusedReply(BUDGET_SPENT),
+      { type: "agent_settled" },
+    ])
+    expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
+    expect(turn.events.find(event => event.kind === "limit")).toEqual({
+      kind: "limit",
+      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
+      isTurnRefused: true,
+    })
+  })
+
+  test("a 401 refusal speaks the limit the same way", () => {
+    const turn = fold([
+      { type: "agent_start" },
+      refusedReply("401: Unauthorized"),
+      { type: "agent_settled" },
+    ])
+    expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])
+    expect(turn.events.find(event => event.kind === "limit")).toEqual({
+      kind: "limit",
+      limit: { window: "usage", exhausted: true, detail: "Pi's usage limit is reached." },
+      isTurnRefused: true,
+    })
+  })
+
+  test("an expired ChatGPT token speaks the limit the same way", () => {
+    const turn = fold([
+      { type: "agent_start" },
+      refusedReply("Your authentication token has expired. Please try refreshing it."),
       { type: "agent_settled" },
     ])
     expect(kinds(turn.events).slice(-3)).toEqual(["status", "limit", "settled"])

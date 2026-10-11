@@ -323,6 +323,11 @@ the state document, per hosting daemon.
      rate-limit snapshot crossing 100% marks the ledger and moves the
      conversation with no `failedPrompt`, since the turn it rode may have
      completed.
+   - Pi — an assistant `message_end` with `stopReason: "error"` whose
+     `errorMessage` opens with `429` or `401`, or is the provider's `Your
+     authentication token has expired…` refusal, is exhausted with
+     `isTurnRefused`. The `errorMessage` is pi's structured error field, not
+     a rendered note; other phrasings stay unclassified until recorded here.
 
 7. **Accounts.** An account is a field of `AgentChoice`, handed to the
    program as an environment overlay (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`) in the
