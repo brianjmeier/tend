@@ -27,7 +27,11 @@ import {
   runHealthCheckedActivePairActivation,
   stageActivePairCandidate,
 } from "./provision-activation"
-import { RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
+import {
+  decodeLonePreviousBuild,
+  INSPECT_LONE_PREVIOUS_BUILD,
+  RECOVER_TRANSACTION_STATE,
+} from "./provision-transaction-recovery"
 import {
   CLEAN_ACTIVE_PREVIOUS,
   MOVE_ACTIVE_TO_PREVIOUS,
@@ -1555,6 +1559,22 @@ export const createRemoteDaemonProvisioner = (options: {
     plan: RemoteDaemonPlan,
     remoteUid: string,
   ): Promise<"valid" | "invalid" | "missing"> => {
+    const inspected = await runRemote([
+      "sh",
+      "-c",
+      INSPECT_LONE_PREVIOUS_BUILD,
+      "tend-recovery-previous-inspect",
+      plan.root,
+      remoteUid,
+    ])
+    const inspection = decodeLonePreviousBuild(inspected)
+    if (inspection === undefined) throw unavailable(options.connection.id)
+    const restoreArgument =
+      inspection.kind === "lone-previous" &&
+      inspection.build.kind === "recorded" &&
+      !isBelowFloor(inspection.build.buildId, options.cutoverFloor)
+        ? `restore:${inspection.name}:${inspection.build.buildId}`
+        : "skip"
     const answer = await runRemote([
       "sh",
       "-c",
@@ -1564,6 +1584,7 @@ export const createRemoteDaemonProvisioner = (options: {
       remoteUid,
       HOLD_TRANSACTION_LOCK,
       plan.provision.gatePath,
+      restoreArgument,
     ])
     const state =
       answer.exitCode === 0

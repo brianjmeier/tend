@@ -186,6 +186,7 @@ const fakeConnection = (
   authority: "fresh" | "legacy" | "persistent" | (() => "fresh" | "legacy" | "persistent") = "legacy",
   recoverAnswer: () => SshCommandResult = () => result(0, "valid\n"),
   recoveryMutationAnswer: () => SshCommandResult = () => result(0),
+  inspectAnswer: () => SshCommandResult = () => result(0, "no-previous\n"),
 ) => {
   const calls: Array<{
     argv: string[]
@@ -239,6 +240,7 @@ const fakeConnection = (
         return recoveryMutationAnswer()
       }
       if (command[3] === "tend-gc") return gcAnswer(options?.signal)
+      if (command[3] === "tend-recovery-previous-inspect") return inspectAnswer()
       if (command[3] === "tend-recover") return recoverAnswer()
       const response = answer(command, options?.stdin)
       return command[3] === "tend-start" &&
@@ -1540,6 +1542,7 @@ const interruptedPersistentUpgradeFixture = (
   let exactUnit = true
   let cutoverFloor = "0.1.0"
   let previousBuildAnswer = "previous-build 0.1.7\n"
+  let lonePreviousAnswer = "no-previous\n"
   let unit = installedRung
   let launchedBy = installedRung
   const events: string[] = []
@@ -1738,6 +1741,7 @@ const interruptedPersistentUpgradeFixture = (
       return result(0, active === "missing" ? "missing\n" : "valid\n")
     },
     () => result(previous || incoming ? 2 : 0),
+    () => result(0, lonePreviousAnswer),
   )
   const log = recordingLog()
   const createProvisioner = (buildId: "0.0.1-alpha.60" | "0.0.1-alpha.61" = "0.0.1-alpha.60") =>
@@ -1773,6 +1777,9 @@ const interruptedPersistentUpgradeFixture = (
     },
     setCutoverFloor: (value: string) => {
       cutoverFloor = value
+    },
+    setLonePreviousAnswer: (value: string) => {
+      lonePreviousAnswer = value
     },
     setPreviousBuildAnswer: (value: string) => {
       previousBuildAnswer = value
@@ -1848,6 +1855,39 @@ test("a deploy cut off after the unit move refuses a unit that is neither side o
   expect(fixture.events.slice(resumeAt).filter((event) => event.startsWith("start:") || event.startsWith("unit:"))).toEqual([])
   expect(fixture.unit().installed).toBe("before-oom-containment-v1")
   expect(fixture.state()).toMatchObject({ startIntent: true, service: "stopped" })
+})
+
+test("recovery never restores a lone predecessor below the cutover floor", async () => {
+  for (const [cutoverFloor, expected] of [
+    ["0.1.8", "skip"],
+    ["0.1.0", "restore"],
+  ] as const) {
+    const fixture = interruptedPersistentUpgradeFixture(
+      "move",
+      "before-station-rename-v1",
+      "0.0.1-alpha.59",
+    )
+    await expect(fixture.createProvisioner().deploy()).rejects.toThrow()
+    const moved = fixture.fake.calls.find(
+      (call) => call.argv[3] === "tend-active-move-previous",
+    )
+    const movedTo = moved?.argv[5]
+    if (movedTo === undefined) throw new Error("the interrupted deploy did not move the active generation")
+    const name = movedTo.slice(movedTo.lastIndexOf("/") + 1)
+    fixture.setCutoverFloor(cutoverFloor)
+    fixture.setLonePreviousAnswer(`lone-previous ${name} 0.1.7\n`)
+    fixture.resumeConnection()
+    const resumeAt = fixture.fake.calls.length
+
+    await fixture.createProvisioner().deploy().catch(() => undefined)
+
+    const recover = fixture.fake.calls
+      .slice(resumeAt)
+      .find((call) => call.argv[3] === "tend-recover")
+    expect(recover?.argv.at(-1)).toBe(
+      expected === "skip" ? "skip" : `restore:${name}:0.1.7`,
+    )
+  }
 })
 
 test.each(["0.0.1-alpha.58", "not-a-version"])(
@@ -2267,6 +2307,9 @@ describe("remote Tend daemon provisioning", () => {
         if (remote.includes("'tend-recovery-mutation-check'")) {
           return result(0)
         }
+        if (remote.includes("'tend-recovery-previous-inspect'")) {
+          return result(0, "no-previous\n")
+        }
         if (
           remote.includes("'tend-lock-recover'") ||
           remote.includes("'tend-gc'")
@@ -2403,6 +2446,7 @@ describe("remote Tend daemon provisioning", () => {
           return result(0)
         }
         if (command[3] === "tend-recover") return result(0, "valid\n")
+        if (command[3] === "tend-recovery-previous-inspect") return result(0, "no-previous\n")
         if (command[0] === "curl") return result(0, health())
         throw new Error(`unexpected command: ${argv.join(" ")}`)
       },

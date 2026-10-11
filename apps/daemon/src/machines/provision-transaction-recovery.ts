@@ -1,12 +1,75 @@
 import { LINUX_DAEMON_BUNDLE_MAX_BYTES, LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
+import {
+  decodePreviousBuild,
+  PREVIOUS_BUILD_RECORD_CHECKS,
+  type PreviousBuild,
+} from "./persistent-active-custody"
+
+export const INSPECT_LONE_PREVIOUS_BUILD = `
+set -eu
+[ "$#" = 2 ]
+root=$1
+expected_uid=$2
+[ -d "$root" ]
+[ ! -L "$root" ]
+[ "$(stat -c %u "$root")" = "$expected_uid" ]
+[ "$(stat -c %a "$root")" = 700 ]
+active="$root/active"
+if [ -e "$active" ] || [ -L "$active" ]; then
+  printf 'active-present\\n'
+  exit 0
+fi
+previous_names=$(find "$root" -mindepth 1 -maxdepth 1 -name 'active.previous-*' -printf '%f\\n') || exit 1
+previous_names=$(printf '%s\\n' "$previous_names" | sort) || exit 1
+previous_count=$(printf '%s\\n' "$previous_names" | sed '/^$/d' | wc -l) || exit 1
+if [ "$previous_count" != 1 ]; then
+  printf 'no-previous\\n'
+  exit 0
+fi
+name=$previous_names
+${PREVIOUS_BUILD_RECORD_CHECKS}
+record=$(previous_build_record "$root" "$expected_uid" "$name") || exit 1
+case "$record" in
+  'previous-build none') printf 'lone-previous %s none\\n' "$name" ;;
+  'previous-build '*) printf 'lone-previous %s %s\\n' "$name" "\${record#previous-build }" ;;
+  *) exit 1 ;;
+esac
+`
+
+export type LonePreviousInspection =
+  | Readonly<{ kind: "active-present" }>
+  | Readonly<{ kind: "no-previous" }>
+  | Readonly<{ kind: "lone-previous"; name: string; build: PreviousBuild }>
+
+const LONE_PREVIOUS =
+  /^lone-previous (active\.previous-[0-9a-f]{16}) ([A-Za-z0-9][A-Za-z0-9._+-]{0,63}|none)\n$/
+
+export const decodeLonePreviousBuild = (
+  result: Readonly<{ exitCode: number; stdout: string }>,
+): LonePreviousInspection | undefined => {
+  if (result.exitCode !== 0) return undefined
+  if (result.stdout === "active-present\n") return { kind: "active-present" }
+  if (result.stdout === "no-previous\n") return { kind: "no-previous" }
+  const match = LONE_PREVIOUS.exec(result.stdout)
+  if (match === null) return undefined
+  const name = match[1]
+  const token = match[2]
+  if (name === undefined || token === undefined) return undefined
+  const build = decodePreviousBuild(`previous-build ${token}\n`)
+  if (build === undefined) return undefined
+  return { kind: "lone-previous", name, build }
+}
 
 export const RECOVER_TRANSACTION_STATE = `
 set -eu
+[ "$#" = 5 ]
 root=$1
 expected_uid=$2
 holder=$3
 gate=$4
+restore_argument=$5
 active="$root/active"
+${PREVIOUS_BUILD_RECORD_CHECKS}
 validate_gate() {
   [ "$gate" = "$root/provision.gate" ]
   [ -f "$gate" ]
@@ -404,15 +467,33 @@ if [ -e "$active" ] || [ -L "$active" ]; then
   fi
 else
   restore=""
-  valid_previous_count=0
+  claimed_name=""
+  claimed_build=""
+  case "$restore_argument" in
+    skip) ;;
+    restore:*)
+      claimed="\${restore_argument#restore:}"
+      claimed_name="\${claimed%%:*}"
+      claimed_build="\${claimed#*:}"
+      [ "$claimed_name" != "$claimed" ]
+      printf '%s\\n' "$claimed_name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
+      printf '%s\\n' "$claimed_build" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$' ;;
+    *) exit 1 ;;
+  esac
+  previous_total=0
   for generation_name in $(generations | sed -n '/^active\.previous-/p'); do
     if generation_is_recoverable "$root/$generation_name"; then
-      valid_previous_count=$((valid_previous_count + 1))
-      restore="$root/$generation_name"
+      previous_total=$((previous_total + 1))
+      if [ -n "$claimed_name" ] && [ "$generation_name" = "$claimed_name" ]; then
+        recorded_build=$(previous_build_record "$root" "$expected_uid" "$generation_name") || exit 1
+        if [ "$recorded_build" = "previous-build $claimed_build" ]; then
+          restore="$root/$generation_name"
+        fi
+      fi
     fi
   done
-  [ "$valid_previous_count" -le 1 ]
-  if [ "$valid_previous_count" = 0 ]; then
+  [ "$previous_total" -le 1 ]
+  if [ -z "$restore" ]; then
     valid_incoming_count=0
     for generation_name in $(generations | sed -n '/^active\.incoming-/p'); do
       if generation_is_recoverable "$root/$generation_name"; then

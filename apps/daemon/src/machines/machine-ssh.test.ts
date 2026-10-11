@@ -1628,6 +1628,9 @@ describe("one supervised SSH master per machine", () => {
             stderr: "",
           }
         }
+        if (remote.includes("'tend-recovery-previous-inspect'")) {
+          return { exitCode: 0, stdout: "no-previous\n", stderr: "" }
+        }
         if (remote.includes("'tend-recover'")) {
           mutationSignal = options?.signal
           enteredMutation()

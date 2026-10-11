@@ -354,6 +354,30 @@ sync -f "$root"
 printf 'previous-build-written-v1\\n'
 `
 
+export const PREVIOUS_BUILD_RECORD_CHECKS = `
+previous_build_record() {
+  record_root=$1
+  record_uid=$2
+  record_name=$3
+  case "$record_name" in active.previous-*) ;; *) return 1 ;; esac
+  printf '%s\\n' "$record_name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$' || return 1
+  record_target="$record_root/previous-build-\${record_name#active.previous-}"
+  if [ ! -e "$record_target" ] && [ ! -L "$record_target" ]; then
+    printf 'previous-build none\\n'
+    return 0
+  fi
+  [ -f "$record_target" ] || return 1
+  [ ! -L "$record_target" ] || return 1
+  [ "$(stat -c %u "$record_target")" = "$record_uid" ] || return 1
+  [ "$(stat -c %a "$record_target")" = 600 ] || return 1
+  [ "$(stat -c %h "$record_target")" = 1 ] || return 1
+  [ "$(wc -l < "$record_target")" = 1 ] || return 1
+  recorded=$(cat "$record_target") || return 1
+  printf '%s\\n' "$recorded" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$' || return 1
+  printf 'previous-build %s\\n' "$recorded"
+}
+`
+
 export const READ_PREVIOUS_BUILD = `
 set -eu
 [ "$#" = 3 ]
@@ -366,21 +390,8 @@ previous=$3
 [ "$(stat -c %a "$root")" = 700 ]
 case "$previous" in "$root"/active.previous-*) ;; *) exit 1 ;; esac
 name=\${previous##*/}
-printf '%s\\n' "$name" | grep -Eq '^active[.]previous-[0-9a-f]{16}$'
-target="$root/previous-build-\${name#active.previous-}"
-if [ ! -e "$target" ] && [ ! -L "$target" ]; then
-  printf 'previous-build none\\n'
-  exit 0
-fi
-[ -f "$target" ]
-[ ! -L "$target" ]
-[ "$(stat -c %u "$target")" = "$expected_uid" ]
-[ "$(stat -c %a "$target")" = 600 ]
-[ "$(stat -c %h "$target")" = 1 ]
-[ "$(wc -l < "$target")" = 1 ]
-recorded=$(cat "$target")
-printf '%s\\n' "$recorded" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$'
-printf 'previous-build %s\\n' "$recorded"
+${PREVIOUS_BUILD_RECORD_CHECKS}
+previous_build_record "$root" "$expected_uid" "$name"
 `
 
 export const CLEAR_PREVIOUS_BUILD = `

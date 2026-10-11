@@ -14,7 +14,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test } from "bun:test"
 
-import { RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
+import { INSPECT_LONE_PREVIOUS_BUILD, RECOVER_TRANSACTION_STATE } from "./provision-transaction-recovery"
 import {
   CLEAR_PERSISTENT_CANDIDATE_START,
   decodePersistentActiveCustody,
@@ -121,7 +121,11 @@ snapshot() {
   done
 }
 recover() {
-  /bin/sh -c ${shellQuote(RECOVER_TRANSACTION_STATE)} tend-recovery-probe "$root" "$expected_uid" unused-holder "$gate"
+  /bin/sh -c ${shellQuote(RECOVER_TRANSACTION_STATE)} tend-recovery-probe "$root" "$expected_uid" unused-holder "$gate" "$1"
+}
+record() {
+  printf '%s\\n' "$1" > "$root/previous-build-${"a".repeat(16)}"
+  chmod 600 "$root/previous-build-${"a".repeat(16)}"
 }
 ${body}
 `
@@ -162,7 +166,7 @@ ${previousProbe ? 'probe "$previous" previous' : ""}
 printf '%s\\n' ${shellQuote(intent)} > "$root/active.start-intent"
 chmod 600 "$root/active.start-intent"
 before=$(snapshot)
-[ "$(recover)" = valid ]
+[ "$(recover skip)" = valid ]
 [ "$before" = "$(snapshot)" ]
 `))
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
@@ -175,14 +179,63 @@ generation "$incoming" disposable
 probe "$previous" previous
 probe "$incoming" disposable
 mv "$previous/manifest" "$previous/manifest.incoming"
+record 0.1.7
 probe_before=$(stat -c '%d %i %u %a %h %s %y %z' "$previous/phone-probe.mjs")
 manifest_before=$(cat "$previous/manifest.incoming")
-[ "$(recover)" = valid ]
+[ "$(recover restore:active.previous-${"a".repeat(16)}:0.1.7)" = valid ]
 [ ! -e "$previous" ]
 [ ! -e "$incoming" ]
 [ ! -e "$active/manifest.incoming" ]
 [ "$manifest_before" = "$(cat "$active/manifest")" ]
 [ "$probe_before" = "$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture).each([
+  { argument: "skip", outcome: "missing", promoted: false },
+  { argument: `restore:active.previous-${"a".repeat(16)}:0.0.1-alpha.94`, outcome: "missing", promoted: false },
+  { argument: `restore:active.previous-${"a".repeat(16)}:0.0.1-alpha.93`, outcome: "valid", promoted: true },
+])("real GNU recovery restores a lone predecessor only with a recorded build the Mac allowed %o", async ({ argument, outcome, promoted }) => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$previous" previous
+record 0.0.1-alpha.93
+[ "$(recover ${argument})" = ${outcome} ]
+[ ! -e "$previous" ]
+[ ! -e "$incoming" ]
+${promoted ? '[ -e "$active" ]' : '[ ! -e "$active" ]'}
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("real GNU recovery prefers incoming over a refused predecessor", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+generation "$previous" previous
+generation "$incoming" candidate
+incoming_before=$(sha256sum "$incoming/daemon.mjs" | cut -d' ' -f1)
+[ "$(recover skip)" = valid ]
+[ ! -e "$previous" ]
+[ ! -e "$incoming" ]
+[ "$incoming_before" = "$(sha256sum "$active/daemon.mjs" | cut -d' ' -f1)" ]
+`))
+  expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
+}, 30_000)
+
+test.skipIf(!hasGnuFixture)("the lone-previous inspect reports what recovery will see", async () => {
+  const result = await runGnuFixture(recoveryFixture(`
+inspect() {
+  /bin/sh -c ${shellQuote(INSPECT_LONE_PREVIOUS_BUILD)} tend-recovery-previous-inspect "$root" "$expected_uid"
+}
+generation "$active" current
+[ "$(inspect)" = active-present ]
+rm -rf "$active"
+[ "$(inspect)" = no-previous ]
+generation "$previous" previous
+[ "$(inspect)" = "lone-previous active.previous-${"a".repeat(16)} none" ]
+record 0.0.1-alpha.93
+[ "$(inspect)" = "lone-previous active.previous-${"a".repeat(16)} 0.0.1-alpha.93" ]
+chmod 644 "$root/previous-build-${"a".repeat(16)}"
+if inspect; then exit 90; fi
 `))
   expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
 }, 30_000)
@@ -198,7 +251,7 @@ cp "$previous/manifest" "$previous/manifest.incoming"
 chmod 600 "$active/manifest.incoming" "$previous/manifest.incoming"
 previous_before=$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
 probe_before=$(stat -c '%d %i %u %a %h %s %y %z' "$active/phone-probe.mjs")
-[ "$(recover)" = valid ]
+[ "$(recover skip)" = valid ]
 [ ! -e "$active/manifest.incoming" ]
 [ -e "$previous/manifest.incoming" ]
 [ "$previous_before" = "$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
@@ -217,7 +270,7 @@ probe "$previous" previous
 probe "$incoming" abandoned
 active_before=$(find "$active" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
 previous_before=$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)
-[ "$(recover)" = valid ]
+[ "$(recover skip)" = valid ]
 [ ! -e "$incoming" ]
 [ "$active_before" = "$(find "$active" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
 [ "$previous_before" = "$(find "$previous" -printf '%P %y %m %U %n %s %D %i %T@ %C@\\n' | sort)" ]
@@ -251,7 +304,7 @@ owner="$root/provision.owner-${"c".repeat(32)}"
 touch "$owner"
 chmod 600 "$owner"
 before=$(snapshot)
-if recover; then exit 90; fi
+if recover skip; then exit 90; fi
 [ "$before" = "$(snapshot)" ]
 `))
         expect(result).toEqual({ exitCode: 0, stdout: "", stderr: "" })
@@ -300,7 +353,7 @@ fi
 exec /usr/bin/find "$@"
 TEND_FIND
 chmod 700 "$aux_bin/find"
-if PATH="$aux_bin:$PATH" recover; then exit 90; fi
+if PATH="$aux_bin:$PATH" recover skip; then exit 90; fi
 [ -e "$aux_bin/triggered" ]
 [ -e "$owner" ]
 [ -d "$incoming" ]
@@ -339,7 +392,7 @@ fi
 exec /usr/bin/find "$@"
 TEND_FIND
 chmod 700 "$aux_bin/find"
-if PATH="$aux_bin:$PATH" recover; then exit 90; fi
+if PATH="$aux_bin:$PATH" recover skip; then exit 90; fi
 [ -e "$aux_bin/triggered" ]
 [ "$archive_before" = "$(sha256sum "$stage/runtime.gz")" ]
 `))
@@ -439,6 +492,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -495,6 +549,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -537,6 +592,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -579,6 +635,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -611,6 +668,7 @@ test.skipIf(process.platform !== "linux")(
       await Promise.all([
         writeGeneration(previous, "predecessor"),
         writeGeneration(incoming, "unpromoted-candidate"),
+        writeFile(join(root, `previous-build-${"d".repeat(16)}`), "0.1.7\n", { mode: 0o600 }),
       ])
       const previousBefore = await generationBytes(previous)
 
@@ -624,6 +682,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          `restore:active.previous-${"d".repeat(16)}:0.1.7`,
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -685,6 +744,7 @@ test.skipIf(process.platform !== "linux")(
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         { stdout: "pipe", stderr: "pipe" },
       )
@@ -741,6 +801,7 @@ test.skipIf(process.platform !== "linux")(
             uid,
             "unused-holder-script",
             gate,
+            "skip",
           ],
           { stdout: "pipe", stderr: "pipe" },
         )
@@ -807,6 +868,7 @@ exec /usr/bin/find "$@"
           uid,
           "unused-holder-script",
           gate,
+          "skip",
         ],
         {
           env: { PATH: `${fakeBin}:${process.env.PATH ?? ""}` },

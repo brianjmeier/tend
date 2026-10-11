@@ -158,6 +158,9 @@ const connectionWith = (
             sharedLock.token === command[7] ? "present\n" : "missing\n",
           )
         }
+        if (command[3] === "tend-recovery-previous-inspect") {
+          return answer(0, "no-previous\n")
+        }
         const response = await run(command, options?.stdin, options?.signal)
         return command[3] === "tend-start" &&
           response.exitCode === 0 &&
@@ -1989,6 +1992,7 @@ rm -f -- "${pidDirectory}/status" "${pidDirectory}/cmdline" "${pidDirectory}/exe
           stale = false
           return answer(0)
         }
+        if (command[3] === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
         if (command[3] === "tend-recover") return answer(0, "missing\n")
         if (command[0] === "curl") {
           return started
@@ -3643,6 +3647,7 @@ done
           return answer(0)
         }
         if (label === "tend-recover") return answer(0, "missing\n")
+        if (label === "tend-recovery-previous-inspect") return answer(0, "no-previous\n")
         if (label === "curl") return answer(7)
         if (label === "test") return answer(1)
         if (label === "tend-artifact-state") {
