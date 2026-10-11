@@ -560,12 +560,12 @@ impl LineKeeper {
         format!("{}#{}", lines.join(","), self.fingerprint)
     }
 
-    pub fn new(lines: Vec<String>, fingerprint: String) -> Self {
-        Self::with_policy(lines, fingerprint, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT)
+    pub fn new(lines: Vec<String>, fingerprint: String, audience: String) -> Self {
+        Self::with_policy(lines, fingerprint, audience, HeartbeatPolicy::DEFAULT, LineDeadlines::DEFAULT)
     }
 
-    pub fn with_policy(lines: Vec<String>, fingerprint: String, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
-        let audience = super::line_audience(&lines, &fingerprint);
+    pub fn with_policy(lines: Vec<String>, fingerprint: String, audience: String, policy: HeartbeatPolicy, deadlines: LineDeadlines) -> Self {
+        let audience = super::line_audience(&lines, &fingerprint, &audience);
         Self { lines, fingerprint, audience, policy, deadlines, state: Mutex::new(KeeperState::default()) }
     }
 
@@ -574,8 +574,8 @@ impl LineKeeper {
         self.audience.as_deref()
     }
 
-        pub fn serves_home(&self) -> bool {
-        self.audience.as_deref().and_then(|audience| audience.split_once('.')).is_some_and(|(route, _)| route == super::HOME_ROUTE)
+    pub fn serves_home(&self) -> bool {
+        self.audience.as_deref().is_some_and(|audience| audience.starts_with("home."))
     }
 
     fn retired() -> LineError {
@@ -802,7 +802,7 @@ mod tests {
 
     #[test]
     fn a_keeper_reads_reconnecting_before_its_first_dial_and_exhausted_once_retired() {
-        let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into());
+        let keeper = LineKeeper::new(vec!["ws://127.0.0.1:1/pipe".into()], "abcdefghijklmnopqrstuvwxyz234567".into(), crate::connection::HOME_ROUTE.to_string());
         assert_eq!(keeper.state(), ConnectionState::Reconnecting { attempt: 1, reason: None });
         locked(&keeper.state).closed = true;
         assert_eq!(keeper.state(), ConnectionState::Exhausted { attempts: 1, reason: None });

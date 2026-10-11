@@ -146,7 +146,7 @@ const server = Bun.serve<Data>({
   port: 0,
   idleTimeout: 0,
   fetch: (request, bunServer) => {
-    if (new URL(request.url).pathname === "/pipe" || /^\/(?:h\/[a-z2-7]{26}|i\/[a-z2-7]{26}\/m\/[a-z2-7]{26})\/pipe$/.test(new URL(request.url).pathname)) {
+    if (new URL(request.url).pathname === "/pipe" || /^\/r\/[a-z2-7]{26}\/pipe$/.test(new URL(request.url).pathname)) {
       return bunServer.upgrade(request, { data: {} }) ? undefined : new Response("upgrade", { status: 426 })
     }
     return new Response("the pipe is at /pipe", { status: 404 })
@@ -324,7 +324,7 @@ async function browserAcceptance(): Promise<void> {
     while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
     documents.set(name, document)
     const homeRoute = home ? await routeIdOf(crypto.subtle, document.relayKey.publicJwk) : undefined
-    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${homeRoute === undefined ? `r/${machineRoute}` : `r/${homeRoute}`}/pipe`, stop: () => runtime.dispose(),
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${homeRoute === undefined ? `r/${machineRoute}` : `r/${homeRoute}`}/pipe`, audience: homeRoute === undefined ? machineRoute : "home", stop: () => runtime.dispose(),
       syncPublicGrants: async () => {
         if (grants === undefined) throw new Error("Only a machine receives public grants.")
         await grants.apply(machineGrantProjectionOf(documents.get(machineInstallation === installation ? "home" : "other"), `fixture@${name}.test`, machineInstallation), "1".repeat(64))
@@ -406,7 +406,7 @@ async function browserAcceptance(): Promise<void> {
     const other = await startGateway("other", otherInstallation, undefined, machineKey, otherInstallation)
     const otherMachine = await startGateway("other-machine", undefined, { enabled: true, port: 7420, devices: [] }, otherMachineKey, otherInstallation)
     native = startNative(); await native.ready
-    const select = (endpoint: { line: string; pin: string }) => native!.call({ lines: [endpoint.line], fingerprint: endpoint.pin })
+    const select = (endpoint: { line: string; pin: string; audience: string }) => native!.call({ lines: [endpoint.line], fingerprint: endpoint.pin, audience: endpoint.audience })
     const first = await select(home); assert.equal(typeof first.url,"string",JSON.stringify(first))
     browser = await openBrowser(); let page = await browser.newPage(); observedPage = page
     await installNativeFixture(page)
