@@ -2796,7 +2796,9 @@ const fixtureMachineFiles: NonNullable<FakeTendClientOptions["machineFiles"]> = 
     type: "file",
     machine,
     id: `fixture-${input.name}`,
-    ...input,
+    name: input.name,
+    mimeType: input.mimeType,
+    sizeBytes: input.content.size,
   }),
   discard: async () => {},
 }

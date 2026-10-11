@@ -1,3 +1,4 @@
+import { MACHINE_UPLOAD_CHUNK_BYTES } from "../../../../packages/protocol/src/request-limits"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
@@ -446,7 +447,7 @@ describe("a sealed line through the relay", () => {
   })
 })
 
-test("a sealed upload carries the largest supported attachment", async () => {
+test("a sealed upload carries one whole piece of a file", async () => {
   const key = await mintSealKey(subtle)
   const pair = socketPair()
   let received = 0
@@ -462,8 +463,8 @@ test("a sealed upload carries the largest supported attachment", async () => {
   pair.home.socket.addEventListener("message", event => door.receive(new Uint8Array(event.data as ArrayBuffer)))
   const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
   try {
-    const body = JSON.stringify({ machine: "local", name: "sample.pdf", mimeType: "application/pdf", base64: Buffer.alloc(10 * 1024 * 1024).toString("base64") })
-    const response = await line.fetch("/v1/rpc/machines.upload", { method: "POST", body })
+    const body = JSON.stringify({ machine: "local", upload: "u-1", offset: 0, data: Buffer.alloc(MACHINE_UPLOAD_CHUNK_BYTES).toString("base64") })
+    const response = await line.fetch("/v1/rpc/machines.upload.append", { method: "POST", body })
     expect(response.status).toBe(204)
     expect(received).toBe(Buffer.byteLength(body))
   } finally {
@@ -503,7 +504,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
   }
 })
 
-test("a maximum attachment crosses a real relay's sealed WebSocket", async () => {
+test("a whole upload piece crosses a real relay's sealed WebSocket", async () => {
   const HOME = "a".repeat(26)
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
   running.push(relay)
@@ -519,8 +520,8 @@ test("a maximum attachment crosses a real relay's sealed WebSocket", async () =>
   await connected(link)
   const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
   try {
-    const body = JSON.stringify({ machine: "local", name: "sample.pdf", base64: Buffer.alloc(10 * 1024 * 1024).toString("base64") })
-    const response = await line.fetch("/v1/rpc/machines.upload", { method: "POST", body })
+    const body = JSON.stringify({ machine: "local", upload: "u-1", offset: 0, data: Buffer.alloc(MACHINE_UPLOAD_CHUNK_BYTES).toString("base64") })
+    const response = await line.fetch("/v1/rpc/machines.upload.append", { method: "POST", body })
     expect(response.status).toBe(204)
     expect(received).toBe(Buffer.byteLength(body))
   } finally { line.close() }

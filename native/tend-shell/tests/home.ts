@@ -58,7 +58,7 @@ const answer = async (request: Request): Promise<Response> => {
   if (url.pathname === "/v1/views/Workers/ABC123") {
     return new Response("export default function Region(){ return null }", { headers: { "content-type": "text/javascript" } })
   }
-  if (url.pathname === "/v1/rpc/machines.upload") {
+  if (url.pathname === "/v1/rpc/machines.upload.append") {
     return Response.json({ bytes: (await request.arrayBuffer()).byteLength })
   }
   if (url.pathname === "/v1/echo") {

@@ -1,5 +1,7 @@
 
 import { decodeCredentialListing } from "../../../protocol/src/credentials-wire"
+import { uploadMachineFile } from "../../../protocol/src/machine-file-upload"
+import { encodeBase64 } from "../../../protocol/src/frames"
 import {
   decodeAgentAccountListing,
   decodeAgentAccountRow,
@@ -313,6 +315,13 @@ const decodeMailboxPage = (value: unknown): TendMailboxPage => {
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
+const decodeUploadToken = (value: unknown): string => {
+  if (!isObject(value) || typeof value.upload !== "string") {
+    throw new Error("The daemon answered a malformed upload.")
+  }
+  return value.upload
+}
+
 const decodeUploadedFile = (value: unknown): TendUploadedFile => {
   if (
     !isObject(value) ||
@@ -541,10 +550,14 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     machineFiles: {
-      upload: async (machine, input) =>
-        decodeUploadedFile(
-          await call("machines.upload", { machine, ...input }),
-        ),
+      upload: (machine, input) =>
+        uploadMachineFile({
+          begin: async (start) => decodeUploadToken(await call("machines.upload.begin", start)),
+          append: async ({ bytes, ...piece }) => {
+            await call("machines.upload.append", { ...piece, data: encodeBase64(bytes) })
+          },
+          complete: async (end) => decodeUploadedFile(await call("machines.upload.complete", end)),
+        }, machine, input),
       discard: async (file) => {
         await call("machines.discard", file)
       },

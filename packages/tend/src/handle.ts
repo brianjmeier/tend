@@ -332,17 +332,6 @@ export type UploadedFile = {
   sizeBytes: number
 }
 
-/** `note` is for the agent only: it rides after the file's path in the
- *  prompt and nothing shows it to the person. */
-export type MachineFileUploadInput = {
-  machine: string
-  name: string
-  mimeType: string
-  sizeBytes: number
-  data: string
-  note: string | null
-}
-
 /** A revive's guard. A conversation's revive is itself one admitted input:
  *  it advances inputRevision, so a caller holding a revision can revive only
  *  while nobody else has written to or revived the session since. */

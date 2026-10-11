@@ -3,6 +3,7 @@ import { createPeriodicSweep } from "../runtime/liveness"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 
 import {
+  appendFile,
   mkdir,
   readdir,
   readFile,
@@ -15,15 +16,16 @@ import {
 import { extname, join } from "node:path"
 
 import type { Timers } from "../runtime/timers"
-import type { MachineFileUploadInput, UploadedFile } from "../../../../packages/tend/src/index"
+import type { UploadedFile } from "../../../../packages/tend/src/index"
+import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadPort, MachineFileUploadStart } from "../../../../packages/protocol/src/machine-file-upload"
 import { report as defaultReport } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
-export const MAX_MACHINE_FILE_BYTES = 10 * 1024 * 1024
 export const MACHINE_FILE_TEMPORARY_LEASE_MS = 24 * 60 * 60 * 1000
 export const MAX_MACHINE_FILE_STORE_BYTES = 2 * 1024 * 1024 * 1024
 export const MIN_MACHINE_FREE_BYTES = 1024 * 1024 * 1024
 export const MACHINE_FILE_SWEEP_MS = 60 * 60 * 1000
+export const MACHINE_FILE_UPLOAD_IDLE_MS = 10 * 60 * 1000
 
 const METADATA_SUFFIX = ".meta.json"
 
@@ -50,12 +52,8 @@ const validateMetadata = (file: {
   ) {
     speakably("An uploaded file needs a MIME type of at most 255 characters.")
   }
-  if (
-    !Number.isSafeInteger(file.sizeBytes) ||
-    file.sizeBytes <= 0 ||
-    file.sizeBytes > MAX_MACHINE_FILE_BYTES
-  ) {
-    speakably("An uploaded file must be between 1 byte and 10 MiB.")
+  if (!Number.isSafeInteger(file.sizeBytes) || file.sizeBytes <= 0) {
+    speakably("An uploaded file cannot be empty.")
   }
 }
 
@@ -89,9 +87,8 @@ export const freeBytesOn = (directory: string) => async (): Promise<number> => {
 
 export type ClaimedFile = { readonly file: UploadedFile; readonly path: string; readonly note: string | null }
 
-export type MachineFileStore = {
+export type MachineFileStore = MachineFileUploadPort<UploadedFile> & {
   readonly machineId: string
-  upload(input: MachineFileUploadInput): Promise<UploadedFile>
   resolve(file: UploadedFile): Promise<string>
   discard(file: UploadedFile): Promise<void>
   claim(sessionId: string, file: UploadedFile): Promise<ClaimedFile>
@@ -215,7 +212,24 @@ export const createMachineFileStore = (options: {
     return { path, stored }
   }
 
+  type StagedUpload = {
+    readonly token: string
+    readonly id: string
+    readonly part: string
+    readonly start: MachineFileUploadStart
+    received: number
+    touchedAt: number
+  }
+  const staged = new Map<string, StagedUpload>()
+
+  const dropIdleUploads = async (): Promise<void> => {
+    await joinFileOperations(
+      [...staged.values()].filter((upload) => now() - upload.touchedAt > MACHINE_FILE_UPLOAD_IDLE_MS).map(closeUpload),
+    )
+  }
+
   const collectExpired = async (): Promise<void> => {
+    await dropIdleUploads()
     await mkdir(options.directory, { recursive: true, mode: 0o700 })
     const entries = await readdir(options.directory, { withFileTypes: true })
     const metadataIds = new Set(
@@ -294,6 +308,104 @@ export const createMachineFileStore = (options: {
     return sizes.reduce((total, size) => total + size, 0)
   }
 
+  const reservedBytes = (): number =>
+    [...staged.values()].reduce((total, upload) => total + upload.start.sizeBytes, 0)
+  const outstandingBytes = (): number =>
+    [...staged.values()].reduce((total, upload) => total + upload.start.sizeBytes - upload.received, 0)
+
+  const stagedUpload = (token: string): StagedUpload => {
+    const upload = staged.get(token)
+    if (upload === undefined) speakably("This upload is no longer open. Attach the file again.")
+    return upload
+  }
+
+  const beginUpload = async (input: MachineFileUploadStart): Promise<string> => {
+    requireThisMachine(input.machine)
+    validateMetadata(input)
+    validateNote(input.note)
+    await collectExpired()
+    if ((await storedBytes()) + reservedBytes() + input.sizeBytes > maximumStoredBytes) {
+      speakably(
+        "This machine's attachment storage allowance is full. Remove attachments or sessions before uploading another file.",
+      )
+    }
+    if ((await availableBytes()) - outstandingBytes() - input.sizeBytes < minimumFreeBytes) {
+      speakably(
+        "This machine is too low on free storage to accept another attachment.",
+      )
+    }
+    const extension = extname(input.name).toLowerCase()
+    const safeExtension = /^\.[a-z0-9]{1,10}$/.test(extension)
+      ? extension
+      : ".bin"
+    const id = `${options.randomId()}${safeExtension}`
+    const token = options.randomId()
+    const part = `${pathOf(id)}.${token}.part`
+    await mkdir(options.directory, { recursive: true, mode: 0o700 })
+    await writeFile(part, new Uint8Array(), { mode: 0o600, flag: "wx" })
+    staged.set(token, { token, id, part, start: input, received: 0, touchedAt: now() })
+    return token
+  }
+
+  const closeUpload = async (upload: StagedUpload): Promise<void> => {
+    staged.delete(upload.token)
+    await rm(upload.part, { force: true })
+  }
+
+  const appendUpload = async ({ machine, upload: token, offset, bytes }: MachineFileUploadPiece): Promise<void> => {
+    requireThisMachine(machine)
+    const upload = stagedUpload(token)
+    try {
+      if (offset !== upload.received) {
+        speakably(`This upload expected bytes from offset ${String(upload.received)}, not ${String(offset)}.`)
+      }
+      if (bytes.byteLength === 0 || upload.received + bytes.byteLength > upload.start.sizeBytes) {
+        speakably("The uploaded file bytes do not match its declared size.")
+      }
+      await appendFile(upload.part, bytes)
+      upload.received += bytes.byteLength
+      upload.touchedAt = now()
+    } catch (error) {
+      await closeUpload(upload)
+      throw error
+    }
+  }
+
+  const completeUpload = async ({ machine, upload: token }: MachineFileUploadEnd): Promise<UploadedFile> => {
+    requireThisMachine(machine)
+    const upload = stagedUpload(token)
+    staged.delete(token)
+    const { id, part, start } = upload
+    const path = pathOf(id)
+    const file: UploadedFile = {
+      type: "file",
+      machine: options.machineId,
+      id,
+      name: start.name,
+      mimeType: start.mimeType,
+      sizeBytes: start.sizeBytes,
+    }
+    try {
+      if (upload.received !== start.sizeBytes) {
+        speakably("The uploaded file bytes do not match its declared size.")
+      }
+      await rename(part, path)
+      await writeMetadata({
+        version: 1,
+        file,
+        note: start.note,
+        leaseExpiresAt: now() + temporaryLeaseMs,
+        sessionIds: [],
+      }).catch(async (error: unknown) => {
+        await rm(path, { force: true })
+        throw error
+      })
+    } finally {
+      await rm(part, { force: true }).catch(() => {})
+    }
+    return file
+  }
+
   let started = false
   let stopped = false
   const mutations = createSerialWorker({
@@ -318,71 +430,9 @@ export const createMachineFileStore = (options: {
 
   return {
     machineId: options.machineId,
-    upload: (input) => mutate(async () => {
-      requireThisMachine(input.machine)
-      validateMetadata(input)
-      validateNote(input.note)
-      await collectExpired()
-      if ((await storedBytes()) + input.sizeBytes > maximumStoredBytes) {
-        speakably(
-          "This machine's attachment storage allowance is full. Remove attachments or sessions before uploading another file.",
-        )
-      }
-      if ((await availableBytes()) - input.sizeBytes < minimumFreeBytes) {
-        speakably(
-          "This machine is too low on free storage to accept another attachment.",
-        )
-      }
-      if (input.data.length !== Math.ceil(input.sizeBytes / 3) * 4) {
-        speakably("The uploaded file bytes do not match its declared size.")
-      }
-      const bytes = Buffer.from(input.data, "base64")
-      if (
-        bytes.byteLength !== input.sizeBytes ||
-        bytes.toString("base64") !== input.data
-      ) {
-        speakably("The uploaded file bytes do not match its declared size.")
-      }
-      const extension = extname(input.name).toLowerCase()
-      const safeExtension = /^\.[a-z0-9]{1,10}$/.test(extension)
-        ? extension
-        : ".bin"
-      const id = `${options.randomId()}${safeExtension}`
-      const path = pathOf(id)
-      const part = `${path}.${options.randomId()}.part`
-      await mkdir(options.directory, { recursive: true, mode: 0o700 })
-      try {
-        await writeFile(part, bytes, { mode: 0o600, flag: "wx" })
-        await rename(part, path)
-        await writeMetadata({
-          version: 1,
-          file: {
-            type: "file",
-            machine: options.machineId,
-            id,
-            name: input.name,
-            mimeType: input.mimeType,
-            sizeBytes: input.sizeBytes,
-          },
-          note: input.note,
-          leaseExpiresAt: now() + temporaryLeaseMs,
-          sessionIds: [],
-        }).catch(async (error: unknown) => {
-          await rm(path, { force: true })
-          throw error
-        })
-      } finally {
-        await rm(part, { force: true }).catch(() => {})
-      }
-      return {
-        type: "file",
-        machine: options.machineId,
-        id,
-        name: input.name,
-        mimeType: input.mimeType,
-        sizeBytes: input.sizeBytes,
-      }
-    }),
+    begin: (input) => mutate(() => beginUpload(input)),
+    append: (input) => mutate(() => appendUpload(input)),
+    complete: (input) => mutate(() => completeUpload(input)),
     resolve: async (file) => (await requireStoredFile(file)).path,
     discard: (file) => mutate(async () => {
       const { stored } = await requireStoredFile(file)

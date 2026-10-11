@@ -476,10 +476,12 @@ export type TendUploadedFile = {
   readonly sizeBytes: number
 }
 
-export type TendMachineFileUpload = Omit<
-  TendUploadedFile,
-  "type" | "id" | "machine"
-> & { readonly data: string; readonly note: string | null }
+export type TendMachineFileUpload = {
+  readonly name: string
+  readonly mimeType: string
+  readonly content: Blob
+  readonly note: string | null
+}
 
 export interface TendMachineFilesPort {
   readonly upload: (

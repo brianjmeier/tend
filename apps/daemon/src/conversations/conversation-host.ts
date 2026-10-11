@@ -113,6 +113,7 @@ import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { textOfItem } from "./conversation-state"
 import { deliveryPlanOf, firstTurnOf, HELD_SEPARATOR, type DeliveryPlan } from "./message-delivery"
 import { isLongMessage, longMessageFile } from "../../../../packages/protocol/src/long-message"
+import { uploadMachineFile } from "../../../../packages/protocol/src/machine-file-upload"
 import {
   HANDOFF_HISTORY_FILE,
   canonicalRows,
@@ -1047,7 +1048,7 @@ export const createConversationHost = (options: {
   writer: StateWriter
   socketPath: string
   conversationsDirectory: string
-  files: Pick<MachineFileStore, "machineId" | "upload" | "discard" | "claim" | "claimedBy" | "releaseSession">
+  files: Pick<MachineFileStore, "machineId" | "begin" | "append" | "complete" | "discard" | "claim" | "claimedBy" | "releaseSession">
   machineId?: string
   programAdapterBinDirectory?: string
   inheritedPath?: string
@@ -2853,13 +2854,9 @@ export const createConversationHost = (options: {
     const attachments = prompts.flatMap(prompt => prompt.attachments ?? [])
     const message = prompts.map(prompt => prompt.message).filter(words => words !== "").join(HELD_SEPARATOR)
     const inline = { words: { message, ...(attachments.length === 0 ? {} : { attachments }) }, file: undefined }
-    const folded = isLongMessage(message) ? longMessageFile(message, randomId()) : undefined
-    if (folded === undefined) return inline
-    if ("refusal" in folded) {
-      diagnose(`[tend] the queued messages for "${id}" go inline: ${folded.refusal}`)
-      return inline
-    }
-    const file = await machineFiles.upload({ machine: machineFiles.machineId, ...folded.upload }).catch((error: unknown) => {
+    if (!isLongMessage(message)) return inline
+    const folded = longMessageFile(message, randomId())
+    const file = await uploadMachineFile(machineFiles, machineFiles.machineId, folded.upload).catch((error: unknown) => {
       diagnose(`[tend] the queued messages for "${id}" go inline; their attachment could not be made:`, error)
       return undefined
     })

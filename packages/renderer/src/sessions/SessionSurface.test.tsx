@@ -10,7 +10,7 @@ import type { ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, renderWithClock, waitFor, within } from "../../test-support/render"
 
-import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort, type TendMachineFileUpload } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
@@ -254,7 +254,7 @@ const largeBoard = (id: string): Readonly<Record<string, BoardRecord>> => ({
 
 describe("oversized Board state in prompts", () => {
   test("uploads the exact first-seen state once, includes a held file, and remembers only after prompt acceptance", async () => {
-    const uploads: { name: string; data: string; note: string | null }[] = []
+    const uploads: TendMachineFileUpload[] = []
     const accepted = Promise.withResolvers<void>()
     let calls = 0
     const held = { type: "file" as const, machine: "dev-brian", id: "held", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3 }
@@ -273,7 +273,7 @@ describe("oversized Board state in prompts", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(calls).toBe(1))
     expect(uploads).toHaveLength(2)
-    const delta = atob(uploads[1]!.data)
+    const delta = await uploads[1]!.content.text()
     expect(delta).toContain("board board-unique-upload \"Current plan\" @9")
     expect(delta).toContain("shape-219 rect")
     expect(spoken.prompts[0]).toMatchObject({ message: "review this", attachments: [held, boardFile] })
@@ -344,7 +344,7 @@ describe("oversized Board state in prompts", () => {
     let uploads = 0
     const { view, spoken } = mount({ status: "idle", messages: [] }, {
       boards: largeBoard("board-unique-budget"),
-      machineFiles: { upload: async (_machine, upload) => ({ type: "file", machine: "dev-brian", id: `file-${++uploads}`, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.sizeBytes }), discard: async () => {} },
+      machineFiles: { upload: async (_machine, upload) => ({ type: "file", machine: "dev-brian", id: `file-${++uploads}`, name: upload.name, mimeType: upload.mimeType, sizeBytes: upload.content.size }), discard: async () => {} },
     })
     await ready(view)
     fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: Array.from({ length: 8 }, (_, index) => new File(["x"], `file-${index}.txt`, { type: "text/plain" })), dropEffect: "none" } })
@@ -542,8 +542,7 @@ describe("the composer", () => {
     expect(uploads[0]!.machine).toBe("dev-brian")
     expect(uploads[0]!.input.name).toMatch(/^message-.+\.txt$/)
     expect(uploads[0]!.input.mimeType.startsWith("text/plain")).toBe(true)
-    const bytes = Uint8Array.from(atob(uploads[0]!.input.data), char => char.charCodeAt(0))
-    expect(new TextDecoder().decode(bytes)).toBe(words.trim())
+    expect(await uploads[0]!.input.content.text()).toBe(words.trim())
     expect(spoken.prompts[0]).toMatchObject({ attachments: [attached] })
     const prompt = spoken.prompts[0] as Parameters<TendChatPort["prompt"]>[1]
     expect(prompt.message).toContain(uploads[0]!.input.name)

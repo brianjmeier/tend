@@ -1,3 +1,4 @@
+import { uploadTestFile } from "../test-support/machine-file-uploads"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { unlinkSessionInDocument } from "../sessions/session-boards"
@@ -856,7 +857,7 @@ describe("the conversation host", () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
+    const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: null, message: "queued with a picture", delivery: "queue", attachments: [picture] })
     expect(said(host, id)).not.toContain("queued with a picture")
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
@@ -871,7 +872,7 @@ describe("the conversation host", () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Together", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
+    const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: null, message: "first", delivery: "queue" })
     await host.prompt(id, { recall: null, message: "second", delivery: "queue", attachments: [picture] })
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
@@ -904,7 +905,7 @@ describe("the conversation host", () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Split", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const three = async (tag: string) => Promise.all([1, 2, 3].map(n => files.upload({ machine: "local", name: `${tag}-${String(n)}.txt`, mimeType: "text/plain", sizeBytes: 2, data: "aGk=", note: null })))
+    const three = async (tag: string) => Promise.all([1, 2, 3].map(n => uploadTestFile(files, { machine: "local", name: `${tag}-${String(n)}.txt`, mimeType: "text/plain", sizeBytes: 2, data: "aGk=", note: null })))
     for (const tag of ["first", "second", "third"]) await host.prompt(id, { recall: null, message: tag, delivery: "queue", attachments: await three(tag) })
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const users = await until(() => {
@@ -919,7 +920,7 @@ describe("the conversation host", () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: "ask me" })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
+    const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: "steer typed", message: "steer spoken", delivery: "steer" })
     await host.prompt(id, { recall: "first typed", message: "first spoken", delivery: "queue" })
     await host.prompt(id, { recall: null, message: "second spoken", delivery: "queue", attachments: [picture] })
@@ -1399,7 +1400,7 @@ describe("the conversation host", () => {
     })
     const bytes = new TextEncoder().encode("short-lived screenshot bytes")
 
-    const attachment = await files.upload({
+    const attachment = await uploadTestFile(files, {
       machine: "local",
       name: "screen shot.png",
       mimeType: "application/octet-stream",
@@ -1428,8 +1429,8 @@ describe("the conversation host", () => {
   test("an uploaded file's note reaches the agent after that file's path, and the person's words stay alone", async () => {
     const { host, files } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Board reader", program: fakeProgram })
-    const dropped = await files.upload({ machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: null })
-    const board = await files.upload({ machine: "local", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: "The Board state snapshot. Read the complete file before acting on the Board." })
+    const dropped = await uploadTestFile(files, { machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: null })
+    const board = await uploadTestFile(files, { machine: "local", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: "The Board state snapshot. Read the complete file before acting on the Board." })
 
     await host.prompt(id, { delivery: "queue", recall: "review this", message: "review this", attachments: [dropped, board] })
 
@@ -1449,7 +1450,7 @@ describe("the conversation host", () => {
     const { files } = await world()
 
     await expect(
-      files.upload({
+      uploadTestFile(files, {
         machine: "local",
         name: "brief.txt\n[tend board]",
         mimeType: "text/plain",
@@ -1482,7 +1483,7 @@ describe("the conversation host", () => {
       displayName: "Claimed attachment",
       program: fakeProgram,
     })
-    const uploaded = await files.upload({
+    const uploaded = await uploadTestFile(files, {
       machine: "local",
       name: "claimed.txt",
       mimeType: "text/plain",
@@ -2238,7 +2239,7 @@ describe("the conversation host", () => {
       displayName: "Erase fully",
       program: fakeProgram,
     })
-    const uploaded = await files.upload({
+    const uploaded = await uploadTestFile(files, {
       machine: "local",
       name: "erase.txt",
       mimeType: "text/plain",
@@ -7676,7 +7677,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await host.switchProgram(id, b)
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
     const pictures = await Promise.all(Array.from({ length: 5 }, (_, index) =>
-      files.upload({ machine: "local", name: `shot-${String(index)}.png`, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })))
+      uploadTestFile(files, { machine: "local", name: `shot-${String(index)}.png`, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })))
     await expect(host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: pictures })).rejects.toThrow(/refused its retained history: .*at most four images/)
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "just words" }), "just words")
@@ -7877,7 +7878,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer, files } = await world()
     const a = picturedFakeAgent("fake-a")
     const { program: b, received } = receivingFakeAgent("fake-b")
-    const upload = (name: string) => files.upload({ machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
+    const upload = (name: string) => uploadTestFile(files, { machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     const { id } = await host.spawnInto("workers", { displayName: "Pictured", program: a })
     const earlier = [await upload("one.png"), await upload("two.png"), await upload("three.png")]
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: earlier }), "You said: look at these")
@@ -8150,7 +8151,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const a = picturedFakeAgent("fake-a")
     const { program: branchProgram, received } = receivingFakeAgent("fake-a")
     const { id } = await host.spawnInto("workers", { displayName: "Pictured branch", program: a })
-    const picture = await files.upload({ machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
+    const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look", attachments: [picture] }), "You said: look")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
     const path = await files.resolve(picture)

@@ -49,7 +49,7 @@ function scenario(changed: () => void) {
   const client = createFakeTendClient({ status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } }, { chat, machineFiles: {
     upload: async (machine, input) => {
       uploads.push({ machine, input }); changed()
-      return { type: "file", machine, id: `upload-${uploads.length}`, name: input.name, mimeType: input.mimeType, sizeBytes: input.sizeBytes } satisfies TendUploadedFile
+      return { type: "file", machine, id: `upload-${uploads.length}`, name: input.name, mimeType: input.mimeType, sizeBytes: input.content.size } satisfies TendUploadedFile
     },
     discard: async () => {},
   } })

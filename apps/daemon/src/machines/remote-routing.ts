@@ -20,7 +20,7 @@ import {
   isMachineUnavailable,
   MachineUnavailable,
 } from "./machine-failures"
-import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
+import { MACHINE_UPLOAD_CHUNK_BYTES, uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { spokenBuild } from "../../../../packages/protocol/src/connection-state"
 import type { MachineUpdate } from "./remote-station-types"
 import {
@@ -154,6 +154,7 @@ const forwardDeadlineOf = (name: string, input: unknown): number | undefined => 
   if (LIFECYCLE_VERBS.has(name)) return LIFECYCLE_FORWARD_DEADLINE_MS
   if (CONVERSATION_START_VERBS.has(name)) return CONVERSATION_START_FORWARD_DEADLINE_MS
   if (name === "sessions.prompt") return PROMPT_FORWARD_DEADLINE_MS
+  if (name === "machines.upload.append") return uploadDeadlineMs(MACHINE_UPLOAD_CHUNK_BYTES)
   if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
   if (name === "sessions.configure" && isRecord(input) && input.setting === "program") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
   return undefined
@@ -490,15 +491,13 @@ export const createRemoteProcedureRouter = (options: {
               machineId,
               client: options.remote.clientForMachine(machineId),
             }
-      const sizeBytes = name === "machines.upload" && isRecord(input) && Number.isSafeInteger(input.sizeBytes)
-        ? (input.sizeBytes as number)
-        : undefined
+      const deadlineMs = forwardDeadlineOf(name, input)
       return machineForTarget(target).invoke({
         name,
         local,
         input,
         execution,
-        ...(sizeBytes === undefined ? {} : { deadlineMs: uploadDeadlineMs(sizeBytes) }),
+        ...(deadlineMs === undefined ? {} : { deadlineMs }),
       })
     }
 

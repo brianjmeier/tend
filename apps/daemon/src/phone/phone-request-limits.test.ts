@@ -23,7 +23,7 @@ test("the direct gateway applies body limits even without content-length", async
     const paired = await gateway.pair(code, "test phone")
     if (paired.kind !== "paired") throw new Error("pairing failed")
     const headers = { authorization: `Bearer ${paired.token}` }
-    const upload = await gateway.answerFromAway(new Request("http://home/v1/rpc/machines.upload", { method: "POST", headers, body: "x".repeat(136633) }))
+    const upload = await gateway.answerFromAway(new Request("http://home/v1/rpc/machines.upload.append", { method: "POST", headers, body: "x".repeat(136633) }))
     expect(upload.status).toBe(204)
     expect(received).toBe(136633)
     received = 0

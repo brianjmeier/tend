@@ -161,7 +161,7 @@ from the settings form.
 
 Every wait on a peer has a deadline: a request's response head is given
 thirty seconds by the relay and by the sealed line (two hours and a minute
-for the parked `sessions.await`; for `machines.upload`, thirty plus sixty
+for the parked `sessions.await`; for `machines.upload.append`, thirty plus sixty
 seconds and two per MiB of the body, the budget the home itself forwards the
 upload under), after which the phone hears `504` and the
 home is told to stop; a body silent for five minutes is ended; a socket that

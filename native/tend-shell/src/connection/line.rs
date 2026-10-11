@@ -65,7 +65,7 @@ impl LineDeadlines {
         match route {
             "/v1/rpc/sessions.await" => self.parked_head,
             "/v1/rpc/sessions.prompt" => self.head.max(Duration::from_secs(10 * 60 + 10)),
-            "/v1/rpc/machines.upload" => self.head + upload_deadline(body_bytes),
+            "/v1/rpc/machines.upload.append" => self.head + upload_deadline(body_bytes),
             _ => self.head,
         }
     }
@@ -783,8 +783,8 @@ mod tests {
         assert_eq!(upload_deadline(0), Duration::from_secs(60));
         assert_eq!(upload_deadline(6 * 1024 * 1024), Duration::from_secs(60 + 12));
         assert_eq!(upload_deadline(6 * 1024 * 1024 + 1), Duration::from_secs(60 + 14));
-        assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30 + 60 + 32));
-        assert_eq!(head_deadline_for("GET", "/v1/rpc/machines.upload", 16 * 1024 * 1024), Duration::from_secs(30));
+        assert_eq!(head_deadline_for("POST", "/v1/rpc/machines.upload.append", 16 * 1024 * 1024), Duration::from_secs(30 + 60 + 32));
+        assert_eq!(head_deadline_for("GET", "/v1/rpc/machines.upload.append", 16 * 1024 * 1024), Duration::from_secs(30));
         assert_eq!(LineDeadlines::DEFAULT.body_idle, Duration::from_secs(300));
         assert_eq!(LineDeadlines::DEFAULT.handshake, Duration::from_secs(10));
     }
