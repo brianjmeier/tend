@@ -220,6 +220,19 @@ describe("platesOf by folder", () => {
 		expect([unfiled.work, unfiled.word]).toEqual(["done", "settled"]);
 		expect(unfiled.children[0]!.children).toEqual([]);
 	});
+
+	test("a child filed in its parent's folder stays folded under it; one filed elsewhere still leaves", () => {
+		const parent = bubbleOf(row("p", "done", { children: [child("c1", "done"), child("c2", "done"), child("c3", "done")] }));
+		const plates = platesOf([parent], "folder", {
+			folders: [{ id: "f", label: "Specs" }, { id: "g", label: "Reviews" }],
+			filed: { p: filing("f", 0), c1: filing("f", 1), c2: filing("g", 0) },
+			sort: {},
+		});
+		expect(plates.map((plate) => [plate.label, plate.rows.map((each) => [each.slot, each.children.map((inner) => inner.slot)])])).toEqual([
+			["Specs", [["p", ["c1", "c3"]]]],
+			["Reviews", [["c2", []]]],
+		]);
+	});
 });
 
 describe("platesOf by state", () => {

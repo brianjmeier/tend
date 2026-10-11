@@ -431,13 +431,19 @@ export const sortedRows = (
 	}
 };
 
-const liftFiled = (children: readonly WorkerRow[], filed: ReadonlySet<string>): { kept: WorkerRow[]; lifted: WorkerRow[] } => {
+const liftFiled = (
+	children: readonly WorkerRow[],
+	home: string | null,
+	folderOf: ReadonlyMap<string, string>,
+): { kept: WorkerRow[]; lifted: WorkerRow[] } => {
 	const kept: WorkerRow[] = [];
 	const lifted: WorkerRow[] = [];
 	for (const child of children) {
-		const inner = liftFiled(child.children, filed);
+		const own = folderOf.get(child.slot) ?? null;
+		const isElsewhere = own !== null && own !== home;
+		const inner = liftFiled(child.children, isElsewhere ? own : home, folderOf);
 		const rebuilt = inner.lifted.length === 0 ? child : rebubbled(child, inner.kept);
-		if (filed.has(child.slot)) lifted.push(rebuilt);
+		if (isElsewhere) lifted.push(rebuilt);
 		else kept.push(rebuilt);
 		lifted.push(...inner.lifted);
 	}
@@ -445,8 +451,8 @@ const liftFiled = (children: readonly WorkerRow[], filed: ReadonlySet<string>): 
 };
 
 const folderPlatesOf = (tops: readonly WorkerRow[], folders: FolderRecord): WorkerPlate[] => {
-	const filed = new Set(folders.folders.flatMap((folder) => slotsIn(folders, folder.id)));
-	const lifted = tops.map((top) => liftFiled(top.children, filed));
+	const folderOf = new Map(folders.folders.flatMap((folder) => slotsIn(folders, folder.id).map((slot) => [slot, folder.id] as const)));
+	const lifted = tops.map((top) => liftFiled(top.children, folderOf.get(top.slot) ?? null, folderOf));
 	const rows = [
 		...tops.map((top, at) => (lifted[at]!.lifted.length === 0 ? top : rebubbled(top, lifted[at]!.kept))),
 		...lifted.flatMap((each) => each.lifted),
