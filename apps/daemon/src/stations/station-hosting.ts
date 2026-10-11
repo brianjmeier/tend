@@ -675,6 +675,7 @@ export const startStationHosting = (options: {
         alive: session.alive,
         ...(session.createdAt === undefined ? {} : { createdAt: session.createdAt }),
         ...(session.lastActiveAt === undefined ? {} : { lastActiveAt: session.lastActiveAt }),
+        ...(session.lastPromptAt === undefined ? {} : { lastPromptAt: session.lastPromptAt }),
         ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
         ...(session.unlisted === true ? { unlisted: true as const } : {}),
         ...(session.run?.kind === "conversation"

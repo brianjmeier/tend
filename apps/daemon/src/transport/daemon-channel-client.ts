@@ -203,7 +203,7 @@ const SESSION_KEYS = [
 
 const decodeSession = (value: unknown): WireSession => {
   if (!isRecord(value)) refuse()
-  const optional = ["conversation", "createdAt", "lastActiveAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"].filter((key) =>
+  const optional = ["conversation", "createdAt", "lastActiveAt", "lastPromptAt", "inputRevision", "parentId", "desk", "reveal", "subtitle", "refs", "unlisted"].filter((key) =>
     Object.hasOwn(value, key),
   )
   const record = exact(value, [...SESSION_KEYS, ...optional])
@@ -229,6 +229,7 @@ const decodeSession = (value: unknown): WireSession => {
       : {}),
     ...(Object.hasOwn(record, "createdAt") ? { createdAt: expectStamp(record.createdAt) } : {}),
     ...(Object.hasOwn(record, "lastActiveAt") ? { lastActiveAt: expectStamp(record.lastActiveAt) } : {}),
+    ...(Object.hasOwn(record, "lastPromptAt") ? { lastPromptAt: expectStamp(record.lastPromptAt) } : {}),
     ...(Object.hasOwn(record, "parentId") ? { parentId: expectString(record.parentId) } : {}),
     ...(Object.hasOwn(record, "desk") ? { desk: expectRemoteDesk(record.desk) } : {}),
     ...(Object.hasOwn(record, "reveal") ? { reveal: decodeSessionRevealed(record.reveal, "reveal", refuse) } : {}),

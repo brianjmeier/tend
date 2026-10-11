@@ -141,6 +141,7 @@ export interface TendBoardSession {
    *  (ledger 18 a). Absent for a moment on records from before the clock. */
   readonly createdAt?: string
   readonly lastActiveAt?: string
+  readonly lastPromptAt?: string
   /** The session that delegated this one (same station): the tether. */
   readonly parentId?: string
   /** How this session's desk was left, exactly as the desk wrote it down

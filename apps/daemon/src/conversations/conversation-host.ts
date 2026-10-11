@@ -3044,6 +3044,10 @@ export const createConversationHost = (options: {
     }
     if (outcome.kind === "accepted") {
       if (hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) consumeStoppedTurnIfCurrent(entry, stopped)
+      void writer.writeIfChanged(document => {
+        const { document: next, changed } = mapRecord(document, entry.sessionId, session => ({ ...session, lastPromptAt: new Date(now()).toISOString() }))
+        return changed ? next : undefined
+      }).catch(error => diagnose(`[tend] the prompt stamp could not be recorded for "${entry.sessionId}":`, error))
       const hasOldInterruption = writer.current().stations.some(station =>
         station.sessions.some(session =>
           session.id === entry.sessionId &&

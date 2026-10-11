@@ -61,6 +61,7 @@ export type WireSession = {
   conversation?: WireConversationSummary
   createdAt?: string
   lastActiveAt?: string
+  lastPromptAt?: string
   parentId?: string
   desk?: string
   reveal?: SessionRevealed

@@ -1393,6 +1393,7 @@ export type StationProps = {
     /** When it was spawned / last moved (ISO); the wire's clocks. */
     createdAt?: string
     lastActiveAt?: string
+    lastPromptAt?: string
     /** The session that delegated it, when it is a child. */
     parentId?: string
     /** Spawned unlisted and not shown yet. */

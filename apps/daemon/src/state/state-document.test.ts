@@ -1376,6 +1376,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
               ...workers.sessions[0]!,
               createdAt: "2026-09-03T10:00:00.000Z",
               lastActiveAt: "2026-09-03T11:00:00.000Z",
+              lastPromptAt: "2026-09-03T11:05:00.000Z",
               mail: {
                 revision: 1,
                 bytes: 5,
@@ -1412,7 +1413,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(() => decodeStateDocument(withStation({ agent: "acme-agent", agentIcon: "<svg/>" }))).toThrow(/stations\[0\]\.agentIcon must be SVG path data/)
     expect(declaredAgentOf({ id: "acme-agent", label: "  Acme   agent  ", icon: "M12 3 L22 20 L2 20 Z" })).toEqual({ agent: "acme-agent", agentLabel: "Acme agent", agentIcon: "M12 3 L22 20 L2 20 Z" })
     expect(declaredAgentOf({ id: "pi" })).toEqual({ agent: "pi" })
-    expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z" })
+    expect(wire.sessions[0]).toMatchObject({ createdAt: "2026-09-03T10:00:00.000Z", lastActiveAt: "2026-09-03T11:00:00.000Z", lastPromptAt: "2026-09-03T11:05:00.000Z" })
     expect(wire.sessions[1]?.parentId).toBe(workers.sessions[0]!.id)
     expect(projectSnapshot(extended).composer).toEqual({ recents: [{ provider: "litellm", modelId: "kimi" }] })
   })
@@ -1437,6 +1438,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     const withSession = (extra: object) =>
       JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, sessions: [{ ...document.stations[0]!.sessions[0]!, ...extra }] }] }))
     expect(() => decodeStateDocument(withSession({ createdAt: "yesterday" }))).toThrow(/createdAt must be a date/)
+    expect(() => decodeStateDocument(withSession({ lastPromptAt: "yesterday" }))).toThrow(/lastPromptAt must be a date/)
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
     expect(() =>
       decodeStateDocument(

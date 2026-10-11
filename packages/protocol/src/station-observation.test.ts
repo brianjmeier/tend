@@ -74,3 +74,15 @@ test("a later snapshot moves the observed identity without changing an earlier o
     machine: "local", createdAt: session.createdAt, lastActiveAt: session.lastActiveAt }])
   expect(session.card).toEqual({ station: null, agent: null })
 })
+
+test("a session's prompt clock rides the observation when present and is absent when not", () => {
+  const base = { callsign: "called-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fixture",
+    mail: { revision: 0, count: 0 }, card: { station: null, agent: null } }
+  const station = { id: "source", title: "Source", updatedRevision: 1, draw: null, view: null, frame: null, sessions: [
+    { ...base, id: "stamped", lastPromptAt: "2026-09-06T02:00:00Z" },
+    { ...base, id: "plain" },
+  ] }
+  const observed = observeStations({ status: "connecting", snapshot: { revision: 1, stations: [station] } })!
+  expect(observed.stations[0]!.sessions[0]!.lastPromptAt).toBe("2026-09-06T02:00:00Z")
+  expect(Object.hasOwn(observed.stations[0]!.sessions[1]!, "lastPromptAt")).toBe(false)
+})

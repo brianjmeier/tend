@@ -193,6 +193,7 @@ type SessionRecordCommon = {
   lifecycleOwner?: SessionLifecycleOwner
   createdAt?: string
   lastActiveAt?: string
+  lastPromptAt?: string
   parentId?: string
   desk?: string
   reveal?: SessionRevealed
@@ -438,6 +439,9 @@ export const projectStation = (station: StationRecord): WireStation => ({
     ...(session.lastActiveAt === undefined
       ? {}
       : { lastActiveAt: session.lastActiveAt }),
+    ...(session.lastPromptAt === undefined
+      ? {}
+      : { lastPromptAt: session.lastPromptAt }),
     ...(session.parentId === undefined ? {} : { parentId: session.parentId }),
     ...(session.desk === undefined ? {} : { desk: session.desk }),
     ...(session.reveal === undefined ? {} : { reveal: session.reveal }),
@@ -1105,6 +1109,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "run",
       "createdAt",
       "lastActiveAt",
+      "lastPromptAt",
       "parentId",
       "desk",
       "reveal",
@@ -1155,6 +1160,9 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       : {}),
     ...(Object.hasOwn(record, "lastActiveAt")
       ? { lastActiveAt: expectStamp(record.lastActiveAt, `${where}.lastActiveAt`) }
+      : {}),
+    ...(Object.hasOwn(record, "lastPromptAt")
+      ? { lastPromptAt: expectStamp(record.lastPromptAt, `${where}.lastPromptAt`) }
       : {}),
     ...(Object.hasOwn(record, "parentId")
       ? { parentId: expectString(record.parentId, `${where}.parentId`) }

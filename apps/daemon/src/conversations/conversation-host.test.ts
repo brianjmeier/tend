@@ -82,7 +82,7 @@ const fakeProgram = piProgram("fake-pi")
 const slowCompactProgram = piProgram("fake-pi-slow-compact", "--compact-delay-ms", "200")
 const longCompactProgram = piProgram("fake-pi-long-compact", "--compact-delay-ms", "10000")
 
-const handDrivenPiChild = () => {
+const handDrivenPiChild = (refuses: (command: string) => boolean = () => false) => {
   const encoder = new TextEncoder()
   let emit = (_bytes: Uint8Array): void => {}
   let finish = (): void => {}
@@ -99,8 +99,11 @@ const handDrivenPiChild = () => {
     if (line !== "") {
       const frame = JSON.parse(line) as Record<string, unknown>
       if (typeof frame.id === "string") {
-        speak({ type: "response", id: frame.id, command: frame.type, success: true, data: {} })
-        if (frame.type === "prompt") {
+        const refused = refuses(String(frame.type))
+        speak(refused
+          ? { type: "response", id: frame.id, command: frame.type, success: false, error: "the program refused the command" }
+          : { type: "response", id: frame.id, command: frame.type, success: true, data: {} })
+        if (!refused && frame.type === "prompt") {
           speak({ type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "Hello" } })
         }
       }
@@ -2027,6 +2030,21 @@ describe("the conversation host", () => {
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "after", recall: null }), "You said: after")
     await host.rest(id)
+  })
+
+  test("an accepted prompt is stamped with the clock's instant; a refused prompt is not", async () => {
+    const stampClock = testClock({ startsAt: 1_700_000_000_000 })
+    const accepted = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
+    const { id } = await accepted.host.spawnInto("workers", { displayName: "Stamped", program: fakeProgram })
+    await accepted.host.prompt(id, { delivery: "queue", message: "stamp me", recall: null })
+    await until(() => recordOf(accepted.writer, id)?.lastPromptAt === new Date(stampClock.now()).toISOString() ? true : undefined, "the prompt stamp")
+
+    const refuseClock = testClock({ startsAt: 1_700_000_000_000 })
+    const refusing = handDrivenPiChild(command => command === "prompt")
+    const denied = await world({ spawnProcess: () => refusing.process as never, hostTimers: refuseClock.timers, hostClock: refuseClock })
+    const { id: refusedId } = await denied.host.spawnInto("workers", { displayName: "Refused", program: fakeProgram })
+    await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "do not stamp", recall: null })).rejects.toThrow(/refused the command/)
+    expect(recordOf(denied.writer, refusedId)?.lastPromptAt).toBeUndefined()
   })
 
   test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
