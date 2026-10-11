@@ -1,11 +1,12 @@
 
-import { decodeChunk, encodeChunk, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
+import { decodeChunk, encodeChunk } from "../../../../packages/protocol/src/frames"
 import {
   encodeRouteControl,
   parseRouteControl,
   routePath,
   signClaim,
   type RelayKey,
+  type RouteControl,
 } from "../../../../packages/protocol/src/route-relay-wire"
 
 import { ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
@@ -26,7 +27,7 @@ import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { RELAY_DOORS, RELAY_HOSTS_PATH, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
+import { RELAY_DOORS, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   HEARTBEAT_MISSES_BEFORE_DEAD,
@@ -37,6 +38,8 @@ import {
 import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
+
+const RELAY_ORIGIN_PATHS: readonly string[] = ["/", "/hosts"]
 
 export const relayOriginOf = (text: string): string => {
   const refusal = "A relay is a WebSocket origin — wss://host."
@@ -49,7 +52,7 @@ export const relayOriginOf = (text: string): string => {
   const isWebSocket = url.protocol === "ws:" || url.protocol === "wss:"
   const carriesCredentials = url.username.length > 0 || url.password.length > 0
   const carriesQueryOrFragment = url.search.length > 0 || url.hash.length > 0
-  const isOriginPath = url.pathname === "/" || url.pathname === RELAY_HOSTS_PATH
+  const isOriginPath = RELAY_ORIGIN_PATHS.includes(url.pathname)
   if (!isWebSocket || carriesCredentials || carriesQueryOrFragment || !isOriginPath) {
     throw new Error(refusal)
   }
@@ -61,7 +64,7 @@ export type RelayLinkLog = Pick<DaemonLog, "info">
 export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
 
 export const relayFactsOf = (
-  control: Extract<RelayControl, { t: "hello" }>,
+  control: Extract<RouteControl, { t: "hello" }>,
 ): RelayFacts => {
   const named: readonly unknown[] = Array.isArray(control.doors) ? control.doors : []
   const doors = RELAY_DOORS.filter((door) => named.includes(door))
@@ -96,15 +99,8 @@ export type RelayLink = {
   stop(): Promise<void>
 }
 
-export type RelayLinkAuthentication = Extract<
-  RelayControl,
-  { t: "auth" | "machine-auth" }
->
-type PairingCodeControl = Extract<RelayControl, { t: "code" }>
-
 export type RelayLinkGreeting =
-  | { readonly kind: "send"; readonly control: RelayLinkAuthentication; readonly door: string }
-  | { readonly kind: "claim"; readonly key: RelayKey; readonly route: string; readonly subtle: SubtleCrypto }
+  { readonly kind: "claim"; readonly key: RelayKey; readonly route: string; readonly subtle: SubtleCrypto }
 
 export type SealedPipeFactory = (carrier: Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "buffered" | "headers">) => SealedDoor
 
@@ -121,7 +117,7 @@ const createRelayLink = (options: {
   sealKey?: SealKey
   openSealedPipe?: SealedPipeFactory
   subtle?: SubtleCrypto
-  afterHello?: (send: (control: PairingCodeControl) => boolean) => void
+  afterHello?: () => void
   onDisconnected?: () => void
   endpointKind: "home" | "machine"
   disconnectReason: string
@@ -198,13 +194,13 @@ const createRelayLink = (options: {
     if (retiring !== undefined) void retiring.owner.close().catch(reportCleanup("generation"))
   }
 
-  const asFrame = (frame: RelayControl | Uint8Array | string): string | Uint8Array => {
+  const asFrame = (frame: RouteControl | Uint8Array | string): string | Uint8Array => {
     if (typeof frame === "string") return frame
     if (frame instanceof Uint8Array) return frame
     return JSON.stringify(frame)
   }
 
-  const send = (live: LinkSocket, frame: RelayControl | Uint8Array | string): boolean => {
+  const send = (live: LinkSocket, frame: RouteControl | Uint8Array | string): boolean => {
     if (!scope.accepting || socket !== live) return false
     try {
       live.send(asFrame(frame))
@@ -325,10 +321,7 @@ const createRelayLink = (options: {
   const open = () => {
     if (stopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
-    const dialUrl =
-      options.greeting.kind === "send"
-        ? `${relayOriginOf(relayUrl)}${options.greeting.door}`
-        : `${relayOriginOf(relayUrl)}${routePath(options.greeting.route, "endpoint")}`
+    const dialUrl = `${relayOriginOf(relayUrl)}${routePath(options.greeting.route, "endpoint")}`
     let live: LinkSocket
     try {
       live = dial(dialUrl)
@@ -365,7 +358,6 @@ const createRelayLink = (options: {
       try { await closed.promise }
       finally {
         greeting.release()
-        live.removeEventListener?.("open", onOpen)
         live.removeEventListener?.("message", onMessage)
         live.removeEventListener?.("error", onError)
         live.removeEventListener?.("close", onClose)
@@ -377,32 +369,24 @@ const createRelayLink = (options: {
       }
     })
     live.binaryType = "arraybuffer"
-    const onOpen = () => {
-      if (!scope.accepting || socket !== live) return
-      if (options.greeting.kind === "send") live.send(JSON.stringify(options.greeting.control))
-    }
     const onMessage = (event: { data: unknown }) => {
       if (!scope.accepting || socket !== live) return
       if (typeof event.data === "string") {
-        if (options.greeting.kind === "claim") {
-          const greeting = options.greeting
-          const routeControl = parseRouteControl(event.data)
-          if (routeControl !== undefined && routeControl.t === "challenge") {
-            const nonce = routeControl.nonce
-            void signClaim(greeting.subtle, greeting.key, nonce, greeting.route)
+        const control = parseRouteControl(event.data)
+        if (control === undefined) return
+        switch (control.t) {
+          case "challenge": {
+            const greeting = options.greeting
+            void signClaim(greeting.subtle, greeting.key, control.nonce, greeting.route)
               .then((claim) => { send(live, encodeRouteControl(claim)) })
               .catch((error: unknown) => report(
                 `[tend ${options.endpointKind}] the route claim was not signed: ${error instanceof Error ? error.message : String(error)}`,
               ))
             return
           }
-        }
-        const control = parseControl(event.data)
-        if (control === undefined) return
-        switch (control.t) {
           case "hello":
             greeting.release()
-            origin = options.greeting.kind === "claim" ? `${control.origin}${control.base}` : control.origin
+            origin = `${control.origin}${control.base}`
             relayFacts = relayFactsOf(control)
             log.info(relayLinkUpLine(relayUrl, relayFacts))
             state = "connected"
@@ -412,7 +396,7 @@ const createRelayLink = (options: {
             detail = undefined
             lastReason = undefined
             disconnectedSince = undefined
-            options.afterHello?.((next) => send(live, next))
+            options.afterHello?.()
             scheduleHeartbeat(live)
             return
           case "pong":
@@ -427,7 +411,7 @@ const createRelayLink = (options: {
             scheduleHeartbeat(live)
             return
           case "pipe-open":
-            if (typeof control.id === "number") openPipe(live, control.id)
+            openPipe(live, control.id)
             return
           case "pipe-close": {
             const door = current.pipes.get(control.id)
@@ -470,7 +454,6 @@ const createRelayLink = (options: {
         closingFor ?? "transport",
       )
     }
-    live.addEventListener("open", onOpen)
     live.addEventListener("message", onMessage)
     live.addEventListener("error", onError)
     live.addEventListener("close", onClose)
@@ -535,131 +518,6 @@ const createRelayLink = (options: {
     stop: () => scope.close(),
   }
 }
-
-export type LegacyHomeLinkIdentity = {
-  readonly id: string
-  readonly secret: string
-}
-
-export type LegacyHomeRelayLink = RelayLink & {
-  setCode(digest: string | null, expiresAt?: number): void
-}
-
-export const createLegacyHomeRelayLink = (options: {
-  scope: DaemonScope
-  relayUrl?: string
-  identity: LegacyHomeLinkIdentity
-  answer: (request: Request) => Promise<Response>
-  dial?: (url: string) => LinkSocket
-  timers: Timers
-  now: () => number
-  report?: (message: string) => void
-  log?: RelayLinkLog
-  sealKey?: SealKey
-  subtle?: SubtleCrypto
-  onRelayConnected?: () => void
-}): LegacyHomeRelayLink => {
-  let codeDigest: string | null = null
-  let codeExpiresAt: number | undefined
-  let sendConnected: ((control: PairingCodeControl) => boolean) | undefined
-  const tellCode = (): void => {
-    sendConnected?.({
-      t: "code",
-      digest: codeDigest,
-      ...(codeDigest === null || codeExpiresAt === undefined
-        ? {}
-        : { expiresAt: codeExpiresAt }),
-    })
-  }
-  const link = createRelayLink({
-    scope: options.scope,
-    ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
-    greeting: {
-      kind: "send",
-      control: {
-        t: "auth",
-        hostId: options.identity.id,
-        secret: options.identity.secret,
-      },
-      door: RELAY_HOSTS_PATH,
-    },
-    endpointKind: "home",
-    disconnectReason: "the phone gateway is off",
-    answer: options.answer,
-    ...(options.dial === undefined ? {} : { dial: options.dial }),
-    timers: options.timers,
-    now: options.now,
-    ...(options.report === undefined ? {} : { report: options.report }),
-    ...(options.log === undefined ? {} : { log: options.log }),
-    ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
-    ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
-    afterHello: (send) => {
-      sendConnected = send
-      tellCode()
-      options.onRelayConnected?.()
-    },
-    onDisconnected: () => {
-      sendConnected = undefined
-    },
-  })
-  return {
-    ...link,
-    get pipes() {
-      return link.pipes
-    },
-    setCode: (digest, expiresAt) => {
-      codeDigest = digest
-      codeExpiresAt = digest === null ? undefined : expiresAt
-      tellCode()
-    },
-  }
-}
-
-export type MachineLinkIdentity = {
-  readonly installationId: string
-  readonly machineRouteId: string
-  readonly generation: number
-  readonly secret: string
-}
-
-export type MachineLink = RelayLink
-
-export const createMachineLink = (options: {
-  scope: DaemonScope
-  relayUrl?: string
-  identity: MachineLinkIdentity
-  answer: (request: Request) => Promise<Response>
-  openSealedPipe?: SealedPipeFactory
-  dial?: (url: string) => LinkSocket
-  timers: Timers
-  now: () => number
-  report?: (message: string) => void
-  log?: RelayLinkLog
-}): MachineLink =>
-  createRelayLink({
-    scope: options.scope,
-    ...(options.relayUrl === undefined ? {} : { relayUrl: options.relayUrl }),
-    greeting: {
-      kind: "send",
-      control: {
-        t: "machine-auth",
-        installationId: options.identity.installationId,
-        machineRouteId: options.identity.machineRouteId,
-        generation: options.identity.generation,
-        secret: options.identity.secret,
-      },
-      door: RELAY_HOSTS_PATH,
-    },
-    endpointKind: "machine",
-    disconnectReason: "the machine link is off",
-    answer: options.answer,
-    ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
-    ...(options.dial === undefined ? {} : { dial: options.dial }),
-    timers: options.timers,
-    now: options.now,
-    ...(options.report === undefined ? {} : { report: options.report }),
-    ...(options.log === undefined ? {} : { log: options.log }),
-  })
 
 export type RouteLinkOptions = {
   scope: DaemonScope

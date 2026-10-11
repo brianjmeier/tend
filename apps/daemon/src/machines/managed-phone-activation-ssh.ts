@@ -250,7 +250,6 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     const latest = await gatewayDocumentAt(input.stateDirectory).load()
     assertActive(signal)
     if (latest.enabled !== true || latest.home?.id !== home.id ||
-        latest.home.secret !== home.secret ||
         encodeGatewayDocument(machinePhoneProjection(latest)) !== projection) {
       throw new Error("The installation phone grants changed during machine activation.")
     }

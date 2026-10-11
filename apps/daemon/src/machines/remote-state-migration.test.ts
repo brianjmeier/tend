@@ -140,7 +140,7 @@ const gatewayFixture: GatewayDocument = {
       lastSeenVia: "away",
     },
   ],
-  home: { id: "a".repeat(26), secret: "s".repeat(32) },
+  home: { id: "a".repeat(26) },
 }
 
 const hostingRecoveryStub = {

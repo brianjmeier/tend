@@ -3,7 +3,7 @@ import { Effect } from "effect"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { OwnerClock } from "../runtime/timers"
 import { createLivenessLedger } from "../runtime/liveness"
-import { createHash, webcrypto } from "node:crypto"
+import { webcrypto } from "node:crypto"
 
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
@@ -28,9 +28,6 @@ export type DeviceCredentialRecord = { readonly kind: "publicKey"; readonly jwk:
 
 export type RandomBytes = (count: number) => Uint8Array
 
-
-export const digestSecret = (secret: string): string =>
-  createHash("sha256").update(secret).digest("hex")
 
 const P256_JWK_SHAPE = (value: unknown): value is JsonWebKey =>
   isRecord(value) &&

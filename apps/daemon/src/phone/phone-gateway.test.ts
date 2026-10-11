@@ -1,4 +1,4 @@
-import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/home-id"
+import { isHomeId, mintInstallationId } from "../../../../packages/protocol/src/home-id"
 import { realClock } from "../runtime/timers"
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
@@ -21,7 +21,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import type { LinkSocket } from "./home-link"
-import { digestSecret } from "./device-sessions"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
@@ -179,7 +178,7 @@ describe("the document", () => {
         pairedAt: "2026-09-01T00:00:00.000Z",
         privateKey: "must-not-cross",
       }],
-      home: { id: "a".repeat(26), secret: "s".repeat(32) },
+      home: { id: "a".repeat(26) },
       untrusted: "must-not-cross",
     })
 
@@ -235,6 +234,31 @@ describe("the document", () => {
     expect(await store.load()).toEqual({ enabled: true, port: 7421, devices: [] })
     await writeFile(join(directory, "gateway.json"), "{{{")
     expect(await store.load()).toEqual({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] })
+  })
+
+  test("an existing gateway.json with a home secret loads and never writes the secret back", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-secret-"))
+    const homeId = "a".repeat(26)
+    await writeFile(join(directory, "gateway.json"), JSON.stringify({
+      enabled: false,
+      port: DEFAULT_GATEWAY_PORT,
+      devices: [],
+      home: { id: homeId, secret: "s".repeat(64) },
+      seal: TEST_SEAL,
+    }))
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+      scope: fixtureScope(),
+      document: gatewayDocumentAt(directory),
+      addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
+      listen: fakeSockets().listen,
+    })
+    expect(gateway.home()).toEqual({ id: homeId })
+    await gateway.open(fakeRoutes())
+    await gateway.setEnabled(true)
+    await gateway.stop()
+    const saved = await readFile(join(directory, "gateway.json"), "utf8")
+    expect(saved).not.toContain("secret")
+    expect(JSON.parse(saved).home).toEqual({ id: homeId })
   })
 })
 
@@ -324,7 +348,7 @@ test("a machine swaps its live verifier after a committed grant revision and rem
 
 test("the first boot past the cutover drops every pre-cutover phone grant", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-gateway-cutover-"))
-  const home = { id: "b".repeat(26), secret: "c".repeat(64) }
+  const home = { id: "b".repeat(26) }
   const preCutover = {
     enabled: true,
     port: DEFAULT_GATEWAY_PORT,
@@ -548,7 +572,7 @@ describe("the host", () => {
           enabled: true,
           port: DEFAULT_GATEWAY_PORT,
           devices: [],
-          home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          home: { id: "abcdefghijklmnopqrstuvwxyz" },
           seal: TEST_SEAL,
         }),
         save: async () => {},
@@ -585,7 +609,7 @@ describe("the host", () => {
           enabled: false,
           port: DEFAULT_GATEWAY_PORT,
           devices: [],
-          home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) },
+          home: { id: "abcdefghijklmnopqrstuvwxyz" },
           seal: TEST_SEAL,
           relayKey: TEST_RELAY_KEY,
         }),
@@ -782,8 +806,7 @@ const fakeRelay = (calls: string[]) => {
       },
       addEventListener: (type: string, listener: (event: never) => void) => {
         ;(listeners[type] ??= []).push(listener)
-        if (type === "open") queueMicrotask(() => {
-          emit("open")
+        if (type === "message") queueMicrotask(() => {
           emit("message", { data: JSON.stringify({ t: "challenge", nonce: "n" }) })
         })
       },
@@ -885,8 +908,8 @@ describe("the home link on the host", () => {
     })
     const identity = first.home()
     expect(identity.id).toMatch(/^h2-[a-z2-7]{51}[aq]$/)
-    expect(identity.id).toBe(await homeIdFromSecret(identity.secret))
-    expect(identity.secret).toMatch(/^[0-9a-f]{64}$/)
+    expect(identity.id).toBe(await mintInstallationId(testRandom(0)))
+    expect(isHomeId(identity.id)).toBe(true)
     await first.stop()
     const calls: string[] = []
     const relay = fakeRelay(calls)
@@ -927,7 +950,6 @@ describe("the home link on the host", () => {
     let addressDiscoveryCalls = 0
     const identity = {
       id: "abcdefghijklmnopqrstuvwxyz",
-      secret: "0".repeat(64),
     }
     const relay = fakeRelay(relayCalls)
     const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
@@ -1160,7 +1182,7 @@ test("a failed gateway change stays unpublished and retry must save again", asyn
     scope: fixtureScope(),
     document: {
       load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [],
-        home: { id: "a".repeat(26), secret: "s".repeat(32) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }),
+        home: { id: "a".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }),
       save: async () => {
         saves += 1
         if (saves === 1) throw new Error("disk refused")
@@ -1182,7 +1204,7 @@ const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.pus
 test("gateway stop joins accepted late headers and held body cancellation", async () => {
   const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(), random: fixedRandom(3), listen: fakeSockets().listen,
-    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz" }, seal: TEST_SEAL }), save: async () => {} },
   })
   const headers = Promise.withResolvers<Response>()
   const admitted = Promise.withResolvers<void>()
@@ -1223,7 +1245,7 @@ test("gateway retirement drains the second listener when the first cleanup fails
   const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: runtime.scope("services"),
     addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
-    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz" }, seal: TEST_SEAL }), save: async () => {} },
     listen: () => {
       const index = listened++
       return { port: 49152, stop: async () => { closes++; if (index === 0) throw failure; await second.promise } }
@@ -1247,7 +1269,7 @@ test("gateway retirement drains the second listener when the first cleanup fails
 test("gateway stop cancels and unlocks an admitted unfinished request body", async () => {
   const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(), listen: fakeSockets().listen,
-    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz", secret: "0".repeat(64) }, seal: TEST_SEAL }), save: async () => {} },
+    document: { load: async () => ({ enabled: true, port: 0, devices: [], home: { id: "abcdefghijklmnopqrstuvwxyz" }, seal: TEST_SEAL }), save: async () => {} },
   })
   await gateway.open(fakeRoutes())
   const read = Promise.withResolvers<void>()
@@ -1301,7 +1323,7 @@ test("home revoke commits before machine convergence is requested and reports pe
   const device = { id: "device-a", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [device], grantRevision: 1,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let refuseSave = false, confirmed = false
   const changes: number[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
@@ -1337,7 +1359,7 @@ test("home revoke commits before machine convergence is requested and reports pe
 
 test("enabling and enabled retries wake machine convergence only after durable listener success", async () => {
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let refuseSave = false, refuseListen = true
   let changes = 0, listening = 0
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now,
@@ -1376,7 +1398,7 @@ test("enabling and enabled retries wake machine convergence only after durable l
 
 test("pair and rekey publish their committed public-grant revision to active machines", async () => {
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   const changes: number[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
     random: fixedRandom(3),
@@ -1406,7 +1428,7 @@ test("a home grant lease holds pairing and revocation through credential and pin
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: publicKey } }
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let held = false
   const order: string[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only", random: fixedRandom(3),
@@ -1443,7 +1465,7 @@ test("a home grant lease holds pairing and revocation through credential and pin
 
 test("a grant lease waits for an admitted pair and refuses the now-stale snapshot", async () => {
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   const saveStarted = Promise.withResolvers<void>()
   const finishSave = Promise.withResolvers<void>()
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only", random: fixedRandom(3),
@@ -1477,7 +1499,7 @@ test("rekey, disable and last-seen writes wait for the grant lease, and a reject
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
     credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL, relayKey: TEST_RELAY_KEY }
   let held = false
   const saves: GatewayDocument[] = []
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
@@ -1513,7 +1535,7 @@ test("rekey, disable and last-seen writes wait for the grant lease, and a reject
 
 test("only an enabled home can lease grants, and shutdown joins an admitted publication", async () => {
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [], grantRevision: 0,
-    home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
+    home: { id: "b".repeat(26) }, seal: TEST_SEAL }
   const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: fixtureScope(), placement: "relay-only",
     document: { load: async () => saved, save: async next => { saved = next } },
   })
@@ -1543,22 +1565,4 @@ test("only an enabled home can lease grants, and shutdown joins an admitted publ
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
-})
-
-
-test("relay migration proof projects only the held home's identifier and one-way secret digest", async () => {
-  const home = { id: "b".repeat(26), secret: "c".repeat(64) }
-  const gateway = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now,
-    random: fixedRandom(3), randomId: testIds(0), scope: fixtureScope(), placement: "relay-only",
-    document: { load: async () => ({ enabled: false, port: 7420, devices: [], home, seal: TEST_SEAL }), save: async () => {} },
-  })
-  expect(gateway.relayOwnerProof()).toEqual({ homeId: home.id, generation: 0, secretDigest: digestSecret(home.secret) })
-  expect(JSON.stringify(gateway.relayOwnerProof())).not.toContain(home.secret)
-  await gateway.stop()
-  const machine = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now,
-    random: fixedRandom(3), randomId: testIds(0), scope: fixtureScope(), placement: "relay-only", machineRoute: "a".repeat(26),
-    document: { load: async () => ({ enabled: false, port: 7420, devices: [], seal: TEST_SEAL }), save: async () => {} },
-  })
-  expect(machine.relayOwnerProof()).toBeUndefined()
-  await machine.stop()
 })

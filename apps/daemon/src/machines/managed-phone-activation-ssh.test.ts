@@ -40,7 +40,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   const runtime = createDaemonRuntime()
   const homeFile = gatewayDocumentAt(stateDirectory)
   await homeFile.save({ enabled: true, port: 7420, devices: [], grantRevision: 0,
-    home: { id: installationId, secret: "s".repeat(64) } })
+    home: { id: installationId } })
   const home = await createPhoneGateway({ lan: "on", timers: realClock, now: realClock.now, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),  scope: runtime.scope("services"), placement: "relay-only", document: homeFile })
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
@@ -295,7 +295,7 @@ test("phone-off setup may retreat an unpinned pending machine only after exact i
   const runtime = createDaemonRuntime()
   const homeFile = gatewayDocumentAt(stateDirectory)
   await homeFile.save({ enabled: false, port: 7420, devices: [], grantRevision: 0,
-    home: { id: installationId, secret: "s".repeat(64) } })
+    home: { id: installationId } })
   const ledger = await openMachineEndpointLedger({ stateDirectory, installationId })
   await ledger.ensure(machineId)
   await ledger.recordRoute(machineId, devboxRoute)

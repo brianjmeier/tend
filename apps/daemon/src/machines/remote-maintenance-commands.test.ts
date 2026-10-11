@@ -95,7 +95,7 @@ const openFixture = async (): Promise<Fixture> => {
       pairedAt: "2026-09-02T00:00:00.000Z",
       lastSeenVia: "away",
     }],
-    home: { id: "b".repeat(26), secret: "c".repeat(64) },
+    home: { id: "b".repeat(26) },
   }
 
   return {

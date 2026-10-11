@@ -26,7 +26,7 @@ test("an older enrolled endpoint without a managed grant token still appears pen
   try {
     await gateway.prepare(installationId)
     const home: GatewayDocument = { enabled: false, port: 7420, devices: [], grantRevision: 2,
-      home: { id: installationId, secret: "b".repeat(64) },
+      home: { id: installationId },
     }
     expect(gateway.status(home)).toEqual({ revision: 2, machines: [{ machineId: "old@linux", state: "pending" }] })
   } finally {

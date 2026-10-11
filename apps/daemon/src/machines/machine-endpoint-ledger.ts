@@ -5,7 +5,7 @@ import { dirname, join } from "node:path"
 
 import { isRemoteMachineId } from "./machine-id"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
-import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
@@ -83,7 +83,7 @@ const decodeRoute = (value: unknown): MachineEndpointRoute => {
       hasExactKeys(value, ["kind", "machineRouteId", "phoneActivationPending"]) ||
       hasExactKeys(value, ["kind", "machineRouteId", "fingerprint", "phoneActivationPending"])) ||
     typeof value.machineRouteId !== "string" ||
-    !RELAY_ROUTING_ID_PATTERN.test(value.machineRouteId) ||
+    !isRouteId(value.machineRouteId) ||
     (value.fingerprint !== undefined && (typeof value.fingerprint !== "string" || !FINGERPRINT.test(value.fingerprint))) ||
     (value.phoneActivationPending !== undefined && value.phoneActivationPending !== true)
   ) {
@@ -350,7 +350,7 @@ export const openMachineEndpointLedger = async (
     }),
     recordRoute: (machineId, machineRouteId) => serialize(async () => {
       assertUsable()
-      if (!isRemoteMachineId(machineId) || !RELAY_ROUTING_ID_PATTERN.test(machineRouteId)) throw refused()
+      if (!isRemoteMachineId(machineId) || !isRouteId(machineRouteId)) throw refused()
       const existing = document.machines.find(
         (candidate) => candidate.machineId === machineId,
       )

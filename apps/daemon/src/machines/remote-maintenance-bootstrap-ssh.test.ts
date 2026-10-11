@@ -8,7 +8,7 @@ import { mintSealKey } from "../phone/seal"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const binding = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), machineRouteId: "b".repeat(26), fingerprint: "c".repeat(32), daemonInstanceId: "remote-observed-instance" }
-const baseUrl = `https://relay.test/i/${binding.installationId}/m/${binding.machineRouteId}/`
+const baseUrl = `https://relay.test/r/${binding.machineRouteId}/pipe`
 const generation = "a".repeat(64)
 
 test("a station-heavy restart retries the pinned sealed route and proves device refusal", async () => {
@@ -17,7 +17,7 @@ test("a station-heavy restart retries the pinned sealed route and proves device 
   await probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl, expectedGeneration: generation, binding,
     sleep: async ms => { elapsed += ms },
     openLine: async (url, fingerprint) => {
-      expect(url).toBe(baseUrl.replace("https:", "wss:") + "pipe")
+      expect(url).toBe(baseUrl.replace("https:", "wss:"))
       expect(fingerprint).toBe(binding.fingerprint)
       if (elapsed < 15_000) throw new Error("machine offline")
       return { close: () => { closes++ }, closed: Promise.resolve({ code: 1000, reason: "" }), fetch: async path => {
@@ -31,9 +31,10 @@ test("a station-heavy restart retries the pinned sealed route and proves device 
   expect(closes).toBe(1)
 })
 
-test("a mismatched namespace never opens a relay connection", async () => {
+test("the legacy installation pipe path is refused and never opens a relay connection", async () => {
   let opened = 0
-  await expect(probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl: baseUrl.replace("/m/", "/h/"), expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => { opened++; throw new Error("unexpected") } })).rejects.toThrow("does not match")
+  const legacyBase = `https://relay.test/i/${binding.installationId}/m/${binding.machineRouteId}/`
+  await expect(probePhoneEndpoint({ clock: testClock({ startsAt: 0 }), baseUrl: legacyBase, expectedGeneration: generation, binding, sleep: async () => {}, openLine: async () => { opened++; throw new Error("unexpected") } })).rejects.toThrow("does not match")
   expect(opened).toBe(0)
 })
 

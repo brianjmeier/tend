@@ -44,7 +44,7 @@ describe("the gateway's wire shapes", () => {
   test("the home link carries what the relay said it was, and refuses a door that is not a word", () => {
     const told: GatewayStatus = {
       ...status,
-      away: { ...status.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe", "machine"] },
+      away: { ...status.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["pipe"] },
     }
     expect(decodeGatewayStatus(JSON.parse(JSON.stringify(told)))).toEqual(told)
     expect(() => decodeGatewayStatus({ ...status, away: { ...status.away, relayDoors: [7] } })).toThrow("away.relayDoors[0]")

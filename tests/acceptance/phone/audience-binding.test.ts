@@ -114,7 +114,7 @@ beforeAll(async () => {
       enabled: true,
       port: 7420,
       devices: [grant],
-      ...(isHome ? { home: { id: INSTALLATION, secret: "e".repeat(64) }, relayKey } : {}),
+      ...(isHome ? { home: { id: INSTALLATION }, relayKey } : {}),
     }
     const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
       scope,

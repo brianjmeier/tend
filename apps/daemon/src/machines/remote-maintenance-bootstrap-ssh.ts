@@ -44,12 +44,10 @@ export const probePhoneEndpoint = async (input: ProbePhoneEndpointInput): Promis
   }
   const routeDoor = parseRoutePath(base.pathname)
   const routePipe = routeDoor !== undefined && routeDoor.door === "pipe" && routeDoor.route === input.binding.machineRouteId
-  const legacy = base.pathname === `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/`
-  if (!routePipe && !legacy) {
+  if (!routePipe) {
     throw new Error("The machine phone route does not match its trusted binding.")
   }
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
-  if (legacy) base.pathname += "pipe"
   const signal = input.signal ?? new AbortController().signal
   const checkLease = () => { if (signal.aborted) throw probeCancelled() }
   const sleep = input.sleep ?? ((milliseconds: number, waiting: AbortSignal) => new Promise<void>((resolve, reject) => {

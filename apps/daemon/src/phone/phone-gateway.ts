@@ -20,7 +20,6 @@ import {
   createSessionLedger,
   decodePublicKey,
   decodeSessionProof,
-  digestSecret,
   sessionCookieLine,
   sessionCookieOf,
 } from "./device-sessions"
@@ -29,10 +28,7 @@ import { relayOriginOf } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneHomePlacement } from "./phone-home-placement"
-import {
-  type RandomSource,
-  type RelayIdentity,
-} from "./relay-identity"
+import type { RandomSource } from "../runtime/random"
 import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
 import {
   decodeRelayKey,
@@ -40,7 +36,7 @@ import {
   routeIdOf,
   type RelayKey,
 } from "../../../../packages/protocol/src/route-relay-wire"
-import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/home-id"
+import { isHomeId, mintInstallationId } from "../../../../packages/protocol/src/home-id"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
@@ -84,7 +80,7 @@ export type GatewayDevice = {
   readonly lastSeenVia?: GatewayDoor
 }
 
-export type HomeIdentity = RelayIdentity
+export type HomeIdentity = { readonly id: string }
 
 export type GatewayDocument = {
   readonly enabled: boolean
@@ -128,10 +124,7 @@ export type { RandomSource }
 
 export const mintHomeIdentity = async (
   random: RandomSource,
-): Promise<HomeIdentity> => {
-  const secret = Buffer.from(random(32)).toString("hex")
-  return { id: await homeIdFromSecret(secret), secret }
-}
+): Promise<HomeIdentity> => ({ id: await mintInstallationId(random) })
 
 export const mintPairingCode = (random: RandomSource): string => {
   const letters: string[] = []
@@ -261,10 +254,8 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
   const home =
     isRecord(value.home) &&
     typeof value.home.id === "string" &&
-    isHomeId(value.home.id) &&
-    typeof value.home.secret === "string" &&
-    value.home.secret.length >= 32
-      ? { id: value.home.id, secret: value.home.secret }
+    isHomeId(value.home.id)
+      ? { id: value.home.id }
       : undefined
   const seal = decodeSealKey(value.seal)
   const relayKey = decodeRelayKey(value.relayKey)
@@ -503,7 +494,6 @@ export type PhoneGateway = {
   rekey(): Promise<GatewayStatus>
   rearm(reason: RearmRequest): void
   home(): HomeIdentity
-  relayOwnerProof(): { homeId: string; generation: number; secretDigest: string } | undefined
   touch(deviceId: string, via?: GatewayDoor): Promise<void>
   pair(typed: string, name: string, publicKey: JsonWebKey): Promise<PairingOutcome>
   answerFromAway(request: Request): Promise<Response>
@@ -1337,9 +1327,6 @@ export const createPhoneGateway = async (options: {
       }
       return document.home
     },
-    relayOwnerProof: () => options.machineRoute !== undefined || document.home === undefined ? undefined : ({
-      homeId: document.home.id, generation: 0, secretDigest: digestSecret(document.home.secret),
-    }),
     setRelayUrl: (url) =>
       serialized(async () => {
         const typed = url === null ? "" : url.trim()

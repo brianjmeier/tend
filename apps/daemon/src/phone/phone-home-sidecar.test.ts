@@ -358,7 +358,7 @@ test("without an explicit remote selection, the Mac remains the only phone home"
         enabled: true,
         port: 0,
         devices: [],
-        home: { id: MAC_HOME, secret: "0".repeat(64) },
+        home: { id: MAC_HOME },
       },
     })
     remote = await spawnSidecar({
@@ -369,7 +369,7 @@ test("without an explicit remote selection, the Mac remains the only phone home"
         enabled: true,
         port: 0,
         devices: [],
-        home: { id: REMOTE_HOME, secret: "1".repeat(64) },
+        home: { id: REMOTE_HOME },
       },
     })
 
@@ -438,7 +438,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
             pairedAt: "2026-09-01T00:00:00.000Z",
           },
         ],
-        home: { id: MAC_HOME, secret: "0".repeat(64) },
+        home: { id: MAC_HOME },
         relayKey: await mintRelayKey(crypto.subtle),
       },
     })

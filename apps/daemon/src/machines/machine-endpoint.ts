@@ -2,7 +2,7 @@ import { isHomeId } from "../../../../packages/protocol/src/home-id"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
 import { isRemoteMachineId } from "./machine-id"
-import { RELAY_ROUTING_ID_PATTERN } from "../phone/relay-identity"
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 
@@ -58,7 +58,7 @@ export const decodeMachineSealBindingRequest = (value: unknown): MachineSealBind
   if (!isRecord(value) || !hasExactKeys(value, ["version", "machineId", "installationId", "machineRouteId"]) ||
       value.version !== 1 || !isRemoteMachineId(value.machineId) ||
       typeof value.installationId !== "string" || !isHomeId(value.installationId) ||
-      typeof value.machineRouteId !== "string" || !RELAY_ROUTING_ID_PATTERN.test(value.machineRouteId)) return undefined
+      typeof value.machineRouteId !== "string" || !isRouteId(value.machineRouteId)) return undefined
   return { version: 1, machineId: value.machineId, installationId: value.installationId, machineRouteId: value.machineRouteId }
 }
 export const decodeMachineSealBinding = (value: unknown, expected: MachineSealBindingRequest): MachineSealBinding | undefined => {

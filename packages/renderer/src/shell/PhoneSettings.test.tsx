@@ -219,14 +219,14 @@ describe("Settings → Phone", () => {
   test("the connected relay's build and doors stand in the link line, never under the address", async () => {
     const told = fakeGateway({
       ...on,
-      away: { ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe", "machine"] },
+      away: { ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["pipe"] },
     })
     const view = render(<PhoneSettings gateway={told} />)
     await view.findByRole("textbox", { name: "Relay" })
     const line = view.container.querySelector("[data-link-state]")!
     expect(line.textContent).toContain("connected")
     expect(line.textContent).toContain("relay build 0.0.1-alpha.31")
-    expect(line.textContent).toContain("doors hosts, pipe, machine")
+    expect(line.textContent).toContain("doors pipe")
     const address = view.container.querySelector("[data-relay-facts]")!
     expect(address.textContent).toBe("app's own")
     expect(address.textContent).not.toContain("relay build")
@@ -257,7 +257,7 @@ describe("Settings → Phone", () => {
             relay: "wss://relay.test/hosts",
             detail: "closed",
             relayBuild: "0.0.1-alpha.31",
-            relayDoors: ["hosts", "pipe"],
+            relayDoors: ["pipe"],
           },
         })}
       />,
@@ -271,7 +271,7 @@ describe("Settings → Phone", () => {
 
     const disabled = render(
       <LinkLine
-        link={{ ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["hosts", "pipe"] }}
+        link={{ ...on.away!, relayBuild: "0.0.1-alpha.31", relayDoors: ["pipe"] }}
         enabled={false}
         now={0}
       />,

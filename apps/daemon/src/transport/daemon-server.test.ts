@@ -89,7 +89,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolInputs" | "agentBridgeClosed" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolInputs" | "agentBridgeClosed" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "clock" | "randomId" | "listen" | "updates" | "report"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -3958,28 +3958,4 @@ describe("board comments over the wire", () => {
 
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
-})
-
-
-test("relay migration proof is available only to the private socket holder and carries no secret", async () => {
-  let reads = 0
-  const proof = { homeId: "b".repeat(26), generation: 0, secretDigest: "c".repeat(64) }
-  const { server, socketPath } = await startTestDaemon({}, undefined, {}, undefined, {
-    relayOwnerProof: () => { reads++; return proof },
-  })
-  const response = await call(socketPath, "/v1/relay-owner-proof")
-  expect(response.status).toBe(200)
-  expect(response.headers.get("cache-control")).toBe("no-store")
-  expect(await response.json()).toEqual(proof)
-  expect(reads).toBe(1)
-  const agent = await call(socketPath, "/v1/relay-owner-proof", { headers: { authorization: "Bearer token" } })
-  expect(agent.status).toBe(403)
-  const phone = await server.arm.wire(new Request("http://tend.local/v1/relay-owner-proof"),
-    "/v1/relay-owner-proof", { deviceId: "phone", name: "Phone" })
-  expect(phone.status).toBe(403)
-  expect((await call(socketPath, "/v1/relay-owner-proof?homeId=other")).status).toBe(400)
-  expect((await call(socketPath, "/v1/relay-owner-proof", { method: "POST" })).status).toBe(400)
-  expect(reads).toBe(1)
-  const unavailable = await startTestDaemon()
-  expect((await call(unavailable.socketPath, "/v1/relay-owner-proof")).status).toBe(404)
 })

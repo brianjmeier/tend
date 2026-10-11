@@ -1,6 +1,6 @@
 import { createRemoteUpdateLine, createUpdateLine } from "../transport/update-status"
 import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
-import { secureRandom } from "../phone/relay-identity"
+import { secureRandom } from "../runtime/random"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
 import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-log"
@@ -823,7 +823,6 @@ const boot = bootDaemonWithRollback({
       clock: { now: () => performance.now(), ...realTimers },
       attachmentBackend: createAttachmentPty({ sleep: (milliseconds) => Bun.sleep(milliseconds), randomId: () => crypto.randomUUID(), launchEnvironment }),
       ...(machineGrants === undefined ? {} : { machineGrants }),
-      ...(machineId !== "local" || gateway === undefined ? {} : { relayOwnerProof: () => gateway.relayOwnerProof() }),
       machineSealBinding: () => {
         if (!machineGatewayReady || machineKey === undefined || machineRoute === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint

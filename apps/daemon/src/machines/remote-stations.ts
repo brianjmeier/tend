@@ -855,8 +855,7 @@ export const createSshMachineGateway = (options: {
         throw new Error("The home grant lease is unavailable while phone access is off.")
       }
       const standing = await gatewayDocumentAt(options.stateDirectory).load()
-      if (!standing.enabled || expected.enabled !== true || standing.home?.id !== expected.home?.id ||
-          standing.home?.secret !== expected.home?.secret) {
+      if (!standing.enabled || expected.enabled !== true || standing.home?.id !== expected.home?.id) {
         throw new Error("The home grant lease is unavailable while phone access is off.")
       }
       return lease(expected, publish)

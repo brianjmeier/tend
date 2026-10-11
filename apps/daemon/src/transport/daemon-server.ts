@@ -257,8 +257,6 @@ export const startDaemonServer = async (options: {
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   /** Private managed-channel grant owner; never part of the SDK or phone arm. */
   machineGrants?: MachineGrantOwner
-  /** Nonsecret migration receipt from the local home owner, private socket only. */
-  relayOwnerProof?: () => { homeId: string; generation: number; secretDigest: string } | undefined
   publicationRpc?: (method: "list" | "read" | "settle" | "references" | "reconcile-authority", credential: string, input: unknown) => Promise<unknown>
   registerPublicationOwner?: (input: unknown) => Promise<unknown>
   listen?: DaemonListen
@@ -1499,15 +1497,6 @@ export const startDaemonServer = async (options: {
     if (request.method === "POST" && pathname === "/v1/source-publications/register-owner") {
       if (arm !== "socket") return errorResponse("Source publication registration is unavailable.")
       return admitRpc(request, "", phone, handleRegisterPublicationOwner)
-    }
-    if (pathname === "/v1/relay-owner-proof") {
-      if (arm !== "socket" || request.headers.has("authorization")) {
-        return errorResponse("Relay ownership proof belongs to the private desktop socket.", { status: 403, code: "relay-owner-private" })
-      }
-      if (request.method !== "GET" || new URL(request.url).search !== "") return errorResponse("The relay ownership proof request is invalid.")
-      if (!acceptingRpc) return infrastructureResponse()
-      const proof = options.relayOwnerProof?.()
-      return proof === undefined ? new Response(null, { status: 404 }) : Response.json(proof, { headers: { "cache-control": "no-store" } })
     }
     if (pathname === MACHINE_SEAL_BINDING_PATH) {
       if (arm !== "socket" || request.headers.has("authorization")) return errorResponse("Machine binding belongs to the private managed channel.", { status: 403, code: "machine-binding-private" })

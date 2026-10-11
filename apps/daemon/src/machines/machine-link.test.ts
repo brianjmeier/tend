@@ -62,8 +62,8 @@ const routeRelaySocket = (options: { origin?: string; base?: string; version?: s
       t: "hello",
       origin: options.origin ?? "https://relay.test",
       base: options.base ?? "",
-      ...(options.version === undefined ? {} : { version: options.version }),
-      ...(options.doors === undefined ? {} : { doors: options.doors }),
+      version: options.version ?? "0.0.1-test+machine-link",
+      doors: options.doors ?? ["pipe"],
     }),
   })
   const socket: LinkSocket = {

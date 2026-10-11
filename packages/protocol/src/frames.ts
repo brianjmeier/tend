@@ -1,22 +1,7 @@
 
-import type { RelayDoor } from "./relay-routes"
-
 export { HOME_ID_PATTERN } from "./home-id"
 
 export type RelayControl =
-  | { t: "auth"; hostId: string; secret: string; generation?: number }
-  | {
-      t: "machine-auth"
-      installationId: string
-      machineRouteId: string
-      generation: number
-      secret: string
-    }
-  | { t: "rotate"; generation: number; secret: string }
-  | { t: "rotated"; generation: number }
-  | { t: "hello"; origin: string; base: string; version?: string; doors?: readonly RelayDoor[] }
-  | { t: "ping"; nonce: number }
-  | { t: "pong"; nonce: number }
   | {
       t: "req"
       id: number
@@ -25,13 +10,9 @@ export type RelayControl =
       headers: Record<string, string>
       body?: string
     }
-  | { t: "code"; digest: string | null; expiresAt?: number }
   | { t: "res"; id: number; status: number; headers: Record<string, string> }
   | { t: "end"; id: number }
   | { t: "abort"; id: number }
-  | { t: "refused"; reason: string }
-  | { t: "pipe-open"; id: number }
-  | { t: "pipe-close"; id: number; code?: number; reason?: string }
 
 export const encodeChunk = (id: number, data: Uint8Array): Uint8Array => {
   const frame = new Uint8Array(4 + data.byteLength)

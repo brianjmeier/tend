@@ -5,7 +5,6 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
-import type { RelayControl } from "../../../../packages/protocol/src/frames"
 import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf } from "./relay-link"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { openSealedLine, LineClosed, type SealSocket } from "./seal-client"
@@ -83,7 +82,7 @@ const routeRelaySocket = (options: {
       t: "hello",
       origin: options.origin ?? "https://relay.test",
       base: options.base ?? "",
-      ...(options.version === undefined ? {} : { version: options.version }),
+      version: options.version ?? "0.0.1-test+home-link",
       ...(options.doors === undefined ? {} : { doors: options.doors }),
     }),
   })
@@ -146,39 +145,37 @@ describe("the home link", () => {
     expect(link.status().relayDoors).toBeUndefined()
   })
 
-  test("an older relay that says neither build nor doors is still a relay, and the line says unknown", async () => {
+  test("a route hello without doors is refused, never connected, and a pipe hello's facts are read", async () => {
+    const clock = manualTimers()
     const { key, route } = await mintedKey()
     const fake = routeRelaySocket({ base: `/r/${route}` })
-    const logged: string[] = []
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl: "wss://relay.test",
       key,
       route,
+      timers: clock.timers,
       dial: () => fake.socket,
       answer: async () => new Response("unused"),
-      log: { info: (message) => { logged.push(message) } },
     })
     running.push(link)
     link.connect()
     fake.emit("open")
     fake.challenge()
-    await until(() => link.status().state === "connected")
+    await until(() => clock.waits().includes(RELAY_LINK_HELLO_DEADLINE_MS))
+    clock.fire()
+    expect(link.status()).toMatchObject({ state: "failed", detail: "the relay did not greet in time" })
     expect(link.status().relayBuild).toBeUndefined()
     expect(link.status().relayDoors).toBeUndefined()
-    expect(logged).toEqual(["The relay link is up: wss://relay.test (build unknown, doors unknown)."])
+    void link.stop()
 
-    const hello = (said: Record<string, unknown>) =>
-      relayFactsOf({ t: "hello", origin: "o", base: "b", ...said } as Extract<RelayControl, { t: "hello" }>)
-    expect(hello({ version: "", doors: ["hosts", 7, "pipe"] })).toEqual({ doors: ["hosts", "pipe"] })
-    expect(hello({ doors: "hosts" })).toEqual({})
-    expect(hello({ doors: [] })).toEqual({})
-    expect(hello({ doors: [7, "cellar", "x".repeat(1024)] })).toEqual({})
-    expect(hello({ doors: ["pipe", "hosts", "hosts", "machine"] })).toEqual({ doors: ["hosts", "pipe", "machine"] })
-    expect(hello({ version: "0.0.1-alpha.31+1a2b3c4" })).toEqual({ build: "0.0.1-alpha.31+1a2b3c4" })
-    expect(hello({ version: "x".repeat(65) })).toEqual({})
-    expect(hello({ version: "a build\nwith a line" })).toEqual({})
-    expect(hello({ version: 31 })).toEqual({})
+    const hello = (version: unknown) =>
+      relayFactsOf({ t: "hello", origin: "o", base: "b", version: version as string, doors: ["pipe"] })
+    expect(hello("")).toEqual({ doors: ["pipe"] })
+    expect(hello("0.0.1-alpha.31+1a2b3c4")).toEqual({ build: "0.0.1-alpha.31+1a2b3c4", doors: ["pipe"] })
+    expect(hello("x".repeat(65))).toEqual({ doors: ["pipe"] })
+    expect(hello("a build\nwith a line")).toEqual({ doors: ["pipe"] })
+    expect(hello(31)).toEqual({ doors: ["pipe"] })
   })
 
   test("a home claims its route with its own key and a phone reaches it only through its sealed pipe", async () => {
