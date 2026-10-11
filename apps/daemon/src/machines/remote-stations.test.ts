@@ -80,6 +80,11 @@ import { createRemoteUserServicePlanAtRung, remoteUserServiceUnitIdentity } from
 import { MACHINE_GRANT_PATH, machineGrantDigest, type MachineGrantReceipt } from "./machine-device-grants"
 import { MACHINE_SEAL_BINDING_PATH } from "./machine-endpoint"
 
+const savedPinOf = (entry: { route: { kind: string; fingerprint?: string } } | undefined): string | undefined =>
+  entry?.route.kind === "recorded" ? entry.route.fingerprint : undefined
+const activationPendingOf = (entry: { route: { kind: string; phoneActivationPending?: true } } | undefined): true | undefined =>
+  entry?.route.kind === "recorded" ? entry.route.phoneActivationPending : undefined
+
 for (const failureAt of ["sync", "activate"] as const) for (const publicationSync of [true, false] as const) test(`unavailable host.${failureAt} with publication=${publicationSync} has the expected outcome`, async () => {
   const machineId = "brian@dev.internal"
   let syncs = 0, activations = 0
@@ -345,9 +350,10 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
     writeFile(join(directory, "tend-phone-probe-linux-x64.mjs"), probe, { mode: 0o600 })])
   const home = { enabled: true, port: 7420, devices: [], grantRevision: 0, home: { id: installationId, secret: "d".repeat(64) }, relayUrl: "ws://127.0.0.1:1/hosts" }
   await gatewayDocumentAt(stateDirectory).save(home)
-  const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory, mintIdentity: () => ({ id: "b".repeat(26), secret: "c".repeat(64) }) })
+  const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory })
   const ledger = await endpointLedgers.forInstallation(installationId)
-  await ledger.confirmEnrollment(await ledger.ensure(machineId))
+  await ledger.ensure(machineId)
+  await ledger.recordRoute(machineId, "b".repeat(26))
   const fingerprint = "e".repeat(32)
   if (phoneState === "existing") await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: "b".repeat(26), fingerprint, daemonInstanceId: "daemon-owned" })
   const calls: string[] = [], servers: ReturnType<typeof Bun.serve>[] = []
@@ -512,7 +518,7 @@ test("private SSH deployment and reads do not await a slow optional public phone
     expect(snapshots).toBe(1)
     world.refusePublic(new Error("owned relay unavailable"))
     expect(await (await machine.deployDaemon(() => {})).rpc("stations.list", {})).toEqual({ owned: true })
-    expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
+    expect(savedPinOf(world.ledger.entries()[0])).toBe("e".repeat(32))
   } finally { await world.close() }
 })
 
@@ -528,7 +534,7 @@ test("optional phone activation leaves a busy real gateway RPC and reader in the
     await waitPrivateFixture(() => world.leaseTurns() > before)
     expect(hold.signal()?.aborted).toBe(false)
     expect(world.calls).not.toContain("service-stop")
-    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    expect(activationPendingOf(world.ledger.entries()[0])).not.toBe(true)
     let snapshots = 0
     await client.readSnapshots({ onOpen: () => {}, onSnapshot: () => { snapshots++ }, onClosed: () => {} })
     expect(snapshots).toBe(1)
@@ -547,8 +553,8 @@ test("a home without its own machine greeting capability keeps optional activati
     expect(await client.rpc("stations.list", {})).toEqual({ owned: true })
     expect(world.calls).not.toContain("service-stop")
     expect(world.publicCalls()).toBe(0)
-    expect(world.ledger.entries()[0]?.fingerprint).toBeUndefined()
-    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    expect(savedPinOf(world.ledger.entries()[0])).toBeUndefined()
+    expect(activationPendingOf(world.ledger.entries()[0])).not.toBe(true)
   } finally { await world.close() }
 })
 
@@ -568,12 +574,12 @@ test("new home machine capability rearms one optional cutover without a reconnec
     world.gateway.rearmPhoneAccess()
     await stop.started
     expect(world.calls.filter(call => call === "service-stop")).toHaveLength(1)
-    expect(world.ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(activationPendingOf(world.ledger.entries()[0])).toBe(true)
     world.preventActivation()
     stop.finish()
     await waitPrivateFixture(() => world.leaseTurns() > 0)
     expect(world.calls.filter(call => call === "service-stop")).toHaveLength(2)
-    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    expect(activationPendingOf(world.ledger.entries()[0])).not.toBe(true)
   } finally { await world.close() }
 })
 
@@ -587,7 +593,7 @@ test("failed optional activation reissues only a newly proved private client aft
     await waitPrivateFixture(() => world.leaseTurns() > before)
     world.preventActivation()
     expect(world.calls).toContain("service-stop")
-    expect(world.ledger.entries()[0]?.phoneActivationPending).not.toBe(true)
+    expect(activationPendingOf(world.ledger.entries()[0])).not.toBe(true)
     expect(() => old.rpc("stations.list", {})).toThrow(/fenced/)
     const proofs = world.calls.filter(call => call === "tend-active-generation-proof").length
     const fresh = await machine.deployDaemon(() => {})
@@ -617,7 +623,7 @@ test("optional public proof coalesces across aliases and shutdown joins its reti
     expect(stopped).toBe(true)
     expect(world.publicCalls()).toBe(1)
     await expect(alias.deployDaemon(() => {})).rejects.toBeInstanceOf(MachineUnavailable)
-    expect(world.ledger.entries()[0]?.fingerprint).toBe("e".repeat(32))
+    expect(savedPinOf(world.ledger.entries()[0])).toBe("e".repeat(32))
   } finally { await world.close() }
 })
 
@@ -1376,9 +1382,9 @@ test("a home restart refuses managed client deployment while a durable phone act
   }, spawn: () => { throw new Error("A pending machine must not spawn SSH") } }
   try {
     await gatewayDocumentAt(stateDirectory).save({ enabled: false, port: 7420, devices: [], home })
-    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id,
-      mintIdentity: () => ({ id: "b".repeat(26), secret: "f".repeat(64) }) })
-    await ledger.confirmEnrollment(await ledger.ensure(machineId))
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: home.id })
+    await ledger.ensure(machineId)
+    await ledger.recordRoute(machineId, "b".repeat(26))
     await ledger.markPhoneActivationPending(machineId)
     for (let boot = 0; boot < 2; boot += 1) {
       const gateway = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory,

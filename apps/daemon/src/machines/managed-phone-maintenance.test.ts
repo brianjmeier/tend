@@ -3,7 +3,6 @@ import { expect, test } from "bun:test"
 import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
 import { routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 
@@ -18,6 +17,18 @@ const command = async (operation: string, args: readonly string[], stdin?: strin
   })
   const [code, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
   return { code, stdout, stderr }
+}
+
+const markerPath = (root: string) => join(root, "managed-phone-activation-v1.intent")
+const writeMarker = (root: string, machineId = MACHINE) =>
+  writeFile(markerPath(root), JSON.stringify({ machineId, installationId: INSTALLATION }), { mode: 0o600 })
+
+const mintKey = async (root: string, state: string, uid: string, machineId = MACHINE): Promise<string> => {
+  await writeMarker(root, machineId)
+  const minted = await command("endpoint-key", [state, uid, machineId, INSTALLATION, "mint"])
+  if (minted.code !== 0) throw new Error(`endpoint-key mint failed: ${minted.stderr}`)
+  await rm(markerPath(root))
+  return minted.stdout.slice("endpoint-key-v1 ".length, -1)
 }
 
 test("the compiled-operation contract proves only exact owner-private probe artifact bytes", async () => {
@@ -40,7 +51,7 @@ test("phone-off setup can prove three phone files absent without an enabled-home
   await chmod(state, 0o700)
   try {
     const answer = await command("phone-files", [state, String(process.getuid!()), "prepare"],
-      JSON.stringify({ gateway: "", relay: "", credential: "" }))
+      JSON.stringify({ gateway: "", relay: "", route: "" }))
     expect(answer).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
   } finally { await rm(state, { recursive: true, force: true }) }
 })
@@ -53,52 +64,84 @@ test("pending retry proves exact standing phone files and saved seal only when t
   const projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   const gateway = `${JSON.stringify(projection)}\n`
   const relay = "wss://relay.example/hosts\n"
-  const credential = "exact credential\n"
   const seal = await mintSealKey(crypto.subtle)
   const fingerprint = await sealFingerprint(crypto.subtle, seal.publicJwk)
-  const expected = JSON.stringify({ gateway, relay, credential })
-  const prove = (pin = fingerprint) => command("phone-files-prove", [state, uid, pin], expected)
   try {
+    const route = await mintKey(root, state, uid)
+    const expected = JSON.stringify({ gateway, relay, route })
+    const prove = (pin = fingerprint) => command("phone-files-prove", [state, uid, pin], expected)
     await writeFile(join(state, "gateway.json"), `${JSON.stringify({ ...projection, seal })}\n`, { mode: 0o600 })
     await writeFile(join(state, "relay.url"), relay, { mode: 0o600 })
-    await writeFile(join(state, "machine-endpoint-v1.json"), credential, { mode: 0o600 })
     expect((await prove()).stdout).toBe("phone-files-proved-v1\n")
     expect((await prove("a".repeat(32))).code).not.toBe(0)
-    await writeFile(join(root, "managed-phone-activation-v1.intent"), "pending\n", { mode: 0o600 })
+    await writeMarker(root)
     expect((await prove()).code).not.toBe(0)
+    await rm(markerPath(root))
+    expect((await prove(fingerprint)).stdout).toBe("phone-files-proved-v1\n")
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-
-test("existing-route adoption proves private credential, relay and seal without treating legacy grants as authority", async () => {
+test("existing-route adoption proves private key, relay and seal without treating legacy grants as authority", async () => {
   const root = await mkdtemp("/tmp/tend-maintenance-existing-")
   const state = join(root, "state")
   await mkdir(state, { mode: 0o700 })
   const uid = String(process.getuid!())
-  const intent = { machineId: "brian@dev.internal", installationId: "a".repeat(26),
-    machineRouteId: "b".repeat(26), generation: 0 as const, secret: "c".repeat(64), enrolled: true }
-  const credential = encodeMachineEndpointCredential(intent)
   const relay = "wss://relay.example/hosts\n"
   const seal = await mintSealKey(crypto.subtle)
   const fingerprint = await sealFingerprint(crypto.subtle, seal.publicJwk)
   const gateway = { enabled: true, port: 7420, devices: [], seal }
-  const prove = (pin = "unrecorded", expectedRelay = relay, expectedCredential = credential) =>
-    command("existing-phone-route", [state, uid, pin], JSON.stringify({ relay: expectedRelay, credential: expectedCredential }))
   try {
+    const route = await mintKey(root, state, uid)
+    const prove = (pin = "unrecorded", expectedRelay = relay, expectedRoute = route) =>
+      command("existing-phone-route", [state, uid, pin], JSON.stringify({ relay: expectedRelay, route: expectedRoute }))
     await writeFile(join(state, "gateway.json"), `${JSON.stringify(gateway)}\n`, { mode: 0o600 })
     await writeFile(join(state, "relay.url"), relay, { mode: 0o600 })
-    await writeFile(join(state, "machine-endpoint-v1.json"), credential, { mode: 0o600 })
     expect(await prove()).toMatchObject({ code: 0, stdout: `existing-phone-route-proved-v1 ${fingerprint}\n` })
     expect((await prove(fingerprint)).code).toBe(0)
     expect((await prove("a".repeat(32))).code).not.toBe(0)
     expect((await prove(fingerprint, "wss://foreign.example/hosts\n")).code).not.toBe(0)
-    expect((await prove(fingerprint, relay, encodeMachineEndpointCredential({ ...intent, machineRouteId: "d".repeat(26) }))).code).not.toBe(0)
-    await writeFile(join(state, "gateway.json"), JSON.stringify({ ...gateway, home: { id: intent.installationId, secret: intent.secret } }), { mode: 0o600 })
+    expect((await prove(fingerprint, relay, "b".repeat(26))).code).not.toBe(0)
+    await writeFile(join(state, "gateway.json"), JSON.stringify({ ...gateway, home: { id: INSTALLATION, secret: "c".repeat(64) } }), { mode: 0o600 })
     expect((await prove(fingerprint)).code).not.toBe(0)
     await writeFile(join(state, "gateway.json"), JSON.stringify(gateway), { mode: 0o600 })
-    await writeFile(join(root, "managed-phone-activation-v1.intent"), "pending", { mode: 0o600 })
+    await writeMarker(root)
     expect((await prove(fingerprint)).code).not.toBe(0)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("restore removes our own key and its incoming file, never another machine's", async () => {
+  const ours = await mkdtemp("/tmp/tend-maintenance-restore-ours-")
+  const foreign = await mkdtemp("/tmp/tend-maintenance-restore-foreign-")
+  const uid = String(process.getuid!())
+  const relay = "wss://relay.example/hosts\n"
+  const prepare = async (root: string, machineId: string): Promise<{ state: string; key: string; incoming: string }> => {
+    const state = join(root, "state")
+    await mkdir(state, { mode: 0o700 })
+    await writeMarker(root)
+    await writeFile(join(state, "gateway.json"), "gateway-bytes\n", { mode: 0o600 })
+    await writeFile(join(state, "relay.url"), relay, { mode: 0o600 })
+    const minted = await command("endpoint-key", [state, uid, machineId, INSTALLATION, "mint"])
+    if (minted.code !== 0) throw new Error(`endpoint-key mint failed: ${minted.stderr}`)
+    const key = join(state, "machine-endpoint-v2.json")
+    const incoming = `${key}.incoming`
+    await writeFile(incoming, "stale\n", { mode: 0o600 })
+    return { state, key, incoming }
+  }
+  const restore = (state: string) => command("phone-files", [state, uid, "restore"],
+    JSON.stringify({ gateway: "gateway-bytes\n", relay, route: "" }))
+  try {
+    const own = await prepare(ours, MACHINE)
+    expect((await restore(own.state)).stdout).toBe("managed-phone-inert-v1\n")
+    await expect(lstat(own.key)).rejects.toThrow()
+    await expect(lstat(own.incoming)).rejects.toThrow()
+
+    const other = await prepare(foreign, OTHER_MACHINE)
+    expect((await restore(other.state)).stdout).toBe("managed-phone-inert-v1\n")
+    expect((await lstat(other.key)).isFile()).toBe(true)
+  } finally {
+    await rm(ours, { recursive: true, force: true })
+    await rm(foreign, { recursive: true, force: true })
+  }
 })
 
 test("the devbox mints its own endpoint key only inside an activation and reports only its route", async () => {
@@ -111,7 +154,7 @@ test("the devbox mints its own endpoint key only inside an activation and report
     const absent = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
     expect(absent.code).not.toBe(0)
     expect(await readdir(state)).toEqual([])
-    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    await writeMarker(root)
     const minted = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
     expect(minted.code).toBe(0)
     expect(minted.stdout).toMatch(/^endpoint-key-v1 [a-z2-7]{26}\n$/)
@@ -129,7 +172,7 @@ test("a second mint and a read report the same route and leave the key untouched
   const uid = String(process.getuid!())
   const keyPath = join(state, "machine-endpoint-v2.json")
   try {
-    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    await writeMarker(root)
     const minted = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
     expect(minted.code).toBe(0)
     const bytes = await readFile(keyPath)
@@ -146,7 +189,7 @@ test("a key for another machine, a symlinked key and a stale incoming file are h
   const uid = String(process.getuid!())
   const keyPath = join(state, "machine-endpoint-v2.json")
   try {
-    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    await writeMarker(root)
     expect((await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])).code).toBe(0)
     expect((await command("endpoint-key", [state, uid, OTHER_MACHINE, INSTALLATION, "read"])).code).not.toBe(0)
 

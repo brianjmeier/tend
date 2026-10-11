@@ -16,24 +16,24 @@ const service = createRemoteUserServicePlan({ remoteUid: "1000", remoteHome: "/h
 const intent = createManagedPhoneActivationIntent({
   installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
   ownerUid: "1000", artifactGeneration: "c".repeat(64),
-  endpoint: { machineId, installationId, machineRouteId, generation: 0, secret: "f".repeat(64), enrolled: true },
+  endpoint: { machineId, installationId },
   gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
   relayUrl: "wss://relay.example/hosts",
 })
 const artifact = { path: `${service.daemon.active.directory}/phone-probe.mjs`, digest: "d".repeat(64), bytes: 100 }
-const plan = () => planManagedPhoneTransientProbe({ service, machineId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
+const plan = () => planManagedPhoneTransientProbe({ service, machineId, machineRouteId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
 
-test("activation fences and proves the persistent unit stopped before durable marker publication, then keeps it stopped through credential publication", async () => {
+test("activation fences and proves the persistent unit stopped before durable marker publication, then keeps it stopped through endpoint key publication", async () => {
   const calls: string[] = []
   const step = (name: string) => async () => { calls.push(name) }
   await prepareManagedPhoneTransientProbe({
     fenceManagedClient: step("fence"), stopPersistent: step("stop"), provePersistentStopped: step("stopped"),
     publishDurableIntent: step("publish marker"), observeExactIntent: step("observe marker"),
     publishProjection: step("publish projection"), publishRelay: step("publish relay"),
-    publishCredential: step("publish credential"),
+    mintEndpointKey: step("mint endpoint key"),
   })
   expect(calls).toEqual(["fence", "stop", "stopped", "publish marker", "observe marker", "stopped",
-    "publish projection", "publish relay", "publish credential", "stopped"])
+    "publish projection", "publish relay", "mint endpoint key", "stopped"])
 })
 
 test("a lost marker-publication answer cannot publish any phone file until the exact durable marker is observed", async () => {
@@ -43,7 +43,7 @@ test("a lost marker-publication answer cannot publish any phone file until the e
     fenceManagedClient: step("fence"), stopPersistent: step("stop"), provePersistentStopped: step("stopped"),
     publishDurableIntent: async () => { calls.push("publish marker"); throw new Error("answer lost") },
     observeExactIntent: step("observe marker"), publishProjection: step("publish projection"),
-    publishRelay: step("publish relay"), publishCredential: step("publish credential"),
+    publishRelay: step("publish relay"), mintEndpointKey: step("mint endpoint key"),
   })).rejects.toThrow("answer lost")
   expect(calls).toEqual(["fence", "stop", "stopped", "publish marker"])
 })
@@ -66,7 +66,7 @@ test("the probe plan can start only a distinct phone-only artifact in a bounded 
 })
 
 test("the ordinary daemon bundle, unpinned artifact, indefinite runtime and foreign marker cannot become a probe", () => {
-  const base = { service, machineId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 }
+  const base = { service, machineId, machineRouteId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 }
   expect(() => planManagedPhoneTransientProbe({ ...base, artifact: { ...artifact, path: service.daemon.active.bundlePath } })).toThrow(/phone-only/)
   expect(() => planManagedPhoneTransientProbe({ ...base, artifact: { ...artifact, digest: "unverified" } })).toThrow(/phone-only/)
   expect(() => planManagedPhoneTransientProbe({ ...base, maximumSeconds: 0 })).toThrow(/phone-only/)

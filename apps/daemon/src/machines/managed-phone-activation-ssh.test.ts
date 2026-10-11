@@ -5,7 +5,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createPhoneGateway, gatewayDocumentAt } from "../phone/phone-gateway"
 import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifact-generation"
-import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { openMachineEndpointLedger, recordedRouteOf } from "./machine-endpoint-ledger"
 import { machinePhoneCatalog } from "./machine-phone-catalog"
 import type { MachineSealBinding } from "./machine-endpoint"
 import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
@@ -16,6 +16,7 @@ import { createRemoteUserServicePlan } from "./remote-user-service"
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
+const devboxRoute = "e".repeat(26)
 const runtimeDigest = "c".repeat(64), bundleDigest = "d".repeat(64)
 const generation = deriveArtifactGeneration(runtimeDigest, bundleDigest)
 const descriptor: LinuxArtifactDescriptor = { version: 1,
@@ -25,9 +26,17 @@ const descriptor: LinuxArtifactDescriptor = { version: 1,
   phoneProbeBundle: { sha256: "f".repeat(64), bytes: 100 },
 }
 
+const routeOf = (intent: { route: { kind: string } }) => {
+  if (intent.route.kind !== "recorded") throw new Error("The machine endpoint is not recorded.")
+  return intent.route as Readonly<{ kind: "recorded"; machineRouteId: string; fingerprint?: string; phoneActivationPending?: true }>
+}
+
 const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre-marker stop" |
   "pin answer lost" | "pending clear answer lost" | "normal binding", recoveryFails = false) => {
   const stateDirectory = await mkdtemp("/tmp/tend-first-phone-activation-")
+  const originalFetch = globalThis.fetch
+  let relayEnrollmentRequests = 0
+  globalThis.fetch = (async (...arguments_) => { relayEnrollmentRequests += 1; return originalFetch(...arguments_) }) as typeof fetch
   const runtime = createDaemonRuntime()
   const homeFile = gatewayDocumentAt(stateDirectory)
   await homeFile.save({ enabled: true, port: 7420, devices: [], grantRevision: 0,
@@ -81,7 +90,12 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
         return { exitCode: 0, stdout: "tend-machine-gateway-published\n", stderr: "" }
       }
       if (argv[4]?.endsWith("/relay.url")) { calls.push("publish relay"); expect(marker && stopped).toBe(true); return { exitCode: 0, stdout: "", stderr: "" } }
-      if (argv[4]?.endsWith("/machine-endpoint-v1.json")) { calls.push("publish credential"); expect(marker && stopped).toBe(true); return { exitCode: 0, stdout: "", stderr: "" } }
+      if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key") {
+        calls.push("mint endpoint key")
+        expect(marker && stopped).toBe(true)
+        routeId = devboxRoute
+        return { exitCode: 0, stdout: `endpoint-key-v1 ${devboxRoute}\n`, stderr: "" }
+      }
       throw new Error(`Unexpected SSH command: ${argv.join(" ")}`)
     },
   } as unknown as SshConnection
@@ -100,7 +114,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
       calls.push("release clients")
       expect(token).toBe(currentFence)
       const saved = await openMachineEndpointLedger({ stateDirectory, installationId })
-      expect(saved.entries()[0]?.phoneActivationPending).toBeUndefined()
+      expect(saved.entries()[0]!.route.phoneActivationPending).toBeUndefined()
       fenced = false
     },
     operations: {
@@ -117,11 +131,6 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
         return true
       },
       provePersistent: async () => { calls.push("prove persistent"); return { mainPid: "42" } },
-      enroll: async ({ intent }: { intent: { installationId: string; machineRouteId: string; generation: 0 } }) => {
-        calls.push("enroll route")
-        routeId = intent.machineRouteId
-        return { installationId: intent.installationId, machineRouteId: intent.machineRouteId, generation: intent.generation }
-      },
       provePersistentStopped: async () => { calls.push("prove stopped"); expect(stopped).toBe(true) },
       provePersistentInert: async () => { calls.push("prove inert"); expect(marker && phoneFiles && !stopped).toBe(true) },
       probeTransient: async () => {
@@ -149,15 +158,17 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
     },
   }
   return { input, calls, state: () => ({ marker, phoneFiles, fenced, stopped }),
+    relayEnrollmentRequests: () => relayEnrollmentRequests,
+    mintedRoute: () => routeId,
     allowNormalBinding: () => { failNormalBinding = false },
     setPartialPhoneFiles: () => { phoneFiles = true },
     seedPendingWithoutPin: async () => {
-      const ledger = await openMachineEndpointLedger({ stateDirectory, installationId })
-      const fresh = await ledger.ensure(machineId)
-      await ledger.confirmEnrollment(fresh)
-      await ledger.markPhoneActivationPending(machineId)
+      const seeded = await openMachineEndpointLedger({ stateDirectory, installationId })
+      await seeded.ensure(machineId)
+      await seeded.recordRoute(machineId, devboxRoute)
+      await seeded.markPhoneActivationPending(machineId)
     },
-    cleanup: async () => { await home.stop(); await runtime.dispose(); await rm(stateDirectory, { recursive: true, force: true }) } }
+    cleanup: async () => { globalThis.fetch = originalFetch; await home.stop(); await runtime.dispose(); await rm(stateDirectory, { recursive: true, force: true }) } }
 }
 
 test("first phone activation keeps the grant lease through marker, joined transient, pin and normal route proof", async () => {
@@ -166,11 +177,16 @@ test("first phone activation keeps the grant lease through marker, joined transi
     const normal = await activateManagedPhoneOverSsh(world.input)
     expect(normal.daemonInstanceId).toBe("normal-daemon")
     expect(world.calls.indexOf("publish marker")).toBeLessThan(world.calls.indexOf("publish projection"))
+    expect(world.calls.indexOf("publish relay")).toBeLessThan(world.calls.indexOf("mint endpoint key"))
     expect(world.calls.indexOf("transient stopped and joined")).toBeLessThan(world.calls.indexOf("clear marker"))
     expect(world.calls.indexOf("clear marker")).toBeLessThan(world.calls.indexOf("read normal binding"))
     expect(world.calls.at(-1)).toBe("release clients")
+    expect(world.calls).not.toContain("publish credential")
+    expect(world.relayEnrollmentRequests()).toBe(0)
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.fingerprint).toBe("b".repeat(32))
+    expect(recordedRouteOf(ledger.entries()[0]!)).toBe(devboxRoute)
+    expect(routeOf(ledger.entries()[0]!).fingerprint).toBe("b".repeat(32))
+    expect(world.mintedRoute()).toBe(devboxRoute)
     expect(world.state()).toEqual({ marker: false, phoneFiles: true, fenced: false, stopped: false })
   } finally { await world.cleanup() }
 })
@@ -194,7 +210,7 @@ test("a lost marker write answer runs exact same-turn recovery before any phone 
     expect(world.calls).toContain("exact recovery")
     expect(world.calls).toContain("release clients")
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(ledger.entries()[0]!.route.phoneActivationPending).toBeUndefined()
     expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: false, stopped: false })
   } finally { await world.cleanup() }
 })
@@ -203,9 +219,9 @@ test("a pre-marker stop failure clears pending only after absent files and ordin
   const world = await harness("pre-marker stop")
   try {
     await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation command was refused/)
-    expect(world.calls.indexOf("ordinary phone route inert")).toBeLessThan(world.calls.indexOf("release clients"))
+    expect(world.calls.indexOf("inert files absent")).toBeLessThan(world.calls.indexOf("release clients"))
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(ledger.entries()[0]!.route.phoneActivationPending).toBeUndefined()
     expect(world.state()).toEqual({ marker: false, phoneFiles: false, fenced: false, stopped: false })
   } finally { await world.cleanup() }
 })
@@ -215,8 +231,8 @@ test("an ambiguous persisted pin after a lost confirmation stays fenced for expl
   try {
     await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation and safe recovery both failed/)
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.fingerprint).toBe("b".repeat(32))
-    expect(ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(routeOf(ledger.entries()[0]!).fingerprint).toBe("b".repeat(32))
+    expect(routeOf(ledger.entries()[0]!).phoneActivationPending).toBe(true)
     expect(world.calls).not.toContain("release clients")
     expect(world.state().fenced).toBe(true)
   } finally { await world.cleanup() }
@@ -227,7 +243,7 @@ test("a pending clear that committed but lost its answer never releases the unce
   try {
     await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow(/activation and safe recovery both failed/)
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(ledger.entries()[0]!.route.phoneActivationPending).toBeUndefined()
     expect(world.calls).not.toContain("release clients")
     expect(world.state().fenced).toBe(true)
   } finally { await world.cleanup() }
@@ -238,7 +254,7 @@ test("post-clear normal-route failure reports no success and keeps the durable p
   try {
     await expect(activateManagedPhoneOverSsh(world.input)).rejects.toThrow("normal binding unavailable")
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.fingerprint).toBe("b".repeat(32))
+    expect(routeOf(ledger.entries()[0]!).fingerprint).toBe("b".repeat(32))
     expect(world.calls).not.toContain("release clients")
     expect(world.state()).toEqual({ marker: false, phoneFiles: true, fenced: true, stopped: false })
     expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.example/hosts",
@@ -257,7 +273,7 @@ test("a pending pinned machine with no marker re-proves exact standing files wit
     expect(world.calls.filter(call => call === "publish marker" || call === "publish projection")).toEqual(published)
     expect(world.calls).toContain("prove exact standing phone files")
     const ledger = await openMachineEndpointLedger({ stateDirectory: world.input.stateDirectory, installationId })
-    expect(ledger.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(ledger.entries()[0]!.route.phoneActivationPending).toBeUndefined()
     expect(world.state()).toEqual({ marker: false, phoneFiles: true, fenced: false, stopped: false })
   } finally { await world.cleanup() }
 })
@@ -281,8 +297,8 @@ test("phone-off setup may retreat an unpinned pending machine only after exact i
   await homeFile.save({ enabled: false, port: 7420, devices: [], grantRevision: 0,
     home: { id: installationId, secret: "s".repeat(64) } })
   const ledger = await openMachineEndpointLedger({ stateDirectory, installationId })
-  const fresh = await ledger.ensure(machineId)
-  await ledger.confirmEnrollment(fresh)
+  await ledger.ensure(machineId)
+  await ledger.recordRoute(machineId, devboxRoute)
   await ledger.markPhoneActivationPending(machineId)
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
@@ -313,13 +329,13 @@ test("phone-off setup may retreat an unpinned pending machine only after exact i
     await expect(retreatPendingManagedPhoneOverSsh(input)).rejects.toThrow()
     expect(calls).toEqual(["fence", "marker absent", "stop persistent", "persistent stopped", "files absent"])
     expect(fenced).toBe(true)
-    expect(ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(routeOf(ledger.entries()[0]!).phoneActivationPending).toBe(true)
     calls.length = 0
     partialFiles = false
     marker = true
     await expect(retreatPendingManagedPhoneOverSsh(input)).rejects.toThrow()
     expect(calls).toEqual(["fence", "marker absent"])
-    expect(ledger.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(routeOf(ledger.entries()[0]!).phoneActivationPending).toBe(true)
     calls.length = 0
     marker = false
     await retreatPendingManagedPhoneOverSsh(input)
@@ -327,7 +343,7 @@ test("phone-off setup may retreat an unpinned pending machine only after exact i
       "persistent exact", "phone inert", "release"])
     expect(fenced).toBe(false)
     const reopened = await openMachineEndpointLedger({ stateDirectory, installationId })
-    expect(reopened.entries()[0]?.phoneActivationPending).toBeUndefined()
+    expect(routeOf(reopened.entries()[0]!).phoneActivationPending).toBeUndefined()
   } finally { await runtime.dispose(); await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
@@ -344,12 +360,13 @@ test("first activation joins the current grant ACK under the home lease before f
   } finally { await world.cleanup() }
 })
 
-test("an unacknowledged grant revision publishes no phone marker or credential", async () => {
+test("an unacknowledged grant revision publishes no phone marker or route", async () => {
   const world = await harness()
   try {
     await expect(activateManagedPhoneOverSsh({ ...world.input, synchronizeGrants: async () => { throw new Error("grant ACK pending") } })).rejects.toThrow(/grant ACK pending/)
     expect(world.calls).not.toContain("fence clients")
     expect(world.calls).not.toContain("publish marker")
     expect(world.calls).not.toContain("publish credential")
+    expect(world.calls).not.toContain("mint endpoint key")
   } finally { await world.cleanup() }
 })

@@ -1,12 +1,14 @@
 import { expect, test } from "bun:test"
-import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
+import { encodeMachineEndpointKey, routeOfMachineEndpointKey } from "./machine-endpoint-key"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { mintSealKey } from "../phone/seal"
 const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
-const run = async (root: string, action: "prepare" | "restore", gateway: string, relay: string, credential: string) => {
+const run = async (root: string, action: "prepare" | "restore", gateway: string, relay: string, route: string) => {
   const { argv, stdin } = managedPhoneFilesCommand({
     runtimePath: process.execPath,
     stateDirectory: root,
@@ -14,7 +16,7 @@ const run = async (root: string, action: "prepare" | "restore", gateway: string,
     action,
     gateway,
     relay,
-    credential,
+    route,
   })
   const child = Bun.spawn([process.execPath, sourceLauncher, ...argv.slice(1)], { stdin: new Blob([stdin]), stdout: "pipe", stderr: "pipe" })
   const [exitCode, stdout, stderr] = await Promise.all([
@@ -24,19 +26,27 @@ const run = async (root: string, action: "prepare" | "restore", gateway: string,
 }
 
 test("later activation admits only an inert persistent state and restore removes exact publications", async () => {
-  const root = await mkdtemp("/tmp/tend-managed-phone-files-")
-  await chmod(root, 0o700)
+  const home = await mkdtemp("/tmp/tend-managed-phone-files-")
+  const state = join(home, "state")
+  await mkdir(state, { recursive: true, mode: 0o700 })
+  await chmod(home, 0o700)
+  const machineId = "brian@dev.internal"
+  const installationId = "a".repeat(26)
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const key = { version: 2 as const, machineId, installationId, relayKey }
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
   const gateway = JSON.stringify({ enabled: true, port: 7420, devices: [], grantRevision: 0 }) + "\n"
   const relay = "wss://relay.example/hosts\n"
-  const credential = "private credential\n"
+  const marker = `${JSON.stringify({ machineId, installationId })}\n`
   try {
-    expect((await run(root, "prepare", gateway, relay, credential)).exitCode).toBe(0)
-    await writeFile(join(root, "gateway.json"), gateway, { mode: 0o600 })
-    await writeFile(join(root, "relay.url"), relay, { mode: 0o600 })
-    await writeFile(join(root, "machine-endpoint-v1.json"), credential, { mode: 0o600 })
-    expect((await run(root, "restore", gateway, relay, credential)).exitCode).toBe(0)
-    expect((await run(root, "prepare", gateway, relay, credential)).exitCode).toBe(0)
-  } finally { await rm(root, { recursive: true, force: true }) }
+    expect((await run(state, "prepare", gateway, relay, "")).exitCode).toBe(0)
+    await writeFile(join(state, "gateway.json"), gateway, { mode: 0o600 })
+    await writeFile(join(state, "relay.url"), relay, { mode: 0o600 })
+    await writeFile(join(state, "machine-endpoint-v2.json"), encodeMachineEndpointKey(key), { mode: 0o600 })
+    await writeFile(join(home, "managed-phone-activation-v1.intent"), marker, { mode: 0o600 })
+    expect((await run(state, "restore", gateway, relay, route)).exitCode).toBe(0)
+    expect((await run(state, "prepare", gateway, relay, "")).exitCode).toBe(0)
+  } finally { await rm(home, { recursive: true, force: true }) }
 })
 
 test("restart with an interrupted or foreign publication refuses without deleting it", async () => {
@@ -44,13 +54,13 @@ test("restart with an interrupted or foreign publication refuses without deletin
   await chmod(root, 0o700)
   const gateway = JSON.stringify({ enabled: true, port: 7420, devices: [], grantRevision: 0 }) + "\n"
   const relay = "wss://relay.example/hosts\n"
-  const credential = "private credential\n"
+  const key = "foreign key\n"
   try {
     await writeFile(join(root, "gateway.json"), gateway, { mode: 0o600 })
-    expect((await run(root, "prepare", gateway, relay, credential)).exitCode).not.toBe(0)
-    await writeFile(join(root, "machine-endpoint-v1.json"), "foreign\n", { mode: 0o600 })
-    expect((await run(root, "restore", gateway, relay, credential)).exitCode).not.toBe(0)
-    expect(await readFile(join(root, "machine-endpoint-v1.json"), "utf8")).toBe("foreign\n")
+    expect((await run(root, "prepare", gateway, relay, "")).exitCode).not.toBe(0)
+    await writeFile(join(root, "machine-endpoint-v2.json"), key, { mode: 0o600 })
+    expect((await run(root, "restore", gateway, relay, "")).exitCode).not.toBe(0)
+    expect(await readFile(join(root, "machine-endpoint-v2.json"), "utf8")).toBe(key)
     expect(await readFile(join(root, "gateway.json"), "utf8")).toBe(gateway)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
@@ -61,17 +71,17 @@ test("rollback accepts only the machine's valid added seal and refuses unsafe fi
   const projection = { enabled: true, port: 7420, devices: [], grantRevision: 0 }
   const gateway = JSON.stringify(projection) + "\n"
   const relay = "wss://relay.example/hosts\n"
-  const credential = "private credential\n"
+  const route = ""
   try {
     const seal = await mintSealKey(crypto.subtle)
     await writeFile(join(root, "gateway.json"), JSON.stringify({ ...projection, seal }) + "\n", { mode: 0o600 })
-    expect((await run(root, "restore", gateway, relay, credential)).exitCode).toBe(0)
+    expect((await run(root, "restore", gateway, relay, route)).exitCode).toBe(0)
     await writeFile(join(root, "gateway.json"), JSON.stringify({ ...projection, seal: { corrupt: true } }) + "\n", { mode: 0o600 })
-    expect((await run(root, "restore", gateway, relay, credential)).exitCode).not.toBe(0)
+    expect((await run(root, "restore", gateway, relay, route)).exitCode).not.toBe(0)
     expect(await readFile(join(root, "gateway.json"), "utf8")).toContain("corrupt")
     await rm(join(root, "gateway.json"))
     await writeFile(join(root, "relay.url"), relay, { mode: 0o644 })
-    expect((await run(root, "prepare", gateway, relay, credential)).exitCode).not.toBe(0)
+    expect((await run(root, "prepare", gateway, relay, route)).exitCode).not.toBe(0)
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 

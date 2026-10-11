@@ -18,7 +18,7 @@ describe("remote daemon plan", () => {
       stationsPath: "/tmp/tend-daemon-1000/hosted-stations",
       machineEndpoint: {
         credentialPath:
-          "/tmp/tend-daemon-1000/machine-endpoint-v1.json",
+          "/tmp/tend-daemon-1000/machine-endpoint-v2.json",
       },
       provision: {
         gatePath: "/tmp/tend-daemon-1000/provision.gate",
@@ -103,7 +103,7 @@ describe("remote daemon plan", () => {
       stations:
         "/home/brian/.local/share/dev.michiadas.tend/state/hosted-stations",
       credential:
-        "/home/brian/.local/share/dev.michiadas.tend/state/machine-endpoint-v1.json",
+        "/home/brian/.local/share/dev.michiadas.tend/state/machine-endpoint-v2.json",
     })
     expect(plan.process.argv).toEqual([
       "/home/brian/.local/share/dev.michiadas.tend/active/runtime",

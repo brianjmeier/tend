@@ -9,8 +9,9 @@ import { basename, dirname, resolve } from "node:path"
 import { isRemoteMachineId } from "./machine-id"
 import { sealFingerprint } from "../phone/seal"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
-import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
+import { isRouteId, mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import {
+  decodeMachineEndpointKey,
   encodeMachineEndpointKey,
   machineEndpointKeyPath,
   readMachineEndpointKey,
@@ -181,6 +182,17 @@ const gatewayPublish = async (args: readonly string[]): Promise<void> => {
   process.stdout.write("tend-machine-gateway-published\n")
 }
 
+const machineEndpointKeyFromSource = (source: Uint8Array): MachineEndpointKey => {
+  let text: string
+  try { text = new TextDecoder("utf-8", { fatal: true }).decode(source) } catch { throw refused() }
+  let parsed: unknown
+  try { parsed = JSON.parse(text) } catch { throw refused() }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) throw refused()
+  const stored = parsed as Record<string, unknown>
+  if (typeof stored.machineId !== "string" || typeof stored.installationId !== "string") throw refused()
+  return decodeMachineEndpointKey(text, { machineId: stored.machineId, installationId: stored.installationId })
+}
+
 const phoneFiles = async (args: readonly string[]): Promise<void> => {
   if (args.length < 3 || args.length > 4) refused()
   const [root, uidText, action, expectedFingerprint] = args as [string, string, string, string | undefined]
@@ -191,10 +203,11 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   const source = await readInput(1_056_768)
   let expected: unknown
   try { expected = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(source)) } catch { refused() }
-  if (!exact(expected, ["gateway", "relay", "credential"]) ||
+  if (!exact(expected, ["gateway", "relay", "route"]) ||
       typeof expected.gateway !== "string" || typeof expected.relay !== "string" ||
-      typeof expected.credential !== "string") refused()
-  const values = expected as Record<"gateway" | "relay" | "credential", string>
+      typeof expected.route !== "string") refused()
+  const values = expected as Record<"gateway" | "relay" | "route", string>
+  if (values.route !== "" && !isRouteId(values.route)) refused()
   const directory = await privateDirectory(root, uid)
   const marker = `${dirname(root)}/managed-phone-activation-v1.intent`
   const noMarker = async () => {
@@ -204,12 +217,11 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   if (pinned) {
     await noMarker()
   }
-  const paths = ["gateway.json", "relay.url", "machine-endpoint-v1.json"].map(name => `${root}/${name}`)
-  const observed: Array<{ stat: Stats; text: string } | undefined> = []
+  const paths = ["gateway.json", "relay.url", "machine-endpoint-v2.json"].map(name => `${root}/${name}`)
+  const observed: Array<{ stat: Stats; source: Uint8Array } | undefined> = []
   for (const path of paths) {
     try {
-      const { stat, source: bytes } = await stableFile(path, uid, 1_048_576)
-      observed.push({ stat, text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) })
+      observed.push(await stableFile(path, uid, 1_048_576))
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error
       observed.push(undefined)
@@ -222,32 +234,51 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   }
   if (pinned && observed.some(value => value === undefined)) refused()
   let provedFingerprint: string | undefined
-  for (let index = 0; index < observed.length; index += 1) {
-    const entry = observed[index]
-    if (entry === undefined) continue
-    const wanted = [values.gateway, values.relay, values.credential][index]!
-    if (index !== 0 && entry.text !== wanted) refused()
-    if (index !== 0) continue
-    if (entry.text === wanted) { if (pinned) refused(); continue }
-    let published: unknown, projection: unknown
-    try { published = JSON.parse(entry.text); projection = JSON.parse(wanted) } catch { refused() }
-    if (!exact(published, ["enabled", "port", "devices", "grantRevision", "seal"]) ||
-        !exact(projection, ["enabled", "port", "devices", "grantRevision"])) refused()
-    const publishedRecord = published as Record<string, unknown>, projectionRecord = projection as Record<string, unknown>
-    const comparable = (value: Record<string, unknown>) => JSON.stringify({ enabled: value.enabled, port: value.port,
-      devices: value.devices, grantRevision: value.grantRevision })
-    if (comparable(publishedRecord) !== comparable(projectionRecord)) refused()
-    const seal = publishedRecord.seal
-    if (!exact(seal, ["privateJwk", "publicJwk"]) || typeof seal.privateJwk !== "object" || seal.privateJwk === null ||
-        typeof seal.publicJwk !== "object" || seal.publicJwk === null || "d" in seal.publicJwk ||
-        Reflect.get(seal.privateJwk, "x") !== Reflect.get(seal.publicJwk, "x") ||
-        Reflect.get(seal.privateJwk, "y") !== Reflect.get(seal.publicJwk, "y")) refused()
-    const storedSeal = seal as Record<string, unknown>
-    try {
-      await crypto.subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
-      await crypto.subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
-      provedFingerprint = await sealFingerprint(crypto.subtle, storedSeal.publicJwk as JsonWebKey)
-    } catch { refused() }
+  const gatewayEntry = observed[0]
+  if (gatewayEntry !== undefined) {
+    const gatewayText = new TextDecoder("utf-8", { fatal: true }).decode(gatewayEntry.source)
+    if (gatewayText === values.gateway) {
+      if (pinned) refused()
+    } else {
+      let published: unknown, projection: unknown
+      try { published = JSON.parse(gatewayText); projection = JSON.parse(values.gateway) } catch { refused() }
+      if (!exact(published, ["enabled", "port", "devices", "grantRevision", "seal"]) ||
+          !exact(projection, ["enabled", "port", "devices", "grantRevision"])) refused()
+      const publishedRecord = published as Record<string, unknown>, projectionRecord = projection as Record<string, unknown>
+      const comparable = (value: Record<string, unknown>) => JSON.stringify({ enabled: value.enabled, port: value.port,
+        devices: value.devices, grantRevision: value.grantRevision })
+      if (comparable(publishedRecord) !== comparable(projectionRecord)) refused()
+      const seal = publishedRecord.seal
+      if (!exact(seal, ["privateJwk", "publicJwk"]) || typeof seal.privateJwk !== "object" || seal.privateJwk === null ||
+          typeof seal.publicJwk !== "object" || seal.publicJwk === null || "d" in seal.publicJwk ||
+          Reflect.get(seal.privateJwk, "x") !== Reflect.get(seal.publicJwk, "x") ||
+          Reflect.get(seal.privateJwk, "y") !== Reflect.get(seal.publicJwk, "y")) refused()
+      const storedSeal = seal as Record<string, unknown>
+      try {
+        await crypto.subtle.importKey("jwk", storedSeal.privateJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"])
+        await crypto.subtle.importKey("jwk", storedSeal.publicJwk as JsonWebKey, { name: "ECDH", namedCurve: "P-256" }, false, [])
+        provedFingerprint = await sealFingerprint(crypto.subtle, storedSeal.publicJwk as JsonWebKey)
+      } catch { refused() }
+    }
+  }
+  const relayEntry = observed[1]
+  if (relayEntry !== undefined && new TextDecoder("utf-8", { fatal: true }).decode(relayEntry.source) !== values.relay) refused()
+  let removeKey = false
+  const keyEntry = observed[2]
+  if (keyEntry !== undefined) {
+    const key = machineEndpointKeyFromSource(keyEntry.source)
+    const keyRoute = await routeOfMachineEndpointKey(crypto.subtle, key)
+    if (pinned) {
+      if (values.route === "" || keyRoute !== values.route) refused()
+    } else {
+      const { source: markerSource } = await stableFile(marker, uid, 1_100_000)
+      let markerValue: unknown
+      try { markerValue = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(markerSource)) } catch { refused() }
+      if (typeof markerValue !== "object" || markerValue === null || Array.isArray(markerValue)) refused()
+      const markerRecord = markerValue as Record<string, unknown>
+      if (key.machineId === markerRecord.machineId && key.installationId === markerRecord.installationId &&
+          (values.route === "" || keyRoute === values.route)) removeKey = true
+    }
   }
   if (pinned) {
     if (provedFingerprint !== expectedFingerprint) refused()
@@ -262,12 +293,19 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   }
   const currentDirectory = await privateDirectory(root, uid)
   if (currentDirectory.dev !== directory.dev || currentDirectory.ino !== directory.ino) refused()
-  for (const index of [2, 1, 0]) {
+  const removeAt = async (index: number): Promise<void> => {
     const entry = observed[index]
-    if (entry === undefined) continue
+    if (entry === undefined) return
     if (!same(entry.stat, await lstat(paths[index]!))) refused()
+    if (index === 2 && !removeKey) return
     await unlink(paths[index]!)
   }
+  await removeAt(2)
+  await removeAt(1)
+  await removeAt(0)
+  const incoming = `${paths[2]!}.incoming`
+  try { await lstat(incoming); await unlink(incoming) }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
   const directoryHandle = await open(root, "r")
   try { await directoryHandle.sync() } finally { await directoryHandle.close() }
   process.stdout.write("managed-phone-inert-v1\n")
@@ -328,16 +366,18 @@ const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
   let expected: unknown
   try { expected = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(await readInput(8_192))) }
   catch { refused() }
-  if (!exact(expected, ["relay", "credential"]) || typeof expected.relay !== "string" ||
-      typeof expected.credential !== "string" || Buffer.byteLength(expected.relay) > 4_096 ||
-      Buffer.byteLength(expected.credential) > 4_096) refused()
-  const values = expected as Record<"relay" | "credential", string>
-  const paths = ["gateway.json", "relay.url", "machine-endpoint-v1.json"].map(name => `${state}/${name}`)
+  if (!exact(expected, ["relay", "route"]) || typeof expected.relay !== "string" ||
+      typeof expected.route !== "string" || Buffer.byteLength(expected.relay) > 4_096 ||
+      !isRouteId(expected.route)) refused()
+  const values = expected as Record<"relay" | "route", string>
+  const paths = ["gateway.json", "relay.url", "machine-endpoint-v2.json"].map(name => `${state}/${name}`)
   const gatewayFile = await stableFile(paths[0]!, uid, 1_048_576)
   const relayFile = await stableFile(paths[1]!, uid, 4_096)
-  const credentialFile = await stableFile(paths[2]!, uid, 4_096)
+  const keyFile = await stableFile(paths[2]!, uid, 4_096)
   const text = (bytes: Uint8Array) => new TextDecoder("utf-8", { fatal: true }).decode(bytes)
-  if (text(relayFile.source) !== values.relay || text(credentialFile.source) !== values.credential) refused()
+  if (text(relayFile.source) !== values.relay) refused()
+  const key = machineEndpointKeyFromSource(keyFile.source)
+  if (await routeOfMachineEndpointKey(crypto.subtle, key) !== values.route) refused()
   let gateway: unknown
   try { gateway = JSON.parse(text(gatewayFile.source)) } catch { refused() }
   if (!gateway || typeof gateway !== "object" || Array.isArray(gateway) ||
@@ -372,7 +412,7 @@ const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
   const rootNow = await privateDirectory(root, uid)
   if (directoryNow.dev !== directory.dev || directoryNow.ino !== directory.ino ||
       rootNow.dev !== rootDirectory.dev || rootNow.ino !== rootDirectory.ino) refused()
-  for (const [index, observed] of [gatewayFile, relayFile, credentialFile].entries()) {
+  for (const [index, observed] of [gatewayFile, relayFile, keyFile].entries()) {
     if (!same(observed.stat, await lstat(paths[index]!))) refused()
   }
   process.stdout.write(`existing-phone-route-proved-v1 ${fingerprint}\n`)

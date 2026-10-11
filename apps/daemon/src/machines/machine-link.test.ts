@@ -1,26 +1,23 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import type { Timers } from "../runtime/timers"
 import { afterEach, expect, test } from "bun:test"
 
-import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
-import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
-import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "../../../relay/relay"
-import { RELAY_LINK_HELLO_DEADLINE_MS, RELAY_LINK_LADDER_MS } from "../phone/relay-link"
-import {
-  createMachineLink,
-  type LinkSocket,
-  type MachineLink,
-} from "../phone/relay-link"
+import { RELAY_LINK_HELLO_DEADLINE_MS, RELAY_LINK_LADDER_MS, createRouteLink, type LinkSocket, type RelayLink } from "../phone/relay-link"
+import { mintRelayKey, routeIdOf, ROUTE_ENDPOINT_AWAY_CODE } from "../../../../packages/protocol/src/route-relay-wire"
+import { openSealedLine, type SealSocket } from "../phone/seal-client"
+import { mintSealKey, sealFingerprint } from "../phone/seal"
+import { SEAL_REFUSED_CODE } from "../phone/sealed-door"
 
-const INSTALLATION = "bcdefghijklmnopqrstuvwxyza"
-const MACHINE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
-const SECRET = "machine-a-secret-long-enough"
-
-const running: Array<Relay | MachineLink> = []
+const running: Array<Relay | RelayLink> = []
+const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
+  for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
+
+const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
 
 const until = async (condition: () => boolean): Promise<void> => {
   while (!condition()) await Bun.sleep(10)
@@ -42,6 +39,7 @@ const manualTimers = () => {
         if (index !== -1) pending.splice(index, 1)
       },
     },
+    now: () => time,
     waits: () => pending.map((entry) => entry.ms),
     fire: () => {
       const entry = pending.shift()
@@ -52,18 +50,31 @@ const manualTimers = () => {
   }
 }
 
-const relaySocket = () => {
+const routeRelaySocket = (options: { origin?: string; base?: string; version?: string; doors?: readonly string[] } = {}) => {
   const listeners: Record<string, Array<(event?: unknown) => void>> = {}
   const sent: Array<string | Uint8Array> = []
-  const closedWith: Array<{ code: number; reason: string }> = []
+  const emit = (type: string, event?: unknown) => {
+    for (const listener of listeners[type] ?? []) listener(event)
+  }
+  const hello = () => emit("message", {
+    data: JSON.stringify({
+      t: "hello",
+      origin: options.origin ?? "https://relay.test",
+      base: options.base ?? "",
+      ...(options.version === undefined ? {} : { version: options.version }),
+      ...(options.doors === undefined ? {} : { doors: options.doors }),
+    }),
+  })
   const socket: LinkSocket = {
     binaryType: "arraybuffer",
     readyState: 1,
     send: (data) => {
       sent.push(data)
+      if (typeof data !== "string") return
+      const control = JSON.parse(data) as { t: string }
+      if (control.t === "claim") queueMicrotask(hello)
     },
     close: (code, reason) => {
-      closedWith.push({ code: code ?? 1000, reason: reason ?? "" })
       for (const listener of listeners.close ?? []) {
         listener({ code: code ?? 1000, reason: reason ?? "" })
       }
@@ -75,76 +86,138 @@ const relaySocket = () => {
   return {
     socket,
     sent,
-    closedWith,
-    emit: (type: string, event?: unknown) => {
-      for (const listener of listeners[type] ?? []) listener(event)
-    },
+    emit,
+    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: "nonce-1" }) }),
   }
 }
 
-test("a machine emits only its exact authentication frame after opening", async () => {
-  const relay = relaySocket()
-  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+const machineKey = await mintRelayKey(crypto.subtle)
+const machineRoute = await routeIdOf(crypto.subtle, machineKey.publicJwk)
+const otherKey = await mintRelayKey(crypto.subtle)
+const otherRoute = await routeIdOf(crypto.subtle, otherKey.publicJwk)
+
+const machineLink = (options: {
+  timers: Timers
+  now: () => number
+  relayUrl?: string
+  key?: typeof machineKey
+  route?: string
+  answer: (request: Request) => Promise<Response>
+  sealKey?: Awaited<ReturnType<typeof mintSealKey>>
+  openSealedPipe?: Parameters<typeof createRouteLink>[0]["openSealedPipe"]
+  dial?: (url: string) => LinkSocket
+}): RelayLink =>
+  createRouteLink({
     scope: fixtureScope(),
-    identity: {
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 7,
-      secret: SECRET,
-    },
-    answer: async () => new Response(null, { status: 404 }),
-    dial: () => relay.socket,
+    relayUrl: options.relayUrl ?? "wss://relay.test",
+    key: options.key ?? machineKey,
+    route: options.route ?? machineRoute,
+    endpointKind: "machine",
+    timers: options.timers,
+    now: options.now,
+    answer: options.answer,
+    ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
+    ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
+    ...(options.dial === undefined ? {} : { dial: options.dial }),
   })
 
-  link.connect()
-  relay.emit("open")
-  expect(relay.sent.map(String).map((text) => JSON.parse(text))).toEqual([
-    {
-      t: "machine-auth",
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 7,
-      secret: SECRET,
-    },
-  ])
-  relay.emit("message", {
-    data: JSON.stringify({
-      t: "hello",
-      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-    }),
+const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`)
+  const closed = new Promise<CloseEvent>((resolve) => {
+    socket.addEventListener("close", resolve)
   })
-  expect(relay.sent).toHaveLength(1)
-  await link.stop()
+  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
+  return (await closed).code
+}
+
+test("a machine claims its route with its own key and serves a sealed pipe with HOME absent", async () => {
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", build: "0.0.1-test+machine-link" })
+  running.push(relay)
+  const sealKey = await mintSealKey(crypto.subtle)
+  const seen: string[] = []
+  const frames: string[] = []
+  const link = machineLink({
+    timers: testClock({ startsAt: 0 }).timers,
+    now: testClock({ startsAt: 0 }).now,
+    relayUrl: `ws://127.0.0.1:${relay.port}`,
+    sealKey,
+    dial: (url) => {
+      const raw = new WebSocket(url) as unknown as LinkSocket
+      return {
+        get binaryType() { return raw.binaryType },
+        set binaryType(value: string) { raw.binaryType = value },
+        get readyState() { return raw.readyState },
+        get bufferedAmount() { return raw.bufferedAmount },
+        send: (data) => {
+          if (typeof data === "string") frames.push(data)
+          raw.send(data)
+        },
+        close: (code, reason) => raw.close(code, reason),
+        addEventListener: raw.addEventListener.bind(raw) as LinkSocket["addEventListener"],
+      }
+    },
+    answer: async (request) => {
+      seen.push(await request.text())
+      return new Response("sealed machine answer")
+    },
+  })
+  running.push(link)
+  link.connect()
+  await until(() => link.status().state === "connected")
+  const claim = JSON.parse(frames[0]!) as { t: string; publicKey: { x: string; y: string } }
+  expect(claim.t).toBe("claim")
+  expect(claim.publicKey.x).toBe(machineKey.publicJwk.x!)
+  expect(claim.publicKey.y).toBe(machineKey.publicJwk.y!)
+
+  const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${machineRoute}/pipe`) as unknown as SealSocket
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+    socket,
+    fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk),
+  })
+  expect(await (await line.fetch("/v1/echo", { method: "POST", body: "sealed machine request" })).text()).toBe(
+    "sealed machine answer",
+  )
+  expect(seen).toEqual(["sealed machine request"])
+  line.close()
+  await line.closed
 })
 
-test("a machine redials when an open relay socket stops acknowledging liveness", () => {
-  const clock = manualTimers()
-  const relays = [relaySocket(), relaySocket()]
-  let dialed = 0
-  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: {
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 7,
-      secret: SECRET,
+test("a machine's key cannot claim another machine's route", async () => {
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  running.push(relay)
+  const link = machineLink({
+    timers: testClock({ startsAt: 0 }).timers,
+    now: testClock({ startsAt: 0 }).now,
+    relayUrl: `ws://127.0.0.1:${relay.port}`,
+    key: otherKey,
+    route: machineRoute,
+    answer: async () => {
+      throw new Error("the relay forwarded plaintext to the machine")
     },
+  })
+  running.push(link)
+  link.connect()
+  await until(() => link.status().state === "failed")
+  expect(link.status().detail).toBe("the claim does not own this route")
+  expect(await routePipeClose(relay, machineRoute)).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+  expect(otherRoute).not.toBe(machineRoute)
+})
+
+test("a machine redials when an open relay socket stops acknowledging liveness", async () => {
+  const clock = manualTimers()
+  const relays = [routeRelaySocket({ base: `/r/${machineRoute}` }), routeRelaySocket({ base: `/r/${machineRoute}` })]
+  let dialed = 0
+  const link = machineLink({
+    timers: clock.timers,
+    now: clock.now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => relays[dialed++]!.socket,
-    timers: clock.timers,
   })
-
+  running.push(link)
   link.connect()
   relays[0]!.emit("open")
-  relays[0]!.emit("message", {
-    data: JSON.stringify({
-      t: "hello",
-      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-    }),
-  })
-  expect(link.status().state).toBe("connected")
+  relays[0]!.challenge()
+  await until(() => link.status().state === "connected")
 
   expect(clock.waits()).toHaveLength(1)
   clock.fire()
@@ -169,15 +242,15 @@ test("a machine redials when an open relay socket stops acknowledging liveness",
 
 test("a relay that never greets is refused under the hello deadline and redialled", () => {
   const clock = manualTimers()
-  const relays = [relaySocket(), relaySocket()]
+  const relays = [routeRelaySocket(), routeRelaySocket()]
   let dialed = 0
-  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+  const link = machineLink({
+    timers: clock.timers,
+    now: clock.now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => relays[dialed++]!.socket,
-    timers: clock.timers,
   })
+  running.push(link)
   link.connect()
   relays[0]!.emit("open")
   expect(link.status().connection).toEqual({ kind: "reconnecting", attempt: 1 })
@@ -185,7 +258,6 @@ test("a relay that never greets is refused under the hello deadline and redialle
   clock.fire()
   expect(link.status().state).toBe("failed")
   expect(link.status().detail).toBe("the relay did not greet in time")
-  expect(relays[0]!.closedWith).toEqual([{ code: 4408, reason: "the relay did not greet in time" }])
   expect(link.status().connection).toEqual({ kind: "reconnect-failed", attempt: 1, reason: "deadline" })
   expect(clock.waits()).toEqual([RELAY_LINK_LADDER_MS[0]])
   clock.fire()
@@ -195,15 +267,15 @@ test("a relay that never greets is refused under the hello deadline and redialle
 
 test("a refusal is terminal: the link reads exhausted and does not redial until asked again", () => {
   const clock = manualTimers()
-  const relays = [relaySocket(), relaySocket()]
+  const relays = [routeRelaySocket(), routeRelaySocket()]
   let dialed = 0
-  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+  const link = machineLink({
+    timers: clock.timers,
+    now: clock.now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => relays[dialed++]!.socket,
-    timers: clock.timers,
   })
+  running.push(link)
   link.connect()
   relays[0]!.emit("open")
   relays[0]!.emit("message", { data: JSON.stringify({ t: "refused", reason: "machine ownership rotated" }) })
@@ -219,17 +291,17 @@ test("a refusal is terminal: the link reads exhausted and does not redial until 
   void link.stop()
 })
 
-test("a re-arm cuts the redial pause, and probes a connected link at once", () => {
+test("a re-arm cuts the redial pause, and probes a connected link at once", async () => {
   const clock = manualTimers()
-  const relays = [relaySocket(), relaySocket()]
+  const relays = [routeRelaySocket({ base: `/r/${machineRoute}` }), routeRelaySocket({ base: `/r/${machineRoute}` })]
   let dialed = 0
-  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 7, secret: SECRET },
+  const link = machineLink({
+    timers: clock.timers,
+    now: clock.now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => relays[dialed++]!.socket,
-    timers: clock.timers,
   })
+  running.push(link)
   link.connect()
   relays[0]!.emit("open")
   relays[0]!.socket.close(1006, "")
@@ -239,45 +311,32 @@ test("a re-arm cuts the redial pause, and probes a connected link at once", () =
   expect(dialed).toBe(2)
   expect(link.status().connection).toEqual({ kind: "reconnecting", attempt: 1, reason: "transport" })
   relays[1]!.emit("open")
-  relays[1]!.emit("message", {
-    data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }),
-  })
-  expect(link.status().connection).toEqual({ kind: "connected" })
+  relays[1]!.challenge()
+  await until(() => link.status().state === "connected")
   const pingsBefore = relays[1]!.sent.filter((frame) => String(frame).includes('"ping"')).length
   link.rearm()
   expect(relays[1]!.sent.filter((frame) => String(frame).includes('"ping"')).length).toBe(pingsBefore + 1)
   void link.stop()
 })
 
-test("a machine keeps its relay route when liveness is acknowledged", () => {
+test("a machine keeps its relay route when liveness is acknowledged", async () => {
   const clock = manualTimers()
-  const relay = relaySocket()
   let dialed = 0
-  const link = createMachineLink({ now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: {
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 7,
-      secret: SECRET,
-    },
+  const relay = routeRelaySocket({ base: `/r/${machineRoute}` })
+  const link = machineLink({
+    timers: clock.timers,
+    now: clock.now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => {
       dialed += 1
       return relay.socket
     },
-    timers: clock.timers,
   })
-
+  running.push(link)
   link.connect()
   relay.emit("open")
-  relay.emit("message", {
-    data: JSON.stringify({
-      t: "hello",
-      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-    }),
-  })
+  relay.challenge()
+  await until(() => link.status().state === "connected")
 
   clock.fire()
   const ping = JSON.parse(String(relay.sent.at(-1)))
@@ -292,131 +351,37 @@ test("a machine keeps its relay route when liveness is acknowledged", () => {
   void link.stop()
 })
 
-const machinePipeClose = async (relay: Relay): Promise<CloseEvent> => {
-  const socket = new WebSocket(
-    `ws://127.0.0.1:${relay.port}/i/${INSTALLATION}/m/${MACHINE_ROUTE}/pipe`,
-  )
-  const closed = new Promise<CloseEvent>((resolve) => {
-    socket.addEventListener("close", resolve)
-  })
-  await new Promise<void>((resolve) => socket.addEventListener("open", () => resolve()))
-  return closed
-}
-
-const realMachineLink = (relay: Relay, secret: string): MachineLink => {
-  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-    identity: {
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 0,
-      secret,
-    },
-    answer: async () => {
-      throw new Error("the relay forwarded plaintext to the machine")
-    },
-  })
-  running.push(link)
-  link.connect()
-  return link
-}
-
-test("a pre-enrolled machine owns its sealed relay route", async () => {
-  const machineFences = createMemoryMachineFenceRegistry()
-  await machineFences.enroll({
-    installationId: INSTALLATION,
-    machineRouteId: MACHINE_ROUTE,
-    generation: 0,
-    secretDigest: await sha256Hex(SECRET),
-  })
-  const relay = startRelay({
-    hostname: "127.0.0.1",
-    port: 0,
-    homeFences: createMemoryHomeFenceStore(),
-    machineFences,
-  })
-  running.push(relay)
-  const link = realMachineLink(relay, SECRET)
-  await until(() => link.status().state === "connected")
-  expect((await machinePipeClose(relay)).code).toBe(4403)
-})
-
-test("an unenrolled machine never owns a sealed relay route", async () => {
-  const relay = startRelay({
-    hostname: "127.0.0.1",
-    port: 0,
-    homeFences: createMemoryHomeFenceStore(),
-    machineFences: createMemoryMachineFenceRegistry(),
-  })
-  running.push(relay)
-  const link = realMachineLink(relay, SECRET)
-  await until(() => link.status().state === "failed")
-  expect((await machinePipeClose(relay)).code).toBe(4502)
-})
-
-test("a wrong secret cannot claim an existing machine's sealed route", async () => {
-  const machineFences = createMemoryMachineFenceRegistry()
-  await machineFences.enroll({
-    installationId: INSTALLATION,
-    machineRouteId: MACHINE_ROUTE,
-    generation: 0,
-    secretDigest: await sha256Hex(SECRET),
-  })
-  const relay = startRelay({
-    hostname: "127.0.0.1",
-    port: 0,
-    homeFences: createMemoryHomeFenceStore(),
-    machineFences,
-  })
-  running.push(relay)
-  const link = realMachineLink(relay, "wrong-machine-secret-long-enough")
-  await until(() => link.status().state === "failed")
-  expect((await machinePipeClose(relay)).code).toBe(4502)
-})
-
 test("a pipe opened on a machine's route is refused: this door has no key", async () => {
-  const relay = relaySocket()
-  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: {
-      installationId: INSTALLATION,
-      machineRouteId: MACHINE_ROUTE,
-      generation: 7,
-      secret: SECRET,
-    },
+  const relay = routeRelaySocket({ base: `/r/${machineRoute}` })
+  const link = machineLink({
+    timers: testClock({ startsAt: 0 }).timers,
+    now: testClock({ startsAt: 0 }).now,
     answer: async () => new Response(null, { status: 404 }),
     dial: () => relay.socket,
   })
   running.push(link)
-
   link.connect()
   relay.emit("open")
-  relay.emit("message", {
-    data: JSON.stringify({
-      t: "hello",
-      origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-      base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}`,
-    }),
-  })
+  relay.challenge()
+  await until(() => link.status().state === "connected")
   relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
   expect(relay.sent.map(String).map((text) => JSON.parse(text)).at(-1)).toEqual({
     t: "pipe-close",
     id: 3,
-    code: 4403,
+    code: SEAL_REFUSED_CODE,
     reason: "this door has no key",
   })
   expect(link.pipes).toBe(0)
 })
 
 test("a machine delegates sealed pipe creation to the gateway and joins it on disconnect", async () => {
-  const relay = relaySocket()
+  const relay = routeRelaySocket({ base: `/r/${machineRoute}` })
   let opened = 0
   let closed = 0
   const received: Uint8Array[] = []
-  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
+  const link = machineLink({
+    timers: testClock({ startsAt: 0 }).timers,
+    now: testClock({ startsAt: 0 }).now,
     answer: async () => { throw new Error("plaintext reached the machine") },
     openSealedPipe: (carrier) => {
       opened += 1
@@ -425,9 +390,11 @@ test("a machine delegates sealed pipe creation to the gateway and joins it on di
     },
     dial: () => relay.socket,
   })
+  running.push(link)
   link.connect()
   relay.emit("open")
-  relay.emit("message", { data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }) })
+  relay.challenge()
+  await until(() => link.status().state === "connected")
   relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 3 }) })
   expect(opened).toBe(1)
   expect(link.pipes).toBe(1)
@@ -437,12 +404,12 @@ test("a machine delegates sealed pipe creation to the gateway and joins it on di
 })
 
 test("synchronous gateway refusals retain no pipe ids and cannot close a replacement", async () => {
-  const relay = relaySocket()
+  const relay = routeRelaySocket({ base: `/r/${machineRoute}` })
   let refuse = true, retired = 0
   const closers: Array<(code: number, reason: string) => void> = []
-  const link = createMachineLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-    scope: fixtureScope(),
-    identity: { installationId: INSTALLATION, machineRouteId: MACHINE_ROUTE, generation: 0, secret: SECRET },
+  const link = machineLink({
+    timers: testClock({ startsAt: 0 }).timers,
+    now: testClock({ startsAt: 0 }).now,
     answer: async () => { throw new Error("plaintext reached the machine") },
     openSealedPipe: carrier => {
       closers.push(carrier.close)
@@ -451,9 +418,11 @@ test("synchronous gateway refusals retain no pipe ids and cannot close a replace
     },
     dial: () => relay.socket,
   })
+  running.push(link)
   link.connect()
   relay.emit("open")
-  relay.emit("message", { data: JSON.stringify({ t: "hello", origin: `https://relay.test/i/${INSTALLATION}/m/${MACHINE_ROUTE}`, base: `/i/${INSTALLATION}/m/${MACHINE_ROUTE}` }) })
+  relay.challenge()
+  await until(() => link.status().state === "connected")
   const open = (id: number) => relay.emit("message", { data: JSON.stringify({ t: "pipe-open", id }) })
   for (let id = 0; id < 100; id++) { open(id); expect(link.pipes).toBe(0) }
   const refusedClose = closers[3]!
@@ -476,7 +445,3 @@ test("synchronous gateway refusals retain no pipe ids and cannot close a replace
   await link.stop()
   expect(retired).toBe(2)
 })
-
-const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
-afterEach(async () => { for (const runtime of runtimes.splice(0)) await runtime.dispose() })
-const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }

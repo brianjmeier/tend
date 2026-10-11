@@ -5,28 +5,27 @@ import { createManagedPhoneActivationIntent } from "./managed-phone-activation-i
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
-const machineRouteId = "b".repeat(26)
 const artifactGeneration = "c".repeat(64)
 const intent = createManagedPhoneActivationIntent({
   installationRoot: "/home/brian/.local/share/dev.michiadas.tend",
   stateDirectory: "/home/brian/.local/share/dev.michiadas.tend/state",
   ownerUid: "1000", artifactGeneration,
-  endpoint: { machineId, installationId, machineRouteId, generation: 0, secret: "f".repeat(64), enrolled: true },
+  endpoint: { machineId, installationId },
   gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
   relayUrl: "wss://relay.example/hosts",
 })
-const expected = { machineId, installationId, machineRouteId, artifactGeneration }
+const expected = { machineId, installationId, artifactGeneration }
 
 const harness = (failAt?: string) => {
   const calls: string[] = []
-  const state = { marker: intent.text as string | null, credential: true, files: true, inert: false, fenced: false }
+  const state = { marker: intent.text as string | null, files: true, inert: false, fenced: false }
   const port = {
     readPending: async () => { calls.push("read"); return state.marker },
     observeExact: async () => { calls.push("observe"); if (failAt === "observe") throw new Error("observe lost") },
     fenceManagedClient: async () => { calls.push("fence"); state.fenced = true; if (failAt === "fence") throw new Error("fence lost") },
     stopPersistent: async () => { calls.push("stop"); if (failAt === "stop") throw new Error("stop lost") },
     proveStopped: async () => { calls.push("stopped"); if (failAt === "stopped") throw new Error("stop proof lost") },
-    retireExactFiles: async () => { calls.push("retire"); state.credential = false; state.files = false; if (failAt === "retire") throw new Error("retire lost") },
+    retireExactFiles: async () => { calls.push("retire"); state.files = false; if (failAt === "retire") throw new Error("retire lost") },
     startPersistentInert: async () => { calls.push("start inert"); state.inert = true; if (failAt === "start inert") throw new Error("start lost") },
     provePersistentInert: async () => { calls.push("prove inert"); if (failAt === "prove inert") throw new Error("inert proof lost") },
     clearExactIntent: async () => { calls.push("clear"); state.marker = null; if (failAt === "clear") throw new Error("clear lost") },
@@ -39,12 +38,12 @@ test("restart recovery removes only the interrupted publication, proves an inert
   const { calls, state, port } = harness()
   expect(await recoverPendingManagedPhoneActivation({ expected, port })).toBe(true)
   expect(calls).toEqual(["read", "observe", "fence", "stop", "stopped", "retire", "start inert", "prove inert", "clear", "release"])
-  expect(state).toEqual({ marker: null, credential: false, files: false, inert: true, fenced: false })
+  expect(state).toEqual({ marker: null, files: false, inert: true, fenced: false })
 })
 
 test("a foreign or malformed marker refuses before any client fence or service mutation", async () => {
   const foreign = harness()
-  await expect(recoverPendingManagedPhoneActivation({ expected: { ...expected, machineRouteId: "z".repeat(26) }, port: foreign.port })).rejects.toThrow(/activation intent/)
+  await expect(recoverPendingManagedPhoneActivation({ expected: { ...expected, machineId: "someone@else" }, port: foreign.port })).rejects.toThrow(/activation intent/)
   expect(foreign.calls).toEqual(["read"])
   const malformed = harness()
   malformed.state.marker = "not JSON"
@@ -59,12 +58,10 @@ test("each crash before exact retirement leaves a pending marker that keeps ordi
     expect(state.marker).toBe(intent.text)
     expect(calls).not.toContain("clear")
     expect(calls).not.toContain("release")
-    // The remote file cleanup port is idempotent: a second process can take
-    // over after an ambiguous deletion and finish only the same intent.
     const retry = harness()
     Object.assign(retry.state, state)
     await recoverPendingManagedPhoneActivation({ expected, port: retry.port })
-    expect(retry.state.credential).toBe(false)
+    expect(retry.state.files).toBe(false)
     expect(retry.state.marker).toBeNull()
   }
 })
@@ -74,7 +71,7 @@ test("an uncertain marker clear occurs only after an inert proof, never while th
   await expect(recoverPendingManagedPhoneActivation({ expected, port })).rejects.toThrow("clear lost")
   expect(calls.indexOf("prove inert")).toBeLessThan(calls.indexOf("clear"))
   expect(state.marker).toBeNull()
-  expect(state.credential).toBe(false)
+  expect(state.files).toBe(false)
   expect(state.inert).toBe(true)
   expect(state.fenced).toBe(true)
 })

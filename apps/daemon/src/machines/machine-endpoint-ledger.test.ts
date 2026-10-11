@@ -7,6 +7,7 @@ import {
   createMachineEndpointLedgerOwner,
   machineEndpointLedgerPath,
   openMachineEndpointLedger,
+  recordedRouteOf,
   type MachineEndpointIntent,
 } from "./machine-endpoint-ledger"
 import { machinePhoneCatalog } from "./machine-phone-catalog"
@@ -17,8 +18,6 @@ const MACHINE_A = "brian@dev-a.internal"
 const MACHINE_B = "brian@dev-b.internal"
 const ROUTE_A = "bcdefghijklmnopqrstuvwxyza"
 const ROUTE_B = "cdefghijklmnopqrstuvwxyzab"
-const SECRET_A = "11".repeat(32)
-const SECRET_B = "22".repeat(32)
 
 const temporaryState = async (): Promise<string> =>
   mkdtemp(join(tmpdir(), "tend-machine-endpoints-"))
@@ -34,19 +33,22 @@ const writeLedgerFixture = async (
   return path
 }
 
-const intent = (
-  machineId: string,
-  machineRouteId: string,
-  secret: string,
-  enrolled = false,
-): MachineEndpointIntent => ({
+const awaiting = (machineId: string): MachineEndpointIntent => ({
   machineId,
   installationId: INSTALLATION_ID,
-  machineRouteId,
-  generation: 0,
-  secret,
-  enrolled,
+  route: { kind: "awaiting" },
 })
+
+const recorded = (machineId: string, machineRouteId: string): MachineEndpointIntent => ({
+  machineId,
+  installationId: INSTALLATION_ID,
+  route: { kind: "recorded", machineRouteId },
+})
+
+const routeOf = (intent: MachineEndpointIntent) => {
+  if (intent.route.kind !== "recorded") throw new Error("The ledger entry is not recorded.")
+  return intent.route
+}
 
 test("opening the endpoint ledger alone creates no machine authority", async () => {
   const stateDirectory = await temporaryState()
@@ -82,59 +84,42 @@ test("opening refuses before writes when parent-directory durability is unacknow
     const reopened = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }),
     })
-    await expect(reopened.ensure(MACHINE_A)).resolves.toEqual(
-      intent(MACHINE_A, ROUTE_A, SECRET_A),
-    )
+    await expect(reopened.ensure(MACHINE_A)).resolves.toEqual(awaiting(MACHINE_A))
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
 })
 
-test("concurrent ensures mint one durable tuple per canonical machine and reuse it after restart", async () => {
+test("concurrent ensures create one durable awaiting row per canonical machine and reuse it after restart", async () => {
   const stateDirectory = await temporaryState()
-  const minted = [
-    { id: ROUTE_A, secret: SECRET_A },
-    { id: ROUTE_B, secret: SECRET_B },
-  ]
-  let mintCalls = 0
   try {
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => minted[mintCalls++]!,
     })
     const [left, right] = await Promise.all([
       ledger.ensure(MACHINE_A),
       ledger.ensure(MACHINE_A),
     ])
-    expect(left).toEqual(intent(MACHINE_A, ROUTE_A, SECRET_A))
+    expect(left).toEqual(awaiting(MACHINE_A))
     expect(right).toEqual(left)
-    expect(mintCalls).toBe(1)
-    expect(await ledger.ensure(MACHINE_B)).toEqual(
-      intent(MACHINE_B, ROUTE_B, SECRET_B),
-    )
+    expect(await ledger.ensure(MACHINE_B)).toEqual(awaiting(MACHINE_B))
 
     const path = machineEndpointLedgerPath(stateDirectory)
     const metadata = await lstat(path)
     expect(metadata.mode & 0o777).toBe(0o600)
     expect(metadata.nlink).toBe(1)
     const document = JSON.parse(await readFile(path, "utf8"))
-    expect(document.machines.map((entry: { machineId: string }) => entry.machineId)).toEqual([
-      MACHINE_A,
-      MACHINE_B,
-    ])
+    expect(document.version).toBe(2)
+    expect(document.machines).toEqual([awaiting(MACHINE_A), awaiting(MACHINE_B)])
 
     const restarted = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => {
-        throw new Error("restart must not mint")
-      },
     })
     expect(await restarted.ensure(MACHINE_A)).toEqual(left)
-    expect(restarted.entries()).toEqual([left, intent(MACHINE_B, ROUTE_B, SECRET_B)])
+    expect(restarted.entries()).toEqual([left, awaiting(MACHINE_B)])
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
@@ -144,15 +129,10 @@ test("persisted machine order is code-unit stable across locales", async () => {
   const stateDirectory = await temporaryState()
   const upper = "A@dev.internal"
   const lower = "a@dev.internal"
-  let mintCalls = 0
   try {
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => [
-        { id: ROUTE_A, secret: SECRET_A },
-        { id: ROUTE_B, secret: SECRET_B },
-      ][mintCalls++]!,
     })
     await ledger.ensure(lower)
     await ledger.ensure(upper)
@@ -166,28 +146,80 @@ test("persisted machine order is code-unit stable across locales", async () => {
   }
 })
 
-test("only the exact staged tuple can become enrolled and that receipt survives restart", async () => {
+test("an awaiting machine records its route once and the receipt survives restart", async () => {
   const stateDirectory = await temporaryState()
   try {
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }),
     })
-    const staged = await ledger.ensure(MACHINE_A)
-    await expect(ledger.confirmEnrollment({
-      ...staged,
-      secret: SECRET_B,
-    })).rejects.toThrow("machine endpoint ledger")
-    const enrolled = await ledger.confirmEnrollment(staged)
-    expect(enrolled).toEqual({ ...staged, enrolled: true })
-    expect(await ledger.confirmEnrollment(staged)).toEqual(enrolled)
+    expect(await ledger.ensure(MACHINE_A)).toEqual(awaiting(MACHINE_A))
+    await expect(ledger.recordRoute(MACHINE_B, ROUTE_B)).rejects.toThrow("machine endpoint ledger")
+    await expect(ledger.recordRoute(MACHINE_A, "short")).rejects.toThrow("machine endpoint ledger")
+    const receipt = await ledger.recordRoute(MACHINE_A, ROUTE_A)
+    expect(receipt).toEqual(recorded(MACHINE_A, ROUTE_A))
+    expect(await ledger.recordRoute(MACHINE_A, ROUTE_A)).toEqual(receipt)
 
     const restarted = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
     })
-    expect(restarted.entries()).toEqual([enrolled])
+    expect(restarted.entries()).toEqual([receipt])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a different route replaces the recorded route and clears any pin and pending activation", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const ledger = await openMachineEndpointLedger({
+      stateDirectory,
+      installationId: INSTALLATION_ID,
+    })
+    await ledger.ensure(MACHINE_A)
+    await ledger.recordRoute(MACHINE_A, ROUTE_A)
+    await ledger.confirmBinding({ version: 1, machineId: MACHINE_A, installationId: INSTALLATION_ID,
+      machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" })
+    await ledger.markPhoneActivationPending(MACHINE_A)
+    expect(routeOf(ledger.entries()[0]!)).toMatchObject({ fingerprint: "a".repeat(32), phoneActivationPending: true })
+
+    const replaced = await ledger.recordRoute(MACHINE_A, ROUTE_B)
+    expect(replaced).toEqual(recorded(MACHINE_A, ROUTE_B))
+    expect(replaced.route).not.toHaveProperty("fingerprint")
+    expect(replaced.route).not.toHaveProperty("phoneActivationPending")
+
+    const restarted = await openMachineEndpointLedger({
+      stateDirectory,
+      installationId: INSTALLATION_ID,
+    })
+    expect(restarted.entries()).toEqual([replaced])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
+})
+
+test("a ledger-v1 document beside ledger-v2 is ignored and left in place", async () => {
+  const stateDirectory = await temporaryState()
+  try {
+    const path = await writeLedgerFixture(
+      stateDirectory,
+      `${JSON.stringify({ version: 2, installationId: INSTALLATION_ID, machines: [recorded(MACHINE_A, ROUTE_A)] })}\n`,
+    )
+    const legacy = join(dirname(path), "ledger-v1.json")
+    const legacyContents = `${JSON.stringify({
+      version: 1,
+      installationId: INSTALLATION_ID,
+      machines: [{ machineId: MACHINE_B, installationId: INSTALLATION_ID, machineRouteId: ROUTE_B, generation: 0, secret: "22".repeat(32), enrolled: true }],
+    })}\n`
+    await writeFile(legacy, legacyContents, { mode: 0o600 })
+
+    const ledger = await openMachineEndpointLedger({
+      stateDirectory,
+      installationId: INSTALLATION_ID,
+    })
+    expect(ledger.entries()).toEqual([recorded(MACHINE_A, ROUTE_A)])
+    expect(await readFile(legacy, "utf8")).toBe(legacyContents)
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
@@ -196,76 +228,69 @@ test("only the exact staged tuple can become enrolled and that receipt survives 
 test("a verified machine seal pin survives restart and refuses another route", async () => {
   const stateDirectory = await temporaryState()
   try {
-    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID, mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
-    const staged = await ledger.ensure(MACHINE_A)
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    await ledger.ensure(MACHINE_A)
     const binding = { version: 1 as const, machineId: MACHINE_A, installationId: INSTALLATION_ID, machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }
     await expect(ledger.confirmBinding(binding)).rejects.toThrow("machine endpoint ledger")
-    await ledger.confirmEnrollment(staged)
+    await ledger.recordRoute(MACHINE_A, ROUTE_A)
     await expect(ledger.confirmBinding({ ...binding, machineRouteId: ROUTE_B })).rejects.toThrow("machine endpoint ledger")
-    expect(await ledger.confirmBinding(binding)).toEqual({ ...staged, enrolled: true, fingerprint: binding.fingerprint })
+    const pinned = await ledger.confirmBinding(binding)
+    expect(routeOf(pinned)).toMatchObject({ machineRouteId: ROUTE_A, fingerprint: binding.fingerprint })
+    expect(await ledger.confirmBinding(binding)).toEqual(pinned)
     const reopened = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
-    expect(reopened.entries()).toEqual([{ ...staged, enrolled: true, fingerprint: binding.fingerprint }])
+    expect(reopened.entries()).toEqual([pinned])
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
 test("a pending phone activation hides a saved pin across restart until the exact normal binding is confirmed", async () => {
   const stateDirectory = await temporaryState()
   try {
-    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
-    const staged = await ledger.ensure(MACHINE_A)
-    await expect(ledger.markPhoneActivationPending(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
-    await ledger.confirmEnrollment(staged)
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    await ledger.ensure(MACHINE_A)
+    const awaiting = await ledger.markPhoneActivationPending(MACHINE_A)
+    expect(awaiting.route).toMatchObject({ kind: "awaiting", phoneActivationPending: true })
+    await ledger.recordRoute(MACHINE_A, ROUTE_A)
     const old = { version: 1 as const, machineId: MACHINE_A, installationId: INSTALLATION_ID,
       machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }
     await ledger.confirmBinding(old)
-    expect(await ledger.markPhoneActivationPending(MACHINE_A)).toMatchObject({ phoneActivationPending: true,
-      fingerprint: old.fingerprint })
+    const pending = await ledger.markPhoneActivationPending(MACHINE_A)
+    expect(routeOf(pending)).toMatchObject({ fingerprint: old.fingerprint, phoneActivationPending: true })
     const restarted = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
-    expect(restarted.entries()[0]?.phoneActivationPending).toBe(true)
+    expect(routeOf(restarted.entries()[0]!).phoneActivationPending).toBe(true)
     const next = { ...old, fingerprint: "b".repeat(32), daemonInstanceId: "d-2" }
     await restarted.confirmBinding(next)
     await expect(restarted.clearPhoneActivationPendingWithoutPin(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
-    expect(restarted.entries()[0]).toMatchObject({ phoneActivationPending: true, fingerprint: next.fingerprint })
+    expect(routeOf(restarted.entries()[0]!)).toMatchObject({ phoneActivationPending: true, fingerprint: next.fingerprint })
     await expect(restarted.confirmPhoneActivationReady(old)).rejects.toThrow("machine endpoint ledger")
     await expect(restarted.confirmPhoneActivationReady({ ...next, machineRouteId: ROUTE_B })).rejects.toThrow("machine endpoint ledger")
-    expect(await restarted.confirmPhoneActivationReady(next)).not.toHaveProperty("phoneActivationPending")
+    expect(routeOf(await restarted.confirmPhoneActivationReady(next))).not.toHaveProperty("phoneActivationPending")
     const final = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
-    expect(final.entries()[0]).toMatchObject({ fingerprint: next.fingerprint, enrolled: true })
-    expect(final.entries()[0]).not.toHaveProperty("phoneActivationPending")
+    expect(routeOf(final.entries()[0]!)).toMatchObject({ fingerprint: next.fingerprint })
+    expect(routeOf(final.entries()[0]!)).not.toHaveProperty("phoneActivationPending")
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
-test("first phone activation durably fences an enrolled route before it has a pin", async () => {
+test("first phone activation durably fences a recorded route before it has a pin", async () => {
   const stateDirectory = await temporaryState()
   try {
-    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }) })
-    const staged = await ledger.ensure(MACHINE_A)
-    await ledger.confirmEnrollment(staged)
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
+    await ledger.ensure(MACHINE_A)
+    await ledger.recordRoute(MACHINE_A, ROUTE_A)
     const pending = await ledger.markPhoneActivationPending(MACHINE_A)
-    expect(pending).toMatchObject({ enrolled: true, phoneActivationPending: true })
-    expect(pending.fingerprint).toBeUndefined()
+    expect(routeOf(pending)).toMatchObject({ kind: "recorded", machineRouteId: ROUTE_A, phoneActivationPending: true })
+    expect(routeOf(pending).fingerprint).toBeUndefined()
     expect(await ledger.markPhoneActivationPending(MACHINE_A)).toEqual(pending)
     const reopened = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
     expect(reopened.entries()).toEqual([pending])
     await expect(reopened.confirmPhoneActivationReady({ version: 1, machineId: MACHINE_A,
       installationId: INSTALLATION_ID, machineRouteId: ROUTE_A, fingerprint: "a".repeat(32), daemonInstanceId: "d-1" }))
       .rejects.toThrow("machine endpoint ledger")
-    expect(await reopened.clearPhoneActivationPendingWithoutPin(MACHINE_A)).not.toHaveProperty("phoneActivationPending")
+    expect(routeOf(await reopened.clearPhoneActivationPendingWithoutPin(MACHINE_A))).not.toHaveProperty("phoneActivationPending")
     const retreated = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
-    expect(retreated.entries()[0]).toMatchObject({ enrolled: true, machineRouteId: ROUTE_A })
-    expect(retreated.entries()[0]).not.toHaveProperty("phoneActivationPending")
-    expect(retreated.entries()[0]).not.toHaveProperty("fingerprint")
+    expect(routeOf(retreated.entries()[0]!)).toMatchObject({ kind: "recorded", machineRouteId: ROUTE_A })
+    expect(routeOf(retreated.entries()[0]!)).not.toHaveProperty("phoneActivationPending")
+    expect(routeOf(retreated.entries()[0]!)).not.toHaveProperty("fingerprint")
     await expect(retreated.clearPhoneActivationPendingWithoutPin(MACHINE_A)).rejects.toThrow("machine endpoint ledger")
-  } finally { await rm(stateDirectory, { recursive: true, force: true }) }
-})
-
-test("an unenrolled machine cannot carry a saved phone pin", async () => {
-  const stateDirectory = await temporaryState()
-  try {
-    await writeLedgerFixture(stateDirectory, JSON.stringify({ version: 1, installationId: INSTALLATION_ID, machines: [{ ...intent(MACHINE_A, ROUTE_A, SECRET_A), fingerprint: "a".repeat(32) }] }))
-    await expect(openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })).rejects.toThrow("machine endpoint ledger")
   } finally { await rm(stateDirectory, { recursive: true, force: true }) }
 })
 
@@ -276,25 +301,20 @@ test("an ambiguous completed write adopts only its exact standing generation", a
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }),
       writeDocument: async (path, contents, mode) => {
         writes += 1
         await writeOwnerFile(path, contents, mode)
         throw new Error("directory sync answer was lost")
       },
     })
-    await expect(ledger.ensure(MACHINE_A)).resolves.toEqual(
-      intent(MACHINE_A, ROUTE_A, SECRET_A),
-    )
+    await expect(ledger.ensure(MACHINE_A)).resolves.toEqual(awaiting(MACHINE_A))
     expect(writes).toBe(1)
 
     const restarted = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
     })
-    expect(restarted.entries()).toEqual([
-      intent(MACHINE_A, ROUTE_A, SECRET_A),
-    ])
+    expect(restarted.entries()).toEqual([awaiting(MACHINE_A)])
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
@@ -306,11 +326,9 @@ test("an ambiguous write refuses a different standing generation", async () => {
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }),
       writeDocument: async (path, contents, mode) => {
         const standing = JSON.parse(contents)
-        standing.machines[0].machineRouteId = ROUTE_B
-        standing.machines[0].secret = SECRET_B
+        standing.machines[0].route = { kind: "recorded", machineRouteId: ROUTE_B }
         await writeOwnerFile(path, `${JSON.stringify(standing)}\n`, mode)
         throw new Error("directory sync answer was lost")
       },
@@ -327,9 +345,7 @@ test("an ambiguous write refuses a different standing generation", async () => {
       stateDirectory,
       installationId: INSTALLATION_ID,
     })
-    expect(restarted.entries()).toEqual([
-      intent(MACHINE_A, ROUTE_B, SECRET_B),
-    ])
+    expect(restarted.entries()).toEqual([recorded(MACHINE_A, ROUTE_B)])
   } finally {
     await rm(stateDirectory, { recursive: true, force: true })
   }
@@ -337,37 +353,42 @@ test("an ambiguous write refuses a different standing generation", async () => {
 
 test("wrong-installation, duplicate-route, unsafe, and invalid machine state fail closed", async () => {
   const valid = (machines: readonly MachineEndpointIntent[] = []) => ({
-    version: 1,
+    version: 2,
     installationId: INSTALLATION_ID,
     machines,
   })
   for (const document of [
     { ...valid(), unknown: true },
     valid([
-      { ...intent(MACHINE_A, ROUTE_A, SECRET_A), unknown: true } as MachineEndpointIntent,
+      { ...recorded(MACHINE_A, ROUTE_A), unknown: true } as unknown as MachineEndpointIntent,
     ]),
     valid([
-      intent(MACHINE_B, ROUTE_B, SECRET_B),
-      intent(MACHINE_A, ROUTE_A, SECRET_A),
+      recorded(MACHINE_B, ROUTE_B),
+      recorded(MACHINE_A, ROUTE_A),
     ]),
     valid([
-      intent(MACHINE_A, ROUTE_A, SECRET_A),
-      intent(MACHINE_A, ROUTE_B, SECRET_B),
+      recorded(MACHINE_A, ROUTE_A),
+      recorded(MACHINE_A, ROUTE_B),
     ]),
-    valid([intent("local", ROUTE_A, SECRET_A)]),
-    valid([intent(MACHINE_A, "short", SECRET_A)]),
-    valid([intent(MACHINE_A, ROUTE_A, "short")]),
+    valid([
+      { ...awaiting(MACHINE_A), route: { kind: "awaiting", fingerprint: "a".repeat(32) } } as unknown as MachineEndpointIntent,
+    ]),
+    valid([recorded("local", ROUTE_A)]),
+    valid([recorded(MACHINE_A, "short")]),
+    valid([
+      { ...recorded(MACHINE_A, ROUTE_A), route: { kind: "recorded", machineRouteId: ROUTE_A, fingerprint: "A".repeat(32) } } as unknown as MachineEndpointIntent,
+    ]),
     {
-      version: 1,
+      version: 2,
       installationId: "zyxwvutsrqponmlkjihgfedcba",
       machines: [],
     },
     {
-      version: 1,
+      version: 2,
       installationId: INSTALLATION_ID,
       machines: [
-        intent(MACHINE_A, ROUTE_A, SECRET_A),
-        intent(MACHINE_B, ROUTE_A, SECRET_B),
+        recorded(MACHINE_A, ROUTE_A),
+        recorded(MACHINE_B, ROUTE_A),
       ],
     },
   ]) {
@@ -418,7 +439,7 @@ test("wrong-installation, duplicate-route, unsafe, and invalid machine state fai
   const broadState = await temporaryState()
   try {
     const path = await writeLedgerFixture(broadState, JSON.stringify({
-      version: 1,
+      version: 2,
       installationId: INSTALLATION_ID,
       machines: [],
     }), 0o644)
@@ -434,7 +455,7 @@ test("wrong-installation, duplicate-route, unsafe, and invalid machine state fai
   const linkedState = await temporaryState()
   try {
     const path = await writeLedgerFixture(linkedState, JSON.stringify({
-      version: 1,
+      version: 2,
       installationId: INSTALLATION_ID,
       machines: [],
     }))
@@ -466,7 +487,7 @@ test("opening removes a bounded interrupted atomic write before use", async () =
   const directory = dirname(machineEndpointLedgerPath(stateDirectory))
   const interrupted = join(
     directory,
-    "ledger-v1.json.00000000-0000-4000-8000-000000000000.tmp",
+    "ledger-v2.json.00000000-0000-4000-8000-000000000000.tmp",
   )
   try {
     await mkdir(directory, { mode: 0o700 })
@@ -507,7 +528,6 @@ test("a matching visible ledger cannot acknowledge a failed durability barrier",
     const ledger = await openMachineEndpointLedger({
       stateDirectory,
       installationId: INSTALLATION_ID,
-      mintIdentity: () => ({ id: ROUTE_A, secret: SECRET_A }),
       syncDirectory: async (directory) => {
         if (directory === dirname(machineEndpointLedgerPath(stateDirectory))) {
           throw new Error("directory remains unsynced")
@@ -527,19 +547,14 @@ test("a matching visible ledger cannot acknowledge a failed durability barrier",
 })
 
 
-test("one daemon ledger owner joins enrollment and pin writers without catalog reads retiring a live temporary file", async () => {
+test("one daemon ledger owner joins route and pin writers without catalog reads retiring a live temporary file", async () => {
   const stateDirectory = await temporaryState()
   const pinStaged = Promise.withResolvers<void>()
   const releasePin = Promise.withResolvers<void>()
   let holdNextWrite = false
-  let mintCalls = 0
   try {
     const owner = createMachineEndpointLedgerOwner({
       stateDirectory,
-      mintIdentity: () => [
-        { id: ROUTE_A, secret: SECRET_A },
-        { id: ROUTE_B, secret: SECRET_B },
-      ][mintCalls++]!,
       writeDocument: (path, contents, mode) => writeOwnerFile(path, contents, mode, undefined, async () => {
         if (!holdNextWrite) return
         holdNextWrite = false
@@ -550,18 +565,18 @@ test("one daemon ledger owner joins enrollment and pin writers without catalog r
     const first = owner.forInstallation(INSTALLATION_ID)
     const second = owner.forInstallation(INSTALLATION_ID)
     expect(second).toBe(first)
-    const [enrolledA, enrolledB] = await Promise.all([
-      first.then(async ledger => ledger.confirmEnrollment(await ledger.ensure(MACHINE_A))),
-      second.then(async ledger => ledger.confirmEnrollment(await ledger.ensure(MACHINE_B))),
+    const [recordedA, recordedB] = await Promise.all([
+      first.then(async ledger => { await ledger.ensure(MACHINE_A); return ledger.recordRoute(MACHINE_A, ROUTE_A) }),
+      second.then(async ledger => { await ledger.ensure(MACHINE_B); return ledger.recordRoute(MACHINE_B, ROUTE_B) }),
     ])
     const ledger = await first
-    expect(ledger.entries()).toEqual([enrolledA, enrolledB])
+    expect(ledger.entries()).toEqual([recordedA, recordedB])
     const binding = (entry: MachineEndpointIntent, fingerprint: string) => ({
       version: 1 as const, machineId: entry.machineId, installationId: INSTALLATION_ID,
-      machineRouteId: entry.machineRouteId, fingerprint, daemonInstanceId: "d-1",
+      machineRouteId: recordedRouteOf(entry)!, fingerprint, daemonInstanceId: "d-1",
     })
     holdNextWrite = true
-    const pinA = ledger.confirmBinding(binding(enrolledA, "a".repeat(32)))
+    const pinA = ledger.confirmBinding(binding(recordedA, "a".repeat(32)))
     await pinStaged.promise
     const temporaryFiles = () => readdir(dirname(machineEndpointLedgerPath(stateDirectory)))
       .then(names => names.filter(name => name.endsWith(".tmp")))
@@ -575,7 +590,7 @@ test("one daemon ledger owner joins enrollment and pin writers without catalog r
     })).toEqual([])
     expect(await temporaryFiles()).toEqual(beforeCatalog)
     const pinB = (await owner.forInstallation(INSTALLATION_ID))
-      .confirmBinding(binding(enrolledB, "b".repeat(32)))
+      .confirmBinding(binding(recordedB, "b".repeat(32)))
     releasePin.resolve()
     await Promise.all([pinA, pinB])
     expect(await temporaryFiles()).toEqual([])
@@ -586,8 +601,8 @@ test("one daemon ledger owner joins enrollment and pin writers without catalog r
     expect(catalog.map(entry => entry.machineId)).toEqual([MACHINE_A, MACHINE_B])
     const restarted = await openMachineEndpointLedger({ stateDirectory, installationId: INSTALLATION_ID })
     expect(restarted.entries()).toEqual([
-      { ...enrolledA, fingerprint: "a".repeat(32) },
-      { ...enrolledB, fingerprint: "b".repeat(32) },
+      { ...recordedA, route: { ...routeOf(recordedA), fingerprint: "a".repeat(32) } },
+      { ...recordedB, route: { ...routeOf(recordedB), fingerprint: "b".repeat(32) } },
     ])
   } finally {
     releasePin.resolve()

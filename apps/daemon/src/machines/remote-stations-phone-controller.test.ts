@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { createMachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
+import { createMachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { createManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { describeLinuxArtifact } from "./artifact-generation"
@@ -12,12 +12,15 @@ import { machineGrantDigest, type MachineGrantProjection } from "./machine-devic
 import { reconcileManagedMachinePhone } from "./remote-stations"
 
 const machineId = "brian@dev.internal", installationId = "a".repeat(26), fingerprint = "e".repeat(32)
+const fingerprintOf = (intent: MachineEndpointIntent | undefined): string | undefined =>
+  intent?.route.kind === "recorded" ? intent.route.fingerprint : undefined
 const fixture = async (phoneState: "existing" | "inert" = "existing") => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-phone-controller-"))
   const runtime = createDaemonRuntime(), scope = runtime.scope("services")
-  const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory, mintIdentity: () => ({ id: "b".repeat(26), secret: "d".repeat(64) }) })
+  const endpointLedgers = createMachineEndpointLedgerOwner({ stateDirectory })
   const ledger = await endpointLedgers.forInstallation(installationId)
-  await ledger.confirmEnrollment(await ledger.ensure(machineId))
+  await ledger.ensure(machineId)
+  await ledger.recordRoute(machineId, "b".repeat(26))
   let enabled = true, online = true, acknowledge = true, revision = 3, accepted = 0, seal = fingerprint, daemon = "daemon-one", changeDaemon = false
   let confirmed = 0
   const order: string[] = []
@@ -53,7 +56,7 @@ test("existing endpoint pin follows exact durable ACK and private/sealed daemon 
   const world = await fixture()
   try {
     expect(await reconcileManagedMachinePhone(world.input)).toBe("ready")
-    expect(world.ledger.entries()[0]?.fingerprint).toBe(fingerprint)
+    expect(fingerprintOf(world.ledger.entries()[0])).toBe(fingerprint)
     expect(world.confirmed()).toBe(3)
     expect(world.order).toEqual(["prepare", "lease", "grants", "binding", "sealed", "binding", "release"])
   } finally { await world.close() }
@@ -61,7 +64,7 @@ test("existing endpoint pin follows exact durable ACK and private/sealed daemon 
 
 test("a failed home ACK exposes no newly verified catalog pin", async () => {
   const world = await fixture()
-  try { world.failAck(); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/durably acknowledged/); expect(world.ledger.entries()[0]?.fingerprint).toBeUndefined(); expect(world.order).not.toContain("sealed") } finally { await world.close() }
+  try { world.failAck(); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/durably acknowledged/); expect(fingerprintOf(world.ledger.entries()[0])).toBeUndefined(); expect(world.order).not.toContain("sealed") } finally { await world.close() }
 })
 
 test("offline revoke stays pending until reconnect acknowledges the new revision", async () => {
@@ -77,7 +80,7 @@ test("offline revoke stays pending until reconnect acknowledges the new revision
 test("changed saved seal or daemon never replaces the installation pin", async () => {
   for (const change of ["seal", "daemon"] as const) {
     const world = await fixture()
-    try { await reconcileManagedMachinePhone(world.input); if (change === "seal") world.changeSeal(); else world.changeDaemon(); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/changed/); expect(world.ledger.entries()[0]?.fingerprint).toBe(fingerprint) } finally { await world.close() }
+    try { await reconcileManagedMachinePhone(world.input); if (change === "seal") world.changeSeal(); else world.changeDaemon(); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/changed/); expect(fingerprintOf(world.ledger.entries()[0])).toBe(fingerprint) } finally { await world.close() }
   }
 })
 
@@ -88,16 +91,16 @@ test("home-disabled and default inert setup never activate a phone endpoint", as
 
 test("enabled automatic activation converges grants then refreshes and proves the existing route", async () => {
   const world = await fixture("inert")
-  try { expect(await reconcileManagedMachinePhone({ ...world.input, automaticPhoneActivation: true, activationCommitted: true })).toBe("ready"); expect(world.order.indexOf("activate")).toBeLessThan(world.order.indexOf("refresh")); expect(world.order.indexOf("grants")).toBeLessThan(world.order.indexOf("refresh")); expect(world.ledger.entries()[0]?.fingerprint).toBe(fingerprint) } finally { await world.close() }
+  try { expect(await reconcileManagedMachinePhone({ ...world.input, automaticPhoneActivation: true, activationCommitted: true })).toBe("ready"); expect(world.order.indexOf("activate")).toBeLessThan(world.order.indexOf("refresh")); expect(world.order.indexOf("grants")).toBeLessThan(world.order.indexOf("refresh")); expect(fingerprintOf(world.ledger.entries()[0])).toBe(fingerprint) } finally { await world.close() }
 })
 
 test("ordinary adoption cannot erase a durable pending activation", async () => {
   const world = await fixture()
-  try { await world.ledger.markPhoneActivationPending(machineId); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/not ready/); expect(world.ledger.entries()[0]).toMatchObject({ phoneActivationPending: true }); expect(world.ledger.entries()[0]?.fingerprint).toBeUndefined(); expect(world.order).not.toContain("sealed") } finally { await world.close() }
+  try { await world.ledger.markPhoneActivationPending(machineId); await expect(reconcileManagedMachinePhone(world.input)).rejects.toThrow(/not ready/); expect(world.ledger.entries()[0]).toMatchObject({ route: { phoneActivationPending: true } }); expect(fingerprintOf(world.ledger.entries()[0])).toBeUndefined(); expect(world.order).not.toContain("sealed") } finally { await world.close() }
 })
 
 
 test("an uncommitted declaration cannot open an automatic machine phone door", async () => {
   const world = await fixture("inert")
-  try { expect(await reconcileManagedMachinePhone({ ...world.input, automaticPhoneActivation: true })).toBe("inert"); expect(world.order).toEqual(["prepare"]); expect(world.ledger.entries()[0]?.fingerprint).toBeUndefined() } finally { await world.close() }
+  try { expect(await reconcileManagedMachinePhone({ ...world.input, automaticPhoneActivation: true })).toBe("inert"); expect(world.order).toEqual(["prepare"]); expect(fingerprintOf(world.ledger.entries()[0])).toBeUndefined() } finally { await world.close() }
 })

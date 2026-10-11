@@ -3,6 +3,7 @@
 
 import { LINUX_PHONE_PROBE_BUNDLE_MAX_BYTES } from "./artifact-generation"
 import { decodeMachineSealBindingRequest, type MachineSealBindingRequest } from "./machine-endpoint"
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 
 const DIGEST = /^[0-9a-f]{64}$/
 const FINGERPRINT = /^[a-z2-7]{32}$/
@@ -81,7 +82,7 @@ type PinnedPhoneFileInput = Readonly<{
   readonly fingerprint: string
   readonly gateway: string
   readonly relay: string
-  readonly credential: string
+  readonly route: string
 }>
 
 export const publishedPhoneFilesProofCommand = (
@@ -90,12 +91,12 @@ export const publishedPhoneFilesProofCommand = (
   if (!safeAbsolute(input.stateDirectory) || !input.stateDirectory.endsWith("/state") ||
       !UID.test(input.ownerUid) || !FINGERPRINT.test(input.fingerprint) ||
       Buffer.byteLength(input.gateway) > 1_048_576 || Buffer.byteLength(input.relay) > 4_096 ||
-      Buffer.byteLength(input.credential) > 4_096) {
+      !isRouteId(input.route)) {
     throw new Error("The standing machine phone file proof was refused.")
   }
   return {
     argv: [runtime(input.runtimePath), MODE, "phone-files-prove", input.stateDirectory,
       input.ownerUid, input.fingerprint],
-    stdin: JSON.stringify({ gateway: input.gateway, relay: input.relay, credential: input.credential }),
+    stdin: JSON.stringify({ gateway: input.gateway, relay: input.relay, route: input.route }),
   }
 }

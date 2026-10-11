@@ -1,7 +1,7 @@
 
 import { remoteUserCommand } from "./machine-ssh"
 import { isRemoteMachineId } from "./machine-id"
-import { machineEndpointCredentialPath } from "./machine-endpoint-credential"
+import { machineEndpointKeyPath } from "./machine-endpoint-key"
 
 export type RemoteDaemonPlan = Readonly<{
   root: string
@@ -97,7 +97,7 @@ const createRemoteDaemonLayout = (input: {
     },
     stationsPath,
     machineEndpoint: {
-      credentialPath: machineEndpointCredentialPath(stateDirectory),
+      credentialPath: machineEndpointKeyPath(stateDirectory),
     },
     provision: {
       gatePath: `${root}/provision.gate`,

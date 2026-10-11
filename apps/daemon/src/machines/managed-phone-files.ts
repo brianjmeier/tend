@@ -12,18 +12,18 @@ export const managedPhoneFilesCommand = (input: {
   readonly action: "prepare" | "restore"
   readonly gateway: string
   readonly relay: string
-  readonly credential: string
+  readonly route: string
 }): Readonly<{ argv: readonly string[]; stdin: string }> => {
   if (!/^\/[A-Za-z0-9_./-]{1,1023}$/.test(input.stateDirectory) ||
       !/^(0|[1-9][0-9]{0,9})$/.test(input.ownerUid) ||
       input.gateway.length > 1024 * 1024 || input.relay.length > 4096 ||
-      input.credential.length > 4096) {
+      (input.route !== "" && !isRouteId(input.route))) {
     throw new Error("The managed phone file custody was refused.")
   }
   return {
     argv: [input.runtimePath, "--managed-phone-maintenance-v1", "phone-files",
       input.stateDirectory, input.ownerUid, input.action],
-    stdin: JSON.stringify({ gateway: input.gateway, relay: input.relay, credential: input.credential }),
+    stdin: JSON.stringify({ gateway: input.gateway, relay: input.relay, route: input.route }),
   }
 }
 

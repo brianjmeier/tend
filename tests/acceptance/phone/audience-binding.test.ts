@@ -5,13 +5,10 @@ import { testClock } from "../../../packages/protocol/src/test-clock"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../apps/relay/relay"
-import { createMemoryHomeFenceStore } from "../../../apps/relay/home-fence"
-import { createMemoryMachineFenceRegistry } from "../../../apps/relay/machine-fence"
-import { sha256Hex } from "../../../packages/protocol/src/frames"
-import { routeIdOf } from "../../../packages/protocol/src/route-relay-wire"
+import { routeIdOf, mintRelayKey } from "../../../packages/protocol/src/route-relay-wire"
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { createPhoneGateway, type GatewayDocument, type PhoneGateway } from "../../../apps/daemon/src/phone/phone-gateway"
-import { createMachineLink } from "../../../apps/daemon/src/phone/relay-link"
+import { createRouteLink } from "../../../apps/daemon/src/phone/relay-link"
 import { openSealedLine, type SealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
 import {
   createDeviceCredentialPort,
@@ -26,8 +23,6 @@ const AUDIENCE_HEADER = "tend-line-audience"
 const OUTDATED_CODE = "session-proof-outdated"
 
 const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
-const ROUTE_A = "cdefghijklmnopqrstuvwxyzab"
-const ROUTE_B = "defghijklmnopqrstuvwxyzabc"
 const PHONE = "phone-1"
 const clock = testClock({ startsAt: Date.parse("2026-09-24T00:00:00.000Z") })
 
@@ -103,40 +98,39 @@ beforeAll(async () => {
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: new Date(clock.now()).toISOString(),
   }
-  const fences = createMemoryMachineFenceRegistry()
-  const secrets: Record<string, string> = { [ROUTE_A]: "2".repeat(64), [ROUTE_B]: "3".repeat(64) }
-  for (const [route, secret] of Object.entries(secrets)) {
-    await fences.enroll({ installationId: INSTALLATION, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
-  }
-  /* A shared relay serves machine doors only with durable home ownership
-     and machine enrollment fences. Without either, the current relay
-     correctly refuses machine-auth before this audience proof can start. */
-  relay = startRelay({ hostname: "127.0.0.1", port: 0,
-    homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
+  relay = startRelay({ hostname: "127.0.0.1", port: 0 })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 
-  const start = async (name: Route["name"], route?: string): Promise<Route> => {
+  const start = async (name: Route["name"]): Promise<Route> => {
     const scope = runtime.scope("services")
+    const isHome = name === "home"
+    const relayKey = isHome ? await mintRelayKey(crypto.subtle) : undefined
+    const machineKey = isHome ? undefined : await mintRelayKey(crypto.subtle)
+    const route = isHome
+      ? await routeIdOf(crypto.subtle, relayKey!.publicJwk)
+      : await routeIdOf(crypto.subtle, machineKey!.publicJwk)
     let document: GatewayDocument = {
       enabled: true,
       port: 7420,
       devices: [grant],
-      ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
+      ...(isHome ? { home: { id: INSTALLATION, secret: "e".repeat(64) }, relayKey } : {}),
     }
     const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
-      ...(route === undefined ? { relay: { timers: clock.timers, url: relayUrl } } : { machineRoute: route }),
+      ...(isHome ? { relay: { timers: clock.timers, url: relayUrl } } : { machineRoute: route }),
     })
     await gateway.open(routesNamed(name))
-    if (route === undefined) {
+    if (isHome) {
       await eventually(() => gateway.status().away?.state === "connected")
     } else {
-      const link = createMachineLink({ timers: clock.timers, now: clock.now,
+      const link = createRouteLink({ timers: clock.timers, now: clock.now,
         scope,
         relayUrl,
-        identity: { installationId: INSTALLATION, machineRouteId: route, generation: 0, secret: secrets[route]! },
+        key: machineKey!,
+        route,
+        endpointKind: "machine",
         answer: gateway.answerFromAway,
         openSealedPipe: gateway.openSealedPipe,
       })
@@ -144,19 +138,18 @@ beforeAll(async () => {
       await eventually(() => link.status().state === "connected")
     }
     const fingerprint = gateway.status().fingerprint!
-    const path = route === undefined ? `r/${await routeIdOf(crypto.subtle, document.relayKey!.publicJwk)}` : `i/${INSTALLATION}/m/${route}`
     const line = await openSealedLine({ timers: clock.timers,
-      socket: new WebSocket(`ws://127.0.0.1:${relay.port}/${path}/pipe`) as unknown as SealSocket,
+      socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket,
       fingerprint,
       handshakeTimeoutMs: 2_000,
     })
     lines.push(line)
-    const audience = { route: route ?? "home", fingerprint }
+    const audience = { route: isHome ? "home" : route, fingerprint }
     return { name, gateway, line, audience, stamp: `${audience.route}.${fingerprint}` }
   }
   home = await start("home")
-  machineA = await start("A", ROUTE_A)
-  machineB = await start("B", ROUTE_B)
+  machineA = await start("A")
+  machineB = await start("B")
 })
 
 afterAll(async () => {

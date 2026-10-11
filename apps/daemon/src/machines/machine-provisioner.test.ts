@@ -39,6 +39,7 @@ import {
 import {
   createRemoteDaemonProvisioner,
   GLIBC_LOADER_VERSION_CHECK,
+  type ManagedPhoneEndpoint,
 } from "./machine-provisioner"
 import {
   deriveArtifactGeneration,
@@ -50,7 +51,8 @@ import { encodeMachineGrantAuthority } from "./machine-grant-authority"
 import { answerRemoteBatch, batchBound, batchSteps, isRemoteBatch } from "./test-support/remote-batch"
 import { emptyStateDocument } from "../state/state-document"
 import { encodeStateDocumentFile } from "../state/state-document-version"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import { routeOfMachineEndpointKey, type MachineEndpointKey } from "./machine-endpoint-key"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { MachineUnavailable, RemoteDaemonNotReady } from "./machine-failures"
 import {
   createRemoteUserServicePlanAtRung,
@@ -536,7 +538,7 @@ test("a home grant verifier is staged before the transient stops, without a raw 
   expect(publication).toBeLessThan(stopped)
   expect(String(fake.calls[publication]!.stdin)).toContain(authority.capabilityDigest)
   expect(String(fake.calls[publication]!.stdin)).not.toContain("b".repeat(64))
-  expect(fake.calls.some(call => call.argv.some(word => /machine-endpoint-v1\.json|gateway\.json|relay\.url/.test(word)))).toBe(false)
+  expect(fake.calls.some(call => call.argv.some(word => /machine-endpoint-v2\.json|gateway\.json|relay\.url/.test(word)))).toBe(false)
 })
 
 test("a malformed saved fresh intent refuses before transient mutation or client admission", async () => {
@@ -4444,12 +4446,25 @@ printf 'pid=%s\nhome=%s\nsentinel=%s\nzellij=%s\nconfig=%s\nprobe=%s\n' "$$" "$H
 })
 
 
+const phoneEndpointKey: MachineEndpointKey = {
+  version: 2,
+  machineId: "brian@dev.internal",
+  installationId: "a".repeat(26),
+  relayKey: await mintRelayKey(crypto.subtle),
+}
+const phoneEndpointRoute = await routeOfMachineEndpointKey(crypto.subtle, phoneEndpointKey)
+
 const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting", existingPhone = false) => {
   const grant = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
-  const endpoint = { intent: { machineId: grant.machineId, installationId: grant.installationId,
-    machineRouteId: "b".repeat(26), generation: 0 as const, secret: "c".repeat(64), enrolled: true,
-    fingerprint: "e".repeat(32) }, relayUrl: "wss://relay.example/hosts", savedFingerprint: "e".repeat(32) }
+  const fingerprint = "e".repeat(32)
+  const relayUrl = "wss://relay.example/hosts"
+  const endpoint: ManagedPhoneEndpoint = {
+    intent: { machineId: grant.machineId, installationId: grant.installationId,
+      route: { kind: "recorded", machineRouteId: phoneEndpointRoute, fingerprint } },
+    relayUrl, savedFingerprint: fingerprint,
+  }
   let selectedEndpoint = existingPhone ? endpoint : undefined
+  let provedRoute: string | undefined
   let stored = initial === "missing" ? undefined : encodeMachineGrantAuthority({ ...grant,
     capabilityDigest: initial === "conflicting" ? "d".repeat(64) : grant.capabilityDigest })
   let loaded = stored
@@ -4487,12 +4502,12 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
     }
     if (argv[2] === "phone-files") return existingPhone ? result(1) : result(0, "managed-phone-inert-v1\n")
     if (argv[2] === "existing-phone-route") {
-      const expected = JSON.parse(String(stdin))
-      if (expected.credential !== encodeMachineEndpointCredential(endpoint.intent) ||
-          expected.relay !== `${endpoint.relayUrl}\n` ||
-          (argv[5] !== "unrecorded" && argv[5] !== endpoint.savedFingerprint)) return result(1)
+      const expected = JSON.parse(String(stdin)) as { relay: string; route: string }
+      provedRoute = expected.route
+      if (expected.route !== phoneEndpointRoute || expected.relay !== `${relayUrl}\n` ||
+          (argv[5] !== "unrecorded" && argv[5] !== fingerprint)) return result(1)
       lifecycle.push("prove-existing-route")
-      return result(0, `existing-phone-route-proved-v1 ${endpoint.savedFingerprint}\n`)
+      return result(0, `existing-phone-route-proved-v1 ${fingerprint}\n`)
     }
     if (argv.includes("systemctl") && argv.includes("stop")) { active = false; lifecycle.push("stop"); return result(0) }
     if (argv.includes("systemctl") && argv.includes("start")) { active = true; pid += 1; loaded = stored; lifecycle.push("start"); return result(0) }
@@ -4504,7 +4519,7 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
     openUpdateHold: async () => { lifecycle.push("hold"); return { alive: () => true,
       commit: async () => {}, close: async () => { lifecycle.push("release-hold") } } },
   })
-  return { fake, provisioner, grant, endpoint, lifecycle, stored: () => stored, loaded: () => loaded,
+  return { fake, provisioner, grant, endpoint, endpointKey: () => phoneEndpointKey, provedRoute: () => provedRoute, lifecycle, stored: () => stored, loaded: () => loaded,
     loseNextPublication: () => { losePublication = true },
     changeSavedPin: () => { selectedEndpoint = { ...endpoint, savedFingerprint: "g".repeat(32) } },
     changeInstallation: () => { selectedEndpoint = { ...endpoint, intent: { ...endpoint.intent, installationId: "d".repeat(26) } } },
@@ -4569,6 +4584,13 @@ test("same-route adoption preserves enrolled credential, relay and seal and repr
     .toEqual([devboxUnit("current").daemon.root + "/machine-grant-authority-v1.json"])
   world.changeSavedPin()
   await expect(world.provisioner.prepareManagedPhone()).rejects.toBeInstanceOf(MachineUnavailable)
+})
+
+test("adoption proves the key on disk hashes to the route the Mac recorded", async () => {
+  const world = persistentGrantFixture("missing", true)
+  await expect(world.provisioner.deploy()).resolves.toMatchObject({ machineId: world.fake.connection.id })
+  expect(await world.provisioner.prepareManagedPhone()).toMatchObject({ phoneState: "existing" })
+  expect(world.provedRoute()).toBe(await routeOfMachineEndpointKey(crypto.subtle, world.endpointKey()))
 })
 
 test("persistent phone preparation refuses before deployment and while deployment is admitted", async () => {

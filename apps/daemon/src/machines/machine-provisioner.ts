@@ -102,8 +102,7 @@ import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGra
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { managedPhoneRecoveryReadCommand } from "./managed-phone-activation-recovery-ssh"
 import { decodeManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
-import { managedPhoneFilesCommand } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 import { openRemoteForcedUpdateHold, runtimeHoldFetch, type RemoteForcedUpdateHold } from "./remote-update-hold"
@@ -1903,21 +1902,23 @@ export const createRemoteDaemonProvisioner = (options: {
   const managedPhoneProof = (service: RemoteUserServicePlan, endpoint: ManagedPhoneEndpoint | undefined,
     installationId: string): ManagedPhoneProof => {
     if (endpoint !== undefined && (endpoint.intent.machineId !== options.connection.id ||
-        endpoint.intent.installationId !== installationId || !endpoint.intent.enrolled)) {
+        endpoint.intent.installationId !== installationId)) {
       throw unavailable(options.connection.id, "refused", new Error("The machine phone enrollment names another authority."))
     }
     const files = managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
       stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-      action: "prepare", gateway: "", relay: "", credential: "" })
+      action: "prepare", gateway: "", relay: "", route: "" })
     const route = () => {
-      if (endpoint === undefined || endpoint.intent.machineId !== options.connection.id ||
-          (endpoint.savedFingerprint !== undefined && endpoint.intent.fingerprint !== undefined &&
-            endpoint.savedFingerprint !== endpoint.intent.fingerprint)) {
+      if (endpoint === undefined || endpoint.intent.route.kind !== "recorded" || endpoint.intent.machineId !== options.connection.id ||
+          (endpoint.savedFingerprint !== undefined && endpoint.intent.route.fingerprint !== undefined &&
+            endpoint.savedFingerprint !== endpoint.intent.route.fingerprint)) {
         throw unavailable(options.connection.id, "refused", new Error("The standing machine phone route has no exact home authority."))
       }
+      const recorded = endpoint.intent.route
       return existingMachinePhoneRouteProofCommand({ runtimePath: service.daemon.active.runtimePath,
         stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-        ...endpoint, savedFingerprint: endpoint.savedFingerprint ?? endpoint.intent.fingerprint })
+        machineRouteId: recorded.machineRouteId, relayUrl: endpoint.relayUrl,
+        savedFingerprint: endpoint.savedFingerprint ?? recorded.fingerprint })
     }
     return { files, route }
   }
@@ -3604,18 +3605,27 @@ export const createRemoteDaemonProvisioner = (options: {
                 await proveRemoteUserServiceQuiescent(service, lease.runRemote)
               }
               const endpoint = await options.readManagedPhoneEndpoint?.()
-              if (endpoint === undefined || !endpoint.intent.enrolled || endpoint.intent.machineId !== options.connection.id ||
+              if (endpoint === undefined || endpoint.intent.machineId !== options.connection.id ||
                   endpoint.intent.installationId !== authority.installationId) throw unavailable(options.connection.id, "refused")
               const marker = await lease.runRemote(managedPhoneRecoveryReadCommand(service))
               if (marker.exitCode !== 0) throw unavailable(options.connection.id, "refused")
               if (marker.stdout !== "missing-v1\n") {
                 if (!marker.stdout.startsWith("present-v1\n")) throw unavailable(options.connection.id, "refused")
                 const document = decodeManagedPhoneActivationIntent(marker.stdout.slice("present-v1\n".length))
-                const credential = encodeMachineEndpointCredential(endpoint.intent)
                 if (document.machineId !== options.connection.id || document.ownerUid !== service.owner.uid ||
-                    document.installationId !== authority.installationId || document.machineRouteId !== endpoint.intent.machineRouteId ||
-                    document.artifactGeneration !== desired.generation || document.credentialDigest !== digest(new TextEncoder().encode(credential)) ||
-                    document.credentialBytes !== Buffer.byteLength(credential)) throw unavailable(options.connection.id, "refused")
+                    document.installationId !== authority.installationId ||
+                    document.artifactGeneration !== desired.generation) throw unavailable(options.connection.id, "refused")
+                if (endpoint.intent.route.kind === "recorded") {
+                  if (endpoint.intent.route.fingerprint !== undefined) throw unavailable(options.connection.id, "refused",
+                    new Error("A pinned activation marker remains fenced for exact forward recovery."))
+                  const read = await lease.runRemote(endpointKeyCommand({
+                    runtimePath: service.daemon.active.runtimePath, stateDirectory: service.daemon.stateDirectory,
+                    ownerUid: service.owner.uid, machineId: options.connection.id,
+                    installationId: authority.installationId, action: "read",
+                  }))
+                  const route = read.exitCode === 0 ? routeFromEndpointKeyAnswer(read.stdout) : undefined
+                  if (route !== endpoint.intent.route.machineRouteId) throw unavailable(options.connection.id, "refused")
+                }
               }
               lease.checkpoint()
               return { service, activeIdentity, artifactDescriptor: desired.descriptor }

@@ -1,8 +1,7 @@
 
 import { createHash } from "node:crypto"
 
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
-import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 import type { LinuxArtifactDescriptor } from "./artifact-generation"
 import { EXACT_ACTIVE_REMOTE_DAEMON_PROCESS } from "./remote-daemon-process-identity"
 import type { RemoteDaemonPlan } from "./remote-daemon-plan"
@@ -393,12 +392,12 @@ export const existingMachinePhoneRouteProofCommand = (input: {
   readonly runtimePath: string
   readonly stateDirectory: string
   readonly ownerUid: string
-  readonly intent: MachineEndpointIntent
+  readonly machineRouteId: string
   readonly relayUrl: string
   readonly savedFingerprint?: string
 }): Readonly<{ argv: readonly string[]; stdin: string }> => {
   const relay = new URL(input.relayUrl)
-  if (!input.intent.enrolled || !["ws:", "wss:"].includes(relay.protocol) ||
+  if (!isRouteId(input.machineRouteId) || !["ws:", "wss:"].includes(relay.protocol) ||
       relay.username || relay.password || relay.search || relay.hash ||
       /[\r\n\0]/.test(input.relayUrl) ||
       (input.savedFingerprint !== undefined && !/^[a-z2-7]{32}$/.test(input.savedFingerprint))) {
@@ -407,6 +406,6 @@ export const existingMachinePhoneRouteProofCommand = (input: {
   return {
     argv: [input.runtimePath, "--managed-phone-maintenance-v1", "existing-phone-route",
       input.stateDirectory, input.ownerUid, input.savedFingerprint ?? "unrecorded"],
-    stdin: JSON.stringify({ relay: `${input.relayUrl}\n`, credential: encodeMachineEndpointCredential(input.intent) }),
+    stdin: JSON.stringify({ relay: `${input.relayUrl}\n`, route: input.machineRouteId }),
   }
 }

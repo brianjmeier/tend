@@ -5,9 +5,11 @@ import { createManagedPhoneActivationIntent } from "./managed-phone-activation-i
 import { planManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
 import { runManagedPhoneTransientOverSsh } from "./managed-phone-transient-ssh"
 import { createRemoteUserServicePlan } from "./remote-user-service"
+import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import type { SshConnection, SshCustodyProcess } from "./machine-ssh"
 
 const machineId = "brian@dev.internal"
+const machineRouteId = "b".repeat(26)
 const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
 const artifact = { path: `${service.daemon.active.directory}/phone-probe.mjs`, digest: "d".repeat(64), bytes: 100 }
 const runtimeDigest = "c".repeat(64), daemonDigest = "e".repeat(64)
@@ -17,13 +19,12 @@ const descriptor: LinuxArtifactDescriptor = { version: 1, runtimeArchive: { sha2
   phoneProbeBundle: { sha256: artifact.digest, bytes: artifact.bytes } }
 const intent = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root,
   stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-  endpoint: { machineId, installationId: "a".repeat(26), machineRouteId: "b".repeat(26),
-    generation: 0, secret: "f".repeat(64), enrolled: true },
+  endpoint: { machineId, installationId: "a".repeat(26) },
   artifactGeneration: generation, gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
   relayUrl: "wss://relay.example/hosts" })
-const plan = planManagedPhoneTransientProbe({ service, machineId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
+const plan = planManagedPhoneTransientProbe({ service, machineId, machineRouteId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
 const binding = { version: 1 as const, machineId, installationId: intent.document.installationId,
-  machineRouteId: intent.document.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
+  machineRouteId: plan.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
 
 const fixture = (options: { lostLaunch?: boolean; collectedOnExit?: boolean; signal?: AbortSignal } = {}) => {
   const calls: string[] = []
@@ -75,7 +76,10 @@ test("one held systemd-run probe proves an exact route, stops only its scoped un
     relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => { world.calls.push("persistent inert") },
     operations: { readBinding: async () => { world.calls.push("read private binding"); return binding },
-      probeEndpoint: async () => { world.calls.push("sealed route") } },
+      probeEndpoint: async ({ baseUrl }) => {
+        expect(new URL(baseUrl).pathname).toBe(routePath(machineRouteId, "pipe"))
+        world.calls.push("sealed route")
+      } },
   })
   expect(result).toEqual(binding)
   expect(world.calls).toEqual(["persistent inert", "artifact exact", "observe marker", "spawn transient",

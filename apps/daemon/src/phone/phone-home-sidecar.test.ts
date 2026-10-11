@@ -5,22 +5,20 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { startRelay } from "../../../relay/relay"
-import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
-import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
-import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { mintSealKey } from "./seal"
-import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
+import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
-import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
+import { encodeMachineEndpointKey, machineEndpointKeyPath, type MachineEndpointKey } from "../machines/machine-endpoint-key"
+import { encodeMachineGrantAuthority, machineGrantAuthorityPath } from "../machines/machine-grant-authority"
+import { machineGrantProjectionOf } from "../machines/machine-device-grants"
+import type { GatewayDocument } from "./phone-gateway"
 
 const MAC_HOME = "abcdefghijklmnopqrstuvwxyz"
 const REMOTE_HOME = "bcdefghijklmnopqrstuvwxyza"
 const REMOTE_MACHINE = "brian@dev.internal"
-const REMOTE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
-const REMOTE_SECRET = "2".repeat(64)
 
 type Sidecar = {
   readonly process: ReturnType<typeof Bun.spawn>
@@ -88,12 +86,13 @@ const spawnSidecar = async (options: {
   readonly machineId?: string
   readonly phoneHomeMachineId?: string
   readonly gatewayBind?: string
-  readonly gatewayDocument?: object
-  readonly machineCredential?: object
+  readonly gatewayDocument?: GatewayDocument
+  readonly machineEndpointKey?: MachineEndpointKey
 }): Promise<Sidecar> => {
   const stateDirectory = join(options.root, "state")
   const stationsDirectory = join(options.root, "stations")
   const socketPath = join(stateDirectory, "tend.sock")
+  await mkdir(options.root, { recursive: true, mode: 0o700 })
   await Promise.all([
     mkdir(stateDirectory, { recursive: true, mode: 0o700 }),
     mkdir(stationsDirectory, { recursive: true, mode: 0o700 }),
@@ -105,12 +104,43 @@ const spawnSidecar = async (options: {
       { mode: 0o600 },
     )
   }
-  if (options.machineCredential !== undefined) {
+  if (options.machineEndpointKey !== undefined) {
     await writeFile(
-      machineEndpointCredentialPath(stateDirectory),
-      `${JSON.stringify(options.machineCredential)}\n`,
+      machineEndpointKeyPath(stateDirectory),
+      encodeMachineEndpointKey(options.machineEndpointKey),
       { mode: 0o600 },
     )
+    await writeFile(
+      machineGrantAuthorityPath(options.root),
+      encodeMachineGrantAuthority({
+        version: 1,
+        machineId: options.machineEndpointKey.machineId,
+        installationId: options.machineEndpointKey.installationId,
+        capabilityDigest: "a".repeat(64),
+      }),
+      { mode: 0o600 },
+    )
+    const gateway = options.gatewayDocument
+    if (gateway !== undefined) {
+      const devices = gateway.devices.map(device => ({
+        ...device,
+        credential: {
+          kind: "publicKey" as const,
+          jwk: {
+            kty: device.credential.jwk.kty,
+            crv: device.credential.jwk.crv,
+            x: device.credential.jwk.x,
+            y: device.credential.jwk.y,
+          },
+        },
+      }))
+      const projection = machineGrantProjectionOf(
+        { grantRevision: gateway.grantRevision, devices },
+        options.machineEndpointKey.machineId,
+        options.machineEndpointKey.installationId,
+      )
+      await writeFile(join(stateDirectory, "machine-device-grants-v1.json"), `${JSON.stringify(projection)}\n`, { mode: 0o600 })
+    }
   }
 
   const remote = options.machineId !== undefined
@@ -503,37 +533,22 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     "jwk",
     phoneKeys.publicKey,
   )
-  const machineFences = createMemoryMachineFenceRegistry()
-  await machineFences.enroll({
-    installationId: MAC_HOME,
-    machineRouteId: REMOTE_ROUTE,
-    generation: 0,
-    secretDigest: await sha256Hex(REMOTE_SECRET),
-  })
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const route = await routeIdOf(crypto.subtle, relayKey.publicJwk)
+  const machineEndpointKey: MachineEndpointKey = { version: 2, machineId: REMOTE_MACHINE, installationId: MAC_HOME, relayKey }
   const relay = startRelay({
     hostname: "127.0.0.1",
     port: 0,
     publicUrl: "https://relay.test",
-    homeFences: createMemoryHomeFenceStore(),
-    machineFences,
-    machineEnrollment: machineFences,
   })
   let remote: Sidecar | undefined
-  const credential = {
-    version: 1,
-    machineId: REMOTE_MACHINE,
-    installationId: MAC_HOME,
-    machineRouteId: REMOTE_ROUTE,
-    generation: 0,
-    secret: REMOTE_SECRET,
-  }
   let line: SealedLine | undefined
   let pinnedFingerprint: string | undefined
-  const cachedLine = (fingerprint = pinnedFingerprint!, route = REMOTE_ROUTE) => openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
-    socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${MAC_HOME}/m/${route}/pipe`) as unknown as SealSocket,
+  const cachedLine = (fingerprint = pinnedFingerprint!, lineRoute = route) => openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+    socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${lineRoute}/pipe`) as unknown as SealSocket,
     fingerprint, handshakeTimeoutMs: 1_000,
   })
-  const machineAudience = (): LineAudience => ({ route: REMOTE_ROUTE, fingerprint: pinnedFingerprint! })
+  const machineAudience = (): LineAudience => ({ route, fingerprint: pinnedFingerprint! })
   const signedProof = async (nonce: string, audience: LineAudience) => {
     const ts = Date.now()
     const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, phoneKeys.privateKey,
@@ -550,7 +565,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
   }
   const connect = async (sidecar: Sidecar): Promise<SealedLine> => {
     const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
-    const binding = await client.readMachineSealBinding!({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE })
+    const binding = await client.readMachineSealBinding!({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: route })
     if (pinnedFingerprint !== undefined) expect(binding.fingerprint).toBe(pinnedFingerprint)
     pinnedFingerprint = binding.fingerprint
     const health = await fetch("http://tend.local/v1/health", { unix: sidecar.socketPath })
@@ -563,7 +578,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
       root,
       relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
       machineId: REMOTE_MACHINE,
-      machineCredential: credential,
+      machineEndpointKey,
       gatewayBind: "203.0.113.1",
       gatewayDocument: {
         enabled: true,
@@ -657,7 +672,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     })
     expect(board.status).toBe(200)
     expect((await readBoardSnapshot(board)).stations).toEqual([])
-    expect((await line!.fetch("/v1/machines/seal-binding", { method: "POST", headers: { cookie: cookie!, "content-type": "application/json" }, body: JSON.stringify({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: REMOTE_ROUTE }) })).status).toBe(403)
+    expect((await line!.fetch("/v1/machines/seal-binding", { method: "POST", headers: { cookie: cookie!, "content-type": "application/json" }, body: JSON.stringify({ version: 1, machineId: REMOTE_MACHINE, installationId: MAC_HOME, machineRouteId: route }) })).status).toBe(403)
 
     expect(await stopSidecar(remote)).toEqual({ exitCode: 0, forced: false })
     remote = undefined
@@ -707,25 +722,18 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
   }
 }, 20_000)
 
-test("two installations sharing one relay and route id keep phone grants, cookies, nonces and station bytes apart", async () => {
+test("two installations on one relay keep phone grants, cookies, nonces and station bytes apart", async () => {
   const root = await mkdtemp("/tmp/tph-tenants-")
-  const sharedRoute = REMOTE_ROUTE
   const tenants = [
-    { home: MAC_HOME, secret: "4".repeat(64), station: "alpha" },
-    { home: REMOTE_HOME, secret: "5".repeat(64), station: "beta" },
+    { home: MAC_HOME, station: "alpha" },
+    { home: REMOTE_HOME, station: "beta" },
   ] as const
   const keys = await Promise.all(tenants.map(() => crypto.subtle.generateKey(
     { name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"],
   )))
-  const fences = createMemoryMachineFenceRegistry()
-  for (const tenant of tenants) await fences.enroll({
-    installationId: tenant.home,
-    machineRouteId: sharedRoute,
-    generation: 0,
-    secretDigest: await sha256Hex(tenant.secret),
-  })
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test",
-    homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
+  const machineKeys = await Promise.all(tenants.map(() => mintRelayKey(crypto.subtle)))
+  const routes = await Promise.all(machineKeys.map(key => routeIdOf(crypto.subtle, key.publicJwk)))
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
   const sidecars: Sidecar[] = []
   const lines: SealedLine[] = []
   try {
@@ -735,10 +743,9 @@ test("two installations sharing one relay and route id keep phone grants, cookie
         root: join(root, tenant.station),
         relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
         machineId: REMOTE_MACHINE,
-        machineCredential: {
-          version: 1, machineId: REMOTE_MACHINE,
-          installationId: tenant.home, machineRouteId: sharedRoute,
-          generation: 0, secret: tenant.secret,
+        machineEndpointKey: {
+          version: 2, machineId: REMOTE_MACHINE,
+          installationId: tenant.home, relayKey: machineKeys[index]!,
         },
         gatewayDocument: {
           enabled: true, port: 7420,
@@ -755,13 +762,13 @@ test("two installations sharing one relay and route id keep phone grants, cookie
       })).status).toBe(200)
       const client = createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE })
       const binding = await client.readMachineSealBinding!({
-        version: 1, machineId: REMOTE_MACHINE, installationId: tenant.home, machineRouteId: sharedRoute,
+        version: 1, machineId: REMOTE_MACHINE, installationId: tenant.home, machineRouteId: routes[index]!,
       })
       let lastConnectionError: unknown
       for (let attempt = 0; attempt < 8 && lines[index] === undefined; attempt++) {
         try {
           lines[index] = await openSealedLine({ timers: realClock,
-            socket: new WebSocket(`ws://127.0.0.1:${relay.port}/i/${tenant.home}/m/${sharedRoute}/pipe`) as unknown as SealSocket,
+            socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${routes[index]}/pipe`) as unknown as SealSocket,
             fingerprint: binding.fingerprint, handshakeTimeoutMs: 1_000,
           })
         } catch (error) {
@@ -772,12 +779,12 @@ test("two installations sharing one relay and route id keep phone grants, cookie
       if (lines[index] === undefined) throw lastConnectionError ?? new Error("The tenant machine line did not open.")
     }
 
-    const audience = await Promise.all(sidecars.map(async (sidecar) => {
+    const audience = await Promise.all(sidecars.map(async (sidecar, index) => {
       const binding = await createDaemonChannelClient({ timers: realClock, now: realClock.now,  socketPath: sidecar.socketPath, machineId: REMOTE_MACHINE }).readMachineSealBinding!({
         version: 1, machineId: REMOTE_MACHINE,
-        installationId: tenants[sidecars.indexOf(sidecar)]!.home, machineRouteId: sharedRoute,
+        installationId: tenants[index]!.home, machineRouteId: routes[index]!,
       })
-      return { route: sharedRoute, fingerprint: binding.fingerprint } satisfies LineAudience
+      return { route: routes[index]!, fingerprint: binding.fingerprint } satisfies LineAudience
     }))
     const nonceOn = async (line: SealedLine): Promise<string> => {
       const challenge = await line.fetch("/v1/session/nonce")

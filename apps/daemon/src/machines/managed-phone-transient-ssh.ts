@@ -11,7 +11,7 @@ import { managedPhoneActivationIntentCommand } from "./managed-phone-activation-
 import { runManagedPhoneTransientProbe,
   type ManagedPhoneTransientProbePlan } from "./managed-phone-transient-probe"
 import { createSshProcessRetirer, type SshConnection, type SshCustodyProcess } from "./machine-ssh"
-import { machineEnrollmentUrl } from "./machine-enrollment-client"
+import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { probePhoneEndpoint } from "./remote-maintenance-bootstrap-ssh"
 import { PHONE_PROBE_ARTIFACT_PROVED, phoneProbeArtifactProofCommand,
   transientPhoneBindingReadCommand } from "./managed-phone-activation-ssh-commands"
@@ -53,7 +53,7 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       plan.artifact.path !== `${service.daemon.active.directory}/phone-probe.mjs` ||
       input.relayUrl !== plan.intent.document.relay.trimEnd()) throw refused()
   const expected: MachineSealBindingRequest = { version: 1, machineId: connection.id,
-    installationId: plan.intent.document.installationId, machineRouteId: plan.intent.document.machineRouteId }
+    installationId: plan.intent.document.installationId, machineRouteId: plan.machineRouteId }
   let held: SshCustodyProcess | undefined
   let stopping = false
   const heldExit = new AbortController()
@@ -125,8 +125,13 @@ export const runManagedPhoneTransientOverSsh = async (input: {
       const remaining = launchAt + plan.maximumSeconds * 1_000 - Date.now() - 5_000
       if (remaining <= 0) throw refused()
       const probeSignal = AbortSignal.any([signal, heldExit.signal, AbortSignal.timeout(remaining)])
-      const url = new URL(machineEnrollmentUrl(input.relayUrl))
-      url.pathname = `/i/${expected.installationId}/m/${expected.machineRouteId}/`
+      const url = new URL(input.relayUrl)
+      if (url.protocol === "ws:") url.protocol = "http:"
+      else if (url.protocol === "wss:") url.protocol = "https:"
+      else if (url.protocol !== "http:" && url.protocol !== "https:") throw refused()
+      url.pathname = routePath(plan.machineRouteId, "pipe")
+      url.search = ""
+      url.hash = ""
       await (input.operations?.probeEndpoint ?? probePhoneEndpoint)({ clock: realClock, baseUrl: url.toString(), binding,
         expectedGeneration: input.expectedGeneration, signal: probeSignal })
       active(signal)

@@ -38,13 +38,14 @@ test("binding operations carry a validated exact request, never executable sourc
 test("standing phone-file proof carries only exact expectations through bounded stdin", () => {
   const input = { runtimePath, stateDirectory: "/home/brian/tend/state",
     ownerUid: "1000", fingerprint: "f".repeat(32), gateway: "{\"enabled\":true}\n",
-    relay: "wss://relay.example/\n", credential: "{\"version\":1}\n" }
+    relay: "wss://relay.example/\n", route: "b".repeat(26) }
   const command = publishedPhoneFilesProofCommand(input)
   expect(command.argv).toEqual([
     runtimePath, mode, "phone-files-prove", input.stateDirectory, input.ownerUid, input.fingerprint,
   ])
   expect(JSON.parse(command.stdin)).toEqual({ gateway: input.gateway, relay: input.relay,
-    credential: input.credential })
+    route: input.route })
   expect(() => publishedPhoneFilesProofCommand({ ...input, fingerprint: "a".repeat(31) })).toThrow(/refused/)
+  expect(() => publishedPhoneFilesProofCommand({ ...input, route: "short" })).toThrow(/refused/)
   expect(() => publishedPhoneFilesProofCommand({ ...input, stateDirectory: "/home/brian/tend/state/../other" })).toThrow(/refused/)
 })

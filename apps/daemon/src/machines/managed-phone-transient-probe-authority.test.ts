@@ -5,14 +5,14 @@ import { join } from "node:path"
 
 import { artifactManifestBytes, deriveArtifactGeneration } from "./artifact-generation"
 import { createManagedPhoneActivationIntent, machinePhoneCredentialAdmission } from "./managed-phone-activation-intent"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import { encodeMachineEndpointKey, routeOfMachineEndpointKey } from "./machine-endpoint-key"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { mintSealKey } from "../phone/seal"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { authorizeManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
 
 const machineId = "brian@dev.internal"
-const endpoint = { machineId, installationId: "a".repeat(26), machineRouteId: "b".repeat(26), generation: 0 as const,
-  secret: "f".repeat(64), enrolled: true }
+const installationId = "a".repeat(26)
 const hash = (text: string): string => createHash("sha256").update(text).digest("hex")
 
 const world = async () => {
@@ -23,10 +23,13 @@ const world = async () => {
   await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
   await mkdir(service.daemon.active.directory, { recursive: true, mode: 0o700 })
   await chmod(root, 0o700)
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const key = { version: 2 as const, machineId, installationId, relayKey }
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
   const runtimeDigest = "c".repeat(64), bundleDigest = "d".repeat(64)
   const artifactGeneration = deriveArtifactGeneration(runtimeDigest, bundleDigest)
   const intent = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,
-    ownerUid: String(process.getuid!()), endpoint, artifactGeneration,
+    ownerUid: String(process.getuid!()), endpoint: { machineId, installationId }, artifactGeneration,
     gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example/hosts" })
   const probeArtifact = "phone-only probe; never hosts stations or sessions"
   const probeArtifactPath = `${service.daemon.active.directory}/phone-probe.mjs`
@@ -35,21 +38,22 @@ const world = async () => {
   await writeFile(intent.path, intent.text, { mode: 0o600 })
   await write("gateway.json", intent.document.projection)
   await write("relay.url", intent.document.relay)
-  await write("machine-endpoint-v1.json", encodeMachineEndpointCredential(endpoint))
+  await write("machine-endpoint-v2.json", encodeMachineEndpointKey(key))
   await writeFile(probeArtifactPath, probeArtifact, { mode: 0o600 })
   await writeFile(service.daemon.active.manifestPath, artifactManifestBytes(runtimeDigest, bundleDigest), { mode: 0o600 })
-  return { home, service, intent, endpoint, probeArtifactPath, probeArtifact,
+  return { home, service, intent, key, route, probeArtifactPath, probeArtifact,
     input: { service, stateDirectory, machineId, markerDigest: intent.digest,
       probeArtifactPath, probeArtifactDigest: hash(probeArtifact) },
     write, cleanup: () => rm(home, { recursive: true, force: true }) }
 }
 
-test("a dedicated transient probe may read one exact candidate while ordinary/systemd startup still ignores its credential", async () => {
+test("a dedicated transient probe may read one exact candidate while ordinary/systemd startup still ignores its key", async () => {
   const it = await world()
   try {
     expect(await machinePhoneCredentialAdmission({ stateDirectory: it.service.daemon.stateDirectory })).toBe("inert")
     const authorized = await authorizeManagedPhoneTransientProbe(it.input)
-    expect(authorized.credential.machineRouteId).toBe(it.endpoint.machineRouteId)
+    expect(authorized.key).toEqual(it.key)
+    expect(authorized.route).toBe(it.route)
     expect(authorized.intent.artifactGeneration).toBe(it.intent.document.artifactGeneration)
   } finally { await it.cleanup() }
 })
@@ -69,13 +73,13 @@ test("an existing valid private seal is preserved beside exact public grants; a 
   } finally { await it.cleanup() }
 })
 
-test("a changed marker, projection, credential, relay, manifest, or phone-only artifact refuses before any route can open", async () => {
-  for (const changed of ["marker", "projection", "credential", "relay", "manifest", "artifact"] as const) {
+test("a changed marker, projection, key, relay, manifest, or phone-only artifact refuses before any route can open", async () => {
+  for (const changed of ["marker", "projection", "key", "relay", "manifest", "artifact"] as const) {
     const it = await world()
     try {
       if (changed === "marker") await it.write("managed-phone-activation-v1.intent", "malformed", it.service.daemon.root)
       if (changed === "projection") await it.write("gateway.json", '{"enabled":true,"devices":[]}\n')
-      if (changed === "credential") await it.write("machine-endpoint-v1.json", "foreign credential\n")
+      if (changed === "key") await it.write("machine-endpoint-v2.json", "foreign key\n")
       if (changed === "relay") await it.write("relay.url", "wss://another.example/hosts\n")
       if (changed === "manifest") await it.write("manifest", "runtime " + "e".repeat(64) + "\ndaemon " + "d".repeat(64) + "\n", it.service.daemon.active.directory)
       if (changed === "artifact") await it.write("phone-probe.mjs", "different code", it.service.daemon.active.directory)

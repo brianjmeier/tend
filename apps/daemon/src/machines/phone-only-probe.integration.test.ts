@@ -6,14 +6,14 @@ import { chmod, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/p
 import { TEND_BUILD_ID, WIRE_PROTOCOL_VERSION } from "../../../../packages/protocol/src/wire-vocabulary"
 import { artifactManifestBytes, deriveArtifactGeneration } from "./artifact-generation"
 import { createManagedPhoneActivationIntent, machinePhoneCredentialAdmission } from "./managed-phone-activation-intent"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
+import { encodeMachineEndpointKey, routeOfMachineEndpointKey } from "./machine-endpoint-key"
+import { mintRelayKey, routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { openPhoneOnlyProbe } from "./phone-only-probe"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { startRelay } from "../../../relay/relay"
-import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
 
@@ -29,12 +29,14 @@ test("a private phone-only process serves only the sealed probe/control boundary
   await mkdir(runtimeDirectory, { recursive: true, mode: 0o700 })
   await mkdir(active.directory, { recursive: true, mode: 0o700 })
   await chmod(root, 0o700)
-  const endpoint = { machineId, installationId: "a".repeat(26), machineRouteId: "b".repeat(26), generation: 0 as const,
-    secret: "f".repeat(64), enrolled: true }
+  const installationId = "a".repeat(26)
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const key = { version: 2 as const, machineId, installationId, relayKey }
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
   const runtimeDigest = "c".repeat(64), daemonDigest = "d".repeat(64)
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)
   const marker = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,
-    ownerUid: String(process.getuid!()), endpoint, artifactGeneration: generation,
+    ownerUid: String(process.getuid!()), endpoint: { machineId, installationId }, artifactGeneration: generation,
     gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example/hosts" })
   const artifact = "phone-only fixture: never a daemon bundle"
   const artifactPath = `${active.directory}/phone-probe.mjs`
@@ -42,7 +44,7 @@ test("a private phone-only process serves only the sealed probe/control boundary
   for (const [path, text] of [
     [marker.path, marker.text], [`${stateDirectory}/gateway.json`, marker.document.projection],
     [`${stateDirectory}/relay.url`, marker.document.relay],
-    [`${stateDirectory}/machine-endpoint-v1.json`, encodeMachineEndpointCredential(endpoint)],
+    [`${stateDirectory}/machine-endpoint-v2.json`, encodeMachineEndpointKey(key)],
     [active.manifestPath, artifactManifestBytes(runtimeDigest, daemonDigest)], [artifactPath, artifact],
   ] as const) await writeFile(path, text, { mode: 0o600 })
   const daemonInstanceId = "upstream-daemon"
@@ -60,41 +62,41 @@ test("a private phone-only process serves only the sealed probe/control boundary
     }, { openEndpoint: async () => { links++; return { status: () => ({ kind: "connected" } as never), stop: async () => { stopped++ } } } })
     const binding = await fetch("http://tend.local/v1/machines/seal-binding", {
       unix: controlSocketPath, method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })
     expect(binding.status).toBe(200)
-    expect(await binding.json()).toMatchObject({ machineId, installationId: endpoint.installationId,
-      machineRouteId: endpoint.machineRouteId, daemonInstanceId, fingerprint: expect.stringMatching(/^[a-z2-7]{32}$/) })
+    expect(await binding.json()).toMatchObject({ machineId, installationId,
+      machineRouteId: route, daemonInstanceId, fingerprint: expect.stringMatching(/^[a-z2-7]{32}$/) })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json", authorization: "Bearer phone" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(403)
     expect((await fetch("http://tend.local/v1/rpc/sessions.kill", { unix: controlSocketPath })).status).toBe(404)
     await writeFile(marker.path, "invalid marker\n", { mode: 0o600 })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(503)
     await writeFile(marker.path, marker.text, { mode: 0o600 })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(200)
     const gateway = JSON.parse(await readFile(`${stateDirectory}/gateway.json`, "utf8"))
     await writeFile(`${stateDirectory}/gateway.json`, JSON.stringify({ ...gateway, seal: await mintSealKey(crypto.subtle) }) + "\n", { mode: 0o600 })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(503)
     await writeFile(`${stateDirectory}/gateway.json`, JSON.stringify(gateway) + "\n", { mode: 0o600 })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(200)
-    await writeFile(`${stateDirectory}/machine-endpoint-v1.json`, "changed credential\n", { mode: 0o600 })
+    await writeFile(`${stateDirectory}/machine-endpoint-v2.json`, "changed key\n", { mode: 0o600 })
     expect((await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }),
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }),
     })).status).toBe(503)
     expect(controlSocketPath).not.toBe(service.daemon.socket.path)
     expect(links).toBe(1)
@@ -119,17 +121,16 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
   await mkdir(runtimeDirectory, { recursive: true, mode: 0o700 })
   await mkdir(active.directory, { recursive: true, mode: 0o700 })
   await chmod(root, 0o700)
-  const endpoint = { machineId, installationId: "a".repeat(26), machineRouteId: "b".repeat(26), generation: 0 as const,
-    secret: "f".repeat(64), enrolled: true }
-  const fences = createMemoryMachineFenceRegistry()
-  await fences.enroll({ installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId,
-    generation: 0, secretDigest: await sha256Hex(endpoint.secret) })
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", homeFences: createMemoryHomeFenceStore(), machineFences: fences })
+  const installationId = "a".repeat(26)
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const key = { version: 2 as const, machineId, installationId, relayKey }
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test", homeFences: createMemoryHomeFenceStore(), machineFences: createMemoryMachineFenceRegistry() })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const runtimeDigest = "c".repeat(64), daemonDigest = "d".repeat(64)
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)
   const marker = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,
-    ownerUid: String(process.getuid!()), endpoint, artifactGeneration: generation,
+    ownerUid: String(process.getuid!()), endpoint: { machineId, installationId }, artifactGeneration: generation,
     gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl })
   const artifact = "phone-only fixture: not the full daemon bundle"
   const standingSeal = await mintSealKey(crypto.subtle)
@@ -140,7 +141,7 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
   for (const [path, text] of [
     [marker.path, marker.text], [`${stateDirectory}/gateway.json`, sealedGateway],
     [`${stateDirectory}/relay.url`, marker.document.relay],
-    [`${stateDirectory}/machine-endpoint-v1.json`, encodeMachineEndpointCredential(endpoint)],
+    [`${stateDirectory}/machine-endpoint-v2.json`, encodeMachineEndpointKey(key)],
     [active.manifestPath, artifactManifestBytes(runtimeDigest, daemonDigest)], [artifactPath, artifact],
   ] as const) await writeFile(path, text, { mode: 0o600 })
   const upstream = Bun.serve({ unix: service.daemon.socket.path, fetch: () => Response.json({
@@ -156,11 +157,11 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
       controlSocketPath, maximumSeconds: 45 })
     const bindingResponse = await fetch("http://tend.local/v1/machines/seal-binding", { unix: controlSocketPath,
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ version: 1, machineId, installationId: endpoint.installationId, machineRouteId: endpoint.machineRouteId }) })
+      body: JSON.stringify({ version: 1, machineId, installationId, machineRouteId: route }) })
     expect(bindingResponse.status).toBe(200)
     const binding = await bindingResponse.json() as { fingerprint: string }
     expect(binding.fingerprint).toBe(expectedFingerprint)
-    const pipeUrl = `ws://127.0.0.1:${relay.port}/i/${endpoint.installationId}/m/${endpoint.machineRouteId}/pipe`
+    const pipeUrl = `ws://127.0.0.1:${relay.port}${routePath(route, "pipe")}`
     for (let attempt = 0; attempt < 100; attempt++) {
       try { line = await openSealedLine({ timers: realClock,  socket: new WebSocket(pipeUrl) as unknown as SealSocket, fingerprint: binding.fingerprint, handshakeTimeoutMs: 1_000 }); break }
       catch { await Bun.sleep(10) }

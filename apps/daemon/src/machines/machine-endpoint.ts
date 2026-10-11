@@ -7,37 +7,41 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { Clock } from "../runtime/timers"
 
 import {
-  loadMachineEndpointCredential,
-  type MachineEndpointCredential,
-} from "./machine-endpoint-credential"
-import { createMachineLink, type MachineLink, type SealedPipeFactory } from "../phone/relay-link"
+  readMachineEndpointKey,
+  routeOfMachineEndpointKey,
+  type MachineEndpointKey,
+} from "./machine-endpoint-key"
+import { createRouteLink, type RelayLink, type SealedPipeFactory } from "../phone/relay-link"
 
-export type MachineEndpoint = Pick<MachineLink, "status" | "stop">
+export type MachineEndpoint = Pick<RelayLink, "status" | "stop">
 
 export const openMachineEndpoint = async (options: {
   readonly scope: DaemonScope
   readonly clock: Clock
   readonly stateDirectory: string
   readonly machineId: string
+  readonly installationId: string
   readonly relayUrl: string
   readonly answer: (request: Request) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
-  readonly credential?: MachineEndpointCredential
+  readonly key?: MachineEndpointKey
 }): Promise<MachineEndpoint | undefined> => {
-  const credential =
-    options.credential ??
-    (await loadMachineEndpointCredential({
+  const key =
+    options.key ??
+    (await readMachineEndpointKey({
       stateDirectory: options.stateDirectory,
-      expectedMachineId: options.machineId,
+      expected: { machineId: options.machineId, installationId: options.installationId },
     }))
-  if (credential === undefined) return undefined
+  if (key === undefined) return undefined
 
-  const link = createMachineLink({
+  const link = createRouteLink({
     timers: options.clock,
     now: options.clock.now,
     scope: options.scope,
     relayUrl: options.relayUrl,
-    identity: credential,
+    key: key.relayKey,
+    route: await routeOfMachineEndpointKey(crypto.subtle, key),
+    endpointKind: "machine",
     answer: options.answer,
     openSealedPipe: options.openSealedPipe,
   })

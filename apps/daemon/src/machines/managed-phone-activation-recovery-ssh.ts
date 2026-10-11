@@ -8,9 +8,8 @@ import { deriveArtifactGeneration } from "./artifact-generation"
 import { managedPhoneActivationIntentCommand, decodeManagedPhoneActivationIntent,
   managedPhoneActivationIntentPath, type ManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { recoverPendingManagedPhoneActivation } from "./managed-phone-activation-recovery"
-import { managedPhoneFilesCommand } from "./managed-phone-files"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
-import { openMachineEndpointLedger, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
+import { openMachineEndpointLedger, recordedRouteOf, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
 import type { SshConnection, SshCommandResult } from "./machine-ssh"
 import { observePersistentRemoteDaemon } from "./persistent-remote-daemon-adoption"
 import { decodeActiveGenerationIdentity, READ_ACTIVE_GENERATION_IDENTITY,
@@ -62,10 +61,10 @@ export const managedPhoneRecoveryDrainCommand = (
     service.daemon.runtimeDirectory, intent.digest]
 }
 
-const inertBindingCommand = (service: RemoteUserServicePlan, intent: ManagedPhoneActivationIntent): readonly string[] => [
+const inertBindingCommand = (service: RemoteUserServicePlan, intent: ManagedPhoneActivationIntent, machineRouteId: string): readonly string[] => [
   service.daemon.active.runtimePath, "--managed-phone-maintenance-v1", "inert-binding",
   service.daemon.socket.path, JSON.stringify({ version: 1, machineId: intent.document.machineId,
-    installationId: intent.document.installationId, machineRouteId: intent.document.machineRouteId }),
+    installationId: intent.document.installationId, machineRouteId }),
 ]
 
 const requireRemote = async (connection: SshConnection, argv: readonly string[], stdin?: string, stdout?: string,
@@ -126,13 +125,21 @@ export const recoverManagedPhoneInsideTransition = async (
   if (home.home?.id !== document.installationId) throw refused()
   const ledger = await (input.endpointLedgers?.forInstallation(home.home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: home.home.id }))
   const endpoint = ledger.entries().find(entry => entry.machineId === connection.id)
-  if (endpoint === undefined || !endpoint.enrolled || endpoint.installationId !== document.installationId ||
-      endpoint.machineRouteId !== document.machineRouteId) throw refused()
+  if (endpoint === undefined || endpoint.installationId !== document.installationId) throw refused()
   // A saved pin may name a route that has already served authorized phones.
-  // Generic pre-pin rollback must never delete its credential or seal.
-  if (endpoint.fingerprint !== undefined) throw new Error("A pinned activation marker remains fenced for exact forward recovery.")
-  const credential = encodeMachineEndpointCredential(endpoint)
-  if (digest(credential) !== document.credentialDigest || Buffer.byteLength(credential) !== document.credentialBytes) throw refused()
+  // Generic pre-pin rollback must never delete its key or seal.
+  if (endpoint.route.kind === "recorded" && endpoint.route.fingerprint !== undefined) {
+    throw new Error("A pinned activation marker remains fenced for exact forward recovery.")
+  }
+  if (endpoint.route.kind === "recorded") {
+    const read = await requireRemote(connection, endpointKeyCommand({
+      runtimePath: service.daemon.active.runtimePath, stateDirectory: service.daemon.stateDirectory,
+      ownerUid: service.owner.uid, machineId: connection.id,
+      installationId: endpoint.installationId, action: "read",
+    }))
+    if (routeFromEndpointKeyAnswer(read.stdout) !== endpoint.route.machineRouteId) throw refused()
+  }
+  const route = recordedRouteOf(endpoint)
   const activeIdentity = input.operations?.readActiveIdentity === undefined
     ? decodeActiveGenerationIdentity(await requireRemote(connection, ["/bin/sh", "-c", READ_ACTIVE_GENERATION_IDENTITY,
         "tend-active-generation-proof", service.daemon.active.directory, service.owner.uid]))
@@ -142,7 +149,7 @@ export const recoverManagedPhoneInsideTransition = async (
     text: source, document, digest: digest(source), bytes: Buffer.byteLength(source) }
   return recoverPendingManagedPhoneActivation({ expected: {
     machineId: connection.id, installationId: endpoint.installationId,
-    machineRouteId: endpoint.machineRouteId, artifactGeneration: document.artifactGeneration,
+    artifactGeneration: document.artifactGeneration,
   }, port: {
     readPending: async () => source,
     observeExact: async () => { await requireRemote(connection, managedPhoneActivationIntentCommand({
@@ -162,7 +169,8 @@ export const recoverManagedPhoneInsideTransition = async (
     retireExactFiles: async () => {
       const command = managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
         stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-        action: "restore", gateway: document.projection, relay: document.relay, credential })
+        action: "restore", gateway: document.projection, relay: document.relay,
+        route: route === undefined ? "" : route })
       await requireRemote(connection, command.argv, command.stdin, "managed-phone-inert-v1\n")
     },
     startPersistentInert: async () => { await requireRemote(connection, service.lifecycle.start) },
@@ -172,7 +180,7 @@ export const recoverManagedPhoneInsideTransition = async (
         const standing = await observePersistentRemoteDaemon(service, argv => connection.runRemote(argv))
         if (!sameActiveGenerationIdentity(standing.activeIdentity, activeIdentity) ||
             standing.health.generation !== document.artifactGeneration) throw refused()
-        await requireRemote(connection, inertBindingCommand(service, intent), undefined, "inert-v1\n")
+        if (route !== undefined) await requireRemote(connection, inertBindingCommand(service, intent, route), undefined, "inert-v1\n")
       }
     },
     clearExactIntent: async () => { await requireRemote(connection, managedPhoneActivationIntentCommand({

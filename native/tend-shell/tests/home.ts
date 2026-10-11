@@ -199,16 +199,14 @@ async function browserAcceptance(): Promise<void> {
   const { join, resolve } = await import("node:path")
   const { chromium } = await import("playwright")
   const { createPhoneGateway } = await import("../../../apps/daemon/src/phone/phone-gateway")
-  const { createMachineLink } = await import("../../../apps/daemon/src/phone/relay-link")
+  const { createRouteLink } = await import("../../../apps/daemon/src/phone/relay-link")
   const { startRelay } = await import("../../../apps/relay/relay")
-  const { createMemoryHomeFenceStore } = await import("../../../apps/relay/home-fence")
-  const { createMemoryMachineFenceRegistry } = await import("../../../apps/relay/machine-fence")
   const { createMachineGrantOwner, machineGrantProjectionOf } = await import("../../../apps/daemon/src/machines/machine-device-grants")
   const { startDaemonServer } = await import("../../../apps/daemon/src/transport/daemon-server")
   const { openStateWriter } = await import("../../../apps/daemon/src/state/state-writer")
   const { initialConversationState } = await import("../../../apps/daemon/src/conversations/conversation-state")
   const { sha256Hex } = await import("../../../packages/protocol/src/frames")
-  const { routeIdOf } = await import("../../../packages/protocol/src/route-relay-wire")
+  const { routeIdOf, mintRelayKey } = await import("../../../packages/protocol/src/route-relay-wire")
   const root = await mkdtemp("/private/tmp/tend-browser-origin-")
   const repository = resolve(import.meta.dir, "../../..")
   const binary = process.env.TEND_NATIVE_INTEROP_BINARY
@@ -222,12 +220,12 @@ async function browserAcceptance(): Promise<void> {
   const regionSource = await regionBuild.outputs[0]!.text()
   let machineViewSource = ""
   const html = '<!doctype html><title>Untrusted gateway page</title><script>window.gatewayFixtureExecuted=true</script>'
-  const installation = "a".repeat(26), otherInstallation = "b".repeat(26), route = "c".repeat(26), peerRoute = "f".repeat(26), secret = "d".repeat(64), peerSecret = "f".repeat(64)
-  const fences = createMemoryMachineFenceRegistry()
-  await fences.enroll({ installationId: installation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(secret) })
-  const otherMachineSecret = "g".repeat(64)
-  await fences.enroll({ installationId: otherInstallation, machineRouteId: route, generation: 0, secretDigest: await sha256Hex(otherMachineSecret) })
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, homeFences: createMemoryHomeFenceStore(), machineFences: fences, machineEnrollment: fences })
+  const installation = "a".repeat(26), otherInstallation = "b".repeat(26)
+  const machineKey = await mintRelayKey(crypto.subtle)
+  const peerKey = await mintRelayKey(crypto.subtle)
+  const peerRoute = await routeIdOf(crypto.subtle, peerKey.publicJwk)
+  const otherMachineKey = await mintRelayKey(crypto.subtle)
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()
@@ -238,9 +236,10 @@ async function browserAcceptance(): Promise<void> {
   const browserDiagnostics: { commands: unknown[]; errors: string[]; console: string[] } = { commands: [], errors: [], console: [] }
   const gatewayAssetReads: Array<{ endpoint: string; path: string }> = []
   const sources = new Map<string, { installationId: string; machineId: string; routeId: string; fingerprint: string; line: string }>()
-  const startGateway = async (name: string, home?: string, initial?: any, machineRoute = route, machineSecret = secret, machineInstallation = installation) => {
+  const startGateway = async (name: string, home: string | undefined, initial: any, endpointKey, machineInstallation: string) => {
     const runtime = createDaemonRuntime()
     const scope = runtime.scope("services")
+    const machineRoute = await routeIdOf(crypto.subtle, endpointKey.publicJwk)
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
     const gateway = await createPhoneGateway({ lan: "on", now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
@@ -316,16 +315,16 @@ async function browserAcceptance(): Promise<void> {
       if (path === "/v1/board/stream") boardReads.push(name)
       return daemon.arm.wire(request, path, phone)
     } })
-    let link: ReturnType<typeof createMachineLink> | undefined
+    let link: ReturnType<typeof createRouteLink> | undefined
     if (!home) {
-      link = createMachineLink({ timers: realClock, now: realClock.now, scope, relayUrl, identity: { installationId: machineInstallation, machineRouteId: machineRoute, generation: 0, secret: machineSecret }, answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link = createRouteLink({ timers: realClock, now: realClock.now, scope, relayUrl, key: endpointKey, route: machineRoute, endpointKind: "machine", answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
       link.connect()
     }
     const ready = Date.now() + 5_000
     while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
     documents.set(name, document)
     const homeRoute = home ? await routeIdOf(crypto.subtle, document.relayKey.publicJwk) : undefined
-    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${homeRoute === undefined ? `i/${machineInstallation}/m/${machineRoute}` : `r/${homeRoute}`}/pipe`, stop: () => runtime.dispose(),
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${homeRoute === undefined ? `r/${machineRoute}` : `r/${homeRoute}`}/pipe`, stop: () => runtime.dispose(),
       syncPublicGrants: async () => {
         if (grants === undefined) throw new Error("Only a machine receives public grants.")
         await grants.apply(machineGrantProjectionOf(documents.get(machineInstallation === installation ? "home" : "other"), `fixture@${name}.test`, machineInstallation), "1".repeat(64))
@@ -403,9 +402,9 @@ async function browserAcceptance(): Promise<void> {
     await selectedPage.route("**/assets/app-*.js", route => route.abort())
   }
   try {
-    const home = await startGateway("home", installation)
-    const other = await startGateway("other", otherInstallation)
-    const otherMachine = await startGateway("other-machine", undefined, { enabled: true, port: 7420, devices: [] }, route, otherMachineSecret, otherInstallation)
+    const home = await startGateway("home", installation, undefined, machineKey, installation)
+    const other = await startGateway("other", otherInstallation, undefined, machineKey, otherInstallation)
+    const otherMachine = await startGateway("other-machine", undefined, { enabled: true, port: 7420, devices: [] }, otherMachineKey, otherInstallation)
     native = startNative(); await native.ready
     const select = (endpoint: { line: string; pin: string }) => native!.call({ lines: [endpoint.line], fingerprint: endpoint.pin })
     const first = await select(home); assert.equal(typeof first.url,"string",JSON.stringify(first))
@@ -432,8 +431,7 @@ async function browserAcceptance(): Promise<void> {
     }
     const deviceId = await page.evaluate(({ code, pin }) => (window as any).fixture.pair(code, pin), { code: home.gateway.mintCode().code!.code, pin: home.pin })
     const paired = await page.evaluate(() => (window as any).fixture.session()); assert.equal(paired.status,200); assert.equal(paired.extractable,false)
-    await fences.enroll({ installationId: installation, machineRouteId: peerRoute, generation: 0, secretDigest: await sha256Hex(peerSecret) })
-    const peer = await startGateway("peer", undefined, { enabled: true, port: 7420, devices: [] }, peerRoute, peerSecret)
+    const peer = await startGateway("peer", undefined, { enabled: true, port: 7420, devices: [] }, peerKey, installation)
     /* The response is executable only in the opaque authored-view frame. It
        tries the real key database, both other audiences, and the message port
        that the trusted frame uses for station actions. */
@@ -463,7 +461,7 @@ async function browserAcceptance(): Promise<void> {
           error=>parent.postMessage({kind:"machine-view-action-result",ok:false,error:String(error)},"*")));}
         return React.createElement("p",null,"Machine region isolated");
       }`
-    const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: [] })
+    const machine = await startGateway("machine", undefined, { enabled: true, port: 7420, devices: [] }, machineKey, installation)
     const homeAnswer = await page.evaluate(async () => {
       const response = await (window as any).fixture.read("/v1/lines")
       if (!response.ok) throw Error(await response.text())
@@ -587,10 +585,10 @@ async function browserAcceptance(): Promise<void> {
     peerBase = coldMounted.machines.find((source: any) => source.lines[0] === peer.line).baseUrl
     const cold = await page.evaluate(async bases => Promise.all(bases.map(base => (window as any).fixture.session(base))), [machineBase, peerBase])
     for (const session of cold) { assert.equal(session.deviceId, deviceId); assert.equal(session.status, 200); assert.equal(session.extractable, false) }
-    await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"));assert.equal(restarted.pin,machine.pin)
+    await machine.stop(); const restarted=await startGateway("machine",undefined,documents.get("machine"),machineKey,installation);assert.equal(restarted.pin,machine.pin)
     await mount(first.url)
     const renewed=await page.evaluate(base => (window as any).fixture.session(base), machineBase);assert.equal(renewed.deviceId,deviceId);assert.equal(renewed.status,200)
-    const restoredHome = await startGateway("home", installation, documents.get("home")); assert.equal(restoredHome.pin, home.pin)
+    const restoredHome = await startGateway("home", installation, documents.get("home"), machineKey, installation); assert.equal(restoredHome.pin, home.pin)
     const returned = await page.evaluate(base => (window as any).fixture.session(base), homeBase); assert.equal(returned.status, 200); assert.equal(returned.body.endpoint, "home")
     await page.goto("about:blank"); const another = await select(other); assert.notEqual(another.url,first.url); await mount(another.url); assert.equal(await page.evaluate(() => (window as any).fixture.remembered()),null)
     await page.goto("about:blank"); const otherSelectedMachine = await select(otherMachine); assert.equal(otherSelectedMachine.url,another.url,"one foreign installation keeps one native origin for its home and machine"); await mount(otherSelectedMachine.url)
@@ -648,9 +646,8 @@ async function browserAcceptance(): Promise<void> {
     const initialBoards = new Map(["home", "machine", "peer"].map(name => [name, boardReads.filter(read => read === name).length]))
     const poolEndpoints = []
     for (let index = 0; index < 3; index++) {
-      const routeId = ["g", "j", "k"][index]!.repeat(26), secret = String(index + 1).repeat(64)
-      await fences.enroll({ installationId: installation, machineRouteId: routeId, generation: 0, secretDigest: await sha256Hex(secret) })
-      poolEndpoints.push(await startGateway(`pool${index + 1}`, undefined, { enabled: true, port: 7420, devices: [] }, routeId, secret))
+      const poolKey = await mintRelayKey(crypto.subtle)
+      poolEndpoints.push(await startGateway(`pool${index + 1}`, undefined, { enabled: true, port: 7420, devices: [] }, poolKey, installation))
     }
     for (let step = 0; step < 8 && await full.locator("[data-phone-home]").count() === 0; step++) await full.getByRole("button", { name: "Back", exact: true }).click()
     await full.waitForFunction(() => ["ProductionPool1", "ProductionPool2", "ProductionPool3"].every(id => document.querySelector(`[data-sidebar-section="${id}"]`) !== null), undefined, { timeout: 35_000 })

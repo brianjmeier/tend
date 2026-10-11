@@ -1,6 +1,7 @@
 import { type Clock } from "../runtime/timers"
 import { armDeadline } from "../runtime/deadline"
 import { openSealedLine, type SealedLine, type SealSocket } from "../phone/seal-client"
+import { parseRoutePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { MACHINE_SEAL_BINDING_MAX_BYTES, type MachineSealBinding } from "./machine-endpoint"
 
 import {
@@ -38,11 +39,17 @@ const probeCancelled = (): Error => new Error("The remote machine sealed phone p
 
 export const probePhoneEndpoint = async (input: ProbePhoneEndpointInput): Promise<void> => {
   const base = new URL(input.baseUrl)
-  if (base.pathname !== `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/` || base.search !== "" || base.hash !== "") {
+  if (base.search !== "" || base.hash !== "") {
+    throw new Error("The machine phone route does not match its trusted binding.")
+  }
+  const routeDoor = parseRoutePath(base.pathname)
+  const routePipe = routeDoor !== undefined && routeDoor.door === "pipe" && routeDoor.route === input.binding.machineRouteId
+  const legacy = base.pathname === `/i/${input.binding.installationId}/m/${input.binding.machineRouteId}/`
+  if (!routePipe && !legacy) {
     throw new Error("The machine phone route does not match its trusted binding.")
   }
   base.protocol = base.protocol === "https:" ? "wss:" : "ws:"
-  base.pathname += "pipe"
+  if (legacy) base.pathname += "pipe"
   const signal = input.signal ?? new AbortController().signal
   const checkLease = () => { if (signal.aborted) throw probeCancelled() }
   const sleep = input.sleep ?? ((milliseconds: number, waiting: AbortSignal) => new Promise<void>((resolve, reject) => {

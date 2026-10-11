@@ -14,9 +14,10 @@ import { lstat } from "node:fs/promises"
 import { isDeepStrictEqual } from "node:util"
 
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 import { deriveArtifactGenerationFromManifest } from "./artifact-generation"
 import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
-import { encodeMachineEndpointCredential, readMachineEndpointCredential } from "./machine-endpoint-credential"
+import { readMachineEndpointKey, routeOfMachineEndpointKey, type MachineEndpointKey } from "./machine-endpoint-key"
 import { isRemoteMachineId } from "./machine-id"
 import {
   decodeManagedPhoneActivationIntent,
@@ -39,6 +40,7 @@ export type ManagedPhoneTransientProbePlan = Readonly<{
   controlSocketPath: string
   maximumSeconds: number
   intent: ManagedPhoneActivationIntent
+  machineRouteId: string
   artifact: Readonly<{ path: string; digest: string; bytes: number }>
 }>
 
@@ -56,7 +58,7 @@ export type ManagedPhoneTransientProbePreparation = Readonly<{
   observeExactIntent(): Promise<void>
   publishProjection(): Promise<void>
   publishRelay(): Promise<void>
-  publishCredential(): Promise<void>
+  mintEndpointKey(): Promise<void>
 }>
 
 export const prepareManagedPhoneTransientProbe = async (port: ManagedPhoneTransientProbePreparation): Promise<void> => {
@@ -68,7 +70,7 @@ export const prepareManagedPhoneTransientProbe = async (port: ManagedPhoneTransi
   await port.provePersistentStopped()
   await port.publishProjection()
   await port.publishRelay()
-  await port.publishCredential()
+  await port.mintEndpointKey()
   await port.provePersistentStopped()
 }
 
@@ -86,7 +88,8 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
   readonly probeArtifactDigest: string
 }): Promise<Readonly<{
   intent: ReturnType<typeof decodeManagedPhoneActivationIntent>
-  credential: Awaited<ReturnType<typeof readMachineEndpointCredential>>
+  key: MachineEndpointKey
+  route: string
   sealFingerprint: string | undefined
 }>> => {
   const { service } = input
@@ -150,15 +153,12 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
   if (deriveArtifactGenerationFromManifest(utf8(manifest)) !== intent.artifactGeneration ||
       sha256(probeArtifact) !== input.probeArtifactDigest ||
       utf8(relay) !== intent.relay) throw refused()
-  let credential: Awaited<ReturnType<typeof readMachineEndpointCredential>>
-  try { credential = await readMachineEndpointCredential({ stateDirectory: input.stateDirectory, expectedMachineId: input.machineId }) }
+  let key: MachineEndpointKey | undefined
+  try { key = await readMachineEndpointKey({ stateDirectory: input.stateDirectory, expected: { machineId: input.machineId, installationId: intent.installationId } }) }
   catch { throw refused() }
-  const canonicalCredential = encodeMachineEndpointCredential({ ...credential, enrolled: true })
-  if (Buffer.byteLength(canonicalCredential) !== intent.credentialBytes ||
-      sha256(canonicalCredential) !== intent.credentialDigest) throw refused()
-  if (credential.installationId !== intent.installationId ||
-      credential.machineRouteId !== intent.machineRouteId) throw refused()
-  return { intent, credential, sealFingerprint: existingSealFingerprint }
+  if (key === undefined) throw refused()
+  const route = await routeOfMachineEndpointKey(crypto.subtle, key)
+  return { intent, key, route, sealFingerprint: existingSealFingerprint }
 }
 
 /** A foreground `systemd-run` request stays open while the adapter probes
@@ -168,6 +168,7 @@ export const authorizeManagedPhoneTransientProbe = async (input: {
 export const planManagedPhoneTransientProbe = (input: {
   readonly service: RemoteUserServicePlan
   readonly machineId: string
+  readonly machineRouteId: string
   readonly intent: ManagedPhoneActivationIntent
   readonly artifact: Readonly<{ path: string; digest: string; bytes: number }>
   readonly token: string
@@ -177,10 +178,9 @@ export const planManagedPhoneTransientProbe = (input: {
   const expected = {
     machineId: input.machineId,
     installationId: intent.document.installationId,
-    machineRouteId: intent.document.machineRouteId,
     artifactGeneration: intent.document.artifactGeneration,
   }
-  if (!isRemoteMachineId(input.machineId) || !TOKEN.test(input.token) || !Number.isInteger(input.maximumSeconds) ||
+  if (!isRemoteMachineId(input.machineId) || !isRouteId(input.machineRouteId) || !TOKEN.test(input.token) || !Number.isInteger(input.maximumSeconds) ||
       input.maximumSeconds < 10 || input.maximumSeconds > 60 ||
       artifact.path !== `${service.daemon.active.directory}/phone-probe.mjs` ||
       artifact.path === service.daemon.active.bundlePath || !DIGEST.test(artifact.digest) ||
@@ -215,7 +215,7 @@ export const planManagedPhoneTransientProbe = (input: {
     "--maximum-seconds", String(input.maximumSeconds),
   ]
   return { unit, argv, stopArgv: ["systemctl", "--user", "stop", unit], controlSocketPath,
-    maximumSeconds: input.maximumSeconds, intent, artifact }
+    maximumSeconds: input.maximumSeconds, intent, machineRouteId: input.machineRouteId, artifact }
 }
 
 export type ManagedPhoneTransientProbePort = Readonly<{
@@ -257,7 +257,7 @@ export const runManagedPhoneTransientProbe = async (input: {
     const binding = decodeMachineSealBinding(raw, {
       version: 1, machineId: plan.intent.document.machineId,
       installationId: plan.intent.document.installationId,
-      machineRouteId: plan.intent.document.machineRouteId,
+      machineRouteId: plan.machineRouteId,
     })
     if (binding === undefined) throw refused()
     await port.stopAndJoinTransient(plan)

@@ -9,9 +9,8 @@ import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifa
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { gatewayDocumentAt, encodeGatewayDocument, type HomeGrantLease } from "../phone/phone-gateway"
 import { relayUrlForStateDirectory } from "../phone/relay-url"
-import { enrollMachineEndpoint, machineEnrollmentUrl } from "./machine-enrollment-client"
-import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
-import { openMachineEndpointLedger, type MachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
+import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
+import { openMachineEndpointLedger, recordedRouteOf, type MachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { runManagedPhoneActivation, runPendingPhoneReproof, runPendingPhoneRetreat,
   type PendingPhonePin } from "./managed-phone-activation"
 import { createManagedPhoneActivationIntent, managedPhoneActivationIntentCommand,
@@ -21,7 +20,7 @@ import { prepareManagedPhoneTransientProbe, planManagedPhoneTransientProbe,
 import { runManagedPhoneTransientOverSsh } from "./managed-phone-transient-ssh"
 import { PHONE_FILES_PROVED, inertPersistentBindingProofCommand,
   publishedPhoneFilesProofCommand } from "./managed-phone-activation-ssh-commands"
-import { managedPhoneFilesCommand } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
 import { decodeMachineSealBinding, type MachineSealBinding, type MachineSealBindingRequest } from "./machine-endpoint"
 import type { SshConnection } from "./machine-ssh"
 import { probePhoneEndpoint, publishMachineGatewayCommand } from "./remote-maintenance-bootstrap-ssh"
@@ -104,9 +103,11 @@ export const retreatPendingManagedPhoneOverSsh = async (input: Readonly<{
     }
     const ledger = await (input.endpointLedgers?.forInstallation(gateway.home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: gateway.home.id }))
     const prior = ledger.entries().find(entry => entry.machineId === connection.id)
-    if (prior?.phoneActivationPending !== true || prior.fingerprint !== undefined || !prior.enrolled) {
+    if (prior === undefined || prior.route.kind !== "recorded" ||
+        prior.route.phoneActivationPending !== true || prior.route.fingerprint !== undefined) {
       throw new Error("There is no unpinned pending machine phone route to retreat.")
     }
+    const priorRoute = prior.route.machineRouteId
     let fenceToken: ManagedClientFence | undefined
     await runPendingPhoneRetreat({
       fenceManagedClient: async () => {
@@ -128,7 +129,7 @@ export const retreatPendingManagedPhoneOverSsh = async (input: Readonly<{
       provePhoneFilesAbsent: async () => {
         const command = managedPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
           stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-          action: "prepare", gateway: "", relay: "", credential: "" })
+          action: "prepare", gateway: "", relay: "", route: "" })
         await requireRemote(connection, command.argv, undefined, command.stdin, "managed-phone-inert-v1\n")
       },
       provePersistentInert: async () => {
@@ -138,13 +139,13 @@ export const retreatPendingManagedPhoneOverSsh = async (input: Readonly<{
         const command = inertPersistentBindingProofCommand({ runtimePath: service.daemon.active.runtimePath,
           socketPath: service.daemon.socket.path,
           request: { version: 1, machineId: connection.id, installationId: prior.installationId,
-            machineRouteId: prior.machineRouteId },
+            machineRouteId: priorRoute },
         })
         await requireRemote(connection, command, undefined, undefined, "inert-v1\n")
       },
       clearPendingWithoutPin: async () => {
         const cleared = await ledger.clearPhoneActivationPendingWithoutPin(connection.id)
-        if (cleared.phoneActivationPending === true || cleared.fingerprint !== undefined) {
+        if (cleared.route.kind !== "recorded" || cleared.route.phoneActivationPending === true || cleared.route.fingerprint !== undefined) {
           throw new Error("The unpinned machine phone route remains pending after retreat.")
         }
       },
@@ -176,7 +177,6 @@ export type ManagedPhoneActivationSshInput = Readonly<{
   readonly fenceManagedClient: () => Promise<ManagedClientFence>
   /** Reopen only the exact fence generation returned by that admission. */
   readonly restoreManagedClient: (fence: ManagedClientFence) => Promise<void>
-  readonly fetch?: typeof globalThis.fetch
   readonly sleep?: (milliseconds: number) => Promise<void>
   readonly relayUrl?: string
   readonly transientMaximumSeconds?: number
@@ -184,7 +184,6 @@ export type ManagedPhoneActivationSshInput = Readonly<{
    * local fake SSH endpoint without opening a relay or daemon socket. */
   readonly operations?: Readonly<{
     provePersistent?: typeof provePersistentRemoteDaemonAdoption
-    enroll?: typeof enrollMachineEndpoint
     readBinding?: (request: MachineSealBindingRequest, signal?: AbortSignal) => Promise<MachineSealBinding>
     probeEndpoint?: typeof probePhoneEndpoint
     provePersistentStopped?: (signal?: AbortSignal) => Promise<void>
@@ -217,11 +216,11 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     if (currentHome.home === undefined) throw new Error("The recovered machine phone home identity is unavailable.")
     const currentLedger = await (input.endpointLedgers?.forInstallation(currentHome.home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: currentHome.home.id }))
     const standing = currentLedger.entries().find(entry => entry.machineId === connection.id)
-    if (standing === undefined || !standing.enrolled) {
-      throw new Error("The recovered machine phone endpoint is not enrolled.")
+    if (standing === undefined) {
+      throw new Error("The recovered machine phone endpoint is missing.")
     }
-    if (standing.phoneActivationPending !== true) return
-    if (standing.fingerprint !== undefined) {
+    if (standing.route.phoneActivationPending !== true) return
+    if (standing.route.kind === "recorded" && standing.route.fingerprint !== undefined) {
       throw new Error("A durable phone pin was observed after an unacknowledged confirmation; explicit reconciliation is required.")
     }
     if (input.operations?.clearPendingWithoutPin !== undefined) {
@@ -257,14 +256,15 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     }
   }
   const relayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, process.env)
-  const enrollmentUrl = new URL(machineEnrollmentUrl(relayUrl))
-  if (enrollmentUrl.protocol !== "https:" &&
-      !(enrollmentUrl.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(enrollmentUrl.hostname))) {
+  const relay = new URL(relayUrl)
+  if (relay.protocol !== "wss:" &&
+      !(relay.protocol === "ws:" && ["localhost", "127.0.0.1", "[::1]"].includes(relay.hostname))) {
     throw new Error("The machine relay must use TLS unless it is loopback.")
   }
   const ledger = await (input.endpointLedgers?.forInstallation(home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: home.id }))
   const prior = ledger.entries().find(entry => entry.machineId === connection.id)
-  if (prior?.fingerprint !== undefined && prior.phoneActivationPending !== true) {
+  if (prior !== undefined && prior.route.kind === "recorded" &&
+      prior.route.fingerprint !== undefined && prior.route.phoneActivationPending !== true) {
     throw new Error("The managed machine phone route is already ready.")
   }
   let intent: MachineEndpointIntent | undefined
@@ -274,7 +274,8 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
   let stopAttempted = false
   let fenceToken: ManagedClientFence | undefined
   let earlyPendingFence = false
-  if (prior?.phoneActivationPending === true && (recoveredAtEntry || prior.fingerprint === undefined)) {
+  if (prior !== undefined && prior.route.kind === "recorded" && prior.route.phoneActivationPending === true &&
+      (recoveredAtEntry || prior.route.fingerprint === undefined)) {
     /* A crashed pending row can have partial files even without a marker or
      * pin. Revoke every issued managed handle before the read-only custody
      * check; an uncertain fence never releases admission. */
@@ -283,9 +284,10 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     if (fenceToken === undefined) throw new Error("The managed client fence has no committed generation.")
     earlyPendingFence = true
   }
-  const credential = () => {
-    if (intent === undefined) throw new Error("The machine endpoint was not enrolled.")
-    return encodeMachineEndpointCredential(intent)
+  const recordedRoute = (): string => {
+    if (intent === undefined) return ""
+    const route = recordedRouteOf(intent)
+    return route === undefined ? "" : route
   }
   const fileCommand = (action: "prepare" | "restore") => managedPhoneFilesCommand({
     runtimePath: service.daemon.active.runtimePath,
@@ -294,7 +296,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     action,
     gateway: projection,
     relay: `${relayUrl}\n`,
-    credential: credential(),
+    route: recordedRoute(),
   })
   const expectedHealth = {
     service,
@@ -318,9 +320,11 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     assertActive(signal)
   }
   const bindingRequest = (): MachineSealBindingRequest => {
-    if (intent === undefined) throw new Error("The machine endpoint was not enrolled.")
+    if (intent === undefined) throw new Error("The machine endpoint was not recorded.")
+    const route = recordedRouteOf(intent)
+    if (route === undefined) throw new Error("The machine endpoint route was not recorded.")
     return { version: 1, machineId: connection.id, installationId: intent.installationId,
-      machineRouteId: intent.machineRouteId }
+      machineRouteId: route }
   }
   const marker = (): ManagedPhoneActivationIntent => {
     if (activationIntent === undefined) throw new Error("The machine phone activation marker was not prepared.")
@@ -366,8 +370,12 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
         (previousDaemonId !== undefined && normal.daemonInstanceId === previousDaemonId)) {
       throw new Error("The normal machine phone binding did not retain the durable pin and exact route.")
     }
-    const url = new URL(enrollmentUrl)
-    url.pathname = "/i/" + request.installationId + "/m/" + request.machineRouteId + "/"
+    const url = new URL(relayUrl)
+    if (url.protocol === "ws:") url.protocol = "http:"
+    else if (url.protocol === "wss:") url.protocol = "https:"
+    url.pathname = routePath(request.machineRouteId, "pipe")
+    url.search = ""
+    url.hash = ""
     await (input.operations?.probeEndpoint ?? probePhoneEndpoint)({ clock: realClock, baseUrl: url.toString(), binding: normal,
       expectedGeneration: expectedHealth.expectedHealth.generation, signal,
       ...(input.sleep === undefined ? {} : { sleep: input.sleep }),
@@ -375,15 +383,18 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     await proveHomeProjection(signal)
     return normal
   }
-  if (prior?.phoneActivationPending === true && prior.fingerprint !== undefined && !recoveredAtEntry) {
+  if (prior !== undefined && prior.route.kind === "recorded" && prior.route.phoneActivationPending === true &&
+      prior.route.fingerprint !== undefined && !recoveredAtEntry) {
+    const priorRoute = prior.route
+    const priorFingerprint = prior.route.fingerprint
     intent = prior
     activationIntent = createManagedPhoneActivationIntent({
       installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
-      ownerUid: service.owner.uid, endpoint: prior,
+      ownerUid: service.owner.uid, endpoint: { machineId: prior.machineId, installationId: prior.installationId },
       artifactGeneration: expectedHealth.expectedHealth.generation, gateway, relayUrl,
     })
     const pin: PendingPhonePin = { machineId: prior.machineId, installationId: prior.installationId,
-      machineRouteId: prior.machineRouteId, fingerprint: prior.fingerprint }
+      machineRouteId: priorRoute.machineRouteId, fingerprint: priorFingerprint }
     return runPendingPhoneReproof(pin, {
       withGrantLease: work => input.withHomeGrantLease(gateway, work),
       fenceManagedClient: async signal => {
@@ -404,7 +415,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
           runtimePath: service.daemon.active.runtimePath,
           stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
           fingerprint: pin.fingerprint, gateway: projection, relay: `${relayUrl}\n`,
-          credential: credential(),
+          route: priorRoute.machineRouteId,
         })
         await requireRemote(connection, proof.argv, signal, proof.stdin, PHONE_FILES_PROVED)
       },
@@ -413,7 +424,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       confirmReady: async (normal, signal) => {
         assertActive(signal)
         const ready = await ledger.confirmPhoneActivationReady(normal)
-        if (ready.phoneActivationPending === true) throw new Error("The machine phone route remains pending after proof.")
+        if (ready.route.kind !== "recorded" || ready.route.phoneActivationPending === true) throw new Error("The machine phone route remains pending after proof.")
         assertActive(signal)
       },
       releaseManagedClient: async signal => {
@@ -432,22 +443,10 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     proveHomeEnabled: () => proveHomeProjection(),
     ensureEnrollment: async () => {
       intent = await ledger.ensure(connection.id)
-      if (!intent.enrolled) {
-        await (input.operations?.enroll ?? enrollMachineEndpoint)({
-          relayUrl, home: { ...home, generation: 0 }, intent, fetch: input.fetch,
-        })
-        intent = await ledger.confirmEnrollment(intent)
-      }
       activationIntent = createManagedPhoneActivationIntent({
         installationRoot: service.daemon.root, stateDirectory: service.daemon.stateDirectory,
-        ownerUid: service.owner.uid, endpoint: intent,
+        ownerUid: service.owner.uid, endpoint: { machineId: connection.id, installationId: intent.installationId },
         artifactGeneration: expectedHealth.expectedHealth.generation, gateway, relayUrl,
-      })
-      transientPlan = planManagedPhoneTransientProbe({
-        service, machineId: connection.id, intent: activationIntent,
-        artifact: { path: service.daemon.active.directory + "/phone-probe.mjs",
-          digest: probeFact.sha256, bytes: probeFact.bytes },
-        token: token(), maximumSeconds: input.transientMaximumSeconds ?? 45,
       })
     },
     stageProjection: async () => {
@@ -468,7 +467,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     markPending: async signal => {
       assertActive(signal)
       const marked = await ledger.markPhoneActivationPending(connection.id)
-      if (marked.phoneActivationPending !== true) throw new Error("The machine phone route did not enter pending admission.")
+      if (marked.route.phoneActivationPending !== true) throw new Error("The machine phone route did not enter pending admission.")
       assertActive(signal)
     },
     prepareMarkedCandidate: signal => prepareManagedPhoneTransientProbe({
@@ -513,12 +512,25 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
         })
         await requireRemote(connection, command.argv, signal, command.stdin)
       },
-      publishCredential: async () => {
-        const command = publishPrivateRemoteFileCommand({
-          path: service.daemon.machineEndpoint.credentialPath, ownerUid: service.owner.uid,
-          contents: credential(), token: token(),
+      mintEndpointKey: async () => {
+        const command = endpointKeyCommand({
+          runtimePath: service.daemon.active.runtimePath,
+          stateDirectory: service.daemon.stateDirectory,
+          ownerUid: service.owner.uid,
+          machineId: connection.id,
+          installationId: home.id,
+          action: "mint",
         })
-        await requireRemote(connection, command.argv, signal, command.stdin)
+        const answer = await joinedRemote(connection, command, signal)
+        const route = answer.exitCode === 0 ? routeFromEndpointKeyAnswer(answer.stdout) : undefined
+        if (route === undefined) throw new Error("The managed machine phone activation command was refused.")
+        intent = await ledger.recordRoute(connection.id, route)
+        transientPlan = planManagedPhoneTransientProbe({
+          service, machineId: connection.id, machineRouteId: route, intent: marker(),
+          artifact: { path: service.daemon.active.directory + "/phone-probe.mjs",
+            digest: probeFact.sha256, bytes: probeFact.bytes },
+          token: token(), maximumSeconds: input.transientMaximumSeconds ?? 45,
+        })
       },
     }),
     startPersistentInert: signal => requireRemote(connection, service.lifecycle.start, signal),
@@ -557,7 +569,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     confirmReady: async (normal, signal) => {
       assertActive(signal)
       const ready = await ledger.confirmPhoneActivationReady(normal)
-      if (ready.phoneActivationPending === true) throw new Error("The machine phone route remains pending after proof.")
+      if (ready.route.kind !== "recorded" || ready.route.phoneActivationPending === true) throw new Error("The machine phone route remains pending after proof.")
       assertActive(signal)
     },
     releaseManagedClient: async signal => {
@@ -582,9 +594,11 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       await proveLocal(undefined)
       const empty = fileCommand("prepare")
       await requireRemote(connection, empty.argv, undefined, empty.stdin, "managed-phone-inert-v1\n")
-      const inert = inertPersistentBindingProofCommand({ runtimePath: service.daemon.active.runtimePath,
-        socketPath: service.daemon.socket.path, request: bindingRequest() })
-      await requireRemote(connection, inert, undefined, undefined, "inert-v1\n")
+      if (recordedRoute() !== "") {
+        const inert = inertPersistentBindingProofCommand({ runtimePath: service.daemon.active.runtimePath,
+          socketPath: service.daemon.socket.path, request: bindingRequest() })
+        await requireRemote(connection, inert, undefined, undefined, "inert-v1\n")
+      }
       await clearRecoveredPending()
       if (fenceToken !== undefined) await input.restoreManagedClient(fenceToken)
     },

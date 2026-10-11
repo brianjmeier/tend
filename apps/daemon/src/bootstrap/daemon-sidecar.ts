@@ -41,7 +41,8 @@ import {
 } from "./daemon-boot"
 import { isDaemonMachineId, isRemoteMachineId } from "../machines/machine-id"
 import { openMachineEndpoint } from "../machines/machine-endpoint"
-import { loadMachineEndpointCredential } from "../machines/machine-endpoint-credential"
+import { readMachineEndpointKey, routeOfMachineEndpointKey } from "../machines/machine-endpoint-key"
+import { recordedRouteOf } from "../machines/machine-endpoint-ledger"
 import { machinePhoneCredentialAdmission } from "../machines/managed-phone-activation-intent"
 import {
   bootDaemonWithRollback,
@@ -633,19 +634,26 @@ const boot = bootDaemonWithRollback({
         ? "inert"
         : await machinePhoneCredentialAdmission({ stateDirectory })
     const admittedPhoneHome = machinePhoneAdmission === "inert" ? "off" : phoneHome
-    const machineCredential =
-      machineId === "local" || machinePhoneAdmission === "inert"
+    const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
+      ? await loadMachineGrantAuthority({ installationRoot: dirname(stateDirectory), expectedMachineId: machineId })
+      : undefined
+    const machineKey =
+      machineId === "local" || machinePhoneAdmission === "inert" || grantAuthority === undefined
         ? undefined
-        : await loadMachineEndpointCredential({
+        : await readMachineEndpointKey({
             stateDirectory,
-            expectedMachineId: machineId,
+            expected: { machineId, installationId: grantAuthority.installationId },
           })
+    const machineRoute =
+      machineKey === undefined
+        ? undefined
+        : await routeOfMachineEndpointKey(crypto.subtle, machineKey)
     const gatewayBind =
       admittedPhoneHome === "local-and-relay"
         ? explicitBindAddress(process.env.TEND_GATEWAY_BIND)
         : undefined
     const gateway =
-      admittedPhoneHome !== "off" || machineCredential !== undefined
+      admittedPhoneHome !== "off" || machineRoute !== undefined
         ? await createPhoneGateway({
             now: realClock.now, random: secureRandom, randomId: () => crypto.randomUUID(),
             timers: realTimers,
@@ -654,7 +662,7 @@ const boot = bootDaemonWithRollback({
             placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
-            ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
+            ...(machineRoute === undefined ? {} : { machineRoute }),
             /* The home link: the outbound line to the Tend relay, so a phone
                reaches this daemon from anywhere. The relay is the app's own; a
                developer points a daemon elsewhere with TEND_RELAY_URL or
@@ -672,9 +680,13 @@ const boot = bootDaemonWithRollback({
                 installationId: home.id,
                 relayUrl: document.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env),
                 intents: ledger.entries().filter(intent => confirmed.has(intent.machineId)),
-                bindingFor: async intent => remoteStations.clientForMachine(intent.machineId)?.readMachineSealBinding?.({
-                  version: 1, machineId: intent.machineId, installationId: intent.installationId, machineRouteId: intent.machineRouteId,
-                }),
+                bindingFor: async intent => {
+                  const route = recordedRouteOf(intent)
+                  if (route === undefined) return undefined
+                  return remoteStations.clientForMachine(intent.machineId)?.readMachineSealBinding?.({
+                    version: 1, machineId: intent.machineId, installationId: intent.installationId, machineRouteId: route,
+                  })
+                },
               })
             } }),
             ...(machineId !== "local" || machineGateway === undefined ? {} : { grantConvergence: machineGateway }),
@@ -683,15 +695,12 @@ const boot = bootDaemonWithRollback({
     if (machineGateway !== undefined && gateway !== undefined) {
       canActivateOwnMachinePhone = () => {
         const status = gateway.status()
-        return status.enabled && status.away?.state === "connected" && status.away.relayDoors?.includes("machine") === true
+        return status.enabled && status.away?.state === "connected"
       }
       machineGateway.setHomeGrantLease(gateway.withHomeGrantLease)
       rearmMachinePhoneAccess()
     }
 
-    const grantAuthority = machineId !== "local" && stateDirectory === join(dirname(stateDirectory), "state")
-      ? await loadMachineGrantAuthority({ installationRoot: dirname(stateDirectory), expectedMachineId: machineId })
-      : undefined
     const machineGrants = grantAuthority === undefined ? undefined : await createMachineGrantOwner({
       scope: runtime.scope("services"), stateDirectory, machineId,
       installationId: grantAuthority.installationId,
@@ -816,10 +825,10 @@ const boot = bootDaemonWithRollback({
       ...(machineGrants === undefined ? {} : { machineGrants }),
       ...(machineId !== "local" || gateway === undefined ? {} : { relayOwnerProof: () => gateway.relayOwnerProof() }),
       machineSealBinding: () => {
-        if (!machineGatewayReady || machineCredential === undefined || gateway === undefined || !gateway.status().enabled) return undefined
+        if (!machineGatewayReady || machineKey === undefined || machineRoute === undefined || gateway === undefined || !gateway.status().enabled) return undefined
         const fingerprint = gateway.status().fingerprint
         if (fingerprint === null) return undefined
-        return { version: 1, machineId, installationId: machineCredential.installationId, machineRouteId: machineCredential.machineRouteId, fingerprint }
+        return { version: 1, machineId, installationId: machineKey.installationId, machineRouteId: machineRoute, fingerprint }
       },
       conversationPager,
       scope: runtime.scope("services"),
@@ -892,17 +901,18 @@ const boot = bootDaemonWithRollback({
     machineGatewayReady = true
     runtime.checkpoint()
     const machineEndpoint =
-      machineCredential === undefined || gateway === undefined
+      machineKey === undefined || gateway === undefined
         ? undefined
         : await openMachineEndpoint({
             clock: realClock,
             scope: runtime.scope("services"),
             stateDirectory,
             machineId,
+            installationId: machineKey.installationId,
             relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
             answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,
-            credential: machineCredential,
+            key: machineKey,
           })
     runtime.checkpoint()
     hosting.startPolling()

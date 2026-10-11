@@ -13,6 +13,7 @@ import { chmod, lstat, unlink } from "node:fs/promises"
 import { Effect } from "effect"
 import { managedPhoneActivationIntentPath } from "./managed-phone-activation-intent"
 import { isRemoteMachineId } from "./machine-id"
+import type { MachineEndpointKey } from "./machine-endpoint-key"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { authorizeManagedPhoneTransientProbe } from "./managed-phone-transient-probe"
 import type { DaemonRuntime } from "../runtime/daemon-runtime"
@@ -22,6 +23,10 @@ import type { RemoteUserServicePlan } from "./remote-user-service"
 
 const GENERATION = /^[0-9a-f]{64}$/
 const refused = (): Error => new Error("The managed machine phone-only probe was refused.")
+
+const sameEndpointPublicKey = (left: MachineEndpointKey, right: MachineEndpointKey): boolean =>
+  left.relayKey.publicJwk.x === right.relayKey.publicJwk.x &&
+  left.relayKey.publicJwk.y === right.relayKey.publicJwk.y
 
 /** The packaged `phone-probe.mjs` accepts no hosting, state-override, or
  * normal-daemon options. The process-only digest pair is absent from the
@@ -160,7 +165,7 @@ export const openPhoneOnlyProbe = async (
     const gateway = await createPhoneGateway({
       now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
       scope, lan: "off", placement: "relay-only", document: gatewayDocumentAt(input.stateDirectory),
-      machineRoute: authorization.intent.machineRouteId,
+      machineRoute: authorization.route,
     })
     runtime.own(() => gateway.stop())
     await gateway.open(phoneOnlyProbeRoutes(health))
@@ -169,19 +174,20 @@ export const openPhoneOnlyProbe = async (
     // A grant, carrier, or marker changed while the gateway prepared its
     // private seal: never open the outward link on that stale observation.
     const repeated = await authorizeManagedPhoneTransientProbe(input)
-    if (repeated.credential.secret !== authorization.credential.secret ||
+    if (!sameEndpointPublicKey(repeated.key, authorization.key) ||
         repeated.sealFingerprint !== fingerprint) throw refused()
     const endpoint = await (dependencies.openEndpoint ?? openMachineEndpoint)({
       clock: realClock,
       scope, stateDirectory: input.stateDirectory, machineId: input.machineId,
+      installationId: authorization.intent.installationId,
       relayUrl: authorization.intent.relay.trimEnd(), answer: gateway.answerFromAway,
-      openSealedPipe: gateway.openSealedPipe, credential: authorization.credential,
+      openSealedPipe: gateway.openSealedPipe, key: authorization.key,
     })
     if (endpoint === undefined) throw refused()
     runtime.own(() => endpoint.stop())
     const binding = { version: 1 as const, machineId: input.machineId,
       installationId: authorization.intent.installationId,
-      machineRouteId: authorization.intent.machineRouteId,
+      machineRouteId: authorization.route,
       fingerprint, daemonInstanceId: health.daemonInstanceId }
     const controlFetch = async (request: Request): Promise<Response> => {
       const url = new URL(request.url)
@@ -211,7 +217,7 @@ export const openPhoneOnlyProbe = async (
           asked.installationId !== binding.installationId || asked.machineRouteId !== binding.machineRouteId) return new Response(null, { status: 403 })
       try {
         const currentAuthorization = await authorizeManagedPhoneTransientProbe(input)
-        if (currentAuthorization.credential.secret !== authorization.credential.secret ||
+        if (!sameEndpointPublicKey(currentAuthorization.key, authorization.key) ||
             currentAuthorization.sealFingerprint !== binding.fingerprint) return new Response(null, { status: 503 })
         const current = await probeHealthFromInertDaemon({ socketPath: service.daemon.socket.path,
           expectedGeneration: authorization.intent.artifactGeneration })

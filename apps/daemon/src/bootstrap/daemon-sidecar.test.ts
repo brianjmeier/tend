@@ -35,7 +35,9 @@ import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { readJoinedStateDocument } from "../state/state-document-store"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
+import { encodeMachineEndpointKey, machineEndpointKeyPath } from "../machines/machine-endpoint-key"
+import { encodeMachineGrantAuthority, machineGrantAuthorityPath } from "../machines/machine-grant-authority"
+import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { managedPhoneActivationIntentPath } from "../machines/managed-phone-activation-intent"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -227,7 +229,8 @@ test("a normal machine daemon restart with an unfinished phone activation never 
   const socketPath = join(root, "runtime", "tend.sock")
   const machineId = "brian@dev.internal"
   const installationId = "abcdefghijklmnopqrstuvwxyz"
-  const machineRouteId = "bcdefghijklmnopqrstuvwxyza"
+  const relayKey = await mintRelayKey(crypto.subtle)
+  const machineRouteId = await routeIdOf(crypto.subtle, relayKey.publicJwk)
   const binding = { version: 1, machineId, installationId, machineRouteId }
   const marker = managedPhoneActivationIntentPath(stateDirectory)
   await Promise.all([
@@ -238,7 +241,8 @@ test("a normal machine daemon restart with an unfinished phone activation never 
   ])
   const manifestPath = join(activeDirectory, "manifest")
   await writeFile(manifestPath, activeManifest("a".repeat(64), "b".repeat(64)), { mode: 0o600 })
-  await writeFile(machineEndpointCredentialPath(stateDirectory), `${JSON.stringify({ ...binding, generation: 0, secret: "2".repeat(64) })}\n`, { mode: 0o600 })
+  await writeFile(machineGrantAuthorityPath(root), encodeMachineGrantAuthority({ version: 1, machineId, installationId, capabilityDigest: "a".repeat(64) }), { mode: 0o600 })
+  await writeFile(machineEndpointKeyPath(stateDirectory), encodeMachineEndpointKey({ version: 2, machineId, installationId, relayKey }), { mode: 0o600 })
   await writeFile(join(stateDirectory, "gateway.json"), '{"enabled":true,"port":7420,"devices":[]}\n', { mode: 0o600 })
 
   const launch = (selected = false) => Bun.spawn([

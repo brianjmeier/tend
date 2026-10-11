@@ -6,7 +6,7 @@ import { gatewayDocumentAt } from "../phone/phone-gateway"
 import { createManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
 import { managedPhoneRecoveryDrainCommand, managedPhoneRecoveryReadCommand,
   recoverManagedPhoneInsideTransition, recoverManagedPhoneOverSsh } from "./managed-phone-activation-recovery-ssh"
-import { openMachineEndpointLedger } from "./machine-endpoint-ledger"
+import { openMachineEndpointLedger, recordedRouteOf } from "./machine-endpoint-ledger"
 import type { SshConnection } from "./machine-ssh"
 import { createRemoteUserServicePlan } from "./remote-user-service"
 import { deriveArtifactGeneration } from "./artifact-generation"
@@ -17,6 +17,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
+const machineRouteId = "b".repeat(26)
 const activeIdentity = { runtimeDigest: "c".repeat(64), runtimeBytes: 100,
   bundleDigest: "d".repeat(64), bundleBytes: 200 }
 const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
@@ -27,11 +28,13 @@ const world = async (failure?: "drain" | "inert") => {
     home: { id: installationId, secret: "e".repeat(64) } }
   await gatewayDocumentAt(localStateDirectory).save(gateway)
   const ledger = await openMachineEndpointLedger({ stateDirectory: localStateDirectory, installationId })
-  const endpoint = await ledger.confirmEnrollment(await ledger.ensure(machineId))
+  await ledger.ensure(machineId)
+  await ledger.recordRoute(machineId, machineRouteId)
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
   const intent = createManagedPhoneActivationIntent({ installationRoot: service.daemon.root,
     stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
-    endpoint, artifactGeneration: deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest),
+    endpoint: { machineId, installationId },
+    artifactGeneration: deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest),
     gateway, relayUrl: "wss://relay.example/hosts" })
   const calls: string[] = []
   const runtime = createDaemonRuntime()
@@ -40,14 +43,20 @@ const world = async (failure?: "drain" | "inert") => {
   const connection = { id: machineId, runRemote: async (argv: readonly string[], options?: { stdin?: string }) => {
     if (argv === service.lifecycle.stop) calls.push("stop persistent")
     else if (argv === service.lifecycle.start) calls.push("start inert")
+    else if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key" && argv.at(-1) === "read") calls.push("read endpoint key")
     else if (argv[3] === "observe") calls.push("observe exact marker")
     else if (argv.at(-1) === "restore") {
       calls.push("retire exact files")
       expect(JSON.parse(options?.stdin ?? "")).toMatchObject({ gateway: intent.document.projection,
-        relay: intent.document.relay })
-    } else if (argv[3] === "clear") calls.push("clear exact marker")
+        relay: intent.document.relay, route: machineRouteId })
+    }
+    else if (argv[3] === "clear") calls.push("clear exact marker")
     else throw new Error(`Unexpected SSH command: ${argv.join(" ")}`)
-    return { exitCode: 0, stdout: argv[3] === "observe" ? "present-v1\n" : argv[3] === "clear" ? "cleared-v1\n" : argv.at(-1) === "restore" ? "managed-phone-inert-v1\n" : "", stderr: "" }
+    if (argv === service.lifecycle.stop || argv === service.lifecycle.start) return { exitCode: 0, stdout: "", stderr: "" }
+    if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key") return { exitCode: 0, stdout: `endpoint-key-v1 ${machineRouteId}\n`, stderr: "" }
+    if (argv[3] === "observe") return { exitCode: 0, stdout: "present-v1\n", stderr: "" }
+    if (argv[3] === "clear") return { exitCode: 0, stdout: "cleared-v1\n", stderr: "" }
+    return { exitCode: 0, stdout: "managed-phone-inert-v1\n", stderr: "" }
   } } as unknown as SshConnection
   const input = { connection, service, stateDirectory: localStateDirectory,
     transitionGate,
@@ -68,7 +77,7 @@ test("restart recovery fences on a pending marker, retires only its files, and r
   const { input, calls, cleanup } = await world()
   try {
     expect(await recoverManagedPhoneOverSsh(input)).toBe(true)
-    expect(calls).toEqual(["read marker", "fence", "read active", "observe exact marker", "drain transient",
+    expect(calls).toEqual(["read marker", "fence", "read endpoint key", "read active", "observe exact marker", "drain transient",
       "stop persistent", "prove stopped", "retire exact files", "start inert", "prove inert", "clear exact marker", "release"])
   } finally { await cleanup() }
 })
@@ -78,7 +87,7 @@ test("a foreign or malformed marker leaves the managed client fenced and the per
     const { input, intent, calls, cleanup } = await world()
     try {
       const text = kind === "malformed" ? "malformed\n" :
-        JSON.stringify({ ...intent.document, machineRouteId: "z".repeat(26) }) + "\n"
+        JSON.stringify({ ...intent.document, machineId: "someone@else" }) + "\n"
       await expect(recoverManagedPhoneOverSsh({ ...input, operations: { ...input.operations, readPending: async () => { calls.push("read marker"); return text } } })).rejects.toThrow()
       expect(calls).toEqual(["read marker", "fence"])
     } finally { await cleanup() }
@@ -231,7 +240,7 @@ test("a saved pin with a standing marker stays fenced without deleting its possi
   try {
     const ledger = await openMachineEndpointLedger({ stateDirectory: current.input.stateDirectory, installationId })
     const endpoint = ledger.entries()[0]!
-    await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: endpoint.machineRouteId, fingerprint: "a".repeat(32), daemonInstanceId: "daemon-pinned" })
+    await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: recordedRouteOf(endpoint)!, fingerprint: "a".repeat(32), daemonInstanceId: "daemon-pinned" })
     await expect(recoverManagedPhoneOverSsh(current.input)).rejects.toThrow(/pinned activation marker/)
     expect(current.calls).toEqual(["read marker", "fence"])
     expect(current.calls).not.toContain("retire exact files")

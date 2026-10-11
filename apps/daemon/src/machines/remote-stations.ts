@@ -3,6 +3,7 @@ import { Effect } from "effect"
 import { createHash } from "node:crypto"
 import { lstat } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
+import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 import { foreignPromise } from "../runtime/foreign-work"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
@@ -80,7 +81,7 @@ import { createHomeGrantCapabilities } from "./home-grant-capabilities"
 import { createHomeMachineGrantSync, type MachineGrantSyncOutcome } from "./home-machine-grant-sync"
 import { machineGrantProjectionOf } from "./machine-device-grants"
 import type { MachineGrantAuthority } from "./machine-grant-authority"
-import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
+import { machineEndpointLedgerPath, createMachineEndpointLedgerOwner, recordedRouteOf, type MachineEndpointLedgerOwner } from "./machine-endpoint-ledger"
 import { createManagedPhoneTransitionGate, type ManagedPhoneTransitionGate } from "./managed-phone-transition-gate"
 import { createPhoneReconcileRetry, type PhoneReconcileRetry } from "./phone-reconcile-retry"
 import { activateManagedPhoneOverSsh, retreatPendingManagedPhoneOverSsh } from "./managed-phone-activation-ssh"
@@ -253,10 +254,12 @@ const proveManagedMachinePhoneRoute = async (input: ManagedMachinePhoneControlle
     if ((await input.synchronize()).state !== "converged") throw new Error("The machine's current phone grants have not been durably acknowledged.")
     const ledger = await input.endpointLedgers.forInstallation(home.home!.id)
     const intent = ledger.entries().find(entry => entry.machineId === input.machineId)
-    if (intent === undefined || !intent.enrolled || (intent.phoneActivationPending === true && (!pendingPin || intent.fingerprint === undefined))) throw new Error("The machine phone route is not ready for adoption.")
-    const request = { version: 1 as const, machineId: input.machineId, installationId: home.home!.id, machineRouteId: intent.machineRouteId }
+    if (intent === undefined || intent.route.kind !== "recorded") throw new Error("The machine phone route is not ready for adoption.")
+    const route = intent.route
+    if (route.phoneActivationPending === true && (!pendingPin || route.fingerprint === undefined)) throw new Error("The machine phone route is not ready for adoption.")
+    const request = { version: 1 as const, machineId: input.machineId, installationId: home.home!.id, machineRouteId: route.machineRouteId }
     const binding = decodeMachineSealBinding(await input.readBinding(request, signal), request)
-    if (binding === undefined || (intent.fingerprint !== undefined && intent.fingerprint !== binding.fingerprint)) {
+    if (binding === undefined || (route.fingerprint !== undefined && route.fingerprint !== binding.fingerprint)) {
       throw new Error("The existing machine phone route changed its saved seal or identity.")
     }
     await input.probe(prepared, binding, await input.readRelay(home), signal)
@@ -265,10 +268,10 @@ const proveManagedMachinePhoneRoute = async (input: ManagedMachinePhoneControlle
       throw new Error("The machine phone daemon changed during its sealed adoption proof.")
     }
     if (signal.aborted) throw new Error("The managed machine phone reconciliation stopped.")
-    if (intent.phoneActivationPending === true) await ledger.confirmPhoneActivationReady(binding)
-    else if (intent.fingerprint === undefined) await ledger.confirmBinding(binding)
+    if (route.phoneActivationPending === true) await ledger.confirmPhoneActivationReady(binding)
+    else if (route.fingerprint === undefined) await ledger.confirmBinding(binding)
     return "ready" as const
-}
+  }
 
 export type ManagedSshMachinePhonePorts = Readonly<{
   activationCommitted(machineId: string): void
@@ -407,7 +410,7 @@ export const createSshMachineGateway = (options: {
      * ledger. Its old verifier is still a revoke obligation, even when no
      * managed channel can currently contact it. */
     enrolledRead ??= endpointLedgers!.forInstallation(installationId)
-      .then(endpoints => endpoints.entries().filter(entry => entry.enrolled).map(entry => entry.machineId))
+      .then(endpoints => endpoints.entries().filter(entry => entry.route.kind === "recorded").map(entry => entry.machineId))
     enrolledAtBoot = await enrolledRead
   }
   const grantStatus = (home: GatewayDocument): NonNullable<ReturnType<PhoneGrantConvergence["status"]>> => {
@@ -459,7 +462,7 @@ export const createSshMachineGateway = (options: {
       }
     }
     const ledger = await endpointLedgers!.forInstallation(home.id)
-    return ledger.entries().some(entry => entry.machineId === machineId && entry.phoneActivationPending === true)
+    return ledger.entries().some(entry => entry.machineId === machineId && entry.route.kind === "recorded" && entry.route.phoneActivationPending === true)
   }
   function stopProvisioners() {
     if (provisionerStops !== undefined) return provisionerStops
@@ -552,9 +555,10 @@ export const createSshMachineGateway = (options: {
         const home = await gatewayDocumentAt(options.stateDirectory).load()
         if (home.home === undefined) return undefined
         const intent = (await endpointLedgers.forInstallation(home.home.id)).entries().find(entry => entry.machineId === connection.id)
-        if (intent === undefined || !intent.enrolled) return undefined
+        if (intent === undefined || intent.route.kind !== "recorded") return undefined
+        const route = intent.route
         return { intent, relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(options.stateDirectory, process.env),
-          ...(intent.fingerprint === undefined ? {} : { savedFingerprint: intent.fingerprint }) }
+          ...(route.fingerprint === undefined ? {} : { savedFingerprint: route.fingerprint }) }
       },
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
       label: host,
@@ -596,7 +600,7 @@ export const createSshMachineGateway = (options: {
               if (home.home === undefined) throw new Error("The recovery home identity is unavailable.")
               const ledger = await endpointLedgers.forInstallation(home.home.id)
               const intent = ledger.entries().find(entry => entry.machineId === connection.id)
-              if (intent?.fingerprint !== undefined) throw new Error("A pinned phone route needs exact normal-route reproof.")
+              if (intent !== undefined && intent.route.kind === "recorded" && intent.route.fingerprint !== undefined) throw new Error("A pinned phone route needs exact normal-route reproof.")
               await ledger.clearPhoneActivationPendingWithoutPin(connection.id)
               admission.release(token)
             },
@@ -608,20 +612,20 @@ export const createSshMachineGateway = (options: {
         if (home.home === undefined) throw new Error("The recovery home identity is unavailable.")
         const ledger = await endpointLedgers.forInstallation(home.home.id)
         const intent = ledger.entries().find(entry => entry.machineId === connection.id)
-        if (intent === undefined || intent.phoneActivationPending !== true) throw new Error("The pending endpoint changed during recovery.")
-        if (intent.fingerprint === undefined && !home.enabled) {
+        if (intent === undefined || intent.route.kind !== "recorded" || intent.route.phoneActivationPending !== true) throw new Error("The pending endpoint changed during recovery.")
+        if (intent.route.fingerprint === undefined && !home.enabled) {
           await retreatPendingManagedPhoneOverSsh({ connection, service: prepared.service, stateDirectory, endpointLedgers,
             transitionGate: phoneTransitions, fenceManagedClient: async () => held, restoreManagedClient: async token => admission.release(token) })
           return
         }
-        if (!home.enabled || (intent.fingerprint === undefined && options.automaticPhoneActivation !== true)) throw new Error("The pending phone route remains fenced while activation is unavailable.")
+        if (!home.enabled || (intent.route.fingerprint === undefined && options.automaticPhoneActivation !== true)) throw new Error("The pending phone route remains fenced while activation is unavailable.")
         // This raw private channel is owned only by recovery while ordinary
         // clients remain fenced; no SDK/client handle is handed out.
         const channel = await provisioner.deploy()
         const privateClient = createDaemonChannelClient({ timers: options.timers, now: options.now, socketPath: channel.socketPath, machineId: connection.id })
         const synchronize = await makeGrantSync(privateClient)
         if (synchronize === undefined) throw new Error("Pending phone recovery has no managed grant capability.")
-        if (intent.fingerprint === undefined) {
+        if (intent.route.fingerprint === undefined) {
           await activateManagedPhoneOverSsh({ connection, ...prepared, stateDirectory, endpointLedgers, localSocketPath,
             transitionGate: phoneTransitions, withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work),
             synchronizeGrants: async () => { if ((await synchronize.synchronize()).state !== "converged") throw new Error("Recovery grants remain pending.") },
@@ -629,19 +633,21 @@ export const createSshMachineGateway = (options: {
           })
           return
         }
+        const route = intent.route
         await phoneTransitions.run(connection.id, () => homeGrantLease!(home, async signal => {
           const proof = existingMachinePhoneRouteProofCommand({ runtimePath: prepared.service.daemon.active.runtimePath,
-            stateDirectory: prepared.service.daemon.stateDirectory, ownerUid: prepared.service.owner.uid, intent,
-            relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env), savedFingerprint: intent.fingerprint })
+            stateDirectory: prepared.service.daemon.stateDirectory, ownerUid: prepared.service.owner.uid,
+            machineRouteId: route.machineRouteId,
+            relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env), savedFingerprint: route.fingerprint })
           const answer = await connection.runRemote(proof.argv, { stdin: proof.stdin, signal })
-          if (answer.exitCode !== 0 || answer.stdout !== `existing-phone-route-proved-v1 ${intent.fingerprint}\n`) throw new Error("The pending pinned route files were refused.")
+          if (answer.exitCode !== 0 || answer.stdout !== `existing-phone-route-proved-v1 ${route.fingerprint}\n`) throw new Error("The pending pinned route files were refused.")
           await proveManagedMachinePhoneRoute({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
             readHome: async () => home, readRelay: async () => home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env),
             withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work), prepare: async () => ({ ...prepared, phoneState: "existing" }),
             synchronize: synchronize.synchronize, activate: async () => { throw new Error("A pinned route cannot run first activation.") },
             refreshClient: async () => {}, readBinding: (request, signal) => privateClient.readMachineSealBinding!(request, { signal }),
             probe: async (facts, binding, relayUrl, signal) => {
-              const base = new URL(relayUrl); base.protocol = base.protocol === "wss:" ? "https:" : "http:"; base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
+              const base = new URL(relayUrl); base.protocol = base.protocol === "wss:" ? "https:" : "http:"; base.pathname = routePath(binding.machineRouteId, "pipe")
               await (options.probePhoneEndpoint ?? probePhoneEndpoint)({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
                 expectedGeneration: deriveArtifactGeneration(facts.activeIdentity.runtimeDigest, facts.activeIdentity.bundleDigest) })
             },
@@ -695,7 +701,7 @@ export const createSshMachineGateway = (options: {
         probe: async (prepared, binding, relayUrl, signal) => {
           const base = new URL(relayUrl)
           base.protocol = base.protocol === "wss:" ? "https:" : "http:"
-          base.pathname = `/i/${binding.installationId}/m/${binding.machineRouteId}/`
+          base.pathname = routePath(binding.machineRouteId, "pipe")
           await (options.probePhoneEndpoint ?? probePhoneEndpoint)({ clock: { now: options.now, ...options.timers }, baseUrl: base.toString(), binding, signal,
             expectedGeneration: deriveArtifactGeneration(prepared.activeIdentity.runtimeDigest, prepared.activeIdentity.bundleDigest) })
         },
