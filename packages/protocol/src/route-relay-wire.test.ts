@@ -6,6 +6,7 @@ import {
   decodeRelayKey,
   encodeRouteControl,
   isRouteId,
+  isRouteNonce,
   mintRelayKey,
   parseRouteControl,
   parseRoutePath,
@@ -20,6 +21,8 @@ import {
 
 const subtle = crypto.subtle
 const HOST = "relay.example"
+const NONCE = "a".repeat(43)
+const OTHER_NONCE = "b".repeat(43)
 
 test("a route id is 26 base32 letters, stable for a key and different for another key", async () => {
   const first = await mintRelayKey(subtle)
@@ -35,25 +38,40 @@ test("a route id is 26 base32 letters, stable for a key and different for anothe
 })
 
 test("a claim message names the relay's host", () => {
-  expect(claimMessage("relay.example", "n0nce", "a".repeat(26))).toBe(`tend-route-claim/2.relay.example.n0nce.${"a".repeat(26)}`)
+  expect(claimMessage("relay.example", NONCE, "a".repeat(26))).toBe(`tend-route-claim/2.relay.example.${NONCE}.${"a".repeat(26)}`)
+})
+
+test("a claim is signed and verified only over a 43-character base64url nonce", async () => {
+  expect(isRouteNonce(NONCE)).toBe(true)
+  expect(isRouteNonce("a".repeat(42))).toBe(false)
+  expect(isRouteNonce("a".repeat(44))).toBe(false)
+  for (const bad of [".", "=", "+", "/"]) {
+    expect(isRouteNonce(`a${bad}${"a".repeat(41)}`)).toBe(false)
+  }
+  const key = await mintRelayKey(subtle)
+  const route = await routeIdOf(subtle, key.publicJwk)
+  const dotted = `a.${"a".repeat(41)}`
+  await expect(signClaim(subtle, key, HOST, dotted, route)).rejects.toThrow()
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
+  expect(await verifyClaim(subtle, HOST, route, dotted, claim)).toBe(false)
 })
 
 test("a claim signed for one relay is refused by another", async () => {
   const key = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, "relay-a.example", "nonce-1", route)
-  expect(await verifyClaim(subtle, "relay-a.example", route, "nonce-1", claim)).toBe(true)
-  expect(await verifyClaim(subtle, "relay-b.example", route, "nonce-1", claim)).toBe(false)
+  const claim = await signClaim(subtle, key, "relay-a.example", NONCE, route)
+  expect(await verifyClaim(subtle, "relay-a.example", route, NONCE, claim)).toBe(true)
+  expect(await verifyClaim(subtle, "relay-b.example", route, NONCE, claim)).toBe(false)
 })
 
 test("a claim signed by the route's own key verifies", async () => {
   const key = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
   expect(claim.t).toBe("claim")
   expect(claim.publicKey).toEqual({ kty: "EC", crv: "P-256", x: key.publicJwk.x!, y: key.publicJwk.y! })
   expect(claim.publicKey).not.toHaveProperty("d")
-  expect(await verifyClaim(subtle, HOST, route, "nonce-1", claim)).toBe(true)
+  expect(await verifyClaim(subtle, HOST, route, NONCE, claim)).toBe(true)
 })
 
 test("a claim is refused for another route, another nonce, a key that does not hash to the route, a public key carrying d, and a malformed signature", async () => {
@@ -61,18 +79,18 @@ test("a claim is refused for another route, another nonce, a key that does not h
   const other = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
   const otherRoute = await routeIdOf(subtle, other.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
-  expect(await verifyClaim(subtle, HOST, otherRoute, "nonce-1", claim)).toBe(false)
-  expect(await verifyClaim(subtle, HOST, route, "nonce-2", claim)).toBe(false)
-  const foreign = await signClaim(subtle, other, HOST, "nonce-1", otherRoute)
-  expect(await verifyClaim(subtle, HOST, route, "nonce-1", foreign)).toBe(false)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
+  expect(await verifyClaim(subtle, HOST, otherRoute, NONCE, claim)).toBe(false)
+  expect(await verifyClaim(subtle, HOST, route, OTHER_NONCE, claim)).toBe(false)
+  const foreign = await signClaim(subtle, other, HOST, NONCE, otherRoute)
+  expect(await verifyClaim(subtle, HOST, route, NONCE, foreign)).toBe(false)
   const carrying = { ...claim, publicKey: { ...claim.publicKey, d: "AA" } } as unknown as RouteClaim
-  expect(await verifyClaim(subtle, HOST, route, "nonce-1", carrying)).toBe(false)
+  expect(await verifyClaim(subtle, HOST, route, NONCE, carrying)).toBe(false)
   for (const signature of ["not base64!!", "", "AAAA", "=", claim.signature.slice(0, -2)]) {
-    expect(await verifyClaim(subtle, HOST, route, "nonce-1", { ...claim, signature })).toBe(false)
+    expect(await verifyClaim(subtle, HOST, route, NONCE, { ...claim, signature })).toBe(false)
   }
   for (const host of ["", "/", "relay.example/other"]) {
-    expect(await verifyClaim(subtle, host, route, "nonce-1", claim)).toBe(false)
+    expect(await verifyClaim(subtle, host, route, NONCE, claim)).toBe(false)
   }
 })
 
@@ -101,9 +119,9 @@ test("route paths parse only in their exact forms", () => {
 test("route controls parse only in their exact shapes", async () => {
   const key = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
   const accepted: RouteControl[] = [
-    { t: "challenge", nonce: "nonce-1" },
+    { t: "challenge", nonce: NONCE },
     claim,
     { t: "hello", origin: "https://relay.example", base: `/r/${route}`, version: "1.2.3", doors: ["pipe"] },
     { t: "ping", nonce: 3 },
@@ -149,7 +167,7 @@ test("a fixed public point hashes to its known route id", async () => {
 test("a claim's signature is 64 bytes once base64url-decoded", async () => {
   const key = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
   expect(Buffer.from(claim.signature, "base64url").byteLength).toBe(64)
 })
 
@@ -157,19 +175,19 @@ test("a claim keeping its valid signature but another key's point is refused", a
   const key = await mintRelayKey(subtle)
   const other = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
   const swapped: RouteClaim = {
     ...claim,
     publicKey: { kty: "EC", crv: "P-256", x: other.publicJwk.x!, y: other.publicJwk.y! },
   }
-  expect(await verifyClaim(subtle, HOST, route, "nonce-1", swapped)).toBe(false)
+  expect(await verifyClaim(subtle, HOST, route, NONCE, swapped)).toBe(false)
 })
 
 test("a signature carrying = padding is refused", async () => {
   const key = await mintRelayKey(subtle)
   const route = await routeIdOf(subtle, key.publicJwk)
-  const claim = await signClaim(subtle, key, HOST, "nonce-1", route)
-  expect(await verifyClaim(subtle, HOST, route, "nonce-1", { ...claim, signature: `${claim.signature}=` })).toBe(false)
+  const claim = await signClaim(subtle, key, HOST, NONCE, route)
+  expect(await verifyClaim(subtle, HOST, route, NONCE, { ...claim, signature: `${claim.signature}=` })).toBe(false)
 })
 
 test("a relay key round-trips through its decoder and a mismatched pair is refused", async () => {

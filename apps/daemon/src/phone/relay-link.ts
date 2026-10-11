@@ -4,6 +4,7 @@ import {
   encodeRouteControl,
   parseRouteControl,
   routePath,
+  ROUTE_MALFORMED_CODE,
   signClaim,
   type RelayKey,
   type RouteControl,
@@ -383,7 +384,13 @@ const createRelayLink = (options: {
       if (!scope.accepting || socket !== live) return
       if (typeof event.data === "string") {
         const control = parseRouteControl(event.data)
-        if (control === undefined) return
+        if (control === undefined) {
+          if (state === "connecting") {
+            report(`[tend ${options.endpointKind}] the relay sent a malformed challenge`)
+            requestClose(ROUTE_MALFORMED_CODE, "the relay sent a malformed challenge")
+          }
+          return
+        }
         switch (control.t) {
           case "challenge": {
             const greeting = options.greeting

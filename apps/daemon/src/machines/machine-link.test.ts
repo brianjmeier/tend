@@ -88,7 +88,7 @@ const routeRelaySocket = (options: { origin?: string; base?: string; version?: s
     socket,
     sent,
     emit,
-    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: "nonce-1" }) }),
+    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: "a".repeat(43) }) }),
   }
 }
 

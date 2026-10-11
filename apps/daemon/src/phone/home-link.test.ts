@@ -6,7 +6,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
 import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf } from "./relay-link"
-import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
+import { mintRelayKey, ROUTE_MALFORMED_CODE, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { openSealedLine, LineClosed, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { SEAL_REFUSED_CODE } from "./sealed-door"
@@ -66,6 +66,8 @@ const until = async (condition: () => boolean) => {
   expect(condition()).toBe(true)
 }
 
+const RELAY_NONCE = "a".repeat(43)
+
 const routeRelaySocket = (options: {
   origin?: string
   base?: string
@@ -74,6 +76,7 @@ const routeRelaySocket = (options: {
 } = {}) => {
   const listeners: Record<string, Array<(event?: unknown) => void>> = {}
   const sent: Array<string | Uint8Array> = []
+  const closes: Array<{ code: number; reason: string }> = []
   const emit = (type: string, event?: unknown) => {
     for (const listener of listeners[type] ?? []) listener(event)
   }
@@ -96,6 +99,7 @@ const routeRelaySocket = (options: {
       if (control.t === "claim") queueMicrotask(hello)
     },
     close: (code, reason) => {
+      closes.push({ code: code ?? 1000, reason: reason ?? "" })
       for (const listener of listeners.close ?? []) listener({ code: code ?? 1000, reason: reason ?? "" })
     },
     addEventListener: (type, listener) => {
@@ -105,8 +109,9 @@ const routeRelaySocket = (options: {
   return {
     socket,
     sent,
+    closes,
     emit,
-    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: "nonce-1" }) }),
+    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: RELAY_NONCE }) }),
   }
 }
 
@@ -176,6 +181,33 @@ describe("the home link", () => {
     expect(hello("x".repeat(65))).toEqual({ doors: ["pipe"] })
     expect(hello("a build\nwith a line")).toEqual({ doors: ["pipe"] })
     expect(hello(31)).toEqual({ doors: ["pipe"] })
+  })
+
+  test("a challenge whose nonce is not the relay's shape is never signed", async () => {
+    const clock = manualTimers()
+    const { key, route } = await mintedKey()
+    const fake = routeRelaySocket()
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test",
+      key,
+      route,
+      timers: clock.timers,
+      dial: () => fake.socket,
+      answer: async () => new Response("unused"),
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    fake.emit("message", { data: JSON.stringify({ t: "challenge", nonce: "a.b" }) })
+    const claims = fake.sent.filter(
+      (frame) => typeof frame === "string" && JSON.parse(frame).t === "claim",
+    )
+    expect(claims).toEqual([])
+    expect(fake.closes).toEqual([{ code: ROUTE_MALFORMED_CODE, reason: "the relay sent a malformed challenge" }])
+    expect(link.status()).toMatchObject({ state: "failed" })
+    expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
+    void link.stop()
   })
 
   test("a home claims its route with its own key and a phone reaches it only through its sealed pipe", async () => {

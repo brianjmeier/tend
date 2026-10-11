@@ -1,6 +1,7 @@
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
 
 export const ROUTE_ID_PATTERN = /^[a-z2-7]{26}$/
+export const ROUTE_NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/
 export const ROUTE_CLAIM_GRACE_MS = 5_000
 export const ROUTE_REFUSED_CODE = 4403
 export const ROUTE_MALFORMED_CODE = 4400
@@ -16,6 +17,9 @@ export const ROUTE_PONG_GRACE_MS = 60_000
 export const ROUTE_CONTROL_FRAME_BOUND = 64 * 1024
 
 export const isRouteId = (value: unknown): value is string => typeof value === "string" && ROUTE_ID_PATTERN.test(value)
+
+export const isRouteNonce = (value: unknown): value is string =>
+  typeof value === "string" && ROUTE_NONCE_PATTERN.test(value)
 
 export type RouteDoor = "endpoint" | "pipe"
 
@@ -171,6 +175,7 @@ export const signClaim = async (
   nonce: string,
   route: string,
 ): Promise<RouteClaim> => {
+  if (!isRouteNonce(nonce)) throw new Error("A route claim needs a nonce of the relay's shape.")
   const { x, y } = key.publicJwk
   if (x === undefined || y === undefined) throw new Error("A route key needs its public x and y coordinates.")
   const signing = await subtle.importKey("jwk", key.privateJwk, ECDSA, false, ["sign"])
@@ -192,6 +197,7 @@ export const verifyClaim = async (
 ): Promise<boolean> => {
   try {
     if (!isClaimHost(host)) return false
+    if (!isRouteNonce(nonce)) return false
     if (!isRoutePublicKey(claim.publicKey)) return false
     if (typeof claim.signature !== "string") return false
     if ((await routeIdOf(subtle, claim.publicKey)) !== route) return false
@@ -221,7 +227,7 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
   switch (control.t) {
     case "challenge":
       if (!hasExactKeys(control, ["t", "nonce"])) return undefined
-      if (!isBoundedString(control.nonce)) return undefined
+      if (!isRouteNonce(control.nonce)) return undefined
       return { t: "challenge", nonce: control.nonce }
     case "claim":
       if (!hasExactKeys(control, ["t", "publicKey", "signature"])) return undefined

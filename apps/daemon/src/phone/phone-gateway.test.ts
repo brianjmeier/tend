@@ -851,7 +851,7 @@ const fakeRelay = (calls: string[]) => {
       addEventListener: (type: string, listener: (event: never) => void) => {
         ;(listeners[type] ??= []).push(listener)
         if (type === "message") queueMicrotask(() => {
-          emit("message", { data: JSON.stringify({ t: "challenge", nonce: "n" }) })
+          emit("message", { data: JSON.stringify({ t: "challenge", nonce: "a".repeat(43) }) })
         })
       },
     } as LinkSocket
