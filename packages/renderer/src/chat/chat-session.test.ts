@@ -2141,3 +2141,34 @@ describe("queued messages delivered together", () => {
     w.controller.stop()
   })
 })
+
+test("a rested chat opened fresh shows its transcript though the stream's hello names the epoch before the resting read answers", async () => {
+  let answer: () => void = () => {}
+  const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({
+    held: false, epoch: 4, revision: 8, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }],
+  }))) })
+  const seeding = w.controller.seed()
+  w.emit({ kind: "hello", epoch: 4 })
+  w.flush()
+  answer()
+  await seeding
+  w.flush()
+  expect(w.controller.getModel().hasSynced).toBe(true)
+  expect(w.controller.getModel().entries).toHaveLength(2)
+})
+
+test("a resting read that answers for an older epoch than the stream's hello is not drawn", async () => {
+  let answer: () => void = () => {}
+  const w = world({ transcript: () => new Promise((resolve) => (answer = () => resolve({
+    held: false, epoch: 4, revision: 8, status: "exited", exit: null, program: PROGRAM,
+    items: [{ item: user("A"), cursor: "e0" }],
+  }))) })
+  const seeding = w.controller.seed()
+  w.emit({ kind: "hello", epoch: 5 })
+  w.flush()
+  answer()
+  await seeding
+  w.flush()
+  expect(w.controller.getModel().entries).toHaveLength(0)
+})

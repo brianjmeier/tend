@@ -796,7 +796,9 @@ export const createChatController = (
   const applyRestingRead = (raw: unknown, epochAtRead: number | null, revisionAtRead: number): void => {
     const record = (raw ?? {}) as { held?: boolean } & Partial<ConversationSnapshot>
     if (record.held === true) return
-    if (model.epoch !== epochAtRead || lastRevision !== revisionAtRead) return
+    const isEpochKnownAtRead = epochAtRead !== null
+    const isAnotherEpoch = typeof record.epoch === "number" && model.epoch !== null && record.epoch !== model.epoch
+    if ((isEpochKnownAtRead && model.epoch !== epochAtRead) || isAnotherEpoch || lastRevision !== revisionAtRead) return
     if (record.page || (Array.isArray(record.items) && record.items.length > 0)) {
       applySnapshot(record)
       return
