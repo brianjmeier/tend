@@ -95,6 +95,7 @@ import {
   summarizeConversation,
   withExit,
   withItems,
+  withRest,
   withContinueAction,
   withEffortSetting,
   withRequestAnswered,
@@ -1401,6 +1402,7 @@ export const createConversationHost = (options: {
   const writeSummary = async (
     entry: Running,
     aliveOverride?: boolean,
+    restedByDaemon?: true,
   ): Promise<void> => {
     const held = entry.heldForAgent
     const summarized = withStop(summarizeConversation(entry.state, entry.kept), entry.stop)
@@ -1414,7 +1416,7 @@ export const createConversationHost = (options: {
           if (session.run.summary.epoch > entry.epoch) return session
           return mapConversationRun(
             { ...session, ...(aliveOverride === undefined ? {} : { alive: aliveOverride }) },
-            (run) => ({ ...run, summary }),
+            (run) => ({ ...run, summary, ...(restedByDaemon === undefined ? {} : { restedByDaemon }) }),
           )
         },
       )
@@ -2215,15 +2217,15 @@ export const createConversationHost = (options: {
     return undefined
   }
 
-  const stopResting = async (id: string, entry: Running): Promise<void> => {
+  const stopResting = async (id: string, entry: Running, cause: "person" | "idle"): Promise<void> => {
     running.delete(id)
     dropHeld(id, "it was put to rest")
     entry.stop = "child"
     await writeSummary(entry)
     await takeChild(entry)
-    entry.state = withExit(entry.state, { code: null })
+    entry.state = withRest(entry.state)
     broadcast(id, { type: "snapshot", state: entry.state })
-    await writeSummary(entry, false)
+    await writeSummary(entry, false, cause === "idle" ? true : undefined)
   }
 
   const rest = async (id: string): Promise<void> =>
@@ -2231,7 +2233,7 @@ export const createConversationHost = (options: {
       requireConversation(id)
       const entry = running.get(id)
       if (entry === undefined) return
-      await stopResting(id, entry)
+      await stopResting(id, entry, "person")
     })
 
   const isReleasable = (entry: Running): boolean =>
@@ -2241,12 +2243,7 @@ export const createConversationHost = (options: {
   const release = (entry: Running, turn: number): Promise<void> =>
     withGate(entry.sessionId, async () => {
       if (running.get(entry.sessionId) !== entry || entry.turnSequence !== turn || !isReleasable(entry)) return
-      await stopResting(entry.sessionId, entry)
-      await writer.writeIfChanged(document => {
-        const { document: next, changed } = mapRecord(document, entry.sessionId, session =>
-          session.run?.kind === "conversation" ? mapConversationRun(session, run => ({ ...run, restedByDaemon: true as const })) : session)
-        return changed ? next : undefined
-      })
+      await stopResting(entry.sessionId, entry, "idle")
     })
 
   const releaseArmed = new WeakMap<Running, number>()
@@ -2493,7 +2490,7 @@ export const createConversationHost = (options: {
         } catch (error) {
           stopFailures.push(error)
         }
-        entry.state = withExit(entry.state, { code: null })
+        entry.state = withRest(entry.state)
         broadcast(id, { type: "snapshot", state: entry.state })
         try {
           await writeSummary(entry, false)

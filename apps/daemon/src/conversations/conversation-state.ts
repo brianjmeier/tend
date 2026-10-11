@@ -322,6 +322,14 @@ export const withExit = (
   exit,
 })
 
+export const withRest = (state: ConversationState): ConversationState => ({
+  ...state,
+  revision: state.revision + 1,
+  status: "exited",
+  busy: null,
+  pendingRequests: [],
+})
+
 
 export { settingOf }
 

@@ -13,6 +13,7 @@ import {
   withExit,
   withItems,
   withRequestAnswered,
+  withRest,
   withStop,
   RESERVED_SETTINGS,
   type ConversationState,
@@ -420,5 +421,13 @@ describe("the exit", () => {
     expect(state).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: { code: 3, reason: "died on request" } })
     expect(summarizeConversation(state)).toMatchObject({ status: "exited", pendingRequests: 0 })
     expect(Object.hasOwn(summarizeConversation(state), "question")).toBe(false)
+  })
+
+  test("a rest is not an exit: it rests the pill without a code, clearing busy and asks", () => {
+    const waiting = fold([{ kind: "status", status: "running", busy: "compacting" }, { kind: "request", ask: ask("r1") }])
+    const rested = withRest(waiting)
+    expect(rested).toMatchObject({ status: "exited", busy: null, pendingRequests: [], exit: null })
+    expect(rested.revision).toBe(waiting.revision + 1)
+    expect(summarizeConversation(rested)).toMatchObject({ status: "exited", pendingRequests: 0 })
   })
 })

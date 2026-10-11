@@ -6,7 +6,7 @@ import "../../test-support/test-dom"
 import { setScreenWidth } from "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { DefaultConversationFooter, type ConversationPresentation, type ConversationFooterProps } from "../../../kit/src/conversation"
 import { act, cleanup, fireEvent, renderWithClock, waitFor, within } from "../../test-support/render"
 
@@ -162,7 +162,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
@@ -172,13 +172,30 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
   )
-  const surface = (
-    <SessionSurface presentation={options.presentation} client={client} session={home} station={station} sessions={new Map([home, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} {...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt })} {...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession })} {...(options.drawer === undefined ? {} : { drawer: options.drawer })} {...(options.sshHost === undefined ? {} : { sshHost: options.sshHost })} {...(options.head === undefined ? {} : { head: options.head })} {...(options.composerLead === undefined ? {} : { composerLead: options.composerLead })} />
-  )
+  const surfaceProps = {
+    presentation: options.presentation,
+    client,
+    station,
+    ...(options.onPrompt === undefined ? {} : { onPrompt: options.onPrompt }),
+    ...(options.onOpenSession === undefined ? {} : { onOpenSession: options.onOpenSession }),
+    ...(options.drawer === undefined ? {} : { drawer: options.drawer }),
+    ...(options.sshHost === undefined ? {} : { sshHost: options.sshHost }),
+    ...(options.head === undefined ? {} : { head: options.head }),
+    ...(options.composerLead === undefined ? {} : { composerLead: options.composerLead }),
+  }
+  let setAlive: (alive: boolean) => void = () => {}
+  const surfaceFor = (live: TendBoardSession) => <SessionSurface {...surfaceProps} session={live} sessions={new Map([live, ...(options.also ?? [])].map((entry) => [entry.id, entry]))} />
+  function Surface() {
+    const [isAlive, holdAlive] = useState(home.alive)
+    setAlive = holdAlive
+    const live = isAlive === home.alive ? home : { ...home, alive: isAlive }
+    return surfaceFor(live)
+  }
+  const surface = options.aliveToggle === true ? <Surface /> : surfaceFor(home)
   const element = options.clock === undefined ? surface : <ClockContext.Provider value={options.clock}>{surface}</ClockContext.Provider>
   const clock = testClock({ startsAt: SURFACE_START })
   const { view, advance } = renderWithClock(element, clock)
-  return { view, spoken, client, advanceSettled: advance, remount: () => renderWithClock(element, clock).view }
+  return { view, spoken, client, advanceSettled: advance, setAlive: (alive: boolean) => setAlive(alive), remount: () => renderWithClock(element, clock).view }
 }
 
 const neverVerbs = {
@@ -1352,6 +1369,43 @@ describe("the transcript", () => {
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
     expect(spoken.revives).toBe(1)
+  })
+
+  test("a resting session never reads as an exit: its transcript port re-seeds the rows and a send revives once", async () => {
+    const { view, spoken, setAlive } = mount({ status: "idle", items: [] }, {
+      aliveToggle: true,
+      released: true,
+      transcript: async () => ({
+        held: false, epoch: 1, revision: 2, status: "exited", exit: null, program: KIMI,
+        items: [{ item: user("A") }, { item: user("B") }, { item: user("C") }],
+      }),
+    })
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: null, items: [] }))
+    act(() => setAlive(false))
+    await waitFor(() => expect(view.getByText("A")).toBeDefined())
+    expect(view.getByText("C")).toBeDefined()
+    expect(view.queryByText(/The agent exited/)).toBeNull()
+    expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
+    fireEvent.input(field(view), { target: { value: "back to it" } })
+    fireEvent.keyDown(field(view), { key: "Enter" })
+    await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
+    expect(spoken.revives).toBe(1)
+  })
+
+  test("a non-null exit on a session the board calls resting shows no exit banner", async () => {
+    const { view } = mount({ status: "idle", items: [] }, { alive: false, released: true, transcript: () => new Promise(() => {}) })
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: { code: null }, items: [] }))
+    expect(view.queryByText(/The agent exited/)).toBeNull()
+    expect(view.queryByRole("button", { name: "Revive" })).toBeNull()
+  })
+
+  test("a real exit while the session still reads alive shows the exit banner", async () => {
+    const { view } = mount({ status: "idle", items: [] }, {})
+    await waitFor(() => expect(field(view)).toBeDefined())
+    act(() => pushSnapshot("s1", { revision: 2, status: "exited", exit: { code: 1, reason: "boom" }, items: [] }))
+    await waitFor(() => expect(view.getByText(/The agent exited \(1\) boom/)).toBeDefined())
   })
 
   test("a refused wake hands the words back to the composer and says why", async () => {

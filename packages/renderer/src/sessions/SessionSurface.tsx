@@ -1196,7 +1196,7 @@ function Connected({
   const seenEntries = useRef(model.entries.length)
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
-  const lost = model.exit !== null || model.connection === "lost" || model.connection === "over"
+  const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
   const loading = !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   const asks: readonly ConversationAskRequest[] = [

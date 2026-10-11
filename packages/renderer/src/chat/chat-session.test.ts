@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import type { SentTurn } from "../../../protocol/src/conversation-pages"
+import { ConversationReadFailure, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -1972,6 +1972,50 @@ describe("a resting session's seed (h8, ledger 255)", () => {
     await seeding
     w.flush()
     expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["now"])
+  })
+
+  test("a view holding a live snapshot adopts the resting answer's rows and exit null", async () => {
+    const w = world({ transcript: () => Promise.resolve({
+      held: false, epoch: 1, revision: 5, status: "exited", exit: null, program: PROGRAM,
+      items: [{ item: user("A") }, { item: user("B") }, { item: user("C") }],
+    }) })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotAt(5, [user("A"), user("B")]))
+    w.flush()
+    expect(w.controller.getModel().entries).toHaveLength(2)
+    await w.controller.seed()
+    w.flush()
+    expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["A", "B", "C"])
+    expect(w.controller.getModel().status).toBe("exited")
+    expect(w.controller.getModel().exit).toBeNull()
+    w.controller.stop()
+  })
+
+  test("a stale-cursor on an older read after rest re-syncs through the resting answer", async () => {
+    let reads = 0
+    const w = world({ transcript: () => {
+      if (++reads === 1) return Promise.reject(new ConversationReadFailure("stale-cursor", "The conversation changed while history was loading."))
+      return Promise.resolve({
+        held: false, epoch: 1, revision: 6, status: "exited", exit: null, program: PROGRAM,
+        items: [{ item: user("A"), cursor: "e0" }, { item: user("B"), cursor: "e1" }],
+      })
+    } })
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(5, [{ item: user("A"), cursor: "e0" }], 1, { page: {
+      timeline: { sessionId: "sess-1", incarnation: "one", epoch: 1, generation: 1 },
+      mode: "recent",
+      entries: [{ key: "k0", entryId: "e0", version: "1", order: 0 }],
+      before: "before-0", after: null, start: 0, end: 1, total: 1, continuedTurn: false,
+    } }))
+    w.flush()
+    const loading = w.controller.loadHistory("older")
+    for (let i = 0; i < 8; i += 1) { w.flush(); await Promise.resolve() }
+    await loading
+    w.flush()
+    expect(w.controller.getModel().entries.map((entry) => ("text" in entry ? entry.text : ""))).toEqual(["A", "B"])
+    expect(w.controller.getModel().status).toBe("exited")
+    expect(w.controller.getModel().exit).toBeNull()
+    w.controller.stop()
   })
 })
 

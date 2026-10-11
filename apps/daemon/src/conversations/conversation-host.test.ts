@@ -3370,7 +3370,7 @@ describe("an answer's acknowledgement", () => {
     await rest
     await answer
     const snapshots = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot")
-    expect(snapshots.filter(line => line.state.exit === null)).toHaveLength(1)
+    expect(snapshots.at(-1)).toMatchObject({ state: { status: "exited", exit: null } })
     expect(runOf(writer, id).summary.epoch).toBe(1)
     await host.revive(id, { program: immediateAckProgram("fenced") })
     expect(host.transcript(id)?.epoch).toBe(2)
@@ -9399,6 +9399,72 @@ describe("releasing idle conversations", () => {
     await clock.advance(10 * IDLE_MS)
     expect(recordOf(writer, id)?.alive).toBe(true)
     await host.rest(id)
+  })
+
+  test("a subscriber open before the idle timer fires receives a last snapshot with exit null and status exited", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { displayName: "Watched", program: fakeProgram }, "first attempt")
+    const lines: ConversationStreamLine[] = []
+    const unsubscribe = host.subscribe(id, line => lines.push(line))
+    try {
+      await clock.whenPending(pending => pending.includes(IDLE_MS))
+      await clock.advance(IDLE_MS)
+      await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
+    } finally {
+      unsubscribe()
+    }
+    const last = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot").at(-1)
+    expect(last?.state).toMatchObject({ status: "exited", exit: null })
+  })
+
+  test("no written document ever has a released session alive:false without restedByDaemon:true", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const documents: StateDocument[] = []
+    const unsubscribe = writer.subscribe(document => documents.push(document))
+    const { id } = await spawnSettled(host, writer, { displayName: "Marked", program: fakeProgram }, "first attempt")
+    await clock.whenPending(pending => pending.includes(IDLE_MS))
+    await clock.advance(IDLE_MS)
+    await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
+    unsubscribe()
+    const unmarked = documents.filter(document => {
+      const session = document.stations.flatMap(station => station.sessions).find(candidate => candidate.id === id)
+      return session !== undefined && session.alive === false &&
+        (session.run?.kind !== "conversation" || session.run.restedByDaemon !== true)
+    })
+    expect(unmarked).toEqual([])
+  })
+
+  test("a person's rest() also broadcasts exit null and leaves restedByDaemon off", async () => {
+    const { host, writer } = await releasing(null)
+    const { id } = await spawnSettled(host, writer, { displayName: "Manual", program: fakeProgram }, "first attempt")
+    const lines: ConversationStreamLine[] = []
+    const unsubscribe = host.subscribe(id, line => lines.push(line))
+    try {
+      await host.rest(id)
+    } finally {
+      unsubscribe()
+    }
+    const last = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot").at(-1)
+    expect(last?.state).toMatchObject({ status: "exited", exit: null })
+    expect(runOf(writer, id).restedByDaemon).toBeUndefined()
+  })
+
+  test("revive after a release sends hello with the next epoch to the still-open subscriber", async () => {
+    const { clock, host, writer } = await releasing(MINUTES)
+    const { id } = await spawnSettled(host, writer, { displayName: "Woken", program: fakeProgram }, "first attempt")
+    const lines: ConversationStreamLine[] = []
+    const unsubscribe = host.subscribe(id, line => lines.push(line))
+    try {
+      await clock.whenPending(pending => pending.includes(IDLE_MS))
+      await clock.advance(IDLE_MS)
+      await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
+      await host.revive(id, { program: fakeProgram })
+      await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
+    } finally {
+      unsubscribe()
+    }
+    const hellos = lines.filter((line): line is Extract<ConversationStreamLine, { type: "hello" }> => line.type === "hello")
+    expect(hellos.at(-1)?.epoch).toBe(2)
   })
 })
 
