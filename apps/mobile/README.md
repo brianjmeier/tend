@@ -252,13 +252,6 @@ your own device for 7 days at a time; an Apple Developer membership lifts that.
 The launcher then behaves exactly as on Android: scan the pairing QR shown
 by the installed computer app.
 
-**The iPad without the shell:** Safari → `http://192.168.0.217:7420/` →
-Share → Add to Home Screen. `apps/mobile/web/mobile.html` carries Safari's web-app meta
-(standalone, translucent status bar, "Tend" as the icon's name, touch icons),
-so it opens full-screen like an app; Apple Pencil reaches the board as pen
-pointer events. A fresh browser page has no native QR pin and cannot pair;
-phone pairing requires the installed Tend app.
-
 ## Pairing uses the computer's QR
 
 Turn on phone connections in Tend on a Mac or Linux computer, then scan the

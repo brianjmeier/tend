@@ -62,8 +62,6 @@ import {
   explicitBindAddress,
 } from "../phone/phone-gateway"
 import { phoneHomePlacement } from "../phone/phone-home-placement"
-import { resolvePhoneApp } from "../phone/phone-app"
-import { EMBEDDED_PHONE_APP } from "../phone/phone-app.embedded"
 import { captureRemoteArtifactGeneration } from "../machines/artifact-generation-capture"
 import {
   supervisingPidFromArgument,
@@ -656,7 +654,6 @@ const boot = bootDaemonWithRollback({
             placement: admittedPhoneHome === "off" ? "relay-only" : admittedPhoneHome,
             document: gatewayDocumentAt(stateDirectory),
             ...(gatewayBind === undefined ? {} : { bind: gatewayBind }),
-            phoneApp: resolvePhoneApp({ env: process.env, embedded: EMBEDDED_PHONE_APP }),
             ...(machineCredential === undefined ? {} : { machineRoute: machineCredential.machineRouteId }),
             /* The home link: the outbound line to the Tend relay, so a phone
                reaches this daemon from anywhere. The relay is the app's own; a

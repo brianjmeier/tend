@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildMetadataDefine } from "./build-id"
-import { embeddedPhoneAppPlugin } from "./embedded-phone-app"
 import { writeStationSourceBundle } from "./station-source-bundle"
 
 import {
@@ -24,11 +23,6 @@ const linuxRuntimeEntrypoint = resolve(import.meta.dir, "./linux-runtime-launche
 
 const define = buildMetadataDefine(process.env.TEND_BUILD_METADATA)
 
-const mobileAssets = await embeddedPhoneAppPlugin(
-  resolve(import.meta.dir, "../../apps/mobile/web/dist"),
-  resolve(import.meta.dir, "../../apps/daemon/src/phone/phone-app.embedded.ts"),
-)
-
 const buildDaemon = async (
   source: string,
   compileTarget: DaemonCompileTarget,
@@ -37,7 +31,6 @@ const buildDaemon = async (
   await mkdir(dirname(outfile), { recursive: true })
   const result = await Bun.build({
     entrypoints: [source],
-    plugins: [mobileAssets],
     define,
     compile: {
       /* The pinned 1.3.5 type declarations omit the baseline glibc spelling
@@ -60,7 +53,6 @@ const buildDaemon = async (
 const buildDaemonBundle = async (): Promise<Uint8Array<ArrayBuffer>> => {
   const result = await Bun.build({
     entrypoints: [entrypoint],
-    plugins: [mobileAssets],
     define,
     format: "esm",
     minify: true,

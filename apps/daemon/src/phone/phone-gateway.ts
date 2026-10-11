@@ -27,7 +27,6 @@ import {
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
-import type { PhoneAppFiles } from "./phone-app"
 import type { PhoneHomePlacement } from "./phone-home-placement"
 import {
   type RandomSource,
@@ -67,7 +66,6 @@ export const PAIRING_CODE_TTL_MS = 10 * 60_000
 export const PAIRING_CODE_MAX_ATTEMPTS = 5
 export const LAST_SEEN_WRITE_INTERVAL_MS = 60_000
 export const GATEWAY_RESPONSE_BOUND = 1024 * 1024
-export const PHONE_APP_MISSING_SENTENCE = "The phone app was not built into this Tend."
 export const PLAIN_REFUSED_SENTENCE = "Open Tend with the Tend app on your phone."
 
 export type GatewayDevice = {
@@ -514,7 +512,6 @@ export const createPhoneGateway = async (options: {
   document: GatewayDocumentFile
   addresses?: () => readonly GatewayAddress[]
   bind?: string
-  phoneApp?: PhoneAppFiles
   relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers; onRelayConnected?: () => void }
   machineRoute?: string
   /** The home-authored routes and seals of enrolled machines. A machine door
@@ -776,26 +773,6 @@ export const createPhoneGateway = async (options: {
   }
 
 
-  const servePhoneApp = async (pathname: string): Promise<Response> => {
-    const file = await options.phoneApp?.file(pathname)
-    if (file === undefined) {
-      return options.phoneApp === undefined
-        ? new Response(PHONE_APP_MISSING_SENTENCE, {
-            status: 503,
-            headers: { "content-type": "text/plain; charset=utf-8" },
-          })
-        : new Response(null, { status: 404 })
-    }
-    return new Response(file.body, {
-      headers: {
-        "content-type": file.contentType,
-        "cache-control": file.cacheControl,
-        ...(file.contentSecurityPolicy === undefined ? {} : { "content-security-policy": file.contentSecurityPolicy }),
-      },
-    })
-  }
-
-
   const arrivedOverHttps = (request: Request): boolean =>
     (request.headers.get("x-forwarded-proto") ?? "").toLowerCase().startsWith("https") ||
     new URL(request.url).protocol === "https:"
@@ -962,10 +939,7 @@ export const createPhoneGateway = async (options: {
     const daemon = routes
     if (daemon === undefined) return new Response(null, { status: 404 })
     const { pathname } = new URL(request.url)
-    if (!pathname.startsWith("/v1/")) {
-      if (request.method !== "GET") return new Response(null, { status: 405 })
-      return servePhoneApp(pathname)
-    }
+    if (!pathname.startsWith("/v1/")) return new Response(null, { status: 404 })
     if (!originAllowed(request)) {
       return errorResponse("That page is not this Tend's.", { status: 403, code: ORIGIN_REFUSED_CODE })
     }

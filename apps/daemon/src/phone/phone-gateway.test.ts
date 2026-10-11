@@ -320,20 +320,16 @@ test("a machine swaps its live verifier after a committed grant revision and rem
   await home.stop()
 })
 
-test("the gateway serves unchanged launcher assets regardless of an obsolete relay base header", async () => {
-  const html = "<html><head><title>Tend</title></head><body>app</body></html>"
+test("a daemon line answers no page", async () => {
   const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
     document: { load: async () => ({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] }), save: async () => {} },
-    phoneApp: { file: async () => ({ body: new Blob([html]), contentType: "text/html", cacheControl: "no-store" }) },
   })
   await gateway.open(fakeRoutes())
-  for (const path of ["/", "/index.html"]) {
-    const response = await gateway.answerFromAway(new Request(`http://home${path}`, {
-      headers: { "x-tend-base": `/h/${"a".repeat(26)}` },
-    }))
-    expect(response.status).toBe(200)
-    expect(await response.text()).toBe(html)
+  for (const path of ["/", "/index.html", "/assets/app-1.js"]) {
+    const response = await gateway.answerFromAway(new Request(`http://home${path}`))
+    expect(response.status).toBe(404)
+    expect(await response.text()).toBe("")
   }
   await gateway.stop()
 })

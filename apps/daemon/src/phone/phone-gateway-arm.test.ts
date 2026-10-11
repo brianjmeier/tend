@@ -10,7 +10,7 @@ beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
 import { afterEach, describe, expect, test } from "bun:test"
 import { webcrypto } from "node:crypto"
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -20,7 +20,6 @@ import {
   createPhoneGateway,
   gatewayDocumentAt,
   GATEWAY_RESPONSE_BOUND,
-  PHONE_APP_MISSING_SENTENCE,
   PLAIN_REFUSED_SENTENCE,
   type ArmListen,
   type PhoneGateway,
@@ -30,7 +29,6 @@ import {
   sessionProofMessage,
   type LineAudience,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { PHONE_PAGE_CSP, phoneAppFromDirectory } from "./phone-app"
 import { LineClosed, openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { SEAL_REFUSED_CODE } from "./sealed-door"
@@ -61,7 +59,6 @@ afterEach(async () => {
 
 const world = async (
   options: {
-    phoneApp?: boolean
     extra?: Record<string, Procedure>
     keepaliveMs?: number
     remoteHosting?: RemoteHostingController
@@ -74,20 +71,11 @@ const world = async (
   await writeFile(join(directory, "gateway.json"), JSON.stringify({ enabled: false, port: 0 }))
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const sessions = createSessionHost({ launchEnvironment: TEST_LAUNCH_ENVIRONMENT, randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath })
-  let phoneApp
-  if (options.phoneApp === true) {
-    const dist = join(directory, "dist-mobile")
-    await mkdir(join(dist, "assets"), { recursive: true })
-    await writeFile(join(dist, "index.html"), "<html><head><title>Tend</title></head><body><h1>Tend on a phone</h1></body></html>")
-    await writeFile(join(dist, "assets", "app-1.js"), "export {}")
-    phoneApp = phoneAppFromDirectory(dist)
-  }
   const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
     scope: runtime.scope("services"),
     document: gatewayDocumentAt(directory),
     addresses: () => [{ kind: "lan", address: "127.0.0.1" }],
     ...(options.machineLines === undefined ? {} : { machineLines: options.machineLines }),
-    ...(phoneApp === undefined ? {} : { phoneApp }),
   })
   const server = await startDaemonServer({ attachmentBackend: NO_ATTACHMENTS,
     randomId: TEST_IDS,
@@ -468,31 +456,6 @@ describe("the gateway arm", () => {
     expect(hosted.map(({ name }) => name)).toEqual(["host.sync", "host.activate"])
   })
 
-  test("the phone app is served at /, hashed assets immutable, or a sentence without one", async () => {
-    const without = await world()
-    await without.enable()
-    const bare = await sealedArm(without)
-    const missing = await bare.fetch("/")
-    expect(missing.status).toBe(503)
-    expect(await missing.text()).toBe(PHONE_APP_MISSING_SENTENCE)
-
-    const it = await world({ phoneApp: true })
-    await it.enable()
-    const line = await sealedArm(it)
-    const index = await line.fetch("/")
-    expect(index.status).toBe(200)
-    expect(index.headers.get("content-type")).toBe("text/html; charset=utf-8")
-    expect(index.headers.get("cache-control")).toBe("no-store")
-    expect(index.headers.get("content-security-policy")).toBe(PHONE_PAGE_CSP)
-    expect(await index.text()).toContain("<h1>Tend on a phone</h1>")
-    const asset = await line.fetch("/assets/app-1.js")
-    expect(asset.headers.get("content-security-policy")).toBeNull()
-    expect(asset.headers.get("cache-control")).toBe("public, max-age=31536000, immutable")
-    expect((await line.fetch("/nothing.js")).status).toBe(404)
-    expect((await line.fetch("/", { method: "POST" })).status).toBe(405)
-    expect((await line.fetch("/v1/board/stream")).status).toBe(401)
-  })
-
   test("the arm's bounds: a 64 KiB body is refused, a 1 MiB answer is refused", async () => {
     const it = await world({
       extra: {
@@ -674,7 +637,7 @@ describe("the gateway arm", () => {
   })
 
   test("the arm's own /pipe: a sealed line to the fingerprint the status names, the same door behind it", async () => {
-    const it = await world({ phoneApp: true })
+    const it = await world()
     const base = await it.enable()
     const status = it.gateway.status()
     expect(status.fingerprint).toMatch(/^[a-z2-7]{32}$/)

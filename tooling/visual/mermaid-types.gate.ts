@@ -6,7 +6,6 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium, type Browser, type Page } from "playwright"
 
-import { PHONE_PAGE_CSP } from "../../apps/daemon/src/phone/phone-app"
 import { ZENUML_REFUSAL } from "../../packages/renderer/src/boards/mermaid-render"
 import { DIAGRAM_BROKEN_TITLE } from "../../packages/renderer/src/boards/MermaidShape"
 import { AA_CONTRAST, compositeOver, contrastRatio, parseCssColor } from "../../packages/kit/src/board-diagram-theme"
@@ -18,6 +17,7 @@ const fixtures = join(root, "packages/boards/src/board-mermaid-fixtures")
 type TypeRow = { row: number; keyword: string; id: string; fixture: string; board: "native" | "diagram" | "refused"; title: string | null }
 const rows: readonly TypeRow[] = JSON.parse(readFileSync(join(fixtures, "types.json"), "utf8"))
 const pinned = JSON.parse(readFileSync(join(fixtures, "version.json"), "utf8")) as { mermaid: string; rows: number }
+const tauriCsp = (JSON.parse(readFileSync(join(root, "native/tend-shell/tauri.conf.json"), "utf8")) as { app: { security: { csp: string } } }).app.security.csp
 
 const NOT_TYPES = new Set(["error", "---"])
 
@@ -61,7 +61,7 @@ const serve = () =>
         ? join(fixtures, url.pathname.slice("/fixtures/".length))
         : join(HARNESS_OUT, url.pathname === "/" ? "mermaid-types.html" : url.pathname)
       if (!path.startsWith(HARNESS_OUT) && !path.startsWith(fixtures)) return new Response("no", { status: 404 })
-      return new Response(Bun.file(path), path.endsWith(".html") ? { headers: { "content-security-policy": PHONE_PAGE_CSP } } : {})
+      return new Response(Bun.file(path), path.endsWith(".html") ? { headers: { "content-security-policy": tauriCsp } } : {})
     },
   })
 
@@ -270,16 +270,14 @@ describe("the chunks", () => {
     await it.close()
   }, 60_000)
 
-  test("the desktop window's policy and the phone page's say the same of what a page may load, so a drawing fetches nothing on either screen", () => {
-    const tauri = JSON.parse(readFileSync(join(root, "native/tend-shell/tauri.conf.json"), "utf8")) as { app: { security: { csp: string } } }
-    const desktop = directivesOf(tauri.app.security.csp)
-    const phone = directivesOf(PHONE_PAGE_CSP)
+  test("the harness serves the desktop window's own policy of what a page may load, so a drawing fetches nothing on that screen", () => {
+    const desktop = directivesOf(tauriCsp)
     for (const directive of ["default-src", "img-src", "style-src", "font-src", "script-src"]) {
-      expect(phone.get(directive), directive).toBe(desktop.get(directive))
+      expect(desktop.get(directive), directive).toBeDefined()
     }
-    expect(phone.get("img-src")).toBe("'self' data:")
-    expect(phone.get("default-src")).toBe("'self'")
-    expect(phone.get("connect-src")).toBe("'self'")
+    expect(desktop.get("img-src")).toBe("'self' data:")
+    expect(desktop.get("default-src")).toBe("'self'")
+    expect(desktop.get("connect-src")).toBe("ipc: http://ipc.localhost")
   })
 })
 

@@ -5,19 +5,18 @@ import { waitFor } from "../../test-support/render"
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 
-import { PHONE_PAGE_CSP } from "../../../../apps/daemon/src/phone/phone-app"
 import { PAGE_BRIDGE_SCRIPT_HASH, PAGE_POLICY } from "../../../boards/src/page-policy"
 import { decodePageEvent, openPageBridge, PAGE_BRIDGE_SCRIPT, PAGE_MESSAGES_PER_SECOND, PAGE_WATCH_MAX, type PageEvent } from "./page-bridge"
 
 const KEYS = { meta: false, ctrl: false, shift: false, alt: false }
 
-test("the page policy runs exactly the bridge: its hash is the bridge's own, and the app's and the phone's policies, which a page frame inherits, admit it", () => {
+test("the page policy runs exactly the bridge: its hash is the bridge's own, and the app's policy, which a page frame inherits, admits it", () => {
   const hash = `sha256-${createHash("sha256").update(PAGE_BRIDGE_SCRIPT, "utf8").digest("base64")}`
   expect(PAGE_BRIDGE_SCRIPT_HASH).toBe(hash)
   expect(PAGE_POLICY).toContain(`script-src '${hash}';`)
   expect(PAGE_POLICY.split("; ").find((directive) => directive.startsWith("script-src"))).toBe(`script-src '${hash}'`)
   const tauri = JSON.parse(readFileSync(new URL("../../../../native/tend-shell/tauri.conf.json", import.meta.url), "utf8")) as { app: { security: { csp: string } } }
-  for (const policy of [tauri.app.security.csp, PHONE_PAGE_CSP]) {
+  for (const policy of [tauri.app.security.csp]) {
     const scripts = policy.split("; ").find((directive) => directive.startsWith("script-src"))
     expect(scripts?.split(" ")).toContain(`'${hash}'`)
     expect(scripts).not.toContain("unsafe-inline")
