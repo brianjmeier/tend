@@ -273,7 +273,7 @@ test("the endpoint door's transitions are exact", async () => {
   const timedOut = beginEndpoint(core, route)
   await clock.advance(ROUTE_CLAIM_GRACE_MS)
   expect(timedOut.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
-  expect(controls(timedOut.socket).some((control) => control.t === "refused")).toBe(true)
+  expect(controls(timedOut.socket).some((control) => control.t === "refused")).toBe(false)
 
   const older = await openEndpoint(core, route, machine)
   const phone = fakeSocket()

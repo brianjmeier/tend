@@ -319,6 +319,33 @@ describe("the home link", () => {
     void link.stop()
   })
 
+  test("a claim that times out at the relay is redialed, never terminal", async () => {
+    const clock = manualTimers()
+    const fake = routeRelaySocket()
+    const { key, route } = await mintedKey()
+    const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test",
+      key,
+      route,
+      timers: clock.timers,
+      answer: async () => new Response("unused"),
+      dial: () => fake.socket,
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    fake.challenge()
+    fake.emit("close", { code: 4409, reason: "the claim took too long" })
+    expect(link.status()).toMatchObject({
+      state: "failed",
+      detail: "the claim took too long",
+      connection: { kind: "reconnect-failed", attempt: 1, reason: "transport" },
+    })
+    expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
+    void link.stop()
+  })
+
   test("every successful redial logs its own line — same address, same build, no notification", async () => {
     const clock = manualTimers()
     const logged: string[] = []

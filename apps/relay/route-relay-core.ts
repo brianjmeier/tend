@@ -234,10 +234,6 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         if (ended || endpoint !== undefined) return
         ended = true
         try {
-          socket.send(encodeRouteControl({ t: "refused", reason: "the claim took too long" }))
-        } catch {
-        }
-        try {
           socket.close(ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
         } catch {
         }
