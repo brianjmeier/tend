@@ -1,0 +1,450 @@
+import { expect, test } from "bun:test"
+
+import { decodeChunk, encodeChunk } from "../../packages/protocol/src/frames"
+import { testClock, type TestClock } from "../../packages/protocol/src/test-clock"
+import {
+  claimMessage,
+  encodeRouteControl,
+  mintRelayKey,
+  routeIdOf,
+  signClaim,
+  ROUTE_CLAIM_GRACE_MS,
+  ROUTE_CLAIM_TIMEOUT_CODE,
+  ROUTE_ENDPOINT_AWAY_CODE,
+  ROUTE_MALFORMED_CODE,
+  ROUTE_PIPE_BACKLOG_CODE,
+  ROUTE_PIPES_FULL_CODE,
+  ROUTE_PIPE_BUFFER_BOUND,
+  ROUTE_REFUSED_CODE,
+  ROUTE_REPLACED_CODE,
+  type RelayKey,
+  type RouteClaim,
+  type RouteControl,
+} from "../../packages/protocol/src/route-relay-wire"
+import { createRouteRelayCore, type EndpointSession, type RouteSocket } from "./route-relay-core"
+import { startRelay } from "./relay"
+
+const subtle = crypto.subtle
+
+type Core = ReturnType<typeof createRouteRelayCore>
+
+type FakeSocket = RouteSocket & {
+  readonly sent: Array<string | Uint8Array>
+  readonly closes: Array<{ code: number; reason: string }>
+  bufferedAmount: number
+  pinged(): number
+}
+
+const fakeSocket = (): FakeSocket => {
+  const sent: Array<string | Uint8Array> = []
+  const closes: Array<{ code: number; reason: string }> = []
+  let pings = 0
+  const socket: FakeSocket = {
+    sent,
+    closes,
+    bufferedAmount: 0,
+    pinged: () => pings,
+    send: (data) => {
+      sent.push(data)
+    },
+    close: (code, reason) => {
+      closes.push({ code, reason })
+    },
+    buffered: () => socket.bufferedAmount,
+    ping: () => {
+      pings += 1
+    },
+  }
+  return socket
+}
+
+const counterRandom = (): ((count: number) => Uint8Array) => {
+  let counter = 0
+  return (count) => {
+    counter += 1
+    return Uint8Array.from({ length: count }, (_, index) => (counter * 97 + index * 13) & 0xff)
+  }
+}
+
+const coreFor = (clock: TestClock): Core =>
+  createRouteRelayCore({
+    now: clock.now,
+    timers: clock.timers,
+    random: counterRandom(),
+    subtle,
+    build: "0.0.1-test+route-relay",
+    origin: () => "https://relay.test",
+  })
+
+const routeOfKey = (key: RelayKey): Promise<string> => routeIdOf(subtle, key.publicJwk)
+
+const controls = (socket: FakeSocket): RouteControl[] =>
+  socket.sent
+    .filter((frame): frame is string => typeof frame === "string")
+    .map((frame) => JSON.parse(frame) as RouteControl)
+
+const challengeNonce = (socket: FakeSocket): string => {
+  const first = socket.sent[0]
+  if (typeof first !== "string") throw new Error("the endpoint did not receive a challenge")
+  const control = JSON.parse(first) as RouteControl
+  if (control.t !== "challenge") throw new Error("the endpoint's first frame was not a challenge")
+  return control.nonce
+}
+
+const claimText = async (key: RelayKey, route: string, nonce: string): Promise<string> =>
+  encodeRouteControl(await signClaim(subtle, key, nonce, route))
+
+const lastPipeOpenId = (socket: FakeSocket): number => {
+  for (let index = socket.sent.length - 1; index >= 0; index -= 1) {
+    const frame = socket.sent[index]
+    if (typeof frame === "string") {
+      const control = JSON.parse(frame) as RouteControl
+      if (control.t === "pipe-open") return control.id
+    }
+  }
+  throw new Error("no pipe-open arrived at the endpoint")
+}
+
+const beginEndpoint = (core: Core, route: string): { socket: FakeSocket; session: EndpointSession } => {
+  const socket = fakeSocket()
+  const session = core.endpointOpened(socket, route, new Request(`https://relay.test/r/${route}/endpoint`))
+  return { socket, session }
+}
+
+const openEndpoint = async (core: Core, route: string, key: RelayKey) => {
+  const endpoint = beginEndpoint(core, route)
+  await endpoint.session.text(await claimText(key, route, challengeNonce(endpoint.socket)))
+  return endpoint
+}
+
+test("two independently created installations on one relay reach only their own routes", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const aHome = await mintRelayKey(subtle)
+  const aMachine = await mintRelayKey(subtle)
+  const bHome = await mintRelayKey(subtle)
+  const bMachine = await mintRelayKey(subtle)
+  const aHomeRoute = await routeOfKey(aHome)
+  const aMachineRoute = await routeOfKey(aMachine)
+  const bHomeRoute = await routeOfKey(bHome)
+  const bMachineRoute = await routeOfKey(bMachine)
+  const aHomeEnd = await openEndpoint(core, aHomeRoute, aHome)
+  const aMachineEnd = await openEndpoint(core, aMachineRoute, aMachine)
+  const bHomeEnd = await openEndpoint(core, bHomeRoute, bHome)
+  const bMachineEnd = await openEndpoint(core, bMachineRoute, bMachine)
+
+  expect([...core.liveRoutes()].sort()).toEqual([aHomeRoute, aMachineRoute, bHomeRoute, bMachineRoute].sort())
+
+  const payload = new Uint8Array([0x9f, 0x11, 0x22])
+  const pipe = core.pipeOpened(fakeSocket(), aMachineRoute)
+  if ("refused" in pipe) throw new Error("the machine pipe was refused")
+  const id = lastPipeOpenId(aMachineEnd.socket)
+  pipe.bytes(payload)
+  const carried = aMachineEnd.socket.sent.at(-1)
+  expect(carried).toBeInstanceOf(Uint8Array)
+  expect(decodeChunk(carried as Uint8Array)).toEqual({ id, data: payload })
+  expect(aHomeEnd.socket.sent.some((frame) => frame instanceof Uint8Array)).toBe(false)
+  expect(bHomeEnd.socket.sent.some((frame) => frame instanceof Uint8Array)).toBe(false)
+  expect(bMachineEnd.socket.sent.some((frame) => frame instanceof Uint8Array)).toBe(false)
+})
+
+test("a claim by a key that does not own the route is refused", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const aMachine = await mintRelayKey(subtle)
+  const bMachine = await mintRelayKey(subtle)
+  const aMachineRoute = await routeOfKey(aMachine)
+  const live = await openEndpoint(core, aMachineRoute, aMachine)
+
+  const attacker = beginEndpoint(core, aMachineRoute)
+  await attacker.session.text(await claimText(bMachine, aMachineRoute, challengeNonce(attacker.socket)))
+
+  expect(attacker.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
+  expect(controls(attacker.socket).some((control) => control.t === "refused")).toBe(true)
+  expect(live.socket.closes).toEqual([])
+  expect(core.liveRoutes()).toEqual([aMachineRoute])
+})
+
+test("a cross-tenant claim is refused", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const aMachine = await mintRelayKey(subtle)
+  const bMachine = await mintRelayKey(subtle)
+  const aMachineRoute = await routeOfKey(aMachine)
+  const attacker = beginEndpoint(core, aMachineRoute)
+  const nonce = challengeNonce(attacker.socket)
+
+  const signing = await subtle.importKey("jwk", bMachine.privateJwk, { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"])
+  const message = new TextEncoder().encode(claimMessage(nonce, aMachineRoute))
+  const signature = new Uint8Array(await subtle.sign({ name: "ECDSA", hash: "SHA-256" }, signing, message))
+  const claim: RouteClaim = {
+    t: "claim",
+    publicKey: { kty: "EC", crv: "P-256", x: aMachine.publicJwk.x!, y: aMachine.publicJwk.y! },
+    signature: Buffer.from(signature).toString("base64url"),
+  }
+  await attacker.session.text(encodeRouteControl(claim))
+
+  expect(attacker.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
+  expect(core.liveRoutes()).toEqual([])
+})
+
+test("a replayed claim is refused", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const first = beginEndpoint(core, route)
+  const captured = await claimText(machine, route, challengeNonce(first.socket))
+  await first.session.text(captured)
+  expect(first.socket.closes).toEqual([])
+
+  const second = beginEndpoint(core, route)
+  await second.session.text(captured)
+
+  expect(second.socket.closes.map((close) => close.code)).toEqual([ROUTE_REFUSED_CODE])
+  expect(core.liveRoutes()).toEqual([route])
+  expect(first.socket.closes).toEqual([])
+})
+
+test("the endpoint door's transitions are exact", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+
+  const greeting = beginEndpoint(core, route)
+  expect(greeting.socket.sent).toHaveLength(1)
+  expect(controls(greeting.socket)[0]).toEqual({ t: "challenge", nonce: expect.any(String) })
+  greeting.session.closed()
+
+  const beforeHello = beginEndpoint(core, route)
+  await beforeHello.session.text(encodeRouteControl({ t: "pipe-close", id: 1, code: 1000, reason: "too soon" }))
+  expect(beforeHello.socket.closes.map((close) => close.code)).toEqual([ROUTE_MALFORMED_CODE])
+
+  const twice = beginEndpoint(core, route)
+  const twiceNonce = challengeNonce(twice.socket)
+  await twice.session.text(await claimText(machine, route, twiceNonce))
+  expect(controls(twice.socket).some((control) => control.t === "hello")).toBe(true)
+  await twice.session.text(await claimText(machine, route, twiceNonce))
+  expect(twice.socket.closes.map((close) => close.code)).toEqual([ROUTE_MALFORMED_CODE])
+
+  const timedOut = beginEndpoint(core, route)
+  await clock.advance(ROUTE_CLAIM_GRACE_MS)
+  expect(timedOut.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
+  expect(controls(timedOut.socket).some((control) => control.t === "refused")).toBe(true)
+
+  const older = await openEndpoint(core, route, machine)
+  const phone = fakeSocket()
+  const pipe = core.pipeOpened(phone, route)
+  if ("refused" in pipe) throw new Error("the first pipe was refused")
+  const newer = await openEndpoint(core, route, machine)
+  expect(older.socket.closes.map((close) => close.code)).toEqual([ROUTE_REPLACED_CODE])
+  expect(controls(older.socket).some((control) => control.t === "refused")).toBe(true)
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_ENDPOINT_AWAY_CODE])
+  expect(core.liveRoutes()).toEqual([route])
+  expect(newer.socket.closes).toEqual([])
+})
+
+test("nothing the relay receives or keeps names an installation or links two machines", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const installationA = "installation-a-7f3a"
+  const installationB = "installation-b-9c1e"
+  const aHome = await mintRelayKey(subtle)
+  const aMachine = await mintRelayKey(subtle)
+  const bHome = await mintRelayKey(subtle)
+  const bMachine = await mintRelayKey(subtle)
+  const aHomeRoute = await routeOfKey(aHome)
+  const aMachineRoute = await routeOfKey(aMachine)
+  const bHomeRoute = await routeOfKey(bHome)
+  const bMachineRoute = await routeOfKey(bMachine)
+  const records: string[] = []
+  const record = (value: string): void => {
+    records.push(value)
+  }
+  const sendText = async (session: EndpointSession, message: string): Promise<void> => {
+    record(message)
+    await session.text(message)
+  }
+  const sendBytes = (session: { bytes(message: Uint8Array): void }, message: Uint8Array): void => {
+    record(new TextDecoder().decode(message))
+    session.bytes(message)
+  }
+  const openRecorded = async (route: string, key: RelayKey) => {
+    const url = `https://relay.test/r/${route}/endpoint`
+    record(url)
+    const socket = fakeSocket()
+    const session = core.endpointOpened(socket, route, new Request(url))
+    await sendText(session, await claimText(key, route, challengeNonce(socket)))
+    return { socket, session }
+  }
+
+  const aHomeEnd = await openRecorded(aHomeRoute, aHome)
+  const aMachineEnd = await openRecorded(aMachineRoute, aMachine)
+  await openRecorded(bHomeRoute, bHome)
+  const bMachineEnd = await openRecorded(bMachineRoute, bMachine)
+  expect(bMachineEnd.socket.closes).toEqual([])
+
+  const phone = fakeSocket()
+  const pipe = core.pipeOpened(phone, aMachineRoute)
+  if ("refused" in pipe) throw new Error("the machine pipe was refused")
+  sendBytes(pipe, new Uint8Array([1, 2, 3, 4]))
+
+  for (const route of core.liveRoutes()) record(route)
+  expect([...core.liveRoutes()].sort()).toEqual([aHomeRoute, aMachineRoute, bHomeRoute, bMachineRoute].sort())
+
+  aHomeEnd.session.closed()
+  expect([...core.liveRoutes()].sort()).toEqual([aMachineRoute, bHomeRoute, bMachineRoute].sort())
+  expect(phone.closes).toEqual([])
+  expect(aMachineEnd.socket.sent.at(-1)).toBeInstanceOf(Uint8Array)
+
+  for (const entry of records) {
+    expect(entry.includes(installationA)).toBe(false)
+    expect(entry.includes(installationB)).toBe(false)
+  }
+})
+
+test("a fresh relay knows no route until its key holder claims again", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const first = coreFor(clock)
+  await openEndpoint(first, route, machine)
+  first.stop()
+
+  const second = coreFor(clock)
+  const refused = second.pipeOpened(fakeSocket(), route)
+  expect("refused" in refused).toBe(true)
+  if ("refused" in refused) expect(refused.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+  expect(second.liveRoutes()).toEqual([])
+
+  const endpoint = await openEndpoint(second, route, machine)
+  expect(second.liveRoutes()).toEqual([route])
+  const phone = fakeSocket()
+  const pipe = second.pipeOpened(phone, route)
+  if ("refused" in pipe) throw new Error("the pipe was refused after the claim")
+  const id = lastPipeOpenId(endpoint.socket)
+  pipe.bytes(new Uint8Array([7]))
+  expect(decodeChunk(endpoint.socket.sent.at(-1) as Uint8Array)).toEqual({ id, data: new Uint8Array([7]) })
+})
+
+test("pipes are bounded", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const core = coreFor(clock)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  await openEndpoint(core, route, machine)
+
+  for (let index = 0; index < 32; index += 1) {
+    const opened = core.pipeOpened(fakeSocket(), route)
+    expect("refused" in opened).toBe(false)
+  }
+  const overflow = core.pipeOpened(fakeSocket(), route)
+  expect("refused" in overflow).toBe(true)
+  if ("refused" in overflow) expect(overflow.refused).toBe(ROUTE_PIPES_FULL_CODE)
+
+  const other = await mintRelayKey(subtle)
+  const otherRoute = await routeOfKey(other)
+  const otherEnd = await openEndpoint(core, otherRoute, other)
+  const phone = fakeSocket()
+  phone.bufferedAmount = ROUTE_PIPE_BUFFER_BOUND + 1
+  const pipe = core.pipeOpened(phone, otherRoute)
+  if ("refused" in pipe) throw new Error("the backlog pipe was refused")
+  const id = lastPipeOpenId(otherEnd.socket)
+  otherEnd.session.bytes(encodeChunk(id, new Uint8Array([5, 6])))
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_PIPE_BACKLOG_CODE])
+})
+
+const opened = (socket: WebSocket): Promise<void> =>
+  new Promise((resolve, reject) => {
+    socket.addEventListener("open", () => resolve())
+    socket.addEventListener("error", () => reject(new Error("the socket failed to open")))
+  })
+
+const nextControl = (socket: WebSocket, types: readonly string[], timeoutMs = 2_000): Promise<Record<string, unknown>> =>
+  new Promise((resolve, reject) => {
+    const onMessage = (event: MessageEvent) => {
+      if (typeof event.data !== "string") return
+      const control = JSON.parse(event.data) as Record<string, unknown>
+      if (typeof control.t !== "string" || !types.includes(control.t)) return
+      cleanup()
+      resolve(control)
+    }
+    const onClose = (event: CloseEvent) => {
+      cleanup()
+      reject(new Error(`closed ${event.code}`))
+    }
+    const cleanup = () => {
+      clearTimeout(timer)
+      socket.removeEventListener("message", onMessage)
+      socket.removeEventListener("close", onClose)
+    }
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error(`no ${types.join("/")} frame arrived`))
+    }, timeoutMs)
+    socket.addEventListener("message", onMessage)
+    socket.addEventListener("close", onClose)
+  })
+
+const bytesOf = (data: unknown): Uint8Array => {
+  if (data instanceof Uint8Array) return new Uint8Array(data)
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength)
+  throw new Error("the frame was not binary")
+}
+
+const nextBinary = (socket: WebSocket, timeoutMs = 2_000): Promise<Uint8Array> =>
+  new Promise((resolve, reject) => {
+    const onMessage = (event: MessageEvent) => {
+      if (typeof event.data === "string") return
+      cleanup()
+      resolve(bytesOf(event.data))
+    }
+    const onClose = (event: CloseEvent) => {
+      cleanup()
+      reject(new Error(`closed ${event.code}`))
+    }
+    const cleanup = () => {
+      clearTimeout(timer)
+      socket.removeEventListener("message", onMessage)
+      socket.removeEventListener("close", onClose)
+    }
+    const timer = setTimeout(() => {
+      cleanup()
+      reject(new Error("no binary frame arrived"))
+    }, timeoutMs)
+    socket.addEventListener("message", onMessage)
+    socket.addEventListener("close", onClose)
+  })
+
+test("over the Bun relay, a real endpoint and phone exchange bytes through /r/", async () => {
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0 })
+  const key = await mintRelayKey(subtle)
+  const route = await routeOfKey(key)
+  try {
+    const endpoint = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+    const challenge = await nextControl(endpoint, ["challenge"])
+    endpoint.send(encodeRouteControl(await signClaim(subtle, key, challenge.nonce as string, route)))
+    await nextControl(endpoint, ["hello"])
+
+    const pendingPipeOpen = nextControl(endpoint, ["pipe-open"])
+    const phone = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`)
+    await opened(phone)
+    const pipeOpen = await pendingPipeOpen
+    const id = pipeOpen.id as number
+
+    const fromPhone = new Uint8Array([11, 22, 33])
+    phone.send(fromPhone)
+    expect(decodeChunk(await nextBinary(endpoint))).toEqual({ id, data: fromPhone })
+
+    const fromEndpoint = new Uint8Array([44, 55])
+    endpoint.send(encodeChunk(id, fromEndpoint))
+    expect(await nextBinary(phone)).toEqual(fromEndpoint)
+
+    phone.close()
+    endpoint.close()
+  } finally {
+    await relay.stop()
+  }
+})
