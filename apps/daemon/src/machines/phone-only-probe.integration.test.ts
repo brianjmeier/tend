@@ -35,7 +35,7 @@ test("a private phone-only process serves only the sealed probe/control boundary
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)
   const marker = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,
     ownerUid: String(process.getuid!()), endpoint: { machineId, installationId }, artifactGeneration: generation,
-    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example/hosts" })
+    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example" })
   const artifact = "phone-only fixture: never a daemon bundle"
   const artifactPath = `${active.directory}/phone-probe.mjs`
   const controlSocketPath = `${runtimeDirectory}/phone-probe-${"e".repeat(32)}.sock`
@@ -124,7 +124,7 @@ test("the phone-only entry opens an exact pinned machine pipe through a local re
   const key = { version: 2 as const, machineId, installationId, relayKey }
   const route = await routeOfMachineEndpointKey(crypto.subtle, key)
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
-  const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
+  const relayUrl = `ws://127.0.0.1:${relay.port}`
   const runtimeDigest = "c".repeat(64), daemonDigest = "d".repeat(64)
   const generation = deriveArtifactGeneration(runtimeDigest, daemonDigest)
   const marker = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,

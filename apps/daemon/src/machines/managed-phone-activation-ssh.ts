@@ -254,8 +254,8 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
       throw new Error("The installation phone grants changed during machine activation.")
     }
   }
-  const relayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, process.env)
-  relayOriginOf(relayUrl)
+  const configuredRelayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, process.env)
+  const relayUrl = relayOriginOf(configuredRelayUrl)
   const ledger = await (input.endpointLedgers?.forInstallation(home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: home.id }))
   const prior = ledger.entries().find(entry => entry.machineId === connection.id)
   if (prior !== undefined && prior.route.kind === "recorded" &&

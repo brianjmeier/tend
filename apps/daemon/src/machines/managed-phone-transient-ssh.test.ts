@@ -21,7 +21,7 @@ const intent = createManagedPhoneActivationIntent({ installationRoot: service.da
   stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
   endpoint: { machineId, installationId: "a".repeat(26) },
   artifactGeneration: generation, gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
-  relayUrl: "wss://relay.example/hosts" })
+  relayUrl: "wss://relay.example" })
 const plan = planManagedPhoneTransientProbe({ service, machineId, machineRouteId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })
 const binding = { version: 1 as const, machineId, installationId: intent.document.installationId,
   machineRouteId: plan.machineRouteId, fingerprint: "f".repeat(32), daemonInstanceId: "inert-daemon" }
@@ -73,7 +73,7 @@ test("one held systemd-run probe proves an exact route, stops only its scoped un
   const lease = new AbortController()
   const world = fixture({ signal: lease.signal })
   const result = await runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
-    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => { world.calls.push("persistent inert") },
     operations: { readBinding: async () => { world.calls.push("read private binding"); return binding },
       probeEndpoint: async ({ baseUrl }) => {
@@ -91,7 +91,7 @@ test("a lost held-spawn answer still stops only its exact scoped unit and leaves
   const lease = new AbortController()
   const world = fixture({ lostLaunch: true, signal: lease.signal })
   await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
-    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => {},
     operations: { readBinding: async () => binding, probeEndpoint: async () => {} },
   })).rejects.toThrow("launch answer lost")
@@ -105,7 +105,7 @@ test("lease abort during sealed proof joins the held SSH child before failure re
   const world = fixture({ signal: lease.signal })
   const probing = Promise.withResolvers<void>()
   const proof = runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
-    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => {},
     operations: { readBinding: async () => binding,
       probeEndpoint: async ({ signal }) => { probing.resolve(); await new Promise<void>((_, reject) => {
@@ -123,7 +123,7 @@ test("a held systemd-run process that exits during sealed proof cannot yield a p
   const lease = new AbortController()
   const world = fixture({ signal: lease.signal })
   await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
-    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => {},
     operations: { readBinding: async () => { world.finishHeld(); return binding },
       probeEndpoint: async () => { world.calls.push("sealed route should not run") } },
@@ -136,7 +136,7 @@ test("a collected transient that exits before stop is proved absent and its held
   const lease = new AbortController()
   const world = fixture({ collectedOnExit: true, signal: lease.signal })
   await expect(runManagedPhoneTransientOverSsh({ connection: world.connection, service, plan, descriptor,
-    relayUrl: "wss://relay.example/hosts", expectedGeneration: intent.document.artifactGeneration,
+    relayUrl: "wss://relay.example", expectedGeneration: intent.document.artifactGeneration,
     signal: lease.signal, provePersistentInert: async () => {},
     operations: { readBinding: async () => { world.finishHeld(); return binding },
       probeEndpoint: async () => { world.calls.push("sealed route should not run") } },

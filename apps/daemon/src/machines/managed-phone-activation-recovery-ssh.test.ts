@@ -35,7 +35,7 @@ const world = async (failure?: "drain" | "inert") => {
     stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid,
     endpoint: { machineId, installationId },
     artifactGeneration: deriveArtifactGeneration(activeIdentity.runtimeDigest, activeIdentity.bundleDigest),
-    gateway, relayUrl: "wss://relay.example/hosts" })
+    gateway, relayUrl: "wss://relay.example" })
   const calls: string[] = []
   const runtime = createDaemonRuntime()
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })

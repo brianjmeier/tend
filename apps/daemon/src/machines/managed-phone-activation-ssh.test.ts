@@ -45,6 +45,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   const transitionGate = createManagedPhoneTransitionGate({ scope: runtime.scope("services") })
   const service = createRemoteUserServicePlan({ remoteUid: String(process.getuid!()), remoteHome: "/home/brian", machineId })
   const calls: string[] = []
+  const published: Array<{ path: string; contents: string }> = []
   let marker = false, phoneFiles = false, fenced = false, stopped = false
   let failNormalBinding = failure === "normal binding"
   let failedStop = false
@@ -53,7 +54,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   let transient: MachineSealBinding | undefined
   const connection = { id: machineId,
     forward: async () => { calls.push("forward normal") },
-    runRemote: async (argv: readonly string[]) => {
+    runRemote: async (argv: readonly string[], options?: { stdin?: string }) => {
       if (argv.at(-1) === "prepare") { calls.push("inert files absent");
         if (phoneFiles) return { exitCode: 1, stdout: "", stderr: "phone files already stand" }
         return { exitCode: 0, stdout: "managed-phone-inert-v1\n", stderr: "" } }
@@ -79,6 +80,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
       if (argv[3] === "clear") { calls.push("clear marker"); marker = false; return { exitCode: 0, stdout: "cleared-v1\n", stderr: "" } }
       if (argv[4]?.endsWith("managed-phone-activation-v1.intent")) {
         calls.push("publish marker")
+        published.push({ path: argv[4], contents: options?.stdin ?? "" })
         marker = true
         if (failure === "marker answer lost") throw new Error("marker answer lost")
         return { exitCode: 0, stdout: "", stderr: "" }
@@ -89,7 +91,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
         phoneFiles = true
         return { exitCode: 0, stdout: "tend-machine-gateway-published\n", stderr: "" }
       }
-      if (argv[4]?.endsWith("/relay.url")) { calls.push("publish relay"); expect(marker && stopped).toBe(true); return { exitCode: 0, stdout: "", stderr: "" } }
+      if (argv[4]?.endsWith("/relay.url")) { calls.push("publish relay"); published.push({ path: argv[4], contents: options?.stdin ?? "" }); expect(marker && stopped).toBe(true); return { exitCode: 0, stdout: "", stderr: "" } }
       if (argv[1] === "--managed-phone-maintenance-v1" && argv[2] === "endpoint-key") {
         calls.push("mint endpoint key")
         expect(marker && stopped).toBe(true)
@@ -102,7 +104,7 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
   const input = { connection, service, stateDirectory, localSocketPath: "/tmp/tend-normal-phone.sock",
     activeIdentity: { runtimeDigest, runtimeBytes: 100, bundleDigest, bundleBytes: 100 },
     artifactDescriptor: descriptor, withHomeGrantLease: home.withHomeGrantLease,
-    transitionGate, relayUrl: "wss://relay.example/hosts",
+    transitionGate, relayUrl: "wss://relay.example",
     fenceManagedClient: async (): Promise<ManagedClientFence> => {
       calls.push("fence clients")
       fenced = true
@@ -158,6 +160,10 @@ const harness = async (failure?: "fence uncertain" | "marker answer lost" | "pre
     },
   }
   return { input, calls, state: () => ({ marker, phoneFiles, fenced, stopped }),
+    publishedFor: (suffix: string) => {
+      const entry = published.find(candidate => candidate.path.endsWith(suffix))
+      return entry === undefined ? "" : entry.contents
+    },
     relayEnrollmentRequests: () => relayEnrollmentRequests,
     mintedRoute: () => routeId,
     allowNormalBinding: () => { failNormalBinding = false },
@@ -188,6 +194,16 @@ test("first phone activation keeps the grant lease through marker, joined transi
     expect(routeOf(ledger.entries()[0]!).fingerprint).toBe("b".repeat(32))
     expect(world.mintedRoute()).toBe(devboxRoute)
     expect(world.state()).toEqual({ marker: false, phoneFiles: true, fenced: false, stopped: false })
+  } finally { await world.cleanup() }
+})
+
+test("the marker's relay and the published relay.url carry the same bytes", async () => {
+  const world = await harness()
+  try {
+    await activateManagedPhoneOverSsh(world.input)
+    const marker = world.publishedFor("managed-phone-activation-v1.intent")
+    const relay = world.publishedFor("relay.url")
+    expect(JSON.parse(marker).relay).toBe(relay)
   } finally { await world.cleanup() }
 })
 
@@ -257,7 +273,7 @@ test("post-clear normal-route failure reports no success and keeps the durable p
     expect(routeOf(ledger.entries()[0]!).fingerprint).toBe("b".repeat(32))
     expect(world.calls).not.toContain("release clients")
     expect(world.state()).toEqual({ marker: false, phoneFiles: true, fenced: true, stopped: false })
-    expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.example/hosts",
+    expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.example",
       intents: ledger.entries(), bindingFor: async () => undefined })).toEqual([])
   } finally { await world.cleanup() }
 })

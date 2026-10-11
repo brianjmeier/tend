@@ -12,7 +12,7 @@ const intent = createManagedPhoneActivationIntent({
   ownerUid: "1000", artifactGeneration,
   endpoint: { machineId, installationId },
   gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
-  relayUrl: "wss://relay.example/hosts",
+  relayUrl: "wss://relay.example",
 })
 const expected = { machineId, installationId, artifactGeneration }
 

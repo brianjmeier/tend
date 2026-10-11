@@ -37,7 +37,7 @@ const world = async () => {
   const intent = createManagedPhoneActivationIntent({
     installationRoot: root, stateDirectory, ownerUid,
     endpoint, artifactGeneration: generation, gateway,
-    relayUrl: "wss://relay.example/hosts",
+    relayUrl: "wss://relay.example",
   })
   return { base, root, stateDirectory, intent, cleanup: () => rm(base, { recursive: true, force: true }) }
 }
@@ -68,10 +68,23 @@ test("the durable marker binds the exact machine, generation and public grant sn
   } finally { await cleanup() }
 })
 
+test("the marker names the relay by its bare origin", () => {
+  const build = (relayUrl: string) => createManagedPhoneActivationIntent({
+    installationRoot: "/tmp/installation", stateDirectory: "/tmp/installation/state",
+    ownerUid, endpoint, artifactGeneration: generation, gateway, relayUrl,
+  })
+  expect(build("wss://relay.test").document.relay).toBe("wss://relay.test\n")
+  const withPath = build("wss://relay.test/hosts")
+  expect(withPath.document.relay).toBe("wss://relay.test\n")
+  const withRelay = (relay: string) => `${JSON.stringify({ ...withPath.document, relay })}\n`
+  expect(() => decodeManagedPhoneActivationIntent(withRelay("wss://relay.test/\n"))).toThrow(/activation intent/)
+  expect(() => decodeManagedPhoneActivationIntent(withRelay("ws://relay.test\n"))).toThrow(/activation intent/)
+})
+
 test("a version 1 activation marker is refused", () => {
   const versionOne = `${JSON.stringify({
     version: 1, ownerUid, machineId, installationId, machineRouteId: "b".repeat(26),
-    artifactGeneration: generation, projection: "{\"enabled\":true}\n", relay: "wss://relay.example/\n",
+    artifactGeneration: generation, projection: "{\"enabled\":true}\n", relay: "wss://relay.example\n",
   })}\n`
   expect(() => decodeManagedPhoneActivationIntent(versionOne)).toThrow(/activation intent/)
 })

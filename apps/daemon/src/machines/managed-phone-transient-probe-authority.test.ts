@@ -30,7 +30,7 @@ const world = async () => {
   const artifactGeneration = deriveArtifactGeneration(runtimeDigest, bundleDigest)
   const intent = createManagedPhoneActivationIntent({ installationRoot: root, stateDirectory,
     ownerUid: String(process.getuid!()), endpoint: { machineId, installationId }, artifactGeneration,
-    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example/hosts" })
+    gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 }, relayUrl: "wss://relay.example" })
   const probeArtifact = "phone-only probe; never hosts stations or sessions"
   const probeArtifactPath = `${service.daemon.active.directory}/phone-probe.mjs`
   const write = async (name: string, text: string, directory = stateDirectory) =>

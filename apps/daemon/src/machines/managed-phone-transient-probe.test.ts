@@ -18,7 +18,7 @@ const intent = createManagedPhoneActivationIntent({
   ownerUid: "1000", artifactGeneration: "c".repeat(64),
   endpoint: { machineId, installationId },
   gateway: { enabled: true, port: 7420, devices: [], grantRevision: 0 },
-  relayUrl: "wss://relay.example/hosts",
+  relayUrl: "wss://relay.example",
 })
 const artifact = { path: `${service.daemon.active.directory}/phone-probe.mjs`, digest: "d".repeat(64), bytes: 100 }
 const plan = () => planManagedPhoneTransientProbe({ service, machineId, machineRouteId, intent, artifact, token: "e".repeat(32), maximumSeconds: 45 })

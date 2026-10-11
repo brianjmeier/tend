@@ -15,6 +15,7 @@ import { isDeepStrictEqual } from "node:util"
 
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeGatewayDocument, encodeGatewayDocument, type GatewayDocument } from "../phone/phone-gateway"
+import { relayOriginOf } from "../phone/relay-url"
 import { isRemoteMachineId } from "./machine-id"
 import { publishPrivateRemoteFileCommand } from "./remote-maintenance-commands"
 import { machinePhoneProjection } from "./machine-phone-projection"
@@ -61,12 +62,7 @@ export const managedPhoneActivationIntentPath = (stateDirectory: string): string
 
 const secureRelay = (text: string): boolean => {
   if (Buffer.byteLength(text) > MAXIMUM_RELAY_BYTES || !text.endsWith("\n")) return false
-  let url: URL
-  try { url = new URL(text.trimEnd()) } catch { return false }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)
-  return (url.protocol === "wss:" || (url.protocol === "ws:" && loopback)) &&
-    url.username === "" && url.password === "" && url.hash === "" &&
-    text === `${url.toString()}\n`
+  try { return `${relayOriginOf(text.slice(0, -1))}\n` === text } catch { return false }
 }
 
 const publicProjection = (text: string): boolean => {
@@ -119,7 +115,7 @@ export const createManagedPhoneActivationIntent = (input: {
     !DIGEST.test(input.artifactGeneration) || input.gateway.enabled !== true) throw refused()
   const projection = encodeGatewayDocument(machinePhoneProjection(input.gateway))
   let relay: string
-  try { relay = `${new URL(input.relayUrl).toString()}\n` } catch { throw refused() }
+  try { relay = `${relayOriginOf(input.relayUrl)}\n` } catch { throw refused() }
   const document: ManagedPhoneActivationDocument = {
     version: 2, ownerUid: input.ownerUid,
     machineId: endpoint.machineId, installationId: endpoint.installationId,
