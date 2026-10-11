@@ -457,6 +457,26 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken[0]).toContain("from outside")
   })
 
+  test("mail a station's action sends to the agent that invoked it is spoken into that agent", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    const spoken: string[] = []
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async (_id: string, message: string) => { spoken.push(message) },
+    } as never)
+
+    await world.host.verbsFor("workers").send(
+      { id, delivery: "queue", body: "Worker delegation failed before it started." },
+      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id }, tags: ["launch-failure"] },
+    )
+    await world.host.mailDelivery.settled()
+
+    expect(spoken).toHaveLength(1)
+    expect(spoken[0]).toContain("Worker delegation failed before it started.")
+  })
+
   test("concurrent mail shares one wake of a resting session", async () => {
     const world = await openWorld()
     const id = await spawn(world)

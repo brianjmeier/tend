@@ -67,7 +67,7 @@ const undelivered = (
   (session.mail?.messages ?? []).filter(
     (message) =>
       message.revision > watermark &&
-      !(message.from.kind === "agent" && message.from.sessionId === session.id),
+      !(message.from.kind === "agent" && message.from.sessionId === session.id && message.meta.via?.action === undefined),
   )
 
 export const createMailDelivery = (options: {
