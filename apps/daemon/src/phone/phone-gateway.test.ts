@@ -922,13 +922,14 @@ describe("the home link on the host", () => {
     await settled()
     expect(calls).toEqual(["dial wss://relay.test/hosts", "auth"])
     expect(gateway.status().relayUrl).toBeNull()
-    await expect(gateway.setRelayUrl("https://not-a-socket.example")).rejects.toThrow("WebSocket URL")
+    await expect(gateway.setRelayUrl("https://not-a-socket.example")).rejects.toThrow("A relay is a WebSocket origin — wss://host.")
+    await expect(gateway.setRelayUrl("wss://mine.example/other")).rejects.toThrow("A relay is a WebSocket origin — wss://host.")
     const mine = await gateway.setRelayUrl("wss://mine.example/hosts ")
     await settled()
-    expect(mine.relayUrl).toBe("wss://mine.example/hosts")
-    expect(mine.away?.relay).toBe("wss://mine.example/hosts")
+    expect(mine.relayUrl).toBe("wss://mine.example")
+    expect(mine.away?.relay).toBe("wss://mine.example")
     expect(calls.slice(2)).toEqual(["close 1001", "dial wss://mine.example/hosts", "auth"])
-    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBe("wss://mine.example/hosts")
+    expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBe("wss://mine.example")
     await gateway.stop()
     const again = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
@@ -1030,7 +1031,7 @@ test("a failed gateway change stays unpublished and retry must save again", asyn
   expect(gateway.status().relayUrl).toBeNull()
   await gateway.setRelayUrl("wss://relay.example/hosts")
   expect(saves).toBe(2)
-  expect(gateway.status().relayUrl).toBe("wss://relay.example/hosts")
+  expect(gateway.status().relayUrl).toBe("wss://relay.example")
   await gateway.stop()
 })
 

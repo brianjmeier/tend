@@ -354,7 +354,7 @@ export function PhoneSettings({ gateway }: { readonly gateway: TendGatewayPort }
             aria-label="Relay"
             className="h-7 w-full rounded-press border border-line-strong bg-card px-[10px] font-mono text-fact text-ink outline-none disabled:opacity-40"
             value={relayShown}
-            placeholder="wss://…/hosts"
+            placeholder="wss://…"
             disabled={busy !== null}
             onChange={(event) => setRelayTyped(event.target.value)}
             onBlur={(event) => submitRelay(event.currentTarget.value)}

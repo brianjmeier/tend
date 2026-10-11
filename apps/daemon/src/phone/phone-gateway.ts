@@ -25,6 +25,7 @@ import {
   sessionCookieOf,
 } from "./device-sessions"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
+import { relayOriginOf } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneHomePlacement } from "./phone-home-placement"
@@ -99,14 +100,11 @@ export type PhoneGrantConvergence = {
   changed(): void
 }
 
-/** A relay URL a person may set: a WebSocket URL, nothing else. */
+/** A relay URL a person may set: its WebSocket origin, nothing else. */
 export const decodeRelayUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined
-  const trimmed = value.trim()
   try {
-    const url = new URL(trimmed)
-    if (url.protocol !== "ws:" && url.protocol !== "wss:") return undefined
-    return trimmed
+    return relayOriginOf(value.trim())
   } catch {
     return undefined
   }
@@ -1330,7 +1328,7 @@ export const createPhoneGateway = async (options: {
         const typed = url === null ? "" : url.trim()
         const chosen = typed.length === 0 ? undefined : decodeRelayUrl(typed)
         if (typed.length > 0 && chosen === undefined) {
-          throw new Error("A relay is a WebSocket URL — wss://host/hosts.")
+          throw new Error("A relay is a WebSocket origin — wss://host.")
         }
         if (chosen === document.relayUrl) return status()
         await persist(({ relayUrl: _old, ...current }) => ({

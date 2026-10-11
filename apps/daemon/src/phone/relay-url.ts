@@ -2,6 +2,9 @@ import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { DEFAULT_RELAY_URL } from "./home-link"
+import { relayOriginOf } from "./relay-link"
+
+export { relayOriginOf }
 
 export const relayUrlForStateDirectory = async (
   stateDirectory: string,
@@ -9,13 +12,13 @@ export const relayUrlForStateDirectory = async (
 ): Promise<string> => {
   const fromEnvironment = environment.TEND_RELAY_URL?.trim()
   if (fromEnvironment !== undefined && fromEnvironment.length > 0) {
-    return fromEnvironment
+    return relayOriginOf(fromEnvironment)
   }
   try {
     const fromFile = (
       await readFile(join(stateDirectory, "relay.url"), "utf8")
     ).trim()
-    if (fromFile.length > 0) return fromFile
+    if (fromFile.length > 0) return relayOriginOf(fromFile)
   } catch {
   }
   return DEFAULT_RELAY_URL

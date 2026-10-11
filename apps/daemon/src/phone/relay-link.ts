@@ -7,7 +7,7 @@ import type { SealKey } from "./seal"
 import type { Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
-export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev/hosts"
+export const DEFAULT_RELAY_URL = "wss://tend-relay.tend-relay.workers.dev"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = ANSWER_SEND_CEILING_BYTES
 export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
@@ -19,7 +19,7 @@ import {
   type HomeLinkState,
   type HomeLinkStatus,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
-import { RELAY_DOORS, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
+import { RELAY_DOORS, RELAY_HOSTS_PATH, type RelayDoor } from "../../../../packages/protocol/src/relay-routes"
 import { isBuildIdentity } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   HEARTBEAT_MISSES_BEFORE_DEAD,
@@ -30,6 +30,24 @@ import {
 import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
+
+export const relayOriginOf = (text: string): string => {
+  const refusal = "A relay is a WebSocket origin — wss://host."
+  let url: URL
+  try {
+    url = new URL(text.trim())
+  } catch {
+    throw new Error(refusal)
+  }
+  const isWebSocket = url.protocol === "ws:" || url.protocol === "wss:"
+  const carriesCredentials = url.username.length > 0 || url.password.length > 0
+  const carriesQueryOrFragment = url.search.length > 0 || url.hash.length > 0
+  const isOriginPath = url.pathname === "/" || url.pathname === RELAY_HOSTS_PATH
+  if (!isWebSocket || carriesCredentials || carriesQueryOrFragment || !isOriginPath) {
+    throw new Error(refusal)
+  }
+  return `${url.protocol}//${url.host}`
+}
 
 export type RelayLinkLog = Pick<DaemonLog, "info">
 
@@ -292,7 +310,7 @@ const createRelayLink = (options: {
     state = "connecting"
     let live: LinkSocket
     try {
-      live = dial(relayUrl)
+      live = dial(`${relayOriginOf(relayUrl)}${RELAY_HOSTS_PATH}`)
     } catch (error) {
       failures += 1
       state = "failed"
