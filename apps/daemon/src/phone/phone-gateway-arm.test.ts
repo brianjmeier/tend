@@ -698,7 +698,13 @@ describe("the gateway arm", () => {
       const refused = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: wrong, fingerprint: kind === "refused" ? await sealFingerprint(crypto.subtle, other.publicJwk) : gateway.status().fingerprint! }).catch((error: unknown) => error)
       if (kind === "refused") expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
       else expect((await (refused as Awaited<ReturnType<typeof openSealedLine>>).fetch("/v1/health")).status).toBe(200)
+      const clientClosed = new Promise<void>((resolve) => {
+        const client = wrong as unknown as WebSocket
+        if (client.readyState === WebSocket.CLOSED) resolve()
+        else client.addEventListener("close", () => resolve(), { once: true })
+      })
       await expect(retiringRuntime.dispose()).resolves.toBeUndefined()
+      await clientClosed
       expect(siblingClosed).toBe(true)
       await peerClosed
       expect((wrong as unknown as WebSocket).readyState).toBe(WebSocket.CLOSED)
