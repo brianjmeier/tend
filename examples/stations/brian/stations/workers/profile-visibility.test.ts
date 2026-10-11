@@ -20,6 +20,7 @@ const row = (over: Partial<Omit<WorkerRow, "sessionId">> = {}): WorkerRow & { se
 	life: "working",
 	work: "working",
 	lastActiveAt: null,
+	promptedAt: null,
 	word: "working",
 	own: { work: "working", word: "working" },
 	hand: "Reading the changelog for breaking changes in the test runner",
