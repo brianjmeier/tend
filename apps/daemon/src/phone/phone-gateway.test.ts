@@ -1,4 +1,4 @@
-import { homeIdFromSecret } from "../../../../packages/protocol/src/home-id"
+import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/home-id"
 import { realClock } from "../runtime/timers"
 import { testRandom } from "../test-support/ids"
 import { testIds } from "../test-support/ids"
@@ -707,28 +707,19 @@ const fakeRelay = (calls: string[], codes: Array<string | null> = []) => {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the home link on the host", () => {
-  test("relay-only refuses to mint a replacement home when staging is missing", async () => {
-    let saves = 0
-    await expect(
-      createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+  test("a selected remote home mints its own identity on first boot", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-relay-only-"))
+    const store = gatewayDocumentAt(directory)
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
-        placement: "relay-only",
-        relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts" },
-        document: {
-          load: async () => ({
-            enabled: true,
-            port: DEFAULT_GATEWAY_PORT,
-            devices: [],
-          }),
-          save: async () => {
-            saves += 1
-          },
-        },
-      }),
-    ).rejects.toThrow(
-      "A relay-only phone home needs its staged gateway identity.",
-    )
-    expect(saves).toBe(0)
+      placement: "relay-only",
+      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts" },
+      document: store,
+    })
+    const identity = gateway.home()
+    expect(isHomeId(identity.id)).toBe(true)
+    expect((await store.load()).home).toEqual(identity)
+    await gateway.stop()
   })
 
   test("a machine-carried phone door uses public grants without owning a home secret", async () => {

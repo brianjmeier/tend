@@ -571,16 +571,9 @@ export const createPhoneGateway = async (options: {
   const homeDoor: DoorLabel = { route: HOME_ROUTE }
   const machineDoor: DoorLabel = { route: options.machineRoute }
   let document = await bootAwait(options.document.load())
-  if (document.home === undefined) {
-    if (placement === "relay-only" && options.relay !== undefined) {
-      throw new Error(
-        "A relay-only phone home needs its staged gateway identity.",
-      )
-    }
-    if (placement !== "relay-only") {
-      document = { ...document, home: await bootAwait(mintHomeIdentity(options.random)) }
-      await bootAwait(options.document.save(document))
-    }
+  if (document.home === undefined && options.machineRoute === undefined) {
+    document = { ...document, home: await bootAwait(mintHomeIdentity(options.random)) }
+    await bootAwait(options.document.save(document))
   }
   if (document.seal === undefined) {
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
