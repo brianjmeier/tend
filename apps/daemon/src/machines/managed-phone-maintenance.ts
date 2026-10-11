@@ -311,6 +311,65 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
   process.stdout.write("managed-phone-inert-v1\n")
 }
 
+const PRE_CUTOVER_PHONE_FILES = [
+  "machine-endpoint-v1.json",
+  "machine-endpoint-v2.json.incoming",
+  "relay.url",
+  "gateway.json",
+] as const
+
+const preCutoverMarker = (source: Uint8Array): boolean => {
+  let parsed: unknown
+  try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(source)) } catch { return false }
+  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) &&
+    Reflect.get(parsed, "version") === 1
+}
+
+const retirePreCutoverPhoneFiles = async (args: readonly string[]): Promise<void> => {
+  if (args.length !== 2) refused()
+  const [state, uidText] = args as [string, string]
+  if (!privatePath(state) || !state.endsWith("/state") || !UID.test(uidText)) refused()
+  await noInput()
+  const uid = Number(uidText)
+  const root = dirname(state)
+  const directory = await privateDirectory(state, uid)
+  const rootDirectory = await privateDirectory(root, uid)
+  try { await lstat(`${state}/machine-endpoint-v2.json`); refused() }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+  const marker = `${root}/managed-phone-activation-v1.intent`
+  let markerStat: Stats | undefined
+  try {
+    const standing = await stableFile(marker, uid, 1_100_000)
+    if (!preCutoverMarker(standing.source)) refused()
+    markerStat = standing.stat
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+  const observed: Array<{ stat: Stats; path: string }> = []
+  for (const name of PRE_CUTOVER_PHONE_FILES) {
+    const path = `${state}/${name}`
+    try {
+      const standing = await stableFile(path, uid, 1_048_576)
+      observed.push({ stat: standing.stat, path })
+    } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+  }
+  const currentDirectory = await privateDirectory(state, uid)
+  if (currentDirectory.dev !== directory.dev || currentDirectory.ino !== directory.ino) refused()
+  for (const entry of observed) {
+    if (!same(entry.stat, await lstat(entry.path))) refused()
+    await unlink(entry.path)
+  }
+  const directoryHandle = await open(state, "r")
+  try { await directoryHandle.sync() } finally { await directoryHandle.close() }
+  if (markerStat !== undefined) {
+    const currentRoot = await privateDirectory(root, uid)
+    if (currentRoot.dev !== rootDirectory.dev || currentRoot.ino !== rootDirectory.ino) refused()
+    if (!same(markerStat, await lstat(marker))) refused()
+    await unlink(marker)
+    const rootHandle = await open(root, "r")
+    try { await rootHandle.sync() } finally { await rootHandle.close() }
+  }
+  process.stdout.write("managed-phone-inert-v1\n")
+}
+
 
 const ENDPOINT_KEY_BYTES = 8 * 1024
 
@@ -598,6 +657,7 @@ export const runManagedPhoneMaintenance = async (operation: string | undefined, 
     case "activation-intent": return activationIntent(args)
     case "gateway-publish": return gatewayPublish(args)
     case "phone-files": return phoneFiles(args)
+    case "retire-pre-cutover-phone-files": return retirePreCutoverPhoneFiles(args)
     case "phone-files-prove": {
       if (args.length !== 3) refused()
       return phoneFiles([args[0]!, args[1]!, "prove", args[2]!])

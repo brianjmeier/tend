@@ -182,6 +182,98 @@ test("a second mint and a read report the same route and leave the key untouched
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+const preCutoverState = async (): Promise<{ root: string; state: string }> => {
+  const root = await mkdtemp("/tmp/tend-maintenance-pre-cutover-")
+  await chmod(root, 0o700)
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  await writeFile(join(state, "gateway.json"), "gateway-bytes\n", { mode: 0o600 })
+  await writeFile(join(state, "relay.url"), "wss://relay.example/hosts\n", { mode: 0o600 })
+  await writeFile(join(state, "machine-endpoint-v1.json"), "v1-key\n", { mode: 0o600 })
+  return { root, state }
+}
+
+const prepareState = (state: string) =>
+  command("phone-files", [state, String(process.getuid!()), "prepare"],
+    JSON.stringify({ gateway: "", relay: "", route: "" }))
+
+test("a pre-cutover phone route retires to inert and nothing else is touched", async () => {
+  const { root, state } = await preCutoverState()
+  const uid = String(process.getuid!())
+  const keep = "state document bytes\n"
+  try {
+    await writeFile(join(state, "state-document.json"), keep, { mode: 0o600 })
+    const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+    expect(retired).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+    await expect(lstat(join(state, "gateway.json"))).rejects.toThrow()
+    await expect(lstat(join(state, "relay.url"))).rejects.toThrow()
+    await expect(lstat(join(state, "machine-endpoint-v1.json"))).rejects.toThrow()
+    expect(await readFile(join(state, "state-document.json"), "utf8")).toBe(keep)
+    expect(await prepareState(state)).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a v2 credential is never retired", async () => {
+  const { root, state } = await preCutoverState()
+  const uid = String(process.getuid!())
+  try {
+    await writeFile(join(state, "machine-endpoint-v2.json"), "v2-key\n", { mode: 0o600 })
+    const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+    expect(retired.code).not.toBe(0)
+    for (const name of ["gateway.json", "relay.url", "machine-endpoint-v1.json", "machine-endpoint-v2.json"]) {
+      expect((await lstat(join(state, name))).isFile()).toBe(true)
+    }
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("an activation marker stops retirement", async () => {
+  const uid = String(process.getuid!())
+  for (const markerBytes of [`${JSON.stringify({ version: 2, machineId: MACHINE })}\n`, "not json\n"]) {
+    const { root, state } = await preCutoverState()
+    try {
+      await writeFile(markerPath(root), markerBytes, { mode: 0o600 })
+      const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+      expect(retired.code).not.toBe(0)
+      for (const name of ["gateway.json", "relay.url", "machine-endpoint-v1.json"]) {
+        expect((await lstat(join(state, name))).isFile()).toBe(true)
+      }
+      expect(await readFile(markerPath(root), "utf8")).toBe(markerBytes)
+    } finally { await rm(root, { recursive: true, force: true }) }
+  }
+})
+
+test("retirement clears a pre-cutover activation marker", async () => {
+  const { root, state } = await preCutoverState()
+  const uid = String(process.getuid!())
+  const markerBytes = `${JSON.stringify({ version: 1, machineId: MACHINE })}\n`
+  try {
+    await writeFile(markerPath(root), markerBytes, { mode: 0o600 })
+    const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+    expect(retired).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+    for (const name of ["gateway.json", "relay.url", "machine-endpoint-v1.json"]) {
+      await expect(lstat(join(state, name))).rejects.toThrow()
+    }
+    await expect(lstat(markerPath(root))).rejects.toThrow()
+    expect(await prepareState(state)).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a retirement refuses a phone file another user owns or a symlink", async () => {
+  const { root, state } = await preCutoverState()
+  const uid = String(process.getuid!())
+  try {
+    const elsewhere = join(root, "elsewhere.relay")
+    await writeFile(elsewhere, "wss://relay.example/hosts\n", { mode: 0o600 })
+    await rm(join(state, "relay.url"))
+    await symlink(elsewhere, join(state, "relay.url"))
+    const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+    expect(retired.code).not.toBe(0)
+    expect((await lstat(join(state, "gateway.json"))).isFile()).toBe(true)
+    expect((await lstat(join(state, "machine-endpoint-v1.json"))).isFile()).toBe(true)
+    expect((await lstat(join(state, "relay.url"))).isSymbolicLink()).toBe(true)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test("a key for another machine, a symlinked key and a stale incoming file are handled", async () => {
   const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-foreign-")
   const state = join(root, "state")

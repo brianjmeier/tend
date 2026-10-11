@@ -4454,7 +4454,8 @@ const phoneEndpointKey: MachineEndpointKey = {
 }
 const phoneEndpointRoute = await routeOfMachineEndpointKey(crypto.subtle, phoneEndpointKey)
 
-const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting", existingPhone = false) => {
+const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting", existingPhone = false,
+  preCutoverPhone: "none" | "no-ledger" | "awaiting" = "none") => {
   const grant = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
   const fingerprint = "e".repeat(32)
   const relayUrl = "wss://relay.example/hosts"
@@ -4463,7 +4464,13 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
       route: { kind: "recorded", machineRouteId: phoneEndpointRoute, fingerprint } },
     relayUrl, savedFingerprint: fingerprint,
   }
-  let selectedEndpoint = existingPhone ? endpoint : undefined
+  const awaitingEndpoint: ManagedPhoneEndpoint = {
+    intent: { machineId: grant.machineId, installationId: grant.installationId, route: { kind: "awaiting" } },
+    relayUrl,
+  }
+  let selectedEndpoint: ManagedPhoneEndpoint | undefined
+  if (existingPhone) selectedEndpoint = endpoint
+  if (preCutoverPhone === "awaiting") selectedEndpoint = awaitingEndpoint
   let provedRoute: string | undefined
   let stored = initial === "missing" ? undefined : encodeMachineGrantAuthority({ ...grant,
     capabilityDigest: initial === "conflicting" ? "d".repeat(64) : grant.capabilityDigest })
@@ -4500,7 +4507,8 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
       if (losePublication) { losePublication = false; return result(1) }
       return result(0)
     }
-    if (argv[2] === "phone-files") return existingPhone ? result(1) : result(0, "managed-phone-inert-v1\n")
+    if (argv[2] === "phone-files") return existingPhone || preCutoverPhone !== "none" ? result(1) : result(0, "managed-phone-inert-v1\n")
+    if (argv[2] === "retire-pre-cutover-phone-files") return preCutoverPhone === "none" ? result(1) : result(0, "managed-phone-inert-v1\n")
     if (argv[2] === "existing-phone-route") {
       const expected = JSON.parse(String(stdin)) as { relay: string; route: string }
       provedRoute = expected.route
@@ -4591,6 +4599,27 @@ test("adoption proves the key on disk hashes to the route the Mac recorded", asy
   await expect(world.provisioner.deploy()).resolves.toMatchObject({ machineId: world.fake.connection.id })
   expect(await world.provisioner.prepareManagedPhone()).toMatchObject({ phoneState: "existing" })
   expect(world.provedRoute()).toBe(await routeOfMachineEndpointKey(crypto.subtle, world.endpointKey()))
+})
+
+test("a machine with a pre-cutover phone route re-enrolls through SSH activation", async () => {
+  for (const ledger of ["no-ledger", "awaiting"] as const) {
+    const world = persistentGrantFixture("missing", false, ledger)
+    await expect(world.provisioner.deploy()).resolves.toMatchObject({ machineId: world.fake.connection.id })
+    expect(await world.provisioner.prepareManagedPhone()).toMatchObject({ phoneState: "inert" })
+    const phoneOperations = world.fake.calls.map(call => call.argv[2]).filter(operation =>
+      operation === "phone-files" || operation === "retire-pre-cutover-phone-files" ||
+      operation === "existing-phone-route" || operation === "endpoint-key")
+    expect(phoneOperations.slice(0, 2)).toEqual(["phone-files", "retire-pre-cutover-phone-files"])
+    expect(phoneOperations).not.toContain("existing-phone-route")
+  }
+})
+
+test("a healthy v2 machine is adopted without retirement", async () => {
+  const world = persistentGrantFixture("missing", true)
+  await expect(world.provisioner.deploy()).resolves.toMatchObject({ machineId: world.fake.connection.id })
+  expect(await world.provisioner.prepareManagedPhone()).toMatchObject({ phoneState: "existing" })
+  expect(world.provedRoute()).toBe(phoneEndpointRoute)
+  expect(world.fake.calls.some(call => call.argv[2] === "retire-pre-cutover-phone-files")).toBe(true)
 })
 
 test("persistent phone preparation refuses before deployment and while deployment is admitted", async () => {

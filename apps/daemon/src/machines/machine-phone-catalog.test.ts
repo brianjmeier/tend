@@ -1,7 +1,10 @@
 import { expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
 import { machinePhoneCatalog } from "./machine-phone-catalog"
-import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
+import { openMachineEndpointLedger, type MachineEndpointIntent } from "./machine-endpoint-ledger"
 
 const installationId = "a".repeat(26)
 const awaiting = (machineId: string): MachineEndpointIntent => ({
@@ -61,6 +64,34 @@ test("a pending activation is omitted even with a saved pin or a currently reada
       machineRouteId: "b".repeat(26), fingerprint: "e".repeat(32), daemonInstanceId: "d-2" } },
   })).toEqual([])
   expect(reads).toBe(0)
+})
+
+test("a re-enrolled machine's catalog line names only its new route", async () => {
+  const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-catalog-"))
+  const machineId = "brian@devbox"
+  const routeA = "b".repeat(26)
+  const routeB = "c".repeat(26)
+  try {
+    const ledger = await openMachineEndpointLedger({ stateDirectory, installationId })
+    await ledger.ensure(machineId)
+    await ledger.recordRoute(machineId, routeA)
+    await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: routeA,
+      fingerprint: "e".repeat(32), daemonInstanceId: "d-1" })
+    const pinned = await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.test/hosts",
+      intents: ledger.entries(), bindingFor: async () => undefined })
+    expect(pinned.map(line => line.line)).toEqual([`wss://relay.test/r/${routeA}/pipe`])
+    await ledger.recordRoute(machineId, routeB)
+    expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.test/hosts",
+      intents: ledger.entries(), bindingFor: async () => undefined })).toEqual([])
+    await ledger.confirmBinding({ version: 1, machineId, installationId, machineRouteId: routeB,
+      fingerprint: "f".repeat(32), daemonInstanceId: "d-2" })
+    expect(await machinePhoneCatalog({ installationId, relayUrl: "wss://relay.test/hosts",
+      intents: ledger.entries(), bindingFor: async () => undefined })).toEqual([
+      { machineId, routeId: routeB, fingerprint: "f".repeat(32), line: `wss://relay.test/r/${routeB}/pipe` },
+    ])
+  } finally {
+    await rm(stateDirectory, { recursive: true, force: true })
+  }
 })
 
 test("a conflicting live binding cannot fall back to a saved pin", async () => {

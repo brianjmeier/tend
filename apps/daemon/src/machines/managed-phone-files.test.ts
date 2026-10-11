@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand } from "./managed-phone-files"
 import { encodeMachineEndpointKey, routeOfMachineEndpointKey } from "./machine-endpoint-key"
 import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
 import { mintSealKey } from "../phone/seal"
@@ -106,6 +106,24 @@ test("the endpoint key command builds the exact launcher argv and refuses unsafe
     { ...input, installationId: "short" },
   ]
   for (const candidate of refused) expect(() => endpointKeyCommand(candidate)).toThrow()
+})
+
+test("the retire command builds the exact launcher argv and refuses unsafe input", () => {
+  const input = {
+    runtimePath: "/runtime/tend",
+    stateDirectory: "/home/me/state",
+    ownerUid: "1000",
+  }
+  expect(retirePreCutoverPhoneFilesCommand(input)).toEqual([
+    "/runtime/tend", "--managed-phone-maintenance-v1", "retire-pre-cutover-phone-files",
+    "/home/me/state", "1000",
+  ])
+  const refused = [
+    { ...input, stateDirectory: "relative/state" },
+    { ...input, ownerUid: "01" },
+    { ...input, ownerUid: "-1" },
+  ]
+  for (const candidate of refused) expect(() => retirePreCutoverPhoneFilesCommand(candidate)).toThrow()
 })
 
 test("an endpoint key answer parses only the exact reported line", () => {

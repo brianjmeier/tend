@@ -102,7 +102,7 @@ import { encodeMachineGrantAuthority, machineGrantAuthorityPath, type MachineGra
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { managedPhoneRecoveryReadCommand } from "./managed-phone-activation-recovery-ssh"
 import { decodeManagedPhoneActivationIntent } from "./managed-phone-activation-intent"
-import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer, retirePreCutoverPhoneFilesCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
 import { openRemoteForcedUpdateHold, runtimeHoldFetch, type RemoteForcedUpdateHold } from "./remote-update-hold"
@@ -1035,6 +1035,7 @@ type RemoteInvocation = Readonly<{ argv: readonly string[]; stdin: string }>
 
 type ManagedPhoneProof = Readonly<{
   files: RemoteInvocation
+  retire: readonly string[]
   route: () => RemoteInvocation
 }>
 
@@ -1920,7 +1921,9 @@ export const createRemoteDaemonProvisioner = (options: {
         machineRouteId: recorded.machineRouteId, relayUrl: endpoint.relayUrl,
         savedFingerprint: endpoint.savedFingerprint ?? recorded.fingerprint })
     }
-    return { files, route }
+    const retire = retirePreCutoverPhoneFilesCommand({ runtimePath: service.daemon.active.runtimePath,
+      stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid })
+    return { files, retire, route }
   }
   const phoneRouteRefused = () =>
     unavailable(options.connection.id, "refused", new Error("The standing machine phone route custody was refused."))
@@ -1929,6 +1932,8 @@ export const createRemoteDaemonProvisioner = (options: {
     const proof = managedPhoneProof(service, endpoint, installationId)
     const absent = await execute(proof.files.argv, { stdin: proof.files.stdin })
     if (absent.exitCode === 0 && printsShape(absent.stdout, INERT_PHONE)) return "inert"
+    const retired = await execute(proof.retire)
+    if (retired.exitCode === 0 && printsShape(retired.stdout, INERT_PHONE)) return "inert"
     const route = proof.route()
     const observed = await execute(route.argv, { stdin: route.stdin })
     if (observed.exitCode !== 0 || !printsShape(observed.stdout, EXISTING_PHONE_ROUTE)) throw phoneRouteRefused()
