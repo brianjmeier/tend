@@ -10,8 +10,8 @@ describe("the seal in the QR", () => {
     expect(sealFingerprintOf(undefined)).toBeNull();
   });
   test("a base becomes its pipe door", () => {
-    expect(pipeUrlOf("https://relay.example/h/abcdefghijklmnopqrstuvwxyz/")).toBe(
-      "wss://relay.example/h/abcdefghijklmnopqrstuvwxyz/pipe",
+    expect(pipeUrlOf("https://relay.example/r/abcdefghijklmnopqrstuvwxyz/")).toBe(
+      "wss://relay.example/r/abcdefghijklmnopqrstuvwxyz/pipe",
     );
     expect(pipeUrlOf("http://192.168.0.217:7420/")).toBe("ws://192.168.0.217:7420/pipe");
   });
@@ -24,7 +24,7 @@ describe("the seal in the QR", () => {
 
 
 test("a scanned pairing QR keeps its seal fingerprint and refuses malformed keys", () => {
-  const base = "https://relay.example/h/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD";
+  const base = "https://relay.example/r/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD";
   const fragment = "#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567";
   expect(parseTendScan(`${base}&key=abcdefghijklmnopqrstuvwxyz234567`)?.fragment).toBe(fragment);
   expect(parseTendScan(`${base}&key=not-a-key`)).toBeNull();

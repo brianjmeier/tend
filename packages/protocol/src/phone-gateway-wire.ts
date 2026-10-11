@@ -1,5 +1,3 @@
-import { isHomeId } from "./home-id"
-
 import { decoderWith } from "./decode"
 import { decodeConnectionState, type ConnectionState } from "./connection-state"
 import { RELAY_DOORS, type RelayDoor } from "./relay-routes"
@@ -198,8 +196,8 @@ export const decodeLinesAnswer = (value: unknown): LinesAnswer => {
           !isSealFingerprint(entry.fingerprint) || typeof entry.line !== "string") refuse(`${where} is invalid`)
       let url: URL
       try { url = new URL(entry.line) } catch { return refuse(`${where} has an invalid line`) }
-      const parsed = /^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)
-      const route = parsed !== null && isHomeId(parsed[1]) ? parsed[2] : undefined
+      const parsed = /^\/r\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)
+      const route = parsed !== null ? parsed[1] : undefined
       if (!(["ws:", "wss:"].includes(url.protocol)) || url.username || url.password || url.search || url.hash || route !== entry.routeId) refuse(`${where} names another route`)
       return { machineId: entry.machineId, routeId: entry.routeId, fingerprint: entry.fingerprint, line: entry.line }
     })

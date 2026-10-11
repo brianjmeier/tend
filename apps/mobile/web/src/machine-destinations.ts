@@ -1,7 +1,7 @@
-import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** A paired phone learns machine routes only from the authenticated home
  * `/v1/lines` answer. This writes no credential: the one device key stays in
  * the existing vault on this installation origin. */
+import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
 import { decodeLinesAnswer, type LinesAnswer, type MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { readBoundedResponseText } from "../../../../packages/protocol/src/bounded-response"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
@@ -22,17 +22,34 @@ export type MountedMachineCatalog = {
   readonly machines: readonly MountedDestination[]
 }
 
+const sealedUrl = (line: string): URL | null => {
+  try { return new URL(line) } catch { return null }
+}
+
+const routeOf = (url: URL): string | null => {
+  const route = /^\/r\/([a-z2-7]{26})\/pipe$/.exec(url.pathname)?.[1]
+  return isRouteId(route) ? route : null
+}
+
+const isSealedLine = (url: URL): boolean =>
+  (url.protocol === "ws:" || url.protocol === "wss:") && !url.username && !url.password && !url.search && !url.hash
+
 const catalogOf = (answer: LinesAnswer, expectedFingerprint?: string): HomeMachineCatalog | null => {
   if (answer.machines === undefined || answer.fingerprint === null || !/^[a-z2-7]{32}$/.test(answer.fingerprint) ||
       (expectedFingerprint !== undefined && answer.fingerprint !== expectedFingerprint)) return null
   const home = answer.lines.find(line => line.kind === "relay")
   if (home === undefined) return null
-  const url = new URL(home.url)
-  const installationId = /^\/h\/([^/]+)\/pipe$/.exec(url.pathname)?.[1]
-  if (!isHomeId(installationId) || !["ws:", "wss:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null
-  if (new Set(answer.machines.map(machine => machine.machineId)).size !== answer.machines.length ||
-      answer.machines.some(machine => machine.machineId === "local" || new URL(machine.line).origin !== url.origin || !new URL(machine.line).pathname.startsWith(`/i/${installationId}/m/`))) return null
-  return { home: { kind: "sealed", lines: [home.url], fingerprint: answer.fingerprint }, machines: answer.machines }
+  const homeUrl = sealedUrl(home.url)
+  const homeRoute = homeUrl === null ? null : routeOf(homeUrl)
+  if (homeUrl === null || homeRoute === null || !isSealedLine(homeUrl)) return null
+  const parsed = answer.machines.map(machine => ({ machine, url: sealedUrl(machine.line) }))
+  const isRefused = parsed.some(({ machine, url }) =>
+    url === null || !isSealedLine(url) || url.origin !== homeUrl.origin ||
+    routeOf(url) !== machine.routeId || machine.routeId === homeRoute || machine.machineId === "local")
+  if (isRefused) return null
+  if (new Set(answer.machines.map(machine => machine.machineId)).size !== answer.machines.length) return null
+  if (new Set(answer.machines.map(machine => machine.routeId)).size !== answer.machines.length) return null
+  return { home: { kind: "sealed", lines: [home.url], fingerprint: answer.fingerprint, audience: "home" }, machines: answer.machines }
 }
 
 export const readHomeMachineCatalog = (storage: Storage, expectedFingerprint?: string): HomeMachineCatalog | null => {
@@ -61,37 +78,42 @@ export const decodeMountedMachineCatalog = (value: unknown, trustedOrigin: strin
   const refused = () => new Error("The native machine catalog was refused.")
   const object = (candidate: unknown): candidate is Record<string, unknown> => typeof candidate === "object" && candidate !== null && !Array.isArray(candidate)
   if (!object(value) || Object.keys(value).sort().join(",") !== "home,machines" || !Array.isArray(value.machines) || value.machines.length > 32) throw refused()
-  const destination = (candidate: unknown, maximumLines: number): MountedDestination => {
-    if (!object(candidate) || Object.keys(candidate).some(key => !["kind", "lines", "fingerprint", "baseUrl"].includes(key)) ||
+  const destination = (candidate: unknown, maximumLines: number): { lines: string[]; fingerprint: string; baseUrl: string; audience: unknown } => {
+    if (!object(candidate) || Object.keys(candidate).some(key => !["kind", "lines", "fingerprint", "baseUrl", "audience"].includes(key)) ||
         (candidate.kind !== undefined && candidate.kind !== "sealed") || !Array.isArray(candidate.lines) || candidate.lines.length === 0 || candidate.lines.length > maximumLines ||
         candidate.lines.some(line => typeof line !== "string" || line.length > 2048) || typeof candidate.fingerprint !== "string" ||
-        !/^[a-z2-7]{32}$/.test(candidate.fingerprint) || typeof candidate.baseUrl !== "string") throw refused()
+        !/^[a-z2-7]{32}$/.test(candidate.fingerprint) || typeof candidate.baseUrl !== "string" ||
+        (candidate.audience !== undefined && typeof candidate.audience !== "string")) throw refused()
     nativeApiBase(candidate.baseUrl, trustedOrigin)
-    return { kind: "sealed", lines: [...candidate.lines] as string[], fingerprint: candidate.fingerprint, baseUrl: candidate.baseUrl }
+    return { lines: [...candidate.lines] as string[], fingerprint: candidate.fingerprint, baseUrl: candidate.baseUrl, audience: candidate.audience }
   }
   const home = destination(value.home, 16), machines = value.machines.map(machine => destination(machine, 1))
+  if (home.audience !== undefined && home.audience !== "home") throw refused()
   if (new Set([home, ...machines].map(item => new URL(item.baseUrl).origin)).size !== machines.length + 1) throw new Error("The native machine API origins must be independent.")
   try {
-    const sealedLine = (line: URL) => ["ws:", "wss:"].includes(line.protocol) && !line.username && !line.password && !line.search && !line.hash
-    let relay: { origin: string; installation: string } | undefined
+    let relay: { origin: string; route: string } | undefined
     for (const alternative of home.lines) {
       const line = new URL(alternative)
-      if (!sealedLine(line)) throw refused()
-      if (line.pathname === "/pipe") continue
-      const installation = /^\/h\/([^/]+)\/pipe$/.exec(line.pathname)?.[1]
-      if (!isHomeId(installation) || (relay !== undefined && (relay.installation !== installation || relay.origin !== line.origin))) throw refused()
-      relay = { origin: line.origin, installation }
+      if (!isSealedLine(line)) throw refused()
+      if (line.pathname !== "/pipe") {
+        const route = routeOf(line)
+        if (route === null || (relay !== undefined && (relay.route !== route || relay.origin !== line.origin))) throw refused()
+        relay = { origin: line.origin, route }
+      }
     }
     if (machines.length > 0 && relay === undefined) throw refused()
     const routes = new Set<string>()
-    for (const machine of machines) {
+    const machineDestinations: MountedDestination[] = machines.map(machine => {
       const line = new URL(machine.lines[0]!)
-      const route = new RegExp(`^/i/${relay!.installation}/m/([a-z2-7]{26})/pipe$`).exec(line.pathname)?.[1]
-      if (!sealedLine(line) || line.origin !== relay!.origin || route === undefined || routes.has(route)) throw refused()
+      const route = routeOf(line)
+      if (!isSealedLine(line) || route === null || line.origin !== relay!.origin || route === relay!.route || routes.has(route) ||
+          (machine.audience !== undefined && machine.audience !== route)) throw refused()
       routes.add(route)
-    }
+      return { kind: "sealed", lines: machine.lines, fingerprint: machine.fingerprint, baseUrl: machine.baseUrl, audience: route }
+    })
+    const homeDestination: MountedDestination = { kind: "sealed", lines: home.lines, fingerprint: home.fingerprint, baseUrl: home.baseUrl, audience: "home" }
+    return { home: homeDestination, machines: machineDestinations }
   } catch { throw refused() }
-  return { home, machines }
 }
 
 /** Bases come exclusively from authenticated native IPC, never /v1/lines.
@@ -125,7 +147,7 @@ export const rememberHomeMachineLines = async (input: {
     const relay = new URL(admitted.home.lines[0]!)
     relay.protocol = relay.protocol === "wss:" ? "https:" : "http:"
     relay.pathname = "/"
-    const catalog = admitted.machines.map(machine => ({ kind: "sealed" as const, lines: [machine.line], fingerprint: machine.fingerprint }))
+    const catalog = admitted.machines.map(machine => ({ kind: "sealed" as const, lines: [machine.line], fingerprint: machine.fingerprint, audience: machine.routeId }))
     const store = createDestinationStore(input.storage, relay.toString())
     if (input.syncNative !== undefined) await input.syncNative(admitted.home, catalog)
     if (input.admits?.() === false) return false

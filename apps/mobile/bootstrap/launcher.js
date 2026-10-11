@@ -1,4 +1,4 @@
-import { createDestinationStore, pageDestination } from "./connection-model.js";
+import { createDestinationStore } from "./connection-model.js";
 import {
   fragmentWithoutKey,
   parseIncomingMachineAddress,
@@ -11,6 +11,11 @@ import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
+
+const routeInLine = (line) => {
+  const match = /^wss?:\/\/[^/]+\/r\/([a-z2-7]{26})\/pipe$/.exec(String(line));
+  return match === null ? null : match[1];
+};
 
 const destinations = createDestinationStore(localStorage, RELAY_ORIGIN);
 const body = document.body;
@@ -110,12 +115,11 @@ const depart = (address) => {
 };
 
 /* The sealed way in: the shell dials the door, proves the home by its
-   fingerprint, and answers the webview from 127.0.0.1. A QR without a
-   key (a Tend from before the seal) takes the plain way below. */
+   fingerprint, and answers the webview from 127.0.0.1. */
 const openSealed = async (line, fragment, remember, pairingCode) => {
   let local;
   try {
-    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, ...(pairingCode === undefined ? {} : { pairingCode }) });
+    local = await invoke("open_line", { lines: line.lines, fingerprint: line.fingerprint, audience: line.audience, ...(pairingCode === undefined ? {} : { pairingCode }) });
     await prepareConnection(local);
   } catch (error) {
     fail(`Tend could not be reached. Reconnecting… (${String(error).slice(0, 120)})`);
@@ -144,11 +148,7 @@ const open = async (attempt) => {
   }
   const fingerprint = canSeal ? sealFingerprintOf(fragment) : null;
   if (fingerprint !== null) {
-    await openSealed({ lines: [pipeUrlOf(destination.base)], fingerprint }, fragment, remember, pairingCode);
-    return;
-  }
-  if (destination.kind === "machine") {
-    fail("Open a trusted machine link from Tend on your computer to connect securely.");
+    await openSealed({ kind: "sealed", lines: [pipeUrlOf(destination.base)], fingerprint, audience: "home" }, fragment, remember, pairingCode);
     return;
   }
   fail("Scan the pairing QR from Tend on your computer to connect securely.");
@@ -195,12 +195,11 @@ const scan = async () => {
     scanning = false;
     show("form");
     const target = parseTendScan(scanned?.content);
-    if (target !== null) {
-      const destination = pageDestination(target);
-      if (destination !== null && canSeal && sealFingerprintOf(target.fragment) !== null && destination.kind === "pairing-authority") {
-        await open({ destination, fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
-        return;
-      }
+    const fingerprint = target === null ? null : sealFingerprintOf(target.fragment);
+    if (target !== null && canSeal && fingerprint !== null) {
+      const destination = { kind: "sealed", lines: [pipeUrlOf(target.base)], fingerprint, audience: "home" };
+      await open({ destination, fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
+      return;
     }
     say(mainStatus, "Scan the QR shown by Tend on your computer.", "bad");
   } catch (error) {
@@ -247,7 +246,13 @@ const acceptIncomingMachineAddress = (incoming) => {
     fail("This machine connection needs the Tend app's secure connection support.");
     return true;
   }
-  const destination = { kind: "sealed", lines: [pipeUrlOf(target.base)], fingerprint: sealFingerprintOf(target.fragment) };
+  const known = destinations.machines().some(machine =>
+    machine.audience === target.route && machine.fingerprint === target.fingerprint && machine.lines.length === 1 && machine.lines[0] === target.line);
+  if (!known) {
+    fail("Open Tend from your paired computer first; this machine is not in the list it sent.");
+    return true;
+  }
+  const destination = { kind: "sealed", lines: [target.line], fingerprint: target.fingerprint, audience: target.route };
   destinations.remember(destination);
   if (!opening) void open({ destination });
   return true;
@@ -285,8 +290,8 @@ const start = async () => {
     try {
       const catalog = await invoke("saved_destinations");
       if (catalog?.home && Array.isArray(catalog.machines)) {
-        destinations.remember({ kind: "sealed", ...catalog.home });
-        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", ...machine })));
+        destinations.remember({ kind: "sealed", lines: catalog.home.lines, fingerprint: catalog.home.fingerprint, audience: "home" });
+        destinations.rememberMachines(catalog.machines.map(machine => ({ kind: "sealed", lines: machine.lines, fingerprint: machine.fingerprint, audience: routeInLine(machine.lines[0]) })));
       }
     } catch { /* A corrupt or unavailable native catalog never invents a destination. */ }
   }

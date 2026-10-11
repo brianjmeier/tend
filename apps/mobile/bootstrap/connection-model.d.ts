@@ -2,12 +2,14 @@ export type SealedDestination = {
   readonly kind: "sealed"
   readonly lines: readonly string[]
   readonly fingerprint: string
+  readonly audience: "home" | string
 }
 
 export type PageDestination = {
-  readonly kind: "machine" | "pairing-authority"
+  readonly kind: "pairing-authority"
   readonly base: string
   readonly address: string
+  readonly route: string
 }
 
 export type ConnectionDestination = SealedDestination | PageDestination

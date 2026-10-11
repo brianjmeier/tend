@@ -9,6 +9,9 @@ import * as deadline from "../bootstrap/deadline.js";
 const windows = [];
 afterEach(async () => { await Promise.all(windows.splice(0).map(window => window.happyDOM.close())); });
 
+const relayHost = "tend-relay.tend-relay.workers.dev";
+const rememberedHome = { lines: [`wss://${relayHost}/r/${"z".repeat(26)}/pipe`], fingerprint: "z".repeat(32), audience: "home" };
+
 const launcher = async (search = "?scan=1", permission = "granted", options = {}) => {
   const window = new Window({ url: `http://tauri.localhost/index.html${search}` });
   windows.push(window);
@@ -39,8 +42,10 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
     return new Promise((resolve, reject) => { if (command.endsWith("|scan")) { scans.push(resolve); failures.push(reject); } });
   } } };
   window.__TAURI__.event = { listen: async () => () => {} };
-  window.localStorage.setItem("tend.line", JSON.stringify({ lines: ["wss://remembered.test"], fingerprint: "remembered" }));
+  window.localStorage.setItem("tend.line", JSON.stringify(rememberedHome));
   if (options.line) window.localStorage.setItem("tend.line", JSON.stringify(options.line));
+  if (options.home) window.localStorage.setItem("tend.home-line", JSON.stringify(options.home));
+  if (options.machines) window.localStorage.setItem("tend.machine-lines", JSON.stringify(options.machines));
   if (options.address) {
     window.localStorage.removeItem("tend.line");
     window.localStorage.setItem("tend.address", options.address);
@@ -141,7 +146,7 @@ test("local cancellation rejects a late scan result", async () => {
   window.document.getElementById("scan-press").click();
   await tick();
   window.document.getElementById("scan-cancel").click();
-  scans[0]({ content: "https://relay.example/h/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567" });
+  scans[0]({ content: "https://relay.example/r/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567" });
   await tick();
   expect(calls).not.toContain("plugin:pairing|return_to_connection");
   expect(calls).not.toContain("open_line");
@@ -172,10 +177,10 @@ test("native failure reports on the same form; native cancellation returns immed
 
 test("a valid sealed QR opens its selected line", async () => {
   const { scans, requests } = await launcher();
-  scans[0]({ content: "https://relay.example/h/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567" });
+  scans[0]({ content: "https://relay.example/r/abcdefghijklmnopqrstuvwxyz/#pair=7KQ4-M2XD&key=abcdefghijklmnopqrstuvwxyz234567" });
   await tick();
   expect(requests.find(request => request.command === "open_line").args).toEqual({
-    lines: ["wss://relay.example/h/abcdefghijklmnopqrstuvwxyz/pipe"], fingerprint: "abcdefghijklmnopqrstuvwxyz234567", pairingCode: "7KQ4-M2XD",
+    lines: ["wss://relay.example/r/abcdefghijklmnopqrstuvwxyz/pipe"], fingerprint: "abcdefghijklmnopqrstuvwxyz234567", audience: "home", pairingCode: "7KQ4-M2XD",
   });
 });
 
@@ -278,9 +283,13 @@ test("cancelled replacement scan does not let foreground events resume an old ta
   expect(view.window.document.body.dataset.screen).toBe("form");
 });
 
-const machineAddress = "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
-
+const machineRoute = "o6v7jaozchxo4ft6w3hvjg4g43";
+const machineAddress = `https://${relayHost}/r/${machineRoute}/`;
+const machineLine = `wss://${relayHost}/r/${machineRoute}/pipe`;
 const machineFingerprint = "abcdefghijklmnopqrstuvwxyz234567";
+const homeRoute = "h".repeat(26);
+const homeLine = { kind: "sealed", lines: [`wss://${relayHost}/r/${homeRoute}/pipe`], fingerprint: "h".repeat(32), audience: "home" };
+const machineDestination = { kind: "sealed", lines: [machineLine], fingerprint: machineFingerprint, audience: machineRoute };
 
 test("a remembered LAN address opens nothing and shows the scan", async () => {
   const view = await launcher("", "granted", { address: "192.168.0.217:7420" });
@@ -294,16 +303,30 @@ test("an incoming pinned machine replaces the previously sealed connection and p
   const view = await launcher("", "granted", {
     incoming: `tend://open?url=${encodeURIComponent(`${machineAddress}#key=${machineFingerprint}`)}`,
     local: "http://127.0.0.1:9137/",
+    home: homeLine,
+    machines: [machineDestination],
   });
   expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
   expect(view.requests.find(request => request.command === "open_line").args).toEqual({
-    lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
+    lines: [machineLine], fingerprint: machineFingerprint, audience: machineRoute,
   });
   expect(view.fetches).toEqual([]);
   expect(view.window.localStorage.getItem("tend.address")).toBeNull();
   expect(JSON.parse(view.window.localStorage.getItem("tend.line"))).toEqual({
-    lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
+    lines: [machineLine], fingerprint: machineFingerprint, audience: machineRoute,
   });
+});
+
+test("a machine link not in the home's catalog opens nothing", async () => {
+  const view = await launcher("", "granted", {
+    incoming: `tend://open?url=${encodeURIComponent(`${machineAddress}#key=${machineFingerprint}`)}`,
+    local: "http://127.0.0.1:9137/",
+    home: homeLine,
+  });
+  expect(view.departures).toEqual([]);
+  expect(view.calls).not.toContain("open_line");
+  expect(view.fetches).toEqual([]);
+  expect(view.window.document.body.textContent).toContain("not in the list it sent");
 });
 
 test("a machine link without its pin cannot reopen a different remembered destination", async () => {
@@ -315,7 +338,7 @@ test("a machine link without its pin cannot reopen a different remembered destin
 });
 
 test("a cached pinned machine reconnects through its exact sealed route without a Mac handoff", async () => {
-  const line = { lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint };
+  const line = { lines: [machineLine], fingerprint: machineFingerprint, audience: machineRoute };
   const view = await launcher("", "granted", { line, local: "http://127.0.0.1:9137/" });
   expect(view.requests.find(request => request.command === "open_line").args).toEqual(line);
   expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
@@ -323,9 +346,9 @@ test("a cached pinned machine reconnects through its exact sealed route without 
 });
 
 test("a cold launch opens the saved home's trusted local shell while home is offline", async () => {
-  const installation = "a".repeat(26), route = "b".repeat(26);
-  const home = { lines: [`wss://tend-relay.tend-relay.workers.dev/h/${installation}/pipe`], fingerprint: "c".repeat(32) };
-  const machine = { lines: [`wss://tend-relay.tend-relay.workers.dev/i/${installation}/m/${route}/pipe`], fingerprint: "d".repeat(32) };
+  const route = "b".repeat(26);
+  const home = { lines: [`wss://${relayHost}/r/${"a".repeat(26)}/pipe`], fingerprint: "c".repeat(32), audience: "home" };
+  const machine = { lines: [`wss://${relayHost}/r/${route}/pipe`], fingerprint: "d".repeat(32), audience: route };
   const view = await launcher("", "granted", {
     fresh: true,
     catalog: { home, machines: [machine] },
@@ -341,9 +364,9 @@ test("a cold launch opens the saved home's trusted local shell while home is off
 });
 
 test("a saved home whose native shell cannot open never silently selects a peer endpoint", async () => {
-  const installation = "a".repeat(26), route = "b".repeat(26);
-  const home = { lines: [`wss://tend-relay.tend-relay.workers.dev/h/${installation}/pipe`], fingerprint: "c".repeat(32) };
-  const machine = { lines: [`wss://tend-relay.tend-relay.workers.dev/i/${installation}/m/${route}/pipe`], fingerprint: "d".repeat(32) };
+  const route = "b".repeat(26);
+  const home = { lines: [`wss://${relayHost}/r/${"a".repeat(26)}/pipe`], fingerprint: "c".repeat(32), audience: "home" };
+  const machine = { lines: [`wss://${relayHost}/r/${route}/pipe`], fingerprint: "d".repeat(32), audience: route };
   const view = await launcher("", "granted", { fresh: true, catalog: { home, machines: [machine] }, openLine: async () => { throw new Error("native shell unavailable"); } });
   expect(view.requests.filter(request => request.command === "open_line").map(request => request.args)).toEqual([home]);
   expect(view.departures).toEqual([]);

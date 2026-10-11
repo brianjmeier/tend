@@ -6,25 +6,23 @@ import { parseTendAddress } from "../bootstrap/pair-url.js";
 const relay = "https://relay.example";
 const home = "s4bxaw6gfqo3joeiuby64khe4b";
 const machine = "o6v7jaozchxo4ft6w3hvjg4g43";
-const direct = `${relay}/i/${home}/m/${machine}/`;
-const homeLine = { kind: "sealed", lines: [`wss://relay.example/h/${home}/pipe`], fingerprint: "a".repeat(32) };
-const machineLine = { kind: "sealed", lines: [`wss://relay.example/i/${home}/m/${machine}/pipe`], fingerprint: "b".repeat(32) };
-const peerId = "c".repeat(26);
-const peerLine = { kind: "sealed", lines: [`wss://relay.example/i/${home}/m/${peerId}/pipe`], fingerprint: "d".repeat(32) };
+const peer = "p".repeat(26);
+const homeLine = { kind: "sealed", lines: [`wss://relay.example/r/${home}/pipe`], fingerprint: "a".repeat(32), audience: "home" };
+const machineLine = { kind: "sealed", lines: [`wss://relay.example/r/${machine}/pipe`], fingerprint: "b".repeat(32), audience: machine };
+const peerLine = { kind: "sealed", lines: [`wss://relay.example/r/${peer}/pipe`], fingerprint: "d".repeat(32), audience: peer };
 
 describe("connection destination and pairing authority", () => {
-  test("a machine destination identifies its installation without becoming the pairing authority", () => {
-    const destination = pageDestination(parseTendAddress(direct));
-    expect(destination).toEqual({ kind: "machine", base: direct, address: direct, installationId: home, machineId: machine });
-    const authority = pageDestination(parseTendAddress(`${relay}/h/${home}/`));
-    expect(authority).toEqual({ kind: "pairing-authority", base: `${relay}/h/${home}/`, address: `${relay}/h/${home}/`, homeId: home });
-    expect(destination.base).toBe(direct);
+  test("only a route page is the pairing authority", () => {
+    const authority = pageDestination(parseTendAddress(`${relay}/r/${home}/`));
+    expect(authority).toEqual({ kind: "pairing-authority", base: `${relay}/r/${home}/`, address: `${relay}/r/${home}/`, route: home });
+    expect(pageDestination(parseTendAddress(`${relay}/h/${home}/`))).toBeNull();
+    expect(pageDestination(parseTendAddress(`${relay}/i/${home}/m/${machine}/`))).toBeNull();
   });
 
   test("the pairing fragment is transient and never part of a destination", () => {
-    const authority = pageDestination(parseTendAddress(`${relay}/h/${home}/#pair=ABCD-EFGH&key=${"a".repeat(32)}`));
+    const authority = pageDestination(parseTendAddress(`${relay}/r/${home}/#pair=ABCD-EFGH&key=${"a".repeat(32)}`));
     expect(JSON.stringify(authority)).not.toContain("ABCD");
-    expect(pageDestination(parseTendAddress(`${direct}#pair=ABCD-EFGH`))).not.toHaveProperty("fragment");
+    expect(authority).not.toHaveProperty("fragment");
   });
 });
 
@@ -45,6 +43,16 @@ describe("remembered destination", () => {
     } finally { await window.happyDOM.close(); }
   });
 
+  test("a stored line without an audience is no destination", async () => {
+    const window = new Window();
+    try {
+      window.localStorage.setItem("tend.line", JSON.stringify({ lines: homeLine.lines, fingerprint: homeLine.fingerprint }));
+      const store = createDestinationStore(window.localStorage, relay);
+      expect(store.read({ canSeal: true })).toBeNull();
+      expect(store.home()).toBeNull();
+    } finally { await window.happyDOM.close(); }
+  });
+
   test("home catalog refresh replaces a rekeyed machine pin and drops departed machines", async () => {
     const window = new Window();
     try {
@@ -55,19 +63,17 @@ describe("remembered destination", () => {
       expect(store.machines()).toEqual([{ ...machineLine, fingerprint: "e".repeat(32) }]);
       expect(() => store.rememberMachines([{ ...machineLine, fingerprint: "not-a-pin" }])).toThrow();
       expect(() => store.rememberMachines([machineLine, machineLine])).toThrow();
-      expect(() => store.rememberMachines([{ ...machineLine, lines: [`wss://relay.example/i/${"d".repeat(26)}/m/${machine}/pipe`] }])).toThrow();
+      expect(() => store.rememberMachines([{ ...machineLine, lines: [`wss://relay.example/r/${home}/pipe`], audience: home }])).toThrow();
       expect(store.machines()).toEqual([{ ...machineLine, fingerprint: "e".repeat(32) }]);
     } finally { await window.happyDOM.close(); }
   });
 
-  test("the existing sealed home selection becomes the home without another pairing", async () => {
+  test("a pre-cutover sealed selection is no longer a home without another pairing", async () => {
     const window = new Window();
     try {
       window.localStorage.setItem("tend.line", JSON.stringify({ lines: homeLine.lines, fingerprint: homeLine.fingerprint }));
       const store = createDestinationStore(window.localStorage, relay);
-      expect(store.home()).toEqual(homeLine);
-      store.rememberMachines([machineLine]);
-      expect(store.read({ canSeal: true })).toEqual(homeLine);
+      expect(store.home()).toBeNull();
     } finally { await window.happyDOM.close(); }
   });
 });

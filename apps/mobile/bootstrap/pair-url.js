@@ -1,4 +1,4 @@
-export const isHomeRoutingId = value => typeof value === "string" && /^(?:[a-z2-7]{26}|h2-[a-z2-7]{51}[aq])$/.test(value);
+export const isRouteId = value => typeof value === "string" && /^[a-z2-7]{26}$/.test(value);
 
 const PAIRING_CODE = /^#pair=([A-Za-z2-9]{4}-?[A-Za-z2-9]{4})&key=[a-z2-7]{32}$/;
 export const pairingCodeFromFragment = (fragment) => {
@@ -6,9 +6,8 @@ export const pairingCodeFromFragment = (fragment) => {
   return match === null ? null : formatPairingCode(match[1]);
 };
 
-/** "https://r.example/h/abc/#pair=…" → the base the launcher navigates to
- *  (origin + path, trailing slash), the address it remembers, and the fragment
- *  riding once. Only an https: URL is a door. */
+/** An https URL keeps its host, port and path (trailing slash), and the
+ *  fragment riding once. Only an https: URL is a door. */
 export const parseTendAddress = (typed) => {
   const trimmed = String(typed ?? "").trim();
   if (trimmed === "") return null;
@@ -29,8 +28,14 @@ export const parseTendAddress = (typed) => {
   };
 };
 
+const routeInBase = (base) => {
+  const match = /^\/r\/([a-z2-7]{26})\/$/.exec(new URL(base).pathname);
+  return match === null ? null : match[1];
+};
+
 /** A native launch payload may select only a direct machine route on this
- * launcher's own relay deployment. */
+ *  launcher's own relay deployment. The link names the route and the seal's
+ *  fingerprint; the launcher builds the pipe line itself. */
 export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
   let url;
   let relay;
@@ -61,17 +66,24 @@ export const parseIncomingMachineAddress = (incoming, relayOrigin) => {
     url.search !== "" ||
     !/^#key=[a-z2-7]{32}$/.test(url.hash)
   ) return null;
-  const match = url.pathname.match(/^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/?$/);
-  if (match === null || !isHomeRoutingId(match[1])) return null;
-  return parseTendAddress(`${relay.origin}/i/${match[1]}/m/${match[2]}/${url.hash}`);
+  const match = url.pathname.match(/^\/r\/([a-z2-7]{26})\/?$/);
+  if (match === null || !isRouteId(match[1])) return null;
+  const scheme = relay.protocol === "http:" ? "ws:" : "wss:";
+  return {
+    route: match[1],
+    fingerprint: sealFingerprintOf(url.hash),
+    line: `${scheme}//${relay.host}/r/${match[1]}/pipe`,
+  };
 };
 
-/** The QR the desktop shows is a URL whose fragment carries the pairing code.
- *  Anything else is not a Tend QR. */
+/** The QR the desktop shows is a route URL whose fragment carries the pairing
+ *  code and the seal's fingerprint. Anything else is not a Tend QR. */
 export const parseTendScan = (content) => {
   const target = parseTendAddress(content);
   if (target === null || !PAIRING_CODE.test(target.fragment)) return null;
-  return target;
+  const route = routeInBase(target.base);
+  if (route === null) return null;
+  return { base: target.base, address: target.address, fragment: target.fragment, route };
 };
 
 /** The pairing-code alphabet the desktop mints from (no 0/O, 1/I/L) —
@@ -98,7 +110,7 @@ export const sealFingerprintOf = (fragment) => {
 };
 
 /** The pipe door for a base the QR named: the relay's page
- *  `https://relay/h/<id>/` becomes `wss://relay/h/<id>/pipe`, the LAN's
+ *  `https://relay/r/<route>/` becomes `wss://relay/r/<route>/pipe`, the LAN's
  *  `http://host:7420/` becomes `ws://host:7420/pipe`. */
 export const pipeUrlOf = (base) =>
   `${String(base).replace(/^http/, "ws").replace(/\/$/, "")}/pipe`;

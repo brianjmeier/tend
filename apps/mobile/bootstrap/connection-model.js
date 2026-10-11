@@ -1,28 +1,20 @@
-import { isHomeRoutingId } from "./pair-url.js";
+import { isRouteId } from "./pair-url.js";
 
 /**
- * A destination says whose page the launcher opens. It does not say whether
- * this device has a grant there. In particular, a machine route is not an
- * older spelling of its installation's pairing authority.
+ * A destination says whose page the launcher opens and which proof audience it
+ * serves. A home destination carries the audience "home"; a machine carries
+ * its own route id.
  *
- * @typedef {{base: string, address: string} & (
- *   {kind: "machine", installationId: string, machineId: string} |
- *   {kind: "pairing-authority", homeId: string}
- * )} PageDestination
- * @typedef {{kind: "sealed", lines: string[], fingerprint: string}} SealedDestination
+ * @typedef {{base: string, address: string, route: string, kind: "pairing-authority"}} PageDestination
+ * @typedef {{kind: "sealed", lines: string[], fingerprint: string, audience: "home" | string}} SealedDestination
  * @typedef {PageDestination | SealedDestination} ConnectionDestination
  */
 
 /** @returns {PageDestination | null} */
 export const pageDestination = ({ base, address }) => {
-  const path = new URL(base).pathname;
-  const machine = path.match(/^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/$/);
-  if (machine !== null && isHomeRoutingId(machine[1])) {
-    return { kind: "machine", base, address, installationId: machine[1], machineId: machine[2] };
-  }
-  const home = path.match(/^\/h\/([^/]+)\/$/);
-  if (home !== null && isHomeRoutingId(home[1])) return { kind: "pairing-authority", base, address, homeId: home[1] };
-  return null;
+  const match = /^\/r\/([a-z2-7]{26})\/$/.exec(new URL(base).pathname);
+  if (match === null || !isRouteId(match[1])) return null;
+  return { kind: "pairing-authority", base, address, route: match[1] };
 };
 
 // These are the existing on-device keys. One owner decodes and replaces them
@@ -35,42 +27,61 @@ const MACHINES_KEY = "tend.machine-lines";
 const sealed = (value) => value?.kind === "sealed" && Array.isArray(value.lines) && value.lines.length > 0 &&
   value.lines.every(line => typeof line === "string") && typeof value.fingerprint === "string";
 
+const storedLine = (value) => Array.isArray(value?.lines) && value.lines.length > 0 &&
+  value.lines.every(line => typeof line === "string") && typeof value.fingerprint === "string";
+
+const ROUTE_PIPE = /^\/r\/([a-z2-7]{26})\/pipe$/;
+const FINGERPRINT = /^[a-z2-7]{32}$/;
+
+const routeOfLine = (line) => {
+  const match = ROUTE_PIPE.exec(new URL(line).pathname);
+  return match === null ? null : match[1];
+};
+
 const machineOf = (value, relayOrigin) => {
-  if (!sealed(value) || value.lines.length !== 1 || !/^[a-z2-7]{32}$/.test(value.fingerprint)) return null;
+  if (!sealed(value) || value.lines.length !== 1 || !FINGERPRINT.test(value.fingerprint)) return null;
   try {
     const url = new URL(value.lines[0]);
     const relay = new URL(relayOrigin);
-    const match = /^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/pipe$/.exec(url.pathname);
-    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash && match !== null && isHomeRoutingId(match[1])
-      ? { installationId: match[1], machineId: match[2] } : null;
+    const route = routeOfLine(value.lines[0]);
+    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash && isRouteId(route) && value.audience === route
+      ? { route } : null;
   } catch { return null; }
 };
 
-const homeInstallation = (value, relayOrigin) => {
-  if (!sealed(value) || value.lines.length !== 1 || !/^[a-z2-7]{32}$/.test(value.fingerprint)) return null;
+const homeRouteOf = (value, relayOrigin) => {
+  if (!sealed(value) || value.audience !== "home" || !FINGERPRINT.test(value.fingerprint)) return null;
   try {
-    const url = new URL(value.lines[0]);
     const relay = new URL(relayOrigin);
-    return url.protocol === relay.protocol.replace("http", "ws") && url.host === relay.host && !url.username && !url.password && !url.search && !url.hash
-      ? (() => { const id = /^\/h\/([^/]+)\/pipe$/.exec(url.pathname)?.[1]; return isHomeRoutingId(id) ? id : null; })() : null;
-  }
-  catch { return null; }
+    let route = null;
+    for (const line of value.lines) {
+      const url = new URL(line);
+      if (url.username || url.password || url.search || url.hash) return null;
+      if (url.pathname !== "/pipe") {
+        const found = routeOfLine(line);
+        if (!isRouteId(found) || url.protocol !== relay.protocol.replace("http", "ws") || url.host !== relay.host) return null;
+        if (route !== null && route !== found) return null;
+        route = found;
+      }
+    }
+    return route;
+  } catch { return null; }
 };
 
 const stored = (storage, key) => { try { return JSON.parse(storage.getItem(key) ?? "null"); } catch { return null; } };
 const rememberedHome = (storage, relayOrigin) => {
   const standing = stored(storage, HOME_KEY);
-  if (homeInstallation(standing, relayOrigin) !== null) return standing;
+  if (homeRouteOf(standing, relayOrigin) !== null) return standing;
   const selected = stored(storage, SEALED_KEY);
   const legacy = selected === null ? null : { kind: "sealed", lines: selected.lines, fingerprint: selected.fingerprint };
-  return homeInstallation(legacy, relayOrigin) === null ? null : legacy;
+  return homeRouteOf(legacy, relayOrigin) === null ? null : legacy;
 };
 
 const catalogOf = (storage, relayOrigin) => {
   const value = stored(storage, MACHINES_KEY);
   if (!Array.isArray(value) || value.length > 32 || value.some(line => machineOf(line, relayOrigin) === null)) return [];
-  const ids = value.map(line => machineOf(line, relayOrigin).machineId);
-  return new Set(ids).size === ids.length ? value : [];
+  const routes = value.map(line => machineOf(line, relayOrigin).route);
+  return new Set(routes).size === routes.length ? value : [];
 };
 
 export const createDestinationStore = (storage, relayOrigin) => ({
@@ -78,10 +89,11 @@ export const createDestinationStore = (storage, relayOrigin) => ({
   machines: () => catalogOf(storage, relayOrigin),
   rememberMachines: (lines) => {
     const home = rememberedHome(storage, relayOrigin);
-    const installationId = homeInstallation(home, relayOrigin);
-    if (installationId === null || !Array.isArray(lines) || lines.length > 32 ||
-        lines.some(line => machineOf(line, relayOrigin)?.installationId !== installationId) ||
-        new Set(lines.map(line => machineOf(line, relayOrigin).machineId)).size !== lines.length) {
+    const homeRoute = homeRouteOf(home, relayOrigin);
+    if (homeRoute === null || !Array.isArray(lines) || lines.length > 32 ||
+        lines.some(line => machineOf(line, relayOrigin) === null) ||
+        new Set(lines.map(line => machineOf(line, relayOrigin).route)).size !== lines.length ||
+        lines.some(line => machineOf(line, relayOrigin).route === homeRoute)) {
       throw new Error("The machine destinations were refused.");
     }
     storage.setItem(MACHINES_KEY, JSON.stringify(lines));
@@ -90,29 +102,17 @@ export const createDestinationStore = (storage, relayOrigin) => ({
   /** @returns {SealedDestination | null} */
   read: ({ canSeal }) => {
     if (!canSeal) return null;
-    let line;
-    try {
-      line = JSON.parse(storage.getItem(SEALED_KEY) ?? "null");
-    } catch {
-      return null;
-    }
-    if (!Array.isArray(line?.lines) || typeof line?.fingerprint !== "string") return null;
-    const machineLines = line.lines.filter(value => {
-      try { return new URL(value).pathname.startsWith("/i/"); } catch { return false; }
-    });
-    if (machineLines.length > 0) {
-      const relay = new URL(relayOrigin);
-      if (!/^[a-z2-7]{32}$/.test(line.fingerprint) || line.lines.length !== 1) return null;
-      const target = new URL(machineLines[0]);
-      if (target.protocol !== relay.protocol.replace("http", "ws") || target.host !== relay.host || target.username || target.password || target.search || target.hash ||
-          !/^\/i\/[^/]+\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname) || !isHomeRoutingId(target.pathname.split("/")[2])) return null;
-    }
-    return { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint };
+    const line = stored(storage, SEALED_KEY);
+    if (!storedLine(line) || typeof line.audience !== "string" || !FINGERPRINT.test(line.fingerprint)) return null;
+    const destination = { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint, audience: line.audience };
+    if (line.audience === "home" && homeRouteOf(destination, relayOrigin) === null) return null;
+    if (line.audience !== "home" && machineOf(destination, relayOrigin) === null) return null;
+    return destination;
   },
   /** @param {SealedDestination} destination */
   remember: (destination) => {
-    storage.setItem(SEALED_KEY, JSON.stringify({ lines: destination.lines, fingerprint: destination.fingerprint }));
+    storage.setItem(SEALED_KEY, JSON.stringify({ lines: destination.lines, fingerprint: destination.fingerprint, audience: destination.audience }));
     storage.removeItem(ADDRESS_KEY);
-    if (homeInstallation(destination, relayOrigin) !== null) storage.setItem(HOME_KEY, JSON.stringify(destination));
+    if (homeRouteOf(destination, relayOrigin) !== null) storage.setItem(HOME_KEY, JSON.stringify(destination));
   },
 });

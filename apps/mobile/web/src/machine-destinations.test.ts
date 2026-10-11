@@ -4,16 +4,16 @@ import { Window } from "happy-dom"
 import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog } from "./machine-destinations"
 
 const home = "a".repeat(26), machine = "b".repeat(26)
-const homeLine = `wss://relay.example/h/${home}/pipe`
-const machineLine = `wss://relay.example/i/${home}/m/${machine}/pipe`
+const homeLine = `wss://relay.example/r/${home}/pipe`
+const machineLine = `wss://relay.example/r/${machine}/pipe`
 
 test("a paired home page remembers its route and machine links without another code", async () => {
   const window = new Window()
   try {
     const answer = { fingerprint: "c".repeat(32), lines: [{ kind: "relay", url: homeLine }], machines: [{ machineId: "brian@devbox", routeId: machine, fingerprint: "d".repeat(32), line: machineLine }] }
     expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer) })).toBe(true)
-    expect(JSON.parse(window.localStorage.getItem("tend.home-line")!)).toEqual({ kind: "sealed", lines: [homeLine], fingerprint: answer.fingerprint })
-    expect(JSON.parse(window.localStorage.getItem("tend.machine-lines")!)).toEqual([{ kind: "sealed", lines: [machineLine], fingerprint: "d".repeat(32) }])
+    expect(JSON.parse(window.localStorage.getItem("tend.home-line")!)).toEqual({ kind: "sealed", lines: [homeLine], fingerprint: answer.fingerprint, audience: "home" })
+    expect(JSON.parse(window.localStorage.getItem("tend.machine-lines")!)).toEqual([{ kind: "sealed", lines: [machineLine], fingerprint: "d".repeat(32), audience: machine }])
   } finally { await window.happyDOM.close() }
 })
 
@@ -23,7 +23,7 @@ test("a machine's own line answer or a foreign installation cannot rewrite the h
     const base = { fingerprint: "c".repeat(32), lines: [{ kind: "relay", url: homeLine }] }
     expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(base) })).toBe(false)
     expect(window.localStorage.getItem("tend.home-line")).toBeNull()
-    const foreign = { ...base, machines: [{ machineId: "elsewhere", routeId: machine, fingerprint: "d".repeat(32), line: `wss://relay.example/i/${"e".repeat(26)}/m/${machine}/pipe` }] }
+    const foreign = { ...base, machines: [{ machineId: "elsewhere", routeId: home, fingerprint: "d".repeat(32), line: homeLine }] }
     expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(foreign) })).toBe(false)
     expect(window.localStorage.getItem("tend.machine-lines")).toBeNull()
   } finally { await window.happyDOM.close() }
@@ -37,7 +37,8 @@ test("the cached catalog preserves canonical owners and admits only the remember
     expect(readHomeMachineCatalog(window.localStorage)).toBeNull()
     expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(answer), expectedFingerprint: answer.fingerprint })).toBe(true)
     expect(readHomeMachineCatalog(window.localStorage)?.machines[0]?.machineId).toBe("brian@devbox")
-    expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json({ ...answer, machines: [...answer.machines, { ...answer.machines[0], routeId: "f".repeat(26), line: `wss://relay.example/i/${home}/m/${"f".repeat(26)}/pipe` }] }) })).toBe(false)
+    const added = { ...answer, machines: [...answer.machines, { ...answer.machines[0], routeId: "f".repeat(26), line: `wss://relay.example/r/${"f".repeat(26)}/pipe` }] }
+    expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json(added) })).toBe(false)
     expect(readHomeMachineCatalog(window.localStorage)?.machines).toHaveLength(1)
   } finally { await window.happyDOM.close() }
 })
@@ -70,7 +71,7 @@ test("only bounded native IPC catalogs with independent API origins become trans
   expect(() => decodeMountedMachineCatalog({ ...native, machines: [null] }, "http://127.0.0.1:4200")).toThrow("catalog")
   expect(() => decodeMountedMachineCatalog({ ...native, machines: Array.from({ length: 33 }, () => native.machines[0]) }, "http://127.0.0.1:4200")).toThrow("catalog")
   expect(() => decodeMountedMachineCatalog({ ...native, home: { ...native.home, baseUrl: native.home.baseUrl + "?elsewhere=1" } }, "http://127.0.0.1:4200")).toThrow("origin")
-  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${"e".repeat(26)}/m/${machine}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [homeLine] }] }, "http://127.0.0.1:4200")).toThrow("catalog")
 })
 
 test("native home metadata preserves bounded pinned LAN and relay alternatives, including LAN-only homes", () => {
@@ -81,7 +82,7 @@ test("native home metadata preserves bounded pinned LAN and relay alternatives, 
   expect(decodeMountedMachineCatalog({ home: { ...nativeHome, lines: ["ws://192.168.0.217:7420/pipe"] }, machines: [] }, root)?.home.lines).toEqual(["ws://192.168.0.217:7420/pipe"])
   expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: ["ws://192.168.0.217:7420/pipe"] }, machines: [peer] }, root)).toThrow("catalog")
   expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: [...nativeHome.lines, machineLine] }, machines: [] }, root)).toThrow("catalog")
-  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: [homeLine, `wss://relay.example/h/${"e".repeat(26)}/pipe`] }, machines: [] }, root)).toThrow("catalog")
+  expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: [homeLine, `wss://relay.example/r/${"e".repeat(26)}/pipe`] }, machines: [] }, root)).toThrow("catalog")
   expect(() => decodeMountedMachineCatalog({ home: { ...nativeHome, lines: Array.from({ length: 17 }, () => homeLine) }, machines: [] }, root)).toThrow("catalog")
 })
 
@@ -103,13 +104,13 @@ test("an aborted home catalog reply cannot overwrite a newer admission or sync r
   } finally { await window.happyDOM.close() }
 })
 
-test("new HOME ids mount and cache only their exact installation, without widening machine IDs", async () => {
-  const id = "h2-" + "a".repeat(52), other = "h2-" + "b".repeat(51) + "q", route = "c".repeat(26)
-  const homeLine = `wss://relay.example/h/${id}/pipe`, peerLine = `wss://relay.example/i/${id}/m/${route}/pipe`
+test("a mounted route line caches only its exact home and machine routes", async () => {
+  const other = "e".repeat(26), route = "c".repeat(26)
+  const peerLine = `wss://relay.example/r/${route}/pipe`
   const native = { home: { lines: [homeLine], fingerprint: "a".repeat(32), baseUrl: `http://127.0.0.1:4201/_tend/peers/${"a".repeat(64)}/` }, machines: [{ lines: [peerLine], fingerprint: "b".repeat(32), baseUrl: `http://127.0.0.1:4202/_tend/peers/${"b".repeat(64)}/` }] }
   expect(decodeMountedMachineCatalog(native, "http://127.0.0.1:4200")?.machines).toHaveLength(1)
-  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${other}/m/${route}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow()
-  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/i/${id}/m/${id}/pipe`] }] }, "http://127.0.0.1:4200")).toThrow()
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [homeLine] }] }, "http://127.0.0.1:4200")).toThrow()
+  expect(() => decodeMountedMachineCatalog({ ...native, machines: [{ ...native.machines[0], lines: [`wss://relay.example/r/${other}/pipe`] }] }, "http://127.0.0.1:4200")).not.toThrow()
   const window = new Window()
   try {
     expect(await rememberHomeMachineLines({ storage: window.localStorage, fetch: async () => Response.json({ fingerprint: native.home.fingerprint, lines: [{ kind: "relay", url: homeLine }], machines: [{ machineId: "owned-peer", routeId: route, fingerprint: "b".repeat(32), line: peerLine }] }) })).toBe(true)
