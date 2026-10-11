@@ -1952,10 +1952,9 @@ export const createRemoteDaemonProvisioner = (options: {
   const proveManagedPhoneState = async (service: RemoteUserServicePlan, endpoint: ManagedPhoneEndpoint | undefined,
     execute: SshConnection["runRemote"], installationId: string): Promise<"inert" | "existing"> => {
     const proof = managedPhoneProof(service, endpoint, installationId)
+    await execute(proof.retire)
     const absent = await execute(proof.files.argv, { stdin: proof.files.stdin })
     if (absent.exitCode === 0 && printsShape(absent.stdout, INERT_PHONE)) return "inert"
-    const retired = await execute(proof.retire)
-    if (retired.exitCode === 0 && printsShape(retired.stdout, INERT_PHONE)) return "inert"
     const route = proof.route()
     const observed = await execute(route.argv, { stdin: route.stdin })
     if (observed.exitCode !== 0 || !printsShape(observed.stdout, EXISTING_PHONE_ROUTE)) throw phoneRouteRefused()

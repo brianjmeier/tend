@@ -258,6 +258,21 @@ test("retirement clears a pre-cutover activation marker", async () => {
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("retirement clears a lone pre-cutover activation marker", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-lone-marker-")
+  await chmod(root, 0o700)
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  const markerBytes = `${JSON.stringify({ version: 1, machineId: MACHINE })}\n`
+  try {
+    await writeFile(markerPath(root), markerBytes, { mode: 0o600 })
+    const retired = await command("retire-pre-cutover-phone-files", [state, uid])
+    expect(retired).toMatchObject({ code: 0, stdout: "managed-phone-inert-v1\n" })
+    await expect(lstat(markerPath(root))).rejects.toThrow()
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 test("a retirement refuses a phone file another user owns or a symlink", async () => {
   const { root, state } = await preCutoverState()
   const uid = String(process.getuid!())
