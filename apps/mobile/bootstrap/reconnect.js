@@ -1,7 +1,6 @@
 import { withDeadline } from "./deadline.js";
 
 export const REOPEN_LADDER_MS = [1000, 2000, 4000, 8000, 16000];
-export const PROBE_TIMEOUT_MS = 3000;
 
 export const lookupPairingHome = async (
   relayOrigin,
@@ -34,26 +33,3 @@ export const lookupPairingHome = async (
 
 export const reopenDelay = (rung) =>
   REOPEN_LADDER_MS[Math.min(Math.max(0, rung), REOPEN_LADDER_MS.length - 1)];
-
-export const probeTendPage = async (
-  base,
-  { fetch: fetchPage = globalThis.fetch, timeoutMs = PROBE_TIMEOUT_MS } = {},
-) => {
-  const control = new AbortController();
-  const request = Promise.resolve()
-    .then(() => fetchPage(base, {
-      mode: "no-cors",
-      cache: "no-store",
-      headers: { accept: "text/html" },
-      signal: control.signal,
-    }))
-    .then(() => true, () => false);
-
-  return await withDeadline(request, {
-    ms: timeoutMs,
-    expired: () => {
-      control.abort();
-      return false;
-    },
-  });
-};

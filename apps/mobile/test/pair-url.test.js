@@ -3,21 +3,10 @@ import {
   formatPairingCode,
   parseIncomingMachineAddress,
   parseTendAddress,
-  parseRememberedTendAddress,
   parseTendScan,
 } from "../bootstrap/pair-url.js";
 
 describe("parseTendAddress", () => {
-  test("a bare host gets the phone gateway's port", () => {
-    expect(parseTendAddress("192.168.0.217")).toEqual({
-      address: "192.168.0.217:7420",
-      base: "http://192.168.0.217:7420/",
-      fragment: "",
-    });
-  });
-  test("a typed host:port is kept", () => {
-    expect(parseTendAddress(" 10.0.2.2:7421 ")?.base).toBe("http://10.0.2.2:7421/");
-  });
   test("an https URL keeps its path — the relay's /h/<host>/ base", () => {
     expect(parseTendAddress("https://tend-relay.fly.dev/h/abc123")).toEqual({
       address: "https://tend-relay.fly.dev/h/abc123/",
@@ -32,12 +21,18 @@ describe("parseTendAddress", () => {
     );
   });
   test("a whole pairing URL carries its fragment once", () => {
-    expect(parseTendAddress("http://192.168.0.217:7420/#pair=7KQ4-M2XD")?.fragment).toBe("#pair=7KQ4-M2XD");
+    expect(parseTendAddress("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD")?.fragment).toBe("#pair=7KQ4-M2XD");
   });
   test("refuses nonsense and other schemes", () => {
     expect(parseTendAddress("")).toBeNull();
     expect(parseTendAddress("ftp://x")).toBeNull();
     expect(parseTendAddress("not an address at all !!")).toBeNull();
+  });
+  test("a bare LAN address is not a door", () => {
+    expect(parseTendAddress("192.168.0.217:7420")).toBeNull();
+  });
+  test("a plaintext URL is not a door", () => {
+    expect(parseTendAddress("http://host/")).toBeNull();
   });
 });
 
@@ -50,33 +45,13 @@ describe("parseTendScan", () => {
     });
   });
   test("a dashless or lowercase code still counts", () => {
-    expect(parseTendScan("http://192.168.0.217:7420/#pair=7kq4m2xd&key=abcdefghijklmnopqrstuvwxyz234567")).not.toBeNull();
+    expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7kq4m2xd&key=abcdefghijklmnopqrstuvwxyz234567")).not.toBeNull();
   });
   test("a URL without a code, or any other text, is not a Tend QR", () => {
-    expect(parseTendScan("http://192.168.0.217:7420/")).toBeNull();
+    expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/")).toBeNull();
     expect(parseTendScan("https://tend-relay.fly.dev/h/abc123/#pair=7KQ4-M2XD")).toBeNull();
     expect(parseTendScan("https://example.com/#pair=nope")).toBeNull();
     expect(parseTendScan("WIFI:S:home;P:secret;;")).toBeNull();
-  });
-});
-
-describe("parseRememberedTendAddress", () => {
-  test("migrates a legacy scheme-less relay address", () => {
-    expect(
-      parseRememberedTendAddress(
-        "tend-relay.tend-relay.workers.dev/h/abc123/",
-        "https://tend-relay.tend-relay.workers.dev",
-      )?.base,
-    ).toBe("https://tend-relay.tend-relay.workers.dev/h/abc123/");
-  });
-
-  test("keeps a legacy LAN address on the phone gateway", () => {
-    expect(
-      parseRememberedTendAddress(
-        "192.168.0.217:7420",
-        "https://tend-relay.tend-relay.workers.dev",
-      )?.base,
-    ).toBe("http://192.168.0.217:7420/");
   });
 });
 

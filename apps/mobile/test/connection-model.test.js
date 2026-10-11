@@ -21,12 +21,6 @@ describe("connection destination and pairing authority", () => {
     expect(destination.base).toBe(direct);
   });
 
-  test("a direct gateway does not invent an installation or machine identity", () => {
-    expect(pageDestination(parseTendAddress("192.168.0.217:7420"))).toEqual({
-      kind: "gateway", base: "http://192.168.0.217:7420/", address: "192.168.0.217:7420",
-    });
-  });
-
   test("the pairing fragment is transient and never part of a destination", () => {
     const authority = pageDestination(parseTendAddress(`${relay}/h/${home}/#pair=ABCD-EFGH&key=${"a".repeat(32)}`));
     expect(JSON.stringify(authority)).not.toContain("ABCD");
@@ -41,12 +35,12 @@ describe("remembered destination", () => {
       const store = createDestinationStore(window.localStorage, relay);
       store.remember(homeLine);
       store.rememberMachines([machineLine, peerLine]);
-      expect(store.read()).toEqual(homeLine);
+      expect(store.read({ canSeal: true })).toEqual(homeLine);
       store.remember(peerLine);
-      expect(store.read()).toEqual(peerLine);
+      expect(store.read({ canSeal: true })).toEqual(peerLine);
       expect(store.home()).toEqual(homeLine);
       store.remember(homeLine);
-      expect(store.read()).toEqual(homeLine);
+      expect(store.read({ canSeal: true })).toEqual(homeLine);
       expect(store.machines()).toEqual([machineLine, peerLine]);
     } finally { await window.happyDOM.close(); }
   });
@@ -73,42 +67,7 @@ describe("remembered destination", () => {
       const store = createDestinationStore(window.localStorage, relay);
       expect(store.home()).toEqual(homeLine);
       store.rememberMachines([machineLine]);
-      expect(store.read()).toEqual(homeLine);
-    } finally { await window.happyDOM.close(); }
-  });
-  test("opening a legacy machine address preserves that exact destination across launches", async () => {
-    const window = new Window();
-    try {
-      window.localStorage.setItem("tend.address", direct);
-      const first = createDestinationStore(window.localStorage, relay).read();
-      expect(first.kind).toBe("machine");
-      createDestinationStore(window.localStorage, relay).remember(first);
-      expect(createDestinationStore(window.localStorage, relay).read()).toEqual(first);
-      expect(window.localStorage.getItem("tend.address")).toBe(direct);
-    } finally { await window.happyDOM.close(); }
-  });
-
-  test("selecting a machine replaces a sealed destination instead of leaving it to win next launch", async () => {
-    const window = new Window();
-    try {
-      const store = createDestinationStore(window.localStorage, relay);
-      store.remember({ kind: "sealed", lines: ["wss://old.example/pipe"], fingerprint: "old" });
-      expect(store.read().kind).toBe("sealed");
-      const destination = pageDestination(parseTendAddress(direct));
-      store.remember(destination);
-      expect(store.read()).toEqual(destination);
-      expect(window.localStorage.getItem("tend.line")).toBeNull();
-      store.remember({ kind: "sealed", lines: ["wss://new.example/pipe"], fingerprint: "new" });
-      expect(window.localStorage.getItem("tend.address")).toBeNull();
-    } finally { await window.happyDOM.close(); }
-  });
-
-  test("a corrupt sealed record cannot hide a valid machine destination", async () => {
-    const window = new Window();
-    try {
-      window.localStorage.setItem("tend.line", "not json");
-      window.localStorage.setItem("tend.address", direct);
-      expect(createDestinationStore(window.localStorage, relay).read().kind).toBe("machine");
+      expect(store.read({ canSeal: true })).toEqual(homeLine);
     } finally { await window.happyDOM.close(); }
   });
 });

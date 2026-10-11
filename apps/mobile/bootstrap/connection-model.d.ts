@@ -5,7 +5,7 @@ export type SealedDestination = {
 }
 
 export type PageDestination = {
-  readonly kind: "machine" | "pairing-authority" | "gateway"
+  readonly kind: "machine" | "pairing-authority"
   readonly base: string
   readonly address: string
 }
@@ -13,11 +13,11 @@ export type PageDestination = {
 export type ConnectionDestination = SealedDestination | PageDestination
 
 export function createDestinationStore(storage: Storage, relayOrigin: string): {
-  read(options?: { canSeal?: boolean }): ConnectionDestination | null
+  read(options: { canSeal: boolean }): SealedDestination | null
   home(): SealedDestination | null
   machines(): SealedDestination[]
   rememberMachines(lines: readonly SealedDestination[]): void
-  remember(destination: ConnectionDestination): void
+  remember(destination: SealedDestination): void
 }
 
-export function pageDestination(input: { base: string; address: string }): PageDestination
+export function pageDestination(input: { base: string; address: string }): PageDestination | null

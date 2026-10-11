@@ -7,7 +7,7 @@ import {
   pipeUrlOf,
   sealFingerprintOf,
 } from "./pair-url.js";
-import { probeTendPage, REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
+import { REOPEN_LADDER_MS, reopenDelay } from "./reconnect.js";
 import { withDeadline } from "./deadline.js";
 
 const RELAY_ORIGIN = "https://tend-relay.tend-relay.workers.dev";
@@ -151,25 +151,7 @@ const open = async (attempt) => {
     fail("Open a trusted machine link from Tend on your computer to connect securely.");
     return;
   }
-  if (destination.kind === "pairing-authority") {
-    fail("Scan the pairing QR from Tend on your computer to connect securely.");
-    return;
-  }
-  if (await probeTendPage(destination.base)) {
-    try {
-      await prepareConnection(destination.base);
-    } catch (error) {
-      fail(`The connection could not be prepared. (${String(error).slice(0, 120)})`);
-      return;
-    }
-    clearTimeout(reopenTimer);
-    reopenRung = 0;
-    if (remember) destinations.remember(destination);
-    depart(`${destination.base}${fragment}`);
-    return;
-  }
-  fail("Tend could not be reached. Reconnecting…");
-  scheduleReopen();
+  fail("Scan the pairing QR from Tend on your computer to connect securely.");
 };
 
 document.getElementById("connection-form").addEventListener("submit", event => {
@@ -213,9 +195,12 @@ const scan = async () => {
     scanning = false;
     show("form");
     const target = parseTendScan(scanned?.content);
-    if (target !== null && canSeal && sealFingerprintOf(target.fragment) !== null && pageDestination(target).kind === "pairing-authority") {
-      await open({ destination: pageDestination(target), fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
-      return;
+    if (target !== null) {
+      const destination = pageDestination(target);
+      if (destination !== null && canSeal && sealFingerprintOf(target.fragment) !== null && destination.kind === "pairing-authority") {
+        await open({ destination, fragment: target.fragment, pairingCode: pairingCodeFromFragment(target.fragment), remember: true });
+        return;
+      }
     }
     say(mainStatus, "Scan the QR shown by Tend on your computer.", "bad");
   } catch (error) {

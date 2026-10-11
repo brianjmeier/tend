@@ -1,7 +1,4 @@
 export const isHomeRoutingId = value => typeof value === "string" && /^(?:[a-z2-7]{26}|h2-[a-z2-7]{51}[aq])$/.test(value);
-// What the launcher accepts as "where Tend is": a typed address, a typed URL,
-// or the text inside the desktop's pairing QR. Pure — the page and its test
-// both import it.
 
 const PAIRING_CODE = /^#pair=([A-Za-z2-9]{4}-?[A-Za-z2-9]{4})&key=[a-z2-7]{32}$/;
 export const pairingCodeFromFragment = (fragment) => {
@@ -9,47 +6,27 @@ export const pairingCodeFromFragment = (fragment) => {
   return match === null ? null : formatPairingCode(match[1]);
 };
 
-/** "192.168.0.217:7420", "http://host:7420/", "https://r.example/h/abc/#pair=…"
- *  → the base the launcher navigates to (origin + path, trailing slash), the
- *  address it remembers (host[:port] + path), and the fragment riding once. */
+/** "https://r.example/h/abc/#pair=…" → the base the launcher navigates to
+ *  (origin + path, trailing slash), the address it remembers, and the fragment
+ *  riding once. Only an https: URL is a door. */
 export const parseTendAddress = (typed) => {
   const trimmed = String(typed ?? "").trim();
   if (trimmed === "") return null;
   let url;
   try {
-    url = new URL(/^[a-z]+:\/\//i.test(trimmed) ? trimmed : `http://${trimmed}`);
+    url = new URL(trimmed);
   } catch {
     return null;
   }
-  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-  const port = url.port === "" ? (url.protocol === "https:" ? "" : ":7420") : `:${url.port}`;
+  if (url.protocol !== "https:") return null;
+  const port = url.port === "" ? "" : `:${url.port}`;
   const path = url.pathname.endsWith("/") ? url.pathname : `${url.pathname}/`;
   const bareAddress = `${url.hostname}${port}${path === "/" ? "" : path}`;
-  const address = url.protocol === "https:" ? `${url.protocol}//${bareAddress}` : bareAddress;
   return {
-    address,
-    base: `${url.protocol}//${url.hostname}${port}${path}`,
+    address: `https://${bareAddress}`,
+    base: `https://${url.hostname}${port}${path}`,
     fragment: url.hash,
   };
-};
-
-/** Older launchers remembered relay URLs without their https scheme. Restore
- *  those values using this deployment's relay origin, while leaving LAN
- *  addresses and already-complete URLs alone. */
-export const parseRememberedTendAddress = (remembered, relayOrigin) => {
-  const stored = String(remembered ?? "").trim();
-  if (/^[a-z]+:\/\//i.test(stored)) return parseTendAddress(stored);
-
-  try {
-    const relay = new URL(relayOrigin);
-    if (stored.toLowerCase().startsWith(`${relay.host.toLowerCase()}/h/`)) {
-      return parseTendAddress(`${relay.protocol}//${stored}`);
-    }
-  } catch {
-    // Let the normal parser judge the remembered value below.
-  }
-
-  return parseTendAddress(stored);
 };
 
 /** A native launch payload may select only a direct machine route on this

@@ -1,4 +1,4 @@
-import { isHomeRoutingId, parseRememberedTendAddress, parseTendAddress } from "./pair-url.js";
+import { isHomeRoutingId } from "./pair-url.js";
 
 /**
  * A destination says whose page the launcher opens. It does not say whether
@@ -7,14 +7,13 @@ import { isHomeRoutingId, parseRememberedTendAddress, parseTendAddress } from ".
  *
  * @typedef {{base: string, address: string} & (
  *   {kind: "machine", installationId: string, machineId: string} |
- *   {kind: "pairing-authority", homeId: string} |
- *   {kind: "gateway"}
+ *   {kind: "pairing-authority", homeId: string}
  * )} PageDestination
  * @typedef {{kind: "sealed", lines: string[], fingerprint: string}} SealedDestination
  * @typedef {PageDestination | SealedDestination} ConnectionDestination
  */
 
-/** @returns {PageDestination} */
+/** @returns {PageDestination | null} */
 export const pageDestination = ({ base, address }) => {
   const path = new URL(base).pathname;
   const machine = path.match(/^\/i\/([^/]+)\/m\/([a-z2-7]{26})\/$/);
@@ -23,7 +22,7 @@ export const pageDestination = ({ base, address }) => {
   }
   const home = path.match(/^\/h\/([^/]+)\/$/);
   if (home !== null && isHomeRoutingId(home[1])) return { kind: "pairing-authority", base, address, homeId: home[1] };
-  return { kind: "gateway", base, address };
+  return null;
 };
 
 // These are the existing on-device keys. One owner decodes and replaces them
@@ -88,40 +87,32 @@ export const createDestinationStore = (storage, relayOrigin) => ({
     storage.setItem(MACHINES_KEY, JSON.stringify(lines));
     if (storage.getItem(HOME_KEY) === null) storage.setItem(HOME_KEY, JSON.stringify(home));
   },
-  /** @returns {ConnectionDestination | null} */
-  read: ({ canSeal = true } = {}) => {
-    if (canSeal) {
-      try {
-        const line = JSON.parse(storage.getItem(SEALED_KEY) ?? "null");
-        if (Array.isArray(line?.lines) && typeof line?.fingerprint === "string") {
-          const machineLines = line.lines.filter(value => {
-            try { return new URL(value).pathname.startsWith("/i/"); } catch { return false; }
-          });
-          if (machineLines.length > 0) {
-            const relay = new URL(relayOrigin);
-            if (!/^[a-z2-7]{32}$/.test(line.fingerprint) || line.lines.length !== 1) return null;
-            const target = new URL(machineLines[0]);
-            if (target.protocol !== relay.protocol.replace("http", "ws") || target.host !== relay.host || target.username || target.password || target.search || target.hash ||
-                !/^\/i\/[^/]+\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname) || !isHomeRoutingId(target.pathname.split("/")[2])) return null;
-          }
-          return { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint };
-        }
-      } catch { /* A corrupt line does not hide a usable page destination. */ }
+  /** @returns {SealedDestination | null} */
+  read: ({ canSeal }) => {
+    if (!canSeal) return null;
+    let line;
+    try {
+      line = JSON.parse(storage.getItem(SEALED_KEY) ?? "null");
+    } catch {
+      return null;
     }
-    const target = parseRememberedTendAddress(storage.getItem(ADDRESS_KEY), relayOrigin);
-    return target === null ? null : pageDestination(target);
+    if (!Array.isArray(line?.lines) || typeof line?.fingerprint !== "string") return null;
+    const machineLines = line.lines.filter(value => {
+      try { return new URL(value).pathname.startsWith("/i/"); } catch { return false; }
+    });
+    if (machineLines.length > 0) {
+      const relay = new URL(relayOrigin);
+      if (!/^[a-z2-7]{32}$/.test(line.fingerprint) || line.lines.length !== 1) return null;
+      const target = new URL(machineLines[0]);
+      if (target.protocol !== relay.protocol.replace("http", "ws") || target.host !== relay.host || target.username || target.password || target.search || target.hash ||
+          !/^\/i\/[^/]+\/m\/[a-z2-7]{26}\/pipe$/.test(target.pathname) || !isHomeRoutingId(target.pathname.split("/")[2])) return null;
+    }
+    return { kind: "sealed", lines: line.lines, fingerprint: line.fingerprint };
   },
-  /** @param {ConnectionDestination} destination */
+  /** @param {SealedDestination} destination */
   remember: (destination) => {
-    if (destination.kind === "sealed") {
-      storage.setItem(SEALED_KEY, JSON.stringify({ lines: destination.lines, fingerprint: destination.fingerprint }));
-      storage.removeItem(ADDRESS_KEY);
-      if (homeInstallation(destination, relayOrigin) !== null) storage.setItem(HOME_KEY, JSON.stringify(destination));
-    } else {
-      storage.setItem(ADDRESS_KEY, destination.address);
-      storage.removeItem(SEALED_KEY);
-      storage.removeItem(HOME_KEY);
-      storage.removeItem(MACHINES_KEY);
-    }
+    storage.setItem(SEALED_KEY, JSON.stringify({ lines: destination.lines, fingerprint: destination.fingerprint }));
+    storage.removeItem(ADDRESS_KEY);
+    if (homeInstallation(destination, relayOrigin) !== null) storage.setItem(HOME_KEY, JSON.stringify(destination));
   },
 });

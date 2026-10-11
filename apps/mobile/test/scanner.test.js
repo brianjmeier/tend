@@ -22,7 +22,6 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   const fetches = [];
   const requests = [];
   const departures = [];
-  const probes = [];
   window.__TAURI__ = { core: { invoke: async (command, args) => {
     calls.push(command);
     requests.push({ command, args });
@@ -50,10 +49,10 @@ const launcher = async (search = "?scan=1", permission = "granted", options = {}
   const source = (await readFile(new URL("../bootstrap/launcher.js", import.meta.url), "utf8")).replace(/import \{[\s\S]*?\} from "[^" ]+";/g, "");
   // The fixture window owns launcher timers, just as the real page does.
   // Closing it must retire navigation/reconnect deadlines before later tests run.
-  const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, ...deadline, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.address || options.probe ? { probeTendPage: async address => { probes.push(address); return options.probe?.(address) ?? true; } } : {}), ...(options.timers ?? {}) };
+  const bindings = { setTimeout: window.setTimeout.bind(window), clearTimeout: window.clearTimeout.bind(window), fetch: async (...args) => { fetches.push(args); return options.fetch?.(...args) ?? { ok: false, status: 404 }; }, ...pairUrl, ...reconnect, ...connectionModel, ...deadline, window, globalThis: window, document: window.document, localStorage: window.localStorage, location: { search, replace: address => departures.push(address) }, ...(options.timers ?? {}) };
   new Function(...Object.keys(bindings), source)(...Object.values(bindings));
   await new Promise(resolve => setTimeout(resolve, 0));
-  return { window, calls, scans, requests, departures, failures, fetches, probes };
+  return { window, calls, scans, requests, departures, failures, fetches };
 };
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
@@ -84,7 +83,6 @@ test("a legacy typed-code handoff cannot replace a remembered sealed line", asyn
   const view = await launcher("?connect=1", "granted", {
     pairingDraft: { initialCode: "ABCD-EFGH" },
     fetch: async () => Response.json({ home: "new-home" }),
-    probe: async () => true,
   });
   expect(view.fetches).toEqual([]);
   expect(view.calls).not.toContain("open_line");
@@ -181,12 +179,10 @@ test("a valid sealed QR opens its selected line", async () => {
   });
 });
 
-test.each([
-  ["remembered gateway", { address: "192.168.0.217:7420" }, "http://192.168.0.217:7420/"],
-  ["sealed loopback", { local: "http://127.0.0.1:41873/" }, "http://127.0.0.1:41873/"],
-])("%s receives the scanner handoff before navigation", async (_, route, destination) => {
+test("a sealed loopback receives the scanner handoff before navigation", async () => {
   let grant;
-  const { requests, departures } = await launcher("", "granted", { ...route, grant: new Promise(resolve => { grant = resolve; }) });
+  const destination = "http://127.0.0.1:41873/";
+  const { requests, departures } = await launcher("", "granted", { local: destination, grant: new Promise(resolve => { grant = resolve; }) });
   expect(requests.find(request => request.command === "plugin:pairing|allow_connection")?.args).toEqual({ address: destination });
   expect(departures).toEqual([]);
   grant();
@@ -194,18 +190,11 @@ test.each([
   expect(departures).toEqual([destination]);
 });
 
-test("a failed handoff grant keeps the form usable", async () => {
-  const { window, departures } = await launcher("", "granted", { address: "192.168.0.217:7420", grantError: true });
-  expect(departures).toEqual([]);
-  expect(window.document.getElementById("main-status").textContent).toContain("could not be prepared");
-  expect(window.getComputedStyle(form(window)).display).not.toBe("none");
-});
-
 test("a stalled native grant releases the form and a late grant cannot navigate", async () => {
   const timers = controlledTimers();
   let grant;
   const view = await launcher("", "granted", {
-    address: "https://old.example/", timers: timers.bindings,
+    local: "http://127.0.0.1:9137/", timers: timers.bindings,
     grant: new Promise(resolve => { grant = resolve; }),
   });
   timers.pending.find(timer => timer.delay === 8000).callback();
@@ -218,7 +207,7 @@ test("a stalled native grant releases the form and a late grant cannot navigate"
 
 test("a navigation that never leaves the launcher releases the form", async () => {
   const timers = controlledTimers();
-  const view = await launcher("", "granted", { address: "https://old.example/", timers: timers.bindings });
+  const view = await launcher("", "granted", { local: "http://127.0.0.1:9137/", timers: timers.bindings });
   expect(view.departures).toHaveLength(1);
   timers.pending.find(timer => timer.delay === 15000).callback();
   expect(view.window.stopped).toBe(true);
@@ -261,14 +250,12 @@ const controlledTimers = () => {
 
 test("an explicit scan cancels and fences the old reconnect callback", async () => {
   const timers = controlledTimers();
-  let reachable = false;
   const view = await launcher("", "granted", {
-    address: "https://old.example/",
-    timers: timers.bindings, probe: () => reachable,
+    openLine: async () => { throw new Error("offline"); },
+    timers: timers.bindings,
   });
   const retry = timers.pending.find(timer => timer.delay === 1000);
   expect(retry).toBeDefined();
-  reachable = true;
   view.window.document.getElementById("scan-press").click();
   await tick();
   // Even a callback already queued before clearTimeout must be harmless.
@@ -276,46 +263,31 @@ test("an explicit scan cancels and fences the old reconnect callback", async () 
   view.window.dispatchEvent(new view.window.Event("online"));
   await tick();
   expect(timers.cleared.has(retry)).toBe(true);
-  expect(view.probes).toHaveLength(1);
   expect(view.departures).toEqual([]);
   expect(view.window.document.documentElement.classList.contains("scanning")).toBe(true);
 });
 
 test("cancelled replacement scan does not let foreground events resume an old target", async () => {
   const timers = controlledTimers();
-  const view = await launcher("", "granted", { address: "https://old.example/", timers: timers.bindings, probe: () => false });
+  const view = await launcher("", "granted", { openLine: async () => { throw new Error("offline"); }, timers: timers.bindings });
   view.window.document.getElementById("scan-press").click();
   await tick();
   view.window.document.getElementById("scan-cancel").click();
   view.window.dispatchEvent(new view.window.Event("pageshow"));
   await tick();
-  expect(view.probes).toHaveLength(1);
   expect(view.window.document.body.dataset.screen).toBe("form");
-});
-
-test("remembered connection still retries when no user flow takes over", async () => {
-  const timers = controlledTimers();
-  let reachable = false;
-  const address = "https://old.example/";
-  const view = await launcher("", "granted", { address, timers: timers.bindings, probe: () => reachable });
-  reachable = true;
-  timers.pending.find(timer => timer.delay === 1000).callback();
-  await tick();
-  expect(view.probes).toHaveLength(2);
-  expect(view.departures).toEqual([address]);
 });
 
 const machineAddress = "https://tend-relay.tend-relay.workers.dev/i/s4bxaw6gfqo3joeiuby64khe4b/m/o6v7jaozchxo4ft6w3hvjg4g43/";
 
 const machineFingerprint = "abcdefghijklmnopqrstuvwxyz234567";
 
-test("an unpinned saved machine refuses before any plaintext probe", async () => {
-  const view = await launcher("", "granted", { address: machineAddress });
-  expect(view.departures).toEqual([]);
-  expect(view.fetches).toEqual([]);
-  expect(view.probes).toEqual([]);
-  expect(view.window.document.body.dataset.screen).toBe("error");
-  expect(view.window.document.body.textContent).toContain("trusted machine link");
+test("a remembered LAN address opens nothing and shows the scan", async () => {
+  const view = await launcher("", "granted", { address: "192.168.0.217:7420" });
+  expect(view.departures.filter(address => address.startsWith("http://192.168"))).toEqual([]);
+  expect(view.fetches.filter(([input]) => String(input).includes("192.168.0.217"))).toEqual([]);
+  expect(view.window.document.body.dataset.screen).toBe("form");
+  expect(view.window.getComputedStyle(form(view.window)).display).not.toBe("none");
 });
 
 test("an incoming pinned machine replaces the previously sealed connection and persists its exact namespace", async () => {
@@ -328,7 +300,6 @@ test("an incoming pinned machine replaces the previously sealed connection and p
     lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
   });
   expect(view.fetches).toEqual([]);
-  expect(view.probes).toEqual([]);
   expect(view.window.localStorage.getItem("tend.address")).toBeNull();
   expect(JSON.parse(view.window.localStorage.getItem("tend.line"))).toEqual({
     lines: [machineAddress.replace("https:", "wss:") + "pipe"], fingerprint: machineFingerprint,
@@ -349,7 +320,6 @@ test("a cached pinned machine reconnects through its exact sealed route without 
   expect(view.requests.find(request => request.command === "open_line").args).toEqual(line);
   expect(view.departures).toEqual(["http://127.0.0.1:9137/"]);
   expect(view.fetches).toEqual([]);
-  expect(view.probes).toEqual([]);
 });
 
 test("a cold launch opens the saved home's trusted local shell while home is offline", async () => {
