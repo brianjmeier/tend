@@ -389,7 +389,6 @@ export const createPantry = (deps: PoolDeps) => {
 			}),
 		strays,
 		events: state.events,
-		checkedAt: iso(now()),
 		...(strayError === undefined ? {} : { strayError }),
 	});
 

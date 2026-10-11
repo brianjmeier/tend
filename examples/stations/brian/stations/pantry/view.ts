@@ -27,11 +27,10 @@ export type PantryDraw = {
 	queue: { request: string; holder: string; name: string; mode: LeaseModeDrawn; since: string }[];
 	strays: Stray[];
 	events: PantryEvent[];
-	checkedAt: string;
 	strayError?: string;
 };
 
-export const NOT_YET_DRAWN: PantryDraw = { max: 0, instances: [], queue: [], strays: [], events: [], checkedAt: "" };
+export const NOT_YET_DRAWN: PantryDraw = { max: 0, instances: [], queue: [], strays: [], events: [] };
 
 const counted = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
