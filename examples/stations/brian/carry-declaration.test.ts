@@ -57,7 +57,7 @@ test("the setup's .tend-carry lists the config that travels, never node_modules,
 })
 
 test("Workers digests a carried subtree exactly as the owner's preflight does", () => {
-  const files = [{ path: "lessons.md", sha256: "b".repeat(64), executable: false }, { path: "bin/pi", sha256: "a".repeat(64), executable: true }]
+  const files = [{ path: "lessons.md", sha256: "b".repeat(64), executable: false, link: null }, { path: "bin/pi", sha256: "a".repeat(64), executable: true, link: null }]
   expect(carriedDigest(files)).toBe(carriedSubtreeDigest(files))
 })
 
@@ -70,10 +70,11 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   const home = join(root, "home")
   mkdirSync(join(slot, "tend", "scripts"), { recursive: true })
   cpSync(join(import.meta.dir, "scripts", "link-carried-setup.sh"), join(slot, "tend", "scripts", "link-carried-setup.sh"))
-  for (const path of ["pi/agent/AGENTS.md", "pi/agent/settings.json", "pi/lessons.md", "pi/agent/skills/review-pr/SKILL.md", "pi/agent/skills/own/SKILL.md", "pi/agent/extensions/index.ts", "pi/tools/ff",
+  for (const path of ["pi/agent/AGENTS.md", "pi/agent/settings.json", "pi/lessons.md", "pi/agent/skills/review-pr/SKILL.md", "pi/agent/skills/own/SKILL.md", "pi/agent/skills/shared/SKILL.md", "pi/agent/extensions/index.ts", "pi/tools/ff",
     "claude-code/CLAUDE.md", "claude-code/.claude/skills/own/SKILL.md", "claude-code/.claude/agents/reviewer.md"]) {
     mkdirSync(join(slot, path, ".."), { recursive: true }); writeFileSync(join(slot, path), path)
   }
+  symlinkSync("../../../pi/agent/skills/shared", join(slot, "claude-code", ".claude", "skills", "shared"))
   mkdirSync(join(home, ".pi", "agent", "sessions"), { recursive: true })
   writeFileSync(join(home, ".pi", "agent", "auth.json"), "{}")
   mkdirSync(join(home, ".claude", "projects"), { recursive: true })
@@ -92,6 +93,8 @@ test("the run: step links the machine's Pi and Claude Code config to the slot, e
   expect(readlinkSync(join(home, ".claude", "CLAUDE.md"))).toBe(join(slot, "claude-code", "CLAUDE.md"))
   expect(readlinkSync(join(home, ".claude", "skills", "own"))).toBe(join(slot, "claude-code", ".claude", "skills", "own"))
   expect(readlinkSync(join(home, ".claude", "skills", "review-pr"))).toBe(join(slot, "pi", "agent", "skills", "review-pr"))
+  expect(readlinkSync(join(home, ".claude", "skills", "shared"))).toBe(join(slot, "claude-code", ".claude", "skills", "shared"))
+  expect(readFileSync(join(home, ".claude", "skills", "shared", "SKILL.md"), "utf8")).toBe("pi/agent/skills/shared/SKILL.md")
   expect(readlinkSync(join(home, ".claude", "agents", "reviewer.md"))).toBe(join(slot, "claude-code", ".claude", "agents", "reviewer.md"))
   expect(lstatSync(join(home, ".claude", "projects")).isDirectory()).toBe(true)
   expect(readlinkSync(join(home, ".local", "state", "tend", "carried", "pantry", "setup"))).toBe(slot)

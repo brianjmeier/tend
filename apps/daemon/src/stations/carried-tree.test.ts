@@ -248,7 +248,15 @@ describe("landing a carried subtree", () => {
   test("the standing subtree is the tree's files under it, relative, digested like a proposal", () => {
     const standing = standingSubtreeOf(tree({ "pi/agent/a.md": "a", "pi/agent/b/c.md": "c", "pi/other.md": "o", "pi/agentic.md": "x" }), "pi/agent")
     expect(standing.files.map(entry => entry.path)).toEqual(["a.md", "b/c.md"])
-    expect(standing.digest).toBe(carriedSubtreeDigest(proposalOf({ "b/c.md": "c", "a.md": "a" }).manifest.files))
+    expect(standing.digest).toBe(carriedSubtreeDigest(proposalOf({ "b/c.md": "c", "a.md": "a" }).manifest.files.map(file => ({ ...file, link: null }))))
+  })
+
+  test("a standing subtree holding a carried link digests as the same subtree without the link, since a machine never reads one, while the link stays in its files", () => {
+    const withLink = standingSubtreeOf(tree({ "s/kept.md": "kept" }, { "s/link.md": "../elsewhere" }), "s")
+    const without = standingSubtreeOf(tree({ "s/kept.md": "kept" }), "s")
+    expect(withLink.digest).toBe(without.digest)
+    expect(withLink.files.map(entry => entry.path)).toEqual(["kept.md", "link.md"])
+    expect(withLink.files.find(entry => entry.path === "link.md")!.link).toBe("../elsewhere")
   })
 
   test("a proposal writes what changed bytes or mode and removes what it no longer holds, naming what each replaces", () => {

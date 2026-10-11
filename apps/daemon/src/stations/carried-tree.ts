@@ -66,17 +66,19 @@ export const carriedSubtreeDigest = (files: readonly DigestedFile[]): string =>
 
 export type CarriedSubtreeFile = DigestedFile & { readonly byteLength: number }
 
+export type CarriedProposalFile = Omit<DigestedFile, "link"> & { readonly byteLength: number }
+
 export type StandingSubtree = { readonly digest: string; readonly files: readonly CarriedSubtreeFile[] }
 
 export const standingSubtreeOf = (tree: CarriedTree, subtree: string): StandingSubtree => {
   const prefix = `${subtree}/`
   const files = tree.files.filter(file => file.path.startsWith(prefix))
     .map(file => ({ path: file.path.slice(prefix.length), byteLength: file.size, sha256: file.sha256, executable: file.executable, link: file.link }))
-  return { digest: carriedSubtreeDigest(files), files }
+  return { digest: carriedSubtreeDigest(files.filter(file => file.link === null)), files }
 }
 
 export type CarriedProposal = {
-  readonly manifest: { readonly files: readonly CarriedSubtreeFile[] }
+  readonly manifest: { readonly files: readonly CarriedProposalFile[] }
   readonly files: readonly { readonly path: string; readonly contents: string }[]
 }
 

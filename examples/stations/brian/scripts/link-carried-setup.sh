@@ -47,7 +47,7 @@ done
 for kind in skills agents; do
 	unlink_gone "$HOME/.claude/$kind"
 	for entry in "$slot/claude-code/.claude/$kind"/*; do
-		[ -e "$entry" ] && [ ! -L "$entry" ] && link "$entry" "$HOME/.claude/$kind/$(basename "$entry")"
+		[ -e "$entry" ] && link "$entry" "$HOME/.claude/$kind/$(basename "$entry")"
 	done
 done
 for entry in "$slot/pi/agent/skills"/*; do

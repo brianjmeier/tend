@@ -8333,7 +8333,7 @@ describe("carried trees", () => {
       await writeFile(join(tree, ".tend-carry"), "pi/\n")
       await writeFile(join(tree, "pi", "AGENTS.md"), "agents")
     }
-    await symlink(join(setup, "pi", "AGENTS.md"), join(setup, "pi", "linked.md"))
+    await symlink(join(elsewhere, "pi", "AGENTS.md"), join(setup, "pi", "linked.md"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory })
     const synced: Array<{ stationId: string; carries: readonly { slot: string; from: string; digest: string; files: readonly { path: string }[] }[] }> = []
     const frames: Array<{ stationId: string; kind: string; detail: string | null }> = []
@@ -8375,6 +8375,16 @@ describe("carried trees", () => {
     await writeFile(join(world.setup, "pi", "AGENTS.md"), "agents, changed")
     await world.host.tick()
     expect(world.lastSync("carrier").carries[0]!.digest).not.toBe(firstDigest)
+  })
+
+  test("a link inside a carry root is carried rather than skipped, so the station never wears carry-skipped for it", async () => {
+    const world = await openCarryWorld()
+    await rm(join(world.setup, "pi", "linked.md"))
+    await symlink("AGENTS.md", join(world.setup, "pi", "inside.md"))
+    await writeStationDirectory(world.stationsRoot, "carrier", carryingStationSource("carrier", [{ from: "../setup", slot: "setup" }]))
+    await world.host.tick()
+    expect(world.lastSync("carrier").carries.map(carry => carry.files.map(file => file.path))).toEqual([["pi/AGENTS.md", "pi/inside.md"]])
+    expect(world.frameOf("carrier", "carry-skipped")).toBeNull()
   })
 
   test("carriedDeclarations names the station's directory, the machine it carries to, and only the carries the fence admitted, with each resolved from", async () => {

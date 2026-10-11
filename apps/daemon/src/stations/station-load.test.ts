@@ -4,7 +4,7 @@ const TEST_IDS = testIds(0)
 import { afterEach, expect, test } from "bun:test"
 import { existsSync } from "node:fs"
 import { createHash } from "node:crypto"
-import { appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
+import { appendFile, cp, lstat, mkdir, mkdtemp, readFile, readdir, readlink, realpath, rename, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
@@ -941,7 +941,7 @@ const carryWorld = async (optionsFor: (stateDirectory: string) => Promise<Partia
     ? { directoryName: "carrier", machineId: carryMachine, carries: [{ ...tree, slot: "setup", from, requestsTo: "workers" }] } : undefined }))
   const subtreeDigest = async (path: string) => {
     const now = await fingerprintCarriedTree({ from, previous: null, files: nodeCarriedFiles, hash: sha256Hex })
-    return carriedSubtreeDigest(now.files.filter(file => file.path.startsWith(`${path}/`)).map(file => ({ path: file.path.slice(path.length + 1), sha256: file.sha256, executable: file.executable })))
+    return carriedSubtreeDigest(now.files.filter(file => file.path.startsWith(`${path}/`) && file.link === null).map(file => ({ path: file.path.slice(path.length + 1), sha256: file.sha256, executable: file.executable, link: null })))
   }
   const ownerFiles = async () => Object.fromEntries(await Promise.all((await readdir(from, { recursive: true, withFileTypes: true }))
     .filter(entry => entry.isFile()).map(async entry => [join(entry.parentPath, entry.name).slice(from.length + 1), await readFile(join(entry.parentPath, entry.name), "utf8")] as const)))
@@ -1004,6 +1004,25 @@ test("a carried proposal beside an unlisted node_modules of more than 4,096 file
     expect(captureCarriedSource(filesystem, directory, collected.manifest).skipped).toEqual(["linked.md"])
   } finally { directory.close(); filesystem.close() }
 }, 60_000)
+
+test("a carried replace in a subtree whose link the machine shows as skipped lands the file change and leaves the owner's carried link in place", async () => {
+  const { owner, from, ownerFiles, request } = await carryWorld()
+  await symlink("AGENTS.md", join(from, "pi", "agent", "linked.md"))
+  const receipt = await owner.loads.load(user, await request("carry-over-link"), live)
+  expect(receipt).toMatchObject({ requestId: "carry-over-link", carried: { slot: "setup", path: "pi/agent", from, files: 4, skipped: ["linked.md"] } })
+  expect((await ownerFiles())["pi/agent/lessons.md"]).toBe("lessons the devbox learned")
+  expect((await lstat(join(from, "pi", "agent", "linked.md"))).isSymbolicLink()).toBe(true)
+  expect(await readlink(join(from, "pi", "agent", "linked.md"))).toBe("AGENTS.md")
+}, 30_000)
+
+test("a machine file at a path where the owner has a carried link is refused as shadowed and writes nothing", async () => {
+  const { owner, from, ownerFiles, request } = await carryWorld()
+  await symlink("AGENTS.md", join(from, "pi", "agent", "tool.sh"))
+  const before = await ownerFiles()
+  await expect(owner.loads.load(user, await request("refuse-over-link"), live))
+    .rejects.toThrow("pi/agent/tool.sh is a symlink on the machine and a file on the owner; a carried replace does not carry symlinks.")
+  expect(await ownerFiles()).toEqual(before)
+}, 30_000)
 
 test("a carried requestId that already landed refuses a different proposal instead of answering its receipt", async () => {
   const { owner, proposal, request } = await carryWorld()

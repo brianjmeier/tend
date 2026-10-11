@@ -156,7 +156,7 @@ const carriedSourceOf = (files: readonly CarriedSourceFile[], skipped: readonly 
   const encoded = new Map(files.map(file => [file.path, Buffer.from(file.bytes).toString("base64")]))
   return Object.freeze({
     manifest,
-    sourceDigest: carriedSubtreeDigest(manifest.files),
+    sourceDigest: carriedSubtreeDigest(manifest.files.map(file => ({ ...file, link: null }))),
     files: Object.freeze(manifest.files.map(file => Object.freeze({ path: file.path, contents: encoded.get(file.path)! }))),
     skipped: Object.freeze([...skipped].sort()),
   })
@@ -199,6 +199,6 @@ export const decodeCapturedCarriedSource = (input: unknown): CapturedCarriedSour
     if (bytes.byteLength !== file.byteLength || bytes.toString("base64") !== contents || sha256Of(bytes) !== file.sha256) return refuse()
     return Object.freeze({ path: file.path, contents })
   })
-  if (carriedSubtreeDigest(manifest.files) !== input.sourceDigest) return refuse()
+  if (carriedSubtreeDigest(manifest.files.map(file => ({ ...file, link: null }))) !== input.sourceDigest) return refuse()
   return Object.freeze({ manifest, files: Object.freeze(files), sourceDigest: input.sourceDigest, skipped: Object.freeze([...(input.skipped as string[])].sort()) })
 }
