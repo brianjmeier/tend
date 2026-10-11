@@ -202,6 +202,7 @@ export type SessionOpening =
   | { readonly kind: "opened"; readonly expiresAt: number }
   | { readonly kind: "unpaired" }
   | { readonly kind: "refused" }
+  | { readonly kind: "unavailable" }
   | { readonly kind: "outdated" }
   | { readonly kind: "unreachable" }
 
@@ -237,7 +238,7 @@ export const createSessionPort = (ports: {
       signal?.throwIfAborted()
       // Local signing can be temporarily unavailable; it is not the home's
       // verdict on the remembered key or device identity.
-      if (proof === null) return { kind: "refused" }
+      if (proof === null) return { kind: "unavailable" }
       const response = await ports.fetch(wirePath("/v1/session"), {
         method: "POST",
         credentials: "include",

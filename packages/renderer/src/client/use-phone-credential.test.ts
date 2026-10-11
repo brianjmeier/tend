@@ -52,14 +52,19 @@ import { act, cleanup, renderHook, waitFor } from "../../test-support/render"
 afterEach(cleanup)
 
 import { createFakeTendClient } from "../../../protocol/src/client"
+import { sameVersion } from "../../../protocol/src/build-version"
 import {
   createDeviceCredentialPort,
   createMemoryKeyVault,
+  createSessionPort,
+  type DeviceCredentialPort,
   type DeviceStore,
   type KeyVault,
   type StoredDevice,
 } from "../shell/device-credential"
 import type { FetchLike } from "../shell/pairing"
+import { manualTimers } from "../shell/manual-timers.test-support"
+import { createPageTendClient } from "./page-client"
 import { UNPAIRED_SENTENCE, usePhoneCredential } from "./use-phone-credential"
 
 const store = (initial: StoredDevice | null = null): DeviceStore & { held: () => StoredDevice | null } => {
@@ -75,13 +80,17 @@ const remembered: StoredDevice = await (await createDeviceCredentialPort({
 }).enrol()).remember("dev-1")
 const credentialOn = (held: DeviceStore) =>
   createDeviceCredentialPort({ subtle: crypto.subtle, vault: rememberedVault, store: held, now: () => 0 })
+const forgetTrustOf = (credential: DeviceCredentialPort): (() => Promise<void>) =>
+  async () => { await credential.forget() }
 
 describe("the phone's credential at boot", () => {
   test("a relay page fragment alone cannot create a phone key or replace a remembered device", async () => {
     const held = store(remembered)
     let exchanges = 0
+    const credential = credentialOn(held)
     const { result } = renderHook(() => usePhoneCredential({
-      credential: credentialOn(held), fetch: async () => { exchanges += 1; return Response.json({}) },
+      credential, forgetTrust: forgetTrustOf(credential),
+      fetch: async () => { exchanges += 1; return Response.json({}) },
       hash: "#pair=ABCD-EFGH", replaceHash: () => {}, userAgent: "iPhone",
       openClient: () => createFakeTendClient({ status: "connecting" }),
     }))
@@ -96,9 +105,10 @@ describe("the phone's credential at boot", () => {
       return Response.json({ deviceId: "dev-2" })
     }
     const held = store(remembered)
+    const credential = credentialOn(held)
     const { result } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(held),
+        credential, forgetTrust: forgetTrustOf(credential),
         fetch,
         hash: "#pair=ABCD-EFGH",
         replaceHash: () => order.push("strip"),
@@ -115,9 +125,10 @@ describe("the phone's credential at boot", () => {
 
   test("a remembered device opens the client at once; nothing remembered is the pairing screen", async () => {
     const clients: string[] = []
+    const credential = credentialOn(store(remembered))
     const { result } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(store(remembered)),
+        credential, forgetTrust: forgetTrustOf(credential),
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},
@@ -130,9 +141,10 @@ describe("the phone's credential at boot", () => {
     )
     await waitFor(() => expect(result.current.state.phase).toBe("paired"))
     expect(clients).toEqual(["dev-1"])
+    const emptyCredential = credentialOn(store())
     const empty = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(store()),
+        credential: emptyCredential, forgetTrust: forgetTrustOf(emptyCredential),
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},
@@ -160,7 +172,7 @@ describe("the phone's credential at boot", () => {
     const credential = createDeviceCredentialPort({ subtle, vault, store: store(), now: () => 0 })
     const { result } = renderHook(() =>
       usePhoneCredential({
-        credential,
+        credential, forgetTrust: forgetTrustOf(credential),
         fetch: async () => Response.json({ deviceId: "dev-2" }),
         hash: "#pair=ABCD-EFGH",
         replaceHash: () => {},
@@ -178,12 +190,15 @@ describe("the phone's credential at boot", () => {
     })
   })
 
-  test("a connectivity outage keeps the remembered device; only device-unpaired forgets it", async () => {
+  test("a connectivity outage keeps the remembered device; only HOME's unpaired or refused verdict forgets it", async () => {
     const held = store(remembered)
+    let forgets = 0
+    const credential = credentialOn(held)
     const client = createFakeTendClient({ status: "connecting" })
     const { result, rerender } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(held),
+        credential,
+        forgetTrust: async () => { forgets += 1; await credential.forget() },
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},
@@ -205,6 +220,7 @@ describe("the phone's credential at boot", () => {
     })
     expect(result.current.state.phase).toBe("paired")
     expect(held.held()).toEqual(remembered)
+    expect(forgets).toBe(0)
 
     act(() => {
       client.publish({
@@ -215,14 +231,58 @@ describe("the phone's credential at boot", () => {
     })
     await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
     expect(held.held()).toBeNull()
+    expect(forgets).toBe(1)
+  })
+
+  test("a refused session forgets every saved store and shows the QR without minting a key", async () => {
+    const clock = manualTimers({ startsAt: 0 })
+    const vault = createMemoryKeyVault()
+    let held: StoredDevice | null = null
+    const credential = createDeviceCredentialPort({
+      subtle: crypto.subtle, vault, store: { read: () => held, write: device => { held = device } }, now: clock.now,
+    })
+    const fingerprint = "a".repeat(32)
+    const device = await (await credential.enrol()).remember("dev-refused", { fingerprint })
+    let enrols = 0, forgets = 0
+    const counting: DeviceCredentialPort = {
+      ...credential,
+      enrol: async () => { enrols += 1; return credential.enrol() },
+    }
+    const fetch: FetchLike = async path => path === "/v1/session/nonce"
+      ? Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${fingerprint}` } })
+      : Response.json({ error: { code: "session-refused" } }, { status: 403 })
+    const client = createPageTendClient({
+      buildRule: sameVersion, isolatedViews: null, fetch,
+      timers: clock.timers, now: clock.now, leaseId: () => "lease",
+      session: createSessionPort({ fetch, credential: counting, device }),
+    })
+    const { result } = renderHook(() => usePhoneCredential({
+      credential: counting,
+      forgetTrust: async () => { forgets += 1; await credential.forget() },
+      fetch,
+      hash: "",
+      replaceHash: () => {},
+      userAgent: "iPhone",
+      openClient: () => client,
+    }))
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+    await act(async () => { await client.start() })
+    await waitFor(() => expect(result.current.state.phase).toBe("unpaired"))
+    expect(forgets).toBe(1)
+    expect(enrols).toBe(0)
+    expect(held).toBeNull()
+    expect(await vault.load("dev-refused")).toBeNull()
+    await client.stop()
   })
 
   test("a ready phone world with no stations and no machines is still paired: an empty home is not a lost credential", async () => {
     const held = store(remembered)
+    const credential = credentialOn(held)
     const client = createFakeTendClient({ status: "connecting" })
     const { result, rerender } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(held),
+        credential,
+        forgetTrust: forgetTrustOf(credential),
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},
@@ -266,10 +326,12 @@ describe("the phone's credential at boot", () => {
 
   test("an app too old for the daemon's proof keeps the device: the outdated screen, and no later refusal forgets it", async () => {
     const held = store(remembered)
+    const credential = credentialOn(held)
     const client = createFakeTendClient({ status: "connecting" })
     const { result, rerender } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(held),
+        credential,
+        forgetTrust: forgetTrustOf(credential),
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},
@@ -300,10 +362,12 @@ describe("the phone's credential at boot", () => {
     const held = store(remembered)
     const reloads: string[] = []
     const skewStore = new Map<string, string>()
+    const credential = credentialOn(held)
     const client = createFakeTendClient({ status: "connecting" })
     const { result, rerender } = renderHook(() =>
       usePhoneCredential({
-        credential: credentialOn(held),
+        credential,
+        forgetTrust: forgetTrustOf(credential),
         fetch: async () => Response.json({}, { status: 500 }),
         hash: "",
         replaceHash: () => {},

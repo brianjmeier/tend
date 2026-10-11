@@ -228,8 +228,21 @@ describe("the session port", () => {
       paths.push(path)
       return Response.json({ nonce: "n-1" }, { headers: { "tend-line-audience": `home.${HOME.fingerprint}` } })
     }, credential, device })
-    expect(await port.open()).toEqual({ kind: "refused" })
+    expect(await port.open()).toEqual({ kind: "unavailable" })
     expect(paths).toEqual(["/v1/session/nonce"])
+  })
+
+  test("a missing local key opens as unavailable, and a 403 from HOME as refused", async () => {
+    const { credential, device } = await enrolledKey()
+    const answers = (credentialWithKey: ReturnType<typeof credentialFor>) => createSessionPort({
+      fetch: async path => path === "/v1/session/nonce"
+        ? nonceAnswer()
+        : Response.json({ error: { code: "session-refused" } }, { status: 403 }),
+      credential: credentialWithKey,
+      device,
+    })
+    expect(await answers(credentialFor(fakeSubtle().subtle)).open()).toEqual({ kind: "unavailable" })
+    expect(await answers(credential).open()).toEqual({ kind: "refused" })
   })
 
   test("a malformed successful session answer is unreachable", async () => {

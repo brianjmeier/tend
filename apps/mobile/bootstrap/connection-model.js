@@ -115,4 +115,10 @@ export const createDestinationStore = (storage, relayOrigin) => ({
     storage.removeItem(ADDRESS_KEY);
     if (homeRouteOf(destination, relayOrigin) !== null) storage.setItem(HOME_KEY, JSON.stringify(destination));
   },
+  forget: () => {
+    storage.removeItem(SEALED_KEY);
+    storage.removeItem(HOME_KEY);
+    storage.removeItem(MACHINES_KEY);
+    storage.removeItem(ADDRESS_KEY);
+  },
 });

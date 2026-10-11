@@ -290,18 +290,26 @@ test("repeated protected refusal after a successful proof is bounded and cannot 
   } finally { await client.stop() }
 })
 
-test("a refused fresh proof stays unavailable with its key, then the ordinary retry heals it", async () => {
-  const { world, clock, client, credential, device } = await retainedKeyWorld()
+test("a session answering 403 session-refused reports the unpaired issue once and stops renewing", async () => {
+  const { world, clock, client, calls } = await retainedKeyWorld()
   world.refused = true
+  const reported: string[] = []
+  client.subscribe(() => {
+    const state = client.getState()
+    if (state.status === "unavailable") reported.push(state.issue.code)
+  })
   try {
-    await client.start(); await until(() => client.getState().status === "unavailable")
-    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: "daemon-unavailable" } })
-    expect(credential.remembered()).toEqual(device)
-    world.refused = false
+    await client.start()
+    await until(() => client.getState().status === "unavailable")
+    expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: DEVICE_UNPAIRED_CODE } })
+    expect(world.proofs).toBe(1)
+    expect(calls.filter(call => call.path === "/v1/board/stream")).toEqual([])
+    expect(reported).toEqual([DEVICE_UNPAIRED_CODE])
     await clock.next()
-    await until(() => client.getState().status === "ready")
-    expect(world.verified).toBe(1)
-    expect(credential.remembered()).toEqual(device)
+    await settle()
+    expect(world.proofs).toBe(1)
+    expect(calls.filter(call => call.path === "/v1/board/stream")).toEqual([])
+    expect(reported).toEqual([DEVICE_UNPAIRED_CODE])
   } finally { await client.stop() }
 })
 

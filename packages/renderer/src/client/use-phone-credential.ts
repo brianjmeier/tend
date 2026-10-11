@@ -64,6 +64,7 @@ export const UNPAIRED_SENTENCE = "This device is no longer paired."
 
 export interface PhoneCredentialPorts {
   readonly credential: DeviceCredentialPort
+  readonly forgetTrust: () => Promise<void>
   readonly fetch: FetchLike
   /** The page's hash at boot; stripped through `replaceHash` once read. */
   readonly hash: string
@@ -93,7 +94,18 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
   const portsRef = useRef(ports)
   portsRef.current = ports
 
-  const exchange = useCallback(async (code: string, fingerprint: string | null = null) => {
+  const unpair = useCallback((refusal: string | null) => {
+    void (async () => {
+      try {
+        await portsRef.current.forgetTrust()
+      } catch (error) {
+        console.error("[tend] the saved trust could not be forgotten:", error)
+      }
+      setState({ phase: "unpaired", refusal, pending: false })
+    })()
+  }, [])
+
+  const exchange = useCallback(async (code: string, fingerprint: string | null) => {
     try {
       const { fetch: doFetch, credential, userAgent, maxTouchPoints, openClient } = portsRef.current
       const enrolment = await credential.enrol()
@@ -110,16 +122,12 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
         )
         setState({ phase: "paired", device, client: openClient(device) })
       } else {
-        setState({ phase: "unpaired", refusal: outcome.message, pending: false })
+        unpair(outcome.message)
       }
     } catch (error) {
-      setState({
-        phase: "unpaired",
-        refusal: error instanceof Error ? error.message : String(error),
-        pending: false,
-      })
+      unpair(error instanceof Error ? error.message : String(error))
     }
-  }, [])
+  }, [unpair])
 
   useEffect(() => {
     const { hash, replaceHash, credential, openClient, takePairingInvitation } = portsRef.current
@@ -140,11 +148,6 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     })()
     return () => { live = false }
   }, [exchange])
-
-  const unpair = useCallback((refusal: string | null) => {
-    void portsRef.current.credential.forget()
-    setState({ phase: "unpaired", refusal, pending: false })
-  }, [])
 
   /* Is this page still the daemon's? Only the client's refusals say:
      device-unpaired forgets the device; a build skew reloads the page once;

@@ -59,6 +59,10 @@ export const readHomeMachineCatalog = (storage: Storage, expectedFingerprint?: s
   } catch { return null }
 }
 
+export const forgetHomeMachineCatalog = (storage: Storage): void => {
+  try { storage.removeItem(CATALOG_KEY) } catch { }
+}
+
 const nativeApiBase = (baseUrl: string, trustedOrigin: string): URL => {
   const refused = () => new Error("The native machine API origin was refused.")
   try {

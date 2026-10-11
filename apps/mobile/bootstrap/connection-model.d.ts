@@ -20,6 +20,7 @@ export function createDestinationStore(storage: Storage, relayOrigin: string): {
   machines(): SealedDestination[]
   rememberMachines(lines: readonly SealedDestination[]): void
   remember(destination: SealedDestination): void
+  forget(): void
 }
 
 export function pageDestination(input: { base: string; address: string }): PageDestination | null

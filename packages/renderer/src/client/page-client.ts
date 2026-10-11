@@ -222,9 +222,12 @@ export const createPageTendClient = (
             onUnpaired()
             return false
           case "refused":
+            onUnpaired()
             return false
           case "outdated":
             onOutdated()
+            return false
+          case "unavailable":
             return false
           case "unreachable":
             return false

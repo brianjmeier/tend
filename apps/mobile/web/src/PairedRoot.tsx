@@ -13,8 +13,8 @@ import { Opening } from "../../../../packages/renderer/src/shell/Opening"
 import { Icon } from "../../../../packages/kit/src/index"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { MobilePairingScreen } from "./MobilePairingScreen"
-import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog, type MountedMachineCatalog } from "./machine-destinations"
-import type { SealedDestination } from "../../bootstrap/connection-model.js"
+import { rememberHomeMachineLines, readHomeMachineCatalog, fetchFromMountedDestination, decodeMountedMachineCatalog, forgetHomeMachineCatalog, type MountedMachineCatalog } from "./machine-destinations"
+import { createDestinationStore, type SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 import { sameVersion } from "../../../../packages/protocol/src/build-version"
@@ -30,6 +30,7 @@ export interface PairedRootPorts {
   readonly storage?: Storage
   readonly syncNativeDestinations?: (home: SealedDestination, machines: readonly SealedDestination[]) => Promise<void>
   readonly mountNativeDestinations?: () => Promise<MountedMachineCatalog | null>
+  readonly forgetNativeTrust: () => Promise<void>
   /** The page's hash at boot, and how to strip it once read. */
   readonly hash: string
   readonly replaceHash: () => void
@@ -70,6 +71,9 @@ export const pagePorts = (page: Window): Omit<PairedRootPorts, "credential"> => 
   mountNativeDestinations: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
     ? async () => await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|mount_destinations") as MountedMachineCatalog | null
     : undefined,
+  forgetNativeTrust: typeof (page as Window & { __TAURI__?: { core?: { invoke?: unknown } } }).__TAURI__?.core?.invoke === "function"
+    ? async () => { await (page as Window & { __TAURI__: { core: { invoke: (command: string) => Promise<unknown> } } }).__TAURI__.core.invoke("plugin:pairing|forget_trust") }
+    : async () => {},
   reload: () => page.location.reload(),
   skewStore: page.sessionStorage,
   hash: page.location.hash,
@@ -134,8 +138,17 @@ export const createPairedInstallationClient = (ports: PairedRootPorts, device: S
 }
 
 export function PairedRoot(ports: PairedRootPorts) {
+  const forgetTrust = async (): Promise<void> => {
+    await ports.credential.forget()
+    if (ports.storage !== undefined) {
+      createDestinationStore(ports.storage, ports.browser.location.origin).forget()
+      forgetHomeMachineCatalog(ports.storage)
+    }
+    await ports.forgetNativeTrust()
+  }
   const pairing = usePhoneCredential({
     credential: ports.credential,
+    forgetTrust,
     fetch: ports.fetch,
     openClient: (device) => createPairedInstallationClient(ports, device),
     ...(ports.reload === undefined ? {} : { reload: ports.reload }),

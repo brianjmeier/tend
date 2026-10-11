@@ -76,4 +76,21 @@ describe("remembered destination", () => {
       expect(store.home()).toBeNull();
     } finally { await window.happyDOM.close(); }
   });
+
+  test("forget removes exactly the destination keys and leaves an unrelated key", async () => {
+    const window = new Window();
+    try {
+      const store = createDestinationStore(window.localStorage, relay);
+      store.remember(homeLine);
+      store.rememberMachines([machineLine, peerLine]);
+      window.localStorage.setItem("tend.address", "https://relay.example/r/x/");
+      window.localStorage.setItem("tend.unrelated", "keep me");
+      store.forget();
+      expect(window.localStorage.getItem("tend.line")).toBeNull();
+      expect(window.localStorage.getItem("tend.home-line")).toBeNull();
+      expect(window.localStorage.getItem("tend.machine-lines")).toBeNull();
+      expect(window.localStorage.getItem("tend.address")).toBeNull();
+      expect(window.localStorage.getItem("tend.unrelated")).toBe("keep me");
+    } finally { await window.happyDOM.close(); }
+  });
 });
