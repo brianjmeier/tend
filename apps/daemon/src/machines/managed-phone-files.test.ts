@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
-import { managedPhoneFilesCommand } from "./managed-phone-files"
+import { managedPhoneFilesCommand, endpointKeyCommand, routeFromEndpointKeyAnswer } from "./managed-phone-files"
 import { mintSealKey } from "../phone/seal"
 const sourceLauncher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 
@@ -73,4 +73,38 @@ test("rollback accepts only the machine's valid added seal and refuses unsafe fi
     await writeFile(join(root, "relay.url"), relay, { mode: 0o644 })
     expect((await run(root, "prepare", gateway, relay, credential)).exitCode).not.toBe(0)
   } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("the endpoint key command builds the exact launcher argv and refuses unsafe input", () => {
+  const input = {
+    runtimePath: "/runtime/tend",
+    stateDirectory: "/home/me/state",
+    ownerUid: "1000",
+    machineId: "brian@dev.internal",
+    installationId: "a".repeat(26),
+    action: "mint" as const,
+  }
+  expect(endpointKeyCommand(input)).toEqual([
+    "/runtime/tend", "--managed-phone-maintenance-v1", "endpoint-key",
+    "/home/me/state", "1000", "brian@dev.internal", "a".repeat(26), "mint",
+  ])
+  const refused = [
+    { ...input, stateDirectory: "relative/state" },
+    { ...input, ownerUid: "01" },
+    { ...input, ownerUid: "-1" },
+    { ...input, machineId: "local" },
+    { ...input, installationId: "short" },
+  ]
+  for (const candidate of refused) expect(() => endpointKeyCommand(candidate)).toThrow()
+})
+
+test("an endpoint key answer parses only the exact reported line", () => {
+  const route = "a".repeat(26)
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route}\n`)).toBe(route)
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route}`)).toBeUndefined()
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route}\nextra`)).toBeUndefined()
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route} extra\n`)).toBeUndefined()
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route.slice(0, 25)}\n`)).toBeUndefined()
+  expect(routeFromEndpointKeyAnswer(`endpoint-key-v1 ${route.toUpperCase()}\n`)).toBeUndefined()
+  expect(routeFromEndpointKeyAnswer("endpoint-key-v1\n")).toBeUndefined()
 })

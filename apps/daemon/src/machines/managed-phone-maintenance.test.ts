@@ -1,10 +1,15 @@
 import { createHash } from "node:crypto"
 import { expect, test } from "bun:test"
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { chmod, lstat, mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
+import { routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
+
+const MACHINE = "brian@dev.internal"
+const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
+const OTHER_MACHINE = "brian@another.internal"
 
 const launcher = new URL("../../../../tooling/build/linux-runtime-launcher.ts", import.meta.url).pathname
 const command = async (operation: string, args: readonly string[], stdin?: string) => {
@@ -93,5 +98,67 @@ test("existing-route adoption proves private credential, relay and seal without 
     await writeFile(join(state, "gateway.json"), JSON.stringify(gateway), { mode: 0o600 })
     await writeFile(join(root, "managed-phone-activation-v1.intent"), "pending", { mode: 0o600 })
     expect((await prove(fingerprint)).code).not.toBe(0)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("the devbox mints its own endpoint key only inside an activation and reports only its route", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  const keyPath = join(state, "machine-endpoint-v2.json")
+  try {
+    const absent = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
+    expect(absent.code).not.toBe(0)
+    expect(await readdir(state)).toEqual([])
+    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    const minted = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
+    expect(minted.code).toBe(0)
+    expect(minted.stdout).toMatch(/^endpoint-key-v1 [a-z2-7]{26}\n$/)
+    const document = JSON.parse(await readFile(keyPath, "utf8"))
+    expect((await lstat(keyPath)).mode & 0o777).toBe(0o600)
+    expect(await routeIdOf(crypto.subtle, document.relayKey.publicJwk)).toBe(minted.stdout.slice("endpoint-key-v1 ".length, -1))
+    expect(minted.stdout).not.toContain(document.relayKey.privateJwk.d)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a second mint and a read report the same route and leave the key untouched", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-again-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  const keyPath = join(state, "machine-endpoint-v2.json")
+  try {
+    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    const minted = await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])
+    expect(minted.code).toBe(0)
+    const bytes = await readFile(keyPath)
+    expect(await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])).toEqual(minted)
+    expect(await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "read"])).toEqual(minted)
+    expect(await readFile(keyPath)).toEqual(bytes)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
+test("a key for another machine, a symlinked key and a stale incoming file are handled", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-foreign-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  const keyPath = join(state, "machine-endpoint-v2.json")
+  try {
+    await writeFile(join(root, "managed-phone-activation-v1.intent"), "activation\n", { mode: 0o600 })
+    expect((await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])).code).toBe(0)
+    expect((await command("endpoint-key", [state, uid, OTHER_MACHINE, INSTALLATION, "read"])).code).not.toBe(0)
+
+    const source = join(root, "elsewhere.json")
+    await writeFile(source, await readFile(keyPath), { mode: 0o600 })
+    await rm(keyPath)
+    await symlink(source, keyPath)
+    expect((await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "read"])).code).not.toBe(0)
+    await rm(keyPath)
+
+    await writeFile(`${keyPath}.incoming`, "stale\n", { mode: 0o600 })
+    expect((await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "mint"])).code).toBe(0)
+    expect(await readdir(state)).toEqual(["machine-endpoint-v2.json"])
   } finally { await rm(root, { recursive: true, force: true }) }
 })

@@ -9,6 +9,14 @@ import { basename, dirname, resolve } from "node:path"
 import { isRemoteMachineId } from "./machine-id"
 import { sealFingerprint } from "../phone/seal"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
+import { mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
+import {
+  encodeMachineEndpointKey,
+  machineEndpointKeyPath,
+  readMachineEndpointKey,
+  routeOfMachineEndpointKey,
+  type MachineEndpointKey,
+} from "./machine-endpoint-key"
 
 const UID = /^(0|[1-9][0-9]{0,9})$/
 const DIGEST = /^[0-9a-f]{64}$/
@@ -266,6 +274,41 @@ const phoneFiles = async (args: readonly string[]): Promise<void> => {
 }
 
 
+const ENDPOINT_KEY_BYTES = 8 * 1024
+
+const markerPresent = async (path: string): Promise<boolean> => {
+  try { return (await lstat(path)).isFile() }
+  catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return false; throw error }
+}
+
+const endpointKey = async (args: readonly string[]): Promise<void> => {
+  if (args.length !== 5) refused()
+  const [state, uidText, machineId, installationId, action] = args as [string, string, string, string, string]
+  if (!privatePath(state) || !state.endsWith("/state") || !UID.test(uidText) ||
+      !isRemoteMachineId(machineId) || !isHomeId(installationId) || !["mint", "read"].includes(action)) refused()
+  await noInput()
+  const uid = Number(uidText)
+  await privateDirectory(state, uid)
+  const standing = await readMachineEndpointKey({ stateDirectory: state, expected: { machineId, installationId } })
+  if (standing !== undefined) {
+    process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(crypto.subtle, standing)}\n`)
+    return
+  }
+  if (action === "read") refused()
+  if (!(await markerPresent(`${dirname(state)}/managed-phone-activation-v1.intent`))) refused()
+  const path = machineEndpointKeyPath(state)
+  const incoming = `${path}.incoming`
+  try { await stableFile(incoming, uid, ENDPOINT_KEY_BYTES); await unlink(incoming) }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+  const key: MachineEndpointKey = { version: 2, machineId, installationId, relayKey: await mintRelayKey(crypto.subtle) }
+  const handle = await open(incoming, "wx", 0o600)
+  try { await handle.writeFile(encodeMachineEndpointKey(key)); await handle.sync() } finally { await handle.close() }
+  await rename(incoming, path)
+  const directory = await open(state, "r")
+  try { await directory.sync() } finally { await directory.close() }
+  process.stdout.write(`endpoint-key-v1 ${await routeOfMachineEndpointKey(crypto.subtle, key)}\n`)
+}
+
 /** Same-authority adoption of a phone route that already exists. No grant
  * snapshot, home identity, credential or seal is created by this operation. */
 const existingPhoneRoute = async (args: readonly string[]): Promise<void> => {
@@ -519,6 +562,7 @@ export const runManagedPhoneMaintenance = async (operation: string | undefined, 
       if (args.length !== 3) refused()
       return phoneFiles([args[0]!, args[1]!, "prove", args[2]!])
     }
+    case "endpoint-key": return endpointKey(args)
     case "existing-phone-route": return existingPhoneRoute(args)
     case "recovery-read": return recoveryRead(args)
     case "probe-artifact": return probeArtifact(args)
