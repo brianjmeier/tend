@@ -92,3 +92,21 @@ pairs per theme and all 58 pass. Isolated station frames now paint in the host's
 appearance. The PWA manifest (`packages/renderer/public/manifest.webmanifest`)
 still names `#191712` for its splash and theme colour; a manifest takes one value,
 so F1-D picks it with the switch.
+
+## After F1-D, the switch (2026-10-10)
+
+Light and dark now carry the approved values. Two values moved from the
+specimen board to meet floors earlier rulings set: the conversation turn
+(`#f0edf2` light, `#36303d` dark, 1.15:1 and 1.22:1 from the surface) and dark
+faint (`#a9a0b1`, 6.2:1); light faint stays equal to muted. Surfaces stay flat
+(one value for paper, surface and card). `accent` became the plum focus colour;
+the primary button moved onto `control`, status chips onto the new green and
+amber washes, and the board onto plum `#7a5c92` / `#c6a9de`. Metadata is 12px.
+
+The F1-C `selection` role duplicated `selected` and shadowed the text-selection
+highlight in dark; it is removed and the highlight restored.
+
+Measured: the contrast gate passes 31 pairs per theme (62 of 62). axe
+`color-contrast` falls from 26 nodes to 9, and all 9 are the faded
+`opacity-60` row (finding 4, F2-2). Findings 2 and 3 are closed. Other rules
+are unchanged.

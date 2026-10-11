@@ -201,7 +201,7 @@ export function KitSheet({ appearance }: { readonly appearance: "light" | "dark"
             <div className="h-[52px] w-[150px] rounded-card bg-surface shadow-pop" />
             <div className="h-[52px] w-[150px] rounded-card bg-selected" />
             <span className="text-meta text-muted">
-              line 8% · line-strong 14% (dark 10% · 16%) · resting = deeper paper · popover = shadow + 6% ring · selected = 6% ink wash · dark card #25252a, no shadow
+              line and line-strong are opaque tints · popover = shadow + 6% ring · selected = lavender tint · dark has no card shadow
             </span>
           </Line>
         </Sec>

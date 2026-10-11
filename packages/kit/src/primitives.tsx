@@ -179,7 +179,7 @@ const PRESS_LOOK: Readonly<Record<PressKind, string>> = {
   quiet: "bg-transparent text-ink border-line-strong enabled:hover:bg-hover",
   ghost: "bg-transparent text-muted border-transparent enabled:hover:bg-hover",
   danger: "bg-transparent text-red border-line-strong enabled:hover:bg-hover",
-  accent: "bg-accent text-accent-foreground border-transparent",
+  accent: "bg-control text-control-ink border-transparent enabled:hover:bg-control-hover",
 }
 
 export const pressClass = (

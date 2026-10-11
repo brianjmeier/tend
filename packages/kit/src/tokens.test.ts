@@ -188,9 +188,15 @@ describe("dark structure (TDA-30 / TDA-31 / TDA-39)", () => {
     }
   })
 
-  test("dark edges read: line 18%, line-strong 26%, and no card shadow", () => {
-    expect(alphaOf(S2_DARK.line)).toBe(0.18)
-    expect(alphaOf(S2_DARK.line_strong)).toBe(0.26)
+  test("edges are opaque tints that step up from paper to line to line-strong, and dark has no card shadow", () => {
+    for (const palette of [S2_LIGHT, S2_DARK]) {
+      const paper = rgbOf(palette.paper)
+      const line = contrast(rgbOf(palette.line), paper)
+      const strong = contrast(rgbOf(palette.line_strong), paper)
+      expect(alphaOf(palette.line)).toBe(1)
+      expect(line).toBeGreaterThan(1.1)
+      expect(strong).toBeGreaterThan(line)
+    }
     expect(S2_DARK.shadow).toBe("none")
   })
 })

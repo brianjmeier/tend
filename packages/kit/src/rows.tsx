@@ -1135,12 +1135,12 @@ export const isQuietWord = (state: LifeState): boolean => state === "working" ||
 export function StateChip({ state, children }: { readonly state: LifeState; readonly children: ReactNode }) {
   const look =
     state === "needs"
-      ? "bg-[color-mix(in_srgb,var(--color-amber)_10%,transparent)] text-amber"
+      ? "bg-amber-wash text-amber"
       : state === "broken"
-        ? "bg-[color-mix(in_srgb,var(--color-red)_10%,transparent)] text-red"
+        ? "bg-red-wash text-red"
         : isQuiet(state) || state === "returned"
           ? "bg-hover text-muted"
-          : "bg-[color-mix(in_srgb,var(--color-green)_10%,transparent)] text-green"
+          : "bg-green-wash text-green"
   return (
     <span data-state-chip={state} className={cx("inline-flex h-[18px] flex-none items-center gap-[3px] whitespace-nowrap rounded-chip px-[6px] text-fact font-medium", look)}>
       {state === "returned" ? <Icon name="check" size={11} stroke={2.4} /> : null}

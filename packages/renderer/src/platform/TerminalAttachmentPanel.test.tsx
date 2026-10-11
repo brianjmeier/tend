@@ -43,8 +43,8 @@ describe("live terminal rendering", () => {
 
     try {
       expect(terminal.options.theme).toMatchObject({
-        background: "#ffffff",
-        foreground: "#1a1a1c",
+        background: "#fffefd",
+        foreground: "#292430",
       })
       expect(terminal.options.theme?.red).toBeUndefined()
       expect(terminal.options.minimumContrastRatio).toBe(1)
@@ -58,8 +58,8 @@ describe("live terminal rendering", () => {
 
     try {
       expect(terminal.options.theme).toMatchObject({
-        background: "#202022",
-        foreground: "#f2f2f4",
+        background: "#26222b",
+        foreground: "#f0ebf2",
       })
       expect(terminal.options.theme?.red).toBeUndefined()
       expect(terminal.options.minimumContrastRatio).toBe(1)
@@ -73,7 +73,7 @@ describe("live terminal rendering", () => {
 
     try {
       applyTerminalAppearance(terminal, "dark")
-      expect(terminal.options.theme?.background).toBe("#202022")
+      expect(terminal.options.theme?.background).toBe("#26222b")
       expect(terminal.options.minimumContrastRatio).toBe(1)
     } finally {
       terminal.dispose()
