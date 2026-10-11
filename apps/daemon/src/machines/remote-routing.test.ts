@@ -89,6 +89,7 @@ const world = (options?: {
   readonly admitAgentAction?: AdmitRemoteAgentAction
   readonly projectAgentActions?: Parameters<typeof createRemoteProcedureRouter>[0]["projectAgentActions"]
   readonly report?: Parameters<typeof createRemoteProcedureRouter>[0]["report"]
+  readonly stream?: boolean
 }) => {
   const merger = createInstallationView({ local: localSource })
   const remoteMachine = merger.machine("brian@dev.internal", "dev-brian")
@@ -125,9 +126,13 @@ const world = (options?: {
     deadlineMs?: number
   }> = []
   const client: DaemonChannelClient = {
-  openConversationStream: async () => {
-    throw new Error("no conversation stream in this fixture")
-  },
+    openConversationStream: async (sessionId) => {
+      if (options?.stream !== true) {
+        throw new Error("no conversation stream in this fixture")
+      }
+      remoteCalls.push({ name: "conversation.stream", input: { sessionId } })
+      return new ReadableStream<Uint8Array>({ start: controller => controller.close() })
+    },
     rpc: async (name, input, callOptions) => {
       remoteCalls.push({
         name,
@@ -283,7 +288,7 @@ const world = (options?: {
     localFacts: (stationId) =>
       stationId === "local" ? { machine: "local", terminal: "fake" } : undefined,
   })
-  return { localCalls, merger, remoteCalls, routed }
+  return { localCalls, merger, remote, remoteCalls, routed }
 }
 
 test("agent discovery narrows remote actions with the local daemon's exact current grants", async () => {
@@ -3064,4 +3069,66 @@ test("an account verb goes to the machine it names, and stays here for the local
     { name: "accounts.signIn.begin", input: { machine: "brian@dev.internal", program: "claude-code", name: "work" } },
   ])
   expect(localCalls).toEqual([{ name: "accounts.add", input: { machine: "local", program: "codex", name: "spare" } }])
+})
+
+test("a peer's read, action, stream and upload cross the channel with no relay", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-routing-topology-"))
+  const readingSocket = join(root, "reading.sock")
+  const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+    stateDirectory: join(root, "reading"),
+  })
+  const { localCalls, merger, remote, remoteCalls, routed } = world({ stream: true })
+  const readingServer = await startDaemonServer({
+    randomId: TEST_IDS,
+    clock: testClock({ startsAt: 0 }),
+    scope: runtime.scope("services"),
+    socketPath: readingSocket,
+    writer: readingWriter,
+    procedures: routed.procedures,
+    conversationStreamProxy: async (sessionId, scope) => {
+      const owner = merger.sessionOwner(sessionId)
+      if (owner.kind !== "machine" || owner.machineId === "local") return undefined
+      return remote.clientForMachine(owner.machineId)?.openConversationStream(sessionId, scope)
+    },
+  })
+  const unixFetch = fetch as typeof fetch & {
+    (
+      url: string | URL | Request,
+      init: RequestInit & { readonly unix: string },
+    ): Promise<Response>
+  }
+
+  try {
+    const execution = {
+      retainedInvocationId: "invocation-1",
+      caller: { kind: "user" as const },
+    }
+    await routed.procedures["requests.list"]!({ stationId: "workers" }, execution)
+    await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, execution)
+    const stream = await unixFetch(
+      "http://tend.local/v1/sessions/session-remote/conversation/stream",
+      { unix: readingSocket },
+    )
+    expect(stream.status).toBe(200)
+    await stream.body?.cancel()
+    await routed.procedures["machines.upload.append"]!({
+      machine: "brian@dev.internal",
+      upload: "u-remote",
+      offset: 0,
+      data: "cG5n",
+    }, execution)
+
+    expect(remoteCalls.map(({ name }) => name)).toEqual([
+      "requests.list",
+      "actions.workers.run",
+      "conversation.stream",
+      "machines.upload.append",
+    ])
+    expect(localCalls).toEqual([])
+  } finally {
+    await readingServer.stop()
+    merger.stop()
+    await readingWriter.close()
+    await rm(root, { recursive: true, force: true })
+  }
 })
