@@ -42,8 +42,26 @@ test("a pre-cutover stored relay with /hosts reads as its origin", async () => {
   expect(await relayUrlForStateDirectory(directory, {})).toBe("wss://stored.example")
 })
 
+test("a plain WebSocket relay is refused unless it is loopback", () => {
+  const refusal = "A relay is a WebSocket origin — wss://host, or ws:// on this computer."
+  expect(() => relayOriginOf("ws://relay.example")).toThrow(refusal)
+  expect(relayOriginOf("ws://127.0.0.1:7430")).toBe("ws://127.0.0.1:7430")
+  expect(relayOriginOf("ws://localhost:7430")).toBe("ws://localhost:7430")
+  expect(relayOriginOf("ws://[::1]:7430")).toBe("ws://[::1]:7430")
+  expect(relayOriginOf("wss://relay.example")).toBe("wss://relay.example")
+})
+
+test("a saved relay naming the retired Worker reads as unset", async () => {
+  const directory = await world()
+  await writeFile(join(directory, "relay.url"), "wss://tend-relay.tend-relay.workers.dev/hosts\n")
+  expect(await relayUrlForStateDirectory(directory, {})).toBe(DEFAULT_RELAY_URL)
+  expect(await relayUrlForStateDirectory(directory, {
+    TEND_RELAY_URL: "wss://tend-relay.tend-relay.workers.dev/hosts",
+  })).toBe(DEFAULT_RELAY_URL)
+})
+
 test("a relay with another path, a query, credentials or a non-WebSocket scheme is refused", () => {
   for (const refused of ["wss://h/other", "wss://h/?x=1", "wss://u:p@h", "https://h"]) {
-    expect(() => relayOriginOf(refused)).toThrow("A relay is a WebSocket origin — wss://host.")
+    expect(() => relayOriginOf(refused)).toThrow("A relay is a WebSocket origin — wss://host, or ws:// on this computer.")
   }
 })

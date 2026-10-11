@@ -31,6 +31,7 @@ import {
   createLivePairingCode,
   DEFAULT_GATEWAY_PORT,
   decodeGatewayDocument,
+  decodeRelayUrl,
   discoverGatewayAddresses,
   encodeGatewayDocument,
   explicitBindAddress,
@@ -1060,6 +1061,23 @@ describe("the home link on the host", () => {
     expect(back.away?.relay).toBe("wss://relay.test/hosts")
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).relayUrl).toBeUndefined()
     await again.stop()
+  })
+
+  test("a gateway document naming the retired Worker has no relay choice", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-retired-"))
+    await writeFile(join(directory, "gateway.json"), JSON.stringify({
+      enabled: false,
+      port: DEFAULT_GATEWAY_PORT,
+      devices: [],
+      relayUrl: "wss://tend-relay.tend-relay.workers.dev/hosts",
+    }))
+    const gateway = await createPhoneGateway({ lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
+    scope: fixtureScope(), placement: "relay-only",
+      document: gatewayDocumentAt(directory),
+    })
+    expect(gateway.status().relayUrl).toBeNull()
+    await gateway.stop()
+    expect(decodeRelayUrl("ws://relay.example")).toBeUndefined()
   })
 
   test("a new key unpairs every phone, mints a fresh code, and redials with the new fingerprint", async () => {

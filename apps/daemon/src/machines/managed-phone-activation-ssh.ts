@@ -8,7 +8,7 @@ import type { ActiveGenerationIdentity } from "./provision-activation-filesystem
 import { deriveArtifactGeneration, type LinuxArtifactDescriptor } from "./artifact-generation"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
 import { gatewayDocumentAt, encodeGatewayDocument, type HomeGrantLease } from "../phone/phone-gateway"
-import { relayUrlForStateDirectory } from "../phone/relay-url"
+import { relayOriginOf, relayUrlForStateDirectory } from "../phone/relay-url"
 import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import { openMachineEndpointLedger, recordedRouteOf, type MachineEndpointLedgerOwner, type MachineEndpointIntent } from "./machine-endpoint-ledger"
 import { runManagedPhoneActivation, runPendingPhoneReproof, runPendingPhoneRetreat,
@@ -255,11 +255,7 @@ export const activateManagedPhoneOverSsh = async (input: ManagedPhoneActivationS
     }
   }
   const relayUrl = input.relayUrl ?? await relayUrlForStateDirectory(input.stateDirectory, process.env)
-  const relay = new URL(relayUrl)
-  if (relay.protocol !== "wss:" &&
-      !(relay.protocol === "ws:" && ["localhost", "127.0.0.1", "[::1]"].includes(relay.hostname))) {
-    throw new Error("The machine relay must use TLS unless it is loopback.")
-  }
+  relayOriginOf(relayUrl)
   const ledger = await (input.endpointLedgers?.forInstallation(home.id) ?? openMachineEndpointLedger({ stateDirectory: input.stateDirectory, installationId: home.id }))
   const prior = ledger.entries().find(entry => entry.machineId === connection.id)
   if (prior !== undefined && prior.route.kind === "recorded" &&

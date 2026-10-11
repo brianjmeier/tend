@@ -24,7 +24,7 @@ import {
   sessionCookieOf,
 } from "./device-sessions"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
-import { relayOriginOf } from "./relay-url"
+import { isRetiredRelayOrigin, relayOriginOf } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
 import type { PhoneHomePlacement } from "./phone-home-placement"
@@ -107,7 +107,8 @@ export type PhoneGrantConvergence = {
 export const decodeRelayUrl = (value: unknown): string | undefined => {
   if (typeof value !== "string") return undefined
   try {
-    return relayOriginOf(value.trim())
+    const origin = relayOriginOf(value.trim())
+    return isRetiredRelayOrigin(origin) ? undefined : origin
   } catch {
     return undefined
   }

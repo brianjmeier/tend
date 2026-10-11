@@ -16,6 +16,7 @@ import type { Timers } from "../runtime/timers"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 export const DEFAULT_RELAY_URL = "wss://tend-door.tend-relay.workers.dev"
+export const RETIRED_RELAY_ORIGIN = "wss://tend-relay.tend-relay.workers.dev"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
 export const RELAY_LINK_SEND_CEILING_BYTES = ANSWER_SEND_CEILING_BYTES
 export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
@@ -40,9 +41,13 @@ import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
 
 const RELAY_ORIGIN_PATHS: readonly string[] = ["/", "/hosts"]
+const LOOPBACK_RELAY_HOSTS: readonly string[] = ["localhost", "127.0.0.1", "[::1]"]
+
+export const isRetiredRelayOrigin = (origin: string): boolean =>
+  origin === RETIRED_RELAY_ORIGIN
 
 export const relayOriginOf = (text: string): string => {
-  const refusal = "A relay is a WebSocket origin — wss://host."
+  const refusal = "A relay is a WebSocket origin — wss://host, or ws:// on this computer."
   let url: URL
   try {
     url = new URL(text.trim())
@@ -53,7 +58,10 @@ export const relayOriginOf = (text: string): string => {
   const carriesCredentials = url.username.length > 0 || url.password.length > 0
   const carriesQueryOrFragment = url.search.length > 0 || url.hash.length > 0
   const isOriginPath = RELAY_ORIGIN_PATHS.includes(url.pathname)
-  if (!isWebSocket || carriesCredentials || carriesQueryOrFragment || !isOriginPath) {
+  const isPlainWebSocket = url.protocol === "ws:"
+  const isLoopbackHost = LOOPBACK_RELAY_HOSTS.includes(url.hostname)
+  if (!isWebSocket || carriesCredentials || carriesQueryOrFragment || !isOriginPath ||
+      (isPlainWebSocket && !isLoopbackHost)) {
     throw new Error(refusal)
   }
   return `${url.protocol}//${url.host}`
