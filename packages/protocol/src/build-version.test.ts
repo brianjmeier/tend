@@ -4,6 +4,7 @@ import {
   compareBuildVersions,
   compareTendBuilds,
   describeBuildSkew,
+  isBelowFloor,
   parseBuildVersion,
   relateBuilds,
   sameBuild,
@@ -78,6 +79,16 @@ describe("build-version", () => {
 
   test("Tend's lineage refuses what is not a version", () => {
     expect(compareTendBuilds("alpha", "0.0.1-alpha.59")).toBeUndefined()
+  })
+
+  test("a build below the floor is below it; an incomparable build counts as below", () => {
+    expect(isBelowFloor("0.0.1-alpha.92", "0.0.1-alpha.93")).toBe(true)
+    expect(isBelowFloor("0.0.1-alpha.92+abcdef012345", "0.0.1-alpha.93")).toBe(true)
+    expect(isBelowFloor("0.1.96", "0.0.1-alpha.93")).toBe(true)
+    expect(isBelowFloor("nonsense", "0.0.1-alpha.93")).toBe(true)
+    expect(isBelowFloor("0.0.1-alpha.93", "0.0.1-alpha.93")).toBe(false)
+    expect(isBelowFloor("0.0.1-alpha.93+abcdef012345", "0.0.1-alpha.93")).toBe(false)
+    expect(isBelowFloor("0.0.1-alpha.100", "0.0.1-alpha.93")).toBe(false)
   })
 
   test("relateBuilds names the remote's side of the order", () => {

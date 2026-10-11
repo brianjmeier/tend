@@ -98,6 +98,11 @@ export const compareTendBuilds = (
   return compareBuildVersions(left, right)
 }
 
+export const isBelowFloor = (buildId: string, floor: string): boolean => {
+  const order = compareTendBuilds(buildId, floor)
+  return order === undefined || order < 0
+}
+
 export type BuildSkew = Readonly<{
   remoteBuildId: string
   localBuildId: string

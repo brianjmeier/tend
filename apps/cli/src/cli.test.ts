@@ -855,6 +855,7 @@ describe("rollback", () => {
       stateDirectory,
       applicationPath,
       launchAgentPath,
+      cutoverFloor: "0.1.0",
       files: nodeRollbackFiles,
       sleep: async () => {},
       stdout: (text) => out.push(text),
@@ -1018,6 +1019,43 @@ describe("rollback", () => {
       `tend: ${previous} is Tend 0.0.1-alpha.88, not ${TARGET}, which kept the state document.\n`,
     )
     expect(fixture.calls).toEqual([])
+  })
+
+  test("a rollback target older than the cutover is refused before anything moves", async () => {
+    const fixture = await rollbackFixture()
+    const io: RollbackIo = { ...fixture.io, cutoverFloor: FROM }
+    const before = await listing(fixture.stateDirectory)
+    const beforeSlot = join(fixture.stateDirectory, `state-document.json.before-${TARGET}`)
+
+    expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      `tend: Tend ${TARGET} predates ${FROM}, which moved phones to the new relay; Tend cannot roll back past it.\n`,
+    )
+    expect(fixture.calls).toEqual([])
+    expect(await readFile(join(fixture.stateDirectory, "state-document.json"), "utf8")).toBe(document(FROM, 50))
+    expect(await readFile(beforeSlot, "utf8")).toBe(document(TARGET, 40))
+    expect(await readFile(join(fixture.stateDirectory, "installs", "previous", "Tend.app", "build"), "utf8")).toBe(TARGET)
+    expect(await downgradeChoiceFor(fixture.stateDirectory, "brian@dev.internal").read()).toBeUndefined()
+    expect(await downgradeChoiceFor(fixture.stateDirectory, "brian@older.internal").read()).toBeUndefined()
+    expect(await listing(fixture.stateDirectory)).toEqual(before)
+  })
+
+  test("the remotes-only plan never downgrades a remote below the cutover", async () => {
+    const fixture = await rollbackFixture()
+    await rm(join(fixture.stateDirectory, `state-document.json.before-${TARGET}`))
+    await writeFile(join(fixture.stateDirectory, "state-document.json"), document(TARGET, 40))
+    const io: RollbackIo = { ...fixture.io, cutoverFloor: FROM }
+    const before = await listing(fixture.stateDirectory)
+
+    expect(await runTendRollback(["--yes"], io)).toBe(EXIT_REFUSED)
+
+    expect(fixture.err.join("")).toBe(
+      `tend: Tend ${TARGET} predates ${FROM}, which moved phones to the new relay; Tend cannot roll back past it.\n`,
+    )
+    expect(fixture.calls).toEqual([])
+    expect(await downgradeChoiceFor(fixture.stateDirectory, "brian@dev.internal").read()).toBeUndefined()
+    expect(await listing(fixture.stateDirectory)).toEqual(before)
   })
 
   test("an app move that fails after the daemon is booted out leaves Tend and its document in place, says so, and still relaunches it", async () => {

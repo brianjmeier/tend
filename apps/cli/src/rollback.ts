@@ -11,8 +11,8 @@ import {
   stateDocumentRolledBackPath,
 } from "../../daemon/src/state/state-document-store"
 import { decodeRemoteOwnershipLedger, REMOTE_OWNERSHIP_FILENAME } from "../../daemon/src/machines/remote-ownership-format"
-import { relateBuilds } from "../../../packages/protocol/src/build-version"
-import { isBuildIdentity, isRecord } from "../../../packages/protocol/src/wire-vocabulary"
+import { isBelowFloor, relateBuilds } from "../../../packages/protocol/src/build-version"
+import { isBuildIdentity, isRecord, TEND_CUTOVER_FLOOR } from "../../../packages/protocol/src/wire-vocabulary"
 import { EXIT_OK, EXIT_REFUSED, EXIT_USAGE } from "./tend-api"
 
 const BUNDLE_IDENTIFIER = "dev.michiadas.tend"
@@ -36,6 +36,7 @@ export type RollbackIo = Readonly<{
   stateDirectory: string
   applicationPath: string
   launchAgentPath: string
+  cutoverFloor: string
   files: RollbackFiles
   run: (argv: readonly string[]) => Promise<{ exitCode: number; stdout: string }>
   sleep: (ms: number) => Promise<void>
@@ -71,6 +72,7 @@ export const nodeRollbackIo = (): RollbackIo => {
     stateDirectory,
     applicationPath: "/Applications/Tend.app",
     launchAgentPath: join(homedir(), "Library", "LaunchAgents", `${DAEMON_LABEL}.plist`),
+    cutoverFloor: TEND_CUTOVER_FLOOR,
     files: nodeRollbackFiles,
     run: async (argv) => {
       const child = Bun.spawn([...argv], { stdin: "ignore", stdout: "pipe", stderr: "ignore" })
@@ -173,9 +175,21 @@ const planRollback = async (io: RollbackIo): Promise<RollbackPlan> => {
   const documentPath = stateDocumentGenerationPath(state, 0)
   const current = factsOf(documentPath, await io.files.readText(documentPath))
   const target = slots[0] === undefined ? undefined : stateDocumentBeforeSlotBuild(slots[0])
+  if (target !== undefined && isBelowFloor(target, io.cutoverFloor)) {
+    throw new RollbackRefusal(
+      `Tend ${target} predates ${io.cutoverFloor}, which moved phones to the new relay; Tend cannot roll back past it.`,
+    )
+  }
   if (target === undefined || relateBuilds(target, current.buildId) !== "remote-newer") {
     const remotes = await newerRemotesThan(io, current.buildId)
-    if (remotes.length > 0) return { kind: "remotes", target: current.buildId, remotes }
+    if (remotes.length > 0) {
+      if (isBelowFloor(current.buildId, io.cutoverFloor)) {
+        throw new RollbackRefusal(
+          `Tend ${current.buildId} predates ${io.cutoverFloor}, which moved phones to the new relay; Tend cannot roll back past it.`,
+        )
+      }
+      return { kind: "remotes", target: current.buildId, remotes }
+    }
     if (target === undefined) {
       throw new RollbackRefusal(`${state} keeps no state document from an earlier build; there is nothing to roll back to.`)
     }
