@@ -433,6 +433,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
       if (label === "tend-managed-fresh-intent" || label === "tend-phone-recovery-read") return sshAnswer(0, "missing-v1\n")
       if (label === "tend-lock-inspect") return sshAnswer(0, lockHeld ? "mine\n" : "missing\n")
       if (label === "tend-lock-holder-inspect") return sshAnswer(0, lockHeld ? "present\n" : "missing\n")
+      if (label === "tend-previous-build-orphans") return sshAnswer(0, "previous-build-orphans-cleared-v1\n")
       if (label === "tend-recovery-previous-inspect") return sshAnswer(0, "no-previous\n")
       if (label === "tend-recover") return sshAnswer(0, "valid\n")
       if (label === "tend-user-service-unit-proof") return sshAnswer(0, `${unit.digest} ${unit.bytes}\n`)
@@ -894,6 +895,9 @@ test.each([[false, false], [false, true], [true, false], [true, true]])("SSH gat
       if (command.includes("tend-recovery-mutation-check")) {
         return sshAnswer(0)
       }
+      if (command.includes("tend-previous-build-orphans")) {
+        return sshAnswer(0, "previous-build-orphans-cleared-v1\n")
+      }
       if (command.includes("tend-recovery-previous-inspect")) {
         return sshAnswer(0, "no-previous\n")
       }
@@ -1042,6 +1046,9 @@ test("SSH gateway advances to pool shutdown to release an admitted forward", asy
       }
       if (command.includes("tend-recovery-mutation-check")) {
         return sshAnswer(0)
+      }
+      if (command.includes("tend-previous-build-orphans")) {
+        return sshAnswer(0, "previous-build-orphans-cleared-v1\n")
       }
       if (command.includes("tend-recovery-previous-inspect")) {
         return sshAnswer(0, "no-previous\n")
