@@ -24,9 +24,7 @@ export const NONCE_MAX = 4096
 export const PROOF_SKEW_MS = 2 * 60_000
 export const SESSION_COOKIE = "tend_session"
 
-export type DeviceCredentialRecord =
-  | { readonly kind: "secret"; readonly digest: string }
-  | { readonly kind: "publicKey"; readonly jwk: JsonWebKey }
+export type DeviceCredentialRecord = { readonly kind: "publicKey"; readonly jwk: JsonWebKey }
 
 export type RandomBytes = (count: number) => Uint8Array
 
@@ -51,9 +49,6 @@ export type OutdatedProof = { readonly kind: "outdated" }
 
 export const decodeSessionProof = (value: unknown): SessionProof | OutdatedProof | undefined => {
   if (!isRecord(value)) return undefined
-  if (value.kind === "secret" && typeof value.secret === "string") {
-    return { kind: "secret", secret: value.secret }
-  }
   if (
     value.kind !== "signature" ||
     typeof value.nonce !== "string" ||
@@ -189,26 +184,19 @@ export const createSessionLedger = (options: {
       }).pipe(Effect.uninterruptible))
       async function prove(): Promise<SessionOutcome> {
       sweep()
-      let proven = false
-      if (proof.kind === "secret") {
-        proven =
-          device.credential.kind === "secret" &&
-          digestSecret(proof.secret) === device.credential.digest
-      } else if (device.credential.kind === "publicKey") {
-        const born = nonces.get(proof.nonce)
-        nonces.delete(proof.nonce)
-        proven =
-          born !== undefined &&
-          audience !== undefined &&
-          proof.route === audience.route &&
-          proof.fingerprint === audience.fingerprint &&
-          Math.abs(now() - proof.ts) <= PROOF_SKEW_MS &&
-          (await verifySignedProof(
-            device.credential.jwk,
-            sessionProofMessage(proof.nonce, device.id, proof.ts, audience),
-            proof.signature,
-          ))
-      }
+      const born = nonces.get(proof.nonce)
+      nonces.delete(proof.nonce)
+      const proven =
+        born !== undefined &&
+        audience !== undefined &&
+        proof.route === audience.route &&
+        proof.fingerprint === audience.fingerprint &&
+        Math.abs(now() - proof.ts) <= PROOF_SKEW_MS &&
+        (await verifySignedProof(
+          device.credential.jwk,
+          sessionProofMessage(proof.nonce, device.id, proof.ts, audience),
+          proof.signature,
+        ))
       if (!proven || stopped || !scope.accepting || attempt.epoch !== epoch) return { kind: "refused" }
       const sessionId = Buffer.from(random(32)).toString("hex")
       const expiresAt = now() + SESSION_TTL_MS

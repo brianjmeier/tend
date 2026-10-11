@@ -7,11 +7,9 @@ import {
   NONCE_TTL_MS,
   NONCE_MAX,
   PROOF_SKEW_MS,
-  SESSION_TTL_MS,
   createSessionLedger,
   decodePublicKey,
   decodeSessionProof,
-  digestSecret,
   sessionCookieLine,
   sessionCookieOf,
   type SessionProof,
@@ -50,19 +48,6 @@ const counting = () => {
 }
 
 describe("device sessions", () => {
-  test("a secret proves a secret device and opens an hour-long session", async () => {
-    const clock = testClock({ startsAt: 10_000 })
-    const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
-    const device = { id: "d1", credential: { kind: "secret" as const, digest: digestSecret("s3cret") } }
-    expect(await ledger.open(device, { kind: "secret", secret: "wrong" })).toEqual({ kind: "refused" })
-    const opened = await ledger.open(device, { kind: "secret", secret: "s3cret" })
-    if (opened.kind !== "opened") throw new Error("expected a session")
-    expect(opened.expiresAt).toBe(clock.now() + SESSION_TTL_MS)
-    expect(ledger.deviceOf(opened.sessionId)).toBe("d1")
-    await clock.advance(SESSION_TTL_MS)
-    expect(ledger.deviceOf(opened.sessionId)).toBeUndefined()
-  })
-
   test("a signature over a fresh nonce proves a key device; the nonce spends itself", async () => {
     const clock = testClock({ startsAt: 50_000 })
     const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
@@ -70,7 +55,6 @@ describe("device sessions", () => {
     const device = { id: "d2", credential: { kind: "publicKey" as const, jwk: key.jwk } }
     const nonce = ledger.nonce()
     const proof = await key.sign(nonce, "d2", clock.now())
-    expect(await ledger.open(device, { kind: "secret", secret: "x" }, HOME)).toEqual({ kind: "refused" })
     expect(await ledger.open({ ...device, id: "other" }, proof, HOME)).toEqual({ kind: "refused" })
     const again = ledger.nonce()
     const opened = await ledger.open(device, await key.sign(again, "d2", clock.now()), HOME)
@@ -141,9 +125,10 @@ describe("device sessions", () => {
   test("ending a device ends every session it held", async () => {
     const clock = testClock({ startsAt: 1 })
     const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting() })
-    const device = { id: "d3", credential: { kind: "secret" as const, digest: digestSecret("k") } }
-    const a = await ledger.open(device, { kind: "secret", secret: "k" })
-    const b = await ledger.open(device, { kind: "secret", secret: "k" })
+    const key = await deviceKey()
+    const device = { id: "d3", credential: { kind: "publicKey" as const, jwk: key.jwk } }
+    const a = await ledger.open(device, await key.sign(ledger.nonce(), "d3", clock.now()), HOME)
+    const b = await ledger.open(device, await key.sign(ledger.nonce(), "d3", clock.now()), HOME)
     if (a.kind !== "opened" || b.kind !== "opened") throw new Error("expected sessions")
     expect(a.sessionId).not.toBe(b.sessionId)
     ledger.end(a.sessionId)
@@ -157,11 +142,9 @@ describe("device sessions", () => {
     const clock = testClock({ startsAt: 1_000 })
     const ledger = createSessionLedger({ scope: fixtureScope(), clock, random: counting(),
     })
-    const device = {
-      id: "d-live",
-      credential: { kind: "secret" as const, digest: digestSecret("heart") },
-    }
-    const opened = await ledger.open(device, { kind: "secret", secret: "heart" })
+    const key = await deviceKey()
+    const device = { id: "d-live", credential: { kind: "publicKey" as const, jwk: key.jwk } }
+    const opened = await ledger.open(device, await key.sign(ledger.nonce(), "d-live", clock.now()), HOME)
     if (opened.kind !== "opened") throw new Error("expected a session")
 
     expect(ledger.heartbeat(opened.sessionId)).toBe(true)
@@ -179,7 +162,7 @@ describe("device sessions", () => {
     })
     expect(decodePublicKey({ kty: "EC", crv: "P-256", x: "a", y: "b", d: "private" })).toBeUndefined()
     expect(decodePublicKey({ kty: "RSA" })).toBeUndefined()
-    expect(decodeSessionProof({ kind: "secret", secret: "s" })).toEqual({ kind: "secret", secret: "s" })
+    expect(decodeSessionProof({ kind: "secret", secret: "s" })).toBeUndefined()
     const signed = { kind: "signature", version: 2, nonce: "n", ts: 5, route: HOME.route, fingerprint: HOME.fingerprint, signature: "AA" } as const
     expect(decodeSessionProof(signed)).toEqual(signed)
     expect(decodeSessionProof({ ...signed, route: MACHINE_A.route })).toEqual({ ...signed, route: MACHINE_A.route })

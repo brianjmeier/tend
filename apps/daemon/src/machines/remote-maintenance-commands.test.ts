@@ -91,7 +91,7 @@ const openFixture = async (): Promise<Fixture> => {
     devices: [{
       id: "phone-1",
       name: "Brian's phone 📱",
-      credential: { kind: "secret", digest: "a".repeat(64) },
+      credential: { kind: "publicKey", jwk: { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) } },
       pairedAt: "2026-09-02T00:00:00.000Z",
       lastSeenVia: "away",
     }],

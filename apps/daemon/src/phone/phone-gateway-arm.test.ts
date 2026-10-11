@@ -144,13 +144,63 @@ const rpcOn = (line: SealedLine, name: string, body: object, headers: Record<str
     body: JSON.stringify(body),
   })
 
-const pairPhone = async (it: Awaited<ReturnType<typeof world>>) => {
+const deviceKey = async () => {
+  const pair = await webcrypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign", "verify"],
+  )
+  const exported = await webcrypto.subtle.exportKey("jwk", pair.publicKey)
+  const publicKey = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }
+  const signOver = async (message: string) =>
+    Buffer.from(
+      await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(message)),
+    ).toString("base64url")
+  const sign = async (nonce: string, deviceId: string, ts: number, audience: LineAudience) => ({
+    kind: "signature",
+    version: 2,
+    nonce,
+    ts,
+    route: audience.route,
+    fingerprint: audience.fingerprint,
+    signature: await signOver(sessionProofMessage(nonce, deviceId, ts, audience)),
+  })
+  const signFirstVersion = async (nonce: string, deviceId: string, ts: number) => ({
+    kind: "signature",
+    nonce,
+    ts,
+    signature: await signOver(`${nonce}.${deviceId}.${ts}`),
+  })
+  return { publicKey, sign, signFirstVersion }
+}
+
+const cookieOf = (response: Response): string => {
+  const line = response.headers.get("set-cookie") ?? ""
+  const match = /tend_session=([0-9a-f]{64})/.exec(line)
+  expect(match).not.toBeNull()
+  return `tend_session=${match![1]}`
+}
+
+const pairPhone = async (it: Awaited<ReturnType<typeof world>>, line: SealedLine) => {
   const { body: minted } = await it.socketRpc("devices.pair")
   const code = (minted.code as { code: string }).code
-  const outcome = await it.gateway.pair(code, "Brian's phone")
-  expect(outcome.kind).toBe("paired")
-  if (outcome.kind !== "paired") throw new Error("The in-process pairing was refused.")
-  return { token: outcome.token!, deviceId: outcome.deviceId }
+  const key = await deviceKey()
+  const pairing = await line.fetch("/v1/pair", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ code, name: "Brian's phone", publicKey: key.publicKey }),
+  })
+  expect(pairing.status).toBe(200)
+  const paired = (await pairing.json()) as { deviceId: string }
+  const fingerprint = it.gateway.status().fingerprint!
+  const nonce = ((await (await line.fetch("/v1/session/nonce")).json()) as { nonce: string }).nonce
+  const session = await line.fetch("/v1/session", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ deviceId: paired.deviceId, proof: await key.sign(nonce, paired.deviceId, it.clock.now(), { route: "home", fingerprint }) }),
+  })
+  expect(session.status).toBe(200)
+  return { deviceId: paired.deviceId, cookie: cookieOf(session) }
 }
 
 const sealedArm = async (it: Awaited<ReturnType<typeof world>>): Promise<SealedLine> => {
@@ -163,18 +213,6 @@ const sealedArm = async (it: Awaited<ReturnType<typeof world>>): Promise<SealedL
 }
 
 describe("the gateway arm", () => {
-  test("a secret-holding LAN phone is not handed machine routes", async () => {
-    let catalogReads = 0
-    const it = await world({ machineLines: async () => { catalogReads++; return [{ machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }] } })
-    await it.enable()
-    const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    const lines = await line.fetch("/v1/lines", { headers: bearer(paired.token) })
-    expect(lines.status).toBe(200)
-    expect(await lines.json()).not.toHaveProperty("machines")
-    expect(catalogReads).toBe(0)
-  })
-
   test("off, nothing listens; on, the arm answers only through its sealed line", async () => {
     const it = await world()
     const { body: off } = await it.socketRpc("gateway.status")
@@ -250,8 +288,7 @@ describe("the gateway arm", () => {
       body: JSON.stringify({ code: code.code, name: "Brian's phone", publicKey: key.publicKey }),
     })
     expect(pairing.status).toBe(200)
-    const paired = (await pairing.json()) as { deviceId: string; token?: string }
-    expect(paired.token).toBeUndefined()
+    const paired = (await pairing.json()) as { deviceId: string }
 
     const { body: status } = await it.socketRpc("gateway.status")
     expect(status.code).toBeNull()
@@ -293,14 +330,14 @@ describe("the gateway arm", () => {
     const it = await world()
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    expect((await rpcOn(line, "tools", {}, bearer(paired.token))).status).toBe(200)
-    const stream = await line.fetch("/v1/board/stream", { headers: bearer(paired.token) })
+    const paired = await pairPhone(it, line)
+    expect((await rpcOn(line, "tools", {}, { cookie: paired.cookie })).status).toBe(200)
+    const stream = await line.fetch("/v1/board/stream", { headers: { cookie: paired.cookie } })
     const reader = stream.body!.getReader()
     expect((await reader.read()).done).toBe(false)
     const { body: revoked } = await it.socketRpc("devices.revoke", { id: paired.deviceId })
     expect(revoked.devices).toEqual([])
-    expect((await rpcOn(line, "tools", {}, bearer(paired.token))).status).toBe(401)
+    expect((await rpcOn(line, "tools", {}, { cookie: paired.cookie })).status).toBe(401)
     await it.writer.write((document) => ({
       ...document,
       stations: [...document.stations],
@@ -340,8 +377,8 @@ describe("the gateway arm", () => {
     })
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    const response = await rpcOn(line, "probe.caller", {}, bearer(paired.token))
+    const paired = await pairPhone(it, line)
+    const response = await rpcOn(line, "probe.caller", {}, { cookie: paired.cookie })
     expect(response.status).toBe(200)
     expect(await response.json()).toEqual({
       caller: { kind: "device", deviceId: paired.deviceId, name: "Brian's phone" },
@@ -354,9 +391,9 @@ describe("the gateway arm", () => {
     const it = await world()
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
+    const paired = await pairPhone(it, line)
     for (const name of ["gateway.status", "gateway.configure", "devices.pair", "devices.revoke"]) {
-      const response = await rpcOn(line, name, {}, bearer(paired.token))
+      const response = await rpcOn(line, name, {}, { cookie: paired.cookie })
       expect(response.status).toBe(400)
       expect(((await response.json()) as { error: { message: string } }).error.message).toBe(
         "The phone gateway is the desktop's alone.",
@@ -393,7 +430,7 @@ describe("the gateway arm", () => {
     const it = await world({ remoteHosting })
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
+    const paired = await pairPhone(it, line)
     const files = [{ path: "tend.station.ts", contents: "c291cmNl" }]
     const sync = {
       machineId: "brian@dev.internal",
@@ -409,12 +446,12 @@ describe("the gateway arm", () => {
       transferDigest: sync.transferDigest,
     }
 
-    expect((await rpcOn(line, "tools", {}, bearer(paired.token))).status).toBe(200)
+    expect((await rpcOn(line, "tools", {}, { cookie: paired.cookie })).status).toBe(200)
     for (const [name, input] of [
       ["host.sync", sync],
       ["host.activate", activate],
     ] as const) {
-      const response = await rpcOn(line, name, input, bearer(paired.token))
+      const response = await rpcOn(line, name, input, { cookie: paired.cookie })
       expect(response.status).toBe(400)
       expect(((await response.json()) as { error: { message: string } }).error.message).toBe(
         "Remote station deployment is the desktop's alone.",
@@ -465,58 +502,22 @@ describe("the gateway arm", () => {
     })
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
+    const paired = await pairPhone(it, line)
     const oversized = await rpcOn(
       line,
       "small",
       { padding: "p".repeat(64 * 1024) },
-      bearer(paired.token),
+      { cookie: paired.cookie },
     )
     expect(oversized.ok).toBe(false)
-    const big = await rpcOn(line, "big", {}, bearer(paired.token))
+    const big = await rpcOn(line, "big", {}, { cookie: paired.cookie })
     expect(big.status).toBe(400)
     expect(await big.json()).toEqual({
       error: { message: "The answer is larger than the phone gateway carries." },
     })
-    const small = await rpcOn(line, "small", {}, bearer(paired.token))
+    const small = await rpcOn(line, "small", {}, { cookie: paired.cookie })
     expect(await small.json()).toEqual({ ok: true })
   })
-  const deviceKey = async () => {
-    const pair = await webcrypto.subtle.generateKey(
-      { name: "ECDSA", namedCurve: "P-256" },
-      false,
-      ["sign", "verify"],
-    )
-    const exported = await webcrypto.subtle.exportKey("jwk", pair.publicKey)
-    const publicKey = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }
-    const signOver = async (message: string) =>
-      Buffer.from(
-        await webcrypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(message)),
-      ).toString("base64url")
-    const sign = async (nonce: string, deviceId: string, ts: number, audience: LineAudience) => ({
-      kind: "signature",
-      version: 2,
-      nonce,
-      ts,
-      route: audience.route,
-      fingerprint: audience.fingerprint,
-      signature: await signOver(sessionProofMessage(nonce, deviceId, ts, audience)),
-    })
-    const signFirstVersion = async (nonce: string, deviceId: string, ts: number) => ({
-      kind: "signature",
-      nonce,
-      ts,
-      signature: await signOver(`${nonce}.${deviceId}.${ts}`),
-    })
-    return { publicKey, sign, signFirstVersion }
-  }
-
-  const cookieOf = (response: Response): string => {
-    const line = response.headers.get("set-cookie") ?? ""
-    const match = /tend_session=([0-9a-f]{64})/.exec(line)
-    expect(match).not.toBeNull()
-    return `tend_session=${match![1]}`
-  }
 
   test("a key-holding phone: pair with a public key, prove with a signature, ride a cookie", async () => {
     const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
@@ -532,8 +533,7 @@ describe("the gateway arm", () => {
       body: JSON.stringify({ code, name: "Brian's iPad", publicKey: key.publicKey }),
     })
     expect(pairing.status).toBe(200)
-    const paired = (await pairing.json()) as { deviceId: string; token?: string }
-    expect(paired.token).toBeUndefined()
+    const paired = (await pairing.json()) as { deviceId: string }
     const onDisk = await readFile(join(it.directory, "gateway.json"), "utf8")
     expect(onDisk).toContain(String(key.publicKey.x))
     expect(onDisk).not.toContain("tokenDigest")
@@ -598,48 +598,12 @@ describe("the gateway arm", () => {
     await reader.cancel()
   })
 
-  test("a secret-holding phone proves with its secret; a stale cookie says session-expired", async () => {
-    const it = await world()
-    await it.enable()
-    const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    const opened = await line.fetch("/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: { kind: "secret", secret: paired.token } }),
-    })
-    expect(opened.status).toBe(200)
-    expect(opened.headers.get("set-cookie")).not.toContain("Secure")
-    const cookie = cookieOf(opened)
-    expect((await rpcOn(line, "tools", {}, { cookie })).status).toBe(200)
-    const stale = await rpcOn(line, "tools", {}, { cookie: `tend_session=${"0".repeat(64)}` })
-    expect(stale.status).toBe(401)
-    expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("session-expired")
-    const wrong = await line.fetch("/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: { kind: "secret", secret: "1".repeat(48) } }),
-    })
-    expect(wrong.status).toBe(403)
-    const stranger = await line.fetch("/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: "nobody", proof: { kind: "secret", secret: paired.token } }),
-    })
-    expect(stranger.status).toBe(401)
-  })
-
   test("a request naming another origin never rides the cookie", async () => {
     const it = await world()
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    const opened = await line.fetch("/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: paired.deviceId, proof: { kind: "secret", secret: paired.token } }),
-    })
-    const cookie = cookieOf(opened)
+    const paired = await pairPhone(it, line)
+    const cookie = paired.cookie
     const elsewhere = await rpcOn(line, "tools", {}, { cookie, origin: "https://evil.example" })
     expect(elsewhere.status).toBe(403)
     expect(((await elsewhere.json()) as { error: { code: string } }).error.code).toBe("origin-refused")
@@ -658,8 +622,8 @@ describe("the gateway arm", () => {
     const it = await world({ keepaliveMs: 40 })
     await it.enable()
     const line = await sealedArm(it)
-    const paired = await pairPhone(it)
-    const stream = await line.fetch("/v1/board/stream", { headers: bearer(paired.token) })
+    const paired = await pairPhone(it, line)
+    const stream = await line.fetch("/v1/board/stream", { headers: { cookie: paired.cookie } })
     expect(stream.status).toBe(200)
     const reader = stream.body!.getReader()
     const decoder = new TextDecoder()
@@ -724,18 +688,18 @@ describe("the gateway arm", () => {
     const challenge = await line.fetch("/v1/session/nonce")
     expect(challenge.status).toBe(200)
     expect(challenge.headers.get(LINE_AUDIENCE_HEADER)).toBeNull()
-    const paired = await pairPhone(it)
+    const paired = await pairPhone(it, line)
     const tools = await line.fetch("/v1/rpc/tools", {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${paired.token}` },
+      headers: { "content-type": "application/json", cookie: paired.cookie },
       body: "{}",
     })
     expect(tools.status).toBe(200)
-    const lines = await line.fetch("/v1/lines", { headers: { authorization: `Bearer ${paired.token}` } })
+    const lines = await line.fetch("/v1/lines", { headers: { cookie: paired.cookie } })
     expect(lines.status).toBe(200)
     expect(await lines.json()).toEqual({ fingerprint: status.fingerprint, lines: status.lines })
     expect(it.gateway.status().devices[0]?.lastSeenVia).toBe("home")
-    const stream = await line.fetch("/v1/board/stream", { headers: { authorization: `Bearer ${paired.token}` } })
+    const stream = await line.fetch("/v1/board/stream", { headers: { cookie: paired.cookie } })
     expect(stream.headers.get("content-type")).toContain("application/x-ndjson")
     const reader = stream.body!.getReader()
     const first = new TextDecoder().decode((await reader.read()).value)
@@ -915,10 +879,10 @@ describe("the gateway arm", () => {
     } as unknown as SealSocket
     const line = await openSealedLine({ timers: realClock, socket: wrapper, fingerprint: status.fingerprint! })
     openLines.push(line)
-    const paired = await pairPhone(it)
+    const paired = await pairPhone(it, line)
     const answer = await line.fetch("/v1/rpc/canary.echo", {
       method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${paired.token}` },
+      headers: { "content-type": "application/json", cookie: paired.cookie },
       body: JSON.stringify({ canary: CANARY }),
     })
     expect(answer.status).toBe(200)
@@ -926,6 +890,6 @@ describe("the gateway arm", () => {
     const carried = recorded.map((chunk) => new TextDecoder().decode(chunk)).join("")
     expect(carried).not.toContain(CANARY)
     expect(carried).not.toContain("canary.echo")
-    expect(carried).not.toContain(paired.token)
+    expect(carried).not.toContain(paired.cookie)
   })
 })

@@ -103,13 +103,11 @@ test("a failed or uncertain file replacement never publishes uncommitted grants;
   expect(reopened.current()).toEqual(projection(1))
 })
 
-test("the home projection strips LAN credentials and refuses an over-bound or unversioned grant set", () => {
+test("the home projection carries its public keys and refuses an over-bound or unversioned grant set", () => {
   const home = { grantRevision: 6, devices: [
     { id: "device-a", name: "device-a", pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } },
-    { id: "lan", name: "LAN", pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "secret" as const, digest: "d".repeat(64) } },
   ] }
   expect(machineGrantProjectionOf(home, machineId, installationId)).toEqual(projection(6))
-  expect(JSON.stringify(machineGrantProjectionOf(home, machineId, installationId))).not.toContain("digest")
   expect(machineGrantProjectionOf({ ...home, grantRevision: undefined }, machineId, installationId).revision).toBe(0)
   expect(() => machineGrantProjectionOf({ ...home, grantRevision: -1 }, machineId, installationId)).toThrow(/revision/)
   expect(() => machineGrantProjectionOf({ grantRevision: 1, devices: Array.from({ length: 257 }, (_, n) => ({ id: `d-${n}`, name: `d-${n}`, pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } })) }, machineId, installationId)).toThrow(/bound/)

@@ -135,7 +135,7 @@ const gatewayFixture: GatewayDocument = {
     {
       id: "phone-1",
       name: "Brian's phone",
-      credential: { kind: "secret", digest: "f".repeat(64) },
+      credential: { kind: "publicKey", jwk: { kty: "EC", crv: "P-256", x: "x".repeat(43), y: "y".repeat(43) } },
       pairedAt: "2026-09-01T00:00:00.000Z",
       lastSeenVia: "away",
     },

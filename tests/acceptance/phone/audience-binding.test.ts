@@ -11,7 +11,6 @@ import { sha256Hex } from "../../../packages/protocol/src/frames"
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { createPhoneGateway, type GatewayDocument, type PhoneGateway } from "../../../apps/daemon/src/phone/phone-gateway"
 import { createMachineLink } from "../../../apps/daemon/src/phone/relay-link"
-import { digestSecret } from "../../../apps/daemon/src/phone/device-sessions"
 import { openSealedLine, type SealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
 import {
   createDeviceCredentialPort,
@@ -29,8 +28,6 @@ const INSTALLATION = "abcdefghijklmnopqrstuvwxyz"
 const ROUTE_A = "cdefghijklmnopqrstuvwxyzab"
 const ROUTE_B = "defghijklmnopqrstuvwxyzabc"
 const PHONE = "phone-1"
-const LAN_PHONE = "lan-phone"
-const LAN_SECRET = "5".repeat(48)
 const clock = testClock({ startsAt: Date.parse("2026-09-24T00:00:00.000Z") })
 
 type Route = {
@@ -105,12 +102,6 @@ beforeAll(async () => {
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: new Date(clock.now()).toISOString(),
   }
-  const lanGrant = {
-    id: LAN_PHONE,
-    name: "The LAN phone",
-    credential: { kind: "secret" as const, digest: digestSecret(LAN_SECRET) },
-    pairedAt: new Date(clock.now()).toISOString(),
-  }
   const fences = createMemoryMachineFenceRegistry()
   const secrets: Record<string, string> = { [ROUTE_A]: "2".repeat(64), [ROUTE_B]: "3".repeat(64) }
   for (const [route, secret] of Object.entries(secrets)) {
@@ -128,7 +119,7 @@ beforeAll(async () => {
     let document: GatewayDocument = {
       enabled: true,
       port: 7420,
-      devices: [grant, lanGrant],
+      devices: [grant],
       ...(route === undefined ? { home: { id: INSTALLATION, secret: "e".repeat(64) } } : {}),
     }
     const gateway = await createPhoneGateway({ lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
@@ -265,23 +256,4 @@ test("a version 1 proof is refused as outdated on every route, and the phone kee
     expect({ route: route.name, kind: again.kind }).toEqual({ route: route.name, kind: "opened" })
   }
   expect(credential.remembered()).toEqual(device)
-})
-
-test("a device secret opens the home's route and no machine's, as a proof or as a bearer", async () => {
-  for (const route of [home, machineA, machineB]) {
-    const session = await route.line.fetch("/v1/session", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ deviceId: LAN_PHONE, proof: { kind: "secret", secret: LAN_SECRET } }),
-    })
-    const bearer = await route.line.fetch("/v1/rpc/anything", { headers: { authorization: `Bearer ${LAN_SECRET}` } })
-    if (route === home) {
-      expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: "home", session: 200, bearer: 200 })
-      expect(await bearer.json()).toMatchObject({ route: "home", deviceId: LAN_PHONE })
-    } else {
-      expect({ route: route.name, session: session.status, bearer: bearer.status }).toEqual({ route: route.name, session: 403, bearer: 401 })
-      expect(await codeOf(session)).toBe("session-refused")
-      expect(await codeOf(bearer)).toBe("device-unpaired")
-    }
-  }
 })

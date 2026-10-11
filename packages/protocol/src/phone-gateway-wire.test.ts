@@ -79,7 +79,7 @@ describe("the gateway's wire shapes", () => {
 
   test("the pairing and session answers decode exactly", () => {
     expect(decodePairAnswer({ deviceId: "d1" })).toEqual({ deviceId: "d1" })
-    expect(decodePairAnswer({ deviceId: "d1", token: "ab" })).toEqual({ deviceId: "d1", token: "ab" })
+    expect(() => decodePairAnswer({ deviceId: "d1", token: "ab" })).toThrow('unknown key "token"')
     expect(() => decodePairAnswer({ deviceId: "d1", secret: "x" })).toThrow('unknown key "secret"')
     expect(decodeSessionAnswer({ deviceId: "d1", expiresAt: "2026-08-30T11:00:00.000Z" })).toEqual({
       deviceId: "d1",

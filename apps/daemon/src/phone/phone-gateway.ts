@@ -62,7 +62,6 @@ import type { RearmRequest } from "../../../../packages/protocol/src/connection-
 
 export const DEFAULT_GATEWAY_PORT = 7420
 export const GATEWAY_DOCUMENT_NAME = "gateway.json"
-export const DEVICE_TOKEN_PATTERN = /^[0-9a-f]{48}$/
 export { PAIRING_CODE_ALPHABET, normalizePairingCode }
 export const PAIRING_CODE_TTL_MS = 10 * 60_000
 export const PAIRING_CODE_MAX_ATTEMPTS = 5
@@ -123,9 +122,6 @@ export const DEFAULT_GATEWAY_DOCUMENT: GatewayDocument = {
 
 
 export type { RandomSource }
-
-export const mintDeviceToken = (random: RandomSource): string =>
-  Buffer.from(random(24)).toString("hex")
 
 export const mintHomeIdentity = async (
   random: RandomSource,
@@ -205,16 +201,9 @@ export const createLivePairingCode = (options: {
 
 
 
-const isDigest = (value: unknown): value is string =>
-  typeof value === "string" && /^[0-9a-f]{64}$/.test(value)
-
 const decodeCredential = (value: Record<string, unknown>): DeviceCredentialRecord | undefined => {
-  if (isDigest(value.tokenDigest)) return { kind: "secret", digest: value.tokenDigest }
   const credential = value.credential
   if (!isRecord(credential)) return undefined
-  if (credential.kind === "secret" && isDigest(credential.digest)) {
-    return { kind: "secret", digest: credential.digest }
-  }
   if (credential.kind === "publicKey") {
     const jwk = decodePublicKey(credential.jwk)
     return jwk === undefined ? undefined : { kind: "publicKey", jwk }
@@ -380,7 +369,7 @@ export const explicitBindAddress = (value: string | undefined): string | undefin
 
 
 export type PairingOutcome =
-  | { readonly kind: "paired"; readonly deviceId: string; readonly token?: string }
+  | { readonly kind: "paired"; readonly deviceId: string }
   | { readonly kind: "refused" }
   | { readonly kind: "burnt" }
 
@@ -484,7 +473,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
   }
 }
 
-type DoorLabel = { readonly route: string | undefined; readonly secrets: boolean }
+type DoorLabel = { readonly route: string | undefined }
 
 /** The SSH activation adapter takes only this port, not the gateway's phone
  * routes. It must run its final recheck, credential/pin publication and any
@@ -510,9 +499,8 @@ export type PhoneGateway = {
   rearm(reason: RearmRequest): void
   home(): HomeIdentity
   relayOwnerProof(): { homeId: string; generation: number; secretDigest: string } | undefined
-  authorizeDevice(token: string): GatewayDevice | undefined
   touch(deviceId: string, via?: GatewayDoor): Promise<void>
-  pair(typed: string, name: string, publicKey?: JsonWebKey): Promise<PairingOutcome>
+  pair(typed: string, name: string, publicKey: JsonWebKey): Promise<PairingOutcome>
   answerFromAway(request: Request): Promise<Response>
   open(routes: ArmRoutes): Promise<void>
   stop(): Promise<void>
@@ -530,7 +518,7 @@ export const createPhoneGateway = async (options: {
   relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers; onRelayConnected?: () => void }
   machineRoute?: string
   /** The home-authored routes and seals of enrolled machines. A machine door
-   *  and a secret-holding device receive none of this catalog. */
+   *  receives none of this catalog. */
   machineLines?: () => Promise<readonly MachineLine[]>
   /** Home-only grant convergence over the private managed machine channel. */
   grantConvergence?: PhoneGrantConvergence
@@ -583,8 +571,8 @@ export const createPhoneGateway = async (options: {
     clock: { now, ...options.timers },
     random: options.random,
   })
-  const homeDoor: DoorLabel = { route: HOME_ROUTE, secrets: true }
-  const machineDoor: DoorLabel = { route: options.machineRoute, secrets: false }
+  const homeDoor: DoorLabel = { route: HOME_ROUTE }
+  const machineDoor: DoorLabel = { route: options.machineRoute }
   let document = await bootAwait(options.document.load())
   if (document.home === undefined) {
     if (placement === "relay-only" && options.relay !== undefined) {
@@ -681,10 +669,6 @@ export const createPhoneGateway = async (options: {
   let machineDevices: readonly GatewayDevice[] | undefined
   const verifiedDevices = (): readonly GatewayDevice[] => machineDevices ?? document.devices
 
-  const authorizeDigest = (digest: string): GatewayDevice | undefined =>
-    verifiedDevices().find(
-      (device) => device.credential.kind === "secret" && device.credential.digest === digest,
-    )
   const deviceById = (deviceId: string): GatewayDevice | undefined =>
     verifiedDevices().find((device) => device.id === deviceId)
   const authorizeSession = (sessionId: string): GatewayDevice | undefined => {
@@ -849,19 +833,15 @@ export const createPhoneGateway = async (options: {
        * behind a machine publication cannot consume its code early. */
       const attempt = code.attempt(typed)
       if (attempt !== "paired") return { kind: attempt }
-      const token = publicKey === undefined ? mintDeviceToken(options.random) : undefined
       const device: GatewayDevice = {
         id: options.randomId(),
         name,
-        credential:
-          publicKey === undefined
-            ? { kind: "secret", digest: digestSecret(token!) }
-            : { kind: "publicKey", jwk: publicKey },
+        credential: { kind: "publicKey", jwk: publicKey },
         pairedAt: new Date(now()).toISOString(),
       }
       await persistWithGrantHeld((current) => ({ ...current, devices: [...current.devices, device], grantRevision: nextGrantRevision(current) }))
       options.grantConvergence?.changed()
-      return { kind: "paired", deviceId: device.id, ...(token === undefined ? {} : { token }) }
+      return { kind: "paired", deviceId: device.id }
     })
   }
 
@@ -885,10 +865,7 @@ export const createPhoneGateway = async (options: {
     const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
     switch (outcome.kind) {
       case "paired":
-        return Response.json({
-          deviceId: outcome.deviceId,
-          ...(outcome.token === undefined ? {} : { token: outcome.token }),
-        })
+        return Response.json({ deviceId: outcome.deviceId })
       case "burnt":
         return errorResponse("Too many wrong codes — make a new one on the desktop.", {
           status: 429,
@@ -916,7 +893,6 @@ export const createPhoneGateway = async (options: {
     }
     const device = deviceById(body.deviceId)
     if (device === undefined) return unpairedResponse()
-    if (proof.kind === "secret" && !via.secrets) return refusedResponse()
     if (proof.kind === "outdated") {
       return errorResponse(SESSION_PROOF_OUTDATED_SENTENCE, {
         status: 426,
@@ -1015,20 +991,13 @@ export const createPhoneGateway = async (options: {
     if (request.method === "POST" && pathname === "/v1/session") return serveSession(request, via)
 
     const sessionId = sessionCookieOf(request.headers.get("cookie"))
-    const bearer = /^Bearer (\S+)$/.exec(request.headers.get("authorization") ?? "")
-    const digest =
-      via.secrets && bearer !== null && DEVICE_TOKEN_PATTERN.test(bearer[1]!) ? digestSecret(bearer[1]!) : undefined
     const stillPaired = (): GatewayDevice | undefined =>
-      sessionId !== undefined
-        ? authorizeSession(sessionId)
-        : digest !== undefined
-          ? authorizeDigest(digest)
-          : undefined
+      sessionId === undefined ? undefined : authorizeSession(sessionId)
     const device = stillPaired()
     if (device === undefined) {
-      return sessionId !== undefined && digest === undefined
-        ? errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
-        : unpairedResponse()
+      return sessionId === undefined
+        ? unpairedResponse()
+        : errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
     }
     authorized(device.id, () => stillPaired() !== undefined)
     if (sessionId !== undefined) sessions.heartbeat(sessionId)
@@ -1038,7 +1007,7 @@ export const createPhoneGateway = async (options: {
     }
     if (request.method === "GET" && pathname === "/v1/lines") {
       /* Today's doors, for the phone to try nearest first next time. */
-      const machines = via.route === HOME_ROUTE && device.credential.kind === "publicKey"
+      const machines = via.route === HOME_ROUTE
         ? await options.machineLines?.().catch(() => undefined)
         : undefined
       return Response.json({ fingerprint, lines: lines(), ...(machines === undefined ? {} : { machines }) } satisfies LinesAnswer, {
@@ -1335,7 +1304,7 @@ export const createPhoneGateway = async (options: {
       const nextGrants = new Map(projection.grants.map(grant => [grant.id, grant]))
       for (const device of verifiedDevices()) {
         const next = nextGrants.get(device.id)
-        if (next !== undefined && device.credential.kind === "publicKey" &&
+        if (next !== undefined &&
             device.credential.jwk.kty === next.jwk.kty && device.credential.jwk.crv === next.jwk.crv &&
             device.credential.jwk.x === next.jwk.x && device.credential.jwk.y === next.jwk.y) continue
         sessions.endAllOf(device.id)
@@ -1423,8 +1392,6 @@ export const createPhoneGateway = async (options: {
         return status()
         } finally { acceptingPipes = true }
       }),
-    authorizeDevice: (token) =>
-      DEVICE_TOKEN_PATTERN.test(token) ? authorizeDigest(digestSecret(token)) : undefined,
     touch,
     pair,
     openSealedPipe: (carrier) => {

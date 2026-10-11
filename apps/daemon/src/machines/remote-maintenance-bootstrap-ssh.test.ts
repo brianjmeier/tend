@@ -3,7 +3,7 @@ import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile, chmod, symlink } from "node:fs/promises"
 import { join } from "node:path"
-import { machinePhoneProjection, probePhoneEndpoint, publishMachineGatewayCommand } from "./remote-maintenance-bootstrap-ssh"
+import { probePhoneEndpoint, publishMachineGatewayCommand } from "./remote-maintenance-bootstrap-ssh"
 import { mintSealKey } from "../phone/seal"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
@@ -188,11 +188,3 @@ test("maintenance refuses malformed seal and linked gateway evidence without rep
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test("a machine is given only the Mac's phones that hold a key: a LAN phone's secret never leaves the Mac", () => {
-  const pairedAt = "2026-09-24T00:00:00.000Z"
-  const keyed = { id: "phone-key", name: "Phone", credential: { kind: "publicKey" as const, jwk: { kty: "EC", crv: "P-256", x: "x", y: "y" } }, pairedAt }
-  const lan = { id: "phone-lan", name: "LAN phone", credential: { kind: "secret" as const, digest: "a".repeat(64) }, pairedAt }
-  expect(machinePhoneProjection({ port: 7420, devices: [lan, keyed], grantRevision: 4 })).toEqual({ enabled: true, port: 7420, devices: [keyed], grantRevision: 4 })
-  expect(machinePhoneProjection({ port: 7420, devices: [lan] })).toEqual({ enabled: true, port: 7420, devices: [], grantRevision: 0 })
-  expect(() => machinePhoneProjection({ port: 7420, devices: [keyed], grantRevision: -1 })).toThrow("revision")
-})

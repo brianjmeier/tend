@@ -125,19 +125,17 @@ export const sessionProofMessage = (
 ): string =>
   `tend-session/${SESSION_PROOF_VERSION}.${nonce}.${deviceId}.${ts}.${audience.route}.${audience.fingerprint}`
 
-export type SessionProof =
-  | { readonly kind: "secret"; readonly secret: string }
-  | {
-      readonly kind: "signature"
-      readonly version: typeof SESSION_PROOF_VERSION
-      readonly nonce: string
-      readonly ts: number
-      readonly route: string
-      readonly fingerprint: string
-      readonly signature: string
-    }
+export type SessionProof = {
+  readonly kind: "signature"
+  readonly version: typeof SESSION_PROOF_VERSION
+  readonly nonce: string
+  readonly ts: number
+  readonly route: string
+  readonly fingerprint: string
+  readonly signature: string
+}
 
-export type PairAnswer = { readonly deviceId: string; readonly token?: string }
+export type PairAnswer = { readonly deviceId: string }
 export type SessionAnswer = { readonly deviceId: string; readonly expiresAt: string }
 
 export const DEVICE_UNPAIRED_CODE = "device-unpaired"
@@ -307,10 +305,9 @@ export const decodeGatewayStatus = (value: unknown): GatewayStatus => {
 
 export const decodePairAnswer = (value: unknown): PairAnswer => {
   if (!isRecord(value)) refuse("the pair answer must be an object")
-  expectKeys(value, ["deviceId", "token"], "pair")
+  expectKeys(value, ["deviceId"], "pair")
   return {
     deviceId: expectText(value.deviceId, "pair.deviceId"),
-    ...(value.token === undefined ? {} : { token: expectText(value.token, "pair.token") }),
   }
 }
 

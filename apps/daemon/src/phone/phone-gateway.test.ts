@@ -23,6 +23,7 @@ import { join } from "node:path"
 import type { LinkSocket } from "./home-link"
 import { digestSecret } from "./device-sessions"
 import { mintSealKey, sealFingerprint } from "./seal"
+import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 
 import {
   createPhoneGateway,
@@ -37,7 +38,6 @@ import {
   type ArmListen,
   type ArmRoutes,
   LAST_SEEN_WRITE_INTERVAL_MS,
-  mintDeviceToken,
   mintPairingCode,
   normalizePairingCode,
   PAIRING_CODE_ALPHABET,
@@ -51,7 +51,56 @@ const fixedRandom = (fill: number) => (bytes: number) =>
 
 const TEST_SEAL = await mintSealKey(crypto.subtle)
 
-describe("codes and tokens", () => {
+const TEST_JWK: JsonWebKey = {
+  kty: "EC",
+  crv: "P-256",
+  x: "f83OJ3D2xF4rHf4f4xQx8anQ2hQZrSG7Vg1wA1pM4uE",
+  y: "x_FEzRu9KQ4Tqj6lCfYFNqcQEFXqQ-PeYnDYdx5KkqA",
+}
+
+const deviceKey = async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign", "verify"],
+  )
+  const exported = await crypto.subtle.exportKey("jwk", pair.publicKey)
+  const publicKey: JsonWebKey = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }
+  const sign = async (nonce: string, deviceId: string, ts: number, audience: LineAudience) => ({
+    kind: "signature",
+    version: 2,
+    nonce,
+    ts,
+    route: audience.route,
+    fingerprint: audience.fingerprint,
+    signature: Buffer.from(
+      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(sessionProofMessage(nonce, deviceId, ts, audience))),
+    ).toString("base64url"),
+  })
+  return { publicKey, sign }
+}
+
+const openSession = async (
+  gateway: Awaited<ReturnType<typeof createPhoneGateway>>,
+  deviceId: string,
+  key: Awaited<ReturnType<typeof deviceKey>>,
+  at = 0,
+): Promise<string> => {
+  const fingerprint = gateway.status().fingerprint!
+  const nonceAnswer = await gateway.answerFromAway(new Request("http://home/v1/session/nonce"))
+  const { nonce } = (await nonceAnswer.json()) as { nonce: string }
+  const opened = await gateway.answerFromAway(
+    new Request("http://home/v1/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId, proof: await key.sign(nonce, deviceId, at, { route: "home", fingerprint }) }),
+    }),
+  )
+  expect(opened.status).toBe(200)
+  return opened.headers.get("set-cookie")?.split(";")[0] ?? ""
+}
+
+describe("codes", () => {
   test("a pairing code is XXXX-XXXX over the unambiguous alphabet", () => {
     const code = mintPairingCode(testRandom(0))
     expect(code).toMatch(/^[A-Z2-9]{4}-[A-Z2-9]{4}$/)
@@ -70,13 +119,6 @@ describe("codes and tokens", () => {
 
   test("a typed code is read case-folded, without its dash or spaces", () => {
     expect(normalizePairingCode(" 7kq4 - m2xd ")).toBe("7KQ4M2XD")
-  })
-
-  test("a device token is 48 hex and stored only as its digest", () => {
-    const token = mintDeviceToken(fixedRandom(0xab))
-    expect(token).toBe("ab".repeat(24))
-    expect(digestSecret(token)).toMatch(/^[0-9a-f]{64}$/)
-    expect(digestSecret(token)).not.toContain(token)
   })
 })
 
@@ -157,9 +199,9 @@ describe("the document", () => {
       enabled: true,
       port: 70000,
       devices: [
-        { id: "a", name: "phone", tokenDigest: "f".repeat(64), pairedAt: "2026-08-29T00:00:00.000Z" },
-        { id: "b", name: "bad", tokenDigest: "short", pairedAt: "2026-08-29T00:00:00.000Z" },
-        { id: "", name: "bad", tokenDigest: "f".repeat(64), pairedAt: "2026-08-29T00:00:00.000Z" },
+        { id: "a", name: "phone", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-08-29T00:00:00.000Z" },
+        { id: "b", name: "bad", credential: { kind: "publicKey", jwk: { kty: "RSA" } }, pairedAt: "2026-08-29T00:00:00.000Z" },
+        { id: "", name: "bad", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-08-29T00:00:00.000Z" },
         "junk",
       ],
     })
@@ -498,12 +540,14 @@ describe("the host", () => {
       health: () => Response.json({ status: "ready" }),
     })
     gateway.mintCode()
-    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone")
+    const key = await deviceKey()
+    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone", key.publicKey)
     if (paired.kind !== "paired") throw new Error("expected a pairing")
+    const cookie = await openSession(gateway, paired.deviceId, key)
     const answer = await gateway.answerFromAway(
       new Request("http://home/v1/rpc/tools", {
         method: "POST",
-        headers: { authorization: `Bearer ${paired.token}`, "content-type": "application/json" },
+        headers: { cookie, "content-type": "application/json" },
         body: "{}",
       }),
     )
@@ -525,26 +569,21 @@ describe("the host", () => {
       expiresAt: new Date(1_000 + PAIRING_CODE_TTL_MS).toISOString(),
       url: null,
     })
-    expect(await gateway.pair("AAAA-AAAA", "Brian's phone")).toEqual({ kind: "refused" })
-    const paired = await gateway.pair("dddd-dddd", "Brian's phone")
+    expect(await gateway.pair("AAAA-AAAA", "Brian's phone", TEST_JWK)).toEqual({ kind: "refused" })
+    const key = await deviceKey()
+    const paired = await gateway.pair("dddd-dddd", "Brian's phone", key.publicKey)
     expect(paired.kind).toBe("paired")
     if (paired.kind !== "paired") throw new Error("unreachable")
     expect(paired.deviceId).toBe(testIds(0)())
-    expect(paired.token!).toMatch(/^[0-9a-f]{48}$/)
     expect(gateway.status().code).toBeNull()
     expect(gateway.status().devices).toEqual([
       { id: paired.deviceId, name: "Brian's phone", pairedAt: new Date(1_000).toISOString(), connected: false },
     ])
     const onDisk = await readFile(join(directory, "gateway.json"), "utf8")
-    const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; digest?: string } }> }
+    const stored = JSON.parse(onDisk) as { devices: Array<{ credential: { kind: string; jwk: JsonWebKey } }> }
     expect(JSON.parse(onDisk).grantRevision).toBe(1)
-    expect(stored.devices[0]?.credential).toEqual({ kind: "secret", digest: expect.stringMatching(/^[0-9a-f]{64}$/) })
-    expect(stored.devices[0]?.credential.digest).not.toBe(paired.token)
-    expect(onDisk).toContain(digestSecret(paired.token!))
-
-    expect(gateway.authorizeDevice(paired.token!)?.id).toBe(paired.deviceId)
-    expect(gateway.authorizeDevice("0".repeat(48))).toBeUndefined()
-    expect(gateway.authorizeDevice("not a token")).toBeUndefined()
+    expect(stored.devices[0]?.credential).toEqual({ kind: "publicKey", jwk: key.publicKey })
+    expect(onDisk).toContain(String(key.publicKey.x))
 
     clock = 5_000
     await gateway.touch(paired.deviceId)
@@ -557,12 +596,14 @@ describe("the host", () => {
     expect(gateway.status().devices[0]!.lastSeenAt).toBe(new Date(clock).toISOString())
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(1)
 
+    const fingerprint = gateway.status().fingerprint!
+    const nonce = ((await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce"))).json()) as { nonce: string }).nonce
     const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
       method: "POST",
       headers: { "content-type": "application/json", "x-tend-base": `/h/${"a".repeat(26)}` },
       body: JSON.stringify({
         deviceId: paired.deviceId,
-        proof: { kind: "secret", secret: paired.token },
+        proof: await key.sign(nonce, paired.deviceId, clock, { route: "home", fingerprint }),
       }),
     }))
     expect(opened.status).toBe(200)
@@ -580,10 +621,57 @@ describe("the host", () => {
     await expect(gateway.revoke("nope")).rejects.toThrow("No paired phone carries that id.")
     const revoked = await gateway.revoke(paired.deviceId)
     expect(revoked.devices).toEqual([])
-    expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
     await gateway.stop()
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).devices).toEqual([])
     expect(JSON.parse(await readFile(join(directory, "gateway.json"), "utf8")).grantRevision).toBe(2)
+  })
+
+  test("pairing without a P-256 key is refused on every door and spends no code", async () => {
+    const { host: gateway } = await host({ document: { enabled: true, port: 0 } })
+    await gateway.open(fakeRoutes())
+    await gateway.setEnabled(true)
+    const code = gateway.mintCode().code!.code
+    const refused = await gateway.answerFromAway(new Request("http://home/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Keyless phone" }),
+    }))
+    expect(refused.status).toBe(403)
+    expect(await refused.json()).toEqual({
+      error: { code: "pair-refused", message: "A secure phone connection requires a P-256 public key." },
+    })
+    expect(gateway.status().code?.code).toBe(code)
+    const key = await deviceKey()
+    const paired = await gateway.pair(code, "Keyed phone", key.publicKey)
+    expect(paired.kind).toBe("paired")
+    await gateway.stop()
+  })
+
+  test("a saved secret device is dropped when the document loads", async () => {
+    const { host: gateway } = await host({ document: {
+      enabled: true,
+      port: 7420,
+      devices: [
+        { id: "legacy-token", name: "Old token phone", tokenDigest: "f".repeat(64), pairedAt: "2026-09-01T00:00:00.000Z" },
+        { id: "legacy-secret", name: "Old secret phone", credential: { kind: "secret", digest: "a".repeat(64) }, pairedAt: "2026-09-01T00:00:00.000Z" },
+        { id: "keyed", name: "Keyed phone", credential: { kind: "publicKey", jwk: TEST_JWK }, pairedAt: "2026-09-01T00:00:00.000Z" },
+      ],
+    } })
+    expect(gateway.status().devices.map((device) => device.id)).toEqual(["keyed"])
+    await gateway.stop()
+  })
+
+  test("a Bearer device token opens nothing", async () => {
+    const { host: gateway } = await host({ document: { enabled: true, port: 0 } })
+    await gateway.open(fakeRoutes())
+    const answer = await gateway.answerFromAway(new Request("http://home/v1/board/stream", {
+      headers: { authorization: `Bearer ${"a".repeat(48)}` },
+    }))
+    expect(answer.status).toBe(401)
+    expect(await answer.json()).toEqual({
+      error: { code: "device-unpaired", message: "This phone is not paired with Tend." },
+    })
+    await gateway.stop()
   })
 })
 
@@ -698,7 +786,7 @@ describe("the home link on the host", () => {
     expect(gateway.status().fingerprint).toMatch(/^[a-z2-7]{32}$/)
     expect(gateway.status().code).toBeNull()
     expect(() => gateway.mintCode()).toThrow(/machine.*pairing authority/i)
-    await expect(gateway.pair("AAAA-AAAA", "Unexpected phone")).rejects.toThrow(/machine.*pairing authority/i)
+    await expect(gateway.pair("AAAA-AAAA", "Unexpected phone", TEST_JWK)).rejects.toThrow(/machine.*pairing authority/i)
     // Machine authority is a local fact, never inferred from a relay path header.
     for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
       const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {
@@ -886,7 +974,7 @@ describe("the home link on the host", () => {
     await gateway.open(fakeRoutes())
     const on = await gateway.setEnabled(true)
     await settled()
-    const paired = await gateway.pair(on.code!.code, "Brian's phone")
+    const paired = await gateway.pair(on.code!.code, "Brian's phone", TEST_JWK)
     expect(paired.kind).toBe("paired")
     expect(gateway.status().devices).toHaveLength(1)
     const before = gateway.status()
@@ -904,7 +992,6 @@ describe("the home link on the host", () => {
     expect(saved.devices).toEqual([])
     expect(saved.grantRevision).toBe(2)
     expect(saved.seal.publicJwk).not.toEqual(JSON.parse(JSON.stringify(TEST_SEAL.publicJwk)))
-    if (paired.kind === "paired") expect(gateway.authorizeDevice(paired.token!)).toBeUndefined()
     await gateway.stop()
   })
 })
@@ -927,7 +1014,7 @@ describe("the doors", () => {
       { hostname: "192.168.0.217", port: DEFAULT_GATEWAY_PORT },
       { hostname: "127.0.0.1", port: DEFAULT_GATEWAY_PORT },
     ])
-    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone")
+    const paired = await gateway.pair("DDDD-DDDD", "Brian's phone", TEST_JWK)
     if (paired.kind !== "paired") throw new Error("expected a pairing")
     await gateway.touch(paired.deviceId, "home")
     expect(gateway.status().devices[0]?.lastSeenVia).toBe("home")
@@ -976,9 +1063,11 @@ test("gateway stop joins accepted late headers and held body cancellation", asyn
   const body = new ReadableStream<Uint8Array>({ cancel() { cancelled.resolve(); return cancel.promise } })
   await gateway.open({ health: () => Response.json({}), wire: () => { admitted.resolve(); return headers.promise } })
   gateway.mintCode()
-  const paired = await gateway.pair("DDDD-DDDD", "phone")
+  const key = await deviceKey()
+  const paired = await gateway.pair("DDDD-DDDD", "phone", key.publicKey)
   if (paired.kind !== "paired") throw new Error("expected pairing")
-  const answering = gateway.answerFromAway(new Request("http://home/v1/board/stream", { headers: { authorization: `Bearer ${paired.token}` } }))
+  const cookie = await openSession(gateway, paired.deviceId, key)
+  const answering = gateway.answerFromAway(new Request("http://home/v1/board/stream", { headers: { cookie } }))
   await admitted.promise
   let stopped = false
   const stopping = gateway.stop().then(() => { stopped = true })
@@ -1082,7 +1171,7 @@ test("a throwing carrier close cannot leave the old key published after durable 
 
 test("home revoke commits before machine convergence is requested and reports pending until ACK", async () => {
   const device = { id: "device-a", name: "Phone", pairedAt: "2026-09-24T00:00:00.000Z",
-    credential: { kind: "secret" as const, digest: "a".repeat(64) } }
+    credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: false, port: 7420, devices: [device], grantRevision: 1,
     home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
   let refuseSave = false, confirmed = false
@@ -1239,7 +1328,7 @@ test("a grant lease waits for an admitted pair and refuses the now-stale snapsho
   await gateway.open(fakeRoutes())
   await gateway.setEnabled(true)
   const expected = saved
-  const pairing = gateway.pair("DDDD-DDDD", "New phone")
+  const pairing = gateway.pair("DDDD-DDDD", "New phone", TEST_JWK)
   await saveStarted.promise
   let published = false
   const publication = gateway.withHomeGrantLease(expected, async () => { published = true })
@@ -1258,7 +1347,7 @@ test("a grant lease waits for an admitted pair and refuses the now-stale snapsho
 
 test("rekey, disable and last-seen writes wait for the grant lease, and a rejected publication releases it", async () => {
   const old = { id: "old-phone", name: "Old phone", pairedAt: "2026-09-24T00:00:00.000Z",
-    credential: { kind: "secret" as const, digest: "a".repeat(64) } }
+    credential: { kind: "publicKey" as const, jwk: TEST_JWK } }
   let saved: GatewayDocument = { enabled: true, port: 7420, devices: [old], grantRevision: 1,
     home: { id: "b".repeat(26), secret: "c".repeat(64) }, seal: TEST_SEAL }
   let held = false

@@ -64,16 +64,14 @@ export const decodeMachineGrantProjection = (value: unknown, expected: { machine
   return { version: 1, machineId: expected.machineId, installationId: expected.installationId, revision: value.revision as number, grants }
 }
 
-/** The home projects no device secret, last-seen metadata or private JWK. */
+/** The home projects no last-seen metadata or private JWK. */
 export const machineGrantProjectionOf = (
-  home: { readonly grantRevision?: number; readonly devices: readonly { readonly id: string; readonly name: string; readonly pairedAt: string; readonly credential: { readonly kind: string; readonly jwk?: JsonWebKey } }[] },
+  home: { readonly grantRevision?: number; readonly devices: readonly { readonly id: string; readonly name: string; readonly pairedAt: string; readonly credential: { readonly jwk: JsonWebKey } }[] },
   machineId: string,
   installationId: string,
 ): MachineGrantProjection => {
   if (home.grantRevision !== undefined && (!Number.isSafeInteger(home.grantRevision) || home.grantRevision < 0)) throw refused("the home grant revision is invalid")
-  const grants = home.devices.flatMap(device => device.credential.kind === "publicKey"
-    ? [{ id: device.id, name: device.name, pairedAt: device.pairedAt, jwk: device.credential.jwk }]
-    : []).sort((left, right) => compareOrdinalIds(left.id, right.id))
+  const grants = home.devices.map(device => ({ id: device.id, name: device.name, pairedAt: device.pairedAt, jwk: device.credential.jwk })).sort((left, right) => compareOrdinalIds(left.id, right.id))
   if (grants.length > MACHINE_GRANT_MAX_DEVICES) throw refused("device bound exceeded")
   return decodeMachineGrantProjection({ version: 1, machineId, installationId, revision: home.grantRevision ?? 0, grants }, { machineId, installationId })
 }

@@ -10,7 +10,6 @@ import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { sha256Hex } from "../../../../packages/protocol/src/frames"
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
 import { mintSealKey } from "./seal"
-import { digestSecret } from "./device-sessions"
 import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { createDaemonChannelClient } from "../transport/daemon-channel-client"
@@ -21,7 +20,6 @@ const REMOTE_HOME = "bcdefghijklmnopqrstuvwxyza"
 const REMOTE_MACHINE = "brian@dev.internal"
 const REMOTE_ROUTE = "cdefghijklmnopqrstuvwxyzab"
 const REMOTE_SECRET = "2".repeat(64)
-const PHONE_TOKEN = "ab".repeat(24)
 
 type Sidecar = {
   readonly process: ReturnType<typeof Bun.spawn>
@@ -191,25 +189,49 @@ const phoneRpc = (
   line: SealedLine,
   name: string,
   body: Record<string, unknown>,
+  cookie: string,
 ): Promise<Response> =>
   line.fetch(`/v1/rpc/${name}`, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${PHONE_TOKEN}`,
+      cookie,
       "content-type": "application/json",
       "sec-fetch-site": "same-origin",
     },
     body: JSON.stringify(body),
   })
 
-const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Promise<SealedLine> => {
+const phoneSession = async (
+  line: SealedLine,
+  fingerprint: string,
+  deviceId: string,
+  keys: CryptoKeyPair,
+): Promise<string> => {
+  const challenge = await line.fetch("/v1/session/nonce")
+  const { nonce } = (await challenge.json()) as { nonce: string }
+  const ts = realClock.now()
+  const audience: LineAudience = { route: "home", fingerprint }
+  const signature = Buffer.from(
+    await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, keys.privateKey, new TextEncoder().encode(sessionProofMessage(nonce, deviceId, ts, audience))),
+  ).toString("base64url")
+  const response = await line.fetch("/v1/session", {
+    method: "POST",
+    headers: { "content-type": "application/json", "sec-fetch-site": "same-origin" },
+    body: JSON.stringify({ deviceId, proof: { kind: "signature", version: 2, nonce, ts, route: "home", fingerprint, signature } }),
+  })
+  expect(response.status).toBe(200)
+  return response.headers.get("set-cookie")!
+}
+
+const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Promise<{ line: SealedLine; fingerprint: string }> => {
   const status = await rpc(sidecar, "gateway.status", {})
   const { fingerprint } = await status.json() as { fingerprint: string }
   expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
-  return openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
     socket: new WebSocket(`ws://127.0.0.1:${relayPort}/h/${home}/pipe`) as unknown as SealSocket,
     fingerprint,
   })
+  return { line, fingerprint }
 }
 
 const readBoardSnapshot = async (response: Response): Promise<{
@@ -328,7 +350,7 @@ test("without an explicit remote selection, the Mac remains the only phone home"
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
-    const line = await homeLine(local, relay.port, MAC_HOME)
+    const { line } = await homeLine(local, relay.port, MAC_HOME)
     const health = await line.fetch("/v1/health")
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({
@@ -352,6 +374,8 @@ test("an explicitly selected devbox is reachable straight through the relay with
     publicUrl: "https://relay.test",
   })
   let remote: Sidecar | undefined
+  const phoneKeys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"])
+  const phonePublicKey = await crypto.subtle.exportKey("jwk", phoneKeys.publicKey)
 
   try {
     remote = await spawnSidecar({
@@ -365,9 +389,9 @@ test("an explicitly selected devbox is reachable straight through the relay with
         port: 7420,
         devices: [
           {
-            id: "phone-1",
+            id: "phone-key",
             name: "Brian's phone",
-            credential: { kind: "secret", digest: digestSecret(PHONE_TOKEN) },
+            credential: { kind: "publicKey", jwk: phonePublicKey },
             pairedAt: "2026-09-01T00:00:00.000Z",
           },
         ],
@@ -379,7 +403,8 @@ test("an explicitly selected devbox is reachable straight through the relay with
     await eventually(() => {
       expect(relay.connectedHomes()).toEqual([MAC_HOME])
     })
-    const line = await homeLine(remote, relay.port, MAC_HOME)
+    const { line, fingerprint } = await homeLine(remote, relay.port, MAC_HOME)
+    const cookie = await phoneSession(line, fingerprint, "phone-key", phoneKeys)
     for (const [name, input] of [
       ["host.sync", station],
       [
@@ -392,7 +417,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
         },
       ],
     ] as const) {
-      const refused = await phoneRpc(line, name, input)
+      const refused = await phoneRpc(line, name, input, cookie)
       expect(refused.status, name).toBe(400)
       expect(await refused.json(), name).toEqual({
         error: {
@@ -419,7 +444,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
       listening: false,
       away: { state: "connected" },
     })
-    expect((await phoneRpc(line, "tools", {})).status).toBe(200)
+    expect((await phoneRpc(line, "tools", {}, cookie)).status).toBe(200)
     const spawned = await phoneRpc(
       line,
       "sessions.spawn",
@@ -428,6 +453,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
         displayName: "From the phone",
         launch: { executable: "sh" },
       },
+      cookie,
     )
     expect(spawned.status).toBe(200)
     const spawnedSession = (await spawned.json()) as { readonly id?: unknown }
@@ -435,7 +461,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
 
     const stream = await line.fetch("/v1/board/stream", {
       headers: {
-        authorization: `Bearer ${PHONE_TOKEN}`,
+        cookie,
         "sec-fetch-site": "same-origin",
       },
     })
