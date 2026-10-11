@@ -26,6 +26,7 @@ import {
 } from "../../packages/protocol/src/route-relay-wire"
 import {
   createRouteRelayCore,
+  hostOfRequest,
   relayBuildOf,
   stampRelayBuild,
   type EndpointSession,
@@ -85,6 +86,7 @@ const coreWith = (clock: TestClock, remember: RouteRelayCoreOptions["remember"])
     subtle,
     build: "0.0.1-test+route-relay",
     origin: () => "https://relay.test",
+    claimHost: hostOfRequest,
     remember,
   })
 
@@ -578,6 +580,24 @@ const opened = (socket: WebSocket): Promise<void> =>
     socket.addEventListener("error", () => reject(new Error("the socket failed to open")))
   })
 
+const closedCode = (socket: WebSocket): Promise<number> =>
+  new Promise((resolve, reject) => {
+    const onClose = (event: CloseEvent) => {
+      cleanup()
+      resolve(event.code)
+    }
+    const onError = () => {
+      cleanup()
+      reject(new Error("the socket errored before it closed"))
+    }
+    const cleanup = () => {
+      socket.removeEventListener("close", onClose)
+      socket.removeEventListener("error", onError)
+    }
+    socket.addEventListener("close", onClose)
+    socket.addEventListener("error", onError)
+  })
+
 const nextControl = (socket: WebSocket, types: readonly string[], timeoutMs = 2_000): Promise<Record<string, unknown>> =>
   new Promise((resolve, reject) => {
     const onMessage = (event: MessageEvent) => {
@@ -687,6 +707,43 @@ test("the Bun relay answers only route doors and health", async () => {
     }
     expect(await (await fetch(`${relay.url}/health`)).json()).toEqual({ relay: "tend", routes: 0 })
     expect(await (await fetch(`${relay.url}/`)).json()).toEqual({ relay: "tend", routes: 0 })
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("a relay with a public URL binds claims to its host, whatever Host says", async () => {
+  const relay = startRelay({ ...routeRelayOptions(), publicUrl: "https://relay.example" })
+  const key = await mintRelayKey(subtle)
+  const route = await routeOfKey(key)
+  try {
+    const refused = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+    const refusedChallenge = await nextControl(refused, ["challenge"])
+    refused.send(
+      encodeRouteControl(await signClaim(subtle, key, `127.0.0.1:${relay.port}`, refusedChallenge.nonce as string, route)),
+    )
+    expect(await closedCode(refused)).toBe(ROUTE_REFUSED_CODE)
+
+    const accepted = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+    const acceptedChallenge = await nextControl(accepted, ["challenge"])
+    accepted.send(encodeRouteControl(await signClaim(subtle, key, "relay.example", acceptedChallenge.nonce as string, route)))
+    expect((await nextControl(accepted, ["hello"])).t).toBe("hello")
+    accepted.close()
+  } finally {
+    await relay.stop()
+  }
+})
+
+test("a relay without a public URL binds claims to the Host it was dialled at", async () => {
+  const relay = startRelay(routeRelayOptions())
+  const key = await mintRelayKey(subtle)
+  const route = await routeOfKey(key)
+  try {
+    const endpoint = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/endpoint`)
+    const challenge = await nextControl(endpoint, ["challenge"])
+    endpoint.send(encodeRouteControl(await signClaim(subtle, key, `127.0.0.1:${relay.port}`, challenge.nonce as string, route)))
+    expect((await nextControl(endpoint, ["hello"])).t).toBe("hello")
+    endpoint.close()
   } finally {
     await relay.stop()
   }

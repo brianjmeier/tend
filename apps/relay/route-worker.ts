@@ -8,6 +8,7 @@ import {
 import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createRouteRelayCore,
+  hostOfRequest,
   relayBuildOf,
   routeBrowserGuidance,
   type EndpointSession,
@@ -97,6 +98,7 @@ export class TendRouteDoor extends DurableObject<Env> {
       subtle: crypto.subtle,
       build: relayBuildOf(env.TEND_RELAY_BUILD),
       origin: () => publicUrl,
+      claimHost: hostOfRequest,
       remember: (socket, facts) => {
         this.remembered(socket, facts)
       },

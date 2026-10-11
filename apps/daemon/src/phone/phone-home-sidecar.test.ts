@@ -344,7 +344,7 @@ test("without an explicit remote selection, the Mac remains the only phone home"
     timers: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
     build: "test",
-    publicUrl: "https://relay.test",
+    publicUrl: null,
     wait: Bun.sleep,
   })
   let local: Sidecar | undefined
@@ -413,7 +413,7 @@ test("an explicitly selected devbox is reachable straight through the relay with
     timers: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
     build: "test",
-    publicUrl: "https://relay.test",
+    publicUrl: null,
     wait: Bun.sleep,
   })
   let remote: Sidecar | undefined
@@ -553,7 +553,7 @@ test("a paired phone reaches a credentialed devbox directly with the Mac absent"
     timers: realClock,
     random: (count) => crypto.getRandomValues(new Uint8Array(count)),
     build: "test",
-    publicUrl: "https://relay.test",
+    publicUrl: null,
     wait: Bun.sleep,
   })
   let remote: Sidecar | undefined
@@ -748,7 +748,7 @@ test("two installations on one relay keep phone grants, cookies, nonces and stat
   )))
   const machineKeys = await Promise.all(tenants.map(() => mintRelayKey(crypto.subtle)))
   const routes = await Promise.all(machineKeys.map(key => routeIdOf(crypto.subtle, key.publicJwk)))
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
   const sidecars: Sidecar[] = []
   const lines: SealedLine[] = []
   try {

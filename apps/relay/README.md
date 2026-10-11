@@ -121,7 +121,9 @@ runs the same program on any machine with Bun, and the `Dockerfile` on any
 container host. The Bun program reads `PORT`, `TEND_RELAY_BIND`,
 `TEND_RELAY_PUBLIC_URL` and `TEND_RELAY_BUILD`; it binds the real clock, timers,
 randomness and sleep. `TEND_RELAY_PUBLIC_URL` names the origin in the hello
-(default: derived from the request).
+(default: derived from the request). A relay behind a proxy that rewrites
+`Host` must set `TEND_RELAY_PUBLIC_URL`: claims are then bound to its host.
+Without it the relay binds claims to the `Host` the endpoint dialled.
 
 For another container host, build from the repository root:
 

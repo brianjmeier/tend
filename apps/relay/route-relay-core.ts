@@ -79,6 +79,7 @@ export type RouteRelayCoreOptions = {
   readonly subtle: SubtleCrypto
   readonly build: string
   readonly origin: (request: Request) => string
+  readonly claimHost: (request: Request) => string
   readonly remember: (socket: RouteSocket, facts: RouteSocketFacts) => void
 }
 
@@ -151,6 +152,8 @@ const nonceOf = (bytes: Uint8Array): string => {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
 }
 
+export const hostOfRequest = (request: Request): string => request.headers.get("host") ?? new URL(request.url).host
+
 type Endpoint = {
   readonly route: string
   readonly socket: RouteSocket
@@ -211,8 +214,6 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     | { readonly phase: "claimed"; readonly nextPipeId: number }
 
   const restoredRequest = (route: string): Request => new Request(`https://route.invalid/r/${route}/endpoint`)
-
-  const hostOfRequest = (request: Request): string => request.headers.get("host") ?? new URL(request.url).host
 
   const buildEndpoint = (
     socket: RouteSocket,
@@ -435,7 +436,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       nonce,
       deadline: options.now() + ROUTE_CLAIM_GRACE_MS,
       announce: true,
-      host: hostOfRequest(request),
+      host: options.claimHost(request),
     })
   }
 

@@ -325,7 +325,7 @@ describe("the door's ceiling sees its own seal chain", () => {
 
 describe("a sealed line through the relay", () => {
   const relayOn = () => {
-    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
+    const relay: Relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
     running.push(relay)
     return relay
   }
@@ -388,7 +388,7 @@ describe("a sealed line through the relay", () => {
     const echo = await line.fetch("/v1/echo", { method: "POST", body: "the secret plan" })
     expect(await echo.text()).toBe("the secret plan")
 
-    expect(seenByArm[0]?.["x-forwarded-host"]).toBe("relay.test")
+    expect(seenByArm[0]?.["x-forwarded-host"]).toBe(`127.0.0.1:${relay.port}`)
     expect(seenByArm[0]?.["x-forwarded-proto"]).toBe("https")
     expect(seenByArm[0]?.cookie).toBe("tend_session=deadbeef")
 
@@ -517,7 +517,7 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
 })
 
 test("a whole upload piece crosses a real relay's sealed WebSocket", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
   running.push(relay)
   const sealKey = await mintSealKey(subtle)
   const { key, route } = await mintedRoute()

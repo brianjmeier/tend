@@ -3,6 +3,7 @@ import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/pro
 import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createRouteRelayCore,
+  hostOfRequest,
   routeBrowserGuidance,
   type EndpointSession as RouteEndpointSession,
   type PipeSession as RoutePipeSession,
@@ -43,6 +44,7 @@ const originOf = (request: Request, publicUrl: string | null): string => {
 }
 
 export const startRelay = (options: RelayOptions): Relay => {
+  const publicHost = options.publicUrl === null ? null : new URL(options.publicUrl).host
   const routes = createRouteRelayCore({
     now: options.now,
     timers: options.timers,
@@ -50,6 +52,7 @@ export const startRelay = (options: RelayOptions): Relay => {
     subtle: crypto.subtle,
     build: options.build,
     origin: (request) => originOf(request, options.publicUrl),
+    claimHost: (request) => publicHost === null ? hostOfRequest(request) : publicHost,
     remember: () => {
     },
   })

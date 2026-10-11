@@ -111,7 +111,7 @@ const routeRelaySocket = (options: {
 }
 
 const relayOn = () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+home-link", publicUrl: "https://relay.test", wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+home-link", publicUrl: null, wait: Bun.sleep })
   running.push(relay)
   return relay
 }
@@ -253,7 +253,7 @@ describe("the home link", () => {
     running.splice(running.indexOf(relay), 1)
     await until(() => link.status().state === "failed")
     expect(clock.waits()).toEqual([HOME_LINK_LADDER_MS[0]])
-    relay = startRelay({ hostname: "127.0.0.1", port, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: "https://relay.test", wait: Bun.sleep })
+    relay = startRelay({ hostname: "127.0.0.1", port, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
     running.push(relay)
     clock.fire()
     await until(() => link.status().state === "connected")

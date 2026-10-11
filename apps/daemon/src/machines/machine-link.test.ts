@@ -132,7 +132,7 @@ const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
 }
 
 test("a machine claims its route with its own key and serves a sealed pipe with HOME absent", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+machine-link", publicUrl: "https://relay.test", wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+machine-link", publicUrl: null, wait: Bun.sleep })
   running.push(relay)
   const sealKey = await mintSealKey(crypto.subtle)
   const seen: string[] = []
