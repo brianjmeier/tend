@@ -223,12 +223,13 @@ const phoneSession = async (
   return response.headers.get("set-cookie")!
 }
 
-const homeLine = async (sidecar: Sidecar, relayPort: number, home: string): Promise<{ line: SealedLine; fingerprint: string }> => {
+const homeLine = async (sidecar: Sidecar, relayPort: number): Promise<{ line: SealedLine; fingerprint: string }> => {
   const status = await rpc(sidecar, "gateway.status", {})
-  const { fingerprint } = await status.json() as { fingerprint: string }
+  const { fingerprint, lines } = await status.json() as { fingerprint: string; lines: ReadonlyArray<{ kind: string; url: string }> }
   expect(fingerprint).toMatch(/^[a-z2-7]{32}$/)
+  const route = new URL(lines.find((entry) => entry.kind === "relay")!.url).pathname.split("/")[2]!
   const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
-    socket: new WebSocket(`ws://127.0.0.1:${relayPort}/h/${home}/pipe`) as unknown as SealSocket,
+    socket: new WebSocket(`ws://127.0.0.1:${relayPort}/r/${route}/pipe`) as unknown as SealSocket,
     fingerprint,
   })
   return { line, fingerprint }
@@ -347,10 +348,11 @@ test("without an explicit remote selection, the Mac remains the only phone home"
     })
     expect(activated.status).toBe(200)
 
-    await eventually(() => {
-      expect(relay.connectedHomes()).toEqual([MAC_HOME])
+    await eventually(async () => {
+      const status = await (await rpc(local!, "gateway.status", {})).json() as { away?: { state?: string } }
+      expect(status.away?.state).toBe("connected")
     })
-    const { line } = await homeLine(local, relay.port, MAC_HOME)
+    const { line } = await homeLine(local!, relay.port)
     const health = await line.fetch("/v1/health")
     expect(health.status).toBe(200)
     expect(await health.json()).toMatchObject({
@@ -400,10 +402,11 @@ test("an explicitly selected devbox is reachable straight through the relay with
     })
 
     const station = remoteStation()
-    await eventually(() => {
-      expect(relay.connectedHomes()).toEqual([MAC_HOME])
+    await eventually(async () => {
+      const status = await (await rpc(remote!, "gateway.status", {})).json() as { away?: { state?: string } }
+      expect(status.away?.state).toBe("connected")
     })
-    const { line, fingerprint } = await homeLine(remote, relay.port, MAC_HOME)
+    const { line, fingerprint } = await homeLine(remote!, relay.port)
     const cookie = await phoneSession(line, fingerprint, "phone-key", phoneKeys)
     for (const [name, input] of [
       ["host.sync", station],

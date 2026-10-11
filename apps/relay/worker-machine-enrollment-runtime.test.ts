@@ -9,7 +9,7 @@ import { join } from "node:path"
 import { sha256Hex } from "../../packages/protocol/src/frames"
 import { RELAY_MACHINE_ENROLL_PATH } from "./relay-core"
 import { LocalWorkerRuntime } from "./worker-test-runtime"
-import { createHomeLink, type HomeLink } from "../daemon/src/phone/home-link"
+import { createLegacyHomeRelayLink, type HomeLink } from "../daemon/src/phone/home-link"
 import { createMachineLink, type MachineLink } from "../daemon/src/phone/relay-link"
 
 const INSTALLATION_ID = "abcdefghijklmnopqrstuvwxyz"
@@ -50,7 +50,7 @@ afterAll(async () => {
 
 test.skipIf(wrangler === null)("the Worker enrolls through the home and opens the machine's sealed pipe", async () => {
   const relay = runtime.relay()
-  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const home = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `${relay.wsUrl}/hosts`,
     identity: { id: INSTALLATION_ID, secret: HOME_SECRET },

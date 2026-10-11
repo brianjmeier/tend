@@ -8,6 +8,7 @@ import { startRelay, type Relay } from "../../../apps/relay/relay"
 import { createMemoryHomeFenceStore } from "../../../apps/relay/home-fence"
 import { createMemoryMachineFenceRegistry } from "../../../apps/relay/machine-fence"
 import { sha256Hex } from "../../../packages/protocol/src/frames"
+import { routeIdOf } from "../../../packages/protocol/src/route-relay-wire"
 import { createDaemonRuntime, type DaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 import { createPhoneGateway, type GatewayDocument, type PhoneGateway } from "../../../apps/daemon/src/phone/phone-gateway"
 import { createMachineLink } from "../../../apps/daemon/src/phone/relay-link"
@@ -143,7 +144,7 @@ beforeAll(async () => {
       await eventually(() => link.status().state === "connected")
     }
     const fingerprint = gateway.status().fingerprint!
-    const path = route === undefined ? `h/${INSTALLATION}` : `i/${INSTALLATION}/m/${route}`
+    const path = route === undefined ? `r/${await routeIdOf(crypto.subtle, document.relayKey!.publicJwk)}` : `i/${INSTALLATION}/m/${route}`
     const line = await openSealedLine({ timers: clock.timers,
       socket: new WebSocket(`ws://127.0.0.1:${relay.port}/${path}/pipe`) as unknown as SealSocket,
       fingerprint,

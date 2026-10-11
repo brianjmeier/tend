@@ -20,7 +20,7 @@ import { stopByLadder } from "../../../apps/daemon/src/runtime/disposable-subpro
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "../../../apps/daemon/src/state/state-writer"
 import { emptyStateDocument, type SessionRecord } from "../../../apps/daemon/src/state/state-document"
 import { STATE_DOCUMENT_SCHEMA_VERSION } from "../../../apps/daemon/src/state/state-document-version"
-import { createHomeLink, type HomeLink } from "../../../apps/daemon/src/phone/home-link"
+import { createLegacyHomeRelayLink, type HomeLink } from "../../../apps/daemon/src/phone/home-link"
 import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { createRelayCore, RELAY_AUTH_GRACE_MS, RELAY_PIPE_HOME_AWAY, type HomeSocket } from "../../../apps/relay/relay-core"
@@ -280,12 +280,12 @@ const answerLikeTheArm = async (request: Request): Promise<Response> =>
 test("a home the relay refuses enters a terminal state, says why, and stops dialing", async () => {
   const relay = relayOn({ allowedHomes: [HOME_A] })
   let dials = 0
-  const link: HomeLink = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const link: HomeLink = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: runtimeOf().scope("services"),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: HOME_B, secret: "0".repeat(64) },
     answer: answerLikeTheArm,
-    dial: (url) => { dials += 1; return new WebSocket(url) as unknown as ReturnType<NonNullable<Parameters<typeof createHomeLink>[0]["dial"]>> },
+    dial: (url) => { dials += 1; return new WebSocket(url) as unknown as ReturnType<NonNullable<Parameters<typeof createLegacyHomeRelayLink>[0]["dial"]>> },
   })
   running.push(link)
   link.connect()
@@ -311,7 +311,7 @@ test("a phone's line to a home that is away is closed home-away, before and duri
   expect(refused).toMatchObject({ code: RELAY_PIPE_HOME_AWAY })
   expect(String((refused as Error).message)).toContain("home-away")
 
-  const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const link = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: runtimeOf().scope("services"),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: HOME_A, secret: "0".repeat(64) },

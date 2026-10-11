@@ -4,6 +4,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../relay/relay"
+import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
@@ -22,8 +23,13 @@ const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.pus
 const subtle = crypto.subtle
 const text = (value: string) => new TextEncoder().encode(value)
 
-const phonePipe = (port: number, home: string, fingerprint: string) =>
-  openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: new WebSocket(`ws://127.0.0.1:${port}/h/${home}/pipe`) as unknown as SealSocket, fingerprint })
+const phonePipe = (port: number, route: string, fingerprint: string) =>
+  openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: new WebSocket(`ws://127.0.0.1:${port}/r/${route}/pipe`) as unknown as SealSocket, fingerprint })
+
+const mintedRoute = async () => {
+  const key = await mintRelayKey(subtle)
+  return { key, route: await routeIdOf(subtle, key.publicJwk) }
+}
 
 const connected = async (link: HomeLink) => {
   while (link.status().state !== "connected") await Bun.sleep(10)
@@ -322,18 +328,19 @@ describe("a sealed line through the relay", () => {
     running.push(relay)
     return relay
   }
-  const HOME = "abcdefghijklmnopqrstuvwxyz"
 
   test("the phone reaches the home; the relay's socket carries only ciphertext; the arm hears the away door", async () => {
     const relay = relayOn()
-    const key = await mintSealKey(subtle)
+    const sealKey = await mintSealKey(subtle)
+    const { key, route } = await mintedRoute()
     const crossed: string[] = []
     const seenByArm: Array<Record<string, string>> = []
     const link: HomeLink = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity: { id: HOME, secret: "0".repeat(64) },
-      sealKey: key,
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
       answer: async (request) => {
         seenByArm.push(Object.fromEntries(request.headers))
         return answerLikeTheArm(request)
@@ -370,7 +377,7 @@ describe("a sealed line through the relay", () => {
     link.connect()
     await connected(link)
 
-    const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
+    const line = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
     expect(link.pipes).toBe(1)
     const health = await line.fetch("/v1/health", { headers: { cookie: "tend_session=deadbeef" } })
     expect(health.status).toBe(200)
@@ -399,17 +406,19 @@ describe("a sealed line through the relay", () => {
 
   test("a link without a seal key closes a phone's pipe unopened", async () => {
     const relay = relayOn()
+    const { key, route } = await mintedRoute()
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity: { id: HOME, secret: "0".repeat(64) },
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
       answer: answerLikeTheArm,
     })
     running.push(link)
     link.connect()
     await connected(link)
-    const key = await mintSealKey(subtle)
-    const refused = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
+    const sealKey = await mintSealKey(subtle)
+    const refused = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
       .catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(LineClosed)
     expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
@@ -418,12 +427,14 @@ describe("a sealed line through the relay", () => {
 
   test("when the link drops, the phone's line ends as home-away; a wrong fingerprint is refused with the seal's code", async () => {
     const relay = relayOn()
-    const key = await mintSealKey(subtle)
+    const sealKey = await mintSealKey(subtle)
+    const { key, route } = await mintedRoute()
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity: { id: HOME, secret: "0".repeat(64) },
-      sealKey: key,
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
       answer: answerLikeTheArm,
     })
     running.push(link)
@@ -431,13 +442,13 @@ describe("a sealed line through the relay", () => {
     await connected(link)
 
     const other = await mintSealKey(subtle)
-    const refused = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, other.publicJwk)).catch(
+    const refused = await phonePipe(relay.port, route, await sealFingerprint(subtle, other.publicJwk)).catch(
       (error: unknown) => error,
     )
     expect(refused).toBeInstanceOf(LineClosed)
     expect((refused as LineClosed).code).toBe(SEAL_REFUSED_CODE)
 
-    const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
+    const line = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
     const forever = await line.fetch("/v1/forever")
     const reader = forever.body!.getReader()
     await reader.read()
@@ -505,20 +516,20 @@ test("a failed sealed response head cancels an idle upstream stream", async () =
 })
 
 test("a whole upload piece crosses a real relay's sealed WebSocket", async () => {
-  const HOME = "a".repeat(26)
   const relay = startRelay({ hostname: "127.0.0.1", port: 0, publicUrl: "https://relay.test" })
   running.push(relay)
-  const key = await mintSealKey(subtle)
+  const sealKey = await mintSealKey(subtle)
+  const { key, route } = await mintedRoute()
   let received = 0
   const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
-    relayUrl: `ws://127.0.0.1:${relay.port}/hosts`, identity: { id: HOME, secret: "0".repeat(64) }, sealKey: key,
+    relayUrl: `ws://127.0.0.1:${relay.port}`, key, route, sealKey,
     answer: async request => { received = (await request.arrayBuffer()).byteLength; return new Response(null, { status: 204 }) },
   })
   running.push(link)
   link.connect()
   await connected(link)
-  const line = await phonePipe(relay.port, HOME, await sealFingerprint(subtle, key.publicJwk))
+  const line = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
   try {
     const body = JSON.stringify({ machine: "local", upload: "u-1", offset: 0, data: Buffer.alloc(MACHINE_UPLOAD_CHUNK_BYTES).toString("base64") })
     const response = await line.fetch("/v1/rpc/machines.upload.append", { method: "POST", body })

@@ -208,6 +208,7 @@ async function browserAcceptance(): Promise<void> {
   const { openStateWriter } = await import("../../../apps/daemon/src/state/state-writer")
   const { initialConversationState } = await import("../../../apps/daemon/src/conversations/conversation-state")
   const { sha256Hex } = await import("../../../packages/protocol/src/frames")
+  const { routeIdOf } = await import("../../../packages/protocol/src/route-relay-wire")
   const root = await mkdtemp("/private/tmp/tend-browser-origin-")
   const repository = resolve(import.meta.dir, "../../..")
   const binary = process.env.TEND_NATIVE_INTEROP_BINARY
@@ -323,7 +324,8 @@ async function browserAcceptance(): Promise<void> {
     const ready = Date.now() + 5_000
     while ((link?.status().state ?? gateway.status().away.state) !== "connected") { assert(Date.now() < ready); await Bun.sleep(10) }
     documents.set(name, document)
-    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${home ? `h/${home}` : `i/${machineInstallation}/m/${machineRoute}`}/pipe`, stop: () => runtime.dispose(),
+    const homeRoute = home ? await routeIdOf(crypto.subtle, document.relayKey.publicJwk) : undefined
+    const endpoint = { gateway, pin: gateway.status().fingerprint!, line: `ws://127.0.0.1:${relay.port}/${homeRoute === undefined ? `i/${machineInstallation}/m/${machineRoute}` : `r/${homeRoute}`}/pipe`, stop: () => runtime.dispose(),
       syncPublicGrants: async () => {
         if (grants === undefined) throw new Error("Only a machine receives public grants.")
         await grants.apply(machineGrantProjectionOf(documents.get(machineInstallation === installation ? "home" : "other"), `fixture@${name}.test`, machineInstallation), "1".repeat(64))

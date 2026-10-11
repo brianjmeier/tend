@@ -9,7 +9,7 @@ import { afterEach, expect, test } from "bun:test"
 import { createMemoryMachineFenceRegistry } from "../../../relay/machine-fence"
 import { createMemoryHomeFenceStore } from "../../../relay/home-fence"
 import { startRelay, type Relay } from "../../../relay/relay"
-import { createHomeLink, type HomeLink } from "../phone/home-link"
+import { createLegacyHomeRelayLink, type HomeLink } from "../phone/home-link"
 import { createPhoneGateway, type PhoneGateway } from "../phone/phone-gateway"
 import { openSealedLine, type SealSocket } from "../phone/seal-client"
 import { enrollMachineEndpoint } from "./machine-enrollment-client"
@@ -43,7 +43,7 @@ test("the live installation home enrolls the exact staged endpoint for Mac-off r
     machineEnrollment: fences,
   })
   running.push(relay)
-  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const home = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity: { id: INSTALLATION, secret: HOME_SECRET },

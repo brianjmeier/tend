@@ -6,8 +6,13 @@ import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
 import type { RelayControl } from "../../../../packages/protocol/src/frames"
 import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf } from "./relay-link"
-import { openSealedLine, type SealSocket } from "./seal-client"
+import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
+import { openSealedLine, LineClosed, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
+import { SEAL_REFUSED_CODE } from "./sealed-door"
+import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { testRandom, testIds } from "../test-support/ids"
+import { createPhoneGateway, type GatewayDocument } from "./phone-gateway"
 import {
   createHomeLink,
   HOME_LINK_LADDER_MS,
@@ -17,14 +22,16 @@ import {
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 const fixtureScope = () => { const runtime = createDaemonRuntime(); runtimes.push(runtime); return runtime.scope("services") }
-const running: Array<Relay | HomeLink> = []
+const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
   for (const item of running.splice(0)) await item.stop()
   for (const runtime of runtimes.splice(0)) await runtime.dispose()
 })
 
-const HOME = "abcdefghijklmnopqrstuvwxyz"
-const identity = { id: HOME, secret: "0".repeat(64) }
+const mintedKey = async () => {
+  const key = await mintRelayKey(crypto.subtle)
+  return { key, route: await routeIdOf(crypto.subtle, key.publicJwk) }
+}
 
 const manualTimers = () => {
   let time = 0
@@ -59,14 +66,35 @@ const until = async (condition: () => boolean) => {
   expect(condition()).toBe(true)
 }
 
-const relaySocket = (bufferedAmount?: () => number | undefined) => {
+const routeRelaySocket = (options: {
+  origin?: string
+  base?: string
+  version?: string
+  doors?: readonly string[]
+} = {}) => {
   const listeners: Record<string, Array<(event?: unknown) => void>> = {}
   const sent: Array<string | Uint8Array> = []
+  const emit = (type: string, event?: unknown) => {
+    for (const listener of listeners[type] ?? []) listener(event)
+  }
+  const hello = () => emit("message", {
+    data: JSON.stringify({
+      t: "hello",
+      origin: options.origin ?? "https://relay.test",
+      base: options.base ?? "",
+      ...(options.version === undefined ? {} : { version: options.version }),
+      ...(options.doors === undefined ? {} : { doors: options.doors }),
+    }),
+  })
   const socket: LinkSocket = {
     binaryType: "arraybuffer",
     readyState: 1,
-    get bufferedAmount() { return bufferedAmount?.() },
-    send: (data) => { sent.push(data) },
+    send: (data) => {
+      sent.push(data)
+      if (typeof data !== "string") return
+      const control = JSON.parse(data) as { t: string }
+      if (control.t === "claim") queueMicrotask(hello)
+    },
     close: (code, reason) => {
       for (const listener of listeners.close ?? []) listener({ code: code ?? 1000, reason: reason ?? "" })
     },
@@ -77,9 +105,8 @@ const relaySocket = (bufferedAmount?: () => number | undefined) => {
   return {
     socket,
     sent,
-    emit: (type: string, event?: unknown) => {
-      for (const listener of listeners[type] ?? []) listener(event)
-    },
+    emit,
+    challenge: () => emit("message", { data: JSON.stringify({ t: "challenge", nonce: "nonce-1" }) }),
   }
 }
 
@@ -92,12 +119,14 @@ const relayOn = () => {
 describe("the home link", () => {
   test("link-up carries what the relay said it was, and the daemon logs it once", async () => {
     const relay = relayOn()
-    const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
+    const relayUrl = `ws://127.0.0.1:${relay.port}`
+    const { key, route } = await mintedKey()
     const logged: string[] = []
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
       relayUrl,
-      identity,
+      key,
+      route,
       answer: async () => new Response("unused"),
       log: { info: (message) => { logged.push(message) } },
     })
@@ -106,10 +135,10 @@ describe("the home link", () => {
     await until(() => link.status().state === "connected")
     expect(link.status()).toMatchObject({
       relayBuild: "0.0.1-test+home-link",
-      relayDoors: ["hosts", "pipe"],
+      relayDoors: ["pipe"],
     })
     expect(logged).toEqual([
-      `The relay link is up: ${relayUrl} (build 0.0.1-test+home-link, doors hosts, pipe).`,
+      `The relay link is up: ${relayUrl} (build 0.0.1-test+home-link, doors pipe).`,
     ])
     link.disconnect()
     expect(link.status().relayBuild).toBeUndefined()
@@ -117,12 +146,14 @@ describe("the home link", () => {
   })
 
   test("an older relay that says neither build nor doors is still a relay, and the line says unknown", async () => {
-    const fake = relaySocket()
+    const { key, route } = await mintedKey()
+    const fake = routeRelaySocket({ base: `/r/${route}` })
     const logged: string[] = []
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
+      relayUrl: "wss://relay.test",
+      key,
+      route,
       dial: () => fake.socket,
       answer: async () => new Response("unused"),
       log: { info: (message) => { logged.push(message) } },
@@ -130,13 +161,11 @@ describe("the home link", () => {
     running.push(link)
     link.connect()
     fake.emit("open")
-    fake.emit("message", {
-      data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/home", base: "/h/home" }),
-    })
-    expect(link.status().state).toBe("connected")
+    fake.challenge()
+    await until(() => link.status().state === "connected")
     expect(link.status().relayBuild).toBeUndefined()
     expect(link.status().relayDoors).toBeUndefined()
-    expect(logged).toEqual(["The relay link is up: wss://relay.test/hosts (build unknown, doors unknown)."])
+    expect(logged).toEqual(["The relay link is up: wss://relay.test (build unknown, doors unknown)."])
 
     const hello = (said: Record<string, unknown>) =>
       relayFactsOf({ t: "hello", origin: "o", base: "b", ...said } as Extract<RelayControl, { t: "hello" }>)
@@ -151,44 +180,33 @@ describe("the home link", () => {
     expect(hello({ version: 31 })).toEqual({})
   })
 
-  test("legacy plaintext request controls are ignored", async () => {
-    const fake = relaySocket()
-    let answers = 0
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-      scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
-      dial: () => fake.socket,
-      answer: async () => {
-        answers += 1
-        return new Response("plaintext")
-      },
-    })
-    running.push(link)
-    link.connect()
-    fake.emit("open")
-    fake.emit("message", {
-      data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/home", base: "/h/home" }),
-    })
-    const sentBefore = fake.sent.length
-    fake.emit("message", {
-      data: JSON.stringify({ t: "req", id: 1, method: "GET", path: "/v1/health", headers: {} }),
-    })
-    fake.emit("message", { data: JSON.stringify({ t: "abort", id: 1 }) })
-    await Bun.sleep(0)
-    expect(answers).toBe(0)
-    expect(fake.sent).toHaveLength(sentBefore)
-  })
-
-  test("a phone reaches the home only through a sealed relay pipe", async () => {
+  test("a home claims its route with its own key and a phone reaches it only through its sealed pipe", async () => {
     const relay = relayOn()
-    const key = await mintSealKey(crypto.subtle)
+    const sealKey = await mintSealKey(crypto.subtle)
+    const { key, route } = await mintedKey()
     const seen: string[] = []
+    const frames: string[] = []
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity,
-      sealKey: key,
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
+      dial: (url) => {
+        const raw = new WebSocket(url) as unknown as LinkSocket
+        return {
+          get binaryType() { return raw.binaryType },
+          set binaryType(value: string) { raw.binaryType = value },
+          get readyState() { return raw.readyState },
+          get bufferedAmount() { return raw.bufferedAmount },
+          send: (data) => {
+            if (typeof data === "string") frames.push(data)
+            raw.send(data)
+          },
+          close: (code, reason) => raw.close(code, reason),
+          addEventListener: raw.addEventListener.bind(raw) as LinkSocket["addEventListener"],
+        }
+      },
       answer: async (request) => {
         seen.push(await request.text())
         return new Response("sealed answer")
@@ -197,10 +215,15 @@ describe("the home link", () => {
     running.push(link)
     link.connect()
     await until(() => link.status().state === "connected")
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
+    const claim = JSON.parse(frames[0]!) as { t: string; publicKey: { x: string; y: string } }
+    expect(claim.t).toBe("claim")
+    expect(claim.publicKey.x).toBe(key.publicJwk.x!)
+    expect(claim.publicKey.y).toBe(key.publicJwk.y!)
+
+    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket
     const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket,
-      fingerprint: await sealFingerprint(crypto.subtle, key.publicJwk),
+      fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk),
     })
     expect(await (await line.fetch("/v1/echo", { method: "POST", body: "sealed request" })).text()).toBe(
       "sealed answer",
@@ -213,10 +236,12 @@ describe("the home link", () => {
   test("a relay that goes away is redialed on the ladder", async () => {
     let relay = relayOn()
     const clock = manualTimers()
+    const { key, route } = await mintedKey()
     const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity,
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
       timers: clock.timers,
       answer: async () => {
         throw new Error("the relay forwarded plaintext to the home")
@@ -240,14 +265,16 @@ describe("the home link", () => {
     await until(() => relay.connectedHomes().length === 0)
   })
 
-  test("a relay that never greets fails the hop with its reason and redials on the ladder", () => {
+  test("a relay that never greets fails the hop with its reason and redials on the ladder", async () => {
     const clock = manualTimers()
     const reported: string[] = []
-    const fake = relaySocket()
+    const fake = routeRelaySocket()
+    const { key, route } = await mintedKey()
     const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
+      relayUrl: "wss://relay.test",
+      key,
+      route,
       timers: clock.timers,
       answer: async () => new Response("unused"),
       dial: () => fake.socket,
@@ -268,13 +295,15 @@ describe("the home link", () => {
     void link.stop()
   })
 
-  test("a relay that times an admitted authentication out is surfaced and redialed, not retried at once", () => {
+  test("a relay that times an admitted authentication out is surfaced and redialed, not retried at once", async () => {
     const clock = manualTimers()
-    const fake = relaySocket()
+    const fake = routeRelaySocket()
+    const { key, route } = await mintedKey()
     const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
+      relayUrl: "wss://relay.test",
+      key,
+      route,
       timers: clock.timers,
       answer: async () => new Response("unused"),
       dial: () => fake.socket,
@@ -292,19 +321,21 @@ describe("the home link", () => {
     void link.stop()
   })
 
-  test("every successful redial logs its own line — same address, same build, no notification", () => {
+  test("every successful redial logs its own line — same address, same build, no notification", async () => {
     const clock = manualTimers()
     const logged: string[] = []
     const reported: string[] = []
-    const dialed: Array<ReturnType<typeof relaySocket>> = []
+    const dialed: Array<ReturnType<typeof routeRelaySocket>> = []
+    const { key, route } = await mintedKey()
     const link = createHomeLink({ now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
+      relayUrl: "wss://relay.test",
+      key,
+      route,
       timers: clock.timers,
       answer: async () => new Response("unused"),
       dial: () => {
-        const fake = relaySocket()
+        const fake = routeRelaySocket({ base: `/r/${route}`, version: "0.0.1-test+home-link", doors: ["pipe"] })
         dialed.push(fake)
         return fake.socket
       },
@@ -312,36 +343,30 @@ describe("the home link", () => {
       report: (message) => { reported.push(message) },
     })
     running.push(link)
-    const hello = {
-      t: "hello",
-      origin: "https://relay.test/h/home",
-      base: "/h/home",
-      version: "0.0.1-test+home-link",
-      doors: ["hosts", "pipe"],
-    }
     const greet = (index: number) => {
       dialed[index]!.emit("open")
-      dialed[index]!.emit("message", { data: JSON.stringify(hello) })
+      dialed[index]!.challenge()
     }
     link.connect()
     greet(0)
-    expect(link.status().state).toBe("connected")
+    await until(() => link.status().state === "connected")
     dialed[0]!.emit("close", { code: 1006, reason: "dropped" })
     expect(link.status().state).toBe("failed")
     clock.fire()
     expect(dialed).toHaveLength(2)
     greet(1)
-    expect(link.status().state).toBe("connected")
+    await until(() => link.status().state === "connected")
     expect(logged).toEqual([
-      "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
-      "The relay link is up: wss://relay.test/hosts (build 0.0.1-test+home-link, doors hosts, pipe).",
+      "The relay link is up: wss://relay.test (build 0.0.1-test+home-link, doors pipe).",
+      "The relay link is up: wss://relay.test (build 0.0.1-test+home-link, doors pipe).",
     ])
     expect(reported).toEqual([])
   })
 
   test("stopping a generation joins a late sealed answer and its socket", async () => {
     const relay = relayOn()
-    const key = await mintSealKey(crypto.subtle)
+    const sealKey = await mintSealKey(crypto.subtle)
+    const { key, route } = await mintedKey()
     const requested = Promise.withResolvers<void>()
     const headers = Promise.withResolvers<Response>()
     const cancelled = Promise.withResolvers<void>()
@@ -354,9 +379,10 @@ describe("the home link", () => {
     })
     const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
       scope: fixtureScope(),
-      relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
-      identity,
-      sealKey: key,
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
       answer: async () => {
         requested.resolve()
         return headers.promise
@@ -365,10 +391,10 @@ describe("the home link", () => {
     running.push(link)
     link.connect()
     await until(() => link.status().state === "connected")
-    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/h/${HOME}/pipe`) as unknown as SealSocket
+    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket
     const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket,
-      fingerprint: await sealFingerprint(crypto.subtle, key.publicJwk),
+      fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk),
     })
     const response = line.fetch("/v1/held").catch(() => undefined)
     await requested.promise
@@ -387,42 +413,109 @@ describe("the home link", () => {
   })
 })
 
-describe("the live code on the link", () => {
-  test("the greeting carries the stored code; a change or a clearing is told at once", () => {
-    const fake = relaySocket()
-    const link = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
-      scope: fixtureScope(),
-      relayUrl: "wss://relay.test/hosts",
-      identity,
-      answer: async () => new Response(null, { status: 404 }),
-      dial: () => fake.socket,
+describe("two homes on one route relay", () => {
+  test("two homes on one route relay never answer each other's phones", async () => {
+    const relay = relayOn()
+    const relayUrl = `ws://127.0.0.1:${relay.port}`
+    const a = await homeGateway(relayUrl)
+    const b = await homeGateway(relayUrl)
+    await until(() => a.gateway.status().away?.state === "connected")
+    await until(() => b.gateway.status().away?.state === "connected")
+    const routeA = await routeIdOf(crypto.subtle, a.document().relayKey!.publicJwk)
+    const routeB = await routeIdOf(crypto.subtle, b.document().relayKey!.publicJwk)
+    expect(routeA).not.toBe(routeB)
+    const fingerprintA = a.gateway.status().fingerprint!
+    const fingerprintB = b.gateway.status().fingerprint!
+
+    const lineA = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+      socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${routeA}/pipe`) as unknown as SealSocket,
+      fingerprint: fingerprintA,
     })
-    link.connect()
-    fake.emit("open")
-    expect(JSON.parse(String(fake.sent[0]))).toEqual({
-      t: "auth",
-      hostId: HOME,
-      secret: "0".repeat(64),
+    expect((await lineA.fetch("/v1/health")).status).toBe(200)
+
+    const wrong = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+      socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${routeB}/pipe`) as unknown as SealSocket,
+      fingerprint: fingerprintA,
+    }).catch((error: unknown) => error)
+    expect(wrong).toBeInstanceOf(LineClosed)
+    expect((wrong as LineClosed).code).toBe(SEAL_REFUSED_CODE)
+
+    const minted = a.gateway.mintCode()
+    const code = minted.code!.code
+    const key = await deviceKey()
+    const paired = await a.gateway.pair(code, "phone", key.publicKey)
+    if (paired.kind !== "paired") throw new Error("expected a pairing")
+    const nonce = ((await (await a.gateway.answerFromAway(new Request("http://home/v1/session/nonce"))).json()) as { nonce: string }).nonce
+    const session = await a.gateway.answerFromAway(new Request("http://home/v1/session", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ deviceId: paired.deviceId, proof: await key.sign(nonce, paired.deviceId, 0, { route: "home", fingerprint: fingerprintA }) }),
+    }))
+    const cookie = session.headers.get("set-cookie")?.split(";")[0] ?? ""
+    const lineB = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
+      socket: new WebSocket(`ws://127.0.0.1:${relay.port}/r/${routeB}/pipe`) as unknown as SealSocket,
+      fingerprint: fingerprintB,
     })
-    link.setCode("d1".repeat(32), 1_000)
-    expect(fake.sent).toHaveLength(1)
-    fake.emit("message", { data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/x", base: "/h/x" }) })
-    expect(JSON.parse(String(fake.sent[1]))).toEqual({ t: "code", digest: "d1".repeat(32), expiresAt: 1_000 })
-    link.setCode("d2".repeat(32), 2_000)
-    expect(JSON.parse(String(fake.sent[2]))).toEqual({ t: "code", digest: "d2".repeat(32), expiresAt: 2_000 })
-    link.setCode(null)
-    expect(JSON.parse(String(fake.sent[3]))).toEqual({ t: "code", digest: null })
-    void link.stop()
+    const refused = await lineB.fetch("/v1/lines", { headers: { cookie } })
+    expect(refused.status).toBe(401)
   })
 })
 
-test("a HOME relay callback runs after HELLO status and keeps capabilities advisory", () => {
-  const fake = relaySocket(), seen: Array<{ state: string; doors?: readonly string[] }> = [], clock = testClock({ startsAt: 0 })
-  const link = createHomeLink({ scope: fixtureScope(), timers: clock.timers, now: clock.now, identity, dial: () => fake.socket,
-    answer: async () => new Response("unused"), onRelayConnected: () => { seen.push({ state: link.status().state, doors: link.status().relayDoors }) },
+const homeGateway = async (relayUrl: string) => {
+  const clock = testClock({ startsAt: 0 })
+  let document: GatewayDocument = { enabled: true, port: 7420, devices: [] }
+  const gateway = await createPhoneGateway({
+    lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers,
+    scope: fixtureScope(),
+    placement: "relay-only",
+    document: { load: async () => document, save: async (next) => { document = next } },
+    relay: { timers: clock.timers, url: relayUrl },
   })
-  running.push(link); link.connect(); fake.emit("open")
+  await gateway.open({
+    health: () => Response.json({ status: "ready" }),
+    wire: async (_request, pathname) => Response.json({ pathname }),
+  })
+  running.push(gateway)
+  return { gateway, document: () => document }
+}
+
+const deviceKey = async () => {
+  const pair = await crypto.subtle.generateKey(
+    { name: "ECDSA", namedCurve: "P-256" },
+    false,
+    ["sign", "verify"],
+  )
+  const exported = await crypto.subtle.exportKey("jwk", pair.publicKey)
+  const publicKey: JsonWebKey = { kty: "EC", crv: "P-256", x: exported.x, y: exported.y }
+  const sign = async (nonce: string, deviceId: string, ts: number, audience: LineAudience) => ({
+    kind: "signature",
+    version: 2,
+    nonce,
+    ts,
+    route: audience.route,
+    fingerprint: audience.fingerprint,
+    signature: Buffer.from(
+      await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(sessionProofMessage(nonce, deviceId, ts, audience))),
+    ).toString("base64url"),
+  })
+  return { publicKey, sign }
+}
+
+test("a HOME relay callback runs after HELLO status and keeps capabilities advisory", async () => {
+  const fake = routeRelaySocket({ doors: ["pipe"] })
+  const seen: Array<{ state: string; doors?: readonly string[] }> = []
+  const clock = testClock({ startsAt: 0 })
+  const { key, route } = await mintedKey()
+  const link = createHomeLink({ scope: fixtureScope(), timers: clock.timers, now: clock.now,
+    relayUrl: "wss://relay.test", key, route, dial: () => fake.socket,
+    answer: async () => new Response("unused"),
+    onRelayConnected: () => { seen.push({ state: link.status().state, doors: link.status().relayDoors }) },
+  })
+  running.push(link)
+  link.connect()
+  fake.emit("open")
   expect(seen).toEqual([])
-  fake.emit("message", { data: JSON.stringify({ t: "hello", origin: "https://relay.test/h/home", base: "/h/home", doors: ["hosts", "pipe"] }) })
-  expect(seen).toEqual([{ state: "connected", doors: ["hosts", "pipe"] }])
+  fake.challenge()
+  await until(() => seen.length === 1)
+  expect(seen).toEqual([{ state: "connected", doors: ["pipe"] }])
 })

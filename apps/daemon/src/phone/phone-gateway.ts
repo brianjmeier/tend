@@ -34,6 +34,12 @@ import {
   type RelayIdentity,
 } from "./relay-identity"
 import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./seal"
+import {
+  decodeRelayKey,
+  mintRelayKey,
+  routeIdOf,
+  type RelayKey,
+} from "../../../../packages/protocol/src/route-relay-wire"
 import { homeIdFromSecret, isHomeId } from "../../../../packages/protocol/src/home-id"
 import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
@@ -88,6 +94,7 @@ export type GatewayDocument = {
   readonly grantRevision?: number
   readonly home?: HomeIdentity
   readonly seal?: SealKey
+  readonly relayKey?: RelayKey
   readonly relayUrl?: string
 }
 
@@ -260,6 +267,7 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
       ? { id: value.home.id, secret: value.home.secret }
       : undefined
   const seal = decodeSealKey(value.seal)
+  const relayKey = decodeRelayKey(value.relayKey)
   const relayUrl = decodeRelayUrl(value.relayUrl)
   if (Object.hasOwn(value, "grantRevision") &&
       (typeof value.grantRevision !== "number" || !Number.isSafeInteger(value.grantRevision) || value.grantRevision < 0)) {
@@ -273,6 +281,7 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
     ...(grantRevision === undefined ? {} : { grantRevision }),
     ...(home === undefined ? {} : { home }),
     ...(seal === undefined ? {} : { seal }),
+    ...(relayKey === undefined ? {} : { relayKey }),
     ...(relayUrl === undefined ? {} : { relayUrl }),
   }
 }
@@ -577,22 +586,29 @@ export const createPhoneGateway = async (options: {
     document = { ...document, seal: await bootAwait(mintSealKey(crypto.subtle)) }
     await bootAwait(options.document.save(document))
   }
+  if (document.relayKey === undefined && options.machineRoute === undefined) {
+    document = { ...document, relayKey: await bootAwait(mintRelayKey(crypto.subtle)) }
+    await bootAwait(options.document.save(document))
+  }
   if (document.home !== undefined && options.grantConvergence !== undefined) {
     await bootAwait(options.grantConvergence.prepare(document.home.id))
   }
   let sealKey = document.seal
   let fingerprint =
     sealKey === undefined ? null : await bootAwait(sealFingerprint(crypto.subtle, sealKey.publicJwk))
+  const relayKey = document.relayKey
+  const relayRoute = relayKey === undefined ? undefined : await bootAwait(routeIdOf(crypto.subtle, relayKey.publicJwk))
   let routes: ArmRoutes | undefined
   let link: HomeLink | undefined
   const buildLink = (): HomeLink | undefined => {
     const relay = options.relay
     const url = document.relayUrl ?? relay?.url
-    if (relay === undefined || url === undefined) return undefined
+    if (relay === undefined || url === undefined || relayKey === undefined || relayRoute === undefined) return undefined
     return createHomeLink({
       scope,
       relayUrl: url,
-      identity: document.home!,
+      key: relayKey,
+      route: relayRoute,
       ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request, homeDoor),
@@ -1234,7 +1250,6 @@ export const createPhoneGateway = async (options: {
         link?.connect()
         options.grantConvergence?.changed()
       } else {
-        link?.setCode(null)
         link?.disconnect()
         await persist((current) => ({ ...current, enabled: false }))
         const outcomes = await Promise.allSettled([stopListening(), closeCarriedDoors()])

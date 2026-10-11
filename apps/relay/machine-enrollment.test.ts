@@ -16,7 +16,7 @@ import { sha256Hex } from "../../packages/protocol/src/frames"
 import { startRelay, type Relay } from "./relay"
 import { createRelayCore } from "./relay-core"
 import { startRelayProgram } from "./relay-program"
-import { createHomeLink, type HomeLink } from "../daemon/src/phone/home-link"
+import { createLegacyHomeRelayLink, type HomeLink } from "../daemon/src/phone/home-link"
 import { createMachineLink, type MachineLink } from "../daemon/src/phone/relay-link"
 
 const ENROLL_PATH = "/_tend/v1/machine-enroll"
@@ -66,7 +66,7 @@ const connectHome = async (
     new Response(null, { status: 404 }),
   identity = { id: INSTALLATION, secret: HOME_SECRET },
 ): Promise<HomeLink> => {
-  const home = createHomeLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+  const home = createLegacyHomeRelayLink({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
     scope: fixtureScope(),
     relayUrl: `ws://127.0.0.1:${relay.port}/hosts`,
     identity,
