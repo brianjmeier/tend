@@ -408,7 +408,8 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
     phase: "claimed",
     nextPipeId: claimed.nextPipeId,
   })
-  restored.restorePipe(phone, route, id)
+  const restoredPipe = restored.restorePipe(phone, route, id)
+  if ("refused" in restoredPipe) throw new Error("the restored pipe was refused")
   expect(restored.liveRoutes()).toEqual([route])
 
   await session.text(encodeRouteControl({ t: "ping", nonce: 4 }))
@@ -416,6 +417,18 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
 
   session.bytes(encodeChunk(id, new Uint8Array([0x2a])))
   expect(phone.sent.at(-1)).toEqual(new Uint8Array([0x2a]))
+
+  restoredPipe.bytes(new Uint8Array([7]))
+  const carried = endpoint.socket.sent.at(-1)
+  if (!(carried instanceof Uint8Array)) throw new Error("the endpoint did not receive the phone's bytes")
+  expect(decodeChunk(carried)).toEqual({ id, data: new Uint8Array([7]) })
+
+  restoredPipe.closed()
+  expect(controls(endpoint.socket).at(-1)).toEqual({ t: "pipe-close", id, code: 1000, reason: "the phone left" })
+
+  const reopened = restored.pipeOpened(fakeSocket(), route)
+  expect("refused" in reopened).toBe(false)
+  expect(restored.liveRoutes()).toEqual([route])
 
   const pendingFacts: RouteSocketFacts[] = []
   const pendingSource = recordingCore(testClock({ startsAt: 0 }), pendingFacts)
@@ -433,6 +446,19 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
   })
   await lateClock.advance(0)
   expect(pending.socket.closes.map((close) => close.code)).toEqual([ROUTE_CLAIM_TIMEOUT_CODE])
+})
+
+test("a restored pipe whose endpoint is gone is refused", () => {
+  const clock = testClock({ startsAt: 0 })
+  const route = "b".repeat(26)
+
+  const refused = coreFor(clock).restorePipe(fakeSocket(), route, 3)
+
+  expect("refused" in refused).toBe(true)
+  if ("refused" in refused) {
+    expect(refused.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
+    expect(refused.reason).toBe("no endpoint holds this route")
+  }
 })
 
 const opened = (socket: WebSocket): Promise<void> =>

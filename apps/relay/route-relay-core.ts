@@ -95,7 +95,7 @@ export type RouteRelayCore = {
   classify(request: Request): { kind: "endpoint" | "pipe" | "page"; route: string } | { kind: "elsewhere" }
   endpointOpened(socket: RouteSocket, route: string, request: Request): EndpointSession
   restoreEndpoint(socket: RouteSocket, route: string, state: RestoredEndpointState): EndpointSession
-  restorePipe(socket: RouteSocket, route: string, id: number): void
+  restorePipe(socket: RouteSocket, route: string, id: number): PipeSession | { refused: number; reason: string }
   pipeOpened(socket: RouteSocket, route: string): PipeSession | { refused: number; reason: string }
   sweep(): void
   liveRoutes(): readonly string[]
@@ -155,6 +155,24 @@ type Endpoint = {
   nextPipe: number
   lastHeard: number
 }
+
+const pipeSession = (endpoint: Endpoint, id: number, socket: RouteSocket): PipeSession => ({
+  bytes: (message) => {
+    if (endpoint.pipes.get(id) !== socket) return
+    try {
+      endpoint.socket.send(encodeChunk(id, message))
+    } catch {
+    }
+  },
+  closed: () => {
+    if (endpoint.pipes.get(id) !== socket) return
+    endpoint.pipes.delete(id)
+    try {
+      endpoint.socket.send(encodeRouteControl({ t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" }))
+    } catch {
+    }
+  },
+})
 
 export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelayCore => {
   const endpoints = new Map<string, Endpoint>()
@@ -429,9 +447,10 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
 
   const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id) => {
     const endpoint = endpoints.get(route)
-    if (endpoint === undefined) return
+    if (endpoint === undefined) return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "no endpoint holds this route" }
     endpoint.pipes.set(id, socket)
     if (endpoint.nextPipe <= id) endpoint.nextPipe = id + 1
+    return pipeSession(endpoint, id, socket)
   }
 
   const pipeOpened: RouteRelayCore["pipeOpened"] = (socket, route) => {
@@ -449,23 +468,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       endpoint.socket.send(encodeRouteControl({ t: "pipe-open", id }))
     } catch {
     }
-    return {
-      bytes: (message) => {
-        if (endpoint.pipes.get(id) !== socket) return
-        try {
-          endpoint.socket.send(encodeChunk(id, message))
-        } catch {
-        }
-      },
-      closed: () => {
-        if (endpoint.pipes.get(id) !== socket) return
-        endpoint.pipes.delete(id)
-        try {
-          endpoint.socket.send(encodeRouteControl({ t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" }))
-        } catch {
-        }
-      },
-    }
+    return pipeSession(endpoint, id, socket)
   }
 
   return {
