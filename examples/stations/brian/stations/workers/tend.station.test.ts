@@ -968,6 +968,25 @@ test("archiving a sub-Worker that stands in a workflow node archives it where it
   expect((await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
 })
 
+test("a batch archive redraws the board once, however many Workers it takes", async () => {
+  const f = await fixture()
+  const handle = f.tend as unknown as Record<string, Record<string, unknown>>
+  handle.sessions!.archive = async (id: string) => {
+    const lane = f.kit.get(id)
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
+    await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+  }
+  const before = f.draws.length
+  const outcome = await f.invoke("archive", { workers: [
+    { by: "sessionId", id: f.isolated.id, reach: "worker" },
+    { by: "sessionId", id: f.shared.id, reach: "worker" },
+  ] }) as { accepted: { slot: string }[]; refused: unknown[] }
+  expect(f.draws.length - before).toBe(1)
+  expect(outcome.refused).toEqual([])
+  expect(outcome.accepted.map((worker) => worker.slot).sort()).toEqual(["iso", "shr"])
+  await f.awaitManaged()
+})
+
 
 test("message: the retired action refuses for one alpha, saying what replaced it, and sends nothing", async () => {
   const f = await fixture()

@@ -399,6 +399,53 @@ test("archiveMany marks the whole requested tree leaving, including frontline su
 	expect(read().find((entry) => entry.slot === "c")?.archived).toBeUndefined();
 })
 
+test("a leaving mark a daemon left behind is drained on the next pass, deepest first, one at a time", async () => {
+	const fixture = stationIoFixture();
+	const at = "2026-10-09T00:00:00.000Z";
+	const entries = [
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a", leaving: { at, reach: "worker" } }),
+		worker("c", "sess-c", { role: "background", supervisor: "sess-b", root: "a", leaving: { at, reach: "worker" } }),
+	];
+	const { roster, read } = rosterOf(entries);
+	const clones = clonesOf(entries.map((entry) => entry.slot));
+	const ctx = { sessions: entries.map((entry) => glance(entry.sessionId)) as never[] };
+	const firstArchiveMayFinish = Promise.withResolvers<void>();
+	const firstArchiveStarted = Promise.withResolvers<void>();
+	const archived: string[] = [];
+	let delegation!: ReturnType<typeof createWorkerDelegation>;
+	const tend = {
+		sessions: new Proxy({
+			archive: async (id: string) => {
+				archived.push(id);
+				firstArchiveStarted.resolve();
+				if (archived.length === 1) await firstArchiveMayFinish.promise;
+				await delegation.remove(tend as never, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx);
+			},
+			messages: async () => ({ messages: [], revision: 0 }),
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
+		manage: (start: () => { result: Promise<unknown>; teardown(): void }) => start().result,
+	} as unknown as WorkerTend;
+	delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => clones.workspaces as never,
+		workspacesAt: () => clones.workspaces as never,
+		settleHandovers: async () => {},
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	});
+
+	const draining = delegation.drainLeaving(tend, ctx);
+	await firstArchiveStarted.promise;
+	expect(archived).toEqual(["sess-c"]);
+	expect(read().filter((entry) => entry.archived === true)).toEqual([]);
+	firstArchiveMayFinish.resolve();
+	await draining;
+	expect(archived).toEqual(["sess-c", "sess-b"]);
+	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["b", "c"]);
+})
+
 test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {
 	const fixture = stationIoFixture();
 	let entries: any[] = []
