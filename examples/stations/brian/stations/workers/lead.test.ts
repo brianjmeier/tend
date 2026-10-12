@@ -29,6 +29,12 @@ describe("the Lead Worker", () => {
 		expect(leadSkill("workers")).toContain("actions.backlog.collaborate");
 	});
 
+	test("its words to a Worker tell the Lead what became of them: handled runs nothing", () => {
+		const skill = leadSkill("workers");
+		expect(skill).toContain("`handled`");
+		expect(skill).toContain("nothing will run");
+	});
+
 	test("its skill archives a parent once, with the list form and the tree reach", () => {
 		const skill = leadSkill("workers");
 		expect(skill).toContain('{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}');

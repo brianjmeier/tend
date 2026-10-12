@@ -1,4 +1,4 @@
-import type { ActionProps, InferActionInput, Tend } from "tend"
+import type { ActionProps, ConversationPromptAnswer, InferActionInput, Tend } from "tend"
 
 import { openAskFrom, type Ask } from "./lib/asks"
 import { answerAudienceFor, type AnswerAudience } from "./lib/asks-actions"
@@ -15,7 +15,7 @@ type Ports = {
 export type WorkerInteraction = {
   answers: AnswerAudience
   read(tend: Tend<WorkerRegion, WorkerCard>, input: TranscriptInput): Promise<unknown>
-  reply(tend: Tend<WorkerRegion, WorkerCard>, input: ReplyInput): Promise<unknown>
+  reply(tend: Tend<WorkerRegion, WorkerCard>, input: ReplyInput): Promise<ConversationPromptAnswer>
 }
 
 const workerOnBoard = (ctx: ActionProps, workerId: string): void => {
@@ -52,7 +52,7 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
     workerOnBoard(ctx, input.workerId)
     const attachments = input.attachments ?? []
     if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId, { then: "words" })
-    await tend.sessions.prompt({
+    return await tend.sessions.prompt({
       id: input.workerId,
       message: personReplyText(input.text, attachments.length > 0),
       recall: input.text,
@@ -60,6 +60,5 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
       ...(attachments.length === 0 ? {} : { attachments: [...attachments] }),
       delivery: input.delivery ?? "queue",
     })
-    return {}
   },
 })

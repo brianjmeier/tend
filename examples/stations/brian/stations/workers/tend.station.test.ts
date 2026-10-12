@@ -652,6 +652,12 @@ test("the person's reply reaches a Worker as their prompt, a resting one revived
   expect(f.mail).toHaveLength(0)
 })
 
+test("the reply hands back the daemon's answer for the words: a program that swallowed them answers handled", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "handled" }) })
+  expect(await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Park it for me." })).toEqual({ turn: "handled" })
+})
+
 test("the Lead Worker holds its own grants, and every Worker keeps its own", async () => {
   const f = await fixture()
   const lead = await leadOf(f)

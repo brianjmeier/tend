@@ -13,12 +13,13 @@ describe("Workers reply interaction", () => {
 	} as ActionProps)
 	const ports = { openAsks: () => [] }
 
-	test("the person forwards composer attachments and its chosen delivery through replyToWorker", async () => {
+	test("the person forwards composer attachments and its chosen delivery through replyToWorker, and its reply hands back what became of the words", async () => {
 		const sent: unknown[] = []
-		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input) } } } as unknown as Tend<WorkerRegion, WorkerCard>
+		const tend = { sessions: { prompt: async (input: unknown) => { sent.push(input); return { turn: "handled" } } } } as unknown as Tend<WorkerRegion, WorkerCard>
 		const interaction = workerInteractionFor(station({ kind: "user" }), ports)
-		await interaction.reply(tend, { workerId: "worker-one", text: "", attachments: [file], delivery: "queue" } as never)
+		const answer = await interaction.reply(tend, { workerId: "worker-one", text: "", attachments: [file], delivery: "queue" } as never)
 		expect(sent).toEqual([{ id: "worker-one", message: "", attachments: [file], delivery: "queue", recall: "" }])
+		expect(answer).toEqual({ turn: "handled" })
 	})
 
 	test("the person's reply does not impose a shorter limit than the conversation prompt", async () => {

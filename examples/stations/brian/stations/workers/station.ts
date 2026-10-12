@@ -713,7 +713,7 @@ export const createWorkersStation = (
 					interactionFor(ctx).read(tend, input),
 			},
 			replyToWorker: {
-				description: "Reply to a Worker: it receives the words as the person's own chat prompt, as the composer sends them.",
+				description: "Reply to a Worker: it receives the words as the person's own chat prompt, as the composer sends them. Its answer's turn says what became of the words: handled means the program took them without starting a turn, so nothing runs and the person should be told.",
 				input: replyToWorkerInput,
 				access: "user",
 				delegable: true,
