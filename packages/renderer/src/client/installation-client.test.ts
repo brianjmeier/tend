@@ -67,6 +67,16 @@ test("home loss and peer loss retain only that source's reconnect frame, while a
   await client.stop()
 })
 
+test("an action naming a station no machine serves is refused before any client is called", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  await expect(client.dispatchAction("vanished", "run", {})).rejects.toThrow("has no known owner")
+  expect(home.calls.every(call => call === "sessions.archived:{}")).toBe(true)
+  expect(peer.calls.every(call => call === "sessions.archived:{}")).toBe(true)
+  await client.stop()
+})
+
 test("archive reads merge source claims and restore addresses the peer owner while home is unavailable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }

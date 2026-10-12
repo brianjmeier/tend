@@ -1,4 +1,5 @@
 import type { TendClientPort } from "../../../protocol/src/client"
+import { isStationId } from "../../../protocol/src/wire-vocabulary"
 
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024
 const MAX_PROPS_BYTES = 1024 * 1024
@@ -15,13 +16,21 @@ const bytes = (value: unknown): number => {
   catch { return Infinity }
 }
 
-export type ViewAction = { readonly id: number; readonly name: string; readonly input: Record<string, unknown> }
+export type ViewAction = { readonly id: number; readonly name: string; readonly stationId?: string; readonly input: Record<string, unknown> }
 
 export const decodeViewAction = (value: unknown): ViewAction | null => {
-  if (!record(value) || Object.keys(value).sort().join(",") !== "id,input,kind,name" || value.kind !== "action" ||
+  if (!record(value)) return null
+  const keys = Object.keys(value).sort().join(",")
+  if (keys !== "id,input,kind,name" && keys !== "id,input,kind,name,stationId") return null
+  if (value.kind !== "action" ||
       !Number.isSafeInteger(value.id) || (value.id as number) < 1 || (value.id as number) > 2_147_483_647 ||
       typeof value.name !== "string" || !/^[a-z][a-z0-9-]{0,63}$/.test(value.name) ||
       !record(value.input) || bytes(value.input) > MAX_ACTION_BYTES) return null
+  if ("stationId" in value) {
+    const stationId = value.stationId
+    if (!isStationId(stationId)) return null
+    return { id: value.id as number, name: value.name, stationId, input: value.input }
+  }
   return { id: value.id as number, name: value.name, input: value.input }
 }
 
@@ -58,7 +67,7 @@ export const openIsolatedViewChannel = (
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)
     pending.add(action.id)
-    void dispatch(stationId, action.name, action.input).then(
+    void dispatch(action.stationId ?? stationId, action.name, action.input).then(
       (result) => {
         if (bytes(result) <= MAX_ACTION_BYTES) channel.port1.postMessage({ kind: "action-result", id: action.id, result })
         else channel.port1.postMessage({ kind: "action-error", id: action.id, message: "The action result is too large for the isolated view." })
