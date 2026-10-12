@@ -12,7 +12,7 @@ import { createWorkersProfile, createWorkflowExecution } from "./lib/workflow-pr
 import { workersSettingsOf } from "./settings"
 import { guidedMachine } from "./worker-program"
 
-const SKILLS = ["worker-monitors", "worker-collaboration", "worker-station-changes"]
+const SKILLS = ["worker-monitors", "worker-collaboration", "worker-station-changes", "worker-pull-requests"]
 
 const machineOn = (program?: string, extra: Record<string, unknown> = {}) =>
   guidedMachine(createWorkersProfile(workersSettingsOf({ repositories: [], ...(program === undefined ? {} : { program }), ...extra }), stationIoFixture().io))
@@ -93,6 +93,18 @@ test("every offered program teaches Claude Code delegation through a supervised 
     expect(guidance).toContain("Do not launch Claude Code through a shell")
     expect(guidance).toContain("claudeCode command action is unavailable")
     expect(guidance).toContain("inspect, logs, wait, cancel, and retry")
+  }
+})
+
+test("every offered program learns that an open PR belongs to PRs: hand it over or say done, never watch, restack, undraft or plan its merges", () => {
+  for (const program of agentProgramsFor(machineOn())) {
+    const guidance = program.skills?.["worker-pull-requests"] ?? ""
+    expect(guidance).toContain("the PRs station owns it")
+    expect(guidance).toContain("watch CI, sleep and check again")
+    expect(guidance).toContain("rebase, restack or retarget")
+    expect(guidance).toContain("mark a PR ready, convert it to a draft, or merge it")
+    expect(guidance).toContain("Workers\n`babysit` action")
+    expect(guidance).toContain("It does not say what will happen next")
   }
 })
 

@@ -5,6 +5,7 @@ import type { WorkflowProfile } from "./lib/workflow-profile";
 import { collaborationGuidance } from "./collaboration-guidance";
 import { monitorGuidance } from "./monitor-guidance";
 import { pantryGuidance } from "./pantry-guidance";
+import { prGuidance } from "./pr-guidance";
 import { withPathFront } from "./supabase-shim";
 import { stationChangeGuidance } from "./station-change-guidance";
 
@@ -16,7 +17,7 @@ const skillsNamed = (sources: readonly string[]): Skills =>
 	}));
 
 export const workerSkillsOf = (pantry: boolean): Skills =>
-	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, ...(pantry ? [pantryGuidance] : [])]);
+	skillsNamed([monitorGuidance, collaborationGuidance, stationChangeGuidance, prGuidance, ...(pantry ? [pantryGuidance] : [])]);
 
 export const guidedMachine = (profile: WorkflowProfile) => {
 	const base = profile.execution.authoring.machine(true);
