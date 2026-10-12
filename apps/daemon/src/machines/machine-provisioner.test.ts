@@ -1084,7 +1084,7 @@ test("persistent authority upgrades an older exact service before forwarding its
   ])
 })
 
-test("an orphaned predecessor record is cleared after its generation and after recovery", async () => {
+test("an orphaned predecessor record is cleared after its generation is cleaned, and recovery leaves orphans to that pass", async () => {
   const { fake, provisioner } = persistentUpgradeFixture("ready")
   await provisioner.deploy()
   const commandAt = (label: string) =>
@@ -1096,9 +1096,9 @@ test("an orphaned predecessor record is cleared after its generation and after r
   const recoverAt = commandAt("tend-recover")
   const cleanAt = commandAt("tend-active-clean-previous")
   expect(recoverAt).toBeGreaterThanOrEqual(0)
-  expect(cleanAt).toBeGreaterThanOrEqual(0)
-  expect(orphanAts.some((index) => index > recoverAt && index < cleanAt)).toBe(true)
-  expect(orphanAts.some((index) => index > cleanAt)).toBe(true)
+  expect(cleanAt).toBeGreaterThan(recoverAt)
+  expect(orphanAts).toHaveLength(1)
+  expect(orphanAts[0]).toBeGreaterThan(cleanAt)
 })
 
 test("replacing an older remote build reports the convergence before the service stops", async () => {

@@ -1594,14 +1594,6 @@ export const createRemoteDaemonProvisioner = (options: {
     if (state !== "valid" && state !== "invalid" && state !== "missing") {
       throw unavailable(options.connection.id)
     }
-    await requireSuccess([
-      "sh",
-      "-c",
-      CLEAR_ORPHAN_PREVIOUS_BUILDS,
-      "tend-previous-build-orphans",
-      plan.root,
-      remoteUid,
-    ])
     return state
   }
 

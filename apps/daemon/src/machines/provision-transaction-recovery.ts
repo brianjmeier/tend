@@ -508,6 +508,15 @@ else
     assert_generation_probe_inventory
     restored_probe=$(recorded_probe_identity "$restore")
     mv -T -- "$restore" "$active"
+    restored_name=\${restore#"$root/"}
+    case "$restored_name" in
+      active.previous-*)
+        restored_record="$root/previous-build-\${restored_name#active.previous-}"
+        if [ -e "$restored_record" ] || [ -L "$restored_record" ]; then
+          previous_build_record "$root" "$expected_uid" "$restored_name" > /dev/null || exit 1
+          rm -- "$restored_record" || exit 1
+        fi ;;
+    esac
     generation_probe_inventory="$generation_probe_inventory
 active $restored_probe"
     assert_generation_probe_inventory

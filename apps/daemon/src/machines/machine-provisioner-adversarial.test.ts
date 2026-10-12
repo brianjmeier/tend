@@ -110,6 +110,7 @@ const connectionWith = (
     "tend-user-environment-ready\n",
   ),
   gateInspection: SshCommandResult = answer(0),
+  recoveryInspection: SshCommandResult = answer(0, "no-previous\n"),
 ): {
   connection: SshConnection
   calls: string[][]
@@ -159,7 +160,7 @@ const connectionWith = (
           )
         }
         if (command[3] === "tend-recovery-previous-inspect") {
-          return answer(0, "no-previous\n")
+          return recoveryInspection
         }
         const response = await run(command, options?.stdin, options?.signal)
         return command[3] === "tend-start" &&
@@ -3376,6 +3377,36 @@ done
       expect(fake.activeLock()).toBeUndefined()
     })
   }
+
+  test("recovery clears only the predecessor it restores and never sweeps orphan build records", async () => {
+    const fake = connectionWith(
+      (argv) => {
+        if (argv[0] === "uname" && argv[1] === "-s") return answer(0, "Linux\n")
+        if (argv[0] === "uname" && argv[1] === "-m") return answer(0, "x86_64\n")
+        if (argv[0] === "id" && argv[1] === "-u") return answer(0, "1000\n")
+        if (argv[3] === "tend-preflight" || argv[3] === "tend-prepare") return answer(0)
+        if (argv[3] === "tend-recovery-mutation-check") return answer(0)
+        if (argv[3] === "tend-recover") return answer(0, "valid\n")
+        if (argv[0] === "curl") return answer(0, artifactHealth())
+        return answer(0)
+      },
+      {},
+      answer(0, "tend-user-environment-ready\n"),
+      answer(0),
+      answer(0, `lone-previous active.previous-${"a".repeat(16)} 0.1.7\n`),
+    )
+
+    await provisionerFor(fake.connection).deploy()
+
+    const labels = fake.calls.map((argv) =>
+      argv[3]?.startsWith("tend-") ? argv[3] : argv[0]!,
+    )
+    expect(labels).toContain("tend-recovery-previous-inspect")
+    expect(labels).toContain("tend-recover")
+    expect(labels).not.toContain("tend-previous-build-orphans")
+    expect(fake.calls.find((argv) => argv[3] === "tend-recover")?.[8])
+      .toBe(`restore:active.previous-${"a".repeat(16)}:0.1.7`)
+  })
 
   test("an unreadable local artifact cannot mutate or retire a damaged target", async () => {
     let recoveries = 0

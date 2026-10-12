@@ -123,7 +123,10 @@ container host. The Bun program reads `PORT`, `TEND_RELAY_BIND`,
 randomness and sleep. `TEND_RELAY_PUBLIC_URL` names the origin in the hello
 (default: derived from the request). A relay behind a proxy that rewrites
 `Host` must set `TEND_RELAY_PUBLIC_URL`: claims are then bound to its host.
-Without it the relay binds claims to the `Host` the endpoint dialled.
+Without it the relay binds claims to the `Host` the endpoint dialled. The
+Cloudflare Worker has no `TEND_RELAY_PUBLIC_URL` override: it checks route
+claims against the request `Host`, while a self-hosted Bun relay with
+`TEND_RELAY_PUBLIC_URL` checks against that configured public host.
 
 For another container host, build from the repository root:
 
