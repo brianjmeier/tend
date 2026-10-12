@@ -7,6 +7,12 @@ import { isRecord,
 
 export { REQUEST_BODY_BOUND as GATEWAY_REQUEST_BODY_BOUND } from "./request-limits"
 
+export const GATEWAY_BUSY_STATUS = 429
+export const GATEWAY_BUSY_CODE = "gateway-busy"
+export const GATEWAY_BUSY_SENTENCE = "Tend is carrying as many requests as it can right now."
+export const gatewayBusyBody = (): string =>
+  JSON.stringify({ error: { code: GATEWAY_BUSY_CODE, message: GATEWAY_BUSY_SENTENCE } })
+
 export type GatewayDoor = "home" | "away"
 export const GATEWAY_DOORS: readonly GatewayDoor[] = ["home", "away"]
 

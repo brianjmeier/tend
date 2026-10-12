@@ -7,6 +7,10 @@ import {
   decodePairAnswer,
   decodeSessionAnswer,
   encodeLineAudience,
+  gatewayBusyBody,
+  GATEWAY_BUSY_CODE,
+  GATEWAY_BUSY_SENTENCE,
+  GATEWAY_BUSY_STATUS,
   sessionProofMessage,
   type GatewayStatus,
 } from "./phone-gateway-wire"
@@ -98,6 +102,13 @@ describe("the gateway's wire shapes", () => {
     expect(decodeLinesAnswer({ ...lines, machines: [machine] })).toEqual({ ...lines, machines: [machine] })
     expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, routeId: "d".repeat(26) }] })).toThrow("machines[0]")
     expect(() => decodeLinesAnswer({ ...lines, machines: [{ ...machine, line: "https://evil.example/script" }] })).toThrow("machines[0]")
+  })
+
+  test("the busy answer is the one gateways send", () => {
+    expect(GATEWAY_BUSY_STATUS).toBe(429)
+    expect(GATEWAY_BUSY_CODE).toBe("gateway-busy")
+    expect(GATEWAY_BUSY_SENTENCE.length).toBeGreaterThan(20)
+    expect(JSON.parse(gatewayBusyBody())).toEqual({ error: { code: GATEWAY_BUSY_CODE, message: GATEWAY_BUSY_SENTENCE } })
   })
 })
 

@@ -1,17 +1,21 @@
 
 import { parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
+import { MACHINE_UPLOAD_REQUEST_BODY_BOUND } from "../../../../packages/protocol/src/request-limits"
+import { gatewayBusyBody, GATEWAY_BUSY_STATUS } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import * as Effect from "effect/Effect"
 import * as Queue from "effect/Queue"
 
 import { createFrameAnswerer, type FrameOut } from "../transport/answer-frames"
 import type { Timers } from "../runtime/timers"
-import { encodePlainChunk, encodePlainControl, homeSeal, readSealed, type Seal, type SealKey } from "./seal"
+import { encodePlainChunk, encodePlainControl, homeSeal, PLAIN_CHUNK_HEADER_BYTES, readSealed, SEAL_FRAME_BOUND, type Seal, type SealKey } from "./seal"
 import { reporterOf } from "../runtime/report"
 
 export const SEAL_REFUSED_CODE = 4403
 export const SEAL_BROKEN_CODE = 4400
+export const SEAL_OVERLOADED_CODE = 1013
 const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for", "x-tend-base"] as const
+const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
 
 export type SealedDoor = {
   receive(bytes: Uint8Array): void
@@ -19,9 +23,26 @@ export type SealedDoor = {
   readonly sealed: boolean
 }
 
+export type SealedDoorLimits = {
+  readonly requestsInFlight: number
+  readonly presealFrames: number
+  readonly stagedFrames: number
+  readonly stagedBytes: number
+  readonly frameBytes: number
+}
+
+export const SEALED_DOOR_LIMITS: SealedDoorLimits = {
+  requestsInFlight: 32,
+  presealFrames: 1,
+  stagedFrames: 64,
+  stagedBytes: 2 * MACHINE_UPLOAD_REQUEST_BODY_BOUND,
+  frameBytes: SEAL_FRAME_BOUND,
+}
+
 export const openSealedDoor = (options: {
   scope: DaemonScope
   key: SealKey
+  limits?: SealedDoorLimits
   subtle?: SubtleCrypto
   answer: (request: Request) => Promise<Response>
   send: (bytes: Uint8Array) => boolean
@@ -32,6 +53,11 @@ export const openSealedDoor = (options: {
   now: () => number
   report?: (message: string) => void
 }): SealedDoor => {
+  const limits = options.limits ?? SEALED_DOOR_LIMITS
+  if (limits.requestsInFlight < 1 || limits.presealFrames < 1 || limits.stagedFrames < 1 || limits.stagedBytes < 1 ||
+      limits.frameBytes <= PLAIN_CHUNK_HEADER_BYTES) {
+    throw new Error("Every sealed door limit must be at least one, and the frame bound must be larger than a frame's header.")
+  }
   const subtle = options.subtle ?? crypto.subtle
   const report = reporterOf(options.report)
   let gone = false
@@ -59,11 +85,17 @@ export const openSealedDoor = (options: {
   }
 
   let owed = 0
+  let staged = 0
+  let preseal = 0
 
-  const enqueue = (plain: Uint8Array): boolean => {
+  const give = (plain: Uint8Array): boolean => {
     if (gone || !scope.accepting || seal === undefined) return false
     owed += plain.byteLength
-    return Queue.unsafeOffer(sending, plain)
+    if (!Queue.unsafeOffer(sending, plain)) {
+      owed -= plain.byteLength
+      return false
+    }
+    return true
   }
 
   const send = async (plain: Uint8Array) => {
@@ -90,8 +122,21 @@ export const openSealedDoor = (options: {
   }
 
   const out: FrameOut = {
-    control: (frame) => enqueue(encodePlainControl(JSON.stringify(frame))),
-    chunk: (id, bytes) => enqueue(encodePlainChunk(id, bytes)),
+    control: (frame) => {
+      const plain = encodePlainControl(JSON.stringify(frame))
+      if (plain.byteLength <= limits.frameBytes || frame.t !== "res") return give(plain)
+      report("[tend] a sealed answer's head was larger than the seal carries, so that request was abandoned.")
+      give(encodePlainControl(JSON.stringify({ t: "abort", id: frame.id })))
+      return false
+    },
+    chunk: (id, bytes) => {
+      const room = limits.frameBytes - PLAIN_CHUNK_HEADER_BYTES
+      if (bytes.byteLength <= room) return give(encodePlainChunk(id, bytes))
+      for (let at = 0; at < bytes.byteLength; at += room) {
+        if (!give(encodePlainChunk(id, bytes.subarray(at, at + room)))) return false
+      }
+      return true
+    },
     ...(options.buffered === undefined
       ? {}
       : {
@@ -100,6 +145,13 @@ export const openSealedDoor = (options: {
             return held === undefined ? undefined : held + owed
           },
         }),
+  }
+
+  const refuseBusy = (id: number): void => {
+    const body = new TextEncoder().encode(gatewayBusyBody())
+    if (!out.control({ t: "res", id, status: GATEWAY_BUSY_STATUS, headers: BUSY_HEADERS })) return
+    if (!out.chunk(id, body)) return
+    out.control({ t: "end", id })
   }
 
   const hear = (control: RelayControl) => {
@@ -113,6 +165,10 @@ export const openSealedDoor = (options: {
           control.headers === null
         ) {
           finish(SEAL_BROKEN_CODE, "a request that is not one")
+          return
+        }
+        if (answerer.inFlight >= limits.requestsInFlight) {
+          refuseBusy(control.id)
           return
         }
         const headers: Record<string, string> = {}
@@ -141,7 +197,7 @@ export const openSealedDoor = (options: {
   const open = async (bytes: Uint8Array) => {
     if (gone || !scope.accepting) return
     if (seal === undefined) {
-      const outcome = await homeSeal(subtle, options.key, bytes)
+      const outcome = await homeSeal(subtle, options.key, bytes, limits.frameBytes)
       if (gone || !scope.accepting) return
       if (outcome.kind === "refused") {
         finish(SEAL_REFUSED_CODE, outcome.why)
@@ -168,8 +224,9 @@ export const openSealedDoor = (options: {
   }
 
   scope.runFork(Effect.gen(function*() {
-    receiving = yield* Queue.unbounded<Uint8Array>()
+    receiving = yield* Queue.bounded<Uint8Array>(limits.stagedFrames)
     yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(bytes => Effect.promise(async () => {
+      staged -= bytes.byteLength
       try { await open(bytes) }
       catch (error) {
         report(`[tend seal] a frame failed: ${error instanceof Error ? error.message : String(error)}`)
@@ -185,7 +242,17 @@ export const openSealedDoor = (options: {
 
   return {
     receive: (bytes) => {
-      if (!gone && scope.accepting) Queue.unsafeOffer(receiving, bytes)
+      if (gone || !scope.accepting) return
+      if (seal === undefined && preseal >= limits.presealFrames) {
+        finish(SEAL_OVERLOADED_CODE, "the door takes one frame before the seal opens")
+        return
+      }
+      if (staged + bytes.byteLength > limits.stagedBytes || !Queue.unsafeOffer(receiving, bytes)) {
+        finish(SEAL_OVERLOADED_CODE, "the door is holding all the frames it will")
+        return
+      }
+      if (seal === undefined) preseal += 1
+      staged += bytes.byteLength
     },
     close: () => scope.close(),
     get sealed() {

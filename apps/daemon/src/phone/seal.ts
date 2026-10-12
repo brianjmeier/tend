@@ -161,19 +161,19 @@ const keysFor = async (
     : { send: await rawAead(subtle, phoneToHome, "encrypt"), hear: await rawAead(subtle, homeToPhone, "decrypt") }
 }
 
-const createSeal = (subtle: Subtle, keys: { readonly send: CryptoKey; readonly hear: CryptoKey }): Seal => {
+const createSeal = (subtle: Subtle, keys: { readonly send: CryptoKey; readonly hear: CryptoKey }, frameBytes: number = SEAL_FRAME_BOUND): Seal => {
   let sent = 0n
   let heard = 0n
   return {
     seal: async (plain) => {
-      if (plain.byteLength > SEAL_FRAME_BOUND) throw new SealBroken("a frame larger than the seal carries")
+      if (plain.byteLength > frameBytes) throw new SealBroken("a frame larger than the seal carries")
       const nonce = nonceFor(sent)
       sent += 1n
       return new Uint8Array(await subtle.encrypt({ name: "AES-GCM", iv: nonce }, keys.send, own(plain)))
     },
     open: async (sealed) => {
       if (sealed.byteLength < TAG_BYTES) throw new SealBroken("a frame too short to be sealed")
-      if (sealed.byteLength > SEAL_FRAME_BOUND + TAG_BYTES) {
+      if (sealed.byteLength > frameBytes + TAG_BYTES) {
         throw new SealBroken("a frame larger than the seal carries")
       }
       let plain: ArrayBuffer
@@ -192,7 +192,7 @@ export type HomeSealOutcome =
   | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
   | { readonly kind: "refused"; readonly why: string }
 
-export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array): Promise<HomeSealOutcome> => {
+export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array, frameBytes: number = SEAL_FRAME_BOUND): Promise<HomeSealOutcome> => {
   if (hello.byteLength !== HELLO_BYTES || hello[0] !== SEAL_VERSION) {
     return { kind: "refused", why: "not a hello this seal knows" }
   }
@@ -216,7 +216,7 @@ export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array):
     await agree(subtle, ephemeral.privateKey, phoneEphemeral),
   ]
   const transcript = concat(hello, staticPoint, ephemeralPoint)
-  const seal = createSeal(subtle, await keysFor(subtle, "home", agreements, transcript))
+  const seal = createSeal(subtle, await keysFor(subtle, "home", agreements, transcript), frameBytes)
   const proof = await seal.seal(new Uint8Array(0))
   return {
     kind: "opened",
@@ -288,11 +288,13 @@ export type PlainFrame =
 export const encodePlainControl = (text: string): Uint8Array =>
   concat(new Uint8Array([KIND_CONTROL]), new TextEncoder().encode(text))
 
+export const PLAIN_CHUNK_HEADER_BYTES = 1 + 4
+
 export const encodePlainChunk = (id: number, data: Uint8Array): Uint8Array => {
-  const frame = new Uint8Array(1 + 4 + data.byteLength)
+  const frame = new Uint8Array(PLAIN_CHUNK_HEADER_BYTES + data.byteLength)
   frame[0] = KIND_CHUNK
   new DataView(frame.buffer).setUint32(1, id)
-  frame.set(data, 5)
+  frame.set(data, PLAIN_CHUNK_HEADER_BYTES)
   return frame
 }
 

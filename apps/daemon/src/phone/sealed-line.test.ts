@@ -6,10 +6,11 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../relay/relay"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
+import { GATEWAY_BUSY_CODE, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
-import { mintSealKey, sealFingerprint } from "./seal"
-import { openSealedDoor, SEAL_BROKEN_CODE, SEAL_REFUSED_CODE } from "./sealed-door"
+import { mintSealKey, phoneHello, PLAIN_CHUNK_HEADER_BYTES, sealFingerprint } from "./seal"
+import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, type SealedDoorLimits } from "./sealed-door"
 
 const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
@@ -567,4 +568,297 @@ test('sealed door close joins late answer headers and body cancellation', async 
   line.close(); await response
   expect(held).toEqual({closed:false,locked:true})
   expect(body.locked).toBe(false)
+})
+
+describe("the door's admission", () => {
+  const admittedDoor = (options: {
+    pair: ReturnType<typeof socketPair>
+    key: Awaited<ReturnType<typeof mintSealKey>>
+    limits: SealedDoorLimits
+    answer: (request: Request) => Promise<Response>
+    subtle?: SubtleCrypto
+  }) => {
+    const closed: Array<{ code: number; reason: string }> = []
+    const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
+      key: options.key,
+      limits: options.limits,
+      subtle: options.subtle ?? crypto.subtle,
+      answer: options.answer,
+      send: (bytes) => {
+        if (options.pair.home.socket.readyState !== 1) return false
+        options.pair.home.socket.send(bytes)
+        return true
+      },
+      close: (code, reason) => {
+        closed.push({ code, reason })
+        options.pair.home.socket.close(code, reason)
+      },
+    })
+    options.pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+    return { door, closed }
+  }
+
+  const heldAnswers = () => {
+    const gate = Promise.withResolvers<void>()
+    const answer = async (request: Request): Promise<Response> => {
+      if (new URL(request.url).pathname !== "/v1/held") return answerLikeTheArm(request)
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(text("held"))
+          void gate.promise.then(() => {
+            try { controller.close() } catch {
+            }
+          })
+        },
+      }))
+    }
+    return { gate, answer }
+  }
+
+  const phoneAt = async (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) =>
+    openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+
+  test("a request over the door's slots answers busy and the seal carries on", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    const { gate, answer } = heldAnswers()
+    let answered = 0
+    const { door } = admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, requestsInFlight: 1 },
+      answer: async (request) => {
+        answered += 1
+        return answer(request)
+      },
+    })
+    const line = await phoneAt(pair, key)
+    const first = await line.fetch("/v1/held")
+    expect(first.status).toBe(200)
+    const refused = await line.fetch("/v1/health")
+    expect(refused.status).toBe(GATEWAY_BUSY_STATUS)
+    expect(await refused.json()).toEqual({ error: { code: GATEWAY_BUSY_CODE, message: GATEWAY_BUSY_SENTENCE } })
+    expect(answered).toBe(1)
+    expect(door.sealed).toBe(true)
+    gate.resolve()
+    expect(await first.text()).toBe("held")
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("two requests inside the door's slots both answer while a third is refused", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    const { gate, answer } = heldAnswers()
+    admittedDoor({ pair, key, limits: { ...SEALED_DOOR_LIMITS, requestsInFlight: 2 }, answer })
+    const line = await phoneAt(pair, key)
+    const first = await line.fetch("/v1/held")
+    const second = await line.fetch("/v1/held")
+    expect((await line.fetch("/v1/health")).status).toBe(GATEWAY_BUSY_STATUS)
+    gate.resolve()
+    expect(await first.text()).toBe("held")
+    expect(await second.text()).toBe("held")
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("a second frame before the seal opens is refused before any answer runs", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    let answered = 0
+    const { door, closed } = admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, presealFrames: 1 },
+      answer: async (request) => {
+        answered += 1
+        return answerLikeTheArm(request)
+      },
+    })
+    const hello = await phoneHello(subtle, await sealFingerprint(subtle, key.publicJwk))
+    door.receive(hello.hello)
+    door.receive(hello.hello)
+    expect(closed.at(-1)?.code).toBe(SEAL_OVERLOADED_CODE)
+    expect(answered).toBe(0)
+  })
+
+  test("a body over the door's frame bound crosses in bound-sized frames, every byte", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    const body = new Uint8Array(700).fill(7)
+    admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, frameBytes: 256 },
+      answer: async (request) => {
+        if (new URL(request.url).pathname !== "/v1/bulk") return answerLikeTheArm(request)
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(body)
+            controller.close()
+          },
+        }))
+      },
+    })
+    const line = await phoneAt(pair, key)
+    const bulk = await line.fetch("/v1/bulk")
+    expect(new Uint8Array(await bulk.arrayBuffer())).toEqual(body)
+    expect(pair.home.sent).toHaveLength(6)
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("a body at the door's frame bound crosses in one frame", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    const body = new Uint8Array(251).fill(9)
+    admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, frameBytes: 256 },
+      answer: async (request) => {
+        if (new URL(request.url).pathname !== "/v1/bulk") return answerLikeTheArm(request)
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) {
+            controller.enqueue(body)
+            controller.close()
+          },
+        }))
+      },
+    })
+    const line = await phoneAt(pair, key)
+    const bulk = await line.fetch("/v1/bulk")
+    expect(new Uint8Array(await bulk.arrayBuffer())).toEqual(body)
+    expect(pair.home.sent).toHaveLength(4)
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("an answer head over the door's frame bound fails that request alone", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    const { door } = admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, frameBytes: 256 },
+      answer: async (request) => {
+        if (new URL(request.url).pathname !== "/v1/huge-head") return answerLikeTheArm(request)
+        return new Response("ok", { headers: { "x-big": "y".repeat(600) } })
+      },
+    })
+    const line = await phoneAt(pair, key)
+    await expect(line.fetch("/v1/huge-head")).rejects.toThrow("The home aborted the answer.")
+    expect(door.sealed).toBe(true)
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("an answer that throws aborts only its own request", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    admittedDoor({
+      pair,
+      key,
+      limits: SEALED_DOOR_LIMITS,
+      answer: async (request) => {
+        if (new URL(request.url).pathname !== "/v1/boom") return answerLikeTheArm(request)
+        throw new Error("boom")
+      },
+    })
+    const line = await phoneAt(pair, key)
+    await expect(line.fetch("/v1/boom")).rejects.toThrow("The home aborted the answer.")
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("a burst past the door's staged frames is refused before any answer runs", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    let answered = 0
+    const gate = Promise.withResolvers<void>()
+    let holding = false
+    const bound = subtle as unknown as Record<string, (...args: unknown[]) => unknown>
+    const slowSubtle = Object.assign(
+      Object.fromEntries(
+        ["deriveBits", "digest", "exportKey", "generateKey", "importKey", "encrypt"].map((name) => [
+          name,
+          (...args: unknown[]) => bound[name]!.apply(subtle, args),
+        ]),
+      ),
+      {
+        decrypt: async (...args: Parameters<SubtleCrypto["decrypt"]>) => {
+          if (holding) await gate.promise
+          return subtle.decrypt(...args)
+        },
+      },
+    ) as unknown as SubtleCrypto
+    admittedDoor({
+      pair,
+      key,
+      subtle: slowSubtle,
+      limits: { ...SEALED_DOOR_LIMITS, stagedFrames: 1 },
+      answer: async (request) => {
+        answered += 1
+        return answerLikeTheArm(request)
+      },
+    })
+    const line = await phoneAt(pair, key)
+    holding = true
+    const flying = [
+      line.fetch("/v1/health").catch(() => undefined),
+      line.fetch("/v1/health").catch(() => undefined),
+      line.fetch("/v1/health").catch(() => undefined),
+    ]
+    expect((await line.closed).code).toBe(SEAL_OVERLOADED_CODE)
+    expect(answered).toBe(0)
+    holding = false
+    gate.resolve()
+    await Promise.all(flying)
+  })
+
+  test("a frame past the door's staged bytes is refused before any answer runs", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    let answered = 0
+    admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, stagedBytes: 256 },
+      answer: async (request) => {
+        answered += 1
+        return answerLikeTheArm(request)
+      },
+    })
+    const line = await phoneAt(pair, key)
+    const flying = line.fetch("/v1/echo", { method: "POST", body: "x".repeat(400) }).catch(() => undefined)
+    expect((await line.closed).code).toBe(SEAL_OVERLOADED_CODE)
+    expect(answered).toBe(0)
+    await flying
+  })
+
+  test("a frame past the door's frame bound never reaches an answer", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = socketPair()
+    let answered = 0
+    admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, frameBytes: 512 },
+      answer: async (request) => {
+        answered += 1
+        return answerLikeTheArm(request)
+      },
+    })
+    const line = await phoneAt(pair, key)
+    const flying = line.fetch("/v1/echo", { method: "POST", body: "x".repeat(600) }).catch(() => undefined)
+    expect((await line.closed).code).toBe(SEAL_BROKEN_CODE)
+    expect(answered).toBe(0)
+    await flying
+  })
+
+  test("a door refuses limits that cannot admit a frame", async () => {
+    const key = await mintSealKey(subtle)
+    expect(() => admittedDoor({ pair: socketPair(), key, limits: { ...SEALED_DOOR_LIMITS, frameBytes: PLAIN_CHUNK_HEADER_BYTES }, answer: answerLikeTheArm }))
+      .toThrow("the frame bound must be larger than a frame's header")
+  })
 })
