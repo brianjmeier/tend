@@ -37,7 +37,7 @@ const world = (standing: { id: string; alive: boolean }[] = []) => {
 	let ids = 0;
 	const sessions: ReviewerSessions = {
 		spawn: async (input) => { spawned.push(input as never); return { id: `reviewer-${String(++ids)}` }; },
-		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); },
+		prompt: async (input) => { prompts.push({ id: input.id, message: input.message }); return { turn: "started" }; },
 		archive: async (id) => { archived.push(id); },
 	};
 	const { clock, advance } = manualClock();

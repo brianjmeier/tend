@@ -616,7 +616,7 @@ export const buildProcedures = (options: {
     },
     "sessions.prompt": async (input, execution) => {
       requireUser(execution)
-      await user.prompt(input as ConversationPromptInput)
+      return user.prompt(input as ConversationPromptInput)
     },
     "sessions.draft": async (input, execution) => {
       requireUser(execution)

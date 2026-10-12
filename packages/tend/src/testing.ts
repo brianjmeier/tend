@@ -7,6 +7,7 @@ import type {
   ConversationConfigureInput,
   ConversationForkAnswer,
   ConversationForkInput,
+  ConversationPromptAnswer,
   ConversationWithdrawAnswer,
   ConversationWithdrawInput,
   AgentProgram,
@@ -125,7 +126,8 @@ export type ConversationTestKit = {
      *  asked, since the fake program steers. */
     send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
-     *  one refused; `expectedInputRevision` refuses a moved revision. */
+     *  one refused; `expectedInputRevision` refuses a moved revision. Answers
+     *  what the daemon answers: a turn starts, or the words already went. */
     prompt(input: {
       id: string
       message: string
@@ -134,7 +136,7 @@ export type ConversationTestKit = {
       recall: string | null
       requestId?: string
       expectedInputRevision?: number
-    }): Promise<void>
+    }): Promise<ConversationPromptAnswer>
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
     /** The daemon's start-over: the same lane stands on a fresh epoch,
      *  idle, its turn and questions dropped. */
@@ -281,7 +283,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         const previous = requestId === undefined ? undefined : lane.promptRequests.get(requestId)
         if (previous !== undefined) {
           if (previous !== words) speakably("The sessions.prompt request changed on retry.")
-          return
+          return { turn: "repeated" }
         }
         requireLaneRevision(id, lane, expectedInputRevision)
         if (requestId !== undefined) lane.promptRequests.set(requestId, words)
@@ -289,6 +291,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.prompts.push(rest)
         lane.glance.status = "running"
         lane.glance.revision += 1
+        return { turn: "started" }
       },
       send: async ({ id, ...message }) => {
         if ((message as { delivery?: unknown }).delivery === undefined) {

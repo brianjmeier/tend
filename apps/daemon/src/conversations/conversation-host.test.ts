@@ -2900,7 +2900,7 @@ describe("the conversation host", () => {
 
     const compact = host.configure(id, { setting: "compact", value: null })
     void compact.catch(() => undefined)
-    let waiting: Promise<void> = Promise.resolve()
+    let waiting: Promise<unknown> = Promise.resolve()
     try {
       await until(
         () => (host.transcript(id)?.busy === "compacting" ? true : undefined),
@@ -10170,5 +10170,41 @@ describe("a pi compaction outside a turn", () => {
     await until(() => prompts().includes("the next words") ? true : undefined, "the next words reaching pi without mail")
     expect(host.transcript(id)?.queue).toEqual([])
     await host.rest(id)
+  })
+})
+
+describe("sessions.prompt answers what became of the words", () => {
+  const lifecycleChild = new URL("./test-support/pi-lifecycle-child.ts", import.meta.url).pathname
+  const handlingProgram = (directory: string): AgentProgramSpawn => ({ id: "lifecycle-fixture", effort: { kind: "none" }, transport: piTransport(),
+    command: () => ({ executable: process.execPath, args: [lifecycleChild, "--control-directory", directory, "--handle-prompts"] }) })
+
+  test("a prompt the program takes normally answers that a turn started", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Started", program: fakeProgram })
+    expect(await host.prompt(id, { delivery: "queue", recall: null, message: "hello" }, PERSON)).toEqual({ turn: "started" })
+  })
+
+  test("a prompt the program takes without starting a turn answers that it was handled", async () => {
+    const { host } = await world()
+    const control = fixtureDirectory("tend-prompt-answer-handled-")
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Handled", program: handlingProgram(control) })
+    expect(await host.prompt(id, { delivery: "queue", recall: null, message: "handled words" }, PERSON)).toEqual({ turn: "handled" })
+  })
+
+  test("a prompt queued behind a running turn answers that Tend held it", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Held", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
+    expect(await host.prompt(id, { delivery: "queue", recall: null, message: "held words" }, PERSON)).toEqual({ turn: "held" })
+    await host.abort(id)
+  })
+
+  test("a retry under a requestId whose words already went answers that it was repeated", async () => {
+    const { host, writer, runtime, directory } = await world()
+    const sessions = createSessionHost({ randomId: TEST_IDS, clock: { ...realTimers, now: () => HOST_BOOT }, scope: runtime.scope("services"), writer, socketPath: join(directory, "daemon.sock") })
+    sessions.wireConversations(host)
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Repeated", program: fakeProgram })
+    expect(await sessions.userVerbs().prompt({ id, message: "say it once", delivery: "queue", recall: null, requestId: "retry-one" })).toEqual({ turn: "started" })
+    expect(await sessions.userVerbs().prompt({ id, message: "say it once", delivery: "queue", recall: null, requestId: "retry-one" })).toEqual({ turn: "repeated" })
   })
 })

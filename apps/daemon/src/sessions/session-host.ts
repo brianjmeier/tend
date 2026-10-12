@@ -70,6 +70,7 @@ import type {
   ConversationWithdrawInput,
   ConversationProgramsAnswer,
   ConversationPromptInput,
+  ConversationPromptAnswer,
   ConversationRespondInput,
   ConversationAnswer,
   ConversationQuestionAnswer,
@@ -337,7 +338,7 @@ export type UserSessionVerbs = {
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>
   archived(): Array<{ stationId: string; id: string; callsign: string; displayName: string; subtitle?: string; refs?: SessionRef[] }>
-  prompt(input: ConversationPromptInput): Promise<void>
+  prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   restart(id: string): Promise<void>
@@ -441,7 +442,7 @@ export type ConversationCustody = {
       recall: string | null
     },
     voice: PromptVoice,
-  ): Promise<void>
+  ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
@@ -1570,7 +1571,7 @@ export const createSessionHost = (options: {
     input: ConversationPromptInput,
     wakesWith: ReviveThen,
     withinStationId?: string,
-  ): Promise<void> => {
+  ): Promise<ConversationPromptAnswer> => {
     const clause = "a station prompts only its own sessions"
     requireOwnedConversation(
       input.id,
@@ -1579,10 +1580,10 @@ export const createSessionHost = (options: {
     )
     const admission = promptAdmissionOf(input, withinStationId)
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
-    if (!admitted) return
+    if (!admitted) return { turn: "repeated" }
     try {
       if (wakesFor(requireSession(input.id).session, wakesWith)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith }, startedBy(withinStationId))
-      await conversationsOr().prompt(input.id, {
+      return await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined
           ? {}

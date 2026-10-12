@@ -21,6 +21,7 @@ import type {
   ConversationWithdrawInput,
   ConversationProgramsAnswer,
   ConversationPromptInput,
+  ConversationPromptAnswer,
   ConversationRespondInput,
   ConversationSpawnDetails,
   ConversationTranscriptReader,
@@ -123,7 +124,7 @@ export type SessionVerbs = {
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   permissionChecks?(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
   allowOnce?(input: PermissionAllowOnceInput): Promise<PermissionCheck>
-  prompt(input: ConversationPromptInput): Promise<void>
+  prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   restart(id: string): Promise<void>

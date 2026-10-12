@@ -380,6 +380,14 @@ export type ConversationPromptInput = {
   expectedInputRevision?: number
 }
 
+/** What became of a prompt: `started` began a turn now; `queued` waits behind
+ *  a running turn inside the program; `held` waits inside Tend for that turn to
+ *  end; `handled` was taken by the program without starting a turn, so nothing
+ *  runs from those words; `repeated` is a retry under a requestId whose words
+ *  already went once. */
+export type ConversationPromptTurn = "started" | "queued" | "held" | "handled" | "repeated"
+export type ConversationPromptAnswer = { readonly turn: ConversationPromptTurn }
+
 /** The unsent words in one conversation's composer. Kept deliberately
  * text-only: uploaded files retain their existing temporary lease until a
  * future persisted-composer owner is designed for them. */
@@ -1152,8 +1160,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: speak into a conversation session — a prompt, a steer, or a
      *  queued follow-up. Refused for terminal sessions and resting ones.
      *  `requestId` makes a retry say nothing twice; `expectedInputRevision`
-     *  is checked in the same durable write that admits the prompt. */
-    prompt(input: ConversationPromptInput): Promise<void>
+     *  is checked in the same durable write that admits the prompt.
+     *  Answers what became of the words. */
+    prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
     /** Verb: replace the conversation's durable unsent composer text.
      *  Empty text clears it. */
     draft(input: ConversationDraftInput): Promise<void>

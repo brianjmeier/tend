@@ -25,6 +25,7 @@ import {
   type ConversationForkAnswer,
   type ConversationProgramsAnswer,
   type ConversationItem,
+  type ConversationPromptAnswer,
   type ConversationPart,
   type ConversationQuestionAnswer,
   type ConversationRequest,
@@ -970,7 +971,7 @@ export type ConversationHost = {
       recall: string | null
     },
     voice: PromptVoice,
-  ): Promise<void>
+  ): Promise<ConversationPromptAnswer>
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
@@ -2952,7 +2953,7 @@ export const createConversationHost = (options: {
       recall: string | null
     },
     voice: PromptVoice,
-  ): Promise<void> => {
+  ): Promise<ConversationPromptAnswer> => {
     const entry = running.get(id) === undefined && gates.has(id) ? undefined : requireRunning(id)
     if (input.message.trim() === "" && (input.attachments?.length ?? 0) === 0) {
       speakably("A prompt needs words or an attachment.")
@@ -2965,10 +2966,11 @@ export const createConversationHost = (options: {
       if (plan.kind === "hold") {
         if (input.recall !== null) await keepTurn(live, { ...input, recall: input.recall })
         hold(live, { from: voice, message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
-        return
+        return { turn: "held" }
       }
       const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true, voice)
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
+      return promptAnswerOf(outcome)
     })
   }
 
@@ -3316,6 +3318,12 @@ export const createConversationHost = (options: {
 
   const hasStartedTurn = (outcome: CommandOutcome): boolean =>
     outcome.kind === "accepted" && (!("disposition" in outcome) || outcome.disposition === "started")
+
+  const promptAnswerOf = (outcome: CommandOutcome): ConversationPromptAnswer => {
+    if (outcome.kind === "refused") speakably(outcome.message)
+    if (outcome.kind === "withdrawn") speakably("The prompt was taken back before it was sent.")
+    return { turn: "disposition" in outcome ? outcome.disposition : "started" }
+  }
 
   const heldSpoken = (entry: Running, message: string, voice: Voice): HandedMail => {
     let told: Told = UNTOLD

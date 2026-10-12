@@ -52,7 +52,9 @@ const answer = async (command: Record<string, unknown>) => {
     if (command.command === "settle") emit({ type: "agent_settled" })
     if (command.command === "overflow") process.stdout.write("x".repeat(32 * 1024 * 1024 + 1))
   }
-  const data = type === "get_entries"
+  const data = type === "prompt" && args.includes("--handle-prompts")
+    ? { disposition: "handled" }
+    : type === "get_entries"
     ? (args.includes("--ordered-reconcile") && entriesRead >= HELD_ENTRIES_READ
       ? { entries: [{ id: "e", parentId: null, type: "message", message: { role: "assistant", content: [{ type: "text", text: `read-${entriesRead}` }] } }], leafId: "e" }
       : { entries: [], leafId: null })
