@@ -71,6 +71,10 @@ export type RosterEntry = {
 	restNotifiedRevision?: number;
 	completionReported?: boolean;
 	completionMailedAt?: string;
+	/** When the Lead last relayed words to this Worker. */
+	leadRelayAt?: string;
+	/** When this Worker's last message was carried back to the Lead for that relay. */
+	leadCarriedAt?: string;
 	leaving?: { at: string; reach: "worker" | "tree" };
 	departed?: boolean;
 	archived?: boolean;

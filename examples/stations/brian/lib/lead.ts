@@ -45,11 +45,13 @@ export const namesSubject = (word: string, names: readonly string[]): boolean =>
 
 export const viaOf = (name: string): string => `(via ${name})`;
 
+export const isRelayed = (text: string): boolean => /^\s*\(via [^)]*\)/.test(text);
+
 export const leadPolicyOf = (name: string): string =>
 	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone.`;
 
 const handFor = (subject: Subject, name: string): Hand => {
-	if (subject.reserved === null) return { kind: "user", said: (text) => `${viaOf(name)} ${text}` };
+	if (subject.reserved === null) return { kind: "user", said: (text) => (isRelayed(text) ? text : `${viaOf(name)} ${text}`) };
 	const reserved = subject.reserved;
 	return { kind: "agent", said: () => { throw new Error(reserved); } };
 };

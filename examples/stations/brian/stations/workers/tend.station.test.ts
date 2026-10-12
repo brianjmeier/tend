@@ -688,6 +688,31 @@ test("the Lead Worker's words reach a Worker Brian named as his own prompt, mark
   expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
 })
 
+test("a Lead Worker's relay to a Worker is recorded on that Worker's roster entry", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
+  f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeDefined()
+})
+
+test("the person's own reply records no relay mark", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
+})
+
+test("a Lead Worker's relay the program swallowed records no relay mark", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "handled" }) })
+  f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
+  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
+})
+
 test("the Lead Worker answers a Worker's question as the person, on Brian's word", async () => {
   const f = await fixture()
   const lead = await leadOf(f)

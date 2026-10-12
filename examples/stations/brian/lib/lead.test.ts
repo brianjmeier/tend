@@ -117,6 +117,12 @@ describe("Brian's word", () => {
 		expect(viaOf("PRs lead")).toBe("(via PRs lead)");
 	});
 
+	test("words already carrying a relay mark keep exactly one; unmarked words still get the lead's", () => {
+		const hand = handOn(named("#412", "412"), ["412 and 418 can go"], "Lead Worker");
+		expect(hand.said("(via Lead Worker, on Brian's word) push it")).toBe("(via Lead Worker, on Brian's word) push it");
+		expect(hand.said("push it")).toBe(`${viaOf("Lead Worker")} push it`);
+	});
+
 	test("a subject he named earlier in the conversation still counts after later messages that do not name it", () => {
 		expect(handOn(named("#3846", "3846"), ["review 3846 against the ADR", "and keep it short"], "PRs lead").kind).toBe("user");
 	});

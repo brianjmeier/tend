@@ -36,7 +36,7 @@ import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-req
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
-import { opt } from "./lib/decode";
+import { omit, opt } from "./lib/decode";
 import { isOpenDraft } from "./lib/draft-session";
 import { quietly } from "./lib/errors";
 
@@ -210,6 +210,7 @@ export const createWorkersStation = (
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
+		leadOf: (sessions) => [...sessions.values()].find((session) => lead.isLead(session))?.id ?? null,
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
@@ -525,11 +526,26 @@ export const createWorkersStation = (
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
 	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
+	const onItsWay = (answered: unknown): boolean => {
+		const turn = (answered as { turn?: unknown } | null)?.turn;
+		return turn === "started" || turn === "queued" || turn === "held";
+	};
+	const noteLeadRelay = async (workerId: string): Promise<void> => {
+		const entry = (await roster.entries()).find((candidate) => candidate.slot === workerId || candidate.sessionId === workerId);
+		if (entry === undefined) return;
+		await roster.patch(entry.slot, (current) => ({ ...omit(current, "leadCarriedAt"), leadRelayAt: stamp() }));
+	};
 	const leading = (sections: Record<string, Section>): Record<string, Section> => Object.fromEntries(Object.entries(sections).map(([name, section]) => {
 		const run = section.run as Run;
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
-			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx), PRESS_WORDS[name]) } as Section];
+			const pressed = lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx), PRESS_WORDS[name]);
+			if (name !== "replyToWorker") return [name, { ...section, run: pressed } as Section];
+			return [name, { ...section, run: async (tend: Handle, input: Input, ctx: ActionProps) => {
+				const answered = await pressed(tend, input, ctx);
+				if (lead.leadOf(ctx.caller, ctx.sessions) !== null && onItsWay(answered)) await noteLeadRelay(String(input.workerId ?? ""));
+				return answered;
+			} } as Section];
 		}
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
 	}));

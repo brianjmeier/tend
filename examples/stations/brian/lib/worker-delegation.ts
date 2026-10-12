@@ -55,6 +55,7 @@ export const createWorkerDelegation = ({
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
+	leadOf = () => null,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
@@ -71,6 +72,7 @@ export const createWorkerDelegation = ({
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
+	leadOf?: (sessions: Seen) => string | null;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -81,7 +83,7 @@ export const createWorkerDelegation = ({
 		workspacesAt,
 		now,
 	});
-	const { mailLaunchFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
+	const { mailLaunchFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries } = createSupervisorMail({ roster, now, monitors, leadOf });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({
@@ -147,12 +149,16 @@ export const createWorkerDelegation = ({
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
+		const leadCarries = await scanLeadCarries(tend, sessions, repairedAtStart);
+		const carriedLeads = await claimLeadCarries(ctx, sessions, leadCarries);
+		const leadCarryFailures = await mailLeadCarries(tend, carriedLeads);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker completion notifications failed", notificationFailures),
+			...report("Worker lead carries failed", leadCarryFailures),
 		];
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;

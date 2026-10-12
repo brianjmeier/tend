@@ -261,6 +261,8 @@ const TEXT_FIELDS = [
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"completionMailedAt",
+	"leadRelayAt",
+	"leadCarriedAt",
 ] as const;
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
