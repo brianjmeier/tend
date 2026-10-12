@@ -24,7 +24,7 @@ import { installPhoneConnection } from "./phone-connection"
 import { manualTimers, type ManualTimers } from "../shell/manual-timers.test-support"
 import { randomLeaseId } from "./page-attachments"
 import { createDeviceCredentialPort, createMemoryKeyVault, createSessionPort, type StoredDevice } from "../shell/device-credential"
-import { sessionProofMessage } from "../../../protocol/src/phone-gateway-wire"
+import { gatewayBusyBody, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, sessionProofMessage } from "../../../protocol/src/phone-gateway-wire"
 
 interface Call {
   readonly path: string
@@ -198,7 +198,7 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
   const audience = { route: "home", fingerprint: "a".repeat(32) }
   const device = await enrolment.remember("retained-device", { fingerprint: audience.fingerprint })
   const key = await crypto.subtle.importKey("jwk", enrolment.publicKey!, { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"])
-  const world = { online: true, cookie: false, revoked: false, refused: false, denyCookie: false,
+  const world = { online: true, cookie: false, revoked: false, refused: false, denyCookie: false, busyPath: null as string | null,
     firstBoardEnds: false, nonceCalls: 0, proofs: 0, verified: 0, holdProof: undefined as Promise<void> | undefined }
   let nonce = "", boards = 0
   const transport = fakeFetch(async call => {
@@ -223,6 +223,9 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
       return Response.json({ deviceId: device.deviceId, expiresAt: new Date(clock.now() + 3_600_000).toISOString() })
     }
     if (!world.cookie || world.denyCookie) return Response.json({ error: { code } }, { status: 401 })
+    if (world.busyPath !== null && call.path === world.busyPath) {
+      return new Response(gatewayBusyBody(), { status: GATEWAY_BUSY_STATUS, headers: { "content-type": "application/json" } })
+    }
     if (call.path === "/v1/board/stream" && ++boards === 1 && world.firstBoardEnds) return new Response(ndjsonEnded(boardLines()))
     if (call.path === "/v1/attachments/open") return new Response(ndjson([]))
     return answerEverything(call)
@@ -310,6 +313,23 @@ test("a session answering 403 session-refused reports the unpaired issue once an
     expect(world.proofs).toBe(1)
     expect(calls.filter(call => call.path === "/v1/board/stream")).toEqual([])
     expect(reported).toEqual([DEVICE_UNPAIRED_CODE])
+  } finally { await client.stop() }
+})
+
+test("a busy answer refuses one request and never costs the key", async () => {
+  const { world, clock, client, credential, device } = await retainedKeyWorld()
+  world.busyPath = "/v1/rpc/sessions.archive"
+  try {
+    await client.start()
+    await until(() => client.connected())
+    const before = rungs(clock)
+    const refused = await client.sessions.archive("s-1").catch((error: unknown) => error)
+    expect(refused).toBeInstanceOf(Error)
+    expect(refused).toMatchObject({ message: GATEWAY_BUSY_SENTENCE })
+    expect(credential.remembered()).toEqual(device)
+    expect(client.getState()).not.toMatchObject({ issue: { code: DEVICE_UNPAIRED_CODE } })
+    expect(rungs(clock)).toEqual(before)
+    expect(client.connected()).toBe(true)
   } finally { await client.stop() }
 })
 

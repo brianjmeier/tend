@@ -22,8 +22,11 @@ import { join } from "node:path"
 
 import type { LinkSocket } from "./home-link"
 import { mintSealKey, sealFingerprint } from "./seal"
+import { openSealedLine } from "./seal-client"
+import { SEALED_DOOR_LIMITS } from "./sealed-door"
+import { sealedSocketPair } from "../test-support/sealed-sockets"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
-import { sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { gatewayBusyBody, GATEWAY_BUSY_STATUS, sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
 
 import {
   createPhoneGateway,
@@ -1362,6 +1365,40 @@ test("machine pipes refuse before open and after disable; disabling drains admit
   expect(closes).toBe(2)
   gateway.openSealedPipe(carrier)
   expect(closes).toBe(3)
+  await door.close()
+  await gateway.stop()
+})
+
+test("a machine's sealed door carries its slots and answers busy over them", async () => {
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers, scope: fixtureScope(), placement: "relay-only", document: { load: async () => ({ enabled: true, port: 7420, devices: [], seal: TEST_SEAL }), save: async () => {} } })
+  const held = Promise.withResolvers<void>()
+  const heldBody = () => new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("held"))
+      void held.promise.then(() => {
+        try { controller.close() } catch {
+        }
+      })
+    },
+  })
+  await gateway.open({ health: () => new Response(heldBody()), wire: async () => new Response("wired") })
+  const pair = sealedSocketPair()
+  const door = gateway.openSealedPipe({ send: (bytes) => {
+    if (pair.home.socket.readyState !== 1) return false
+    pair.home.socket.send(bytes)
+    return true
+  }, close: (code, reason) => pair.home.socket.close(code, reason), buffered: () => 0 })
+  pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+  const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk) })
+  const first = await line.fetch("/v1/health")
+  for (let i = 1; i < SEALED_DOOR_LIMITS.requestsInFlight; i += 1) await line.fetch("/v1/health")
+  const refused = await line.fetch("/v1/health")
+  expect(refused.status).toBe(GATEWAY_BUSY_STATUS)
+  expect(await refused.json()).toEqual(JSON.parse(gatewayBusyBody()))
+  held.resolve()
+  expect(new TextDecoder().decode(new Uint8Array(await first.arrayBuffer()))).toBe("held")
+  expect((await line.fetch("/v1/health")).status).toBe(200)
+  line.close()
   await door.close()
   await gateway.stop()
 })

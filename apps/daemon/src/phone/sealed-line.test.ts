@@ -6,11 +6,12 @@ import { afterEach, describe, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../relay/relay"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
-import { GATEWAY_BUSY_CODE, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { GATEWAY_BUSY_CODE, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, gatewayBusyBody } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, phoneHello, PLAIN_CHUNK_HEADER_BYTES, sealFingerprint } from "./seal"
 import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, type SealedDoorLimits } from "./sealed-door"
+import { sealedSocketPair } from "../test-support/sealed-sockets"
 
 const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
@@ -35,49 +36,6 @@ const mintedRoute = async () => {
 
 const connected = async (link: HomeLink) => {
   while (link.status().state !== "connected") await Bun.sleep(10)
-}
-
-const socketPair = () => {
-  type Side = {
-    listeners: Record<string, Array<(event?: unknown) => void>>
-    socket: SealSocket & { readyState: number }
-    sent: Uint8Array[]
-  }
-  const make = (): Side => {
-    const listeners: Record<string, Array<(event?: unknown) => void>> = {}
-    const side: Side = {
-      listeners,
-      sent: [],
-      socket: {
-        binaryType: "arraybuffer",
-        readyState: 1,
-        send: (data) => {
-          side.sent.push(data)
-          const other = side === a ? b : a
-          queueMicrotask(() => {
-            if (other.socket.readyState !== 1) return
-            for (const listener of other.listeners.message ?? []) listener({ data: data.slice() })
-          })
-        },
-        close: (code = 1000, reason = "") => {
-          for (const each of [a, b]) {
-            if (each.socket.readyState !== 1) continue
-            each.socket.readyState = 3
-            queueMicrotask(() => {
-              for (const listener of each.listeners.close ?? []) listener({ code, reason })
-            })
-          }
-        },
-        addEventListener: (type, listener) => {
-          ;(listeners[type] ??= []).push(listener as (event?: unknown) => void)
-        },
-      },
-    }
-    return side
-  }
-  const a = make()
-  const b = make()
-  return { phone: a, home: b }
 }
 
 const answerLikeTheArm = async (request: Request): Promise<Response> => {
@@ -117,7 +75,7 @@ const answerLikeTheArm = async (request: Request): Promise<Response> => {
 let cancelled = 0
 let onCancel: (() => void) | undefined
 
-const homeDoor = (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
+const homeDoor = (pair: ReturnType<typeof sealedSocketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) => {
   const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
     answer: answerLikeTheArm,
@@ -137,7 +95,7 @@ const homeDoor = (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<t
 describe("a sealed line over a pair of sockets", () => {
   test("fetch through the seal answers like the arm: a head, a body, a stream, a nothing", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const door = homeDoor(pair, key)
     const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers,
       socket: pair.phone.socket,
@@ -173,7 +131,7 @@ describe("a sealed line over a pair of sockets", () => {
 
   test("cancelling an answer's body tells the home to stop; the line stays open for the next request", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     homeDoor(pair, key)
     const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
     const before = cancelled
@@ -192,7 +150,7 @@ describe("a sealed line over a pair of sockets", () => {
   test("a phone holding another home's fingerprint is refused at the door, and told so", async () => {
     const key = await mintSealKey(subtle)
     const other = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const door = homeDoor(pair, key)
     await expect(
       openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, other.publicJwk) }),
@@ -203,7 +161,7 @@ describe("a sealed line over a pair of sockets", () => {
 
   test("a frame the seal will not open ends the line with the broken code and fails what was in flight", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     homeDoor(pair, key)
     const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
     const forever = await line.fetch("/v1/forever")
@@ -218,7 +176,7 @@ describe("a sealed line over a pair of sockets", () => {
 
   test("a home without the phone's welcome in time gives up", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const clock = testClock({ startsAt: 0 })
     const opening = openSealedLine({
       timers: clock,
@@ -237,7 +195,7 @@ describe("a sealed line over a pair of sockets", () => {
 describe("the door's ceiling sees its own seal chain", () => {
   test("an answer pauses on frames taken in but not yet sealed, not only on the socket's own count", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     let release: (() => void) | undefined
     const held = new Promise<void>((resolve) => {
       release = resolve
@@ -427,6 +385,46 @@ describe("a sealed line through the relay", () => {
     expect((refused as LineClosed).message).toContain("this door has no key")
   })
 
+  test("a carried door answers busy over its slots and the phone's line carries on", async () => {
+    const relay = relayOn()
+    const sealKey = await mintSealKey(subtle)
+    const { key, route } = await mintedRoute()
+    const held = Promise.withResolvers<void>()
+    const heldBody = () => new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(text("held"))
+        void held.promise.then(() => {
+          try { controller.close() } catch {
+          }
+        })
+      },
+    })
+    const link: HomeLink = createHomeLink({ subtle: crypto.subtle, timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now,
+    scope: fixtureScope(),
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
+      answer: async (request) => new URL(request.url).pathname === "/v1/held"
+        ? new Response(heldBody())
+        : answerLikeTheArm(request),
+    })
+    running.push(link)
+    link.connect()
+    await connected(link)
+
+    const line = await phonePipe(relay.port, route, await sealFingerprint(subtle, sealKey.publicJwk))
+    const first = await line.fetch("/v1/held")
+    for (let i = 1; i < SEALED_DOOR_LIMITS.requestsInFlight; i += 1) await line.fetch("/v1/held")
+    const refused = await line.fetch("/v1/health")
+    expect(refused.status).toBe(GATEWAY_BUSY_STATUS)
+    expect(await refused.json()).toEqual(JSON.parse(gatewayBusyBody()))
+    held.resolve()
+    expect(new TextDecoder().decode(new Uint8Array(await first.arrayBuffer()))).toBe("held")
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
   test("when the link drops, the phone's line ends as home-away; a wrong fingerprint is refused with the seal's code", async () => {
     const relay = relayOn()
     const sealKey = await mintSealKey(subtle)
@@ -462,7 +460,7 @@ describe("a sealed line through the relay", () => {
 
 test("a sealed upload carries one whole piece of a file", async () => {
   const key = await mintSealKey(subtle)
-  const pair = socketPair()
+  const pair = sealedSocketPair()
   let received = 0
   const door = openSealedDoor({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, scope: fixtureScope(),
     key,
@@ -488,7 +486,7 @@ test("a sealed upload carries one whole piece of a file", async () => {
 
 test("a failed sealed response head cancels an idle upstream stream", async () => {
   const key = await mintSealKey(subtle)
-  const pair = socketPair()
+  const pair = sealedSocketPair()
   let cancellations = 0
   let sends = 0
   const upstream = new ReadableStream<Uint8Array>({ cancel() { cancellations++ } })
@@ -542,7 +540,7 @@ test("a whole upload piece crosses a real relay's sealed WebSocket", async () =>
 
 test('sealed door close joins late answer headers and body cancellation', async () => {
   const key = await mintSealKey(subtle)
-  const pair = socketPair()
+  const pair = sealedSocketPair()
   const requested = Promise.withResolvers<void>()
   const headers = Promise.withResolvers<Response>()
   const cancelled = Promise.withResolvers<void>()
@@ -572,7 +570,7 @@ test('sealed door close joins late answer headers and body cancellation', async 
 
 describe("the door's admission", () => {
   const admittedDoor = (options: {
-    pair: ReturnType<typeof socketPair>
+    pair: ReturnType<typeof sealedSocketPair>
     key: Awaited<ReturnType<typeof mintSealKey>>
     limits: SealedDoorLimits
     answer: (request: Request) => Promise<Response>
@@ -615,12 +613,12 @@ describe("the door's admission", () => {
     return { gate, answer }
   }
 
-  const phoneAt = async (pair: ReturnType<typeof socketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) =>
+  const phoneAt = async (pair: ReturnType<typeof sealedSocketPair>, key: Awaited<ReturnType<typeof mintSealKey>>) =>
     openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
 
   test("a request over the door's slots answers busy and the seal carries on", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const { gate, answer } = heldAnswers()
     let answered = 0
     const { door } = admittedDoor({
@@ -648,7 +646,7 @@ describe("the door's admission", () => {
 
   test("two requests inside the door's slots both answer while a third is refused", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const { gate, answer } = heldAnswers()
     admittedDoor({ pair, key, limits: { ...SEALED_DOOR_LIMITS, requestsInFlight: 2 }, answer })
     const line = await phoneAt(pair, key)
@@ -664,7 +662,7 @@ describe("the door's admission", () => {
 
   test("a second frame before the seal opens is refused before any answer runs", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     let answered = 0
     const { door, closed } = admittedDoor({
       pair,
@@ -684,7 +682,7 @@ describe("the door's admission", () => {
 
   test("a body over the door's frame bound crosses in bound-sized frames, every byte", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const body = new Uint8Array(700).fill(7)
     admittedDoor({
       pair,
@@ -710,7 +708,7 @@ describe("the door's admission", () => {
 
   test("a body at the door's frame bound crosses in one frame", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const body = new Uint8Array(251).fill(9)
     admittedDoor({
       pair,
@@ -736,7 +734,7 @@ describe("the door's admission", () => {
 
   test("an answer head over the door's frame bound fails that request alone", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     const { door } = admittedDoor({
       pair,
       key,
@@ -755,7 +753,7 @@ describe("the door's admission", () => {
 
   test("an answer that throws aborts only its own request", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     admittedDoor({
       pair,
       key,
@@ -773,7 +771,7 @@ describe("the door's admission", () => {
 
   test("a burst past the door's staged frames is refused before any answer runs", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     let answered = 0
     const gate = Promise.withResolvers<void>()
     let holding = false
@@ -818,7 +816,7 @@ describe("the door's admission", () => {
 
   test("a frame past the door's staged bytes is refused before any answer runs", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     let answered = 0
     admittedDoor({
       pair,
@@ -838,7 +836,7 @@ describe("the door's admission", () => {
 
   test("a frame past the door's frame bound never reaches an answer", async () => {
     const key = await mintSealKey(subtle)
-    const pair = socketPair()
+    const pair = sealedSocketPair()
     let answered = 0
     admittedDoor({
       pair,
@@ -858,7 +856,7 @@ describe("the door's admission", () => {
 
   test("a door refuses limits that cannot admit a frame", async () => {
     const key = await mintSealKey(subtle)
-    expect(() => admittedDoor({ pair: socketPair(), key, limits: { ...SEALED_DOOR_LIMITS, frameBytes: PLAIN_CHUNK_HEADER_BYTES }, answer: answerLikeTheArm }))
+    expect(() => admittedDoor({ pair: sealedSocketPair(), key, limits: { ...SEALED_DOOR_LIMITS, frameBytes: PLAIN_CHUNK_HEADER_BYTES }, answer: answerLikeTheArm }))
       .toThrow("the frame bound must be larger than a frame's header")
   })
 })
