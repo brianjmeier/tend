@@ -18,7 +18,7 @@ describe("the Lead Worker", () => {
 		const lead = workersLead("workers");
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
-		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "removeMonitor", "replyToWorker", "retry", "setMonitor", "stopTree", "to-prs"]);
+		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "messageWorker", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
 		expect([...STARTS].sort()).toEqual(["delegate"]);
 		expect([...ORGANIZING].sort()).toEqual(["fileWorker", "fileWorkers", "folders", "groupWorkers", "newFolder", "newFolders", "orderFolders", "removeFolder", "rename", "renameFolder", "sortFolder"]);
 		expect(LEAD_ACTIONS).toContain("delegate");
@@ -29,10 +29,11 @@ describe("the Lead Worker", () => {
 		expect(leadSkill("workers")).toContain("actions.backlog.collaborate");
 	});
 
-	test("its words to a Worker tell the Lead what became of them: handled runs nothing", () => {
+	test("its words to a Worker tell the Lead how the Worker's program took them", () => {
 		const skill = leadSkill("workers");
-		expect(skill).toContain("`handled`");
-		expect(skill).toContain("nothing will run");
+		expect(skill).toContain("coordination message");
+		expect(skill).toContain("resting Worker is revived");
+		expect(skill).not.toContain("`handled`");
 	});
 
 	test("its skill archives a parent once, with the list form and the tree reach", () => {

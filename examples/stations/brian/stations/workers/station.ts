@@ -15,6 +15,7 @@ import {
 	workspaceChoice,
 	workerTranscriptInput,
 	replyToWorkerInput,
+	messageWorkerInput,
 	renameWorkerInput,
 	workerBoardsInput,
 	prestartInput,
@@ -126,6 +127,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	answer: "Answer an ask",
 	readWorkerTranscript: "Read a Worker's conversation",
 	replyToWorker: "Reply to a Worker",
+	messageWorker: "Send a Worker a coordinated message from its sender",
 	stationSource: "Copy a station's source",
 	replaceStation: "Stage a station change",
 	landReplacement: "Land a station change",
@@ -510,7 +512,7 @@ export const createWorkersStation = (
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
-		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
+		messageWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
 	};
@@ -519,17 +521,12 @@ export const createWorkersStation = (
 		return answer?.kind === "text" && typeof answer.text === "string" ? { ...input, answer: { ...answer, text: say(answer.text) } } : input;
 	};
 	const PRESS_WORDS: Readonly<Record<string, (input: Input, say: (text: string) => string) => Input>> = {
-		replyToWorker: (input, say) => ({ ...input, text: say(String(input.text ?? "")) }),
 		answer: textAnswered,
 	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
 	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
-	const onItsWay = (answered: unknown): boolean => {
-		const turn = (answered as { turn?: unknown } | null)?.turn;
-		return turn === "started" || turn === "queued" || turn === "held";
-	};
 	const noteLeadRelay = async (workerId: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === workerId || candidate.sessionId === workerId);
 		if (entry === undefined) return;
@@ -540,10 +537,10 @@ export const createWorkersStation = (
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
 			const pressed = lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx), PRESS_WORDS[name]);
-			if (name !== "replyToWorker") return [name, { ...section, run: pressed } as Section];
+			if (name !== "messageWorker") return [name, { ...section, run: pressed } as Section];
 			return [name, { ...section, run: async (tend: Handle, input: Input, ctx: ActionProps) => {
 				const answered = await pressed(tend, input, ctx);
-				if (lead.leadOf(ctx.caller, ctx.sessions) !== null && onItsWay(answered)) await noteLeadRelay(String(input.workerId ?? ""));
+				if (lead.leadOf(ctx.caller, ctx.sessions) !== null) await noteLeadRelay(String(input.workerId ?? ""));
 				return answered;
 			} } as Section];
 		}
@@ -735,6 +732,13 @@ export const createWorkersStation = (
 					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 					return answered;
 				},
+			},
+			messageWorker: {
+				description: "Message a Worker: it receives the words as a coordination message that names its sender and the action it came through, and a resting Worker is revived to take them. The answer's delivery says how its program took them: queue waits for a running turn to finish.",
+				input: messageWorkerInput,
+				access: "all",
+				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof messageWorkerInput>, ctx) =>
+					interactionFor(ctx).message(tend, input),
 			},
 			newWorker: {
 				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",

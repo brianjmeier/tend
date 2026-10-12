@@ -634,7 +634,6 @@ const leadOf = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const lead = await f.kit.sessions.spawn({ displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], conversation: {} })
   return { id: lead.id, caller: agentCaller(lead.id) }
 }
-const relayed = (text: string) => `(via Lead Worker) ${text}`
 
 test("the person reads a Worker's bounded transcript pages; another agent is refused and reads nothing", async () => {
   const f = await fixture()
@@ -672,45 +671,38 @@ test("the Lead Worker holds its own grants, and every Worker keeps its own", asy
   const forSession = f.station.sessionCapabilities!.forSession
   const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   const leadGrants = await forSession({ id: lead.id, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], alive: true }, props)
-  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.replyToWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
+  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.messageWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
   const workerGrants = await forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
   expect(workerGrants.flatMap((grant) => grant.operations)).toContain("actions.backlog.collaborate")
   expect(workerGrants.flatMap((grant) => grant.operations)).not.toContain("actions.workers.replyToWorker")
 })
 
-test("the Lead Worker's words reach a Worker Brian named as his own prompt, marked as relayed; unnamed, they are refused and nothing is sent", async () => {
+test("the Lead's words to a Worker travel as a coordinated message, not as Brian's prompt", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
   f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
-  expect(f.kit.get(f.isolated.id).prompts).toEqual([{ message: relayed("Keep the existing name."), delivery: "queue", recall: relayed("Keep the existing name.") }])
+  await f.invoke("messageWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
+  expect(f.kit.get(f.isolated.id).sends).toEqual([{ body: "Keep the existing name.", delivery: "queue" }])
+  expect(f.kit.get(f.isolated.id).prompts).toEqual([])
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeDefined()
   f.heard.set(lead.id, "tell the other one to stop")
-  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Stop." }, lead.caller)).rejects.toThrow("Brian has not named")
-  expect(f.kit.get(f.isolated.id).prompts).toHaveLength(1)
+  await expect(f.invoke("messageWorker", { workerId: f.isolated.id, text: "Stop." }, lead.caller)).rejects.toThrow("Brian has not named")
+  expect(f.kit.get(f.isolated.id).sends).toHaveLength(1)
 })
 
-test("a Lead Worker's relay to a Worker is recorded on that Worker's roster entry", async () => {
+test("a coordinated message the Worker cannot receive is refused and records no relay", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
-  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
+  Object.assign(f.tend.sessions, { send: async () => { throw new Error("The Worker could not receive the message.") } })
   f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeDefined()
+  await expect(f.invoke("messageWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)).rejects.toThrow("The Worker could not receive the message.")
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
 })
 
 test("the person's own reply records no relay mark", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
-})
-
-test("a Lead Worker's relay the program swallowed records no relay mark", async () => {
-  const f = await fixture()
-  const lead = await leadOf(f)
-  Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "handled" }) })
-  f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
-  await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
   expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
 })
 

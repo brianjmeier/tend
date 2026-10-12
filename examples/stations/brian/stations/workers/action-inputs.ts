@@ -23,6 +23,11 @@ export const replyToWorkerInput = {
 	delivery: { type: "string", enum: ["queue", "steer"] as const, optional: true, description: "How the person's composer meets a running turn: queue after it or steer into it." },
 } as const;
 
+export const messageWorkerInput = {
+	workerId: { type: "string", description: "The Worker session being messaged." },
+	text: { type: "string", description: "The words to the Worker." },
+} as const;
+
 export const prestartInput = (profile: WorkflowProfile) => {
 	const { workspace, link } = delegateInput(profile);
 	return {
