@@ -80,6 +80,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
       check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),
     },
     sessions: { ...kit.sessions, send,
+    messages: async () => ({ messages: [], revision: 0 }),
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
   } } as unknown as Tend<WorkerRegion, WorkerCard>
@@ -985,6 +986,35 @@ test("a batch archive redraws the board once, however many Workers it takes", as
   expect(outcome.refused).toEqual([])
   expect(outcome.accepted.map((worker) => worker.slot).sort()).toEqual(["iso", "shr"])
   await f.awaitManaged()
+})
+
+test("the archive mark remembers who asked", async () => {
+  const f = await fixture()
+  const handle = f.tend as unknown as Record<string, Record<string, unknown>>
+  handle.sessions!.archive = async (id: string) => {
+    const lane = f.kit.get(id)
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
+    await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+  }
+  const boss = await f.kit.sessions.spawn({ displayName: "worker:boss · Build it", conversation: {} })
+  const child = await f.kit.sessions.spawn({ displayName: "worker:kid · Do it", conversation: {} })
+  f.kit.rest(child.id)
+  await f.roster.mutate((entries) => ({
+    entries: [...entries, { slot: "kid", role: "background", origin: { kind: "session", sessionId: boss.id }, supervisor: boss.id, root: "kid", goal: "Do it", sessionId: child.id, workspace: { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }, createdAt: "2026-09-09T00:00:00.000Z" }],
+    result: undefined,
+  }))
+  await f.invoke("archive", { workers: [{ by: "sessionId", id: child.id, reach: "worker" }] }, agentCaller(boss.id))
+  await f.awaitManaged()
+  expect((await f.roster.entries()).find((entry) => entry.slot === "kid")?.leaving?.by).toEqual({ kind: "session", sessionId: boss.id })
+
+  await f.invoke("archive", { workers: [
+    { by: "sessionId", id: f.isolated.id, reach: "worker" },
+    { by: "sessionId", id: f.shared.id, reach: "worker" },
+  ] })
+  await f.awaitManaged()
+  const marked = await f.roster.entries()
+  expect(marked.find((entry) => entry.slot === "iso")?.leaving?.by).toEqual({ kind: "user" })
+  expect(marked.find((entry) => entry.slot === "shr")?.leaving?.by).toEqual({ kind: "user" })
 })
 
 

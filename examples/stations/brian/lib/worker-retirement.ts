@@ -149,13 +149,23 @@ export const createWorkerRetirement = ({
 	const drainLeaving = async (tend: WorkerTend, ctx: WorkerStation): Promise<void> => {
 		if (draining !== null) return draining;
 		draining = (async () => {
+			const failed = new Set<string>();
 			while (true) {
 				const projection = projectWorkers(await roster.entries(), ctx.sessions);
 				const next = projection.workers
-					.filter((worker) => worker.state === "leaving")
+					.filter((worker) => worker.state === "leaving" && !failed.has(worker.slot))
 					.sort((left, right) => right.depth - left.depth || left.slot.localeCompare(right.slot))[0];
 				if (next === undefined) return;
-				await end(tend, descendantOf(next), "archive");
+				try {
+					await end(tend, descendantOf(next), "archive");
+				} catch (error) {
+					failed.add(next.slot);
+					const at = now();
+					const message = messageOf(error);
+					await roster.patch(next.slot, (entry) =>
+						entry.leaving === undefined ? entry : { ...entry, leavingFailure: { at, message } },
+					);
+				}
 			}
 		})().finally(() => { draining = null; });
 		return draining;
@@ -195,7 +205,7 @@ export const createWorkerRetirement = ({
 			await roster.mutate((entries) => ({
 				entries: entries.map((entry) => {
 					const worker = bySlot.get(entry.slot);
-					return worker === undefined || entry.archived === true ? entry : { ...entry, leaving: { at, reach: worker.reach } };
+					return worker === undefined || entry.archived === true ? entry : { ...entry, leaving: { at, reach: worker.reach, by: requestedBy } };
 				}),
 				result: undefined,
 			}));

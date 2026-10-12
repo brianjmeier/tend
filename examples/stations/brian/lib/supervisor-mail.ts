@@ -203,6 +203,43 @@ export const createSupervisorMail = ({
 		return notifications;
 	};
 
+	const isOwedLeavingFailureMail = (
+		entry: RosterEntry,
+		sessions: Seen,
+	): entry is RosterEntry & {
+		leaving: { at: string; reach: "worker" | "tree"; by: { kind: "session"; sessionId: string } };
+		leavingFailure: { at: string; message: string };
+	} =>
+		entry.leavingFailure !== undefined &&
+		entry.leavingFailureMailedAt === undefined &&
+		!isRetired(entry) &&
+		entry.leaving?.by?.kind === "session" &&
+		sessions.has(entry.leaving.by.sessionId);
+
+	const mailLeavingFailures = async (
+		tend: WorkerTend,
+		sessions: Seen,
+		entries: readonly RosterEntry[],
+	): Promise<MailFailure[]> => {
+		const notifications: MailFailure[] = [];
+		const owed = entries.filter((entry) => isOwedLeavingFailureMail(entry, sessions));
+		for (const failed of owed) {
+			const body = `Worker "${failed.goal}" (${failed.slot}) could not leave: ${failed.leavingFailure.message}. Tend retries its archive on every pass and keeps its clone until it goes. Leaving claim ${failed.leavingFailure.at}.`;
+			try {
+				await tend.sessions.send({ id: failed.leaving.by.sessionId, body, delivery: "queue", tags: ["leaving-failure"] });
+				await roster.patch(failed.slot, (entry) =>
+					entry.leavingFailure?.at === failed.leavingFailure.at &&
+					entry.leavingFailureMailedAt === undefined
+						? { ...entry, leavingFailureMailedAt: now() }
+						: entry,
+				);
+			} catch (error) {
+				notifications.push({ slot: failed.slot, message: messageOf(error) });
+			}
+		}
+		return notifications;
+	};
+
 	const scanRests = async (
 		tend: WorkerTend,
 		sessions: Seen,
@@ -521,5 +558,5 @@ export const createSupervisorMail = ({
 	};
 
 
-	return { mailLaunchFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries };
+	return { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries };
 };

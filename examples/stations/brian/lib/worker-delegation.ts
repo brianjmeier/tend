@@ -83,7 +83,7 @@ export const createWorkerDelegation = ({
 		workspacesAt,
 		now,
 	});
-	const { mailLaunchFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries } = createSupervisorMail({ roster, now, monitors, leadOf });
+	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries } = createSupervisorMail({ roster, now, monitors, leadOf });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({
@@ -146,6 +146,7 @@ export const createWorkerDelegation = ({
 		});
 		resumeLaunches(tend, ctx, repairedAtStart);
 		const launchFailures = await mailLaunchFailures(tend, sessions, repairedAtStart);
+		const leavingFailures = await mailLeavingFailures(tend, sessions, repairedAtStart);
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
@@ -157,6 +158,7 @@ export const createWorkerDelegation = ({
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
 			...report("Worker launch failure notifications failed", launchFailures),
+			...report("Worker leaving failure notifications failed", leavingFailures),
 			...report("Worker completion notifications failed", notificationFailures),
 			...report("Worker lead carries failed", leadCarryFailures),
 		];

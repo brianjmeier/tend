@@ -75,7 +75,11 @@ export type RosterEntry = {
 	leadRelayAt?: string;
 	/** When this Worker's last message was carried back to the Lead for that relay. */
 	leadCarriedAt?: string;
-	leaving?: { at: string; reach: "worker" | "tree" };
+	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
+	/** Why this Worker's archive did not land, and when. */
+	leavingFailure?: { at: string; message: string };
+	/** When the session that asked was told the archive did not land. */
+	leavingFailureMailedAt?: string;
 	departed?: boolean;
 	archived?: boolean;
 	cloneRetention?: { at: string; reason: string; fragment?: string };

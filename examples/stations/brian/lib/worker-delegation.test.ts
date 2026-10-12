@@ -301,6 +301,19 @@ const clonesOf = (slots: string[]) => {
 		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }),
 	}
 }
+const clonesOn = (slots: string[]) => {
+	const onDisk = new Set(slots)
+	const removed: string[] = []
+	return {
+		onDisk,
+		removed,
+		workspaces: new Proxy({
+			list: async () => [...onDisk],
+			pruneSpares: async () => {},
+			remove: async (slot: string) => { onDisk.delete(slot); removed.push(slot) },
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => undefined }),
+	}
+}
 const glance = (id: string) => ({ id, displayName: id, alive: true, conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } })
 const worker = (slot: string, sessionId: string, over: Record<string, unknown> = {}) => ({
 	slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}`, workspace: isolated(slot), ...over,
@@ -444,6 +457,51 @@ test("a leaving mark a daemon left behind is drained on the next pass, deepest f
 	await draining;
 	expect(archived).toEqual(["sess-c", "sess-b"]);
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["b", "c"]);
+})
+
+test("a leaving mark whose archive fails keeps its mark, records the failure, and does not hold up the others", async () => {
+	const fixture = stationIoFixture();
+	const at = "2026-10-09T00:00:00.000Z";
+	const entries = [
+		worker("a", "sess-a", { leaving: { at, reach: "worker" } }),
+		worker("c", "sess-c"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-c", root: "c", leaving: { at, reach: "worker" } }),
+	];
+	const { roster, read } = rosterOf(entries);
+	const clones = clonesOn(entries.map((entry) => entry.slot));
+	const ctx = { sessions: entries.map((entry) => glance(entry.sessionId)) as never[] };
+	const archived: string[] = [];
+	let failOnce = true;
+	let delegation!: ReturnType<typeof createWorkerDelegation>;
+	const tend = {
+		sessions: new Proxy({
+			archive: async (id: string) => {
+				archived.push(id);
+				if (id === "sess-b" && failOnce) { failOnce = false; throw new Error("the clone was busy"); }
+				await delegation.remove(tend as never, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx);
+			},
+			messages: async () => ({ messages: [], revision: 0 }),
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
+		manage: () => new Promise(() => {}),
+	} as unknown as WorkerTend;
+	delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => clones.workspaces as never,
+		workspacesAt: () => clones.workspaces as never,
+		settleHandovers: async () => {},
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	});
+
+	await delegation.drainLeaving(tend, ctx);
+
+	const failed = read().find((entry) => entry.slot === "b");
+	expect(failed?.leaving).toEqual({ at, reach: "worker" });
+	expect(failed?.leavingFailure).toEqual({ at: new Date(fixture.clock.now()).toISOString(), message: "the clone was busy" });
+	expect(read().find((entry) => entry.slot === "a")?.archived).toBe(true);
+	expect(clones.onDisk.has("b")).toBe(true);
+	expect(clones.removed).toEqual(["a"]);
 })
 
 test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {

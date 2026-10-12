@@ -179,7 +179,7 @@ const exactLaunch = (value: unknown): WorkerLaunch => {
 	};
 };
 
-const exactLaunchFailure = (value: unknown): NonNullable<RosterEntry["launchFailure"]> => {
+const exactFailureClaim = (value: unknown): { at: string; message: string } => {
 	const failure = exactly(value, ["at", "message"]);
 	return { at: text(failure.at), message: text(failure.message) };
 };
@@ -221,10 +221,16 @@ const exactCloneRetention = (value: unknown): NonNullable<RosterEntry["cloneRete
 	return { at: text(retained.at), reason: text(retained.reason), ...optional(retained, "fragment", text) };
 };
 
+const exactLeavingBy = (value: unknown): Extract<WorkerOrigin, { kind: "user" | "session" }> => {
+	const origin = exactOrigin(value);
+	if (origin.kind === "station") return shape();
+	return origin;
+};
+
 const exactLeaving = (value: unknown): NonNullable<RosterEntry["leaving"]> => {
-	const leaving = exactly(value, ["at", "reach"]);
+	const leaving = exactly(value, ["at", "reach"], ["by"]);
 	if (leaving.reach !== "worker" && leaving.reach !== "tree") return shape();
-	return { at: text(leaving.at), reach: leaving.reach };
+	return { at: text(leaving.at), reach: leaving.reach, ...optional(leaving, "by", exactLeavingBy) };
 };
 
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
@@ -253,6 +259,7 @@ const exactNamed = (value: unknown): NonNullable<RosterEntry["named"]> => {
 
 const TEXT_FIELDS = [
 	"launchFailureMailedAt",
+	"leavingFailureMailedAt",
 	"sessionId",
 	"createdAt",
 	"retryOf",
@@ -277,6 +284,7 @@ const NESTED_FIELDS = [
 	"workspace",
 	"launch",
 	"launchFailure",
+	"leavingFailure",
 	"outcome",
 	"named",
 	"result",
@@ -309,7 +317,8 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...fields(record, FLAG_FIELDS, flag),
 		...optional(record, "workspace", exactWorkspace),
 		...optional(record, "launch", exactLaunch),
-		...optional(record, "launchFailure", exactLaunchFailure),
+		...optional(record, "launchFailure", exactFailureClaim),
+		...optional(record, "leavingFailure", exactFailureClaim),
 		...optional(record, "recipe", exactLaunch),
 		...optional(record, "result", exactResult),
 		...optional(record, "outcome", exactOutcome),
