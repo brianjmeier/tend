@@ -24,7 +24,7 @@ import { CONVERSATION_DRAFT_MAX_BYTES } from "../../../protocol/src/wire-vocabul
 import { sentTurnOf, type ConversationContentRef } from "../../../protocol/src/conversation-pages"
 import { boardDeltaDelivery, speakWithBoards, type BoardsMemory } from "../boards/board-delta"
 import { readBoardPreferences, setWorkersFolded, subscribeBoardPreferences } from "../boards/board-preferences"
-import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
+import type { ConversationAnswer, ConversationAskRequest, ConversationPromptAnswer } from "../../../tend/src/index"
 import { modelOfValue, modelValueOf } from "../../../tend/src/agent-model"
 import { CONTINUE_SETTING, RELOAD_COMMAND, settingOf, type ChatController, type ChatEntry, type ChatModel } from "../chat/chat-session"
 import { intentScopeKey } from "../chat/intent-scope"
@@ -277,7 +277,7 @@ export function SessionSurface(props: SessionSurfaceProps) {
     ...props.client.chat,
     prompt: (sessionId, input) => promptRoute.current === undefined
       ? props.client.chat.prompt(sessionId, input)
-      : promptRoute.current(input),
+      : promptRoute.current(input).then((): ConversationPromptAnswer => ({ turn: "started" })),
   }), [props.client.chat])
   const controller = useChatController(
     chat,

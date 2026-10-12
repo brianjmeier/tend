@@ -179,7 +179,7 @@ const controllerFor = (options: {
     subscribe: () => () => {},
     transcript: async () => ({}),
     programs: () => options.programs(),
-    prompt: async () => {},
+    prompt: async () => ({ turn: "started" }),
     draft: async () => {},
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {},

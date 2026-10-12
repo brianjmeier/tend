@@ -86,7 +86,7 @@ const wordsChat = (text: string): TendChatPort => ({
   },
   transcript: async () => ({}),
   draft: async () => {},
-  prompt: async () => {},
+  prompt: async () => ({ turn: "started" }),
   fork: async () => ({ cancelled: false, text: "", id: "forked-session" }),
   abort: async () => {},
   withdraw: async () => ({ withdrawn: [] }),

@@ -10,7 +10,7 @@ import {
   decodeAgentSignInStarted,
   decodeAgentSignInStatus,
 } from "../../../protocol/src/agents-wire"
-import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer } from "../../../tend/src/index"
+import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer, ConversationPromptAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
 import type { RideOut } from "../../../protocol/src/ride-out"
@@ -404,6 +404,20 @@ const decodeRepairReceipt = (value: unknown): { readonly sessionId: string } => 
   return { sessionId: value.sessionId }
 }
 
+const decodeConversationPromptAnswer = (value: unknown): ConversationPromptAnswer => {
+  if (
+    !isObject(value) ||
+    (value.turn !== "started" &&
+      value.turn !== "queued" &&
+      value.turn !== "held" &&
+      value.turn !== "handled" &&
+      value.turn !== "repeated")
+  ) {
+    throw new Error("The daemon answered sessions.prompt with an unknown shape.")
+  }
+  return { turn: value.turn }
+}
+
 export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
@@ -589,9 +603,8 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
         decodeConversationProgramsAnswer(await call("sessions.programs", { id: sessionId }, signal), "sessions.programs", (message) => {
           throw new Error(`The daemon answered sessions.programs with a malformed list: ${message}.`)
         }),
-      prompt: async (sessionId, input) => {
-        await call("sessions.prompt", { id: sessionId, ...input })
-      },
+      prompt: async (sessionId, input) =>
+        decodeConversationPromptAnswer(await call("sessions.prompt", { id: sessionId, ...input })),
       draft: async (sessionId, draft) => {
         await call("sessions.draft", { id: sessionId, draft })
       },

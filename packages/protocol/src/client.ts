@@ -30,6 +30,7 @@ import type {
   BoardPatchInput,
   ConversationAnswer,
   ConversationForkAnswer,
+  ConversationPromptAnswer,
   ConversationWithdrawAnswer,
   ConversationProgramsAnswer,
   ConversationSettingChange,
@@ -528,7 +529,7 @@ export interface TendChatPort {
       readonly invocationId?: string
       readonly recall: string | null
     },
-  ) => Promise<void>
+  ) => Promise<ConversationPromptAnswer>
   readonly draft: (sessionId: string, draft: string) => Promise<void>
   readonly fork: (
     sessionId: string,

@@ -744,6 +744,7 @@ describe("a station's desk", () => {
     draft: async () => {},
     prompt: async (_sessionId, input) => {
       spoken.push(input.message)
+      return { turn: "started" }
     },
     fork: async () => ({ cancelled: false, text: "", id: "forked-session" }),
     abort: async () => {},

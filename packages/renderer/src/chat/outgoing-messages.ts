@@ -132,6 +132,14 @@ export class OutgoingMessages {
     return message
   }
 
+  /** The program took the words without starting a turn, so nothing will carry them into the transcript. */
+  handled(message: OutgoingMessage): void {
+    const queuedAt = this.remoteQueue.findIndex(row => row.key === message.key)
+    if (queuedAt !== -1) this.remoteQueue.splice(queuedAt, 1)
+    message.observed = true
+    this.pending.delete(message.key)
+  }
+
   attempt(message: OutgoingMessage): number {
     message.epoch = this.epoch
     return this.epoch

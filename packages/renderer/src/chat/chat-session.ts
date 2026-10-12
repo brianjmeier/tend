@@ -1020,8 +1020,9 @@ export const createChatController = (
     }
     if (isSettled(message)) return
     const epoch = outgoing.attempt(message)
-    await port.prompt(sessionId, { ...message.prepared })
-    outgoing.accept(message, epoch)
+    const answer = await port.prompt(sessionId, { ...message.prepared })
+    if (answer.turn === "handled") outgoing.handled(message)
+    else outgoing.accept(message, epoch)
   }
 
   const rungDelay = (rung: number): number =>

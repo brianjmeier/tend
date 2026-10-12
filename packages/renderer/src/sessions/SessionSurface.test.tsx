@@ -148,6 +148,7 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
     },
     prompt: async (_id, { invocationId: _invocationId, ...input }) => {
       spoken.prompts.push(input)
+      return { turn: "started" }
     },
     fork: async (_id, entryId) => {
       spoken.forks.push(entryId)
@@ -286,7 +287,7 @@ describe("oversized Board state in prompts", () => {
     const { view, spoken } = mount({ status: "idle", messages: [] }, {
       boards,
       machineFiles: { upload: async (_machine, upload) => { uploads.push(upload); return upload.name === "notes.txt" ? held : boardFile }, discard: async () => {} },
-      chat: { prompt: async (_id, input) => { calls += 1; spoken.prompts.push(input); await accepted.promise } },
+      chat: { prompt: async (_id, input) => { calls += 1; spoken.prompts.push(input); await accepted.promise; return { turn: "started" } } },
     })
     await ready(view)
     fireEvent.drop(field(view), { dataTransfer: { types: ["Files"], files: [new File(["abc"], "notes.txt", { type: "text/plain" })], dropEffect: "none" } })
@@ -576,7 +577,7 @@ describe("the composer", () => {
     const delivery = Promise.withResolvers<void>()
     let sends = 0
     const { view } = mount({ status: "idle", items: [] }, {
-      chat: { prompt: () => { sends += 1; return delivery.promise } },
+      chat: { prompt: async () => { sends += 1; await delivery.promise; return { turn: "started" } } },
     })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "first message" } })
@@ -598,7 +599,7 @@ describe("the composer", () => {
   test("a send the daemon took but a restart may have lost stands as Not delivered; Retry sends the same words under the same id", async () => {
     const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
     const { view } = mount({ status: "idle", messages: [] }, {
-      chat: { prompt: async (_id, input) => { inputs.push(input) } },
+      chat: { prompt: async (_id, input) => { inputs.push(input); return { turn: "started" } } },
     })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "first message" } })
@@ -643,7 +644,7 @@ describe("the composer", () => {
     const saved = Promise.withResolvers<void>()
     const drafts: string[] = []
     const { view, advanceSettled } = mount({ status: "idle", items: [] }, {
-      chat: { prompt: () => delivery.promise, draft: async (_id, text) => { drafts.push(text); await saved.promise } },
+      chat: { prompt: async () => { await delivery.promise; return { turn: "started" } }, draft: async (_id, text) => { drafts.push(text); await saved.promise } },
     })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "Please check the tests" } })
@@ -664,7 +665,7 @@ describe("the composer", () => {
 
   test("a late send error never puts confirmed words back into the composer", async () => {
     const delivery = Promise.withResolvers<void>()
-    const { view } = mount({ status: "idle", items: [] }, { chat: { prompt: () => delivery.promise } })
+    const { view } = mount({ status: "idle", items: [] }, { chat: { prompt: async () => { await delivery.promise; return { turn: "started" } } } })
     await ready(view)
     fireEvent.input(field(view), { target: { value: "already sent" } })
     fireEvent.click(view.getByRole("button", { name: "Send" }))
@@ -1482,7 +1483,7 @@ describe("the transcript", () => {
 
   test("a resting session keeps its transcript, its Revive press AND its composer; a send stands at once under one loader and goes as one prompt that wakes it", async () => {
     const delivery = Promise.withResolvers<void>()
-    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false, chat: { prompt: async (_id, { invocationId: _invocationId, ...input }) => { spoken.prompts.push(input); await delivery.promise } } })
+    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false, chat: { prompt: async (_id, { invocationId: _invocationId, ...input }) => { spoken.prompts.push(input); await delivery.promise; return { turn: "started" } } } })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
@@ -1778,7 +1779,7 @@ describe("the transcript", () => {
     const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
     const { view, remount, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, { chat: {
       configure: () => answer.promise, draft: async () => {},
-      prompt: async (_id, input) => { inputs.push(input); if (input.message === "first held message" && inputs.filter(sent => sent.message === input.message).length <= 12) throw new TransientFailure("delivery unavailable") },
+      prompt: async (_id, input) => { inputs.push(input); if (input.message === "first held message" && inputs.filter(sent => sent.message === input.message).length <= 12) throw new TransientFailure("delivery unavailable"); return { turn: "started" } },
     } })
     await ready(view)
     fireEvent.click(view.getByRole("button", { name: "Edit message" }))

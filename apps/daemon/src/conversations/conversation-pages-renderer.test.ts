@@ -24,7 +24,7 @@ const world = (items: ConversationItem[]) => {
       const answer = pager.read("s", state, query)
       return "kind" in answer ? answer : { ...answer, held: true }
     },
-    prompt: async () => {}, draft: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
+    prompt: async () => ({ turn: "started" }), draft: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),
   }
@@ -79,7 +79,7 @@ const live = () => {
       const answer = pager.read("s", state, query)
       return "kind" in answer ? answer : { ...answer, held: true }
     },
-    prompt: async (_id, message) => { sent.push(String(message)) },
+    prompt: async (_id, message) => { sent.push(String(message)); return { turn: "started" } },
     draft: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {},
     programs: async () => ({ currentProgram: "pi", programs: [] }),

@@ -114,7 +114,7 @@ export const createConversationPagesFixture = () => {
     },
     transcript: (_id, query) => read(query),
     draft: async (_id, value) => { draft = value; revision++; publish() },
-    prompt: async () => { append() },
+    prompt: async () => { append(); return { turn: "started" } },
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => { revision++; publish() },
     withdraw: async () => ({ withdrawn: [] }),

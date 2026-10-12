@@ -32,6 +32,7 @@ import type {
   TendStation,
   TendStationCatalog,
 } from "../../../packages/protocol/src/client"
+import type { ConversationPromptAnswer } from "../../../packages/tend/src/index"
 import { LOCAL_BUILD_SKEW_ISSUE } from "../../../apps/desktop/src/tauri-client"
 import { S2_DRAWS } from "../../../packages/renderer/src/shell/s2-draws.generated"
 import type { BacklogDrawLike, DrawnRow } from "../../../examples/stations/brian/stations/backlog/presentation"
@@ -595,7 +596,7 @@ const solProgram = fixtureProgram({ value: "litellm/gpt-5.6-sol", label: "GPT-5.
 const chatVerbs = {
   transcript: () => Promise.resolve({}),
   draft: () => Promise.resolve(),
-  prompt: () => Promise.resolve(),
+  prompt: (): Promise<ConversationPromptAnswer> => Promise.resolve({ turn: "started" }),
   fork: () => Promise.resolve({ cancelled: false, text: "", id: "forked-session" }),
   abort: () => Promise.resolve(),
   withdraw: () => Promise.resolve({ withdrawn: [] }),

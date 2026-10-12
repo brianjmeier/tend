@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Press } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardSession, type TendChatPort, type TendMachineFileUpload, type TendUploadedFile } from "../../../packages/protocol/src/client"
+import type { ConversationPromptAnswer } from "../../../packages/tend/src/index"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 import { presentFixtureStation } from "./presentation-fixtures"
 
@@ -8,7 +9,7 @@ function scenario(changed: () => void, resting: boolean) {
   type Handlers = Parameters<TendChatPort["subscribe"]>[1]
   const listeners = new Set<Handlers>()
   const drafts: Array<{ text: string; resolve: () => void }> = []
-  const prompts: Array<{ text: string; input: Parameters<TendChatPort["prompt"]>[1]; resolve: () => void; reject: (error: Error) => void; confirmed: boolean; settled: boolean }> = []
+  const prompts: Array<{ text: string; input: Parameters<TendChatPort["prompt"]>[1]; resolve: (answer: ConversationPromptAnswer) => void; reject: (error: Error) => void; confirmed: boolean; settled: boolean }> = []
   const uploads: Array<{ machine: string; input: TendMachineFileUpload }> = []
   const items: Array<{ item: { role: string; parts: unknown[] }; cursor?: string }> = [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready when you are." }] } }]
   let revision = 1
@@ -96,7 +97,7 @@ function scenario(changed: () => void, resting: boolean) {
       if (prompt === undefined) return
       prompt.settled = true
       if (lost) prompt.reject(new Error("The response was lost. The message may have arrived."))
-      else prompt.resolve()
+      else prompt.resolve({ turn: "started" })
       changed()
     },
   }

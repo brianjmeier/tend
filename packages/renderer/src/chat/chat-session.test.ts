@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
 import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
-import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
+import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationPromptAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
 import { TransientFailure, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
@@ -68,7 +68,7 @@ const world = (options?: {
   productionReconnect?: boolean
   reconnectDelayMs?: number
   deliveryRetryDelayMs?: number
-  prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
+  prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<ConversationPromptAnswer | void>
   respond?: TendChatPort["respond"]
   withdraw?: TendChatPort["withdraw"]
   preparePrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<Parameters<TendChatPort["prompt"]>[1]>
@@ -105,8 +105,9 @@ const world = (options?: {
       calls.push(`prompt:${input.delivery}`)
       prompts.push({ message: input.message, delivery: input.delivery })
       promptInputs.push(input)
-      await options?.prompt?.(input)
+      const answer = await options?.prompt?.(input)
       if (refuseNext) throw new Error("the daemon said no")
+      return answer ?? { turn: "started" }
     },
     fork: async (_id, entryId) => {
       calls.push(`fork:${entryId}`)
@@ -1042,6 +1043,33 @@ describe("the chat controller", () => {
     await expect(sending).resolves.toBeUndefined()
     expect(userRows(w).map(row => row.text)).toEqual(["already received"])
     expect(w.controller.getModel().notices).toEqual([])
+    w.controller.stop()
+  })
+
+  test("a command a handler consumes settles without ever being reported as a restart failure", async () => {
+    const w = world({ prompt: async () => ({ turn: "handled" }) })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("/clear", null)
+    expect(userRows(w)).toEqual([])
+    expect(w.prompts).toEqual([{ message: "/clear", delivery: "queue" }])
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [], 2))
+    w.flush()
+    expect(userRows(w)).toEqual([])
+    expect(w.controller.getModel().notices).toEqual([])
+    w.controller.stop()
+  })
+
+  test("a prompt the program started stays until the transcript carries it", async () => {
+    const w = world({ prompt: async () => ({ turn: "started" }) })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.controller.prompt("hello handler", null)
+    expect(userRows(w)).toMatchObject([{ text: "hello handler", local: true, delivery: "accepted" }])
+    w.emit(snapshotAt(2, [user("hello handler")]))
+    w.flush()
+    expect(userRows(w)).toMatchObject([{ text: "hello handler", local: false }])
     w.controller.stop()
   })
 

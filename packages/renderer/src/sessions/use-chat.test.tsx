@@ -24,7 +24,7 @@ const portWithSubscriptions = (overrides: Partial<TendChatPort> = {}) => {
     },
     transcript: async () => ({}),
     draft: async () => {},
-    prompt: async () => {},
+    prompt: async () => ({ turn: "started" }),
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {},
     withdraw: async () => ({ withdrawn: [] }),
@@ -81,11 +81,11 @@ for (const returnBeforeAnswer of [true, false]) {
   test(`a pending program change ${returnBeforeAnswer ? "reattaches to the current prompt route" : "preserves its admitted authored route after unmount"} and keeps its epoch gate`, async () => {
     const acknowledgement = Promise.withResolvers<void>()
     const calls: string[] = []
-    const chat = portWithSubscriptions({ configure: () => acknowledgement.promise, prompt: async () => { calls.push("client") } })
+    const chat = portWithSubscriptions({ configure: () => acknowledgement.promise, prompt: async () => { calls.push("client"); return { turn: "started" } } })
     const clock = testClock({ startsAt: 0 })
     let current!: ChatController
-    const firstRoute = { ...chat.port, prompt: async () => { calls.push("first view") } }
-    const nextRoute = { ...chat.port, prompt: async (_id, input) => { calls.push(`next view:${input.message}`) } } satisfies TendChatPort
+    const firstRoute = { ...chat.port, prompt: async () => { calls.push("first view"); return { turn: "started" } } } satisfies TendChatPort
+    const nextRoute = { ...chat.port, prompt: async (_id, input) => { calls.push(`next view:${input.message}`); return { turn: "started" } } } satisfies TendChatPort
     const firstPrepare = (input: Parameters<TendChatPort["prompt"]>[1]) => ({ ...input, message: `first:${input.message}` })
     const nextPrepare = (input: Parameters<TendChatPort["prompt"]>[1]) => ({ ...input, message: `next:${input.message}` })
     const Harness = ({ next = false }: { next?: boolean }) => {

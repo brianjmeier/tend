@@ -314,7 +314,7 @@ describe("the sidebar and the panes", () => {
       },
       transcript: async () => ({}),
       draft: async () => {},
-      prompt: async () => {},
+      prompt: async () => ({ turn: "started" }),
       fork: async () => { throw new Error("Editing must not create a branch") },
       abort: async () => {},
       withdraw: async () => ({ withdrawn: [] }),
@@ -1711,6 +1711,7 @@ describe("a view opens a session with words waiting in its composer", () => {
       },
       prompt: async (_sessionId, input) => {
         prompts.push(input.message)
+        return { turn: "started" }
       },
       fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
       abort: async () => {},
