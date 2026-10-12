@@ -1,6 +1,9 @@
-# Mobile remote access reset: unit 2 and 3 plans
+# Mobile remote access reset: unit 2, 3 and 4 plans
 
 These plans follow the unit contract format from `.claude/workflows/mobile-remote-access-reset.js`: scope, states/owners/refusals, files, acceptance proofs, main drift, test-first build steps, and blocked decisions. The shared floor is the one in `.scratch/mobile-remote-access-reset/plan.md`: no plaintext content path, user isolation, private keys stay with owners, trust from QR/HOME catalog only, peer-served code never runs where a key lives, desktop stays UDS+SSH, and one implementation.
+
+Unit 4's section is here because Brian folded the phone's answer to a busy refusal
+into it (2026-10-12); it otherwise carries the floor plan's unit 4 row.
 
 Base for future unit branches: `origin/main` at `aaa3e665bc1f56b79298877a3dde106c01c3135d` when this plan was written.
 
@@ -14,7 +17,7 @@ Plan scope: S4, every sealed door: HOME, machine routes, and carried doors.
 
 | Concern | Owner | Contract |
 | --- | --- | --- |
-| In-flight requests | Sealed door connection owner | Each connection reserves a bounded request slot before work starts. Over-capacity requests receive a normal `busy` refusal; they do not allocate unbounded work and do not close the seal. |
+| In-flight requests | Sealed door connection owner | Each connection reserves a bounded request slot before work starts — sixteen in the shipped `SEALED_DOOR_LIMITS`, so a phone's streams and its parked two-hour waits fit while a stalled connection's held answers stay under three hundred megabytes, pinned by `sealed-line.test.ts` "the shipped door admits sixteen requests at once". Over-capacity requests receive a normal `busy` refusal; they do not allocate unbounded work and do not close the seal. |
 | Receive custody | Sealed decoder | Pre-seal frames have the smallest queue; post-seal frames still remain bounded. Queue exhaustion refuses or drops at the connection boundary before daemon work is admitted. |
 | Message size | Shared phone-gateway wire framing | A configured maximum chunk size is enforced on every sealed door. Head/chunk/end boundaries stay exact. |
 | Existing transfer limits | Existing large-transfer owner | Main's exact-byte soft ceiling and stall cutoff remain; the candidate's hard close on overshoot is not restored. |
@@ -108,3 +111,73 @@ Plan scope: S1, S5, and the install-handover `updating` fix.
 6. Run `bun test` for renderer station tests, mobile isolated-view tests, machine grant/sync tests, and phone controller tests, then `bun run check-types` and `bun run check-deps`.
 
 Blocked decisions: none known beyond Brian approving this unit contract before build.
+
+## Unit 4 — `integrate`
+
+Plan scope (the floor plan's unit 4 row): one frozen revision, full suite,
+builds, Brian's device checklist, new-relay rollout runbook, phone release and
+signing policy — plus the folded work below.
+
+### States, owners, and refusals
+
+| Concern | Owner | Contract |
+| --- | --- | --- |
+| Frozen revision | One integrator | Units 1–3 in a single revision; no unit ships its own release. |
+| Verification | The suite and Brian's device checklist | `bun test` for every suite, `bun run check-types`, `bun run check-deps`, desktop and phone builds, and the rows the other units marked *device*. |
+| Rollout | New-relay rollout runbook | Order and rollback for the relay cutover, stated before release. |
+| Phone release | Signing policy | How the phone build is signed, and the iPad re-sign before device QA. |
+| A request refused busy | This unit (folded, 2026-10-12) | The phone retries a busy refusal instead of surfacing it as a failure, and never loses the device's key or its reconnect ladder over one. |
+
+### Folded in: a phone's request refused busy is retried, not failed
+
+Unit 2 delivers the door's half: a request over a connection's in-flight count
+is refused with `429` and the `gateway-busy` body (`GATEWAY_BUSY_*` in
+`packages/protocol/src/phone-gateway-wire.ts`), the seal stays up, and the slot
+frees as soon as any answer on that connection ends. The door answers rather
+than queues on purpose: `sessions.await` parks for up to two hours without
+sending bytes, which is why S4 chose a count cap over a byte budget — a queue at
+the door would be unbounded work.
+
+The phone's half is this unit's. The page client turns any non-ok answer into a
+failed request (`packages/renderer/src/client/page-client.ts`), so today the
+person sees a failure for a request the daemon would have accepted a moment
+later. The optimistic rule already owns this vocabulary — queue the ask, or say
+what is wrong (`backlog/optimistic-ui/audit.md`, enforced by
+`packages/kit/src/optimistic-by-default.test.ts`) — and a busy answer is in the
+"ends on its own" class, so the ask queues.
+
+Why it is here rather than a unit of its own: the unit list rules the door
+(S2–S4), the frame and revocation (S1, S5), the release (4) and the LAN route
+(5), so no unit owned the client's policy for the door's refusals; unit 4 is
+where a phone that reads as broken would otherwise ship. Folded by Brian's
+decision, 2026-10-12.
+
+**One interaction belongs to this unit's device checklist:** `requestsInFlight`
+counts a parked wait as a request, and `sessions.await` parks for up to two
+hours without sending bytes. No client parks an await from a phone today, so the
+budget is comfortable; the first client that parks several on one connection
+would leave the phone refusing its own ordinary requests. The retry is what
+keeps that from reading as a broken app, so watch it while QA-ing the retry.
+
+#### Acceptance proofs
+
+| Row | Required proof |
+| --- | --- |
+| Retry | `packages/renderer/src/client/page-client.test.ts`: a first answer of `429 gateway-busy` then a success — the caller receives the success and exactly one retry was issued; the daemon's sentence is never surfaced for a request the retry wins. |
+| Coalescing | Concurrent refusals at second zero produce one retry pass, not one per request, paced by the injected clock (no global timer, no wall clock). |
+| Trust and ladder | The retry never forgets the device or its key and never moves the reconnect ladder; the existing pin "a busy answer refuses one request and never costs the key" stays green and gains the retry. |
+| Parked waits | With `SEALED_DOOR_LIMITS.requestsInFlight` injected small, a door test shows parked answers plus one ordinary request ending with the ordinary request answered, by admission or by the retry, not with it failing. |
+| Copy | A request whose answer cannot be replayed, such as an interrupted stream, states what is wrong; `optimistic-by-default.test.ts` passes with its ledger counts unchanged. |
+| Stated bound | The retry's bound, pacing and give-up behavior are stated in test names, so the next reader learns them from the suite rather than the code. |
+
+#### Ordered test-first build steps
+
+1. Pin today's behavior with a failing page-client test: a busy answer fails the request.
+2. Retry inside the client through the existing clock and timer seam; prove a success is received and one retry issued, with the credential pin green.
+3. Coalesce concurrent refusals into one pass; prove the count.
+4. Prove parked waits cannot starve ordinary requests at the door with an injected small cap.
+5. Run the folded proofs, then this unit's gates: the full suite, `check-types`, `check-deps`, builds, the device checklist and the rollout runbook.
+
+Blocked decisions: whether an answer that cannot be replayed (an interrupted
+stream) is retried, stopped with what is wrong stated, or both — decide at build
+time against the audit's rule.
