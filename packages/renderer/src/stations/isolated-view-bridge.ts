@@ -4,8 +4,8 @@ import { isStationId } from "../../../protocol/src/wire-vocabulary"
 const MAX_SOURCE_BYTES = 4 * 1024 * 1024
 const MAX_PROPS_BYTES = 1024 * 1024
 const MAX_ACTION_BYTES = 16 * 1024
-const MAX_PENDING_ACTIONS = 8
-const MAX_ACTIONS_PER_FRAME = 256
+export const MAX_PENDING_ACTIONS = 8
+export const MAX_ACTIONS_PER_FRAME = 256
 const encoder = new TextEncoder()
 
 const record = (value: unknown): value is Record<string, unknown> =>

@@ -6,15 +6,20 @@ import type { TendBoardStation } from "../../../../packages/protocol/src/client"
 import { publishStationViewRuntime } from "../../../../packages/renderer/src/stations/tend-view-runtime"
 import { viewPayloadFits } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
 import { appearanceFromMessage } from "./isolated-view-appearance"
+import { createIsolatedViewActions } from "./isolated-view-actions"
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
-const root = createRendererRoot(rootElement, browserRendererIO())
-const stage: RegionStage = { key: null, open: () => {}, close: () => {} }
+const io = browserRendererIO()
+const root = createRendererRoot(rootElement, io)
 let port: MessagePort | null = null
+const actions = createIsolatedViewActions({
+  post: message => { if (port === null) return false; port.postMessage(message); return true },
+  timers: io.timers,
+})
+const stage: RegionStage = { key: null, open: () => {}, close: () => {}, dispatchStation: actions.dispatchStation }
+const dispatch: RegionProps["dispatch"] = actions.dispatch
 let generation = 0
-let nextActionId = 0
-const waiting = new Map<number, { resolve(value: object): void; reject(reason: Error): void }>()
 let activeHref: string | null = null
 let activeView: ComponentType<RegionProps> | null = null
 let latest: { station: TendBoardStation; region: Omit<RegionProps, "dispatch" | "stage">; now: number } | null = null
@@ -47,20 +52,6 @@ const paint = () => {
   }))
 }
 
-const dispatch: RegionProps["dispatch"] = (name, input) => new Promise((resolve, reject) => {
-  if (port === null || waiting.size >= 8 || nextActionId >= 256) { reject(new Error("The isolated view action channel is unavailable.")); return }
-  const id = ++nextActionId
-  const timeout = setTimeout(() => {
-    waiting.delete(id)
-    reject(new Error("The isolated view action did not answer in time."))
-  }, 30_000)
-  waiting.set(id, {
-    resolve: value => { clearTimeout(timeout); resolve(value) },
-    reject: error => { clearTimeout(timeout); reject(error) },
-  })
-  port.postMessage({ kind: "action", id, name, input })
-})
-
 window.addEventListener("message", (event: MessageEvent<unknown>) => {
   if (event.source !== parent || port !== null || !event.ports[0] ||
       typeof event.data !== "object" || event.data === null ||
@@ -69,16 +60,8 @@ window.addEventListener("message", (event: MessageEvent<unknown>) => {
   port.onmessage = (message: MessageEvent<unknown>) => {
     const data = message.data
     if (typeof data !== "object" || data === null) return
+    if (actions.receive(data)) return
     const kind = Reflect.get(data, "kind")
-    if ((kind === "action-result" || kind === "action-error") && Number.isSafeInteger(Reflect.get(data, "id"))) {
-      const id = Reflect.get(data, "id") as number
-      const held = waiting.get(id)
-      if (held === undefined) return
-      waiting.delete(id)
-      if (kind === "action-error") held.reject(new Error(String(Reflect.get(data, "message") ?? "Action failed.").slice(0, 1000)))
-      else held.resolve(Reflect.get(data, "result") as object)
-      return
-    }
     if (kind !== "load" && kind !== "update") return
     const source = Reflect.get(data, "source")
     const href = Reflect.get(data, "href")
