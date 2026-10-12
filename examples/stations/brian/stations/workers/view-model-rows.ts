@@ -178,6 +178,8 @@ export const lifeOf = (state: WorkerState, session: ScreenSession | undefined): 
 			return "queued";
 		case "failed":
 			return "broken";
+		case "leaving":
+			return "stopping";
 		case "departed":
 			return "gone";
 		default:
@@ -208,6 +210,7 @@ const wordOf = (life: RowLife, worker: WorkerSummary | undefined, session: Scree
 	if (worker?.state === "returned" && worker.result?.status === "failed") return "failed";
 	if (worker?.state === "returned" && worker.result?.status === "cancelled") return "cancelled";
 	if (worker?.state === "failed" && worker.failure !== undefined) return "launch failed";
+	if (worker?.state === "leaving") return "leaving";
 	return ROW_WORD[life];
 };
 

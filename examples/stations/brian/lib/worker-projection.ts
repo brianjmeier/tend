@@ -10,7 +10,7 @@ import { omit, opt } from "./decode";
 import { groupBy } from "./group-by";
 
 export type WorkerState =
-	"running" | "resting" | "returned" | "pending" | "failed" | "departed" | "archived";
+	"running" | "resting" | "returned" | "pending" | "failed" | "leaving" | "departed" | "archived";
 
 export type WorkerSummary = {
 	slot: string;
@@ -61,6 +61,7 @@ export type WorkersProjection = {
 		returned: number;
 		pending: number;
 		failed: number;
+		leaving?: number;
 		departed: number;
 		archived: number;
 		migratedConversations: number;
@@ -313,6 +314,7 @@ export const projectWorkers = (
 			returned: counted.returned,
 			pending: counted.pending,
 			failed: counted.failed,
+			leaving: counted.leaving,
 			departed: counted.departed,
 			archived: counted.archived,
 			migratedConversations: sessions.length - unmigrated.length,
@@ -339,6 +341,7 @@ const launchTicketOf = (entry: RosterEntry): string | undefined =>
 
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {
 	if (entry.archived === true && session === undefined) return "archived";
+	if (entry.leaving !== undefined && entry.archived !== true) return "leaving";
 	if (entry.launchFailure !== undefined) return "failed";
 	if (entry.sessionId === undefined) return "pending";
 	if (entry.departed === true || session === undefined) return "departed";
@@ -353,6 +356,7 @@ const countedByState = (workers: readonly WorkerSummary[]): Record<WorkerState, 
 		returned: 0,
 		pending: 0,
 		failed: 0,
+		leaving: 0,
 		departed: 0,
 		archived: 0,
 	};

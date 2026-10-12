@@ -12,7 +12,7 @@ export const READS = [
 ] as const;
 export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const STARTS = ["delegate"] as const;
-export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
+export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "fileWorkers", "newFolder", "newFolders", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
 export const LEAD_ACTIONS = [...READS, ...PRESSES, ...STARTS, ...ORGANIZING] as const;
 
 export type Named = {
@@ -76,7 +76,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	],
 	rules: [
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
-		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorker\`, \`actions.${station}.newFolder\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. These need no name in his message, but still wait for him to ask; say what you moved.`,
+		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorkers\`, \`actions.${station}.newFolders\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. Use the plural folder actions when changing more than one row or folder. These need no name in his message, but still wait for him to ask; say what you moved.`,
 	],
 });
 

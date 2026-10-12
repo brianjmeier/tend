@@ -43,7 +43,7 @@ export const doneInput = {
 	pr: { type: "number", optional: true, description: "Your pull request's number, when the work is on one." },
 } as const;
 
-export const archiveInput = {
+export const archiveWorkerInput = {
 	by: {
 		type: "string",
 		enum: ["workerId", "sessionId", "slot"] as const,
@@ -51,21 +51,27 @@ export const archiveInput = {
 			"How id names the Worker: workerId — the canonical id delegate returned, resolved through ownership; sessionId — its Tend session id; slot — the roster slot of a Worker that never started, to reclaim the clone its lost delegation prepared.",
 	},
 	id: { type: "string", description: "The Worker to archive, named the way by says." },
+	reach: { type: "string", enum: ["worker", "tree"] as const, description: "worker archives only this Worker; tree archives this Worker and every sub-Worker below it, including frontline Workers in that tree." },
+} as const;
+
+export const archiveInput = {
+	workers: { type: "array", description: "Workers to archive. Archiving one Worker is a one-item list.", items: { type: "object", properties: archiveWorkerInput } },
 } as const;
 
 export type ArchiveName = { workerId: string } | { sessionId: string } | { slot: string };
+export type ArchiveWorkerInput = InferActionInput<typeof archiveInput>["workers"][number];
 
-const ARCHIVE_NAMES: Record<InferActionInput<typeof archiveInput>["by"], (id: string) => ArchiveName> = {
+const ARCHIVE_NAMES: Record<ArchiveWorkerInput["by"], (id: string) => ArchiveName> = {
 	workerId: (workerId) => ({ workerId }),
 	sessionId: (sessionId) => ({ sessionId }),
 	slot: (slot) => ({ slot }),
 };
 
-export const archiveNameOf = (input: InferActionInput<typeof archiveInput>): ArchiveName => ARCHIVE_NAMES[input.by](input.id);
+export const archiveNameOf = (input: ArchiveWorkerInput): ArchiveName => ARCHIVE_NAMES[input.by](input.id);
 
 export const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
 
-export const fileWorkerInput = {
+export const workerFilingInput = {
 	workerId: {
 		type: "string",
 		description: "The Worker to file: its roster slot, or its Tend session id.",
@@ -84,6 +90,12 @@ export const fileWorkerInput = {
 	},
 } as const;
 
+export const fileWorkerInput = workerFilingInput;
+
+export const fileWorkersInput = {
+	filings: { type: "array", description: "Worker filing changes to apply together, in order.", items: { type: "object", properties: workerFilingInput } },
+} as const;
+
 export const groupWorkersInput = {
 	by: {
 		type: "string",
@@ -93,6 +105,10 @@ export const groupWorkersInput = {
 
 export const newFolderInput = {
 	label: { type: "string", description: "What the folder is called. An existing folder of that name is answered instead of a second one." },
+} as const;
+
+export const newFoldersInput = {
+	labels: { type: "array", description: "Folder labels to create or answer together, in order.", items: { type: "string" } },
 } as const;
 
 export const renameFolderInput = { ...folderInput, label: { type: "string" } } as const;

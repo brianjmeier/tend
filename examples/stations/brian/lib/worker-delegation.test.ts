@@ -347,6 +347,58 @@ test("archiving a Worker takes its background subworker along through the lifecy
 	expect(after.find((entry) => entry.slot === "c").archived).toBeUndefined()
 })
 
+test("archiveMany marks the whole requested tree leaving, including frontline sub-Workers, and returns before background archive finishes", async () => {
+	const fixture = stationIoFixture();
+	const entries = [
+		worker("a", "sess-a"),
+		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
+		worker("front", "sess-front", { role: "frontline", supervisor: "sess-a", root: "a" }),
+		worker("c", "sess-c"),
+	];
+	const { roster, read } = rosterOf(entries);
+	const clones = clonesOf(entries.map((entry) => entry.slot));
+	const ctx = { sessions: entries.map((entry) => glance(entry.sessionId)) as never[] };
+	const firstArchiveMayFinish = Promise.withResolvers<void>();
+	const archived: string[] = [];
+	const managed: Promise<unknown>[] = [];
+	let delegation!: ReturnType<typeof createWorkerDelegation>;
+	const tend = {
+		sessions: new Proxy({
+			archive: async (id: string) => {
+				archived.push(id);
+				if (archived.length === 1) await firstArchiveMayFinish.promise;
+				await delegation.remove(tend as never, { reason: "archive", session: { id, displayName: id, alive: false } }, ctx);
+			},
+			messages: async () => ({ messages: [], revision: 0 }),
+		}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }),
+		manage: (start: () => { result: Promise<unknown>; teardown(): void }) => {
+			const result = start().result;
+			managed.push(result);
+			return result;
+		},
+	} as unknown as WorkerTend;
+	delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
+		roster: roster as never,
+		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		workspacesFor: () => clones.workspaces as never,
+		workspacesAt: () => clones.workspaces as never,
+		settleHandovers: async () => {},
+		now: () => new Date(fixture.clock.now()).toISOString(),
+		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
+	});
+
+	const answer = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "tree" }] }, { kind: "user" });
+	expect(answer.refused).toEqual([]);
+	expect(answer.accepted.map((entry) => entry.slot).sort()).toEqual(["a", "b", "front"]);
+	expect(read().filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(["a", "b", "front"]);
+	expect(read().filter((entry) => entry.archived === true)).toEqual([]);
+	expect(archived).toHaveLength(1);
+	firstArchiveMayFinish.resolve();
+	await Promise.all(managed);
+	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b", "front"]);
+	expect(read().find((entry) => entry.slot === "c")?.archived).toBeUndefined();
+})
+
 test("onLanded is told once per fresh spawn, with the session and slot, once the roster holds the recipe and before delegate answers; a handler's failure is not the launch's; unsubscribing stops the telling", async () => {
 	const fixture = stationIoFixture();
 	let entries: any[] = []

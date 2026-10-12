@@ -221,6 +221,12 @@ const exactCloneRetention = (value: unknown): NonNullable<RosterEntry["cloneRete
 	return { at: text(retained.at), reason: text(retained.reason), ...optional(retained, "fragment", text) };
 };
 
+const exactLeaving = (value: unknown): NonNullable<RosterEntry["leaving"]> => {
+	const leaving = exactly(value, ["at", "reach"]);
+	if (leaving.reach !== "worker" && leaving.reach !== "tree") return shape();
+	return { at: text(leaving.at), reach: leaving.reach };
+};
+
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 const exactDone = (value: unknown): NonNullable<RosterEntry["done"]> => {
@@ -276,6 +282,7 @@ const NESTED_FIELDS = [
 	"cloneRetention",
 	"serviceData",
 	"done",
+	"leaving",
 ] as const;
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
@@ -307,6 +314,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "cloneRetention", exactCloneRetention),
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
+		...optional(record, "leaving", exactLeaving),
 		...optional(record, "named", exactNamed),
 	};
 };

@@ -29,13 +29,13 @@ const groupingOf = (draw: { workers?: Worker[]; folders?: Folders } | null): rea
   }))
 }
 
-const LIFE_OF_STATE: Readonly<Record<string, LifeState>> = { running: "working", returned: "returned", pending: "queued", failed: "broken", departed: "gone" }
+const LIFE_OF_STATE: Readonly<Record<string, LifeState>> = { running: "working", returned: "returned", pending: "queued", failed: "broken", leaving: "stopping", departed: "gone" }
 
 const relatedSessionOf = (worker: Worker & { supervisor: string }): RelatedSession => {
   const at = worker.outcome?.at ?? worker.createdAt
   return {
     id: worker.slot, parent: worker.supervisor, sessionId: worker.sessionId, title: worker.goal,
-    state: LIFE_OF_STATE[worker.state] ?? "resting", live: worker.state === "running" || worker.state === "pending",
+    state: LIFE_OF_STATE[worker.state] ?? "resting", live: worker.state === "running" || worker.state === "pending" || worker.state === "leaving",
     ...(at === undefined ? {} : { at }),
     ...(worker.outcome === undefined ? {} : { summary: worker.outcome.summary }),
     ...(worker.launch?.model === undefined ? {} : { model: worker.launch.model }),

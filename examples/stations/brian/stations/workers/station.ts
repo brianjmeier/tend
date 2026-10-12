@@ -5,7 +5,6 @@ import { modelValueOf, OWN_ACCOUNT, type ActionProps, type ActionSection, type S
 import {
 	addMonitorInput,
 	archiveInput,
-	archiveNameOf,
 	deleteInput,
 	delegateInput,
 	doneInput,
@@ -96,12 +95,6 @@ const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	removeFolder: "deletes",
 };
 
-const NAMED_BY: Readonly<Record<InferActionInput<typeof archiveInput>["by"], (candidate: RosterEntry, id: string) => boolean>> = {
-	workerId: (candidate, id) => candidate.slot === id || candidate.sessionId === id,
-	sessionId: (candidate, id) => candidate.sessionId === id,
-	slot: () => false,
-};
-
 const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	lead: "Open the Lead Worker",
 	resetLead: "Start the Lead Worker afresh",
@@ -112,8 +105,10 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	closeDone: "Close a Worker's done banner",
 	groupWorkers: "Group the Workers page",
 	fileWorker: "File a Worker in a folder",
+	fileWorkers: "File Workers in folders",
 	renameFolder: "Rename a folder",
 	removeFolder: "Remove a folder",
+	newFolders: "New folders",
 	sortFolder: "Sort a folder",
 	models: "List the models",
 	stopTree: "Stop a Worker tree's work",
@@ -362,11 +357,6 @@ export const createWorkersStation = (
 			: {};
 
 
-	const workerNamed = async (input: InferActionInput<typeof archiveInput>): Promise<(RosterEntry & { sessionId: string }) | null> => {
-		const isNamedBy = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
-			candidate.archived !== true && candidate.sessionId !== undefined && NAMED_BY[input.by](candidate, input.id);
-		return (await roster.entries()).find(isNamedBy) ?? null;
-	};
 	let standing: WorkersProjection | undefined;
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	const regionOf = async (projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
@@ -457,8 +447,19 @@ export const createWorkersStation = (
 		});
 
 	type Handle = Tend<WorkerRegion, WorkerCard>;
-	const archiveWorker = (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) =>
-		workerController.archive(tend, ctx, archiveNameOf(input), originOf(handOf(ctx.caller, ctx.sessions)));
+	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
+		const caller = originOf(handOf(ctx.caller, ctx.sessions));
+		if (!("workers" in input)) {
+			const oldInput = input as { by?: "workerId" | "sessionId" | "slot"; id?: string };
+			const legacy = oldInput.by === undefined ? input : { [oldInput.by]: oldInput.id };
+			return workerController.archive(tend, ctx, legacy, caller, standing);
+		}
+		const answered = await workerController.archiveMany(tend, ctx, input, caller, standing);
+		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
+		await tend.draw(await regionOf(standing, ctx));
+		const [first] = answered.accepted;
+		return first === undefined ? answered : { ...answered, slot: first.slot, sessionId: first.sessionId, role: first.role };
+	};
 	const deleteWorker = async (tend: Handle, input: InferActionInput<typeof deleteInput>) => {
 		if (input.confirmed !== true) throw new Error("Confirm deleting the Worker's record and its clone, local work included.");
 		const isNamedAs = (candidate: RosterEntry): candidate is RosterEntry & { sessionId: string } =>
@@ -513,7 +514,7 @@ export const createWorkersStation = (
 	type Input = Record<string, unknown>;
 	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
-		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: field("id"), delete: field("workerId"),
+		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
 	};
@@ -573,6 +574,7 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
+				void Promise.resolve(tend.manage(() => ({ result: workerController.drainLeaving(tend, ctx), teardown: () => {} }))).catch(() => undefined);
 				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
@@ -684,13 +686,13 @@ export const createWorkersStation = (
 			},
 			...shelf.actions,
 			...recoveryActions<WorkerRegion, WorkerCard>(workerController),
-			archive: reconciling({
+			archive: {
 				description:
-					"Archive a Worker that has reported and returned, preserving its record and mail. Its Tend-managed clone is removed unless it holds work nothing else does (edits, unpushed commits, stashes, ignored files that are not build output); then the clone stays with the archived record until it is restored or deleted. A Worker may archive only its own direct background child after it returns or fails to launch; the user may archive any Worker or pending slot. Mail wakes a Worker to handle a message; archive a completed child to take it off the board.",
+					"Archive Workers by list. Each item names one Worker and reach: worker for only that row, tree for that Worker plus every sub-Worker below it, including frontline Workers in the tree. The action checks each Worker, marks accepted Workers as leaving, redraws once, and clone cleanup continues in the background after restarts. Kept clones and failures appear on the board with retry.",
 				input: archiveInput,
 				delegable: true,
 				run: archiveWorker,
-			}),
+			},
 			delete: reconciling({
 				description: "Permanently delete a Worker, live or archived — Tend's Delete: its record and its clone go, local edits and unpushed commits included. Requires confirmed: true.",
 				input: deleteInput,

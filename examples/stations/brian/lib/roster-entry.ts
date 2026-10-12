@@ -71,6 +71,7 @@ export type RosterEntry = {
 	restNotifiedRevision?: number;
 	completionReported?: boolean;
 	completionMailedAt?: string;
+	leaving?: { at: string; reach: "worker" | "tree" };
 	departed?: boolean;
 	archived?: boolean;
 	cloneRetention?: { at: string; reason: string; fragment?: string };
