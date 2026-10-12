@@ -257,7 +257,7 @@ describe("the Workers page", () => {
     expect(d.calls).toEqual([])
   })
 
-  test("tiers by attention — Needs you · Running · Idle, folded — Archive all N on Idle archives each of its slots in its order, done before quiet", async () => {
+  test("tiers by attention — Needs you · Running · Idle, folded — Archive all N on Idle archives its slots in one call, in its order, done before quiet", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const asks: Session = { ...session("w-asks", "Which schema?"), conversation: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1, question: "Which schema should the migration target?" } as Session["conversation"], lastActiveAt: hours(1) }
     const runs: Session = { ...session("w-runs", "Upgrade Bun", "running"), lastActiveAt: hours(1) }
@@ -300,7 +300,11 @@ describe("the Workers page", () => {
     }
     expect(view.getAllByRole("button", { name: /^Archive all/ }).map((verb) => [verb.getAttribute("aria-label"), verb.textContent])).toEqual([["Archive all 3", ""]])
     fireEvent.click(view.getByRole("button", { name: "Archive all 3" }))
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-done", "slot:s-w-idle-a", "slot:s-w-idle-b"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.workers)).toEqual([[
+      { by: "slot", id: "s-w-done", reach: "worker" },
+      { by: "slot", id: "s-w-idle-a", reach: "worker" },
+      { by: "slot", id: "s-w-idle-b", reach: "worker" },
+    ]]))
   })
 
   test("a tier's fold is the person's, kept for the station across a remount: a folded Running stays folded and an opened Idle stays open; with nothing kept Idle stands folded and the rest open", () => {
@@ -418,7 +422,10 @@ describe("the Workers page", () => {
     const strip = view.getByRole("toolbar", { name: "Selection" })
     expect(within(strip).getByText("2 selected")).toBeDefined()
     fireEvent.click(within(strip).getByRole("button", { name: "Archive" }))
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-delta"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.workers)).toEqual([[
+      { by: "slot", id: "s-w-alpha", reach: "worker" },
+      { by: "slot", id: "s-w-delta", reach: "worker" },
+    ]]))
   })
 
   test("a background child's ask files its parent under Needs you with the count; Answer stands on the asking row without hover and opens its desk", () => {
@@ -510,7 +517,7 @@ describe("the Workers page", () => {
     document.body.append(titleActions)
     const view = render(
       <TendViewProvider runtime={{ ...runtime, titleActions }}>
-        <WorkersView draw={region} sessions={[]} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), {}) : d.dispatch(action, input))} stage={stageOf([], [])} />
+        <WorkersView draw={region} sessions={[]} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), { accepted: [{ slot: "s-lost", sessionId: null, role: "frontline", reach: "worker" }], refused: [] }) : d.dispatch(action, input))} stage={stageOf([], [])} />
       </TendViewProvider>,
     )
     const clearFailed = within(titleActions).getByRole("button", { name: "Clear failed (1)" })
@@ -518,7 +525,7 @@ describe("the Workers page", () => {
     const clear = view.getByRole("button", { name: "Clear" })
     expect(clear.querySelector("svg")).not.toBeNull()
     fireEvent.click(clearFailed)
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-lost"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.workers)).toEqual([[{ by: "slot", id: "s-lost", reach: "worker" }]]))
     expect(view.queryByRole("button", { name: "Clear" })).toBeNull()
     titleActions.remove()
   })
@@ -553,7 +560,7 @@ describe("the Workers page", () => {
       workers: [{ ...head, state: "resting" }, ...inside],
     })
     const leaving: Array<{ sessionIds: readonly string[]; answer: Promise<unknown> }> = []
-    const affordances = { archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => { leaving.push({ sessionIds, answer }) } } as unknown as NonNullable<TendViewRuntime["affordances"]>
+    const affordances = { archiving: (sessionIds: readonly string[], answer: Promise<unknown>) => { leaving.push({ sessionIds, answer }); void answer.catch(() => {}) } } as unknown as NonNullable<TendViewRuntime["affordances"]>
     const answer = Promise.withResolvers<object>()
     const view = render(
       <TendViewProvider runtime={{ ...runtime, affordances }}>
@@ -573,7 +580,32 @@ describe("the Workers page", () => {
     expect(view.getByText("The clone holds unpushed work.")).toBeDefined()
   })
 
-  test("shift-click selects a range from the focused row, the strip's Archive archives each slot, ⇧↓ extends, Esc clears", async () => {
+  test("a batch's refused item comes back with the reason while the accepted ones stay off the board", async () => {
+    const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
+    const first: Session = { ...session("w-first", "Old brief first"), lastActiveAt: hours(24 * 6) }
+    const second: Session = { ...session("w-second", "Old brief second"), lastActiveAt: hours(24 * 7) }
+    const all = [first, second]
+    const region = draw({
+      groups: all.map((each) => ({ head: { kind: "frontline", sessionId: each.id, slot: `s-${each.id}`, goal: each.displayName }, members: [{ slot: `s-${each.id}`, sessionId: each.id, role: "frontline", depth: 0, status: "running", goal: each.displayName }] })),
+      workers: all.map((each) => worker(`s-${each.id}`, each.id, each.displayName, { mode: "isolated", cwd: `/clones/${each.id}`, repository: "tend", branch: "main" })),
+    })
+    const answer = { accepted: [{ slot: "s-w-first", sessionId: first.id, role: "frontline", reach: "worker" }], refused: [{ workerId: "s-w-second", reason: "The clone holds unpushed work." }] }
+    const d = daemon()
+    const view = render(
+      <TendViewProvider runtime={runtime}>
+        <WorkersView draw={region} sessions={all} frame={null} dispatch={async (action, input) => (action === "archive" ? (d.calls.push({ action, input: input as Record<string, unknown> }), answer) : d.dispatch(action, input))} stage={stageOf([], [])} />
+      </TendViewProvider>,
+    )
+    openIdle(view)
+    expect(view.getByText("Old brief first")).toBeDefined()
+    expect(view.getByText("Old brief second")).toBeDefined()
+    fireEvent.click(view.getByRole("button", { name: "Archive all 2" }))
+    await waitFor(() => expect(view.queryByText("Old brief first")).toBeNull())
+    expect(view.getByText("Old brief second")).toBeDefined()
+    expect(view.getByText("The clone holds unpushed work.")).toBeDefined()
+  })
+
+  test("shift-click selects a range from the focused row, the strip's Archive archives the selection in one call, ⇧↓ extends, Esc clears", async () => {
     const hours = (count: number) => new Date(AT - count * 3_600_000).toISOString()
     const names = ["Alpha", "Bravo", "Charlie", "Delta"]
     const all = names.map((name) => ({ ...session(`w-${name.toLowerCase()}`, name), lastActiveAt: hours(24 * 6) }))
@@ -620,7 +652,10 @@ describe("the Workers page", () => {
     fireEvent.click(rowOf("Alpha"), { shiftKey: true })
     expect(within(view.getByRole("toolbar", { name: "Selection" })).getByText("2 selected")).toBeDefined()
     fireEvent.click(within(view.getByRole("toolbar", { name: "Selection" })).getByRole("button", { name: "Archive" }))
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-bravo"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.workers)).toEqual([[
+      { by: "slot", id: "s-w-alpha", reach: "worker" },
+      { by: "slot", id: "s-w-bravo", reach: "worker" },
+    ]]))
     expect(view.queryByRole("toolbar", { name: "Selection" })).toBeNull()
     let reachedWindow = 0
     const count = () => reachedWindow++
@@ -629,7 +664,16 @@ describe("the Workers page", () => {
     fireEvent.mouseDown(rowOf("Delta"), { shiftKey: true })
     fireEvent.click(rowOf("Delta"), { shiftKey: true })
     fireEvent.keyDown(rowOf("Delta"), { key: "Backspace" })
-    await waitFor(() => expect(d.of("archive").map((call) => `${call.input.by}:${call.input.id}`)).toEqual(["slot:s-w-alpha", "slot:s-w-bravo", "slot:s-w-charlie", "slot:s-w-delta"]))
+    await waitFor(() => expect(d.of("archive").map((call) => call.input.workers)).toEqual([
+      [
+        { by: "slot", id: "s-w-alpha", reach: "worker" },
+        { by: "slot", id: "s-w-bravo", reach: "worker" },
+      ],
+      [
+        { by: "slot", id: "s-w-charlie", reach: "worker" },
+        { by: "slot", id: "s-w-delta", reach: "worker" },
+      ],
+    ]))
     expect(reachedWindow).toBe(0)
     window.removeEventListener("keydown", count)
   })

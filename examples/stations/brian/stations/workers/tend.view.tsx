@@ -42,7 +42,7 @@ import { useSessionRename } from "./lib/session-rename";
 import { clip } from "./lib/text";
 import { FOLDER_SORTS, SORT_LABEL, type FolderSort } from "./folders/worker-folders";
 import { presentProfileWorkers } from "./profile-visibility";
-import { bannerOf, refusalsOf } from "./refusals";
+import { bannerOf } from "./refusals";
 import { workersScreen } from "./view-model";
 import {
 	ageOf,
@@ -104,19 +104,19 @@ const hasLogin = (values: Readonly<Record<string, unknown>>): boolean =>
 const ROW_THAT_LEFT: Pick<WorkerRow, "life" | "name"> = { life: "working", name: "" };
 
 
-const inTurn = <T,>(items: readonly T[], press: (item: T) => Promise<unknown>): ReadonlyMap<T, Promise<unknown>> => {
-	const answers = new Map<T, Promise<unknown>>();
-	let previous: Promise<unknown> = Promise.resolve();
-	for (const item of items) {
-		const answer = previous.then(() => press(item));
-		answers.set(item, answer);
-		previous = answer.catch(() => undefined);
-	}
-	return answers;
-};
-
 const withoutSlots = (rows: readonly WorkerRow[], leaving: ReadonlySet<string>): WorkerRow[] =>
 	rows.filter((row) => !leaving.has(row.slot)).map((row) => ({ ...row, children: withoutSlots(row.children, leaving) }));
+
+type ArchiveOutcome = { readonly accepted: readonly string[]; readonly refused: readonly { readonly slot: string; readonly reason: string }[] };
+
+const archiveOutcomeOf = (answer: object): ArchiveOutcome => {
+	const settled = answer as { accepted?: readonly { slot?: string }[]; refused?: readonly { workerId?: string; reason?: string }[] };
+	return {
+		accepted: (settled.accepted ?? []).flatMap((entry) => (entry.slot === undefined ? [] : [entry.slot])),
+		refused: (settled.refused ?? []).flatMap((entry) =>
+			entry.workerId === undefined || entry.reason === undefined ? [] : [{ slot: entry.workerId, reason: entry.reason }]),
+	};
+};
 
 export default function WorkersView({ draw, sessions: everySession, dispatch, stage }: RegionProps<WorkerRegion, WorkerCard>) {
 	const sessions = useMemo(() => everySession.filter((session) => !isLeadSession(session, LEAD_REF)), [everySession]);
@@ -129,15 +129,33 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const [configuring, setConfiguring] = useState(false);
 	const [clearError, setClearError] = useState<string | null>(null);
 	const [leaving, setLeaving] = useState<ReadonlySet<string>>(new Set());
-	const clearSlots = async (slots: readonly string[]) => {
+	const archiveSlots = async (slots: readonly string[]): Promise<void> => {
 		setLeaving((held) => new Set([...held, ...slots]));
 		setClearError(null);
-		const answers = inTurn(slots, (slot) => dispatch("archive", { by: "slot", id: slot }));
-		for (const [slot, answer] of answers) affordances?.archiving?.(sessionsOfSlot(slot), answer);
-		const refused = await refusalsOf(slots, (slot) => answers.get(slot)!);
-		const back = new Set(refused.map((refusal) => refusal.item));
-		setLeaving((held) => new Set([...held].filter((slot) => !back.has(slot))));
-		setClearError(bannerOf(refused.map((refusal) => refusal.reason)));
+		const answer = dispatch("archive", { workers: slots.map((slot) => ({ by: "slot", id: slot, reach: "worker" })) });
+		const archiving = affordances?.archiving;
+		if (archiving !== undefined) {
+			const targets = slots.flatMap((slot) => {
+				const sessionIds = sessionsOfSlot(slot);
+				return sessionIds.length === 0 ? [] : [{ slot, sessionIds }];
+			});
+			for (const { slot, sessionIds } of targets) {
+				archiving(sessionIds, answer.then((settled) => {
+					const refused = archiveOutcomeOf(settled).refused.find((entry) => entry.slot === slot);
+					if (refused !== undefined) throw new Error(refused.reason);
+					return settled;
+				}));
+			}
+		}
+		try {
+			const outcome = archiveOutcomeOf(await answer);
+			const kept = new Set(outcome.accepted);
+			setLeaving(new Set(slots.filter((slot) => kept.has(slot))));
+			setClearError(bannerOf(outcome.refused.map((entry) => entry.reason)));
+		} catch (error) {
+			setLeaving(new Set());
+			setClearError(bannerOf([messageOf(error)]));
+		}
 	};
 	const sessionsOfSlot = (slot: string): string[] => {
 		const sessionId = draw?.workers?.find((worker) => worker.slot === slot)?.sessionId;
@@ -223,7 +241,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			if (session !== undefined) affordances?.archive(session);
 		}
 		const slots = which.filter((row) => !isLoose(row)).map((row) => row.slot);
-		if (slots.length > 0) await clearSlots(slots);
+		if (slots.length > 0) await archiveSlots(slots);
 	};
 	const focused = useRef<string | null>(null);
 	const [range, setRange] = useState<{ readonly anchor: string; readonly cursor: string } | null>(null);
@@ -359,7 +377,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 		};
 	};
 	const pressesOf = (row: WorkerRow, id: string | null, openDesk: ((how: SessionOpening) => void) | undefined): Partial<RowProps> => {
-		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" onClick={() => void clearSlots([row.slot])}>Clear</Press> };
+		if (id === null) return { lead: <Press kind="ghost" size="comfortable" icon="x" onClick={() => void archiveSlots([row.slot])}>Clear</Press> };
 		if ((row.life === "needs" || row.ask !== null) && openDesk !== undefined) return needsProps(row, id, openDesk);
 		return {};
 	};
@@ -455,7 +473,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 		<>
 			<RegionActions>
 				<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>New worker</Press>
-				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" onClick={() => void clearSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
+				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" onClick={() => void archiveSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
 						<Press kind="ghost" size="comfortable" icon="plus" onClick={() => void newFolder()}>
@@ -538,7 +556,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			{
 }
 			{screen.failures.map((failure) => (
-				<Banner key={failure.slot} tone="lost" onRetry={() => void dispatch("archive", { by: "slot", id: failure.slot }).catch(() => {})}>
+				<Banner key={failure.slot} tone="lost" onRetry={() => void archiveSlots([failure.slot])}>
 					{failure.label} · {failure.message}
 				</Banner>
 			))}
