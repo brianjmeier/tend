@@ -31,8 +31,19 @@ export type SealedDoorLimits = {
   readonly frameBytes: number
 }
 
+/** The custody one connection is given, each bound sized by the traffic that justifies it.
+ *
+ * Requests: sixteen at once. Ordinary phone traffic is a handful of streams, polls
+ * and parked `sessions.await` waits — each parked for up to two hours without sending
+ * bytes, which is why this counts requests rather than bytes — and a stalled
+ * connection's worst case is every slot holding the answer ceiling plus one frame not
+ * yet sealed: sixteen keeps that under three hundred megabytes, where thirty-two was
+ * nearly six hundred. Staged frames: two upload pieces, so one piece can be decoded
+ * while the next waits, with the frame count covering floods too small to reach the
+ * byte bound. The frame bound is one request body as the wire carries it.
+ */
 export const SEALED_DOOR_LIMITS: SealedDoorLimits = {
-  requestsInFlight: 32,
+  requestsInFlight: 16,
   presealFrames: 1,
   stagedFrames: 64,
   stagedBytes: 2 * MACHINE_UPLOAD_REQUEST_BODY_BOUND,

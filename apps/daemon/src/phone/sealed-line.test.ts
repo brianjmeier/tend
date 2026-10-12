@@ -2,6 +2,7 @@ import { MACHINE_UPLOAD_CHUNK_BYTES } from "../../../../packages/protocol/src/re
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { realClock } from "../../../../packages/protocol/src/timers"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
+import { ANSWER_SEND_CEILING_BYTES } from "../transport/answer-frames"
 import { afterEach, describe, expect, test } from "bun:test"
 
 import { startRelay, type Relay } from "../../../relay/relay"
@@ -858,5 +859,10 @@ describe("the door's admission", () => {
     const key = await mintSealKey(subtle)
     expect(() => admittedDoor({ pair: sealedSocketPair(), key, limits: { ...SEALED_DOOR_LIMITS, frameBytes: PLAIN_CHUNK_HEADER_BYTES }, answer: answerLikeTheArm }))
       .toThrow("the frame bound must be larger than a frame's header")
+  })
+
+  test("the shipped door admits sixteen requests at once, keeping a stalled connection's held answers under three hundred megabytes", () => {
+    expect(SEALED_DOOR_LIMITS.requestsInFlight).toBe(16)
+    expect(SEALED_DOOR_LIMITS.requestsInFlight * (ANSWER_SEND_CEILING_BYTES + SEALED_DOOR_LIMITS.frameBytes)).toBeLessThan(300 * 1024 * 1024)
   })
 })
