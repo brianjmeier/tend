@@ -449,11 +449,6 @@ export const createWorkersStation = (
 	type Handle = Tend<WorkerRegion, WorkerCard>;
 	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
 		const caller = originOf(handOf(ctx.caller, ctx.sessions));
-		if (!("workers" in input)) {
-			const oldInput = input as { by?: "workerId" | "sessionId" | "slot"; id?: string };
-			const legacy = oldInput.by === undefined ? input : { [oldInput.by]: oldInput.id };
-			return workerController.archive(tend, ctx, legacy, caller, standing);
-		}
 		const answered = await workerController.archiveMany(tend, ctx, input, caller, standing);
 		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
 		await tend.draw(await regionOf(standing, ctx));

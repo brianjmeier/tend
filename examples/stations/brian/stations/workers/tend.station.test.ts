@@ -68,7 +68,13 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     await kit.sessions.send(input)
   }
   const invoked: { as: string; operation: string; input: Record<string, unknown> }[] = []
-  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }),
+  const managed = new Set<Promise<unknown>>()
+  const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: (start: () => { result: Promise<unknown> }) => {
+    const result = start().result
+    managed.add(result)
+    void result.finally(() => managed.delete(result)).catch(() => {})
+    return result
+  },
     actions: {
       invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => { invoked.push(call); return {} },
       check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),
@@ -109,7 +115,8 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
-  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, entry, machine, sessionMachine }
+  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, entry, machine, sessionMachine,
+    awaitManaged: async () => { while (managed.size > 0) await Promise.allSettled([...managed]) } }
 }
 
 test("a new folder keeps the profile's identity after a station reload", async () => {
@@ -907,8 +914,9 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
 test("archiving a Worker whose sub-Worker stands in one of its workflow's nodes: the sub-Worker comes home before its node is released, the hook's cascade takes it too, and the workflow record goes", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
-  const outcome = await f.invoke("archive", { by: "sessionId", id: f.isolated.id }) as { slot: string }
+  const outcome = await f.invoke("archive", { workers: [{ by: "sessionId", id: f.isolated.id, reach: "worker" }] }) as { slot: string }
   expect(outcome.slot).toBe("iso")
+  await f.awaitManaged()
   expect(held.get(sub.id)).toBe("workers")
   expect(archived.sort()).toEqual([sub.id, f.isolated.id].sort())
   expect((await f.roster.entries()).filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["iso", "sub"])
@@ -927,8 +935,9 @@ test("the removal hook brings the sub-Workers standing in a Worker's workflow ho
 test("archiving a sub-Worker that stands in a workflow node archives it where it stands — Workers reaches the stations it hosts — and Workers' hook closes its stay", async () => {
   const f = await fixture()
   const { sub, held, archived } = await standingInANode(f)
-  const outcome = await f.invoke("archive", { by: "sessionId", id: sub.id }) as { slot: string }
+  const outcome = await f.invoke("archive", { workers: [{ by: "sessionId", id: sub.id, reach: "worker" }] }) as { slot: string }
   expect(outcome.slot).toBe("sub")
+  await f.awaitManaged()
   expect(held.get(sub.id)).toBe(nodeStationId(f.isolated.id, "review"))
   expect(archived).toEqual([sub.id])
   expect((await workflowRecords({ root: stateRoot(environment, "workflows") }).read(f.isolated.id))?.nodes[0]?.stays[0]).toMatchObject({ session: sub.id, outcome: "archived" })
