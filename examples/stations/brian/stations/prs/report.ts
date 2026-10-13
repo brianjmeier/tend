@@ -1,13 +1,15 @@
 
 import type { InferActionInput } from "tend";
 
+import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
+import { clip } from "./lib/text";
 import { HELD_FOR_NAMES, type HeldFor } from "./lib/landing-judgment";
 import type { ReportIdentity } from "./lib/lanes/bridge";
-import { OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
+import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Armed, type PullRequest, type QuestionOption, type Report, type Verdict } from "./memory";
 import type { Store } from "./store";
 
 export const reportInput = {
-	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: "pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed." },
+	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: `pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
 	assignmentId: { type: "string", optional: true, description: "The assignment ID given in your brief. Required for work started after migration; keep the same ID when filing pushed after ready." },
 	phase: { type: "string", enum: ["initial", "continuation"], optional: true, description: "Use continuation when reporting again after a person pressed Push or when revising a held review at the same head; keep the original assignment ID." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
@@ -18,7 +20,7 @@ export const reportInput = {
 	land: { type: "boolean", optional: true, description: "Reviewed only: true lands it — a review of someone else's PR is posted as filed; a self-review of a draft marks it ready and posts nothing. False holds it as a draft on the desk. Required for reviewed." },
 	why: { type: "string", optional: true, description: "One specific sentence on why the work landed or held — the fact, not the category. Required for pushed, ready and reviewed." },
 	heldFor: { type: "array", items: { type: "string", enum: HELD_FOR_NAMES }, optional: true, description: "The landing criteria the hold is for, one or more. Required for ready, and for reviewed with land false." },
-	question: { type: "string", optional: true, description: "Required for question: one concrete question." },
+	question: { type: "string", optional: true, description: `Required for question: the decision in one glance, at most ${QUESTION_CHARS} characters — what you want decided and why it matters. What the PR does, what is at stake and what each answer leads to belongs in the \`${HELD_SECTION.ask}\` section you drew on your board, not in the line; a question with no \`options\` is refused unless that section is already drawn.` },
 	options: {
 		type: "array",
 		items: {
@@ -31,7 +33,7 @@ export const reportInput = {
 			},
 		},
 		optional: true,
-		description: "Question only, up to 3: the choices a person can pick with one click, each a short label, what picking it does, and its press.",
+		description: `Question only, up to 3: the choices a person can pick with one click, each a \`label\` of at most ${LABEL_CHARS} characters, a \`consequence\` of at most ${CONSEQUENCE_CHARS} characters on what picking it does, and its \`press\`.`,
 	},
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
 } as const;
@@ -54,7 +56,7 @@ const requiredHeldFor = (value: readonly HeldFor[] | undefined): HeldFor[] => {
 const heldForOf = (land: boolean, value: readonly HeldFor[] | undefined): HeldFor[] => (land ? [] : requiredHeldFor(value));
 
 const QUESTION_OPTIONS_AT_MOST = 3;
-type OptionInput = { label: string; consequence: string; press: "say" | OptionPress; guidance?: string };
+export type OptionInput = { label: string; consequence: string; press: "say" | OptionPress; guidance?: string };
 const guidanceOf = (option: OptionInput): string | null => {
 	const guidance = option.guidance?.trim() ?? "";
 	if (option.press === "guided" && guidance === "") throw new ReportRefused(`offers the guided option “${option.label.trim()}” without its \`guidance\``);
@@ -66,6 +68,17 @@ const optionsOf = (value: readonly OptionInput[] | undefined): QuestionOption[] 
 	if (options.length > QUESTION_OPTIONS_AT_MOST) throw new ReportRefused(`offers more than ${QUESTION_OPTIONS_AT_MOST} \`options\``);
 	if (options.some((option) => option.label === "")) throw new ReportRefused("names an option without its `label`");
 	return options;
+};
+
+const ASK_NOT_DRAWN = `asks in words without drawing the ask: draw the \`${HELD_SECTION.ask}\` section on your board before you file, so a person decides beside it`;
+
+const askRefusalOf = (question: string, options: readonly QuestionOption[]): string | null => {
+	if (question.length > QUESTION_CHARS) return `asks a ${question.length}-character question, and a question is one glance at the decision, at most ${QUESTION_CHARS} characters: the depth belongs in the board's \`${HELD_SECTION.ask}\` section`;
+	for (const option of options) {
+		if (option.label.length > LABEL_CHARS) return `gives the option “${clip(option.label, LABEL_CHARS)}” a ${option.label.length}-character label, and a label is at most ${LABEL_CHARS} characters: name the idea, and leave what picking it does to its \`consequence\``;
+		if (option.consequence.length > CONSEQUENCE_CHARS) return `gives “${clip(option.label, LABEL_CHARS)}” a ${option.consequence.length}-character \`consequence\`, and a consequence is at most ${CONSEQUENCE_CHARS} characters: one line on what the pick does, with the depth on the board's \`${HELD_SECTION.ask}\` section`;
+	}
+	return null;
 };
 
 const REVIEW_PRESSES: readonly string[] = ["approve", "request-changes"];
@@ -95,7 +108,10 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 		}
 		case "question": {
 			const options = optionsOf(input.options);
-			return { ...identity, kind: "question", question: required(input.question, "question"), options, prepared: preparedOf(input, options, lane) };
+			const question = required(input.question, "question");
+			const refusal = askRefusalOf(question, options);
+			if (refusal !== null) throw new ReportRefused(refusal);
+			return { ...identity, kind: "question", question, options, prepared: preparedOf(input, options, lane) };
 		}
 		case "nothing": return { ...identity, kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { ...identity, kind: "failed", reason: input.reason ?? "" };
@@ -119,11 +135,12 @@ export const reportIdentityOf = (report: Report): ReportIdentity => report.assig
 	? { kind: "missing" }
 	: { kind: "assigned", assignmentId: report.assignmentId, phase: report.phase ?? (report.kind === "pushed" ? "either" : "initial") };
 
-export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, canGuide: boolean): Promise<Report> => {
+export const reportOnto = async (standing: { actions: Pick<Store["actions"], "refuse"> }, pr: number, input: InferActionInput<typeof reportInput>, lane: LaneName | null, station: { canGuide: boolean; askDrawn: () => Promise<boolean> }): Promise<Report> => {
 	try {
 		const report = reportOf(input, lane);
-		if (!canGuide && report.kind === "question" && report.options.some((option) => option.press === "guided")) throw new ReportRefused("offers a guided option, but no guided model is set (`guidedModel` in the workflow settings); offer it as `say`");
+		if (!station.canGuide && report.kind === "question" && report.options.some((option) => option.press === "guided")) throw new ReportRefused("offers a guided option, but no guided model is set (`guidedModel` in the workflow settings); offer it as `say`");
 		if (lane === "self-review" && report.kind === "reviewed" && report.simplification === undefined) throw new ReportRefused("needs `simplification`");
+		if (report.kind === "question" && report.options.length === 0 && !(await station.askDrawn())) throw new ReportRefused(ASK_NOT_DRAWN);
 		return report;
 	}
 	catch (error) {

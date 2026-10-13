@@ -104,8 +104,16 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   why it did not land or what it asks — in native shapes and
   `boardFlowchart`/`boardMermaid`/`boardTable`, no HTML shape, no margin
   notes, no CI or merge state — the station shows that above the board. The held desk's "See it on the
-  board" frames the section the call is about. A question may offer up to three
-  `options`, each a `label` and its `consequence`.
+  board" frames the section the call is about. A question is the decision in one
+  glance — at most 140 characters, what is being decided and why it matters,
+  the line the person reads to decide whether to open the board — with what
+  the PR does, what is at stake and what each answer leads to in the
+  `held-ask` section the worker draws, and a question with no `options` is
+  refused until that section is drawn: the person answers that one in words,
+  so the words need somewhere to live. It may offer up to three `options`,
+  each a label of at most 40 characters and a consequence of at most 140.
+  `ask-shape.ts` holds those three bounds, so what the brief teaches and what
+  the report refuses state the same ones.
 - **lanes.ts** — a lane is a name, a switch, rules and one way to work. The
   rail is `off` (nothing starts by itself) · `on` (the lane starts on its
   own); a press is `on` for that one PR. **The switch says whether a lane
@@ -333,9 +341,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   so the row says `report refused · needs \`land\`` under Needs you: the
   worker's next move (it writes its word in chat and quits; the quit is
   woken once) must not hide the cause. A `ready`, or a `reviewed` with
-  `land: false`, without `heldFor` is refused the same way; a question with
-  more than three `options` too. A drafted review from before `heldFor` reads
-  with none.
+  `land: false`, without `heldFor` is refused the same way; a question whose
+  line is the background instead of the decision, or one the person answers in
+  words whose `held-ask` section was never drawn, or an option past its own
+  line, too. A drafted review from before `heldFor` reads with none.
 - **io.ts** — `Io` from Tend's seams: `gh` under the shared budget, the
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io

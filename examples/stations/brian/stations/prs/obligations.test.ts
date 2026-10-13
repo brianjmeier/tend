@@ -49,6 +49,7 @@ test("a question after Push stays with the held assignment until the worker can 
   await tend.tick()
   tend.gitRefusesPushOnce("the prepared commit is not in the fixer's clone")
   await tend.press.push(n)
+  tend.drawAsk("sess-1")
   await tend.reports.question("sess-1", { pr: n, question: "Which migration should go first?", assignmentId: assignment })
   tend.worker("sess-1", "resting")
   await tend.tick()

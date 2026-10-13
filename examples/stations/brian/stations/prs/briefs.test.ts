@@ -1,10 +1,11 @@
 
 import { describe, expect, test } from "bun:test";
 
+import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
 import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
-import { EMPTY_MEMORY, type PullRequest, type Report, type Review } from "./memory";
+import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
 import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
@@ -139,10 +140,23 @@ describe("the brief spells the report action's exact shape", () => {
 		expect(() => reportOf({ kind: "reviewed", ...FILLED, land: false, heldFor: undefined } as Parameters<typeof reportOf>[0], "review")).toThrow("needs `heldFor`");
 		for (const brief of [fix, review]) {
 			expect(brief).toContain("`heldFor` names which reasons to hold apply, one or more of: `reaches-someone`, `bigger-than-ask`, `disagree`, `evidence-thin`, `ci-pending`, `first-time`, `question-open`");
-			expect(brief).toContain("`options`: at most 3, each a short `label`, its `consequence` and its `press`");
-			expect(brief).toContain("- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question.");
+			expect(brief).toContain("at most 3, each a `label` of at most 40 characters, a `consequence` of at most 140 characters and its `press`");
+			expect(brief).toContain("- The `question` is the decision in one glance: what you want decided and why it matters, in at most 140 characters — the one line the person reads to decide whether to open your board. The depth is not the line's job: what the PR does, what is at stake and what each answer leads to is the `held-ask` section you drew, and the ideas are the `options` — a `question` that spends its line on the background is refused, and so is one the person answers in words unless that section is already drawn: the wall belongs on the board.");
 		}
 		expect(lineFor(review, "reviewed")).toContain("with `land: false`, `heldFor` too");
+	});
+
+	test("the brief teaches the same bounds the report refuses past, so a worker hears the rule it was given", () => {
+		for (const brief of [fix, review]) {
+			expect(brief).toContain(`the decision in one glance: what you want decided and why it matters, in at most ${QUESTION_CHARS} characters`);
+			expect(brief).toContain(`a \`label\` of at most ${LABEL_CHARS} characters`);
+			expect(brief).toContain(`a \`consequence\` of at most ${CONSEQUENCE_CHARS} characters`);
+		}
+		const wall = "q".repeat(QUESTION_CHARS + 1);
+		expect(() => reportOf({ kind: "question", question: wall }, "fix")).toThrow("one glance at the decision");
+		expect(() => reportOf({ kind: "question", question: wall }, "fix")).toThrow(`the depth belongs in the board's \`${HELD_SECTION.ask}\` section`);
+		expect(() => reportOf({ kind: "question", question: "?", options: [{ label: "l".repeat(LABEL_CHARS + 1), consequence: "", press: "say" as const }] }, "fix")).toThrow(`a label is at most ${LABEL_CHARS} characters`);
+		expect(() => reportOf({ kind: "question", question: "?", options: [{ label: "?", consequence: "c".repeat(CONSEQUENCE_CHARS + 1), press: "say" as const }] }, "fix")).toThrow(`a consequence is at most ${CONSEQUENCE_CHARS} characters`);
 	});
 
 	test("each worker is told which presses its options may arm, so a pick runs without waking it", () => {
@@ -181,7 +195,7 @@ describe("a hold or a question is drawn before it is filed", () => {
 
 	test("the drawing is four sections, each one stored group under its named id with its caption, in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
 		expect(HELD_EXPLANATION).toContain("When you hold or ask a question, draw it on your own conversation's board `pr`");
-		expect(HELD_EXPLANATION).toContain("for a question, `held-ask` What you are asking — the choices side by side and what each leads to");
+		expect(HELD_EXPLANATION).toContain("for a question, `held-ask` What you are asking — the choices side by side, what each leads to, and the background a person needs to pick: a question's depth is this section, and the `question` line only points at it");
 		expect(HELD_EXPLANATION.match(/^\d\. /gm)).toEqual(["1. ", "2. ", "3. ", "4. "]);
 		const sections = [["held-where", "Where it sits"], ["held-changed", "What changed"], ["held-comparison", "The comparison"], ["held-why", "Why it did not land"]];
 		for (const [id, section] of sections) expect(HELD_EXPLANATION).toContain(`\`${id}\` ${section}`);
@@ -194,6 +208,13 @@ describe("a hold or a question is drawn before it is filed", () => {
 		expect(HELD_EXPLANATION).toContain("No HTML shape, no notes beside other shapes.");
 		expect(HELD_EXPLANATION).toContain("The whole board is yours. The station shows the PR's live state — its checks, gates, merge and merge queue — above the board, so do not draw CI or merge state.");
 		expect(HELD_EXPLANATION).not.toContain("pr-checks");
+	});
+
+	test("the action's own description sends the ask to the board too, so a worker reading the schema hears the same rule", () => {
+		expect(reportInput.question.description).toContain(`the decision in one glance, at most ${QUESTION_CHARS} characters`);
+		expect(reportInput.question.description).toContain(`\`${HELD_SECTION.ask}\` section you drew on your board`);
+		expect(reportInput.kind.description).toContain("the line is one glance at the decision");
+		expect(reportInput.question.description).toContain("a question with no `options` is refused unless that section is already drawn");
 	});
 
 	test("a cases × options or findings × rounds comparison is a boardTable, and the station's brief — not core — says what each colour means", () => {

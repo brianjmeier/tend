@@ -17,7 +17,7 @@ context; this index links to the actionable tickets. Ticket files own status,
 acceptance criteria, dependencies and open questions. Append discussion under
 `Comments` and record the result when closing a ticket.
 
-**279 open tickets of 355 ticket files** (index refreshed 2026-10-07; 75 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
+**280 open tickets of 356 ticket files** (index refreshed 2026-10-07; 75 done, 1 wontfix; built statuses still count as open until closed). **[Launch priorities](launch-priorities.md)** ranks what is agent-ready and closest to launch, updated 2026-09-16. EFF-01–03 are complete in [PR #1](https://github.com/brianjmeier/tend/pull/1). The [implementation passes](implementation-passes.md)
 define sequencing and safe parallel work; the sections below group features. `needs-triage` means evaluate scope and priority;
 `needs-info` means information from Brian is still needed. Readiness is being updated during the sweep. A ready research ticket authorizes
 a bounded investigation; it does not claim its dependent feature is built. UX tickets combine outstanding audit hypotheses with assigned Fable implementation
@@ -343,6 +343,7 @@ for Brian to re-rank.
 | [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | ready-for-agent |
 | [ST-34 — Retire the legacy Tend-context aliases](stations/issues/34-retire-context-aliases.md) | task | ready-for-agent |
 | [ST-35 — Load records from a stations root that moved never stop the daemon](stations/issues/35-stale-load-records-never-stop-the-daemon.md) | bug | done |
+| [ST-36 — The PRs station's tests run the report action, not a stand-in](stations/issues/36-tests-run-the-report-action.md) | task | ready-for-agent |
 
 ## Core stability
 

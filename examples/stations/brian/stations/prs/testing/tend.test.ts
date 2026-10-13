@@ -1,0 +1,34 @@
+import { expect, test } from "bun:test";
+
+import { tendOf } from "./tend";
+import { ME } from "./world";
+
+const fixer = async () => {
+  const tend = await tendOf({ prs: [{ number: 1, author: ME, ci: "failing" }] });
+  await tend.press.fix(1);
+  await tend.tick();
+  return tend;
+};
+
+test("a question in words is refused until its ask is drawn, exactly as the station refuses it", async () => {
+  const tend = await fixer();
+  await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "needs-brian", questions: ["Keep both columns?"] })).rejects.toThrow("draw the `held-ask` section");
+  expect(tend.seen().find((seen) => seen.number === 1)).toMatchObject({ plate: "needsYou", headline: expect.stringContaining("report refused · asks in words without drawing the ask") });
+});
+
+test("a drawn ask files, and the row shows the question the person answers in words", async () => {
+  const tend = await fixer();
+  tend.drawAsk("sess-1");
+  await tend.reports.fix("sess-1", { pr: 1, verdict: "needs-brian", questions: ["Keep both columns?"] });
+  tend.worker("sess-1", "resting");
+  await tend.tick();
+  expect(tend.seen().find((seen) => seen.number === 1)).toMatchObject({ plate: "needsYou", headline: "asks you · Keep both columns?", press: "Answer" });
+});
+
+test("a wall of prose is refused by the bound even with its ask drawn, which no test could see before", async () => {
+  const tend = await fixer();
+  const wall = "Does the companion migration belong in this PR? ".repeat(40).trim();
+  tend.drawAsk("sess-1");
+  await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "needs-brian", questions: [wall] })).rejects.toThrow("one glance at the decision, at most 140 characters");
+  expect(tend.seen().find((seen) => seen.number === 1)).toMatchObject({ plate: "needsYou", headline: expect.stringContaining("report refused · asks a") });
+});

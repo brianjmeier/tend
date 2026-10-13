@@ -444,6 +444,7 @@ describe("a fix worker's report", () => {
 	const reported = async (report: Parameters<Tend["reports"]["fix"]>[1], github: Partial<WorldPull> = {}) => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(report.pr, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.tick();
+		tend.drawAsk("sess-1");
 		await tend.reports.fix("sess-1", report);
 		tend.worker("sess-1", "resting");
 		tend.github(report.pr, github);
@@ -481,6 +482,7 @@ describe("a fix worker's report", () => {
 	test("a question filed while the worker is still saying its last words survives the rest that follows: the row keeps asking with Answer, no failure is counted, and the answer reaches the same worker", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
+		tend.drawAsk("sess-1");
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "asks you · keep both columns?", press: "Answer" });
@@ -1167,7 +1169,7 @@ describe("Reviewing on", () => {
 		const tend = await standing({ switches: { reviewing: "on", fixing: "on" }, prs: [asked(7), asked(8), { number: 9, author: ME, ci: "failing" }] });
 		await tend.tick();
 		await tend.reports.review("sess-2", { pr: 7, event: "APPROVE", hold: true, heldFor: ["ci-pending"], why: "19 checks still running at filing" });
-		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed.", press: null, guidance: null }] });
+		await tend.reports.question("sess-3", { pr: 8, question: "Review the vendored copy too?", options: [{ label: "Skip it", consequence: "Only the first-party diff is reviewed.", press: "say" as const }] });
 		await tend.reports.fix("sess-1", { pr: 9, verdict: "ready", heldFor: ["bigger-than-ask"], why: "touches the deadline migration" });
 		await tend.tick();
 		expect(posted(tend)).toEqual([]);
@@ -1513,6 +1515,7 @@ describe("Reviewing on", () => {
 	test("a reviewer's question waits under Needs you; the answer is sent to it", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 		await tend.tick();
+		tend.drawAsk("sess-1");
 		await tend.reports.question("sess-1", { pr: 7, question: "is the feature flag meant to ship on?" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -2265,10 +2268,10 @@ describe("a question's option armed with a press runs in the station when picked
 		return tend;
 	};
 	const PUSH_OR_REWRITE = [
-		{ label: "Push it", consequence: "The migration fix goes up as it is.", press: "push" as const, guidance: null },
-		{ label: "Rewrite it", consequence: "The fixer splits the migration first.", press: null, guidance: null },
+		{ label: "Push it", consequence: "The migration fix goes up as it is.", press: "push" as const },
+		{ label: "Rewrite it", consequence: "The fixer splits the migration first.", press: "say" as const },
 	];
-	const fixQuestion = { pr: 3260, question: "Push the migration fix as one commit?", options: PUSH_OR_REWRITE, prepared: { kind: "commit" as const, head: PREPARED } };
+	const fixQuestion = { pr: 3260, question: "Push the migration fix as one commit?", options: PUSH_OR_REWRITE, head: PREPARED };
 
 	test("Push pushes the commit the fixer prepared, and the push lands", async () => {
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
@@ -2323,10 +2326,10 @@ describe("a question's option armed with a press runs in the station when picked
 		const tend = await questioned({ number: 7, ci: "green", requestedReviewers: [ME] }, { reviewing: "on" }, {
 			pr: 7, question: "The retry change is sound but untested; approve or ask for tests?",
 			options: [
-				{ label: "Approve", consequence: "Posts the review as an approval.", press: "approve", guidance: null },
-				{ label: "Ask for tests", consequence: "Posts the review asking for changes.", press: "request-changes", guidance: null },
+				{ label: "Approve", consequence: "Posts the review as an approval.", press: "approve" as const },
+				{ label: "Ask for tests", consequence: "Posts the review asking for changes.", press: "request-changes" as const },
 			],
-			prepared: { kind: "review", head: headOf(7), summary: "The retry change reads right; no test pins it.", verdict: "REQUEST_CHANGES", findings: ["no test covers the retry"] },
+			head: headOf(7), summary: "The retry change reads right; no test pins it.", verdict: "REQUEST_CHANGES", findings: ["no test covers the retry"],
 		});
 		await tend.press.choose(7, 0);
 		expect(posted(tend)).toEqual([{ kind: "posted", pr: 7, head: headOf(7), event: "APPROVE", body: expect.stringContaining("The retry change reads right; no test pins it.") }]);
@@ -2337,8 +2340,7 @@ describe("a question's option armed with a press runs in the station when picked
 	test("Convert to draft changes the PR and wakes no one", async () => {
 		const tend = await questioned(red(3260), { fixing: "on" }, {
 			pr: 3260, question: "The ticket is on hold; take the PR back to draft?",
-			options: [{ label: "Back to draft", consequence: "Reviewers stop being asked.", press: "convert-to-draft", guidance: null }],
-			prepared: { kind: "nothing" },
+			options: [{ label: "Back to draft", consequence: "Reviewers stop being asked.", press: "convert-to-draft" as const }],
 		});
 		await tend.press.choose(3260, 0);
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 3260, draft: true }]);
@@ -2392,9 +2394,8 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 			pr: 3260, question: "The rebase conflicts in db/schema.ts; keep main's column or ours?",
 			options: [
 				{ label: "Keep main's column", consequence: "A cheaper session rebases and keeps main's column.", press: "guided", guidance: GUIDANCE },
-				{ label: "Keep ours", consequence: "The fixer rewrites the migration.", press: null, guidance: null },
+				{ label: "Keep ours", consequence: "The fixer rewrites the migration.", press: "say" },
 			],
-			prepared: { kind: "nothing" },
 		});
 		tend.worker("sess-1", "resting");
 		await tend.tick();
@@ -2428,7 +2429,8 @@ describe("a fixer's guided option runs on a cheaper model, in the fixer's checko
 	test("when it asks or fails, the fixer is woken at once with its words and its transcript", async () => {
 		const tend = await asked();
 		await tend.press.choose(3260, 0);
-		await tend.reports.question("sess-2", { pr: 3260, question: "`bun test db` fails on a test the guidance did not name; go on?", options: [], prepared: { kind: "nothing" } });
+		tend.drawAsk("sess-2");
+		await tend.reports.question("sess-2", { pr: 3260, question: "`bun test db` fails on a test the guidance did not name; go on?", options: [] });
 		tend.worker("sess-2", "resting");
 		await tend.tick();
 		const [woken] = spoken(tend);

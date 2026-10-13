@@ -1,7 +1,9 @@
 
 import type { PullNode } from "../facts"
 import type { Io } from "../lanes"
-import { currentSession, EMPTY_MEMORY, PR_BOARD, type Armed, type Memory as StoredMemory, type QuestionOption, type Report, type Session } from "../memory"
+import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session } from "../memory"
+import { askIsDrawn } from "../ask-board"
+import { reportInput, reportOnto, type OptionInput } from "../report"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
 import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
@@ -13,7 +15,7 @@ import { memoryBoard } from "./memory-board"
 import { prMonitor, tickStation } from "../checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
-import type { SessionAwaitAnswer, SessionAwaitInput } from "tend"
+import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -554,7 +556,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "gitPushed", ...prepared })
       },
     },
-    fileReport: async (session, report) => { file(session.id, report) },
+    fileReport: async (session, report) => { hold(session.id, report) },
     toWorkers: async (session) => {
       if (shelved.has(session.id)) await restoreFromArchive(session)
       roster.delete(session.id)
@@ -583,7 +585,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     monitorFailures.push(...await reading.monitor)
   }
 
-  const file = (session: string, report: Report, assigned?: string | null) => {
+  type ReportInput = InferActionInput<typeof reportInput>
+
+  const hold = (session: string, report: Report) => {
+    mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }])
+  }
+
+  const file = async (session: string, report: ReportInput, assigned?: string | null) => {
     const assignmentId = assigned === null ? undefined : assigned ?? assignmentBySession.get(session)
     const target = store.subjectOfSession(session)
     const memory = target === null ? null : store.read().memories.get(target.pr)
@@ -592,7 +600,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     let phase = report.phase
     if (phase === undefined && binding?.phase === "drafted" && report.kind === "reviewed") phase = "continuation"
     if (phase === undefined && released?.by === "fix" && (report.kind === "pushed" || report.kind === "ready" || report.kind === "question" || report.kind === "failed")) phase = "continuation"
-    mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report: { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) } }])
+    const settled = await reportOnto({ actions: { refuse: async (pr: number, why: string) => { if (target !== null) await store.actions.refuse(pr, why) } } }, target?.pr ?? 0, { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) }, target?.lane ?? null, { canGuide: store.canGuide, askDrawn: () => askIsDrawn(boards.board.read, session) })
+    hold(session, settled)
   }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
@@ -616,6 +625,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     prBoardOf: (session: string) => boards.shapesOn(session, PR_BOARD),
     drawOnPrBoard: (session: string, shapes: Parameters<typeof boards.draw>[2]) => boards.draw(session, PR_BOARD, shapes),
+    drawAsk: (session: string, text = "What I am asking") => boards.draw(session, PR_BOARD, [{ id: "ask", kind: "text", x: 0, y: 0, text, group: HELD_SECTION.ask }]),
     boardPatches: () => boards.patches,
     monitorFailures: () => monitorFailures,
     readings: () => monitor.readingsOf(store.listed()),
@@ -698,19 +708,19 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     reportAdmission: (session: string, report: Report) => store.reportAdmission(session, report),
     reports: {
-      question: async (session: string, report: { pr: number; question: string; options?: QuestionOption[]; prepared?: Armed; assignmentId?: string | null }) => { file(session, { kind: "question", question: report.question, options: report.options ?? [], prepared: report.prepared ?? { kind: "nothing" } }, report.assignmentId) },
+      question: async (session: string, report: { pr: number; question: string; head?: string; options?: readonly OptionInput[]; assignmentId?: string | null; summary?: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; findings?: string[] }) => { await file(session, { kind: "question", question: report.question, head: report.head ?? currentHead(report.pr), options: report.options === undefined ? [] : [...report.options], ...(report.summary === undefined ? {} : { summary: report.summary }), ...(report.verdict === undefined ? {} : { verdict: report.verdict }), ...(report.findings === undefined ? {} : { findings: report.findings }) }, report.assignmentId) },
       review: async (session: string, report: ReviewReport) => {
         const simplification = report.simplification ?? (store.subjectOfSession(session)?.lane === "self-review" ? "No simplification changes retained." : undefined)
-        file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: report.findings ?? [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }), ...(report.phase === undefined ? {} : { phase: report.phase }) }, report.assignmentId)
+        await file(session, { kind: "reviewed", head: report.head ?? currentHead(report.pr), summary: "APPROVE at the real head.", verdict: report.event ?? "APPROVE", findings: report.findings ?? [], land: report.hold !== true, heldFor: report.hold === true ? report.heldFor ?? ["first-time"] : [], why: report.why ?? (report.hold === true ? "held for your eyes" : "one finding, already addressed"), ...(simplification === undefined ? {} : { simplification }), ...(report.phase === undefined ? {} : { phase: report.phase }) }, report.assignmentId)
       },
       fix: async (session: string, report: FixReportInput) => {
         const verdict = report.verdict ?? "already-fixed"
-        const filed = (body: Report) => file(session, report.phase === undefined ? body : { ...body, phase: report.phase }, report.assignmentId)
-        if (verdict === "fixed") return filed({ kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
-        if (verdict === "ready") return filed({ kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
-        if (verdict === "needs-brian") return filed({ kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [], prepared: { kind: "nothing" } })
-        if (verdict === "already-fixed") return filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
-        return filed({ kind: "failed", reason: report.summary ?? verdict })
+        const filed = async (body: ReportInput) => { await file(session, report.phase === undefined ? body : { ...body, phase: report.phase }, report.assignmentId) }
+        if (verdict === "fixed") return await filed({ kind: "pushed", head: report.pushed ?? report.head ?? currentHead(report.pr), summary: report.summary ?? "done", why: report.why ?? "one-line fix, tests green" })
+        if (verdict === "ready") return await filed({ kind: "ready", head: report.prepared ?? PREPARED_HEAD, summary: report.summary ?? "done", heldFor: report.heldFor ?? ["bigger-than-ask"], why: report.why ?? "touches ground the ask did not name" })
+        if (verdict === "needs-brian") return await filed({ kind: "question", question: report.questions?.[0] ?? report.summary ?? "?", options: [] })
+        if (verdict === "already-fixed") return await filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
+        return await filed({ kind: "failed", reason: report.summary ?? verdict })
       },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },

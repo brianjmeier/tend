@@ -1,4 +1,5 @@
 
+import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
@@ -21,13 +22,13 @@ export const HELD_EXPLANATION = [
   `1. \`${HELD_SECTION.where}\` Where it sits — the part of the system this PR touches, as a \`boardFlowchart\`; this caption also names the head you explain: \`at <short head>\`.`,
   `2. \`${HELD_SECTION.changed}\` What changed — before and after, as a flowchart or at most three short text shapes.`,
   `3. \`${HELD_SECTION.comparison}\` The comparison — the cases, options or findings side by side; mark the one that decides it. Cases against options, or findings against review rounds, is a \`boardTable\`, its cells coloured: \`green\` fixed or passed, \`amber\` open or held, \`brick\` broken or failed, \`muted\` won't fix or outside this PR, \`accent\` changed in this PR. Anything else is a flowchart or \`boardMermaid\`.`,
-  `4. \`${HELD_SECTION.why}\` Why it did not land — each \`heldFor\` criterion and the fact behind it; for a question, \`${HELD_SECTION.ask}\` What you are asking — the choices side by side and what each leads to.`,
+  `4. \`${HELD_SECTION.why}\` Why it did not land — each \`heldFor\` criterion and the fact behind it; for a question, \`${HELD_SECTION.ask}\` What you are asking — the choices side by side, what each leads to, and the background a person needs to pick: a question's depth is this section, and the \`question\` line only points at it.`,
   `Native shapes only: text shapes of one or two sentences, diagrams through \`boardFlowchart\`, \`boardMermaid\` or \`boardTable\`. No HTML shape, no notes beside other shapes. The whole board is yours. The station shows the PR's live state — its checks, gates, merge and merge queue — above the board, so do not draw CI or merge state.`,
 ].join("\n")
 
 const HELD_FOR_LINE = `- \`heldFor\` names which reasons to hold apply, one or more of: ${HELD_FOR_NAMES.map((name) => `\`${name}\``).join(", ")} — in the judgment's order. \`ci-pending\` alone tells the person it only waits; anything else asks them to decide.`
-const QUESTION_IN_PLAIN_WORDS = "- The `question` restates, in plain English, what answering needs without opening anything else: what the PR does, what is at stake, what each answer leads to — still one concrete question."
-const optionsLine = (presses: string) => `- A question whose answer is a pick also carries \`options\`: at most 3, each a short \`label\`, its \`consequence\` and its \`press\`; the person picks one with one click, or answers in words. Arm a press whenever the pick is a step Tend can take itself, so the click runs it and never has to wake you: ${presses} \`say\` sends the label to you as the answer and wakes you — keep it for a pick that needs your work.`
+const QUESTION_SHAPE = `- The \`question\` is the decision in one glance: what you want decided and why it matters, in at most ${QUESTION_CHARS} characters — the one line the person reads to decide whether to open your board. The depth is not the line's job: what the PR does, what is at stake and what each answer leads to is the \`${HELD_SECTION.ask}\` section you drew, and the ideas are the \`options\` — a \`question\` that spends its line on the background is refused, and so is one the person answers in words unless that section is already drawn: the wall belongs on the board.`
+const optionsLine = (presses: string) => `- A question whose answer is a pick also carries \`options\`: at most 3, each a \`label\` of at most ${LABEL_CHARS} characters, a \`consequence\` of at most ${CONSEQUENCE_CHARS} characters and its \`press\`; the person picks one with one click, or answers in words. Arm a press whenever the pick is a step Tend can take itself, so the click runs it and never has to wake you: ${presses} \`say\` sends the label to you as the answer and wakes you — keep it for a pick that needs your work.`
 const MARK_PRESSES = "`mark-ready` and `convert-to-draft` change the PR;"
 const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit the change before you ask and file its full SHA as \`head\`); ${MARK_PRESSES} \`guided\` hands a pick that needs work to a fresh session on a cheaper model in your checkout — write its \`guidance\` while you still hold the details: the exact steps, commands and files, what to check, and what to file, for a model that knows none of what you know;`)
 const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
@@ -42,7 +43,7 @@ const FIX_REPORT = [
   "- kind `pushed` with `head` (the full 40-hex SHA you pushed), `summary` and `why`;",
   "- kind `ready` with `head`, `summary`, `why` and `heldFor` when you held the fix — committed, not pushed; if Push later fails safely, file `ready` again with the same `assignmentId` and `phase: continuation`.",
   "- kind `question` with `question` when only a person can decide — one concrete question; with a `push` option, `head` too;",
-  QUESTION_IN_PLAIN_WORDS,
+  QUESTION_SHAPE,
   "- kind `nothing` with `reason` when there was nothing to do at this head;",
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
@@ -56,7 +57,7 @@ const REVIEW_REPORT = [
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`; with `land: false`, `heldFor` too;",
   "- If you revise a held review at the same head, file `reviewed` again with the same `assignmentId`, `phase: continuation` and `land: false`. Only the person's Post publishes that held assignment, even if the head moves. A moved head gets a new review assignment that may decide afresh.",
   "- kind `question` with `question` when a material clarification prevents a verdict; with an `approve` or `request-changes` option, `head`, `verdict`, `summary` and `findings` too;",
-  QUESTION_IN_PLAIN_WORDS,
+  QUESTION_SHAPE,
   "- kind `failed` with `reason` when you could not finish.",
   HELD_FOR_LINE,
   REVIEW_OPTIONS,
@@ -66,7 +67,7 @@ const SELF_REVIEW_REPORT = [
   FILE_THE_REPORT,
   "- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;",
   "- kind `question` with `question` when a material clarification prevents a verdict;",
-  QUESTION_IN_PLAIN_WORDS,
+  QUESTION_SHAPE,
   "- kind `failed` with `reason` when you could not finish.",
   SELF_REVIEW_OPTIONS,
 ]

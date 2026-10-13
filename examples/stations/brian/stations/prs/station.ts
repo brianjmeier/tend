@@ -27,6 +27,7 @@ import { currentSession, type Mode, type Report } from "./memory";
 import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
+import { askIsDrawn } from "./ask-board";
 import { reportInput, reportOnto, ReportRefused } from "./report";
 import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
@@ -383,7 +384,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it.`);
 						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`);
 					}
-					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null, standing.canGuide).catch(async (error: unknown) => {
+					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
 						await tend.draw(drawOf(standing));
 						throw error;
 					});
