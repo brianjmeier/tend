@@ -1705,20 +1705,20 @@ describe("the hosting procedures", () => {
   })
 
   test("stations.start runs the station's action bound to the picked program, for the user alone (AG-03)", async () => {
-    const started: Array<{ stationId: string; action: string; input: unknown; program: string }> = []
+    const started: Array<{ stationId: string; action: string; input: unknown; start: unknown }> = []
     const { writer, procedures } = await openWorld({
-      startAction: async (stationId, action, input, program) => {
-        started.push({ stationId, action, input, program })
+      startAction: async (stationId, action, input, start) => {
+        started.push({ stationId, action, input, start })
         return { id: "sess-new" }
       },
     })
     expect(
-      await procedures["stations.start"]({ stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" }),
+      await procedures["stations.start"]({ stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" }),
     ).toEqual({ id: "sess-new" })
     await procedures["stations.start"]({ stationId: "workers", action: "delegate", program: "pi" })
     expect(started).toEqual([
-      { stationId: "workers", action: "delegate", input: { goal: "hi" }, program: "codex" },
-      { stationId: "workers", action: "delegate", input: {}, program: "pi" },
+      { stationId: "workers", action: "delegate", input: { goal: "hi" }, start: { program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" } },
+      { stationId: "workers", action: "delegate", input: {}, start: { program: "pi" } },
     ])
     await expect(procedures["stations.start"]({ action: "delegate", program: "pi" })).rejects.toThrow(/stationId/)
     await expect(procedures["stations.start"]({ stationId: "workers", program: "pi" })).rejects.toThrow(/action/)

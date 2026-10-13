@@ -61,7 +61,7 @@ import {
   type TendVerbName,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
-import type { AgentModel } from "../../../../packages/tend/src/index"
+import type { AgentModel, AgentOverride } from "../../../../packages/tend/src/index"
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -396,7 +396,7 @@ export const buildProcedures = (options: {
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
   stationActions?: () => StationActionListing[]
-  startAction?(stationId: string, action: string, input: unknown, program: string): Promise<unknown>
+  startAction?(stationId: string, action: string, input: unknown, start: AgentOverride & { readonly program: string }): Promise<unknown>
   pressAction?(stationId: string, action: string, input: unknown, page: string): Promise<unknown>
   reloadStation(
     stationId: string,
@@ -1080,12 +1080,13 @@ export const buildProcedures = (options: {
     },
     "stations.start": async (input, execution) => {
       requireUser(execution)
-      const body = expectOnly(input, "stations.start", ["stationId", "action", "input", "program"])
+      const body = expectOnly(input, "stations.start", ["stationId", "action", "input", "program", "model", "effort", "account"])
       const stationId = expectString(body.stationId, "stationId")
       const action = expectString(body.action, "action")
-      const program = expectString(body.program, "program")
+      const start = decodeAgentOverride({ program: body.program, ...(Object.hasOwn(body, "model") ? { model: body.model } : {}), ...(Object.hasOwn(body, "effort") ? { effort: body.effort } : {}), ...(Object.hasOwn(body, "account") ? { account: body.account } : {}) }, "stations.start", refuseProcedure)
+      const program = expectString(start.program, "program")
       if (options.startAction === undefined) throw new Error("Station actions are unavailable on this daemon.")
-      return options.startAction(stationId, action, body.input ?? {}, program).catch(infrastructureIfPending)
+      return options.startAction(stationId, action, body.input ?? {}, { ...start, program }).catch(infrastructureIfPending)
     },
     "stations.press": async (input, execution) => {
       requireUser(execution)

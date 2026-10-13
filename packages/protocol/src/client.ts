@@ -173,9 +173,7 @@ export interface TendBoardFrame {
 
 export type TendModelRef = AgentModel
 
-export interface TendSessionStart {
-  readonly program: string
-}
+export type TendSessionStart = AgentOverride & { readonly program: string }
 
 export interface TendStationDefaults {
   readonly model?: TendModelRef

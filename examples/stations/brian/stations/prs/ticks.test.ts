@@ -1140,21 +1140,24 @@ describe("Reviewing on", () => {
 		expect(posted(tend)).toHaveLength(1);
 	});
 
-	test("an approval of an author I hold approvals from waits for Post like any held review, never naming the author; a change request on the same author still lands", async () => {
+	test("a public review of an author I hold approvals from waits for Post like any held review, never naming the author", async () => {
 		const tend = await standing({ switches: { reviewing: "on" }, holdApprovalsFrom: ["shaochong"], prs: [asked(7, { author: "shaochong" }), asked(8, { author: "shaochong" }), asked(9)] });
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 7, event: "APPROVE", why: "one finding, already addressed" });
 		await tend.reports.review("sess-2", { pr: 8, event: "REQUEST_CHANGES", why: "the retry loop never ends" });
 		await tend.reports.review("sess-3", { pr: 9, event: "APPROVE", why: "two approvals already stand" });
 		await tend.tick();
-		expect(posted(tend)).toMatchObject([{ pr: 8, event: "REQUEST_CHANGES" }, { pr: 9, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ pr: 9, event: "APPROVE" }]);
 		expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Post", landing: { land: false, why: "one finding, already addressed" } });
+		expect(row(tend, 8)).toMatchObject({ plate: "needsYou", press: "Post", landing: { land: false, why: "the retry loop never ends" } });
 		const held = commented(tend).filter((event) => event.pr === 7 && event.body.startsWith("<!-- tend:held "));
 		expect(held).toHaveLength(1);
 		expect(held[0]!.body).toContain("@brian reads it first: one finding, already addressed");
 		expect(held[0]!.body).not.toContain("shaochong");
 		await tend.press.post(7);
-		expect(posted(tend)).toMatchObject([{ pr: 8 }, { pr: 9 }, { pr: 7, event: "APPROVE" }]);
+		expect(posted(tend)).toMatchObject([{ pr: 9 }, { pr: 7, event: "APPROVE" }]);
+		await tend.press.post(8);
+		expect(posted(tend)).toMatchObject([{ pr: 9 }, { pr: 7 }, { pr: 8, event: "REQUEST_CHANGES" }]);
 	});
 
 	test("the reviewer of an author I hold approvals from is briefed to review closer; another author's reviewer is not", async () => {

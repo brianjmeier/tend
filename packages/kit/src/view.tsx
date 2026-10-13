@@ -19,7 +19,7 @@ import { Switch as BaseSwitch } from "@base-ui/react/switch"
 import type { StationSearchPreview } from "../../protocol/src/presentation"
 import type { ConversationPresentation } from "./conversation"
 import type { SettingField } from "../../tend/src/settings"
-import type { ConversationProgramsAnswer } from "../../tend/src/handle"
+import type { AgentOverride, ConversationProgramsAnswer } from "../../tend/src/handle"
 import type { BoardAddress, TendBoardStation, TendBoardSession, TendMailboxPage, TendMessageDelivery, TendUploadedFile } from "../../protocol/src/client"
 import {
   EMPTY_SELECTION,
@@ -117,14 +117,15 @@ export type RegionOpenRequest = { readonly id: number; readonly key: string }
  *  same provider picker a conversation has, defaulting to that agent, by
  *  the name and mark the snapshot carries for it. `programs` is the
  *  picker's read (`stations.programs`); `run` runs the intake's submit
- *  with the dispatches it makes tied to the picked program — a
- *  conversation the action spawns without naming one starts on it. The
+ *  with the dispatches it makes tied to the picked agent choice — a
+ *  conversation the action spawns without naming one starts on it and wears
+ *  its model, effort and account when present. The
  *  tie holds from the submit's call until the answer it returns settles,
  *  so a submit written with `await` keeps its pick across its awaits (a
  *  view's submit is plain async code and needs no hand of its own). It
  *  ends with the answer: a submit that throws, or whose answer rejects,
  *  leaves untied as it does. Another intake submitted meanwhile waits its
- *  turn, keeping the program picked for that submit; it runs only after the
+ *  turn, keeping the agent choice picked for that submit; it runs only after the
  *  first answer settles. The optional phase callback lets the intake show
  *  that wait and take its arrival baseline when its own action begins. An
  *  intake's signal retires its still-queued submit when that intake leaves;
@@ -134,7 +135,7 @@ export type RegionOpenRequest = { readonly id: number; readonly key: string }
 export type RegionStart = {
   readonly agent: ProgramIdentity
   readonly programs: (signal: AbortSignal) => Promise<ConversationProgramsAnswer>
-  readonly run: <T>(program: string | null, submit: () => T, onPhase?: (phase: "queued" | "running") => void, signal?: AbortSignal) => T | Promise<Awaited<T>>
+  readonly run: <T>(choice: AgentOverride | null, submit: () => T, onPhase?: (phase: "queued" | "running") => void, signal?: AbortSignal) => T | Promise<Awaited<T>>
 }
 
 /** A renderer-local command-center mode supplied by a view. Search is pure
@@ -618,7 +619,7 @@ export function RegionIntake({
     const controller = new AbortController()
     submitted.current = controller
     const answer = new Promise<unknown>((resolve) => {
-      resolve(start === undefined ? onSubmit() : start.run(program, onSubmit, (phase) => {
+      resolve(start === undefined ? onSubmit() : start.run(program === null ? null : { program }, onSubmit, (phase) => {
         const waiting = phase === "queued"
         if (waiting) queuedSubmit.current = true
         setQueued(waiting)

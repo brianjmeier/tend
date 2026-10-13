@@ -36,7 +36,7 @@ export { owesFix }
 export const isOpenForReview: Holds = (pr) => !pr.gh.isDraft && !pr.gh.isMerged
 const isAdrCleared: Holds = (pr) => !pr.gh.isAdr
 export const isCiGreenForReview: Holds = (pr) => pr.gh.isCiGreen || pr.gh.isAdr
-export const wantsReview: Holds = (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr)
+export const wantsReview: Holds = (pr, me) => isAsked(pr, me) || pr.gh.approvalsShort > 0 || hasMyChangeRequest(pr) || (pr.memory.pressed && pr.memory.pressedFor === "review" && pr.memory.instruction !== null)
 export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.reviewAsks.length > 0 || (!isReviewedAtHead(pr) && !isHandledAtHead(pr))
 
 export const isMine              = rule("isMine",              "theirs",                isAuthor)

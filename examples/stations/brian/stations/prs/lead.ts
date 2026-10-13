@@ -33,7 +33,10 @@ export const leadSkill = (station: string) => leadSkillOf({
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,
 	],
-	rules: ["Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk."],
+	rules: [
+		"Brian names a PR by its number, or by @callsign of one of its workers. On an ADR PR, Push and words to its worker stay his own: send him to its desk.",
+		"When Brian tells you to nudge Slack about a PR, use your program's own Slack plugin or MCP tool directly. Do not invent a Tend Slack action, do not post automatically, and say which PR and channel/thread you nudged.",
+	],
 });
 
 export const prsLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, skill: leadSkill(station) });

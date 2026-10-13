@@ -138,7 +138,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
 
   test("the review lane likewise", async () => {
     const model = await theirsModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "review"), 41)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author", "input"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"], isReviewWanted: ["input"], isNotClaimedByAnother: ["input"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "review"), 41)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isNotMine: ["gh.author", "input"], hasNoDraftAtHead: ["gh.head"], isNotReviewedAtHead: ["gh.head"], isReviewWanted: ["input", "memory.instruction"], isNotClaimedByAnother: ["input"] })
   })
 })
 

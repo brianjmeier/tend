@@ -107,6 +107,15 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		expect(started(tend)[0]!.goal).toContain("@brian says: the migration is the risky part");
 	});
 
+	test("Review with words starts a reviewer even when GitHub did not ask Brian", async () => {
+		const tend = await standing({ prs: [theirs({ isApprovalShort: false, requestedReviewers: [] })] });
+		await tend.press.review(3462, "review this anyway");
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
+		expect(started(tend)[0]!.goal).toContain("@brian says: review this anyway");
+		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
+	});
+
 	test("words on Review after a completed public review capture and post a fresh manual assignment", async () => {
 		const tend = await standing({ prs: [theirs()] });
 		await tend.press.review(3462);

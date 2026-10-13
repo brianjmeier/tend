@@ -3766,6 +3766,8 @@ export const createConversationHost = (options: {
       if (line.type === "end") settled.reject(new Error("The conversation left the board before its turn settled."))
       if (line.type !== "progress") return
       if (line.event.kind === "settled") settled.resolve()
+      if (line.event.kind === "status" && line.event.status === "idle" && line.event.busy === undefined) settled.resolve()
+      if (line.event.kind === "status" && line.event.status === "exited") settled.reject(new Error("The agent program exited before its turn settled."))
       if (line.event.kind === "exited") settled.reject(new Error("The agent program exited before its turn settled."))
     })
     try {

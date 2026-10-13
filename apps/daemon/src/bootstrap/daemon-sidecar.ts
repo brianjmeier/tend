@@ -711,8 +711,8 @@ const boot = bootDaemonWithRollback({
       drawStation: (stationId, view) => hosting.drawStation(stationId, view),
       actionTools: (audience) => hosting.actionTools(audience),
       stationActions: () => hosting.localStationActions(),
-      startAction: (stationId, action, input, program) =>
-        hosting.invokeAction(stationId, action, input, undefined, { program }),
+      startAction: (stationId, action, input, start) =>
+        hosting.invokeAction(stationId, action, input, undefined, start),
       pressAction: (stationId, action, input, page) =>
         hosting.invokeAction(stationId, action, input, undefined, undefined, { page }),
       reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>

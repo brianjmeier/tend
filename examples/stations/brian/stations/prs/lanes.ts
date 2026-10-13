@@ -264,7 +264,7 @@ export const postedReviewOutcomeOf = (report: Review, session: Session): Outcome
 export const draftedReviewOutcomeOf = (report: Review, session: Session): Outcome => ({ kind: "drafted", session: { ...session, running: false }, stamp: report.head, draft: report, landing: landingOf(report) })
 
 const heldForAuthor = (pr: PullRequest, report: Review, io: Io): Review => {
-  if (!report.land || report.verdict !== "APPROVE" || !isHeldAuthor(pr, io.settings)) return report
+  if (!report.land || !isHeldAuthor(pr, io.settings)) return report
   return { ...report, land: false, heldFor: report.heldFor.includes("reaches-someone") ? report.heldFor : [...report.heldFor, "reaches-someone"] }
 }
 

@@ -605,7 +605,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     dispatchAction: async (stationId, action, input, start) =>
       (start === undefined
         ? await call(`actions.${stationId}.${action}`, input)
-        : await call("stations.start", { stationId, action, input, program: start.program })) as object,
+        : await call("stations.start", { stationId, action, input, ...start })) as object,
     pressAction: async (stationId, action, input, page) =>
       (await call("stations.press", { stationId, action, input, page })) as object,
     stationPrograms: async (stationId, signal): Promise<ConversationProgramsAnswer> =>

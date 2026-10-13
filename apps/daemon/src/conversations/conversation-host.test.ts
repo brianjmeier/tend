@@ -8689,6 +8689,15 @@ describe("a usage limit", () => {
     return Object.freeze({ ...base, transport: { ...base.transport, decode } })
   }
 
+  const idleOnlyAgent = (id: string): AgentProgram => {
+    const base = plainAgent(id)
+    const decode: ChildTransport["decode"] = (frame, memo, context) => {
+      const fold = base.transport.decode(frame, memo, context)
+      return { ...fold, events: fold.events.filter(event => event.kind !== "settled") }
+    }
+    return Object.freeze({ ...base, transport: { ...base.transport, decode } })
+  }
+
   const policyOf = (programs: readonly AgentProgram[], strategies: readonly HandoffStrategy[] = []) => {
     const marks: ExhaustionEntry[] = []
     const policy: ConversationPolicy = {
@@ -8757,6 +8766,25 @@ describe("a usage limit", () => {
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes("seven_day limit is reached until") && note.endsWith("switched to fake-b."))).toBe(true)
     await settledAfterMove(host, writer, id, "after the move")
+    await host.rest(id)
+  }, 20_000)
+
+  test("a fallback move that reports idle without settled does not leave later prompts fenced", async () => {
+    const source = limitedAgent("fake-a", SPENT)
+    const target = idleOnlyAgent("fake-b")
+    const { policy } = policyOf([source, target])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-b" }])
+    const { id } = await spawnSettled(host, writer, { displayName: "Idle-only handoff", program: source }, "first attempt")
+
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await until(() => {
+      const run = runOf(writer, id)
+      return run.handoff?.lifecycle === "sent" && run.summary.status === "idle" ? true : undefined
+    }, "the idle handoff without a settled event")
+
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after idle handoff" })
+    await until(() => said(host, id).includes("You said: after idle handoff") ? true : undefined, "the prompt after the idle handoff")
     await host.rest(id)
   }, 20_000)
 

@@ -780,9 +780,9 @@ describe("RegionView", () => {
     }
     render(<Host />)
     let finishFirst: (() => void) | undefined
-    const first = start!.run("pi", () => new Promise<void>((resolve) => { finishFirst = resolve }))
-    const throwing = start!.run("codex", () => { calls.push("throwing"); throw new Error("Bad input.") })
-    const following = start!.run("claude-code", () => { calls.push("following"); return "done" })
+    const first = start!.run({ program: "pi" }, () => new Promise<void>((resolve) => { finishFirst = resolve }))
+    const throwing = start!.run({ program: "codex" }, () => { calls.push("throwing"); throw new Error("Bad input.") })
+    const following = start!.run({ program: "claude-code" }, () => { calls.push("following"); return "done" })
     expect(calls).toEqual([])
     finishFirst?.()
     await expect(Promise.resolve(throwing)).rejects.toThrow("Bad input.")
@@ -809,11 +809,11 @@ describe("RegionView", () => {
       return null
     }
     const view = render(<Host />)
-    const first = start!.run("codex", async () => {
+    const first = start!.run({ program: "codex" }, async () => {
       await validation.promise
       return dispatch("spawnA", {})
     })
-    const second = start!.run("claude-code", () => dispatch("spawnB", {}))
+    const second = start!.run({ program: "claude-code" }, () => dispatch("spawnB", {}))
     const secondOutcome = Promise.resolve(second).then(
       () => ({ kind: "resolved" as const }),
       (error: unknown) => ({ kind: "rejected" as const, error }),

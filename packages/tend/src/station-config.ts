@@ -199,7 +199,7 @@ export type ActionProps = StationProps & {
   agentChoice: ActionAgentChoice
   /** `stations.start` selection, stamped by the daemon for this invocation.
    * Absent from ordinary action calls. It grants no new verb. */
-  start?: { readonly program: string }
+  start?: AgentChoice
   /** The checker's answer when the gate admitted this agent call; null when
    *  no checker judged it (a person's call, or a door the gate leaves open). */
   checked: CheckedCall | null

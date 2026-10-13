@@ -15,6 +15,7 @@ import {
 import { createPortal } from "react-dom"
 
 import type { TendBoardSession, TendBoardStation, TendClientPort } from "../../../protocol/src/client"
+import type { AgentOverride } from "../../../tend/src/index"
 import { openExternalHref } from "../platform/external-links"
 import { DefaultStationView } from "../shell/DefaultStationView"
 import { useNow } from "../shell/clock"
@@ -136,7 +137,7 @@ export const noStage: RegionStage = {
   close: () => {},
 }
 
-type StandingRun = { readonly program: string | null }
+type StandingRun = { readonly choice: AgentOverride | null }
 type QueuedRun = { readonly begin: () => void; readonly cancel: () => void }
 
 const isThenable = (value: unknown): value is PromiseLike<unknown> =>
@@ -160,8 +161,8 @@ export const useRegionStart = (
   const { agent, agentLabel, agentIcon } = station
   const dispatch = useCallback<RegionProps["dispatch"]>(
     (action, input) => {
-      const program = standing.current?.program ?? null
-      return client.dispatchAction(stationId, action, input, program === null ? undefined : { program })
+      const choice = standing.current?.choice ?? null
+      return client.dispatchAction(stationId, action, input, choice?.program === undefined ? undefined : { ...choice, program: choice.program })
     },
     [client, stationId],
   )
@@ -176,9 +177,9 @@ export const useRegionStart = (
               ...(agentIcon === undefined ? {} : { icon: agentIcon }),
             },
             programs: (signal) => client.stationPrograms(stationId, signal),
-            run: (program, submit, onPhase, signal) => {
+            run: (choice, submit, onPhase, signal) => {
               if (retired.current) return Promise.reject(new Error("The region is no longer active."))
-              const run: StandingRun = { program }
+              const run: StandingRun = { choice }
               const leave = () => {
                 if (standing.current !== run) return
                 standing.current = null

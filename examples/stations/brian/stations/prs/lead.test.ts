@@ -26,6 +26,7 @@ describe("the PRs lead", () => {
 
 	test("its skill names every read and press", () => {
 		for (const action of LEAD_ACTIONS) expect(leadSkill("prs")).toContain(`actions.prs.${action}`);
+		expect(leadSkill("prs")).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {

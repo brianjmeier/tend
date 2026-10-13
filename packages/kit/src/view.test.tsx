@@ -350,8 +350,8 @@ function WithStart({
   const start: RegionStart = {
     agent,
     programs,
-    run: (program, submit) => {
-      bound.push(program)
+    run: (choice, submit) => {
+      bound.push(choice?.program ?? null)
       try {
         return submit()
       } finally {
@@ -469,7 +469,7 @@ describe("the intake's provider picker (AG-03)", () => {
           start: {
             agent: { program: "pi", label: "Pi" },
             programs: async () => ({ currentProgram: "pi", programs: CATALOG }),
-            run: (program, submit) => { bound.push(program); return submit() },
+            run: (choice, submit) => { bound.push(choice?.program ?? null); return submit() },
           },
         }}>
           <span data-title-actions-for="workers" ref={setSlot} />

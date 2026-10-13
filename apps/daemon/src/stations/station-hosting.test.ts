@@ -2550,7 +2550,7 @@ describe("the walking skeleton", () => {
                 const symbol = Symbol.for("ag03-prepared")
                 Reflect.set(globalThis, symbol, (Reflect.get(globalThis, symbol) ?? 0) + 1)
                 const spawned = await tend.sessions.spawn({ displayName: "Chat", conversation: {} })
-                return { ...spawned, selectedProgram: ctx.start?.program ?? null }
+                return { ...spawned, selectedStart: ctx.start ?? null, agentChoice: ctx.agentChoice.kind === "available" ? ctx.agentChoice.choice : null }
               },
             },
           },
@@ -2568,8 +2568,8 @@ describe("the walking skeleton", () => {
           return { id: `conv-${spawned.length}` }
         },
       } as never)
-      expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1", selectedProgram: null })
-      expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex" })).toEqual({ id: "conv-2", selectedProgram: "codex" })
+      expect(await host.invokeAction("chats", "chat", {})).toEqual({ id: "conv-1", selectedStart: null, agentChoice: { program: "acme-agent" } })
+      expect(await host.invokeAction("chats", "chat", {}, undefined, { program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" })).toEqual({ id: "conv-2", selectedStart: { program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" }, agentChoice: { program: "codex", model: { modelId: "gpt-5.5" }, effort: "high", account: "work" } })
       expect(Reflect.get(globalThis, prepared)).toBe(2)
       await expect(host.invokeAction("chats", "chat", {}, undefined, { program: "kimi" })).rejects.toThrow(/does not offer the agent "kimi"/)
       expect(Reflect.get(globalThis, prepared)).toBe(2)

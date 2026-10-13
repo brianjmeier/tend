@@ -1250,7 +1250,7 @@ export const startStationHosting = (options: {
       const programs = agentProgramsFor(spawning.machine)
       const station = stationAgentsOf(resolvesAs(stationId), spawning.machine.agent, programs)
       try {
-        const choice = resolveStationChoice(writer.current(), station, start === undefined ? NO_AGENT_OVERRIDE : { program: start.program })
+        const choice = resolveStationChoice(writer.current(), station, start === undefined ? NO_AGENT_OVERRIDE : start)
         if (choice !== undefined) {
           const program = programs.find(candidate => candidate.id === choice.program)
           if (program === undefined) throw new Error(`The station does not offer the agent "${choice.program}".`)
@@ -1273,7 +1273,7 @@ export const startStationHosting = (options: {
           tags: action.mail === undefined ? [] : action.mail.tags,
         }, start),
         decoded as never,
-        { ...props, caller, agentChoice, checked, ...(start === undefined ? {} : { start: { program: start.program } }), ...(from === undefined ? {} : { from }) },
+        { ...props, caller, agentChoice, checked, ...(start === undefined ? {} : { start }), ...(from === undefined ? {} : { from }) },
       ))
       activation.inFlight.add(running)
       try {

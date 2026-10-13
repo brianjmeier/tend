@@ -2,6 +2,7 @@
 import type { PermissionAllowOnceInput, PermissionCheck, PermissionChecksAnswer, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { sameJsonPaint, toJsonPaint } from "../../../../packages/tend/src/json-paint"
 import { decodeTendToolInput } from "../../../../packages/tend/src/catalogue"
+import type { AgentOverride } from "../../../../packages/tend/src/index"
 
 import type { StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
@@ -198,7 +199,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   },
 }
 
-export type SessionStart = { readonly program: string }
+export type SessionStart = AgentOverride & { readonly program: string }
 
 export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
   input: Input,
@@ -206,7 +207,7 @@ export const startOn = <Input extends Parameters<SessionVerbs["spawn"]>[0]>(
 ): Input =>
   start === undefined || input.conversation === undefined || input.conversation.program !== undefined
     ? input
-    : { ...input, conversation: { ...input.conversation, program: start.program } }
+    : { ...input, conversation: { ...input.conversation, program: start.program, ...(start.model === undefined ? {} : { model: start.model }), ...(start.effort === undefined ? {} : { thinkingLevel: start.effort }), ...(start.account === undefined ? {} : { account: start.account }) } }
 
 export type StationReports = {
   file(stationId: string, input: ReportInput): Promise<ReportReceipt>
