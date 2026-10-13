@@ -12,7 +12,7 @@ import { asDrawn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, prStateWord } from "./presentation";
-import { GATE_LABEL, leadOf, VERB } from "./view-presentation";
+import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";
 import type { PrExplanation } from "./store";
 import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
@@ -291,12 +291,10 @@ const ownerOf = (conversation: string | null, sessions: readonly TendBoardSessio
 	return session === undefined ? { kind: "gone" } : { kind: "conversation", session };
 };
 
-function Departed({ departure, stage }: { readonly departure: NonNullable<Row["departure"]>; readonly stage: Stage }) {
-	const why = departure.reason === null ? "" : ` · ${departure.reason}`;
-	const who = departure.by === "fixer" ? "The fixer sent itself to Workers" : "Sent to Workers";
+function SentToWorkers({ departure, stage }: { readonly departure: NonNullable<Row["departure"]>; readonly stage: Stage }) {
 	return (
 		<div role="status" className="mt-4 flex flex-wrap items-center gap-2 text-note text-muted">
-			<span>{departure.left ? `${who}${why}` : `${who} — it moves once its turn ends${why}`}</span>
+			<span>{departureWord(departure)}</span>
 			{stage.openSession === undefined ? null : <LinkButton className="text-note" onClick={() => stage.openSession?.(departure.sessionId, "replace")}>Open it in Workers</LinkButton>}
 		</div>
 	);
@@ -367,7 +365,7 @@ function PlainSide({ row, rows, repository, controls, stage, words, onWords, onE
 			</div>
 			<StackLinks rows={rows} selected={row} stage={stage} />
 			{row.actionError ? <div className="mt-4"><OutcomeNotice row={row} controls={controls} /></div> : null}
-			{row.departure === null ? null : <Departed departure={row.departure} stage={stage} />}
+			{row.departure === null ? null : <SentToWorkers departure={row.departure} stage={stage} />}
 			{hoverVerbsOf(row).map((verb) => {
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="mt-3 text-note text-red">{failure}</div> : null;

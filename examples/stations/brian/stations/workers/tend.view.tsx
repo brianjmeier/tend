@@ -167,7 +167,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	const screen = useMemo(() => workersScreen(draw, sessions), [draw, sessions]);
 	const now = Math.floor(useNow() / 60_000) * 60_000;
 	const login = draw?.login ?? null;
-	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
+	const rows = useMemo(() => withoutSlots(topRowsOf(screen, draw?.workers ?? [], sessions, draw?.monitors ?? {}, now, login, draw?.asks ?? [], draw?.filed ?? {}, draw?.handoffs ?? {}), leaving), [screen, draw, sessions, now, login, leaving]);
 	const plates = useMemo(() => platesOf(rows, groupBy, draw?.folders, draw?.projects ?? []), [rows, groupBy, draw?.folders, draw?.projects]);
 	const [renamingFolder, setRenamingFolder] = useState<{ readonly id: string; readonly value: string } | null>(null);
 	const [folderMenu, setFolderMenu] = useState<{ readonly id: string; readonly x: number; readonly y: number } | null>(null);

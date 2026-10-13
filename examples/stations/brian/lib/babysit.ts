@@ -106,6 +106,7 @@ export const createPrBabysitting = (to: string) => {
 	type Step = { input: Advance; report: (error: string) => void; holding: readonly Held<Handoff>[] };
 	type Act = (item: Held<Handoff>, step: Step) => Promise<void>;
 	const leaveBe: Act = async () => {};
+	const waitForTurn: Act = async (item, { report }) => { report("its turn has not ended") };
 	const revive: Act = (item, { input }) => input.revive(item.input.sessionId);
 	const move: Act = (item, { input }) => input.move(item.input.sessionId);
 	const refuseLeft: Act = async (item, { input }) => { await settleOnce(input.pass.tend.requests, item.id, { refusal: LEFT }); };
@@ -123,7 +124,7 @@ export const createPrBabysitting = (to: string) => {
 		{ holds: ({ session, isSource, isDestination }) => session === null && isSource && isDestination, act: refuseLeft },
 		{ holds: ({ session, isSource, isDestination }) => session === null || !(isSource || isDestination), act: leaveBe },
 		{ holds: ({ session }) => session !== null && !session.alive, act: revive },
-		{ holds: ({ session }) => session !== null && !isIdle(session), act: leaveBe },
+		{ holds: ({ session }) => session !== null && !isIdle(session), act: waitForTurn },
 		{ holds: ({ isDestination }) => !isDestination, act: compactThen(move) },
 		{ holds: ({ isSource }) => isSource, act: compactThen(adopt) },
 		{ holds: () => true, act: adopt },
@@ -261,6 +262,12 @@ const babysitterOf = async (tend: ManagedCommandHost, sessionId: string, headRef
 	return { sessionId, slot: entry.slot, checkout, clones: clonesOwnedBy(entry, cloneNamespace) };
 };
 
+export const reasonsBySession = (reported: readonly { pr: number; error: string }[], requests: readonly StationRequest[]): Map<string, string> =>
+	new Map(reported.flatMap(({ pr, error }) => {
+		const sessionId = handoffsOf(requests).find((request) => request.input.pr === pr)?.input.sessionId;
+		return sessionId === undefined ? [] : [[sessionId, `waiting for Pull Requests: ${error}`] as const];
+	}));
+
 export const babysittingOf = (settings: Settings, stations: Stations, catalog: ManagedRepositories, cloneNamespace: string, environment: Readonly<Record<string, string | undefined>>, commands: StationIo["commands"]) => {
 	const handoff = createPrBabysitting(stations.prs);
 	let lastReported = new Map<number, string>();
@@ -284,6 +291,7 @@ export const babysittingOf = (settings: Settings, stations: Stations, catalog: M
 			const standing = new Map(reported.map((item) => [item.pr, item.error]));
 			for (const [pr, error] of standing) if (lastReported.get(pr) !== error) console.error(`[${stations.me}] babysit #${pr}: ${error}`);
 			lastReported = standing;
+			return reasonsBySession(reported, [...input.pass.ctx.asked, ...input.pass.ctx.requests]);
 		},
 	};
 };

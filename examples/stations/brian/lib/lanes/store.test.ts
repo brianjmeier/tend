@@ -800,6 +800,37 @@ describe("lane runtime commits and assignments", () => {
     expect(restarted.read().engine.receipts).toEqual([])
   })
 
+  test("retract drops a manual effect that never ran, freeing its claim, assignment and reservation", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    await expect(store.effect("one", "fix", { ...noted("head-a", "complete"), run: async () => { throw new Error("response lost") } })).rejects.toThrow("response lost")
+    const [effectId] = Object.keys(store.memoryOf("one").uncertainEffects).map((key) => key.slice("manual:".length))
+    const assignment = store.read().engine.assignments[0]!
+    expect(store.memoryOf("one").reserved.fix).toBe(assignment.id)
+    await expect(store.actions.press("one", "fix", { text: "Try again", by: "user" })).rejects.toThrow("reconciliation")
+    await store.retract("one", "fix", effectId!)
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    expect(store.memoryOf("one").reserved.fix).toBeUndefined()
+    expect(store.read().engine.assignments.find(({ id }) => id === assignment.id)?.status).toBe("abandoned")
+    await store.retract("one", "fix", "missing")
+    expect(store.memoryOf("one").uncertainEffects).toEqual({})
+    await store.actions.press("one", "fix", { text: "Try again", by: "user" })
+    expect(store.memoryOf("one").pressedFor).toBe("fix")
+  })
+
+  test("holdLanes stands a subject's lanes down through the pass that follows, read or no read", async () => {
+    const setup = fixture()
+    const store = setup.create()
+    await store.refresh()
+    const read = store.subjectOf("one")!.readAt!
+    store.holdLanes("one")
+    await store.tick()
+    expect(store.memoryOf("one").actedAt).toBeGreaterThan(store.subjectOf("one")!.readAt!)
+    expect(store.subjectOf("one")!.readAt!).toBeGreaterThanOrEqual(read)
+    expect(store.memoryOf("one").sessions).toEqual({})
+  })
+
   test("settle handed a different effect than the one that ran is refused before any credit; the same effect closes it from the verified result", async () => {
     const setup = fixture()
     const store = setup.create()

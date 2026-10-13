@@ -8,7 +8,7 @@ import { LEAD_REF } from "./lead-ref";
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
-export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "babysit", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
+export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
 export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
 export const LEAD_ACTIONS = [...READS, ...PRESSES, ...ORGANIZING] as const;
 
@@ -66,7 +66,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	presses: [
 		`Words to a Worker: \`actions.${station}.replyToWorker\` with \`{workerId, text}\` — it reaches the Worker as his composer's prompt, in his voice, marked as relayed by you. "Push it" is words too.`,
 		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them.`,
-		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.archive\` \`{by: "sessionId", id}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.babysit\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
+		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.archive\` \`{by: "sessionId", id}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
 		`Its monitors: \`actions.${station}.setMonitor\` \`{monitorId, enabled}\`, \`actions.${station}.removeMonitor\` \`{monitorId}\`.`,
 	],
 	rules: [

@@ -457,6 +457,15 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "the-4932-review-bot-v0-…", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
+	test("a Worker whose handoff to Pull Requests is waiting carries the reason as its chip", () => {
+		const sessions = [session("handing")];
+		const workers = [worker("w-handing", "handing")];
+		const waiting = { "handing": "waiting for Pull Requests: its turn has not ended" };
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian", [], {}, waiting);
+		expect(rows[0]!.chips.at(-1)).toEqual({ text: waiting.handing, title: waiting.handing });
+		const none = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		expect(none[0]!.chips).toEqual(rows[0]!.chips.filter((chip) => chip.text !== waiting.handing));
+	});
 	test("a lane whose turn ended in an error is filed under Needs you, red, saying failed — never Done and settled", () => {
 		const sessions = [session("failed", { lastActiveAt: ago(1), conversation: { status: "failed", pendingRequests: 0 } })];
 		const workers = [worker("w-failed", "failed")];

@@ -375,6 +375,7 @@ idiom, and a fault harness. Brian's focus after the audit.
 | [CS-16 — A hosted context's first transfer after a source change is refused without a reason](core-stability/issues/16-hosted-transfer-refused-once-per-change.md) | bug | needs-triage |
 | [CS-17 — A SIGTERM during a discovery pass exits 0, not 1](core-stability/issues/17-sigterm-during-discovery-exits-zero.md) | bug | ready-for-agent |
 | [CS-18 — A machine Tend refuses says which check failed, instead of "the connection dropped"](core-stability/issues/18-machine-refusal-names-its-check.md) | bug | ready-for-agent |
+| [CS-19 — Three full-suite flakes are named, reproducible and gone](core-stability/issues/19-full-suite-flakes-named-and-gone.md) | bug | needs-triage |
 | [CS-19 — The daemon answers a request whose body arrives after its headers](core-stability/issues/19-split-request-body-reset.md) | bug | ready-for-agent |
 | [CS-20 — The CLI says "no daemon" on a hosted Worker's first `landReplacement` after the press, though the daemon is up](core-stability/issues/20-false-no-daemon-after-press.md) | bug | ready-for-agent |
 | [CS-21 — A station's boards survive reconciliation](core-stability/issues/21-context-boards-survive-reconciliation.md) | bug | done |

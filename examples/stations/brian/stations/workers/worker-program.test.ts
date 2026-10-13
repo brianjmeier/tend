@@ -103,7 +103,7 @@ test("every offered program learns that an open PR belongs to PRs: hand it over 
     expect(guidance).toContain("watch CI, sleep and check again")
     expect(guidance).toContain("rebase, restack or retarget")
     expect(guidance).toContain("mark a PR ready, convert it to a draft, or merge it")
-    expect(guidance).toContain("Workers\n`babysit` action")
+    expect(guidance).toContain("Workers\n`to-prs` action")
     expect(guidance).toContain("It does not say what will happen next")
   }
 })

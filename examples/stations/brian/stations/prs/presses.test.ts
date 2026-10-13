@@ -545,7 +545,7 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		expect(drafted(tend)).toEqual([{ kind: "setDraft", pr: 3462, draft: true }]);
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
 		expect((await tend.remembered(3462)).session).toBeNull();
-		expect(departure(tend)).toEqual({ sessionId: "sess-fix", left: true, by: "person", reason: null });
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-fix", left: true });
 		await tend.press.switch("fixing", "on");
 		tend.github(3462, { head: REVIEWED_HEAD, ci: "failing" });
 		await tend.refresh();
@@ -577,10 +577,10 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
 		expect(spoken(tend)).toEqual([]);
 		expect((await tend.remembered(3462)).failedAt).toBeNull();
-		expect(departure(tend)).toMatchObject({ left: true });
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-1", left: true });
 	});
 
-	test("the fixer sends itself with a reason: it keeps working, moves once its turn ends, and the PR keeps its reason", async () => {
+	test("the fixer sends itself with a reason: it keeps working and moves once its turn ends", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await working(tend);
 		const reason = "the retry loop needs a design call, not a fix";
@@ -591,7 +591,7 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
-		expect(departure(tend)).toEqual({ sessionId: "sess-1", left: true, by: "fixer", reason });
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-1", left: true, by: "fixer", reason });
 	});
 
 	test("a fixer's own call needs a reason, must be the PR's fixer, and an ADR's fixer is sent only by a person", async () => {
@@ -608,6 +608,134 @@ describe("Send to Workers moves the PR's fixer to Workers", () => {
 		const tend = await standing({ prs: [mine()] });
 		await tend.tick();
 		await expect(tend.press.toWorkers(3462)).rejects.toThrow("#3462 has no fixer to send to Workers.");
+	});
+
+	test("a move the Workers station refuses writes the real reason on the row and lands on the next tick, never a brick", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		await tend.press.toWorkers(3462);
+		tend.worker("sess-1", "resting");
+		tend.daemonRefusesMoveOnce("the Workers station is not running");
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBe("Could not send the fixer to Workers: the Workers station is not running.");
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1"]);
+		expect(moved(tend)).toEqual([]);
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+	});
+
+	test("a handoff whose resolve never committed is closed as moved on the next tick, and the daemon is asked once", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		await tend.press.toWorkers(3462);
+		tend.worker("sess-1", "resting");
+		tend.fileRefusesIn(1, "the station was replaced mid-move");
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		expect(departure(tend)).toMatchObject({ left: true });
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("a handoff claim left uncertain with the fixer still here recovers on the next tick with no press", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		await tend.press.toWorkers(3462);
+		tend.worker("sess-1", "resting");
+		tend.daemonRefusesMoveOnce("the Workers station is not running");
+		tend.fileRefusesIn(1, "the station was replaced");
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBe("A report may have taken effect. It needs reconciliation before this work can continue.");
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		expect(departure(tend)).toMatchObject({ left: true });
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("a handoff that keeps being refused starts no other worker and keeps saying why", async () => {		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		tend.daemonRefusesMoveOnce("the Workers station is not running");
+		await expect(tend.press.toWorkers(3462)).rejects.toThrow("the Workers station is not running");
+		tend.daemonRefusesMoveOnce("the Workers station is not running");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 3462).refusal).toBe("Could not send the fixer to Workers: the Workers station is not running.");
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-fix", left: true });
+	});
+
+	test("a fixer archived after the press is still sent: the retry restores it and moves it, never a silent loss", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		await tend.press.toWorkers(3462);
+		tend.worker("sess-1", "resting");
+		tend.daemonRefusesMoveOnce("the Workers station is not running");
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBe("Could not send the fixer to Workers: the Workers station is not running.");
+		tend.daemonArchives("sess-1");
+		await tend.tick();
+		expect(tend.isArchived("sess-1")).toBe(false);
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-1" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		expect(departure(tend)).toMatchObject({ left: true });
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("a move whose own record could not be written is never sent twice: the next pass closes it from the board", async () => {
+		const tend = await standing({ prs: [resting("archived")] });
+		await tend.tick();
+		tend.fileRefusesIn(1, "the state file could not be written");
+		await expect(tend.press.toWorkers(3462)).rejects.toThrow("the state file could not be written");
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+		await tend.tick();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		expect(departure(tend)).toMatchObject({ left: true });
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("a fixer the daemon no longer has is left behind: the PR settles the handoff instead of retrying forever", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		await tend.press.toWorkers(3462);
+		tend.worker("sess-1", "resting");
+		tend.daemonLoses("sess-1");
+		await tend.tick();
+		expect(moved(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).session).toBeNull();
+		expect(departure(tend)).toBeNull();
+		expect(row(tend, 3462).refusal).toBeNull();
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBeNull();
+	});
+
+	test("a completed handoff says where the Worker is, and a fixer that comes back does not arm another send", async () => {
+		const tend = await standing({ prs: [resting()] });
+		await tend.tick();
+		await tend.press.toWorkers(3462);
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-fix", left: true });
+		await tend.tick();
+		expect(departure(tend)).toMatchObject({ sessionId: "sess-fix", left: true });
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+		await tend.store().actions.adopt(3462, { id: "sess-fix", running: false, heldBy: null, checkout: "/clones/fix-3462", startedAt: 0, lastActiveAt: 0 });
+		await tend.tick();
+		expect(departure(tend)).toBeNull();
+		expect(moved(tend)).toEqual([{ kind: "movedToWorkers", session: "sess-fix" }]);
+	});
+
+	test("a handoff record that cannot be read is dropped with a reason instead of stopping the station", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await working(tend);
+		tend.corruptHandoffClaim(3462, "{not json");
+		await tend.store().load();
+		await tend.tick();
+		expect(row(tend, 3462).refusal).toBe("A handoff to Workers could not be read, so it was dropped and the PR is free again.");
+		expect(tend.store().read().memories.get(3462)?.uncertainEffects["manual:3462:fix:1:9"]).toBeUndefined();
 	});
 });
 

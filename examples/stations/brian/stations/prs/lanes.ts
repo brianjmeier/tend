@@ -34,11 +34,14 @@ export type Io = LaneIo<Report> & {
   fileReport: (session: Session, report: Report) => Promise<void>
   /** The words of a session's recent turns, oldest first. */
   transcriptOf: (session: Session) => Promise<string>
-  /** Moves a session of this station's into Workers, restoring it first when it is in the archive. */
-  toWorkers: (session: Session) => Promise<void>
+  /** Sends a session of this station's to Workers and answers whether it went: one already there goes as it is, one in the archive is restored first, and one the daemon no longer has anywhere answers `gone`, so the PR lets it go rather than holding it. */
+  toWorkers: (session: Session) => Promise<HandoffSent>
 }
 
 export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
+
+/** Whether a fixer reached Workers: `gone` is a session the daemon no longer has anywhere. */
+export type HandoffSent = "sent" | "gone"
 
 const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
 

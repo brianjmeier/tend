@@ -4,6 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { prFilterKey } from "./pr-filters";
 import { presentPullRequests, readWord, prNavigationOf } from "./presentation";
 import { drawOf } from "./testing/board";
+import { departureWord } from "./view-presentation";
 import { ME, type World, type WorldPull } from "./testing/world";
 
 const BACKLOG = {
@@ -147,5 +148,14 @@ describe("the subtitle", () => {
 		expect(readWord({ readAge: 40 * 60_000, restingUntil: resting }, resting - 60_000)).toEqual(["read 40m ago", "GitHub budget spent · next read 19:14 UTC"]);
 		expect(readWord({ readAge: 40 * 60_000, restingUntil: resting }, resting)).toEqual(["read 40m ago"]);
 		expect(readWord({ readAge: 40 * 60_000 }, resting)).toEqual(["read 40m ago"]);
+	});
+});
+
+describe("where the PR's fixer went", () => {
+	test("a move in flight says it moves once its turn ends; one that landed says On worker; a fixer's own reason rides either", () => {
+		expect(departureWord({ by: "person", reason: null })).toBe("Sent to Workers — it moves once its turn ends");
+		expect(departureWord({ by: "fixer", reason: "the retry loop needs a design call" })).toBe("The fixer sent itself to Workers — it moves once its turn ends · the retry loop needs a design call");
+		expect(departureWord({ by: "person", reason: null, left: true })).toBe("On worker");
+		expect(departureWord({ by: "fixer", reason: "the retry loop needs a design call", left: true })).toBe("On worker · the retry loop needs a design call");
 	});
 });

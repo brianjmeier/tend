@@ -17,6 +17,7 @@ export type { WorkerRole } from "./lib/worker-roster";
 export type WorkersDraw = WorkersProjection & {
 	login?: string;
 	monitors?: MonitorFacts;
+	handoffs?: Readonly<Record<string, string>>;
 };
 
 export type WorkerRegion = WorkersDraw & Partial<WorkersFiled> & {

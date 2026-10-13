@@ -3,7 +3,7 @@ import type { RosterEntry } from "./worker-roster";
 const BOARD_TOOLS = ["board.patch", "board.read", "board.comments.list", "board.comments.reply", "board.comments.resolve"] as const;
 
 const WORKERS_ACTIONS = [
-	"done", "closeDone", "message", "babysit", "delegate", "models",
+	"done", "closeDone", "message", "to-prs", "delegate", "models",
 	"inspect", "logs", "wait", "cancel", "retry", "archive", "clearSettled", "ask",
 	"stationSource", "replaceStation", "landReplacement", "defineWorkflow", "enter",
 	"planTasks", "startTask", "cancelTask",

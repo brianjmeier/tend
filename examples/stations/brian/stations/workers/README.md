@@ -121,7 +121,7 @@ kept clones.
 provisioned (`isolated`) or one it took over (`inherited`, naming the managed
 namespace and slot the clone lives under). A handover moves ownership through
 `lib/clone-transfer.ts`; nothing shares a clone. When a Worker hands its
-session to PRs (babysit), the handoff carries its clone: PRs' record takes it
+session to PRs (`to-prs`), the handoff carries its clone: PRs' record takes it
 over, the session's lifecycle owner moves to PRs with the session, and the
 Worker leaves this roster — dropped, not archived. Archive, delete and restore
 of that session then run PRs' hooks, which dispose of the clone where it
@@ -185,7 +185,7 @@ edited as well in **Settings › Stations**:
   (macOS or Linux): zellij and pi, both on `PATH`. A host runs the workers over
   ssh.
 - `login` — the GitHub login Workers act as. Optional; without it a Worker
-  cannot babysit its own PR, and the refusal names this setting.
+  cannot hand over its own PR, and the refusal names this setting.
 - `repositories` — one `owner/name` per line; the first is the default.
   Optional; with none a delegation refuses, naming this setting.
 - `namingModel` — the model that names conversations. Optional; without it a
@@ -232,7 +232,7 @@ Code through a shell or substitute a detached process after a refusal.
 
 The station (`tend.station.ts` → `station.ts`) is the loop, the arrival,
 the lifecycle hook and the delegation verbs (`delegate`, `done`,
-`babysit`, `archive`, the asks,
+`to-prs`, `archive`, the asks,
 the tunnels, the replacement verbs, the monitors), over these
 siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
 `worker-tend.ts`, `delegation-admission.ts`, `worker-projection.ts`,
@@ -334,13 +334,13 @@ next so the agent ends its turn and waits.
 The page files a done Worker under Needs you with the word `done · PR #42 ·
 your call`. Done is not the end: pushed or merged, the person may still follow up
 in the same session, so nothing is offered to end it — Archive stays where it
-always is. With a PR, `babysit` hands this very session to the PRs station —
+always is. With a PR, `to-prs` hands this very session to the PRs station —
 compacted, moved, watching the PR from the same checkout — through the same
 `babysit` handoff a Worker may request itself, which the user may now call by
 naming the session. The PR a Worker opens is a **draft**, and it hands it over
 as one (WC-05, `backlog/workers-collaboration/issues/05-self-review-before-undraft.md`):
 PRs' self-review lane reviews it and flips it ready; the Worker never runs
-`gh pr ready` or marks its own PR ready. The `babysit` and `done` descriptions
+`gh pr ready` or marks its own PR ready. The `to-prs` and `done` descriptions
 and the Backlog's build brief all say so. Once the request is accepted the session wears the PR as
 a ref (`#42`, its GitHub page, PRs' desk) beside whatever it already wore —
 set here, through this station's own handle, never by the agent. For a fresh session on the PR there is no second press:
@@ -515,7 +515,7 @@ PRs' record of it is reborn here as a frontline record under the same slot
 babysit handover uses too); the reconcile that follows takes its clone over
 and PRs drops its own record, as the babysit handover does the other way. Such a session is told once, queued (`arrival-guidance.ts`),
 that it is a Worker now: Pull Requests no longer briefs it or reads its
-reports, `done` says when the work is on GitHub and `babysit` hands it back;
+reports, `done` says when the work is on GitHub and `to-prs` hands it back;
 it says where the work stands and waits for the person.
 
 ## Diagnostics and recovery

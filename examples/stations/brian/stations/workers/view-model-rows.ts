@@ -192,6 +192,11 @@ export const workspaceChips = (workspace: WorkerSummary["workspace"] | undefined
 		? []
 		: [{ text: workspace.repository }, { text: branchChip(workspace.branch, login), title: workspace.branch }];
 
+export const handoffChips = (handoffs: Readonly<Record<string, string>>, sessionId: string | null): WorkspaceChip[] => {
+	const word = sessionId === null ? undefined : handoffs[sessionId];
+	return word === undefined ? [] : [{ text: word, title: word }];
+};
+
 const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | null =>
 	workspace === undefined || workspace.mode !== "isolated" ? null : workspace.branch;
 
@@ -213,6 +218,7 @@ type RowFacts = {
 	readonly login: string | null;
 	readonly asks: readonly Ask[];
 	readonly filed: Readonly<Record<string, WorkerFiling>>;
+	readonly handoffs: Readonly<Record<string, string>>;
 };
 
 const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): Pick<WorkerRow, "ticket" | "project"> => {
@@ -221,7 +227,7 @@ const filingOf = (slot: string, filed: Readonly<Record<string, WorkerFiling>>): 
 };
 
 const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
-	const { monitors, now, login, asks } = facts;
+	const { monitors, now, login, asks, handoffs } = facts;
 	const worker = facts.bySlot.get(node.slot);
 	const session = node.sessionId === null ? undefined : facts.sessions.get(node.sessionId);
 	const life = worker === undefined ? sessionLife(session) : lifeOf(worker.state, session);
@@ -240,7 +246,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 		...(done === undefined ? {} : { done }),
 		hand: lineOf(session, worker),
 		ask: askOf(session),
-		chips: workspaceChips(worker?.workspace, login),
+		chips: [...workspaceChips(worker?.workspace, login), ...handoffChips(handoffs, node.sessionId)],
 		branch: branchOf(worker?.workspace),
 		monitors: monitorsOf(node.sessionId, monitors),
 		at,
@@ -253,7 +259,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 };
 
 
-const looseRowOf = (session: ScreenSession, { now, asks, filed }: RowFacts): WorkerRow => {
+const looseRowOf = (session: ScreenSession, { now, asks, filed, handoffs }: RowFacts): WorkerRow => {
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
@@ -271,7 +277,7 @@ const looseRowOf = (session: ScreenSession, { now, asks, filed }: RowFacts): Wor
 		own: { work, word },
 		hand: lineOf(session, undefined),
 		ask: askOf(session),
-		chips: [],
+		chips: handoffChips(handoffs, session.id),
 		branch: null,
 		monitors: null,
 		at: session.createdAt ?? null,
@@ -292,6 +298,7 @@ export const topRowsOf = (
 	login: string | null = null,
 	asks: readonly Ask[] = [],
 	filed: Readonly<Record<string, WorkerFiling>> = {},
+	handoffs: Readonly<Record<string, string>> = {},
 ): WorkerRow[] => {
 	const facts: RowFacts = {
 		bySlot: new Map(workers.map((worker) => [worker.slot, worker])),
@@ -301,6 +308,7 @@ export const topRowsOf = (
 		login,
 		asks,
 		filed,
+		handoffs,
 	};
 	const rostered = screen.tops.map((node) => rowOf(node, facts));
 	const loose = screen.loose.flatMap((id) => {

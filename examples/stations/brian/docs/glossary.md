@@ -162,7 +162,8 @@ still different questions asked at different moments.
   slot; the asking station finds the session through Workers' roster and never
   speaks to, stops or reaps it.
 - **Handoff** (`lib/babysit.ts`) — the `babysit` request: a Worker that
-  opened a PR asks PRs to watch it from the same session and checkout. The
+  opened a PR asks PRs to watch it from the same session and checkout (the
+  Workers action is `to-prs`; PRs' inverse is `to-workers`). The
   source station compacts and moves the session; only PRs binds the watch and
   settles the request, and the watch (`babysitting`, PRs to itself) then
   stands as the PR's reservation until the session leaves PRs' board. The

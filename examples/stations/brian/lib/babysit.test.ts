@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createPrBabysitting, registerBabysitter, type Advance, type Babysitter, type Handoff } from "./babysit";
+import { createPrBabysitting, reasonsBySession, registerBabysitter, type Advance, type Babysitter, type Handoff } from "./babysit";
 import type { HandedClone } from "./clone-transfer";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster } from "./worker-roster";
@@ -129,10 +129,18 @@ describe("a Worker hands its session to PRs", () => {
 		await w.ask("workers", 42, "s-fix");
 		await w.workersTick([busy("s-fix")]);
 		expect(w.spoken).toEqual([]);
+		expect(await w.workersTick([busy("s-fix")])).toEqual([{ pr: 42, error: "its turn has not ended" }]);
 		await w.workersTick([dead("s-fix")]);
 		expect(w.spoken).toEqual(["workers revives s-fix"]);
 		await w.workersTick([idle("s-fix")]);
 		expect(w.spoken.slice(1)).toEqual(["workers compacts s-fix", "workers moves s-fix"]);
+	});
+
+	test("a reported handoff failure is handed back keyed by the session that is waiting, and a pr nobody holds is dropped", async () => {
+		const w = world();
+		await w.ask("workers", 42, "s-fix");
+		const asks = w.kit.props("workers").asked;
+		expect(reasonsBySession([{ pr: 42, error: "its turn has not ended" }, { pr: 99, error: "nothing holds this" }], asks)).toEqual(new Map([["s-fix", "waiting for Pull Requests: its turn has not ended"]]));
 	});
 
 	test("a watch that fails is reported and tried again next tick; the request stays pending until it binds", async () => {

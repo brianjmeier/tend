@@ -104,7 +104,7 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	overview: "Read every Worker",
 	readWorkerBoards: "Read a Worker's boards",
 	rename: "Rename a Worker",
-	babysit: "Babysit a pull request",
+	"to-prs": "Send the Worker to Pull Requests",
 	closeDone: "Close a Worker's done banner",
 	groupWorkers: "Group the Workers page",
 	fileWorker: "File a Worker in a folder",
@@ -262,6 +262,7 @@ export const createWorkersStation = (
 		createId: profile.execution.newId,
 	});
 	let standingMonitors: MonitorFacts = {};
+	let standingHandoffs: Readonly<Record<string, string>> = {};
 	const wornChips = new Map<string, string>();
 	const wearChips = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, projection: WorkersProjection, monitors: MonitorFacts, waiting: ReadonlyMap<string, string>) => {
 		const onBoard = new Set(ctx.sessions.map((session) => session.id));
@@ -347,6 +348,7 @@ export const createWorkersStation = (
 			...workersFiled(projection.workers, loose, index),
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
+			handoffs: standingHandoffs,
 			folders,
 			asks: open,
 			repositories: profile.repositories.allowed,
@@ -478,7 +480,7 @@ export const createWorkersStation = (
 	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
 	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
 		replyToWorker: field("workerId"), answer: field("sessionId"), closeDone: field("sessionId"), archive: field("id"), delete: field("workerId"),
-		babysit: field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
+		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
 		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
 	};
 	const textAnswered = (input: Input, say: (text: string) => string): Input => {
@@ -515,7 +517,7 @@ export const createWorkersStation = (
 			run: async (tend, ctx) => {
 				profile.models.watchCatalog(tend);
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
-				await babysitting.advance({
+				const handoffs = await babysitting.advance({
 					pass: { tend, ctx },
 					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
@@ -524,6 +526,7 @@ export const createWorkersStation = (
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});
+				standingHandoffs = Object.fromEntries(handoffs);
 				const carried = (await quietly(answerCarried({ tend, ctx }, legacyQueue(id, legacyRequestsRoot(environment)), [DELEGATE]))) ?? new Set<string>();
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
@@ -545,7 +548,7 @@ export const createWorkersStation = (
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
 				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
-				await wearChips(tend, ctx, projection, standingMonitors, profile.providers.pantry ? await databases.chips(ctx.asked) : new Map());
+				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
 				return publish(tend, ctx, projection);
 			},
 		},
@@ -602,7 +605,7 @@ export const createWorkersStation = (
 					throw new Error(MESSAGE_GONE);
 				},
 			},
-			babysit: {
+			"to-prs": {
 				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				delegable: true,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
@@ -830,7 +833,7 @@ export const createWorkersStation = (
 				delegable: true,
 				run: async (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => {
 					const region = await regionOf(await projectionNow(ctx), ctx);
-					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {});
+					const rows = topRowsOf(workersScreen(region, ctx.sessions), region.workers, ctx.sessions, region.monitors ?? {}, now(), region.login ?? null, region.asks ?? [], region.filed ?? {}, region.handoffs ?? {});
 					const callsigns = new Map(ctx.sessions.map((session) => [session.id, session.callsign]));
 					return { workers: overviewOf(rows, (sessionId) => callsigns.get(sessionId), (sessionId) => isLeadSession(ctx, sessionId)) };
 				},

@@ -738,11 +738,11 @@ test("a delegate request Workers admitted but never answered — the process dro
 
 test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it the PR is a draft PRs marks ready, never itself (WC-05)", async () => {
   const f = await fixture()
-  expect(f.station.actions?.babysit?.description).toContain("After opening your own PR as a draft")
-  expect(f.station.actions?.babysit?.description).toContain("The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself.")
+  expect(f.station.actions?.["to-prs"]?.description).toContain("After opening your own PR as a draft")
+  expect(f.station.actions?.["to-prs"]?.description).toContain("The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself.")
   expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready after its self-review, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
-  await expect(f.invoke("babysit", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
+  await expect(f.invoke("to-prs", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 

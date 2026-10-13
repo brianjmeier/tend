@@ -27,11 +27,11 @@ So, unless the person asks in words or a PRs brief tells you to, never:
 
 ## Handing a PR over
 
-If the person already asked you to watch or babysit the PR, call the Workers
-\`babysit\` action with its number and end your turn. Otherwise call \`done\`
+If the person already asked you to watch or hand the PR over, call the Workers
+\`to-prs\` action with its number and end your turn. Otherwise call \`done\`
 with one sentence naming the PR and end your turn; the person decides whether
 to hand it over. For a stacked PR, open it against its parent's branch and
-name the parent in that sentence. If \`babysit\` refuses, say why and stop.
+name the parent in that sentence. If \`to-prs\` refuses, say why and stop.
 Do not start a watch of your own instead.
 
 ## When PRs wakes you

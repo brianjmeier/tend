@@ -495,7 +495,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     gates,
     question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
     canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
-    departure: departure === null ? null : { ...departure, left: memory.sessions.fix?.id !== departure.sessionId },
+    departure: departure === null ? null : { ...departure, left: departure.left === true || memory.sessions.fix?.id !== departure.sessionId },
     whyNot: {
       fix: [...(fix.outstanding.length === 0 ? ["nothing owed"] : []), ...refusalsOf(fixLane, pr, me)],
       review: [...(review.suspended === null ? [] : [review.suspended.reason]), ...refusalsOf(reviewLaneFor, reviewing, me)],

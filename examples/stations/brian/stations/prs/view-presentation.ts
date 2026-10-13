@@ -1,6 +1,6 @@
 import type { IconName, LifeState } from "tend/kit"
 
-import type { HeldFor, Verdict } from "./memory"
+import type { Departure, HeldFor, Verdict } from "./memory"
 import type { GateId, Row, Verb } from "./view"
 
 export const PR_BOARD = "pr"
@@ -43,6 +43,13 @@ export const VERB = {
 
 export const isOnlyWaiting = (heldFor: readonly HeldFor[]): boolean => heldFor.length > 0 && heldFor.every((criterion) => criterion === "ci-pending")
 export const VERDICT_WORD: Readonly<Record<Verdict, string>> = { APPROVE: "approve", REQUEST_CHANGES: "request changes" }
+
+export const departureWord = (departure: Pick<Departure, "by" | "reason" | "left">): string => {
+  const why = departure.reason === null ? "" : ` · ${departure.reason}`
+  if (departure.left === true) return `On worker${why}`
+  const who = departure.by === "fixer" ? "The fixer sent itself to Workers" : "Sent to Workers"
+  return `${who} — it moves once its turn ends${why}`
+}
 export const WAIT_ID = "wait"
 
 export const PLATE = {

@@ -235,6 +235,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let duringEveryNestedRead: (() => void) | null = null
   let restoreRefusal: string | null = null
   let archiveRefusal: string | null = null
+  let moveRefusal: string | null = null
   let autoMergeRefusal: string | null = null
   let autoMergeOffRefusal: string | null = null
   let closeRefusal: string | null = null
@@ -247,6 +248,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   let fileRefusal: { writesBefore: number; reason: string } | null = null
   const lost = new Set<string>()
   const shelved = new Set<string>()
+  const arrived = new Set<string>()
   const ledger: LedgerRecord[] = []
   const said = new Map<number, { id: string; body: string; at: string }[]>()
   let commentSequence = 0
@@ -464,7 +466,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (/^<!--\s*[a-z0-9_-]+:(claim|close|held)\s/m.test(body)) said.set(number, [...(said.get(number) ?? []), { id: `said-${++commentSequence}`, body, at: iso(nowMs) }])
       },
     },
-    roster: async () => [...roster.values()],
+    roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id)),
     workers: {
       findOrCreate: async (remembered, { goal, branch, model, thinkingLevel, checkout }) => {
         const create = async () => {
@@ -558,9 +560,26 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     fileReport: async (session, report) => { hold(session.id, report) },
     toWorkers: async (session) => {
-      if (shelved.has(session.id)) await restoreFromArchive(session)
-      roster.delete(session.id)
-      happened.push({ kind: "movedToWorkers", session: session.id })
+      const send = async () => {
+        if (moveRefusal !== null) {
+          const reason = moveRefusal
+          moveRefusal = null
+          throw new Error(reason)
+        }
+        if (arrived.has(session.id)) return "sent" as const
+        if (lost.has(session.id) || shelved.has(session.id) || !roster.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
+        arrived.add(session.id)
+        roster.delete(session.id)
+        happened.push({ kind: "movedToWorkers", session: session.id })
+        return "sent" as const
+      }
+      try { return await send() }
+      catch (refusal) {
+        if (isOnBoard(session.id)) throw refusal
+        try { await restoreFromArchive(session) }
+        catch { return "gone" as const }
+        return send();
+      }
     },
     transcriptOf: async (session) => `assistant: transcript of ${session.id}`,
     ledger: { append: async (record) => {
@@ -671,6 +690,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonArchives: (session: string) => { shelved.add(session) },
     isArchived: (session: string) => shelved.has(session),
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
+    daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
@@ -728,6 +748,14 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     cells: () => {
       const rows = store.rows()
       return cellsOfPage(pageOf(rows, store.projectsOf(rows)))
+    },
+    corruptHandoffClaim: (pr: number, payload: string) => {
+      const state = JSON.parse(files.get(statePath) ?? "{}") as { memories?: Record<string, { uncertainEffects?: Record<string, unknown> }>; engine?: { assignments?: { id: string }[] } };
+      const memory = state.memories?.[String(pr)];
+      const assignment = state.engine?.assignments?.[0];
+      if (memory === undefined || assignment === undefined) throw new Error(`#${pr} has no memory and assignment to plant a corrupt handoff claim on.`);
+      memory.uncertainEffects = { ...memory.uncertainEffects, [`manual:${pr}:fix:1:9`]: { kind: "manual", lane: "fix", assignmentId: assignment.id, created: false, status: "uncertain", intent: { kind: "prs.to-workers", payload } } };
+      files.set(statePath, JSON.stringify(state));
     },
     store: () => store,
     explain: (pr: number) => store.explain(pr),

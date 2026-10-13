@@ -700,6 +700,37 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const settle = <T>(key: K, lane: L, effectId: string, work: Effect<Io, Memory<D, L, C>, T>, verified: Settled<T>): Promise<void> => exclusive(key, () => resolve(key, lane, effectId, work, verified))
 
+  const retractEffect = (current: StoreState<S, D, L, W, K, C>, key: K, lane: L, effectId: string): StoreState<S, D, L, W, K, C> => {
+    const memory = memoryIn(current, key)
+    const effectKey = manualEffectKey(effectId)
+    const claim = memory.uncertainEffects[effectKey]
+    if (claim === undefined) return current
+    if (claim.kind !== "manual" || claim.lane !== lane || !isUnresolvedEffect(claim)) throw new Error(`${source.label(key)}'s ${lane} effect ${effectId} is not an interrupted write to drop.`)
+    let engine = current.engine
+    let next = memory
+    if (claim.created) {
+      const assignment = currentAssignment(engine, claim.assignmentId)
+      if (assignment !== undefined) engine = abandonAssignment(engine, assignment)
+      if (next.reserved[lane] === claim.assignmentId) next = { ...next, reserved: without(next.reserved, lane) }
+    }
+    const { [effectKey]: _dropped, ...uncertainEffects } = next.uncertainEffects
+    next = { ...next, uncertainEffects }
+    if (next.actionError === UNCERTAIN_WORD && unresolvedEffect(next) === null) next = { ...next, actionError: null }
+    return withSubjectMemory({ ...current, engine }, key, next)
+  }
+
+  const retract = (key: K, lane: L, effectId: string): Promise<void> => exclusive(key, async () => {
+    await commit((current) => ({ next: retractEffect(current, key, lane, effectId), result: undefined }))
+  })
+
+  const heldKeys = new Set<K>()
+  const holdLanes = (key: K): void => { heldKeys.add(key) }
+  const applyHolds = async () => {
+    const held = [...heldKeys]
+    heldKeys.clear()
+    for (const key of held) await update(key, withAct)
+  }
+
   const modeFor = (lane: Lane<S, D, Io, W, L, C>): Mode => (lane.switch === null ? "off" : state.switches[lane.switch])
 
   const failStoppedPresses = async (lane: Lane<S, D, Io, W, L, C>, subjects: S[]) => {
@@ -729,6 +760,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await settleQuits()
     await reapStalled()
     if (isRefreshDue()) await refreshUnlessResting()
+    await applyHolds()
     for (const lane of lanes) await tickLane(lane)
   }
 
@@ -909,5 +941,5 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     setSwitch,
   }
 
-  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, reconcileReport, actions }
+  return { io, read, load, refresh, quicken, tick, restingUntil, write, update, amend, memoryOf, subjectOf, draftedOf, sessionOwnerOf, reportOfSession, perform, effect, settle, retract, holdLanes, reconcileReport, actions }
 }

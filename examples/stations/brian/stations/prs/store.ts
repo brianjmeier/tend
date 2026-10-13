@@ -1,13 +1,14 @@
 
 import { messageOf, quietly } from "./lib/errors"
+import { isRecord } from "./lib/decode"
 import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./briefs"
-import { briefOf, draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { briefOf, draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
@@ -164,7 +165,7 @@ const readDepartures = (text: string | null): Map<number, Departure> => {
   const departures = new Map<number, Departure>()
   for (const [key, departure] of Object.entries(value.departures)) {
     const pr = Number(key)
-    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof departure?.sessionId !== "string" || !["person", "fixer"].includes(departure.by) || !(departure.reason === null || typeof departure.reason === "string")) throw new Error("Invalid PR departures file.")
+    if (!Number.isSafeInteger(pr) || pr <= 0 || typeof departure?.sessionId !== "string" || !["person", "fixer"].includes(departure.by) || !(departure.reason === null || typeof departure.reason === "string") || !(departure.left === undefined || typeof departure.left === "boolean")) throw new Error("Invalid PR departures file.")
     departures.set(pr, departure)
   }
   return departures
@@ -179,14 +180,25 @@ const moved = (memory: Memory): Memory => {
   const { sessions: { fix: _, ...others }, ...rest } = leaving(memory)
   return { ...rest, sessions: others }
 }
-const departed = (pr: PullRequest, fixer: Session, toWorkers: (session: Session) => Promise<void>): Effect<Io, Memory, void> => ({
-  intent: () => ({ kind: "prs.to-workers", payload: JSON.stringify({ pr: pr.gh.number, session: fixer.id, head: pr.gh.head }) }),
-  scope: pr.gh.head,
+const TO_WORKERS = "prs.to-workers"
+type HandoffPayload = { pr: number; session: string; head: string }
+const isHandoff = (value: unknown): value is HandoffPayload =>
+  isRecord(value) && typeof value.pr === "number" && Number.isSafeInteger(value.pr) && value.pr >= 1 && typeof value.session === "string" && value.session !== "" && typeof value.head === "string" && value.head !== ""
+const decodeHandoff = (payload: string): HandoffPayload | null => {
+  try {
+    const value: unknown = JSON.parse(payload)
+    return isHandoff(value) ? { pr: value.pr, session: value.session, head: value.head } : null
+  } catch { return null }
+}
+const handoffEffect = (intent: EffectIntent, scope: string, session: string, run: () => Promise<HandoffSent>): Effect<Io, Memory, HandoffSent> => ({
+  intent: () => intent,
+  scope,
   reopenRoute: null,
-  run: () => toWorkers(fixer),
-  then: moved,
+  run,
+  then: (memory) => memory.sessions.fix?.id === session ? moved(memory) : memory,
   credit: "complete",
 })
+const handoffIntent = (pr: number, fixer: Session, head: string): EffectIntent => ({ kind: TO_WORKERS, payload: JSON.stringify({ pr, session: fixer.id, head }) })
 const pushApprovalPath = (statePath: string) => `${statePath}.push-approvals.json`
 const pushApprovalText = (approvals: Map<number, PushApproval>) => JSON.stringify({ version: 2, approvals: Object.fromEntries(approvals) })
 const readPushApprovals = (text: string | null): Map<number, PushApproval> => {
@@ -771,34 +783,91 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return OPTION_RUNS[picked.press](pr, picked, caller)
   }
 
-  const depart = async (n: number, fixer: Session) => {
+  type HandoffClaim = { effectId: string; intent: EffectIntent; handoff: HandoffPayload | null }
+  const handoffClaimsOf = (memory: Memory): HandoffClaim[] =>
+    Object.entries(memory.uncertainEffects).flatMap(([key, claim]) => {
+      if (claim.kind !== "manual" || claim.lane !== "fix" || !isUnresolvedEffect(claim) || claim.intent === null || claim.intent.kind !== TO_WORKERS) return []
+      return [{ effectId: manualEffectId(key), intent: claim.intent, handoff: decodeHandoff(claim.intent.payload) }]
+    })
+
+  const depart = async (n: number, fixer: Session): Promise<HandoffSent> => {
     const pr = core.subjectOf(n)
     if (pr === undefined) return io.toWorkers(fixer)
     const memory = core.memoryOf(n)
     if (memory.heldBindings.fix === undefined && memory.bindings.fix === undefined && memory.reserved.fix === undefined) {
-      await io.toWorkers(fixer)
-      return core.write(n, moved(core.memoryOf(n)))
+      let sent: HandoffSent = "sent"
+      try { sent = await io.toWorkers(fixer) }
+      catch (error) { core.holdLanes(n); throw error }
+      await core.write(n, moved(core.memoryOf(n)))
+      return sent
     }
-    await core.effect(n, "fix", departed(pr, fixer, io.toWorkers))
+    let isSent = false
+    const send = async (): Promise<HandoffSent> => { const verdict = await io.toWorkers(fixer); isSent = true; return verdict }
+    try { return await core.effect(n, "fix", handoffEffect(handoffIntent(n, fixer, pr.gh.head), pr.gh.head, fixer.id, send)) }
+    catch (error) {
+      if (!isSent) {
+        const claims = handoffClaimsOf(core.memoryOf(n))
+        for (const claim of claims) await core.retract(n, "fix", claim.effectId)
+        if (handoffClaimsOf(core.memoryOf(n)).length === 0) core.holdLanes(n)
+      }
+      throw error
+    }
   }
 
+  const closeHandoffs = async (live: readonly { id: string; running: boolean }[]) => {
+    for (const [n, memory] of [...core.read().memories]) for (const claim of handoffClaimsOf(memory)) {
+      if (claim.handoff === null) {
+        await core.retract(n, "fix", claim.effectId)
+        await core.write(n, { ...core.memoryOf(n), actionError: "A handoff to Workers could not be read, so it was dropped and the PR is free again." })
+        continue
+      }
+      const fixer = memory.sessions.fix
+      const here = fixer === undefined || fixer.id !== claim.handoff.session ? undefined : live.find((session) => session.id === fixer.id)
+      if (here !== undefined) { await core.retract(n, "fix", claim.effectId); continue }
+      try { await core.settle(n, "fix", claim.effectId, handoffEffect(claim.intent, claim.handoff.head, claim.handoff.session, async () => "sent" as const), { kind: "verified", result: "sent" as const }) }
+      catch (error) {
+        await core.retract(n, "fix", claim.effectId)
+        await core.write(n, { ...core.memoryOf(n), actionError: `The handoff to Workers could not be settled: ${messageOf(error)}.` })
+      }
+    }
+  }
+
+  const markDeparted = (n: number) => changeDepartures((next) => {
+    const record = next.get(n)
+    if (record !== undefined && record.left !== true) next.set(n, { ...record, left: true })
+  })
+
   const settleDepartures = async () => {
-    const hasRead = core.read().subjects.length > 0
-    const stale: number[] = []
-    const waiting: [number, Session][] = []
-    for (const [n, departure] of departures) {
-      const fixer = core.subjectOf(n)?.memory.sessions.fix
-      if ((hasRead && core.subjectOf(n) === undefined) || (fixer !== undefined && fixer.id !== departure.sessionId)) stale.push(n)
-      else if (fixer !== undefined) waiting.push([n, fixer])
+    try {
+      const hasRead = core.read().subjects.length > 0
+      const spent: number[] = []
+      const waiting: { n: number; fixer: Session }[] = []
+      for (const [n, departure] of departures) {
+        const subject = core.subjectOf(n)
+        const fixer = subject?.memory.sessions.fix
+        if ((hasRead && subject === undefined) || subject?.gh.isMerged === true) spent.push(n)
+        else if (fixer === undefined) { if (hasRead && departure.left !== true) spent.push(n) }
+        else if (fixer.id !== departure.sessionId || departure.left === true) spent.push(n)
+        else waiting.push({ n, fixer })
+      }
+      const claims = [...core.read().memories].flatMap(([n, memory]) => handoffClaimsOf(memory).map((claim) => ({ n, claim })))
+      if (spent.length > 0) await changeDepartures((next) => { for (const n of spent) next.delete(n) })
+      if (waiting.length === 0 && claims.length === 0) return
+      const live = await io.roster()
+      await closeHandoffs(live)
+      for (const { n, fixer } of waiting) {
+        const standing = core.memoryOf(n).sessions.fix
+        if (standing === undefined || standing.id !== fixer.id) { await markDeparted(n); continue }
+        if (live.find((session) => session.id === fixer.id)?.running === true) continue
+        try {
+          const sent = await depart(n, fixer)
+          if (sent === "gone") await changeDepartures((next) => next.delete(n))
+          else await markDeparted(n)
+        }
+        catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the fixer to Workers: ${messageOf(error)}.` }) }
+      }
     }
-    if (stale.length > 0) await changeDepartures((next) => { for (const n of stale) next.delete(n) })
-    if (waiting.length === 0) return
-    const live = await io.roster()
-    for (const [n, fixer] of waiting) {
-      if (live.find((session) => session.id === fixer.id)?.running ?? fixer.running) continue
-      try { await depart(n, fixer) }
-      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the fixer to Workers: ${messageOf(error)}.` }) }
-    }
+    catch (error) { console.warn(`[prs] the handoff recovery did not run: ${messageOf(error)}`) }
   }
 
   const toWorkers = async (n: number, sender: Sender): Promise<{ pr: number; sessionId: string; status: "moved" | "after-its-turn" }> => {
@@ -815,10 +884,20 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not convert #${n} to draft: ${messageOf(error)}.` }) }
     }
     const departure: Departure = { sessionId: fixer.id, by: sender.kind, reason: sender.kind === "fixer" ? sender.reason.trim() : null }
-    if (!fixer.running) await depart(n, fixer)
-    else if (sender.kind === "person") await core.actions.stop(n)
     await changeDepartures((next) => { next.set(n, departure) })
-    if (!fixer.running) return { pr: n, sessionId: fixer.id, status: "moved" }
+    if (!fixer.running) {
+      try {
+        const sent = await depart(n, fixer)
+        if (sent === "gone") await changeDepartures((next) => next.delete(n))
+        else await markDeparted(n)
+      }
+      catch (error) {
+        await core.write(n, { ...core.memoryOf(n), actionError: `Could not send the fixer to Workers: ${messageOf(error)}.` })
+        throw error
+      }
+      return { pr: n, sessionId: fixer.id, status: "moved" }
+    }
+    if (sender.kind === "person") await core.actions.stop(n)
     await core.write(n, leaving(core.memoryOf(n)))
     return { pr: n, sessionId: fixer.id, status: "after-its-turn" }
   }

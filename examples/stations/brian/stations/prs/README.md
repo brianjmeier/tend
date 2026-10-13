@@ -499,8 +499,12 @@ Fixing, so no other fixer starts — the PR forgets the fixer, a fix it held is
 released to it, and the desk says it went and why. A person's press stops a
 fixer mid-turn and moves it once it rests; the fixer may send itself with a
 `reason` its brief asks for, and moves once its turn ends; an ADR's fixer is
-sent only by a person. The record waits in `prs.json.to-workers.json`, and a
-resting fixer is moved before the lanes run, so nothing wakes it on the way.
+sent only by a person. A resting fixer is moved before the lanes run, so nothing
+wakes it on the way. The record in `prs.json.to-workers.json` carries the move:
+while it waits the desk says it moves once its turn ends, and once it lands the
+desk says `On worker` with a link to it; the record goes when the fixer comes
+back or the PR merges, and a move that refuses is retried on the next pass with
+the reason on the desk.
 The desk's Send to Workers turns its tab into the Worker's conversation) ·
 `mute` · `unmute` ·
 `push` (the fixer that held its commit is told to push) ·

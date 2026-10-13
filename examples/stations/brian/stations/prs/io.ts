@@ -118,9 +118,15 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		},
 		fileReport: (session, report) => mailbox.file(session.id, report),
 		toWorkers: async (session) => {
-			const { sessions } = current().tend;
-			if (session.offBoard === true) await sessions.restore(session.id);
-			await sessions.move(session.id, world.workersStationId);
+			const { tend, ctx } = current();
+			const send = async () => { await tend.sessions.move(session.id, world.workersStationId); return "sent" as const; };
+			try { return await send() }
+			catch (refusal) {
+				if (ctx.sessions.some((entry) => entry.id === session.id)) throw refusal;
+				try { await tend.sessions.restore(session.id) }
+				catch { return "gone" as const }
+				return send();
+			}
 		},
 		transcriptOf: async (session) => {
 			const { items } = await current().tend.sessions.transcript({ id: session.id });

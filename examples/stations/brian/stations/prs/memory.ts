@@ -35,8 +35,8 @@ export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 export const reviewOnDeskOf = (memory: Memory): Review | null => memory.draft ?? memory.kept
 
-/** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. */
-export type Departure = { sessionId: string; by: "person" | "fixer"; reason: string | null }
+/** A fixer sent to Workers: it leaves once it rests, and the PR keeps who sent it and why. `left` marks the move that landed, so the PR says where its Worker is. */
+export type Departure = { sessionId: string; by: "person" | "fixer"; reason: string | null; left?: boolean }
 
 export type PullRequest = { gh: GitHubFacts; memory: Memory; parent: PullRequest | null; providerWallUntil: number; readAt?: number }
 

@@ -63,7 +63,7 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   a spec commented on the ticket or held as a draft with `land: false`; a
   build's pull request opened, or its branch pushed and `ready` filed until
   `Open the pull request.` — `hold: <why>` on any write on the way, the
-  branch, `unclear` when the scope is not pinned, `babysit` + `done` when
+  branch, `unclear` when the scope is not pinned, `to-prs` + `done` when
   the PR is open, `update {status: "done"}` on merge, the report as the
   completion boundary with its captured assignment ID. No brief carries a
   name: it says "a person".
