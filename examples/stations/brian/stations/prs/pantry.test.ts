@@ -94,13 +94,26 @@ const cardWorld = async () => {
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
 	let minted = 0;
 	const newId = () => String(++minted);
-	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], report: () => {} });
+	const controller = () => createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", writes: databaseWritesOf(profile, environment), now: clock.now, newId, sleep: clock.wait, holderOf: async () => holder, liveHolders: async () => [id], ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, report: () => {} });
 	return { id, kit, clock, newId, checkout, writes, cards, requests, owner, controller };
 };
 
+test("cloneFor prepares at the given branch and at the repository's default without one", async () => {
+	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
+	const prepared: unknown[] = [];
+	const workspaces = { prepare: async (input: unknown) => { prepared.push(input); return { checkout: "/clones/prepared" }; } };
+	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now: Date.now, workspacesFor: () => workspaces as never });
+	expect(await cloneFor({} as never, "slot-1", "monorepo", "feat/x")).toBe("/clones/prepared");
+	await cloneFor({} as never, "slot-1", "monorepo");
+	expect(prepared).toEqual([
+		{ slot: "slot-1", repository: "monorepo", branch: "feat/x", warmSpare: true },
+		{ slot: "slot-1", repository: "monorepo", warmSpare: true },
+	]);
+});
+
 test("PRs' card owner wears persisted restore failures across fresh controllers and clears them without losing ordinary chips or state", async () => {
 	const w = await cardWorld();
-	await configureClone(w.writes, w.id, w.checkout, monorepo, "a", CONNECT, w.clock.now, w.newId);
+	await configureClone(w.writes, w.id, w.checkout, monorepo, "a", CONNECT, "isolated", w.clock.now, w.newId);
 	const normal = w.cards.get(w.id);
 	const before = await w.owner().roster();
 	await chmod(join(w.checkout, ".env"), 0o400);
@@ -150,7 +163,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	const writes = databaseWritesOf(profile, environment);
 	let minted = 0;
 	const newId = () => String(++minted);
-	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, clock.now, newId);
+	await configureClone(writes, "reviewer", checkout, monorepo, "l-1", CONNECT, "isolated", clock.now, newId);
 	expect(await Bun.file(join(checkout, ".env")).text()).toContain("# tend pantry lease l-1");
 
 	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog, null), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0 });
@@ -161,7 +174,7 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 
 	const kit = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(clock.now()).toISOString() });
-	const databases = createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], writes, sleep: clock.wait, now: clock.now, newId, report: () => {} });
+	const databases = createDatabases({ adapters: DATABASE_ADAPTERS, waitMs: DATABASE_WAIT_MS, pantry: "pantry", workers: "workers", holderOf: async () => null, liveHolders: async () => [], ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); }, writes, sleep: clock.wait, now: clock.now, newId, report: () => {} });
 	await databases.tick({ requests: kit.handle("workers"), sessions: { send: async () => undefined } }, kit.props("workers"));
 	expect(kit.props("pantry").requests.map((request) => request.input)).toEqual([{ holder: "reviewer" }, { holders: [] }]);
 	expect(await writes.list()).toEqual([]);

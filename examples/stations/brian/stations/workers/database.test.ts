@@ -8,10 +8,12 @@ import { requestTestKit, type RequestTestKit } from "tend/testing";
 
 import { createDatabases, refuseDatabaseDrift, type DatabaseHolder } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
-import { createDatabaseWrites, putClonesBack, type DatabaseWritesReader, type DatabaseWritesStore } from "./lib/database-writes";
+import { monorepo } from "./lib/database-adapters/monorepo";
+import { configureClone, createDatabaseWrites, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import { createManagedWorkspaces } from "./lib/managed-workspaces";
 import type { ManagedCommandRunner } from "./lib/managed-command";
-import { leaseRequestId, type DatabaseConnect } from "./lib/pantry-protocol";
+import { leaseRequestId, type DatabaseConnect, type LeaseMode } from "./lib/pantry-protocol";
+import type { WorkerTend } from "./lib/worker-delegation";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 import { writePrivateJson } from "./lib/private-state";
 import { createWorkspaceStorage } from "./lib/workspace-storage";
@@ -44,6 +46,16 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 	const store = createDatabaseWrites({ root: state });
 	let pantryStep: (kit: RequestTestKit) => Promise<void> = async () => {};
 	let whileReadingHolders = async () => {};
+	let ownCheckoutAt = "";
+	let ownCheckoutNote = "";
+	let ownCheckoutAsk: string | undefined;
+	let ownCheckoutStep = async (sessionId: string): Promise<{ note: string }> => {
+		const checkout = await scratch();
+		ownCheckoutAt = checkout;
+		ownCheckoutNote = `You now stand in your own clone at ${checkout} (monorepo on main): ${clone} is shared with another Worker, and one .env points at one database. Run your work there.`;
+		standing = standing.map((holder) => (holder.sessionId === sessionId ? { ...holder, cwd: checkout } : holder));
+		return { note: ownCheckoutNote };
+	};
 	let minted = 0;
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
@@ -51,6 +63,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => { const holders = standing.map((holder) => holder.sessionId); await whileReadingHolders(); return holders; },
+		ownCheckout: async (_tend, sessionId) => { ownCheckoutAsk = sessionId; return ownCheckoutStep(sessionId); },
 		sleep: async (ms) => { await clock.advance(ms); await pantryStep(kit); },
 		now: clock.now,
 		newId: () => String(++minted),
@@ -59,17 +72,17 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		report: (line) => { reported.push(line); },
 	});
 	const mail: { id: string; body: string; delivery: "queue" }[] = [];
-	const tend = { requests: kit.handle("workers"), sessions: { send: async (message: { id: string; body: string; delivery: "queue" }) => { mail.push(message); } } };
+	const tend = { requests: kit.handle("workers"), sessions: { send: async (message: { id: string; body: string; delivery: "queue" }) => { mail.push(message); } } } as unknown as WorkerTend;
 	const tick = () => databases.tick(tend, kit.props("workers"));
 	const leased = async (lease = "l-1") => {
 		pantryStep = pantryServes("worker-a", lease);
-		await databases.ask(tend.requests, "worker-a", "worker-a name", "shared");
+		await databases.ask(tend, "worker-a", "worker-a name", "shared");
 	};
 	const env = () => readFile(join(clone, ".env"), "utf8");
 	let configures = 0;
-	const configured = async (lease: string, connect: DatabaseConnect = CONNECT) => {
+	const configured = async (lease: string, connect: DatabaseConnect = CONNECT, mode: LeaseMode = "shared") => {
 		const id = `configure-${lease}-${++configures}`;
-		await kit.handle("pantry").open({ id, to: "workers", kind: "configure", input: { lease, holder: { station: "workers", sessionId: "worker-a" }, connect } });
+		await kit.handle("pantry").open({ id, to: "workers", kind: "configure", input: { lease, mode, holder: { station: "workers", sessionId: "worker-a" }, connect } });
 		await databases.configure(tend.requests, kit.props("workers").requests);
 		return kit.standing.find((request) => request.id === id)!.outcome;
 	};
@@ -84,7 +97,7 @@ const setup = async (holders: DatabaseHolder[] = [], cwd?: string, wrap: (store:
 		await writePrivateJson(state, "database-writes.json", { version: 1, clones: [stored] });
 		return createDatabaseWrites({ root: state });
 	};
-	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; } };
+	return { kit, clone, databases, tend, tick, mail, reported, leased, env, store, state, configured, leave, returnHolder, recordFixture, held, clock, later: clock.advance, playPantry: (step: typeof pantryStep) => { pantryStep = step; }, whileReadingHolders: (step: typeof whileReadingHolders) => { whileReadingHolders = step; }, ownCheckoutAt: () => ownCheckoutAt, ownCheckoutNote: () => ownCheckoutNote, ownCheckoutAsk: () => ownCheckoutAsk, playOwnCheckout: (step: typeof ownCheckoutStep) => { ownCheckoutStep = step; } };
 };
 
 const pantryServes = (session: string, leaseId = "l-1") => {
@@ -92,7 +105,7 @@ const pantryServes = (session: string, leaseId = "l-1") => {
 	return async (kit: RequestTestKit) => {
 		const pantry = kit.handle("pantry");
 		if (!asked) {
-			await pantry.open({ id: `configure-${leaseId}`, to: "workers", kind: "configure", input: { lease: leaseId, holder: { station: "workers", sessionId: session }, connect: CONNECT } });
+			await pantry.open({ id: `configure-${leaseId}`, to: "workers", kind: "configure", input: { lease: leaseId, mode: "shared", holder: { station: "workers", sessionId: session }, connect: CONNECT } });
 			asked = true;
 			return;
 		}
@@ -107,7 +120,7 @@ describe("asking for a database", () => {
 	test("the call opens one lease for the Worker's clone, configures the clone itself while it waits, and answers with the URLs", async () => {
 		const s = await setup();
 		s.playPantry(pantryServes("worker-a"));
-		const answer = await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared");
 		expect(answer).toMatchObject({ state: "ready", lease: "l-1", mode: "shared", configured: { file: ".env" } });
 		expect(answer.text).toBe("Database ready (shared): .env now points at postgresql://postgres:postgres@127.0.0.1:55022/postgres (API http://127.0.0.1:55021).");
 		expect(await readFile(join(s.clone, ".env"), "utf8")).toContain("SUPABASE_DB_URL=postgresql://postgres:postgres@127.0.0.1:55022/postgres");
@@ -122,21 +135,72 @@ describe("asking for a database", () => {
 			seen.push(lease);
 			await kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		});
-		await expect(s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "isolated")).rejects.toThrow("Pantry runs its 15 databases.");
+		await expect(s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated")).rejects.toThrow("Pantry runs its 15 databases.");
 		expect(seen[0]).toMatchObject({ id: leaseRequestId("isolated", "worker-a"), to: "pantry", kind: "lease", input: { kind: "supabase", source: join(s.clone, "supabase"), mode: "isolated", holder: { station: "workers", sessionId: "worker-a" } } });
 	});
 
 	test("a caller with no checkout, or a repository with no adapter, is refused before anything is asked", async () => {
 		const s = await setup([{ sessionId: "tend-worker", station: "workers", cwd: "/clones/tend", repository: "tend" }, { sessionId: "shared-worker", station: "workers", cwd: "/home/me/dev/monorepo" }]);
-		await expect(s.databases.ask(s.tend.requests, "stranger", "stranger name", "shared")).rejects.toThrow("Only a Worker standing in its own checkout asks for a database.");
-		await expect(s.databases.ask(s.tend.requests, "tend-worker", "tend-worker name", "shared")).rejects.toThrow("No database adapter for repository tend");
-		await expect(s.databases.ask(s.tend.requests, "shared-worker", "shared-worker name", "shared")).rejects.toThrow("shared checkout");
+		await expect(s.databases.ask(s.tend, "stranger", "stranger name", "shared")).rejects.toThrow("Only a Worker standing in a checkout here asks for a database.");
+		await expect(s.databases.ask(s.tend, "tend-worker", "tend-worker name", "shared")).rejects.toThrow("No database adapter for repository tend");
+		await expect(s.databases.ask(s.tend, "shared-worker", "shared-worker name", "shared")).rejects.toThrow("This checkout is not one of Tend's managed clones");
 		expect(s.kit.standing).toEqual([]);
+	});
+
+	test("a clone another standing Worker holds a database in stands the asker in a clone of its own, and the lease names that clone", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "isolated", s.clock.now, () => "b-token");
+		const serve = pantryServes("worker-a");
+		const seen: unknown[] = [];
+		s.playPantry(async (kit) => {
+			const lease = kit.props("pantry").requests.find((request) => request.kind === "lease");
+			if (lease !== undefined && seen.length === 0) seen.push(lease);
+			await serve(kit);
+		});
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated");
+		expect(s.ownCheckoutAsk()).toBe("worker-a");
+		expect(seen[0]).toMatchObject({ input: { source: join(s.ownCheckoutAt(), "supabase"), mode: "isolated" } });
+		expect(answer).toMatchObject({ state: "ready" });
+		expect(answer.text.startsWith(s.ownCheckoutNote())).toBe(true);
+	});
+
+	test("a route that cannot prepare a clone is the refusal the Worker hears, untouched", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "isolated", s.clock.now, () => "b-token");
+		s.playOwnCheckout(async () => { throw new Error("That checkout has uncommitted changes, and a clone of your own is cloned from origin, so it cannot carry them. Commit or push them, then call database again."); });
+		await expect(s.databases.ask(s.tend, "worker-a", "worker-a name", "isolated")).rejects.toThrow("That checkout has uncommitted changes, and a clone of your own is cloned from origin, so it cannot carry them. Commit or push them, then call database again.");
+		expect(s.kit.props("pantry").requests).toEqual([]);
+	});
+
+	test("a second Worker in a checkout whose record is shared is admitted at the ask and reuses the file", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "shared", s.clock.now, () => "b-token");
+		const before = await s.env();
+		s.playPantry(pantryServes("worker-a"));
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared");
+		expect(answer).toMatchObject({ state: "ready", mode: "shared", configured: { file: ".env" } });
+		expect(answer.text).toBe("Database ready (shared): .env already points at postgresql://postgres:postgres@127.0.0.1:55022/postgres (API http://127.0.0.1:55021) — the database every Worker standing in this checkout uses.");
+		expect(await s.env()).toBe(before);
+		expect(await s.store.of(s.clone)).toMatchObject({ holders: [{ sessionId: "worker-b", lease: "l-9" }, { sessionId: "worker-a", lease: "l-1" }] });
+		expect(s.kit.standing.filter((request) => request.kind === "lease")).toEqual([]);
+	});
+
+	test("a record a Worker left behind does not hold the clone that Worker has since moved out of", async () => {
+		const clone = await scratch();
+		const elsewhere = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: elsewhere, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "shared", s.clock.now, () => "b-token");
+		s.playPantry(pantryServes("worker-a"));
+		expect(await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared")).toMatchObject({ state: "ready" });
+		expect(s.kit.props("pantry").requests.filter((request) => request.kind === "lease")).toEqual([]);
 	});
 
 	test("a call that waits too long answers that it is still waiting and keeps its place; the answer that comes later is mailed", async () => {
 		const s = await setup();
-		const answer = await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
+		const answer = await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared");
 		expect(answer).toEqual({ state: "waiting", text: expect.stringContaining("Call database again to keep your place") });
 		expect(s.kit.props("pantry").requests).toHaveLength(1);
 		const [lease] = s.kit.props("pantry").requests;
@@ -159,7 +223,7 @@ describe("configuring a clone", () => {
 	test("only Pantry configures, only a standing Worker's clone, and only through its repository's adapter", async () => {
 		const s = await setup([{ sessionId: "tend-worker", station: "workers", cwd: "/clones/tend", repository: "tend" }]);
 		const open = (from: string, id: string, sessionId: string) =>
-			s.kit.handle(from).open({ id, to: "workers", kind: "configure", input: { lease: "l-9", holder: { station: "workers", sessionId }, connect: CONNECT } });
+			s.kit.handle(from).open({ id, to: "workers", kind: "configure", input: { lease: "l-9", mode: "shared", holder: { station: "workers", sessionId }, connect: CONNECT } });
 		await open("backlog", "c-1", "worker-a");
 		await open("pantry", "c-2", "gone");
 		await open("pantry", "c-3", "tend-worker");
@@ -172,6 +236,31 @@ describe("configuring a clone", () => {
 		expect(outcomes["c-4"]).toMatchObject({ state: "settled", result: { file: ".env" } });
 		expect(await readFile(join(s.clone, ".env"), "utf8")).toContain("# tend pantry lease l-9");
 	});
+
+	test("a configure for a clone another standing Worker holds is refused, so Pantry gives the lease back", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "isolated", s.clock.now, () => "b-token");
+		await s.kit.handle("pantry").open({ id: "c-held", to: "workers", kind: "configure", input: { lease: "l-1", mode: "shared", holder: { station: "workers", sessionId: "worker-a" }, connect: CONNECT } });
+		await s.databases.configure(s.tend.requests, s.kit.props("workers").requests);
+		expect(s.kit.standing.find((request) => request.id === "c-held")!.outcome).toMatchObject({ refusal: expect.stringContaining("One .env serves one database, and another Worker standing in this checkout holds it. Call database again") });
+		expect(await s.env()).toContain("# tend pantry lease l-9");
+		expect(await s.env()).not.toContain("# tend pantry lease l-1");
+		s.leave("worker-b");
+		expect(await s.configured("l-1")).toMatchObject({ state: "settled", result: { file: ".env" } });
+		expect(await s.env()).toContain("# tend pantry lease l-1");
+	});
+
+	test("a configure whose shared database is a different instance than the file points at is refused", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "shared", s.clock.now, () => "b-token");
+		await s.kit.handle("pantry").open({ id: "c-other", to: "workers", kind: "configure", input: { lease: "l-1", mode: "shared", holder: { station: "workers", sessionId: "worker-a" }, connect: { ...CONNECT, apiUrl: "http://127.0.0.1:55999", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55998/postgres" } } });
+		await s.databases.configure(s.tend.requests, s.kit.props("workers").requests);
+		expect(s.kit.standing.find((request) => request.id === "c-other")!.outcome).toMatchObject({ refusal: expect.stringContaining("One .env serves one database, and another Worker standing in this checkout holds it. Call database again") });
+		expect(await s.env()).toContain("# tend pantry lease l-9");
+		expect(await s.env()).not.toContain("# tend pantry lease l-1");
+	});
 });
 
 describe("giving databases back", () => {
@@ -179,6 +268,23 @@ describe("giving databases back", () => {
 		const s = await setup();
 		await s.databases.release(s.tend.requests, "worker-a");
 		expect(s.kit.props("pantry").requests).toMatchObject([{ kind: "release", input: { holder: "worker-a" } }]);
+	});
+
+	test("one of two Workers releasing leaves the file and the other holder; the last one puts the file back", async () => {
+		const clone = await scratch();
+		const s = await setup([{ sessionId: "worker-b", station: "workers", cwd: clone, repository: "monorepo" }], clone);
+		await writeFile(join(clone, ".env"), "OPENAI_API_KEY=sk-mine\n");
+		await configureClone(s.store, "worker-b", s.clone, monorepo, "l-9", CONNECT, "shared", s.clock.now, () => "b-token");
+		const marked = await s.env();
+		expect(marked).toContain("# tend pantry lease l-9");
+		expect(await s.configured("l-1")).toMatchObject({ state: "settled", result: { file: ".env" } });
+		expect(await s.store.of(s.clone)).toMatchObject({ isLeased: true, holders: [{ sessionId: "worker-b", lease: "l-9" }, { sessionId: "worker-a", lease: "l-1" }] });
+		await s.databases.release(s.tend.requests, "worker-a");
+		expect(await s.env()).toBe(marked);
+		expect(await s.store.of(s.clone)).toMatchObject({ isLeased: true, holders: [{ sessionId: "worker-b", lease: "l-9" }] });
+		await s.databases.release(s.tend.requests, "worker-b");
+		expect(await s.env()).toBe("OPENAI_API_KEY=sk-mine\n");
+		expect(await s.store.of(s.clone)).toBeUndefined();
 	});
 
 	test("the loop renews every standing holder's leases once per ten minutes and forgets the answers", async () => {
@@ -487,7 +593,7 @@ describe("every loop pass", () => {
 		const s = await setup();
 		await writeFile(join(s.clone, ".env"), "SUPABASE_URL=http://original\n");
 		await s.configured("a");
-		const reader: DatabaseWritesReader = createDatabaseWrites({ root: s.state });
+		const reader: DatabaseWritesStore = createDatabaseWrites({ root: s.state });
 		await Promise.all([putClonesBack(reader, "worker-a"), s.configured("b", { ...CONNECT, apiUrl: "http://b" })]);
 		expect(await s.env()).toContain("# tend pantry lease b");
 		expect(await reader.list()).toMatchObject([{ lease: "b", isLeased: true, failures: 0 }]);
@@ -578,7 +684,7 @@ describe("every loop pass", () => {
 	test("a holder that left gives its leases back and its clone goes back, then the record is forgotten", async () => {
 		const reviewer = await scratch();
 		const s = await setup([{ sessionId: "reviewer", station: "prs", cwd: reviewer, repository: "monorepo" }]);
-		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", holder: { station: "prs", sessionId: "reviewer" }, connect: CONNECT } });
+		await s.kit.handle("pantry").open({ id: "configure-l-9", to: "workers", kind: "configure", input: { lease: "l-9", mode: "shared", holder: { station: "prs", sessionId: "reviewer" }, connect: CONNECT } });
 		await s.tick();
 		expect(await s.held("reviewer")).toMatchObject({ clone: reviewer, lease: "l-9", isLeased: true });
 		await s.tick();
@@ -594,7 +700,7 @@ describe("every loop pass", () => {
 describe("telling a holder its answer came late", () => {
 	test("a message that cannot be sent is reported, not dropped", async () => {
 		const s = await setup();
-		await s.databases.ask(s.tend.requests, "worker-a", "worker-a name", "shared");
+		await s.databases.ask(s.tend, "worker-a", "worker-a name", "shared");
 		const [lease] = s.kit.props("pantry").requests;
 		await s.kit.handle("pantry").settle({ id: lease!.id, refusal: "Pantry runs its 15 databases." });
 		s.tend.sessions.send = async () => { throw new Error("session worker-a is gone"); };

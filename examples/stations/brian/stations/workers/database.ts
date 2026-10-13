@@ -4,9 +4,10 @@ import type { StationRequest, Tend } from "tend";
 
 import { adapterFor, type DatabaseAdapter } from "./lib/database-adapters";
 import { cloneStateOf, databaseConfigDrift, restoreDatabaseConfig } from "./lib/database-config";
-import { configureClone, databaseRestoreChips, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
+import { addCloneHolder, canonicalClone, configureClone, databaseRestoreChips, withoutCloneHolder, type CloneRecord, type DatabaseWritesStore } from "./lib/database-writes";
 import { messageOf } from "./lib/errors";
 import type { ManagedCommandRunner } from "./lib/managed-command";
+import type { WorkerTend } from "./lib/worker-delegation";
 import {
 	configureAskOf,
 	DATABASE_CONFIGURE,
@@ -44,6 +45,8 @@ const POLL_MS = 2_000;
 export const DATABASE_WAIT_MS = 8 * 60_000;
 const RENEW_MS = 10 * 60_000;
 
+const HELD_ELSEWHERE = "One .env serves one database, and another Worker standing in this checkout holds it. Call database again: if this checkout's database cannot serve you, Workers stands you in a clone of your own.";
+
 const ordinal = (n: number): string => {
 	const teen = n % 100 >= 11 && n % 100 <= 13;
 	const suffix = teen ? "th" : ({ 1: "st", 2: "nd", 3: "rd" } as Record<number, string>)[n % 10] ?? "th";
@@ -63,6 +66,8 @@ export const createDatabases = (deps: {
 	workers: string;
 	holderOf(sessionId: string): Promise<DatabaseHolder | null>;
 	liveHolders(): Promise<string[]>;
+	/** Stands the Worker in a checkout of its own; the answer's sentence says where it stands and why. */
+	ownCheckout(tend: WorkerTend, sessionId: string): Promise<{ note: string }>;
 	writes: DatabaseWritesStore;
 	adapters: readonly DatabaseAdapter[];
 	report: (line: string) => void;
@@ -79,11 +84,25 @@ export const createDatabases = (deps: {
 		const adapter = holder.repository === undefined ? undefined : adapterFor(holder.repository, adapters);
 		if (adapter === undefined) {
 			throw new Error(holder.repository === undefined
-				? "This Worker works in a shared checkout; Pantry databases are for Workers in their own clone."
+				? "This checkout is not one of Tend's managed clones, so Workers cannot tell which repository's database keys to write. Delegate a Worker into a clone of its own and run this there."
 				: `No database adapter for repository ${holder.repository}; add one beside lib/database-adapters/monorepo.ts.`);
 		}
 		return adapter;
 	};
+
+	const standingOthers = async (record: CloneRecord | undefined, clone: string, sessionId: string): Promise<string[]> => {
+		if (record === undefined || !record.isLeased) return [];
+		const others: string[] = [];
+		for (const held of record.holders) {
+			if (held.sessionId === sessionId) continue;
+			const standing = await deps.holderOf(held.sessionId);
+			if (standing !== null && (await canonicalClone(standing.cwd)) === clone) others.push(held.sessionId);
+		}
+		return others;
+	};
+
+	const sameConnect = (held: DatabaseConnect | null, asked: DatabaseConnect): boolean =>
+		held !== null && held.apiUrl === asked.apiUrl && held.dbUrl === asked.dbUrl && held.anonKey === asked.anonKey && held.serviceRoleKey === asked.serviceRoleKey;
 
 	const configureOne = async (requests: Requests, request: StationRequest): Promise<void> => {
 		if (request.from.kind !== "station" || request.from.stationId !== deps.pantry) {
@@ -95,7 +114,17 @@ export const createDatabases = (deps: {
 			const ask = configureAskOf(request.input);
 			const holder = await deps.holderOf(ask.holder.sessionId);
 			if (holder === null) throw new Error(`Session ${ask.holder.sessionId} is not a Worker standing in a checkout here.`);
-			answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, now, deps.newId) };
+			const clone = await canonicalClone(holder.cwd);
+			const record = await deps.writes.of(clone);
+			const others = await standingOthers(record, clone, holder.sessionId);
+			if (others.length === 0) {
+				answer = { result: await configureClone(deps.writes, holder.sessionId, holder.cwd, adapterOf(holder), ask.lease, ask.connect, ask.mode, now, deps.newId) };
+			} else if (record !== undefined && record.mode === "shared" && sameConnect(record.connect, ask.connect)) {
+				await addCloneHolder(deps.writes, clone, { sessionId: holder.sessionId, lease: ask.lease }, now);
+				answer = { result: { file: record.file, keys: [...adapterOf(holder).keys] } };
+			} else {
+				throw new Error(HELD_ELSEWHERE);
+			}
 		} catch (error) {
 			answer = { refusal: messageOf(error) };
 		}
@@ -108,16 +137,30 @@ export const createDatabases = (deps: {
 		for (const request of pending.filter(isServed)) await configureOne(requests, request);
 	};
 
-	const ask = async (requests: Requests, sessionId: string, name: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
+	const ask = async (tend: WorkerTend, sessionId: string, name: string, mode: LeaseMode): Promise<DatabaseAnswer> => {
+		const requests = tend.requests;
 		const holder = await deps.holderOf(sessionId);
-		if (holder === null) throw new Error("Only a Worker standing in its own checkout asks for a database.");
+		if (holder === null) throw new Error("Only a Worker standing in a checkout here asks for a database.");
 		adapterOf(holder);
+		const clone = await canonicalClone(holder.cwd);
+		const record = await deps.writes.of(clone);
+		const others = await standingOthers(record, clone, sessionId);
+		const sharing = others.length > 0 && mode === "shared" && record?.mode === "shared";
+		let served = holder;
+		let note: string | undefined;
+		if (others.length > 0 && !sharing) {
+			note = (await deps.ownCheckout(tend, sessionId)).note;
+			const moved = await deps.holderOf(sessionId);
+			if (moved === null) throw new Error("The Worker stood in a clone of its own is not standing there.");
+			served = moved;
+			adapterOf(served);
+		}
 		const id = leaseRequestId(mode, sessionId);
 		active.add(id);
 		try {
 			const [standing] = (await requests.list({ id })).requests;
 			if (standing !== undefined && standing.outcome.state !== "pending") await requests.forget({ id });
-			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(holder.cwd, "supabase"), mode, holder: { station: holder.station, sessionId, name } } });
+			await requests.open({ id, to: deps.pantry, kind: PANTRY_LEASE, input: { kind: "supabase", source: join(served.cwd, "supabase"), mode, holder: { station: served.station, sessionId, name } } });
 			const deadline = now() + waitMs;
 			for (;;) {
 				const [request] = (await requests.list({ id })).requests;
@@ -129,10 +172,14 @@ export const createDatabases = (deps: {
 				if (request.outcome.state === "settled") {
 					await requests.forget({ id });
 					const leased = leasedOf(request.outcome.result);
-					return { state: "ready", ...leased, text: `Database ready (${leased.mode}): ${leased.configured.file} now points at ${leased.connect.dbUrl} (API ${leased.connect.apiUrl}).` };
+					const text = sharing
+						? `Database ready (shared): ${leased.configured.file} already points at ${leased.connect.dbUrl} (API ${leased.connect.apiUrl}) — the database every Worker standing in this checkout uses.`
+						: `${note === undefined ? "" : `${note} `}Database ready (${leased.mode}): ${leased.configured.file} now points at ${leased.connect.dbUrl} (API ${leased.connect.apiUrl}).`;
+					return { state: "ready", ...leased, text };
 				}
 				if (now() >= deadline) {
-					return { state: "waiting", text: `Pantry has not answered in ${Math.round(waitMs / 60_000)} minutes: your database is still starting or waiting for room. Call database again to keep your place; if it comes first, you get a message.` };
+					const waiting = `Pantry has not answered in ${Math.round(waitMs / 60_000)} minutes: your database is still starting or waiting for room. Call database again to keep your place; if it comes first, you get a message.`;
+					return { state: "waiting", text: note === undefined ? waiting : `${note} ${waiting}` };
 				}
 				await configure(requests, (await requests.list()).requests, sessionId);
 				await sleep(POLL_MS);
@@ -142,9 +189,12 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const ended = async (records: readonly CloneRecord[]): Promise<void> => {
-		for (const record of records.filter((candidate) => candidate.isLeased)) await deps.writes.put({ ...record, isLeased: false });
-		for (const record of records) await putBack({ ...record, isLeased: false });
+	const ended = async (records: readonly CloneRecord[], sessionId: string): Promise<void> => {
+		for (const record of records) {
+			const rest = withoutCloneHolder(record, sessionId);
+			if (rest === null) await endRecord(record);
+			else await deps.writes.put(rest);
+		}
 	};
 
 	const putBack = async (record: CloneRecord): Promise<void> => {
@@ -159,15 +209,20 @@ export const createDatabases = (deps: {
 		}
 	};
 
-	const recordsOf = async (holder: string): Promise<CloneRecord[]> => (await deps.writes.list()).filter((record) => record.holder === holder);
+	const endRecord = async (record: CloneRecord): Promise<void> => {
+		if (record.isLeased) await deps.writes.put({ ...record, isLeased: false });
+		await putBack({ ...record, isLeased: false });
+	};
 
-	const restore = (sessionId: string): Promise<void> => deps.writes.serial(async () => ended(await recordsOf(sessionId)));
+	const recordsOf = async (holder: string): Promise<CloneRecord[]> => (await deps.writes.list()).filter((record) => record.holders.some((held) => held.sessionId === holder));
+
+	const restore = (sessionId: string): Promise<void> => deps.writes.serial(async () => ended(await recordsOf(sessionId), sessionId));
 
 	const release = (requests: Requests, sessionId: string): Promise<{ requested: true }> => deps.writes.serial(async () => {
 		try {
 			await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: sessionId } });
 		} finally {
-			await ended(await recordsOf(sessionId));
+			await ended(await recordsOf(sessionId), sessionId);
 		}
 		return { requested: true };
 	});
@@ -176,8 +231,14 @@ export const createDatabases = (deps: {
 		if (renew.outcome.state !== "settled") return;
 		const kept = new Set(renewedOf(renew.outcome.result).renewed);
 		const askedAt = Date.parse(renew.openedAt);
-		const isLapsed = (record: CloneRecord): boolean => record.isLeased && record.configuredAt < askedAt && !kept.has(record.lease);
-		await deps.writes.serial(async () => ended((await deps.writes.list()).filter(isLapsed)));
+		const isLapsed = (record: CloneRecord): boolean => record.isLeased && record.configuredAt < askedAt;
+		await deps.writes.serial(async () => {
+			for (const record of (await deps.writes.list()).filter(isLapsed)) {
+				const holders = record.holders.filter((holder) => kept.has(holder.lease));
+				if (holders.length === 0) await endRecord(record);
+				else await deps.writes.put({ ...record, holders });
+			}
+		});
 	};
 
 	const sweep = async (requests: Requests): Promise<void> => {
@@ -189,13 +250,13 @@ export const createDatabases = (deps: {
 				const before = observed.get(record.clone);
 				return before !== undefined && before.configurationToken === record.configurationToken;
 			};
-			const records = (await deps.writes.list()).filter(isObserved);
-			const gone = [...new Set(records.filter((record) => record.isLeased && !standing.has(record.holder)).map((record) => record.holder))];
-			for (const holder of gone) await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder } });
-			const hasEnded = (record: CloneRecord): boolean => !record.isLeased || gone.includes(record.holder);
-			for (const record of records) {
-				if (hasEnded(record)) await ended([record]);
+			for (const record of (await deps.writes.list()).filter(isObserved)) {
+				const gone = record.holders.filter((holder) => !standing.has(holder.sessionId));
+				const kept = record.holders.filter((holder) => standing.has(holder.sessionId));
+				if (record.isLeased) for (const holder of gone) await requests.open({ id: `release-${deps.newId()}`, to: deps.pantry, kind: PANTRY_RELEASE, input: { holder: holder.sessionId } });
+				if (kept.length === 0 || !record.isLeased) await endRecord(record);
 				else if ((await cloneStateOf(record)) === "missing") await deps.writes.drop(record.clone);
+				else if (gone.length > 0) await deps.writes.put({ ...record, holders: kept });
 			}
 		});
 	};

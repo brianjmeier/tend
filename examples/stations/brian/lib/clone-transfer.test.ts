@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { clonesOwnedBy, handingOver, registerArrival, settleHandovers, takingOver, type HandedClone } from "./clone-transfer";
+import { clonesOwnedBy, handingOver, registerArrival, settleHandovers, standInOwnClone, stoodInOwnClone, takingOver, type HandedClone, type OwnClone } from "./clone-transfer";
 import { repositoriesOf } from "./managed-repositories";
 import { createWorkerRoster, type RosterEntry } from "./worker-roster";
 
@@ -43,6 +43,23 @@ describe("the transfer seam", () => {
 			mode: "inherited", cwd: "/clones/w1", repository: "example-org/tend", branch: "main", clone: { namespace: "workers", slot: "w1" },
 		});
 		expect(handingOver(entry("w1", {})).workspace).toEqual({ mode: "shared", cwd: "/clones/w1" });
+	});
+});
+
+describe("a Worker's own clone", () => {
+	const OWN: OwnClone = { cwd: "/clones/own", repository: "example-org/tend", branch: "feat/x" };
+
+	test("standing a record in its own clone leaves the rest of the entry alone and sets an isolated workspace", () => {
+		const before = entry("w1", { sessionId: "sess-1", goal: "Ship it" });
+		expect(stoodInOwnClone(before, OWN)).toEqual({ ...before, workspace: { mode: "isolated", cwd: "/clones/own", repository: "example-org/tend", branch: "feat/x" } });
+	});
+
+	test("standing in a clone replaces the live entry's workspace, and a session standing nowhere answers null", async () => {
+		const roster = await rosterOf([entry("w1", { sessionId: "sess-1" }), entry("w2", { sessionId: "sess-2" })]);
+		const stood = await standInOwnClone(roster, "sess-1", OWN);
+		expect(stood?.workspace).toEqual({ mode: "isolated", cwd: "/clones/own", repository: "example-org/tend", branch: "feat/x" });
+		expect((await roster.entries())[1]!.workspace).toEqual({ mode: "isolated", cwd: "/clones/w2", repository: "example-org/tend", branch: "main" });
+		expect(await standInOwnClone(roster, "sess-9", OWN)).toBeNull();
 	});
 });
 

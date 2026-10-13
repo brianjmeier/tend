@@ -4,7 +4,8 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { createManagedWorkspaces, type ManagedWorkspaces } from "./managed-workspaces";
+import { createManagedWorkspaces, repositoryOfCheckout, type ManagedWorkspaces } from "./managed-workspaces";
+import type { ManagedRepositories } from "./managed-repositories";
 import { createWorkspaceStorage } from "./workspace-storage";
 
 const shell = async (argv: readonly string[], cwd: string, env: Readonly<Record<string, string>> = {}): Promise<string> => {
@@ -114,5 +115,74 @@ describe("inspectCleanup", () => {
 		await writeFile(join(checkout, "README.md"), "stashed\n");
 		await shell(["git", "stash", "-q"], checkout, authored);
 		expect(await verdict(slot)).toEqual({ status: "preserved", fragment: "local commits outside origin" });
+	});
+});
+
+describe("repositoryOfCheckout", () => {
+	let scratch = "";
+	let storage: ReturnType<typeof createWorkspaceStorage>;
+	let repositories: ManagedRepositories;
+	let workspaces: ManagedWorkspaces;
+
+	beforeAll(async () => {
+		scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-checkout-")));
+		const seed = join(scratch, "seed");
+		const origin = join(scratch, "origin.git");
+		await mkdir(seed);
+		await shell(["git", "init", "-q", "-b", "main"], seed);
+		await writeFile(join(seed, "README.md"), "main\n");
+		await shell(["git", "add", "."], seed);
+		await shell(["git", "commit", "-q", "-m", "main"], seed, authored);
+		await shell(["git", "clone", "-q", "--bare", seed, origin], scratch);
+		await mkdir(join(scratch, "root"), { mode: 0o700 });
+		repositories = { tend: { origin: `file://${origin}`, defaultBranch: "main" } };
+		let temporaryId = 0;
+		storage = createWorkspaceStorage(() => `temporary-${++temporaryId}`);
+		workspaces = createManagedWorkspaces({
+			namespace: "workers",
+			root: join(scratch, "root"),
+			home: scratch,
+			storage,
+			host: { manage: () => Promise.reject(new Error("This checkout fixture admits no background work.")) },
+			report: outcome => { if ("error" in outcome) throw outcome.error; },
+			repositories,
+			runner: {
+				run: async (argv, options = {}) => {
+					const child = Bun.spawn([...argv], { cwd: options.cwd ?? scratch, env: { ...process.env, ...authored }, stdout: "pipe", stderr: "pipe" });
+					const [stdout, stderr, exitCode] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
+					return { exitCode, stdout, stderr };
+				},
+			},
+		});
+	});
+
+	afterAll(async () => {
+		await rm(scratch, { recursive: true, force: true });
+	});
+
+	test("a checkout a managed workspace prepared answers its repository name", async () => {
+		const slot = "11111111-1111-4111-8111-111111111111";
+		const { checkout } = await workspaces.prepare({ slot, repository: "tend", warmSpare: false });
+		expect(await repositoryOfCheckout(storage, repositories, checkout)).toBe("tend");
+	});
+
+	test("a checkout with no metadata beside it answers undefined instead of throwing", async () => {
+		const bare = join(scratch, "bare", "checkout");
+		await mkdir(bare, { recursive: true, mode: 0o700 });
+		expect(await repositoryOfCheckout(storage, repositories, bare)).toBeUndefined();
+	});
+
+	test("a checkout whose metadata names a repository outside the catalog answers undefined", async () => {
+		const slot = "22222222-2222-4222-8222-222222222222";
+		const destination = join(scratch, "root", slot);
+		await mkdir(join(destination, "checkout"), { recursive: true, mode: 0o700 });
+		await storage.writeMetadata(join(destination, "metadata.json"), { version: 1, slot, repository: "elsewhere", origin: `file://${join(scratch, "origin.git")}`, branch: "main", head: "0".repeat(40) });
+		expect(await repositoryOfCheckout(storage, repositories, join(destination, "checkout"))).toBeUndefined();
+	});
+
+	test("a directory that is not named checkout answers undefined", async () => {
+		const plain = join(scratch, "plain");
+		await mkdir(plain, { recursive: true, mode: 0o700 });
+		expect(await repositoryOfCheckout(storage, repositories, plain)).toBeUndefined();
 	});
 });

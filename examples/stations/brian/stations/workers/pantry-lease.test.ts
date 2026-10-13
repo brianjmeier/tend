@@ -9,6 +9,7 @@ import { requestTestKit, testClock } from "tend/testing";
 import { createDatabases, DATABASE_WAIT_MS } from "./database";
 import { DATABASE_ADAPTERS } from "./lib/database-adapters";
 import { createDatabaseWrites } from "./lib/database-writes";
+import type { WorkerTend } from "./lib/worker-delegation";
 import type { SupabaseDriver } from "../pantry/kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, type PoolState } from "../pantry/pool";
 
@@ -61,6 +62,7 @@ const world = async () => {
 	};
 
 	let standing = [{ sessionId: "worker-a", station: "workers", cwd: clone, repository: "monorepo" }];
+	const stand = (sessionId: string) => { standing = [...standing, { sessionId, station: "workers", cwd: clone, repository: "monorepo" }]; };
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
 		waitMs: DATABASE_WAIT_MS,
@@ -69,6 +71,7 @@ const world = async () => {
 		workers: "workers",
 		holderOf: async (sessionId) => standing.find((holder) => holder.sessionId === sessionId) ?? null,
 		liveHolders: async () => standing.map((holder) => holder.sessionId),
+		ownCheckout: async () => { throw new Error("This fixture prepares no clone of its own."); },
 		writes: createDatabaseWrites({ root: state }),
 		sleep: async (ms) => { await clock.advance(ms); await pantryPass(); },
 		now: clock.now,
@@ -79,13 +82,14 @@ const world = async () => {
 		standing = standing.filter((holder) => holder.sessionId !== sessionId);
 		await pantryPass();
 	};
-	return { kit, databases, archive, started, pool: () => pool, env: () => readFile(join(clone, ".env"), "utf8") };
+	const tend = { requests: kit.handle("workers") } as unknown as WorkerTend;
+	return { kit, tend, databases, archive, stand, started, pool: () => pool, env: () => readFile(join(clone, ".env"), "utf8") };
 };
 
 test("a Worker's database: Pantry starts one with the Worker as holder, the clone's .env carries the lease, and the archive gives it back", async () => {
 	const w = await world();
 
-	const answer = await w.databases.ask(w.kit.handle("workers"), "worker-a", "worker-a name", "shared");
+	const answer = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared");
 
 	expect(answer).toMatchObject({ state: "ready", lease: "l-2", instance: "1", mode: "shared", configured: { file: ".env" } });
 	expect(w.started).toEqual(["pantry-1"]);
@@ -101,5 +105,32 @@ test("a Worker's database: Pantry starts one with the Worker as holder, the clon
 
 	expect(w.pool().leases).toEqual([]);
 	expect(w.pool().instances).toMatchObject([{ id: "1", dirty: true }]);
+	expect(await w.env()).toBe("OPENAI_API_KEY=sk-mine\n");
+});
+
+test("two Workers standing in one checkout share one database and one file, and the file goes back only when the last one leaves", async () => {
+	const w = await world();
+	w.stand("worker-b");
+
+	const first = await w.databases.ask(w.tend, "worker-a", "worker-a name", "shared");
+	expect(first).toMatchObject({ state: "ready", mode: "shared" });
+	const leased = await w.env();
+	expect(leased).toContain("# tend pantry lease l-2");
+
+	const second = await w.databases.ask(w.tend, "worker-b", "worker-b name", "shared");
+	expect(second).toMatchObject({ state: "ready", mode: "shared" });
+	expect(second.text).toContain("the database every Worker standing in this checkout uses");
+	expect(await w.env()).toBe(leased);
+
+	expect(w.started).toEqual(["pantry-1"]);
+	expect(w.pool().instances).toHaveLength(1);
+	expect(w.pool().leases).toHaveLength(2);
+
+	await w.archive("worker-a");
+	expect(await w.env()).toBe(leased);
+	expect(w.pool().leases).toMatchObject([{ instance: "1", holder: { sessionId: "worker-b" } }]);
+
+	await w.archive("worker-b");
+	expect(w.pool().leases).toEqual([]);
 	expect(await w.env()).toBe("OPENAI_API_KEY=sk-mine\n");
 });

@@ -24,6 +24,22 @@ export const handingOver = (entry: RosterEntry): RosterEntry => {
 	return { ...entry, workspace: { mode: "shared", cwd: workspace.cwd } };
 };
 
+export type OwnClone = Pick<HandedClone, "cwd" | "repository" | "branch">;
+
+/** A Worker stood in a clone of its own: the checkout Workers prepared, on the branch it was cloned from. */
+export const stoodInOwnClone = (entry: RosterEntry, own: OwnClone): RosterEntry => ({
+	...entry,
+	workspace: { mode: "isolated", cwd: own.cwd, repository: own.repository, branch: own.branch },
+});
+
+export const standInOwnClone = (roster: Pick<WorkerRoster, "mutate">, sessionId: string, own: OwnClone): Promise<RosterEntry | null> =>
+	roster.mutate((entries) => {
+		const standing = entries.find((entry) => entry.archived !== true && entry.sessionId === sessionId);
+		if (standing === undefined) return { entries, result: null };
+		const stood = stoodInOwnClone(standing, own);
+		return { entries: entries.map((entry) => (entry === standing ? stood : entry)), result: stood };
+	});
+
 /** A frontline record for a session that works in a checkout: where a peer's record owns that checkout's clone,
  *  `settleHandovers` takes it over on the next reconcile. */
 export const frontlineIn = ({ slot, sessionId, origin, goal, cwd }: Pick<RosterEntry, "slot" | "origin" | "goal"> & { sessionId: string; cwd: string }): RosterEntry => ({

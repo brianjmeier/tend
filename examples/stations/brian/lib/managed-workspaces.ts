@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 import { CLONE_RETENTION, couldNotVerify, type CloneRetention } from "./clone-retention";
 import { dropServiceData, stopServicesIn } from "./clone-services";
@@ -75,6 +75,20 @@ export const deterministicSlot = (seed: string): string => {
 
 const CONTROL = /[\u0000-\u0020\u007f]/;
 const ROOT_ERROR = "The managed workspace root is not private owned state.";
+
+export const repositoryOfCheckout = async (
+	storage: Pick<WorkspaceStorage, "readOwnedMetadata">,
+	repositories: ManagedRepositories,
+	checkout: string,
+): Promise<ManagedRepository | undefined> => {
+	if (basename(checkout) !== "checkout") return undefined;
+	try {
+		const metadata = await storage.readOwnedMetadata(join(dirname(checkout), "metadata.json"), basename(dirname(checkout)), repositories);
+		return metadata.repository;
+	} catch {
+		return undefined;
+	}
+};
 
 const REBUILDABLE = new Set([
 	"node_modules", ".cache", "dist", "build", "out", "target", "coverage",

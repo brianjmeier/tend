@@ -9,7 +9,7 @@ import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
-import { databaseWritesOf, putClonesBack, type DatabaseWritesReader } from "./lib/database-writes";
+import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { BABYSIT_KINDS, babysittingOf, registerBabysitter } from "./lib/babysit";
@@ -84,7 +84,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
 	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
-	const databaseWrites: DatabaseWritesReader = databaseWritesOf(profile, environment);
+	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);

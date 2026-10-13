@@ -27,8 +27,11 @@ import { type WorkerCard, type WorkerRegion, type WorkersProjection, type Worker
 import { folderActions } from "./folder-actions";
 import { babysittingOf } from "./lib/babysit";
 import { settingsOf as prsSettingsOf } from "./lib/prs-settings";
-import { deterministicSlot, isManagedRepository, type ManagedRepository } from "./lib/managed-workspaces";
+import { deterministicSlot, isManagedRepository, repositoryOfCheckout, type ManagedRepository } from "./lib/managed-workspaces";
 import { currentBranch, trackingRef } from "./lib/git-branch";
+import { createOwnCheckouts } from "./lib/own-checkout";
+import { createWorkCarrier } from "./lib/carry-work";
+import type { ManagedCommandRunner } from "./lib/managed-command";
 import { DELEGATE, launchRequested } from "./lib/delegate-requests";
 import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests";
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
@@ -44,9 +47,9 @@ import { monitorsChip, type MonitorFacts } from "./monitors/monitor-facts";
 import { createMonitorRunner } from "./monitors/monitor-runner";
 import type { WorkflowProfile } from "./lib/workflow-profile";
 import { LOGIN_NOT_CONFIGURED } from "./lib/workflow-settings";
-import { projectWorkers, workerCard } from "./lib/worker-delegation";
+import { projectWorkers, workerCard, type WorkerTend } from "./lib/worker-delegation";
 import { DRAFT_GOAL } from "./lib/worker-drafts";
-import { admissionPolicyOf, createProfileWorkers, defineWorkerStation } from "./lib/profile-workers";
+import { admissionPolicyOf, createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
 import { answerIn, askActions } from "./lib/asks-actions";
 import type { Ask } from "./lib/asks";
 import { asksPath, asksRecord } from "./lib/asks-record";
@@ -185,10 +188,17 @@ const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionI
 	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }] });
 };
 
+export type WorkerSeams = {
+	workspacesFor?: ProfileWorkersOptions["workspacesFor"];
+	/** The runner the station's own git facts go through; the profile's by default. */
+	commands?(tend: WorkerTend): ManagedCommandRunner;
+};
+
 export const createWorkersStation = (
 	profile: WorkflowProfile,
 	io: WorkersIo,
 	steward: StewardRule = () => false,
+	seams: WorkerSeams = {},
 ) => {
 	const id = profile.state.stationId("workers");
 	const { environment } = io;
@@ -203,6 +213,7 @@ export const createWorkersStation = (
 		now,
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
+		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
@@ -279,18 +290,27 @@ export const createWorkersStation = (
 
 	const prsRoster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog });
 	const standingIn = async (): Promise<DatabaseHolder[]> => {
-		const holders: DatabaseHolder[] = [];
+		const holders = new Map<string, DatabaseHolder>();
 		for (const [station, held] of [[id, roster], [prsId, prsRoster]] as const) {
 			for (const entry of await held.entries()) {
 				const workspace = entry.workspace;
 				if (entry.archived !== true && entry.sessionId !== undefined && workspace !== undefined && "cwd" in workspace) {
-					holders.push({ sessionId: entry.sessionId, station, cwd: workspace.cwd, ...(workspace.mode === "isolated" ? { repository: workspace.repository } : {}) });
+					const repository = workspace.mode === "isolated" || workspace.mode === "inherited" ? workspace.repository : undefined;
+					const found = holders.get(entry.sessionId);
+					if (found === undefined) holders.set(entry.sessionId, { sessionId: entry.sessionId, station, cwd: workspace.cwd, ...(repository === undefined ? {} : { repository }) });
+					else if (found.repository === undefined && repository !== undefined) holders.set(entry.sessionId, { ...found, repository });
 				}
 			}
 		}
-		return holders;
+		return [...holders.values()];
 	};
-	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => (await standingIn()).find((holder) => holder.sessionId === sessionId) ?? null;
+	const holderOf = async (sessionId: string): Promise<DatabaseHolder | null> => {
+		const holder = (await standingIn()).find((candidate) => candidate.sessionId === sessionId);
+		if (holder === undefined) return null;
+		if (holder.repository !== undefined) return holder;
+		const repository = await repositoryOfCheckout(profile.execution.workspaceStorage, profile.repositories.catalog, holder.cwd);
+		return repository === undefined ? holder : { ...holder, repository };
+	};
 	const databases = createDatabases({
 		adapters: DATABASE_ADAPTERS,
 		waitMs: DATABASE_WAIT_MS,
@@ -299,6 +319,18 @@ export const createWorkersStation = (
 		workers: id,
 		holderOf,
 		liveHolders: async () => [...new Set((await standingIn()).map((holder) => holder.sessionId))],
+		ownCheckout: async (tend, sessionId) => {
+			const commands = seams.commands?.(tend) ?? profile.execution.commands(tend);
+			const carrier = createWorkCarrier({ runner: commands });
+			return createOwnCheckouts({
+				roster,
+				commands,
+				storage: profile.execution.workspaceStorage,
+				catalog: profile.repositories.catalog,
+				ownClone: (slot, repository, branch) => cloneFor(tend, slot, repository, branch),
+				carry: (from, to) => carrier.into(from, to),
+			}).give(sessionId);
+		},
 		writes: databaseWritesOf(profile, environment),
 		newId: io.newId,
 		sleep,
@@ -315,7 +347,7 @@ export const createWorkersStation = (
 							const sessionId = agentSessionOf(ctx.caller, "A database is asked for by the Worker that needs it.");
 							const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 							const name = session === undefined ? sessionId : session.displayName.trim() === "" ? session.callsign : session.displayName;
-							return databases.ask(tend.requests, sessionId, name, modeOf(input.mode));
+							return databases.ask(tend, sessionId, name, modeOf(input.mode));
 						},
 					},
 					releaseDatabase: {

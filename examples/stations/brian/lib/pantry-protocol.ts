@@ -24,7 +24,7 @@ export type Released = { released: string[] };
 export type RenewAsk = { holders: string[] };
 export type Renewed = { renewed: string[] };
 
-export type ConfigureAsk = { lease: string; holder: Holder; connect: DatabaseConnect };
+export type ConfigureAsk = { lease: string; mode: LeaseMode; holder: Holder; connect: DatabaseConnect };
 
 export const leaseRequestId = (mode: LeaseMode, sessionId: string): string => `lease-${mode}-${sessionId}`;
 
@@ -67,8 +67,8 @@ export const renewedOf = (value: unknown): Renewed => {
 };
 
 export const configureAskOf = (value: unknown): ConfigureAsk => {
-	if (!isRecord(value) || !isWord(value.lease) || !isHolder(value.holder) || !isConnect(value.connect)) throw new Error("Workers reads a configure as { lease, holder, connect }.");
-	return { lease: value.lease, holder: holderFrom(value.holder), connect: value.connect };
+	if (!isRecord(value) || !isWord(value.lease) || !isMode(value.mode) || !isHolder(value.holder) || !isConnect(value.connect)) throw new Error("Workers reads a configure as { lease, mode, holder, connect }.");
+	return { lease: value.lease, mode: value.mode, holder: holderFrom(value.holder), connect: value.connect };
 };
 
 export const configuredOf = (value: unknown): Configured => {

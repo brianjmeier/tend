@@ -4,7 +4,7 @@ Keeps the databases Workers eat from (`backlog/pantry/design.md`). A Worker
 calls Workers' `database` tool; Workers opens a `lease` request here; Pantry
 reuses the shared Supabase instance of the same schema or starts one from
 its own workdir, asks Workers back with a `configure` request (the clone's
-owner writes the clone's `.env` through the repository's adapter), and
+holder writes the clone's `.env` through the repository's adapter), and
 answers the lease with the connect info.
 
 - **Instances** run from `~/.local/state/tend/pantry/instances/<id>/supabase`,
@@ -19,6 +19,13 @@ answers the lease with the connect info.
   migrations, the seed files `[db.seed]` names, and the functions.
 - **Leases** are `shared` (one instance per digest) or `isolated` (its own
   instance, dropped with the lease). One lease per holder and mode.
+- **One checkout, many Workers** — a checkout's `.env` serves every Worker
+  standing in it: a second `shared` ask lands on that one database with its own
+  lease, and the file goes back only when the last of them has gone. A Worker
+  whose database cannot be shared (it asked `isolated`, or the file points at
+  somebody's private instance) is stood in a clone of its own first, carrying
+  the work it had not committed. A checkout Workers cannot name is the ask that
+  is still refused (no roster record, no managed-clone metadata).
 - **Cap** — at most `maxInstances` (15) running; past it a lease waits in
   line (the Worker's card says so) and is refused after 10 minutes. An idle
   shared instance is stopped to make room.

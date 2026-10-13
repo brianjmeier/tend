@@ -166,7 +166,7 @@ describe("a lease", () => {
 		expect(w.calls).toEqual(["prepare pantry-1 block 0", "up pantry-1"]);
 		expect(queued.instances).toMatchObject([{ id: "1", mode: "shared", state: "starting" }]);
 		await w.pass();
-		expect(w.kit.props("workers").requests).toMatchObject([{ kind: "configure", from: { kind: "station", stationId: "pantry" }, input: { holder: { sessionId: "worker-a" }, connect: { apiUrl: "http://127.0.0.1:55121" } } }]);
+		expect(w.kit.props("workers").requests).toMatchObject([{ kind: "configure", from: { kind: "station", stationId: "pantry" }, input: { mode: "shared", holder: { sessionId: "worker-a" }, connect: { apiUrl: "http://127.0.0.1:55121" } } }]);
 		expect(w.outcomeOf("worker-a")).toEqual({ state: "pending" });
 		await w.configure();
 		await w.pass();

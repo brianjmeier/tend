@@ -5,14 +5,19 @@ import { resolve } from "node:path";
 import type { DatabaseAdapter } from "./database-adapters";
 import { planDatabaseConfig, restoreDatabaseConfig, writeDatabaseConfig, type CloneBaseline } from "./database-config";
 import { isRecord } from "./decode";
-import type { Configured, DatabaseConnect } from "./pantry-protocol";
+import { isConnect, type Configured, type DatabaseConnect, type LeaseMode } from "./pantry-protocol";
 import { listShapeOf } from "./private-list";
 import { createPrivateList, defaultRosterRoot } from "./worker-roster";
 import type { WorkflowProfile } from "./workflow-profile";
 
+export type CloneHolder = { sessionId: string; lease: string };
+
 export type CloneRecord = CloneBaseline & {
 	holder: string;
 	lease: string;
+	holders: readonly CloneHolder[];
+	mode: LeaseMode | null;
+	connect: DatabaseConnect | null;
 	isLeased: boolean;
 	configuredAt: number;
 	configurationToken: string | null;
@@ -37,6 +42,7 @@ const SHAPE_ERROR = "Workers' record of Pantry's writes is not readable.";
 const isText = (value: unknown): value is string => typeof value === "string";
 const isLines = (value: unknown): boolean => Array.isArray(value) && value.every(isText);
 const isKeyBaseline = (value: unknown): boolean => isRecord(value) && isLines(value.original) && isLines(value.written);
+const isCloneHolder = (value: unknown): boolean => isRecord(value) && isText(value.sessionId) && value.sessionId !== "" && isText(value.lease) && value.lease !== "";
 
 const cloneRecord = (value: unknown): CloneRecord => {
 	if (
@@ -48,7 +54,14 @@ const cloneRecord = (value: unknown): CloneRecord => {
 	}
 	const configurationToken = Object.hasOwn(value, "configurationToken") ? value.configurationToken : null;
 	if (configurationToken !== null && (!isText(configurationToken) || configurationToken === "")) throw new Error(SHAPE_ERROR);
-	return { ...value, configurationToken } as CloneRecord;
+	const holders = Object.hasOwn(value, "holders") ? value.holders : [{ sessionId: value.holder, lease: value.lease }];
+	if (!Array.isArray(holders) || !holders.every(isCloneHolder)) throw new Error(SHAPE_ERROR);
+	const mode = Object.hasOwn(value, "mode") ? value.mode : null;
+	if (mode !== null && mode !== "shared" && mode !== "isolated") throw new Error(SHAPE_ERROR);
+	const connect = Object.hasOwn(value, "connect") ? value.connect : null;
+	if (connect !== null && !isConnect(connect)) throw new Error(SHAPE_ERROR);
+	const parsed = { ...value, configurationToken } as CloneRecord;
+	return { ...parsed, holders, mode, connect };
 };
 
 const TRANSITIONS_KEY = Symbol.for("tend.userland.database-writes.transitions");
@@ -96,23 +109,41 @@ export const databaseWritesOf = (profile: WorkflowProfile, environment: Readonly
 
 export const canonicalClone = (cwd: string): Promise<string> => realpath(cwd).catch(() => cwd);
 
-export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, now: () => number, newId: () => string): Promise<Configured> => store.serial(async () => {
+export const configureClone = (store: DatabaseWritesStore, holder: string, cwd: string, adapter: DatabaseAdapter, lease: string, connect: DatabaseConnect, mode: LeaseMode, now: () => number, newId: () => string): Promise<Configured> => store.serial(async () => {
 	const clone = await canonicalClone(cwd);
 	const plan = await planDatabaseConfig(clone, adapter, lease, connect, await store.of(clone));
-	await store.put({ ...plan.baseline, holder, lease, isLeased: true, configuredAt: now(), configurationToken: newId(), failures: 0 });
+	await store.put({ ...plan.baseline, holder, lease, holders: [{ sessionId: holder, lease }], mode, connect, isLeased: true, configuredAt: now(), configurationToken: newId(), failures: 0 });
 	await writeDatabaseConfig(plan);
 	return plan.configured;
 });
 
-export const putClonesBack = (records: DatabaseWritesReader, holder: string): Promise<void> => records.serial(async () => {
-	for (const record of (await records.list()).filter((candidate) => candidate.holder === holder)) await restoreDatabaseConfig(record);
+export const addCloneHolder = (store: DatabaseWritesStore, clone: string, holder: CloneHolder, now: () => number): Promise<CloneRecord> => store.serial(async () => {
+	const record = await store.of(clone);
+	if (record === undefined) throw new Error(`No record of what Pantry wrote in ${clone}.`);
+	const others = record.holders.filter((candidate) => candidate.sessionId !== holder.sessionId);
+	const next: CloneRecord = { ...record, holders: [...others, holder], configuredAt: now() };
+	await store.put(next);
+	return next;
+});
+
+export const withoutCloneHolder = (record: CloneRecord, sessionId: string): CloneRecord | null => {
+	const holders = record.holders.filter((holder) => holder.sessionId !== sessionId);
+	return holders.length === 0 ? null : { ...record, holders };
+};
+
+export const putClonesBack = (records: DatabaseWritesStore, holder: string): Promise<void> => records.serial(async () => {
+	for (const record of (await records.list()).filter((candidate) => candidate.holders.some((held) => held.sessionId === holder))) {
+		const rest = withoutCloneHolder(record, holder);
+		if (rest === null) await restoreDatabaseConfig(record);
+		else await records.put(rest);
+	}
 });
 
 export const databaseRestoreChips = (records: readonly CloneRecord[]): ReadonlyMap<string, string> => {
 	const chips = new Map<string, string>();
 	for (const record of records) {
 		if (!record.isLeased && record.failures >= 3 && record.failure !== undefined) {
-			chips.set(record.holder, `needs you: its clone's .env would not go back after Pantry (${record.failure})`);
+			for (const holder of record.holders) chips.set(holder.sessionId, `needs you: its clone's .env would not go back after Pantry (${record.failure})`);
 		}
 	}
 	return chips;

@@ -1,4 +1,4 @@
-import type { AgentModel } from "tend";
+import type { AgentModel, Tend } from "tend";
 import type { Card } from "./card";
 import type { ManagedCommandHost } from "./managed-command";
 import type { WorkerTranscript } from "./worker-diagnostics";
@@ -20,6 +20,7 @@ export type MailAuthor =
 	{ kind: "user" } | { kind: "agent"; sessionId: string } | { kind: "station"; stationId: string };
 
 export interface WorkerTend extends ManagedCommandHost {
+	requests: Tend["requests"];
 	stations?: {
 		models(input: { stationId: string; program: string }): Promise<{
 			models: unknown; thinkingLevels: unknown;

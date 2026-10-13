@@ -2,7 +2,7 @@ import { stationIoFixture } from "../../testing/station-io";
 
 import { testClock } from "../../../../../packages/protocol/src/test-clock"
 import { afterEach, beforeEach, expect, test } from "bun:test"
-import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { stateRoot } from "./lib/private-state"
@@ -11,7 +11,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
 
 import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
-import { createWorkersStation, MESSAGE_GONE, type WorkerRegion } from "./station"
+import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
@@ -23,6 +23,10 @@ import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
 import { configureClone, databaseWritesOf } from "./lib/database-writes"
 import { monorepo } from "./lib/database-adapters/monorepo"
+import { leaseRequestId } from "./lib/pantry-protocol"
+import { DATABASE_WAIT_MS } from "./database"
+import type { ManagedCommandRunner } from "./lib/managed-command"
+import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 
 const garbage: string[] = []
 afterEach(() => {
@@ -37,7 +41,10 @@ const START = Date.parse("2026-10-02T12:00:00.000Z")
 let environment: Readonly<Record<string, string>> = {}
 beforeEach(() => { environment = { XDG_STATE_HOME: temp("tend-state-") } })
 const noFetch = (async () => { throw new Error("The Workers suite makes no HTTP call.") }) as unknown as typeof fetch
-const io = () => ({ ...stationIoFixture().io, environment })
+const io = () => {
+  const fixture = stationIoFixture()
+  return { ...fixture.io, environment, clock: fixture.clock }
+}
 
 const work = (): WorkflowProfile => createWorkersProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
 const noAgentChoice: ActionProps["agentChoice"] = { kind: "not-requested" }
@@ -45,10 +52,10 @@ const agentChoiceFor = (program: string): ActionProps["agentChoice"] => ({ kind:
   program: { id: program, label: program }, model: { kind: "unknown" }, effort: { kind: "unknown" },
 } })
 
-const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal") => {
+const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.internal", sessionMachine = "brian@dev.internal", seams: WorkerSeams = {}) => {
   environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
   const stationIo = io()
-  const station = createWorkersStation(profile, stationIo)
+  const station = createWorkersStation(profile, stationIo, undefined, seams)
   const kit = conversationTestKit()
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
@@ -76,7 +83,11 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const foreign = await spawn("Dragged in")
   const unrostered = await spawn("Nobody's")
   const clone = temp("tend-clone-")
-  const checkout = temp("tend-shared-")
+  const sharedRoot = temp("tend-shared-")
+  const sharedSlot = "55555555-5555-4555-8555-555555555555"
+  const checkout = join(sharedRoot, sharedSlot, "checkout")
+  mkdirSync(checkout, { recursive: true, mode: 0o700 })
+  await stationIo.workspaceStorage.writeMetadata(join(sharedRoot, sharedSlot, "metadata.json"), { version: 1, slot: sharedSlot, repository: "monorepo", origin: EXAMPLE_REPOSITORIES.monorepo.origin, branch: "main", head: "0".repeat(40) })
   writeFileSync(join(clone, "a.ts"), "iso\n")
   writeFileSync(join(checkout, "a.ts"), "shr\n")
   const entry = (slot: string, sessionId: string, workspace: RosterEntry["workspace"]): RosterEntry => ({
@@ -98,7 +109,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
   }
-  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, machine, sessionMachine }
+  return { station, stationIo, kit, draws, cards, mail, transcriptReads, heard, invoke, invoked, isolated, shared, foreign, unrostered, clone, checkout, tend, roster, entry, machine, sessionMachine }
 }
 
 test("a new folder keeps the profile's identity after a station reload", async () => {
@@ -413,6 +424,84 @@ test("a database request refuses an unspecified mode before reaching Pantry", as
   expect(requests.props("pantry").requests).toEqual([])
 })
 
+const asksPantry = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, sessionId: string, checkout: string): Promise<void> => {
+  const boundary = requests.handle("workers")
+  let arrived: () => void = () => {}
+  const asked = new Promise<void>((resolve) => { arrived = resolve })
+  f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
+  const outcome = f.invoke("database", { mode: "isolated" }, { kind: "agent", sessionId }).then(() => "returned", (error: Error) => error.message)
+  expect(await Promise.race([outcome, asked.then(() => "asked")])).toBe("asked")
+  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: join(checkout, "supabase"), mode: "isolated" } }])
+  await requests.handle("pantry").settle({ id: leaseRequestId("isolated", sessionId), refusal: "Pantry runs its 15 databases." })
+  const settled = outcome.then(() => undefined, () => undefined)
+  await Promise.race([f.stationIo.clock.whenPending((pending) => pending.length > 0), settled])
+  await f.stationIo.clock.advance(2000)
+  await expect(outcome).resolves.toBe("Pantry runs its 15 databases.")
+}
+
+test("a fixer that moved from PRs to Workers gets its database: its Workers record is bare and the PRs record names its clone", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const prs = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  await prs.mutate(() => ({ entries: [f.entry("moved", f.shared.id, { mode: "isolated", cwd: f.checkout, repository: "monorepo", branch: "fix-3889" })], result: undefined }))
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  await asksPantry(f, requests, f.shared.id, f.checkout)
+})
+
+test("a Worker in a clone no record names still gets its database: the checkout's own metadata names it", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const f = await fixture(profile)
+  const root = temp("tend-managed-clone-")
+  const slot = "33333333-3333-4333-8333-333333333333"
+  const checkout = join(root, slot, "checkout")
+  mkdirSync(checkout, { recursive: true, mode: 0o700 })
+  await f.stationIo.workspaceStorage.writeMetadata(join(root, slot, "metadata.json"), { version: 1, slot, repository: "monorepo", origin: EXAMPLE_REPOSITORIES.monorepo.origin, branch: "main", head: "0".repeat(40) })
+  await f.roster.patch("shr", (entry) => ({ ...entry, workspace: { mode: "shared", cwd: checkout } }))
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  await asksPantry(f, requests, f.shared.id, checkout)
+})
+
+test("a Worker whose shared checkout cannot share its database is stood in its own clone through the station's own wiring, and served there", async () => {
+  const base = work()
+  const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
+  const git: ManagedCommandRunner = { run: async (argv) => {
+    const command = argv[3]
+    if (command === "branch") return { exitCode: 0, stdout: "feat/x\n", stderr: "" }
+    if (command === "rev-parse") return { exitCode: 0, stdout: "", stderr: "" }
+    return { exitCode: 0, stdout: "", stderr: "" }
+  } }
+  const prepared: Array<{ slot: string; repository: string; branch?: string; warmSpare?: boolean }> = []
+  const workspaces: ManagedWorkspaces = {
+    prepare: async (input) => {
+      prepared.push(input)
+      return { slot: input.slot, repository: input.repository, branch: input.branch ?? "feat/x", checkout: "/clones/own", head: "abc", created: true }
+    },
+    remove: async () => {},
+    list: async () => [],
+  }
+  const f = await fixture(profile, undefined, undefined, { commands: () => git, workspacesFor: () => workspaces })
+  await f.roster.mutate((entries) => ({ entries: [...entries, f.entry("nob", f.unrostered.id, { mode: "shared", cwd: f.checkout })], result: undefined }))
+  const write = databaseWritesOf(profile, environment)
+  await configureClone(write, f.shared.id, f.checkout, monorepo, "l-1", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  const boundary = requests.handle("workers")
+  let arrived: () => void = () => {}
+  const asked = new Promise<void>((resolve) => { arrived = resolve })
+  f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
+  const outcome = f.invoke("database", { mode: "isolated" }, { kind: "agent", sessionId: f.unrostered.id })
+  await asked
+  const stood = (await f.roster.entries()).find((candidate) => candidate.sessionId === f.unrostered.id)!
+  expect(stood.workspace).toEqual({ mode: "isolated", cwd: "/clones/own", repository: "monorepo", branch: "feat/x" })
+  expect(prepared).toEqual([{ slot: "nob", repository: "monorepo", branch: "feat/x", warmSpare: true }])
+  expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: "/clones/own/supabase", mode: "isolated" } }])
+  await f.stationIo.clock.whenPending((pending) => pending.length > 0)
+  await f.stationIo.clock.advance(DATABASE_WAIT_MS + 2_000)
+  const answer = (await outcome) as { text: string }
+  expect(answer.text.startsWith("You now stand in your own clone at /clones/own (monorepo on feat/x): ")).toBe(true)
+})
+
 test("an unreadable PRs roster on a fresh Workers activation preserves its active lease and env until authority recovers", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, providers: { ...base.providers, pantry: true } }
@@ -426,7 +515,7 @@ test("an unreadable PRs roster on a fresh Workers activation preserves its activ
   }], result: undefined }))
   writeFileSync(join(clone, ".env"), "OTHER=1\n")
   const writes = databaseWritesOf(profile, environment)
-  await configureClone(writes, "reviewer", clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, f.stationIo.clock.now, f.stationIo.newId)
+  await configureClone(writes, "reviewer", clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   const leased = readFileSync(join(clone, ".env"), "utf8")
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   chmodSync(join(root, "roster.json"), 0o000)
@@ -456,7 +545,7 @@ test("Workers' own card wears the persisted restore warning after reactivation a
   const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
   const writes = databaseWritesOf(profile, environment)
   writeFileSync(join(f.clone, ".env"), "OTHER=1\n")
-  await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, f.stationIo.clock.now, f.stationIo.newId)
+  await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   chmodSync(join(f.clone, ".env"), 0o400)
   f.tend.requests = requests.handle("workers")
   await f.invoke("releaseDatabase", {}, { kind: "agent", sessionId: f.isolated.id })

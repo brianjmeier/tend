@@ -195,7 +195,7 @@ export const createPantry = (deps: PoolDeps) => {
 				configured = configuration.configured;
 				break;
 			case "open":
-				await pass.tend.requests.open({ id: configuration.requestId, to: deps.workers, kind: DATABASE_CONFIGURE, input: { lease: lease.id, holder: lease.holder, connect: readiness.connection } });
+				await pass.tend.requests.open({ id: configuration.requestId, to: deps.workers, kind: DATABASE_CONFIGURE, input: { lease: lease.id, mode: lease.mode, holder: lease.holder, connect: readiness.connection } });
 				return state;
 			case "wait":
 				return state;

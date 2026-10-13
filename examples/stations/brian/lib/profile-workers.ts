@@ -35,7 +35,7 @@ export type ProfileWorkers = {
 	monitors: MonitorStore;
 	/** The sibling station's records, for a session that moves in from it. */
 	peers(): Promise<HandoverPeer[]>;
-	cloneFor(tend: WorkerTend, slot: string, repository: ManagedRepository): Promise<string>;
+	cloneFor(tend: WorkerTend, slot: string, repository: ManagedRepository, branch?: string): Promise<string>;
 };
 
 export const defineWorkerStation = <Region, Card>(
@@ -124,7 +124,7 @@ export const createProfileWorkers = (
 		cloneNamespace,
 		monitors,
 		peers: peersOf,
-		cloneFor: async (tend, slot, repository) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, warmSpare: true })).checkout,
+		cloneFor: async (tend, slot, repository, branch) => (await createWorkspaces(tend, cloneNamespace).prepare({ slot, repository, ...(branch === undefined ? {} : { branch }), warmSpare: true })).checkout,
 		delegation: createWorkerDelegation({
 			monitors: monitors.list,
 			createSlot: profile.execution.newId,			ownerStationId: profile.state.stationId(namespace),
