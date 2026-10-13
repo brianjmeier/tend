@@ -14,6 +14,8 @@ const snapshot = (station: string, session = `${station}-session`): TendBoardSna
 }] })
 const source = (initial: TendBoardSnapshot) => {
   const calls: string[] = []
+  const direct: string[] = []
+  const framed: string[] = []
   let generation = 1
   let stops = 0
   const answers = new Map<string, unknown>([["sessions.archived", { sessions: [] }]])
@@ -24,11 +26,11 @@ const source = (initial: TendBoardSnapshot) => {
     stop: async () => { stops += 1 },
     isStopped: () => stops > 0,
     connected: () => fake.getState().status === "ready",
-    fetchViewBundle: async href => { calls.push(href); return "opaque source" },
-    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, fetchBundle: async href => { calls.push(href); return "opaque source" } },
+    fetchViewBundle: async href => { calls.push(href); direct.push(href); return "opaque source" },
+    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, fetchBundle: async href => { calls.push(href); framed.push(href); return "opaque source" } },
     chat: { ...fake.chat, subscribe: id => { calls.push(`chat:${id}`); return () => { calls.push(`closed:${id}`) } } },
   }
-  return { client, calls, stops: () => stops, publish: fake.publish, restart: () => { generation += 1 }, answer: (name: string, value: unknown) => { answers.set(name, value) } }
+  return { client, calls, direct, framed, stops: () => stops, publish: fake.publish, restart: () => { generation += 1 }, answer: (name: string, value: unknown) => { answers.set(name, value) } }
 }
 
 test("home and peer stations coexist, and remote actions, reads, views and conversations address only their owner", async () => {
@@ -48,6 +50,31 @@ test("home and peer stations coexist, and remote actions, reads, views and conve
   await client.stop()
   expect(home.stops()).toBe(1)
   expect(peer.stops()).toBe(1)
+})
+
+test("without a frame the page imports only its own machine's view, and another machine's view is refused", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  expect(await client.fetchViewBundle("/v1/views/tunnels/abc")).toBe("opaque source")
+  expect(home.direct).toEqual(["/v1/views/tunnels/abc"])
+  await expect(client.fetchViewBundle("/v1/views/workers/abc")).rejects.toThrow("A view from another machine runs only in an isolated frame.")
+  expect(peer.direct).toEqual([])
+  expect(peer.framed).toEqual([])
+  await client.stop()
+})
+
+test("with a frame every machine's view is fetched through the frame, the page's own machine included", async () => {
+  const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  await client.start()
+  expect(await client.isolatedViews!.fetchBundle("/v1/views/tunnels/abc")).toBe("opaque source")
+  expect(await client.isolatedViews!.fetchBundle("/v1/views/workers/abc")).toBe("opaque source")
+  expect(home.framed).toEqual(["/v1/views/tunnels/abc"])
+  expect(peer.framed).toEqual(["/v1/views/workers/abc"])
+  expect(home.direct).toEqual([])
+  expect(peer.direct).toEqual([])
+  await client.stop()
 })
 
 test("home loss and peer loss retain only that source's reconnect frame, while another owner stays usable", async () => {

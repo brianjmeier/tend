@@ -33,6 +33,8 @@ type Source = InstallationMachineClient & {
   callbacks: AbortController
 }
 
+const OWN_MACHINE = "local"
+
 /** One installation view, with independent authenticated transports. Each
  * source speaks only for the snapshot served by its own daemon gateway. */
 export const createInstallationTendClient = (options: {
@@ -71,7 +73,7 @@ export const createInstallationTendClient = (options: {
   }
   const publish = (): void => {
     if (stopped) return
-    const home = sources.get("local")?.client.getState()
+    const home = sources.get(OWN_MACHINE)?.client.getState()
     settings = home?.settings ?? settings
     if (home?.status === "unavailable" && [DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE].includes(home.issue.code)) {
       state = { ...home, settings }
@@ -109,7 +111,7 @@ export const createInstallationTendClient = (options: {
       source.snapshot = next.snapshot
       // Page stream decoding and the daemon share this plain wire shape.
       source.stream!.publish(next.snapshot as WireSnapshot)
-      if (source.machineId === "local" && next.snapshot.composer !== undefined) {
+      if (source.machineId === OWN_MACHINE && next.snapshot.composer !== undefined) {
         local = { revision: local.revision + 1, stations: [], composer: { recents: next.snapshot.composer.recents.map(model => ({ ...model })) } }
         for (const listener of localListeners) listener(local)
       }
@@ -165,7 +167,7 @@ export const createInstallationTendClient = (options: {
   const sessionSource = (id: string): Source => resolveOwner(installationSessionOwner(view.sessionOwner(id), archivedOwners.get(id)), "session", id)
   let archivedOwners: ReadonlyMap<string, readonly InstallationArchiveOwner[]> = new Map()
   const acrossMachines = async (name: string, input: object, signal?: AbortSignal) =>
-    Promise.all([...sources.values()].sort((left, right) => left.machineId === "local" ? -1 : right.machineId === "local" ? 1 : left.machineId.localeCompare(right.machineId)).map(async source => {
+    Promise.all([...sources.values()].sort((left, right) => left.machineId === OWN_MACHINE ? -1 : right.machineId === OWN_MACHINE ? 1 : left.machineId.localeCompare(right.machineId)).map(async source => {
       try { return { machineId: source.machineId, answer: await requireMachine(source.machineId).client.rpc(name, input, signal === undefined ? source.callbacks.signal : AbortSignal.any([signal, source.callbacks.signal])) } }
       catch (error) { signal?.throwIfAborted(); return { machineId: source.machineId, failure: error instanceof Error ? error.message : String(error) } }
     }))
@@ -217,7 +219,7 @@ export const createInstallationTendClient = (options: {
       if (source.failure !== undefined) return []
       if (!isRecord(source.answer) || !Array.isArray(source.answer.hosts) || !source.answer.hosts.every((host: unknown) => isRecord(host) && typeof host.local === "boolean")) throw new Error("The daemon answered a malformed hosts list.")
       return [{ machineId: source.machineId, hosts: source.answer.hosts as { readonly local: boolean }[], unreachable: [] }]
-    }), { machineId: "local", hosts: [], unreachable }])
+    }), { machineId: OWN_MACHINE, hosts: [], unreachable }])
     return { tools: answers.flatMap(source => {
       if (source.failure !== undefined) return []
       if (!isRecord(source.answer) || !Array.isArray(source.answer.tools)) throw new Error("The daemon answered a malformed tools list.")
@@ -244,7 +246,7 @@ export const createInstallationTendClient = (options: {
     }
     const source = target.kind === "station" ? stationSource(target.id)
       : target.kind === "session" ? resolveOwner(sessionOwner!, "session", target.id)
-        : requireMachine(target.kind === "machine" ? target.id : "local")
+        : requireMachine(target.kind === "machine" ? target.id : OWN_MACHINE)
     if (name === "sessions.move" && "stationId" in input && typeof input.stationId === "string") {
       const destination = stationSource(input.stationId)
       if (source.machineId !== destination.machineId) throw new Error("A move is legal only between stations on the same machine and terminal.")
@@ -256,7 +258,9 @@ export const createInstallationTendClient = (options: {
     const id = new RegExp(STATION_VIEW_ROUTE_PATTERN).exec(href)?.[1]
     if (id === undefined) throw new Error("The view bundle's address is not the daemon's.")
     const source = stationSource(id)
-    return options.isolatedViews === null ? source.client.fetchViewBundle(href) : source.client.isolatedViews!.fetchBundle(href)
+    if (options.isolatedViews !== null) return source.client.isolatedViews!.fetchBundle(href)
+    if (source.machineId !== OWN_MACHINE) throw new Error("A view from another machine runs only in an isolated frame.")
+    return source.client.fetchViewBundle(href)
   }
   const attachmentOwners = new Map<string, Source>()
   const client: InstallationTendClient = {
