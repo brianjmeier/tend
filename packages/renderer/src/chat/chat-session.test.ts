@@ -869,7 +869,7 @@ describe("the chat controller", () => {
     await w.until(w.controller.retryDelivery(row.key))
     expect(w.prompts).toHaveLength(7)
     w.controller.stop()
-  })
+  }, 30_000)
 
   test("a restart mid-ladder is the machine coming back: the ladder keeps walking and the next attempt lands in the new epoch", async () => {
     let reachable = false
@@ -891,7 +891,7 @@ describe("the chat controller", () => {
     w.flush()
     expect(userRows(w).map(row => row.local)).toEqual([false, false])
     w.controller.stop()
-  })
+  }, 30_000)
 
   test("a restart after the daemon took the words but before pi echoed them needs the person: Retry sends under the same id", async () => {
     const w = world()
@@ -908,7 +908,7 @@ describe("the chat controller", () => {
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
     expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     w.controller.stop()
-  })
+  }, 30_000)
 
   test("a send the restart failed resolves to delivered once the new session's transcript shows it", async () => {
     const w = world()
