@@ -66,6 +66,15 @@ describe("a store reading a budgeted GitHub", () => {
     expect(tend.reads()).toBe(2)
   })
 
+  test("each refresh accounts for that read's cost, not every earlier read too", async () => {
+    const tend = await stand(() => page({ cost: 100, remaining: 4000, limit: 5000, resetAt }))
+    expect(tend.store.read().budget?.cost).toBe(100)
+    tend.wait(4)
+    await tend.store.tick()
+    expect(tend.reads()).toBe(2)
+    expect(tend.store.read().budget?.cost).toBe(100)
+  })
+
   test("a spent share reads nothing more until the hour turns, whatever is pressed", async () => {
     const tend = await stand(() => page({ cost: 100, remaining: 2500, limit: 5000, resetAt }))
     tend.store.quicken()

@@ -103,7 +103,7 @@ export const readAgeWord = (ms: number): string => {
 export const readWord = (drawn: Pick<PrsDrawLike, "readAge" | "restingUntil">, now: number): string[] => {
   const resting = drawn.restingUntil ?? null
   const age = drawn.readAge === null ? [] : [`read ${readAgeWord(drawn.readAge)}`]
-  return resting === null || resting <= now ? age : [...age, `GitHub budget spent · next read ${clockOf(resting)}`]
+  return resting === null || resting <= now ? age : [...age, `read paused · next read ${clockOf(resting)}`]
 }
 
 export const MODES: readonly { readonly value: Mode; readonly label: string }[] = [{ value: "off", label: "off" }, { value: "on", label: "on" }]

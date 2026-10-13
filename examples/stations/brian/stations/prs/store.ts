@@ -300,6 +300,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (page.rateLimit !== undefined) spent = { ...page.rateLimit, cost: (spent?.cost ?? 0) + page.rateLimit.cost, resetAt: Date.parse(page.rateLimit.resetAt) }
   }
   const readOnce = async (): Promise<GitHubFacts[]> => {
+    spent = null
     const who = { me: io.settings.me, reviewBot: io.settings.reviewBot, now: io.now() }
     const variables = { owner: io.settings.owner, name: io.settings.repo, me: io.settings.me, bot: `${reviewBotLoginOf(io.settings.reviewBot)}[bot]` }
     const nodes: PullNode[] = []

@@ -143,9 +143,9 @@ describe("the subtitle", () => {
 		expect(present({ readAge: 10_000 }).subtitle).toBe("acme/repo · 7 open · read just now");
 		expect(present({ readAge: null }).subtitle).toBe("acme/repo · 7 open");
 	});
-	test("while GitHub's budget is spent, the clause says so and names the next read in UTC", () => {
+	test("while reading is paused, the clause names the next read without claiming GitHub is spent", () => {
 		const resting = Date.UTC(2026, 8, 14, 19, 14);
-		expect(readWord({ readAge: 40 * 60_000, restingUntil: resting }, resting - 60_000)).toEqual(["read 40m ago", "GitHub budget spent · next read 19:14 UTC"]);
+		expect(readWord({ readAge: 40 * 60_000, restingUntil: resting }, resting - 60_000)).toEqual(["read 40m ago", "read paused · next read 19:14 UTC"]);
 		expect(readWord({ readAge: 40 * 60_000, restingUntil: resting }, resting)).toEqual(["read 40m ago"]);
 		expect(readWord({ readAge: 40 * 60_000 }, resting)).toEqual(["read 40m ago"]);
 	});
