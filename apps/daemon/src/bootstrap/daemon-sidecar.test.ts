@@ -33,6 +33,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { PHASE_BUDGET_MS, SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+import { readJoinedStateDocument } from "../state/state-document-store"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 import { machineEndpointCredentialPath } from "../machines/machine-endpoint-credential"
 import { managedPhoneActivationIntentPath } from "../machines/managed-phone-activation-intent"
@@ -1280,7 +1281,7 @@ export default defineStation({
     expect(log).toContain("Tend daemon exiting 1.")
     expect(await Bun.file(daemon.socketPath).exists()).toBe(false)
     expect(await Bun.file(daemon.lockPath).exists()).toBe(false)
-    const document = JSON.parse(await readFile(join(daemon.stateDirectory, STATE_DOCUMENT_FILENAME), "utf8")) as {
+    const document = await readJoinedStateDocument(daemon.stateDirectory, 0) as {
       stations: Array<{ id: string; draw: unknown }>
     }
     expect(document.stations.find((station) => station.id === "faulty")?.draw).toEqual({ phase: "about-to-fail" })

@@ -7,6 +7,7 @@ import {
   STATE_DOCUMENT_KEPT_GENERATIONS,
   stateDocumentGenerationPath,
 } from "../state/state-document-store"
+import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../state/state-document-parts"
 import { migrationNote, type restoreStateDocument } from "../state/state-document-version"
 
 export const DAEMON_PREPARE_FLAG = "--prepare"
@@ -89,7 +90,10 @@ export const runDaemonPrepare = async (
     } catch (error) {
       throw new Error(`The state document at ${document} is not valid JSON.`, { cause: error })
     }
-    const restored = io.restore(parsed, { now: io.now(), buildId: io.buildId })
+    const joined = isSplitStateDocument(parsed)
+      ? await joinStateDocument(parsed, (hash) => io.files.readText(join(stateDirectory, STATE_PARTS_DIRECTORY, `${hash}.json`)))
+      : parsed
+    const restored = io.restore(joined, { now: io.now(), buildId: io.buildId })
     io.stdout(
       restored.migrations.length === 0
         ? `The state document at ${document} opens under build ${io.buildId} as it is.\n`

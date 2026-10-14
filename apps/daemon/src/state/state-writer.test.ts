@@ -22,10 +22,12 @@ import {
 } from "./state-document"
 import { openStateWriter, STATE_DOCUMENT_FILENAME } from "./state-writer"
 import {
+  readJoinedStateDocument,
   STATE_DOCUMENT_KEPT_GENERATIONS,
   stateDocumentGenerationPath,
   type StateDocumentLog,
 } from "./state-document-store"
+import { STATE_PARTS_DIRECTORY } from "./state-document-parts"
 import {
   encodeStateDocumentFile,
   migrationNote,
@@ -211,7 +213,7 @@ describe("openStateWriter", () => {
     await expect(openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log: recordingLog() })).rejects.toThrow(
       /could not be read/,
     )
-    expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
+    expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME])
   })
 })
 
@@ -229,8 +231,11 @@ const recordingLog = (): StateDocumentLog & { lines: LogLine[] } => {
   return { lines, info: at("info"), warn: at("warn"), error: at("error") }
 }
 
+const documentFiles = async (directory: string): Promise<string[]> =>
+  (await readdir(directory)).filter((name) => name !== STATE_PARTS_DIRECTORY).sort()
+
 const readGeneration = async (directory: string, generation: number) =>
-  restoreStateDocument(JSON.parse(await readFile(stateDocumentGenerationPath(directory, generation), "utf8")), { now: NOW, buildId: "test" })
+  restoreStateDocument(await readJoinedStateDocument(directory, generation), { now: NOW, buildId: "test" })
 
 describe("the kept generations", () => {
   test("every commit records this build and keeps the last three accepted documents beside the current one", async () => {
@@ -312,7 +317,7 @@ describe("the kept generations", () => {
       await expect(writer.write((document) => ({ ...document, stations: [{ ...bareStation("c3"), draw: { big: 1n } as unknown as null }] }))).rejects.toThrow()
       expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c2")
       expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
-      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
+      expect(await documentFiles(directory)).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`])
     } finally {
       await writer.close()
     }
@@ -332,7 +337,7 @@ describe("the kept generations", () => {
       expect(writer.current().stations[0]?.id).toBe("c2")
       expect((await lstat(current)).isDirectory()).toBe(true)
       expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c1")
-      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.saved`])
+      expect(await documentFiles(directory)).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.saved`])
       expect(log.lines.map((line) => line.level)).toEqual(["warn"])
       expect(log.lines[0]?.message).toContain("is not a regular file")
     } finally {
@@ -352,7 +357,7 @@ describe("the kept generations", () => {
       expect((await readGeneration(directory, 0)).document.stations[0]?.id).toBe("c4")
       expect((await readGeneration(directory, 1)).document.stations[0]?.id).toBe("c2")
       expect((await readGeneration(directory, 2)).document.stations[0]?.id).toBe("c1")
-      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.2`])
+      expect(await documentFiles(directory)).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.1`, `${STATE_DOCUMENT_FILENAME}.2`])
     } finally {
       await writer.close()
     }
@@ -401,7 +406,7 @@ describe("the kept generations", () => {
         { level: "warn", message: `Booting from the kept state document ${stateDocumentGenerationPath(directory, 2)} (revision 4); set aside: nothing.` },
       ])
       expect((await readGeneration(directory, 0)).document.revision).toBe(5)
-      expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`, `${STATE_DOCUMENT_FILENAME}.before-0.0.1-alpha.1`])
+      expect(await documentFiles(directory)).toEqual([STATE_DOCUMENT_FILENAME, `${STATE_DOCUMENT_FILENAME}.2`, `${STATE_DOCUMENT_FILENAME}.before-0.0.1-alpha.1`])
     } finally {
       await writer.close()
     }
@@ -883,7 +888,8 @@ describe("write", () => {
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => withStations(document, [bareStation("c")]))
     await writer.close()
-    expect(await readdir(directory)).toEqual([STATE_DOCUMENT_FILENAME])
+    expect((await readdir(directory)).sort()).toEqual([STATE_DOCUMENT_FILENAME, STATE_PARTS_DIRECTORY])
+    expect((await readdir(join(directory, STATE_PARTS_DIRECTORY))).filter((name) => name.endsWith(".tmp"))).toEqual([])
   })
 
   test("a publication handoff defect cannot reject or hide an accepted write", async () => {

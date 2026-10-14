@@ -13,6 +13,8 @@ import {
   StateDocumentNewerError,
 } from "../state/state-document-version"
 import { temporaryDirectories } from "../test-support/temporary-directories"
+import { openStateDocumentStore } from "../state/state-document-store"
+import { sessionFilesIn } from "../state/session-files"
 import { nodePrepareFilesystem, runDaemonPrepare, type DaemonPrepareIo } from "./daemon-prepare"
 
 const temporary = temporaryDirectories()
@@ -163,4 +165,24 @@ test("with the document gone, prepare dry-runs the kept generation the daemon wo
     `${new StateDocumentNewerError(STATE_DOCUMENT_SCHEMA_VERSION, STATE_DOCUMENT_SCHEMA_VERSION, "0.0.1-alpha.91", "0.0.1-alpha.90").message}\n`,
   ])
   expect(await readdir(directory)).toEqual(["state-document.json.2"])
+})
+
+test("a document kept as a spine and its parts dry-runs whole, reading the parts beside the real file", async () => {
+  const directory = await temporary.create("tend-prepare-state-")
+  const store = await openStateDocumentStore({
+    stateDirectory: directory,
+    buildId: "0.0.1-alpha.89",
+    now: testClock({ startsAt: 1_000_000_000_000 }).now,
+    log: { info: () => {}, warn: () => {}, error: () => {} },
+    emptyDocument: emptyStateDocument,
+    files: sessionFilesIn(directory, { warn: () => {} }),
+  })
+  await store.save({ ...emptyStateDocument(), revision: 12 })
+  const { io, out, err } = await prepareIo()
+
+  const status = await runDaemonPrepare(["--prepare", "--state-directory", directory], io)
+
+  expect(err).toEqual([])
+  expect(status).toBe(0)
+  expect(out.join("")).toContain("opens under build 0.0.1-alpha.90 as it is")
 })

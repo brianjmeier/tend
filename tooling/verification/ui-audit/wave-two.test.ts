@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
-import { readFile } from "node:fs/promises"
-import { join, resolve } from "node:path"
+import { resolve } from "node:path"
+import { readJoinedStateDocument } from "../../../apps/daemon/src/state/state-document-store"
 import { closeWorlds, expectOk, region, rpc } from "../../../tests/acceptance/world"
 import { openAuditWorld } from "./audit-world"
 import { seedAuditStations } from "./seed"
@@ -22,7 +22,7 @@ test("wave-two fixture filter writes persist and the promised tunnel refusal has
     await expectOk(world, "actions.backlog.saveFilters", {})
     await expectOk(world, "actions.backlog.filters", { clauses: [{ assignee: "anyone" }] })
     await expectOk(world, "actions.backlog.resetFilters", {})
-    const disk = JSON.parse(await readFile(join(world.stateDirectory, "state-document.json"), "utf8"))
+    const disk = await readJoinedStateDocument(world.stateDirectory, 0) as any
     expect(disk.stations.find((station: any) => station.id === "backlog").draw.filter.current).toEqual(clauses)
     const before = region(world, "tunnels")
     const refused = await rpc(world, "actions.tunnels.open", { port: 4321 })

@@ -7,9 +7,20 @@ import { keptBoard, type SessionFiles } from "./session-files"
 import { writeOwnerFile } from "./owner-file"
 import type { StateDocument } from "./state-document"
 import {
+  createStatePartEncoder,
+  isSplitStateDocument,
+  joinStateDocument,
+  openStatePartShelf,
+  partsNamedBy,
+  STATE_PARTS_DIRECTORY,
+  STATE_PARTS_LAYOUT,
+  type StatePartShelf,
+} from "./state-document-parts"
+import {
   encodeStateDocumentFile,
   migrationNote,
   restoreStateDocument,
+  STATE_DOCUMENT_SCHEMA_VERSION,
   StateDocumentNewerError,
   type RestoredStateDocument,
 } from "./state-document-version"
@@ -47,10 +58,11 @@ const ignoringMissing = async (work: Promise<void>): Promise<void> => {
   }
 }
 
-export const saveStateDocumentFile = async (options: {
+const TEMPORARY_FILE = /\.[0-9a-f-]{36}\.tmp$/
+
+const commitStateDocumentText = async (options: {
   stateDirectory: string
-  document: StateDocument
-  buildId: string
+  text: string
   log: StateDocumentLog
 }): Promise<void> => {
   const current = stateDocumentGenerationPath(options.stateDirectory, 0)
@@ -88,13 +100,78 @@ export const saveStateDocumentFile = async (options: {
       )
     }
   }
-  await writeOwnerFile(
-    current,
-    encodeStateDocumentFile(options.document, options.buildId),
-    0o600,
-    undefined,
-    keepGenerations,
-  )
+  await writeOwnerFile(current, options.text, 0o600, undefined, keepGenerations)
+}
+
+export const saveStateDocumentFile = (options: {
+  stateDirectory: string
+  document: StateDocument
+  buildId: string
+  log: StateDocumentLog
+}): Promise<void> =>
+  commitStateDocumentText({
+    stateDirectory: options.stateDirectory,
+    text: encodeStateDocumentFile(options.document, options.buildId),
+    log: options.log,
+  })
+
+const encodeStateSpineFile = (spine: Record<string, unknown>, buildId: string): string =>
+  `${JSON.stringify(
+    { schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId, layout: STATE_PARTS_LAYOUT, ...spine },
+    null,
+    2,
+  )}\n`
+
+const partsNamedIn = (text: string): ReadonlySet<string> => {
+  try {
+    const raw: unknown = JSON.parse(text)
+    return isSplitStateDocument(raw) ? partsNamedBy(raw) : new Set()
+  } catch {
+    return new Set()
+  }
+}
+
+const isStateDocumentFile = (name: string): boolean =>
+  name.startsWith(STATE_DOCUMENT_FILENAME) && !TEMPORARY_FILE.test(name)
+
+const createSpineIndex = (stateDirectory: string): (() => Promise<ReadonlySet<string>>) => {
+  const read = new Map<string, { readonly stamp: string; readonly named: ReadonlySet<string> }>()
+  const namedBy = async (name: string): Promise<ReadonlySet<string>> => {
+    const path = join(stateDirectory, name)
+    let standing: Awaited<ReturnType<typeof lstat>>
+    try {
+      standing = await lstat(path)
+    } catch (error) {
+      if (isMissing(error)) return new Set()
+      throw error
+    }
+    if (!standing.isFile()) return new Set()
+    const stamp = `${standing.ino}:${standing.size}:${standing.mtimeMs}`
+    const known = read.get(name)
+    if (known?.stamp === stamp) return known.named
+    const named = partsNamedIn(await readFile(path, "utf8"))
+    read.set(name, { stamp, named })
+    return named
+  }
+  return async () => {
+    const names = (await readdir(stateDirectory)).filter(isStateDocumentFile)
+    const named = await Promise.all(names.map(namedBy))
+    for (const name of [...read.keys()].filter((known) => !names.includes(known))) read.delete(name)
+    return new Set(named.flatMap((set) => [...set]))
+  }
+}
+
+const sweepTemporaries = async (stateDirectory: string): Promise<void> => {
+  const names = (await readdir(stateDirectory)).filter((name) =>
+    name.startsWith(STATE_DOCUMENT_FILENAME) && TEMPORARY_FILE.test(name))
+  await Promise.all(names.map((name) => ignoringMissing(unlink(join(stateDirectory, name)))))
+}
+
+export const readJoinedStateDocument = async (stateDirectory: string, generation: number): Promise<unknown> => {
+  const raw: unknown = JSON.parse(await readFile(stateDocumentGenerationPath(stateDirectory, generation), "utf8"))
+  return isSplitStateDocument(raw)
+    ? joinStateDocument(raw, (hash) => readFile(join(stateDirectory, STATE_PARTS_DIRECTORY, `${hash}.json`), "utf8"))
+    : raw
 }
 
 export type OpenedStateDocument = {
@@ -134,6 +211,7 @@ export const openStateDocumentFile = async (options: {
   log: StateDocumentLog
   emptyDocument: () => StateDocument
   files: SessionFiles
+  parts: Pick<StatePartShelf, "read">
 }): Promise<OpenedStateDocument> => {
   const quarantined: string[] = []
   let sawAFile = false
@@ -158,7 +236,8 @@ export const openStateDocumentFile = async (options: {
       } catch (error) {
         throw new Error(`The state document at ${path} is not valid JSON.`, { cause: error })
       }
-      restored = restoreStateDocument(parsed, { now: options.now(), buildId: options.buildId })
+      const joined = isSplitStateDocument(parsed) ? await joinStateDocument(parsed, options.parts.read) : parsed
+      restored = restoreStateDocument(joined, { now: options.now(), buildId: options.buildId })
     } catch (error) {
       if (error instanceof StateDocumentNewerError) {
         options.log.error(`The state document at ${path} was refused; it stays in place.`, error)
@@ -221,5 +300,42 @@ export const openStateDocumentFile = async (options: {
     migrations: [],
     quarantined,
     fresh: !sawAFile,
+  }
+}
+
+export type StateDocumentStore = {
+  readonly opened: OpenedStateDocument
+  save(document: StateDocument): Promise<void>
+}
+
+export const openStateDocumentStore = async (options: {
+  stateDirectory: string
+  buildId: string
+  now: () => number
+  log: StateDocumentLog
+  emptyDocument: () => StateDocument
+  files: SessionFiles
+}): Promise<StateDocumentStore> => {
+  await sweepTemporaries(options.stateDirectory)
+  const parts = await openStatePartShelf(options.stateDirectory)
+  const opened = await openStateDocumentFile({ ...options, parts })
+  const split = createStatePartEncoder()
+  const spines = createSpineIndex(options.stateDirectory)
+  return {
+    opened,
+    save: async (document) => {
+      const { spine, parts: written } = split(document)
+      await parts.keep(written)
+      await commitStateDocumentText({
+        stateDirectory: options.stateDirectory,
+        text: encodeStateSpineFile(spine, options.buildId),
+        log: options.log,
+      })
+      try {
+        await parts.collect(await spines())
+      } catch (error) {
+        options.log.warn(`State document parts no kept document names could not be removed from ${options.stateDirectory}; the next commit tries again.`, error)
+      }
+    },
   }
 }

@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test"
-import { lstat, readdir, readFile, writeFile } from "node:fs/promises"
+import { lstat, readdir, readFile, stat, unlink, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import { emptyStateDocument, type StateDocument } from "./state-document"
+import { decodeStateDocument, emptyStateDocument, type StateDocument } from "./state-document"
 import {
-  openStateDocumentFile,
+  openStateDocumentStore,
+  readJoinedStateDocument,
   saveStateDocumentFile,
   STATE_DOCUMENT_FILENAME,
   stateDocumentBeforeSlotPath,
@@ -13,6 +14,7 @@ import {
   type StateDocumentLog,
 } from "./state-document-store"
 import { encodeStateDocumentFile } from "./state-document-version"
+import { STATE_PARTS_DIRECTORY } from "./state-document-parts"
 import { sessionFilesIn } from "./session-files"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 
@@ -26,8 +28,8 @@ const writtenBy = async (directory: string, build: string, revision: number): Pr
   return contents
 }
 
-const open = (directory: string, buildId: string) =>
-  openStateDocumentFile({
+const openStore = (directory: string, buildId: string) =>
+  openStateDocumentStore({
     stateDirectory: directory,
     buildId,
     now: testClock({ startsAt: 1_000_000_000_000 }).now,
@@ -35,6 +37,8 @@ const open = (directory: string, buildId: string) =>
     emptyDocument: emptyStateDocument,
     files: sessionFilesIn(directory, quietLog),
   })
+
+const open = async (directory: string, buildId: string) => (await openStore(directory, buildId)).opened
 
 const save = (directory: string, document: StateDocument, buildId: string) =>
   saveStateDocumentFile({ stateDirectory: directory, document, buildId, log: quietLog })
@@ -106,4 +110,170 @@ test("a document naming a writer that is no build identity is set aside, and kee
   expect(opened.quarantined).toHaveLength(1)
   expect(await slots(directory)).toEqual([])
   expect(await readdir(join(directory, ".."))).not.toContain("escaped")
+})
+
+const BUILD = "0.0.1-alpha.89"
+
+const KEPT_GENERATIONS = [0, 1, 2, 3] as const
+
+const sessionNamed = (id: string, displayName: string) => ({
+  id,
+  callsign: `called-${id}`,
+  displayName,
+  alive: false,
+  machine: "local",
+  terminal: "fake",
+  terminalSessionId: null,
+  token: `token-${id}`,
+  launch: { executable: "sh" },
+  card: { station: null, agent: null },
+})
+
+const documentWith = (revision: number, names: Readonly<Record<string, string>>): StateDocument =>
+  decodeStateDocument({
+    ...emptyStateDocument(),
+    revision,
+    stations: [{
+      id: "workers",
+      title: "Workers",
+      updatedRevision: 0,
+      draw: { groups: ["one", "two"], tall: "x".repeat(4096) },
+      view: null,
+      conditions: [],
+      sessions: Object.entries(names).map(([id, name]) => sessionNamed(id, name)),
+    }],
+    invocations: { "call-1": { outcome: "result", result: { ok: true } } },
+    retainedInvocations: ["call-1"],
+  })
+
+const partsIn = async (directory: string): Promise<string[]> =>
+  (await readdir(join(directory, STATE_PARTS_DIRECTORY))).sort()
+
+const withDisplayName = (document: StateDocument, id: string, displayName: string, revision: number): StateDocument => ({
+  ...document,
+  revision,
+  stations: document.stations.map((station) => ({
+    ...station,
+    sessions: station.sessions.map((session) => session.id === id ? { ...session, displayName } : session),
+  })),
+})
+
+test("a save keeps a small spine and one part per session, draw, archive and invocations, and opens back whole", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const document = documentWith(4, { "sess-a": "Alpha", "sess-b": "Beta" })
+  const store = await openStore(directory, BUILD)
+
+  await store.save(document)
+
+  expect(await partsIn(directory)).toHaveLength(5)
+  const spine = JSON.parse(await readFile(stateDocumentGenerationPath(directory, 0), "utf8"))
+  expect(spine).toMatchObject({ layout: "parts-v1", buildId: BUILD, revision: 4 })
+  expect(JSON.stringify(spine)).not.toContain("Alpha")
+  expect((await open(directory, BUILD)).document).toEqual(document)
+  expect(await readJoinedStateDocument(directory, 0)).toEqual(JSON.parse(encodeStateDocumentFile(document, BUILD)))
+})
+
+test("a change to one session writes that session's part and the spine, nothing else", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const store = await openStore(directory, BUILD)
+  const first = documentWith(1, { "sess-a": "Alpha", "sess-b": "Beta" })
+  await store.save(first)
+  const before = await partsIn(directory)
+
+  await store.save(withDisplayName(first, "sess-b", "Beta, renamed", 2))
+
+  const written = (await partsIn(directory)).filter((name) => !before.includes(name))
+  expect(written).toHaveLength(1)
+  expect(await readFile(join(directory, STATE_PARTS_DIRECTORY, written[0]!), "utf8")).toContain("Beta, renamed")
+  expect((await open(directory, BUILD)).document.stations[0]!.sessions[1]!.displayName).toBe("Beta, renamed")
+})
+
+test("a document written whole by an earlier build opens, and stays openable as the generation the next save keeps", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const whole = documentWith(9, { "sess-a": "Alpha" })
+  await writeFile(stateDocumentGenerationPath(directory, 0), encodeStateDocumentFile(whole, BUILD), { mode: 0o600 })
+  const store = await openStore(directory, BUILD)
+  expect(store.opened.document).toEqual(whole)
+
+  await store.save(withDisplayName(whole, "sess-a", "Alpha again", 10))
+  await unlink(stateDocumentGenerationPath(directory, 0))
+
+  const reopened = await open(directory, BUILD)
+  expect(reopened.generation).toBe(1)
+  expect(reopened.document).toEqual(whole)
+})
+
+test("a spine whose part is gone is set aside and the kept generation opens", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const store = await openStore(directory, BUILD)
+  const first = documentWith(1, { "sess-a": "Alpha" })
+  await store.save(first)
+  const before = await partsIn(directory)
+  await store.save(withDisplayName(first, "sess-a", "Alpha, lost", 2))
+  const lost = (await partsIn(directory)).filter((name) => !before.includes(name))
+  await unlink(join(directory, STATE_PARTS_DIRECTORY, lost[0]!))
+
+  const reopened = await open(directory, BUILD)
+
+  expect(reopened.generation).toBe(1)
+  expect(reopened.document).toEqual(first)
+  expect(reopened.quarantined).toHaveLength(1)
+})
+
+test("parts no kept document names are removed, while every kept generation keeps its own", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const store = await openStore(directory, BUILD)
+  let document = documentWith(1, { "sess-a": "name 1" })
+  await store.save(document)
+  for (let revision = 2; revision <= 6; revision += 1) {
+    document = withDisplayName(document, "sess-a", `name ${revision}`, revision)
+    await store.save(document)
+  }
+
+  const kept = await Promise.all(KEPT_GENERATIONS.map((generation) => readJoinedStateDocument(directory, generation)))
+  expect(kept.map((raw) => (raw as StateDocument).revision)).toEqual([6, 5, 4, 3])
+  const texts = await Promise.all((await partsIn(directory)).map((name) => readFile(join(directory, STATE_PARTS_DIRECTORY, name), "utf8")))
+  const named = texts.filter((text) => text.includes("\"name ")).map((text) => JSON.parse(text).displayName).sort()
+  expect(named).toEqual(["name 3", "name 4", "name 5", "name 6"])
+})
+
+test("a before slot another build's spine fills keeps the parts it names", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const earlier = await openStateDocumentStore({
+    stateDirectory: directory,
+    buildId: "0.0.1-alpha.88",
+    now: testClock({ startsAt: 1_000_000_000_000 }).now,
+    log: quietLog,
+    emptyDocument: emptyStateDocument,
+    files: sessionFilesIn(directory, quietLog),
+  })
+  const first = documentWith(1, { "sess-a": "from alpha.88" })
+  await earlier.save(first)
+  const store = await openStore(directory, BUILD)
+  let document = first
+  for (let revision = 2; revision <= 6; revision += 1) {
+    document = withDisplayName(document, "sess-a", `name ${revision}`, revision)
+    await store.save(document)
+  }
+
+  const slot = JSON.parse(await readFile(stateDocumentBeforeSlotPath(directory, "0.0.1-alpha.88"), "utf8"))
+  expect(slot.layout).toBe("parts-v1")
+  const texts = await Promise.all((await partsIn(directory)).map((name) => readFile(join(directory, STATE_PARTS_DIRECTORY, name), "utf8")))
+  expect(texts.some((text) => text.includes("from alpha.88"))).toBe(true)
+})
+
+test("temporary files a crash left beside the document are removed when it opens", async () => {
+  const directory = await temporary.create("tend-store-parts-")
+  const store = await openStore(directory, BUILD)
+  await store.save(documentWith(1, { "sess-a": "Alpha" }))
+  const leftover = join(directory, "state-document.json.0e26b861-a1d4-4371-ba85-70a3870ade6d.tmp")
+  const leftoverGeneration = join(directory, "state-document.json.1.04203e5f-549d-44f6-acb2-93689b6cbccb.tmp")
+  await writeFile(leftover, "{", { mode: 0o600 })
+  await writeFile(leftoverGeneration, "{", { mode: 0o600 })
+
+  await openStore(directory, BUILD)
+
+  expect(await Bun.file(leftover).exists()).toBe(false)
+  expect(await Bun.file(leftoverGeneration).exists()).toBe(false)
+  expect((await stat(stateDocumentGenerationPath(directory, 0))).isFile()).toBe(true)
 })

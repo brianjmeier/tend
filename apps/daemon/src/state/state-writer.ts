@@ -17,11 +17,8 @@ import {
 } from "./state-document"
 import { reporterOf, type Report } from "../runtime/report"
 import { OwnerFileCommitUncertainError } from "./owner-file"
-import {
-  openStateDocumentFile,
-  saveStateDocumentFile,
-  type StateDocumentLog,
-} from "./state-document-store"
+import { openStateDocumentStore, type StateDocumentLog } from "./state-document-store"
+import { withSettledMailKept } from "./mail-tail"
 
 export { STATE_DOCUMENT_FILENAME } from "./state-document-store"
 
@@ -125,7 +122,7 @@ export const openStateWriter = async (options: {
   await prepareStateDirectory(options.stateDirectory)
 
   const files = sessionFilesIn(options.stateDirectory, log)
-  const opened = await openStateDocumentFile({
+  const store = await openStateDocumentStore({
     stateDirectory: options.stateDirectory,
     buildId,
     now,
@@ -133,6 +130,8 @@ export const openStateWriter = async (options: {
     emptyDocument: emptyStateDocument,
     files,
   })
+  const { opened } = store
+  const settledKept = withSettledMailKept(opened.document)
 
   const listeners = new Set<(document: StateDocument) => void>()
   let closed = false
@@ -152,7 +151,7 @@ export const openStateWriter = async (options: {
       throw refused.reason
     }
     try {
-      await saveStateDocumentFile({ stateDirectory: options.stateDirectory, document, buildId, log })
+      await store.save(document)
     } catch (error) {
       if (!(error instanceof OwnerFileCommitUncertainError)) await takeBack(keeps)
       throw error
@@ -163,7 +162,7 @@ export const openStateWriter = async (options: {
   }
   const durable = createDurableDocument<StateChange>({
     scope,
-    initial: { document: deepFreeze(opened.document), keeps: [] },
+    initial: { document: deepFreeze(settledKept ?? opened.document), keeps: [] },
     save,
   })
 
@@ -228,7 +227,7 @@ export const openStateWriter = async (options: {
       return document === undefined ? undefined : { document, keeps: [] }
     }, beforePublish)
 
-  if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0) {
+  if (opened.migrations.length > 0 || opened.generation > 0 || opened.quarantined.length > 0 || settledKept !== undefined) {
     await queueUpdate((current) => current)
   }
 

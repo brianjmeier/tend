@@ -29,6 +29,7 @@ import {
   type RestoredStateDocument,
 } from "../state/state-document-version"
 import { CLOSED_BOARDS_DIRECTORY, keepSessionFile, keptBoard } from "../state/session-files"
+import { isSplitStateDocument, joinStateDocument, STATE_PARTS_DIRECTORY } from "../state/state-document-parts"
 import {
   isPersistentRemoteStateDirectory,
   isRemoteStateMigrationToken,
@@ -345,6 +346,18 @@ const readOwnedFile = async (
 const readPrivateFile = (path: string, uid: number): Promise<Buffer> =>
   readOwnedFile(path, uid, true)
 
+const joinedStateDocument = async (
+  directory: string,
+  text: string,
+  read: (path: string) => Promise<Buffer>,
+): Promise<unknown> => {
+  const raw: unknown = JSON.parse(text)
+  return isSplitStateDocument(raw)
+    ? joinStateDocument(raw, async (hash) =>
+      (await read(join(directory, STATE_PARTS_DIRECTORY, `${hash}.json`))).toString("utf8"))
+    : raw
+}
+
 const syncDirectory = async (path: string): Promise<void> => {
   const directory = await open(path, constants.O_RDONLY)
   try {
@@ -656,10 +669,10 @@ const validatePublishedAuthority = async (input: {
   let document: StateDocument
   try {
     document = restoreStateDocument(
-      JSON.parse(
-        (await readPrivateFile(documentPath, input.numericUid)).toString(
-          "utf8",
-        ),
+      await joinedStateDocument(
+        input.directory,
+        (await readPrivateFile(documentPath, input.numericUid)).toString("utf8"),
+        (path) => readPrivateFile(path, input.numericUid),
       ),
       { now: input.now, buildId: TEND_BUILD_ID },
     ).document
@@ -1234,10 +1247,10 @@ const migrateRemoteStateV1Transaction = async (
     let legacyDocument: unknown = emptyStateDocument()
     if (!(await missing(legacyDocumentPath))) {
       try {
-        legacyDocument = JSON.parse(
-          (
-            await readOwnedFile(legacyDocumentPath, numericUid, false)
-          ).toString("utf8"),
+        legacyDocument = await joinedStateDocument(
+          input.legacyStateDirectory,
+          (await readOwnedFile(legacyDocumentPath, numericUid, false)).toString("utf8"),
+          (path) => readOwnedFile(path, numericUid, false),
         )
       } catch {
         refused()

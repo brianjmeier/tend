@@ -16,6 +16,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { describe, expect, test } from "bun:test"
 import { chmodSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs"
+import { readJoinedStateDocument } from "../state/state-document-store"
 import { mkdtemp as createTemporaryDirectory, readdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, relative } from "node:path"
@@ -597,7 +598,7 @@ describe("board.patch", () => {
     }
     expect((await boards.archived({ session: "sess-plan" }, user)).boards.map((board) => board.boardId)).toEqual(ids)
     await writer.close()
-    const onDisk = readFileSync(join(directory, "state-document.json"), "utf8")
+    const onDisk = JSON.stringify(await readJoinedStateDocument(directory, 0))
     for (const board of ids) expect(onDisk).not.toContain(`marker-${board}`)
     expect(await closedFilesIn(directory)).toEqual(ids.map((board) => `sess-plan/${board}.json`).sort())
 
@@ -739,7 +740,7 @@ describe("board.patch", () => {
     const { writer, directory } = await world()
     await writer.close()
     const path = join(directory, "state-document.json")
-    const raw = JSON.parse(readFileSync(path, "utf8"))
+    const raw = JSON.parse(JSON.stringify(await readJoinedStateDocument(directory, 0)))
     raw.schemaVersion = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("closed boards leave the document"))
     const ids = Array.from({ length: 8 }, (_, index) => `old-${index}`)
     const shapesOf = (board: string) => [rect(`kept-${board}`), { id: `page-${board}`, kind: "html", x: 200, y: 0, w: 400, h: 300, html: `<p>${board}</p>` }]
@@ -758,7 +759,7 @@ describe("board.patch", () => {
       board,
       { name: `Old ${index}`, closedAt: new Date(Date.parse("2026-09-01T00:00:00.000Z") + index * 1_000).toISOString() },
     ])))
-    expect(readFileSync(path, "utf8")).not.toContain("kept-old-0")
+    expect(JSON.stringify(await readJoinedStateDocument(directory, 0))).not.toContain("kept-old-0")
     const again = createSessionBoards({ writer: reopened, now: ticking(), mintId: minting() })
     expect((await again.archived({ session: "sess-plan" }, user)).boards).toEqual(
       ids.map((board, index) => ({ sessionId: "sess-plan", boardId: board, name: `Old ${index}` })),

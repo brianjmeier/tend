@@ -2,15 +2,14 @@
 import { expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
 
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
+import { readJoinedStateDocument } from "../state/state-document-store"
 
 const blockingDrawWasSaved = async (statePath: string): Promise<boolean> => {
-  const source = await readFile(statePath, "utf8").catch(() => undefined)
-  if (source === undefined) return false
   try {
-    const document = JSON.parse(source) as { stations?: Array<{ id?: unknown; draw?: unknown }> }
+    const document = await readJoinedStateDocument(dirname(statePath), 0) as { stations?: Array<{ id?: unknown; draw?: unknown }> }
     return document.stations?.some(
       (station) =>
         station.id === "blocked" &&

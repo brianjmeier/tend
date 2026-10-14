@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { closeWorlds, expectOk, openWorld, until } from "../../../tests/acceptance/world"
 import { seedAuditStations } from "./seed"
+import { readJoinedStateDocument } from "../../../apps/daemon/src/state/state-document-store"
 
 test("owned copied views activate, local writes persist, and requests survive this world's restart", async () => {
   const repo = resolve(import.meta.dir, "../../..")
@@ -19,7 +20,7 @@ test("owned copied views activate, local writes persist, and requests survive th
     expect(await readFile(join(world.stationsRoot, "backlog/desk.tsx"), "utf8")).toBe(await readFile(join(repo, "examples/stations/brian/stations/backlog/desk.tsx"), "utf8"))
     const accepted = await expectOk(world, "actions.tunnels.open", { port: 3000 })
     expect(accepted).toEqual({ fixture: true })
-    const disk = JSON.parse(await readFile(join(world.stateDirectory, "state-document.json"), "utf8"))
+    const disk = await readJoinedStateDocument(world.stateDirectory, 0) as any
     expect(disk.stations.find((station: any) => station.id === "tunnels").draw.outcomes[0]).toMatchObject({ request: "open 3000", result: "refused", message: "Fixture boundary: no SSH tunnel is created." })
     await expectOk(world, "requests.open", { id: "qa-isolation-request", to: "backlog", kind: "fixture", input: { goal: "Keep this private durable request" } })
     await world.restart()

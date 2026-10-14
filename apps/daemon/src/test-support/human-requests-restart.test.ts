@@ -5,6 +5,7 @@ import { join } from "node:path"
 import { createBoardStreamConsumer } from "../../../../packages/renderer/src/boards/board-stream"
 import type { TendBoardSnapshot } from "../../../../packages/protocol/src/client"
 import type { StateDocument } from "../state/state-document"
+import { readJoinedStateDocument } from "../state/state-document-store"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 test("a pending request survives reload and separate daemon processes, then recovers its accepted answer", async () => {
@@ -128,7 +129,7 @@ test("a pending request survives reload and separate daemon processes, then reco
     })
     expect(spawned.status).toBe(200)
     const id = (spawned.body as { id: string }).id
-    const state = JSON.parse(await readFile(join(root, "state", "state-document.json"), "utf8")) as StateDocument
+    const state = (await readJoinedStateDocument(join(root, "state"), 0)) as StateDocument
     const token = state.stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.token
     const request = { requestId: "restart-1", question: "Which channel survives replacement?", options: ["stable", "preview"], invocationId: "registration" }
     const pending = { requestId: request.requestId, version: 1, status: "pending" }
