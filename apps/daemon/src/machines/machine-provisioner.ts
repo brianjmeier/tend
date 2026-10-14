@@ -1194,7 +1194,7 @@ export const createRemoteDaemonProvisioner = (options: {
       if (managedPersistent !== prepared) throw unavailable(options.connection.id)
       return forwardDaemon(prepared.service.daemon.socket.path)
     } catch (error) {
-      if (isStoppedCancellation(error)) throw error
+      if (isStoppedCancellation(error) || error instanceof MachineUnavailable) throw error
       return undefined
     }
   }

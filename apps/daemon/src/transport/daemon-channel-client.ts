@@ -8,7 +8,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
 import type { ConnectionFailureReason } from "../../../../packages/protocol/src/connection-state"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
+import { ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "../machines/machine-failures"
 import { relateBuilds } from "../../../../packages/protocol/src/build-version"
 import { BOARDS_MAX_PER_STATION, BOARDS_MAX_PER_SESSION, decodeBoards } from "../../../../packages/boards/src/board-geometry"
 import { decodeBoardViewers } from "../../../../packages/boards/src/board-hands"
@@ -100,6 +100,10 @@ class ProtocolRefusal extends Error {}
 class BuildSkewRefusal extends ProtocolRefusal {}
 
 export class DaemonStreamCleanupError extends Error {}
+
+const NOTHING_LISTENING = new Set(["FailedToOpenSocket", "ENOENT", "ECONNREFUSED"])
+const nothingListening = (error: unknown): boolean =>
+  typeof error === "object" && error !== null && "code" in error && NOTHING_LISTENING.has(String(error.code))
 
 const refuse: (message?: string) => never = (message = "refused") => {
   throw new ProtocolRefusal(message)
@@ -490,6 +494,7 @@ export const createDaemonChannelClient = (options: {
       const deadline = init.signal?.reason === CHANNEL_DEADLINE
       if (deadline && unary) await observeUnaryDeadline(path, transportGeneration, callerSignal)
       noteFault(`[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`, error)
+      if (!deadline && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: "transport", cause: error })
       throw unavailable(deadline ? "deadline" : "transport", error)
     }
   }

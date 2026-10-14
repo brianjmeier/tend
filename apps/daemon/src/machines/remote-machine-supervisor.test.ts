@@ -20,7 +20,7 @@ import type { RemoteMachineHandle } from "./remote-stations"
 import { createRemoteMachineSupervisor } from "./remote-machine-supervisor"
 import { createSnapshotMerger, type SnapshotSource } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
-import { MachineUnavailable } from "./machine-failures"
+import { ForwardNotListening, MachineUnavailable } from "./machine-failures"
 
 const machineId = "brian@dev.internal"
 const unavailable = (): Error =>
@@ -428,6 +428,55 @@ test("three consecutive pre-open failures escalate once and both deployment and 
     400,
   ])
   expect(deployments).toBe(2)
+  await supervisor.stop()
+})
+
+test("opens that fail while the link redials reconnect the stream and never redeploy", async () => {
+  const waits = controlledWait()
+  const behaviors = ["reset", "redialing", "redialing", "redialing", "redialing", "hold"] as const
+  let deployments = 0
+  let streamAttempts = 0
+  let opened = false
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => {
+      throw new Error("no conversation stream in this fixture")
+    },
+    rpc: inertRpc,
+    view: async () => "",
+    readSnapshots: async (handlers) => {
+      const behavior = behaviors[streamAttempts]
+      streamAttempts += 1
+      if (behavior === "reset") throw unavailable()
+      if (behavior === "redialing") throw new ForwardNotListening({ machineId, reason: "transport" })
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      opened = true
+      await new Promise<void>((resolve) =>
+        handlers.signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const supervisor = createRemoteMachineSupervisor({ runtime, ownedStations: () => [],
+    machine: {
+      id: machineId,
+      deployDaemon: async () => {
+        deployments += 1
+        return client
+      },
+    },
+    snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian"),
+    prepareSnapshot: async () => {},
+    wait: waits.wait,
+  })
+
+  await supervisor.connect()
+  for (let index = 0; index < 5; index += 1) {
+    await waitFor(() => waits.waits.length > index)
+    waits.waits[index]!.release()
+  }
+  await waitFor(() => opened)
+
+  expect(streamAttempts).toBe(6)
+  expect(deployments).toBe(1)
   await supervisor.stop()
 })
 

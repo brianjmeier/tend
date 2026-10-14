@@ -20,7 +20,7 @@ import {
   DaemonStreamCleanupError,
 } from "./daemon-channel-client"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MachineUnavailable } from "../machines/machine-failures"
+import { ForwardNotListening, MachineUnavailable } from "../machines/machine-failures"
 import { MACHINE_GRANT_PATH, machineGrantDigest, type MachineGrantProjection } from "../machines/machine-device-grants"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -508,6 +508,34 @@ test("a real Unix socket reset still reports transport failure", async () => {
     await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
     await unlink(socketPath).catch(() => undefined)
     await rmdir(directory)
+  }
+})
+
+test("a forward with nothing listening says so, and a forward that accepts and resets does not", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-channel-listening-"))
+  const socketPath = join(directory, "tend.sock")
+  const reports: number[] = []
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath,
+    machineId: "brian@dev.internal",
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: generation => { reports.push(generation) } },
+  })
+  const handlers = { onOpen: () => {}, onSnapshot: async () => {}, onClosed: () => {} }
+  await expect(client.readSnapshots(handlers)).rejects.toBeInstanceOf(ForwardNotListening)
+  expect(reports).toEqual([7])
+
+  const server = createServer(socket => socket.destroy())
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(socketPath, resolve)
+  })
+  try {
+    const reset = await client.readSnapshots(handlers).catch((error: unknown) => error)
+    expect(reset).toBeInstanceOf(MachineUnavailable)
+    expect(reset).not.toBeInstanceOf(ForwardNotListening)
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close(error => error ? reject(error) : resolve()))
+    await unlink(socketPath).catch(() => undefined)
   }
 })
 

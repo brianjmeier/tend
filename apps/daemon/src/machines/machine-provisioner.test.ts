@@ -395,6 +395,33 @@ test("an exact managed persistent service reconnects by proving health and reope
   expect(fake.calls.some(call => call.argv[0] === "curl")).toBe(true)
 })
 
+test("a link that cannot carry the reconnect proof is reported unreachable, never answered with a full deploy", async () => {
+  const { fake } = freshManagedFixture()
+  let linkDown = false
+  const connection: SshConnection = {
+    ...fake.connection,
+    ensureMaster: async (signal) => {
+      if (linkDown) throw new MachineUnavailable({ machineId: fake.connection.id })
+      return fake.connection.ensureMaster(signal)
+    },
+  }
+  const provisioner = createRemoteDaemonProvisioner({ ...options(connection, async () => defaultRuntime), managedFresh: true })
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  fake.calls.splice(0)
+  fake.forwards.splice(0)
+
+  linkDown = true
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(fake.calls).toEqual([])
+  expect(fake.forwards).toEqual([])
+
+  linkDown = false
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  expect(fake.calls.some(call => call.argv[0] === "uname")).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-user-service-install")).toBe(false)
+  expect(fake.forwards).toHaveLength(1)
+})
+
 test("a deploy asked for while Tend is switching builds is refused before it touches the machine", async () => {
   const { fake } = freshManagedFixture()
   let lease = true

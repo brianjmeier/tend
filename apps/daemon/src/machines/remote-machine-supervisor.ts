@@ -7,7 +7,7 @@ import {
   DaemonStreamCleanupError,
   type DaemonChannelClient,
 } from "../transport/daemon-channel-client"
-import { isMachineUnavailable, MachineUnavailable } from "./machine-failures"
+import { ForwardNotListening, isMachineUnavailable, MachineUnavailable } from "./machine-failures"
 import { convergenceBackoff } from "../runtime/backoff-schedules"
 import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState } from "../../../../packages/protocol/src/connection-state"
 import { reporterOf, type Report } from "../runtime/report"
@@ -286,7 +286,8 @@ export const createRemoteMachineSupervisor = (options: {
     if (stopped) return
     if (Either.isLeft(result)) failed(result.left)
     else if (!closed) reconnecting()
-    if (!opened && closeReason !== "backpressure") failedOpens += 1
+    const redialing = Either.isLeft(result) && result.left instanceof ForwardNotListening
+    if (!opened && closeReason !== "backpressure" && !redialing) failedOpens += 1
   })
 
   const closeAdmission = () => {

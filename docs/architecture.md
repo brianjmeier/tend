@@ -1287,7 +1287,13 @@ SSH master's `ServerAlive` probing, which the daemon cannot count, so a
 machine never reads `heartbeat-missed`: a tolerated miss there is silence on
 the desk, and the fourth miss is the master's exit, narrated as a dropped
 stream. Three consecutive attempts that end before `onOpen` schedule one
-explicit deployment on the next action; ordinary EOF after an open remains a
+explicit deployment on the next action; an attempt refused because nothing
+listens on the local end of the forward (`ForwardNotListening`, the master is
+redialling) does not count, so a retired link reconnects instead of
+redeploying. A deployment against a managed persistent service first proves
+the standing daemon over the master and reopens the forward; a link that cannot
+carry that proof is reported unreachable and retried, and only a daemon proved
+absent or incompatible is converged again. Ordinary EOF after an open remains a
 direct stream recovery. A deployment failure other than the plain
 machine-unreachable answer is preserved for the caller that asked and then
 retried after the backoff like any other — the supervisor keeps converging on

@@ -24,6 +24,8 @@ export class RemoteDaemonNotReady extends MachineUnavailable {
   }
 }
 
+export class ForwardNotListening extends MachineUnavailable {}
+
 export const isMachineUnavailable = (
   error: unknown,
   machineId: string,
