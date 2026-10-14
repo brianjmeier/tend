@@ -184,14 +184,23 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
-    every PR of mine as it opens, with no worker on it and no press · nothing
+    every PR of mine as it opens, with no worker on it and no press — opened
+    is GitHub's `createdAt` less than a day old (`OPENING_MS`); a PR older than
+    that when the station first sees it (one opened before self-review ran
+    rounds, or while the station was down for longer) is never reviewed on
+    its own, only by Review · nothing
     assigned on its fix route in the work ledger, nor anything outstanding
     there the fix lane would take — Fixing on, a Fix press waiting, or the
     self-review's own findings (the fixer goes first; its credited answer,
     even `nothing`, frees the review; with Fixing off, red CI or a change
     request never holds it; CI still running never waits) · no fix
     held for Push · not muted · nobody on it · no open question · no held
-    review at this head · a round owed: none credited at this head (a round
+    review at this head · a round owed: the PR is opening, or its loop is
+    open (a self-review round of this build was assigned on its route — each
+    round's assignment carries `self-review-loop`, so the loop a PR began as
+    it opened, or a Review press began, runs past the first day; a round
+    assigned before the marker existed opens no loop, and a PR whose first
+    round could not start within its first day waits for Review) · none credited at this head (a round
     the reviewer filed at the head it pushed itself counts there), the last
     round did not approve (an approval is credited at the scope `approved`),
     and fewer than `MAX_SELF_REVIEW_ROUNDS` (three) rounds in the work ledger

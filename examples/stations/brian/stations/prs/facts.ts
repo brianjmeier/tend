@@ -18,6 +18,7 @@ export type GitHubFacts = {
   number: number; title: string; url: string; author: string; head: Head; headRef: string; baseRef: string
   baseHead: Head
   openedAt: number
+  openedAgeMs: number
   isDraft: boolean; isMerged: boolean; isAdr: boolean; isCrossRepository: boolean
   promoteFrom: number | null
   promoteOccurrence: string | null
@@ -215,6 +216,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
     headRef: node.headRefName, baseRef: node.baseRefName, baseHead: node.baseRef?.target.oid ?? node.baseRefOid,
     openedAt: Date.parse(node.createdAt),
+    openedAgeMs: who.now - Date.parse(node.createdAt),
     isDraft: node.isDraft, isMerged: false, isCrossRepository: node.isCrossRepository,
     isAdr: node.labels.pageInfo.hasNextPage || node.labels.nodes.some((label) => label.name === "adr"),
     promoteFrom: null, promoteOccurrence: null,
@@ -346,7 +348,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, openedAgeMs: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], commentedReviewsAtHead: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

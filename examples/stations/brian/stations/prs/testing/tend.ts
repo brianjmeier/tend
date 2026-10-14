@@ -308,6 +308,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         else roster.set(session.id, live)
       }
       if (remembered.selfReviewedAtHead) approved(`pr:${candidate.number}:self-review`, head, `self-review:${head}`)
+      if (remembered.selfReviewedByOlderBuild) credited(`pr:${candidate.number}:self-review`, head, `self-review:${head}`)
       if (remembered.landing?.by === "fix" && remembered.landing.land) credited(`pr:${candidate.number}:fix`, head, `pushed:${head}`)
       const drafted = remembered.draft === undefined || session === undefined || lane !== "review" ? null : { sessionId: session.id, assignmentId: assigned(`pr:${candidate.number}:review`, head, `review-head:${head}`), phase: "drafted" }
       if (drafted !== null) assignmentBySession.set(drafted.sessionId, drafted.assignmentId)

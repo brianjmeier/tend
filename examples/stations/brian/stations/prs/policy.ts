@@ -10,8 +10,10 @@ import type { LaneName, PullRequest, Switches } from "./memory"
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
 const DRAFT_AT_START = "draft-at-start:"
 const SELF_REVIEW_ROUND = "self-review:"
+const SELF_REVIEW_LOOP = "self-review-loop"
 export const SELF_REVIEW_APPROVED = "approved"
 export const MAX_SELF_REVIEW_ROUNDS = 3
+export const OPENING_MS = 24 * 60 * 60 * 1000
 
 export const routeOf = (number: number, lane: LaneName): string => `pr:${number}:${lane}`
 
@@ -38,6 +40,11 @@ const selfReviewReceiptsOf = (f: OwedFacts) => {
 }
 const isSelfReviewApproved = (f: OwedFacts) => selfReviewReceiptsOf(f).at(-1)?.scope === SELF_REVIEW_APPROVED
 export const isSelfReviewApprovedIn = (pr: PullRequest, me: string, ledger: Ledger) => isSelfReviewApproved({ pr, me, ledger })
+const isOpening = (f: OwedFacts) => f.pr.gh.openedAgeMs < OPENING_MS
+const isLoopOpen = (f: OwedFacts) => {
+  const route = routeOf(f.pr.gh.number, "self-review")
+  return f.ledger.assignments.some((assignment) => assignment.route === route && assignment.generation === generationOf(f.ledger, route) && assignment.ids.includes(SELF_REVIEW_LOOP))
+}
 const selfReviewRoundsOf = (f: OwedFacts) => new Set(selfReviewReceiptsOf(f).map((receipt) => receipt.assignmentId)).size
 const roundIdAtHead = (f: OwedFacts) =>
   selfReviewReceiptsOf(f).find((receipt) => receipt.scope === f.pr.gh.head && receipt.id.startsWith(SELF_REVIEW_ROUND))?.id ?? `${SELF_REVIEW_ROUND}${f.pr.gh.head}`
@@ -45,7 +52,7 @@ const isFixTaken = (f: SelfReviewFacts) => f.pr.memory.pending === "fix" || does
 const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
 const SELF_REVIEW_OWED = obligations<SelfReviewFacts>([
-  { name: "round", when: (f) => !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
+  { name: "round", when: (f) => (isOpening(f) || isLoopOpen(f)) && !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
   manualReview("self-review"),
 ], [{
   name: "fixNotOwed",
@@ -91,7 +98,7 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
   const ids = evaluation.outstanding.map((entry) => entry.id)
   if (lane === "review" && !ledger.assignments.some((assignment) => assignment.route === evaluation.route && assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
-  if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`)
+  if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`, SELF_REVIEW_LOOP)
   return { route: evaluation.route, scope: evaluation.scope, ids }
 }
 

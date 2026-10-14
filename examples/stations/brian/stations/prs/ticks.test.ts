@@ -1676,6 +1676,40 @@ describe("self review runs to completion on its own", () => {
 		expect(draftsFlipped(tend)).toEqual([]);
 	});
 
+	test("a PR of his opened ten days ago is not self-reviewed when the station first sees it, draft or ready; Review runs one", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, waitingHours: 240 }), mine(10, { reviewBot: "reviewedHead", waitingHours: 240 })] });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		await tend.press.review(9);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 9, goal: expect.stringContaining("Use the `review-pr` skill") }]);
+	});
+
+	test("an old PR an older build self-reviewed once is not reviewed again when a new head lands", async () => {
+		const tend = await standing({ prs: [mine(9, { reviewBot: "reviewedHead", waitingHours: 240, remembered: { selfReviewedByOlderBuild: true } })] });
+		await tend.tick();
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("the rounds a PR's self-review began as it opened run on after the PR is a day old", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.reports.fix("author-9", { pr: 9, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.worker("author-9", "resting");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME, waitingHours: 48 });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ pr: 9, session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
+	});
+
 	test("to-prs leaves the draft a draft as PRs adopts the babysitter", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true, remembered: { selfReviewedAtHead: true } })] });
 		await tend.adopt(9);

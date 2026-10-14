@@ -61,6 +61,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     baseRef: pull.base ?? "main",
     baseHead: pull.baseHead ?? BASE_HEAD,
     openedAt: now - (pull.waitingHours ?? 1) * HOUR_MS,
+    openedAgeMs: (pull.waitingHours ?? 1) * HOUR_MS,
     isDraft: pull.isDraft ?? false,
     isMerged: pull.isMerged ?? false,
     isAdr: pull.isAdr ?? false,

@@ -97,6 +97,7 @@ export type Remembered = {
 	hasGivenUpAtHead?: boolean;
 	isHandledAtHead?: boolean;
 	selfReviewedAtHead?: boolean;
+	selfReviewedByOlderBuild?: boolean;
 	landing?: { by: "fix" | "review" | "self-review"; land: boolean; why: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; heldFor?: HeldFor[] };
 	kept?: { event: "APPROVE" | "REQUEST_CHANGES"; summary: string; findings?: number; why: string };
 	refusal?: string;
