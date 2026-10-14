@@ -73,7 +73,10 @@ export type PrsWorld = {
 	readonly databaseWrites: DatabaseWritesReader;
 	readonly workersStationId: string;
 	readonly squashCheckout: () => Promise<string>;
+	readonly localRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 };
+
+const SQUASH_TIMEOUT_MS = 120_000;
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
@@ -128,7 +131,12 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		git: {
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
 			squash: (number, target) => {
-				const task = squashing.then(async () => squashBranch((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.squash" }), await world.squashCheckout(), number, target));
+				const options = { source: "prs.squash", timeoutMs: SQUASH_TIMEOUT_MS };
+				const runs = {
+					local: (argv: readonly string[]) => runChecked(world.localRunnerOf(current().tend), argv, options),
+					remote: (argv: readonly string[]) => runChecked(world.githubRunnerOf(current().tend), argv, options),
+				};
+				const task = squashing.then(async () => squashBranch(runs, await world.squashCheckout(), number, target));
 				squashing = task.catch(() => {});
 				return task;
 			},

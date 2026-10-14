@@ -646,6 +646,25 @@ describe("Rebase and Squash from the PR's menu", () => {
 		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Squash #3462: rebase it onto origin/main, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.") }]);
 	});
 
+	test("a rebase that conflicts where GitHub's merge would not starts a fixer for the lead's Rebase and Squash too", async () => {
+		for (const pressed of ["rebase", "squash"] as const) {
+			const tend = await standing({ prs: [mine({ conflictsOnRebase: true })] });
+			await tend.press[pressed](3462, "agent");
+			await tend.tick();
+			expect(rewrites(tend)).toEqual([]);
+			expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("conflicts") }]);
+		}
+	});
+
+	test("the row moves to the rebased or squashed head as soon as the press answers", async () => {
+		const tend = await standing({ prs: [mine(), mine({ number: 3463 })] });
+		await tend.press.rebase(3462);
+		await tend.press.squash(3463);
+		const drawn = (number: number) => tend.store().rows().find((candidate) => candidate.number === number);
+		expect(drawn(3462)).toMatchObject({ head: REBASED_HEAD });
+		expect(drawn(3463)).toMatchObject({ head: SQUASHED_HEAD });
+	});
+
 	test("a fixer at work hears the branch was squashed, with the head to move onto", async () => {
 		const tend = await standing({ prs: [mine(fixing("running"))] });
 		await tend.press.squash(3462);

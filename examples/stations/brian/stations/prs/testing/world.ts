@@ -29,6 +29,7 @@ export type Pull = {
 	ci?: "green" | "failing" | "running" | "unknown";
 	failingChecks?: string[];
 	hasConflicts?: boolean;
+	conflictsOnRebase?: boolean;
 	isBehind?: boolean;
 	approvals?: number;
 	isApprovalShort?: boolean;

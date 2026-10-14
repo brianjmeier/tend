@@ -106,10 +106,10 @@ const closing = (asked: Row): Projection<Row> => ({
 });
 
 const rewriting = (asked: Row, doing: string): Projection<Row> => ({
-  subject: rowKey(asked),
-  project: (row) => ({ ...row, ...placed(row.plate, "working"), ...saying(doing) }),
-  isSettled: settledBy(asked, (row, isAnswered) => isAnswered || row.head !== asked.head || row.pending === "fix"),
-})
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, ...placed(row.plate, "working"), ...saying(doing) }),
+	isSettled: settledBy(asked, (row, isAnswered) => isAnswered || row.head !== asked.head || row.pending === "fix"),
+});
 
 const verifying = (asked: Row): Projection<Row> => ({
 	subject: rowKey(asked),

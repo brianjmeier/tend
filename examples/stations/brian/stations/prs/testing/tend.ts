@@ -449,7 +449,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         pulls.set(number, { ...pull(number), isAutoMergeOn: on })
       },
       updateBranch: async (number) => {
-        if (pull(number).hasConflicts === true) return { kind: "conflict" as const }
+        if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
         happened.push({ kind: "rebased", pr: number })
         pulls.set(number, { ...pull(number), head: REBASED_HEAD })
         return { kind: "rebased" as const }
@@ -584,7 +584,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "gitPushed", ...prepared })
       },
       squash: async (number, target) => {
-        if (pull(number).hasConflicts === true) return { kind: "conflict" as const }
+        if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
         happened.push({ kind: "squashed", pr: number, ...target })
         pulls.set(number, { ...pull(number), head: SQUASHED_HEAD })
         return { kind: "squashed" as const, head: SQUASHED_HEAD }

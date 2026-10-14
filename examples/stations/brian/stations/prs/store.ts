@@ -3,7 +3,7 @@ import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
 import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { projectsOf as projectsNamedBy } from "./page"
-import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type PullNode } from "./facts"
+import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./briefs"
 import { briefOf, draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
@@ -944,19 +944,34 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const moveOnto = (pr: PullRequest) => `Fetch and move any work of yours onto origin/${pr.gh.headRef} before you push again: its old commits are gone.`
 
+  const fixConflict = (pr: PullRequest, words: string, caller: CallerKind) => {
+    if (caller === "agent" && pr.gh.isAdr) throw new Error(`#${pr.gh.number} conflicts on rebase; only a person may start a fixer on an ADR, so none started.`)
+    return core.actions.press(pr.gh.number, "fix", saidOf(words, caller), { asks: true })
+  }
+
+  const movedTo = (n: number, head: Head) => core.amend(n, (item) => ({ ...item, gh: { ...item.gh, head } }))
+
   const rebase = async (n: number, caller: CallerKind) => {
     const pr = rewritable(n, "rebased")
     const rebased = await io.github.updateBranch(n)
+    if (rebased.kind === "conflict") {
+      core.quicken()
+      return fixConflict(pr, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
+    }
+    movedTo(n, (await io.github.head(n)).head)
     core.quicken()
-    if (rebased.kind === "conflict") return actions.fix(n, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
     await tellFixer(n, `@${io.settings.me} rebased #${n} onto ${pr.gh.baseRef} on GitHub. ${moveOnto(pr)}`)
   }
 
   const squash = async (n: number, caller: CallerKind) => {
     const pr = rewritable(n, "squashed")
     const squashed = await io.git.squash(n, { branch: pr.gh.headRef, base: pr.gh.baseRef, title: pr.gh.title })
+    if (squashed.kind === "conflict") {
+      core.quicken()
+      return fixConflict(pr, `Squash #${n}: rebase it onto origin/${pr.gh.baseRef}, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.`, caller)
+    }
+    movedTo(n, squashed.head)
     core.quicken()
-    if (squashed.kind === "conflict") return actions.fix(n, `Squash #${n}: rebase it onto origin/${pr.gh.baseRef}, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.`, caller)
     await tellFixer(n, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
   }
 

@@ -17,10 +17,10 @@ const run = async (argv: readonly string[]): Promise<string> => {
 	return stdout;
 };
 const git = (cwd: string, ...args: string[]) => run(["git", "-C", cwd, ...args]);
-const commit = async (cwd: string, file: string, text: string, subject: string) => {
+const commit = async (cwd: string, file: string, text: string, message: string) => {
 	await writeFile(join(cwd, file), text);
 	await git(cwd, "add", ".");
-	await git(cwd, "commit", "-q", "-m", subject);
+	await git(cwd, "commit", "-q", "-m", message);
 };
 
 const BRANCH = "me/the-1";
@@ -33,8 +33,8 @@ const world = async (theirs: { file: string; text: string }) => {
 	await run(["git", "init", "-q", "-b", "main", seed]);
 	await commit(seed, "a.ts", "one\n", "one");
 	await git(seed, "checkout", "-q", "-b", BRANCH);
-	await commit(seed, "b.ts", "two\n", "two");
-	await commit(seed, "b.ts", "two, fixed\n", "fix two");
+	await commit(seed, "b.ts", "two\n", "two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>");
+	await commit(seed, "b.ts", "two, fixed\n", "fix two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nCo-Authored-By: A Teammate <teammate@example.com>");
 	await git(seed, "checkout", "-q", "main");
 	await commit(seed, theirs.file, theirs.text, "main moved");
 	await run(["git", "clone", "-q", "--bare", seed, origin]);
@@ -43,13 +43,13 @@ const world = async (theirs: { file: string; text: string }) => {
 	return { origin, station, onOrigin };
 };
 
-test("the branch is rebased onto its base, squashed to one commit titled for the PR, and force-pushed", async () => {
+test("the branch is rebased onto its base, squashed to one commit titled for the PR that keeps every co-author, and force-pushed", async () => {
 	const w = await world({ file: "c.ts", text: "theirs\n" });
-	const squashed = await squashBranch(run, w.station, 1, target);
+	const squashed = await squashBranch({ local: run, remote: run }, w.station, 1, target);
 	const head = await w.onOrigin(`refs/heads/${BRANCH}`);
 	expect(squashed).toEqual({ kind: "squashed", head });
 	expect(await w.onOrigin(`${head}^`)).toBe(await w.onOrigin("refs/heads/main"));
-	expect((await git(w.origin, "log", "-1", "--format=%B", head)).trim()).toBe("EXAMPLE-1 keep work visible (#1)\n\n* two\n* fix two");
+	expect((await git(w.origin, "log", "-1", "--format=%B", head)).trim()).toBe("EXAMPLE-1 keep work visible (#1)\n\n* two\n* fix two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nCo-Authored-By: A Teammate <teammate@example.com>");
 	expect(await git(w.origin, "show", `${head}:b.ts`)).toBe("two, fixed\n");
 	expect(await git(w.origin, "show", `${head}:c.ts`)).toBe("theirs\n");
 });
@@ -57,7 +57,7 @@ test("the branch is rebased onto its base, squashed to one commit titled for the
 test("a rebase that conflicts answers conflict, pushes nothing, and leaves the clone ready for the next squash", async () => {
 	const w = await world({ file: "b.ts", text: "theirs\n" });
 	const before = await w.onOrigin(`refs/heads/${BRANCH}`);
-	expect(await squashBranch(run, w.station, 1, target)).toEqual({ kind: "conflict" });
+	expect(await squashBranch({ local: run, remote: run }, w.station, 1, target)).toEqual({ kind: "conflict" });
 	expect(await w.onOrigin(`refs/heads/${BRANCH}`)).toBe(before);
 	expect((await git(w.station, "status", "--porcelain")).trim()).toBe("");
 	await writeFile(join(w.station, "b.ts"), "left behind\n");
@@ -66,7 +66,7 @@ test("a rebase that conflicts answers conflict, pushes nothing, and leaves the c
 	await run(["git", "clone", "-q", "-b", "main", w.origin, elsewhere]);
 	await git(elsewhere, "revert", "--no-edit", "HEAD");
 	await git(elsewhere, "push", "-q", "origin", "main");
-	expect(await squashBranch(run, w.station, 1, target)).toMatchObject({ kind: "squashed" });
+	expect(await squashBranch({ local: run, remote: run }, w.station, 1, target)).toMatchObject({ kind: "squashed" });
 	expect(await readFile(join(w.station, "b.ts"), "utf8")).toBe("two, fixed\n");
 });
 
@@ -76,6 +76,6 @@ test("a branch with nothing on top of its base is refused, and stays where it is
 	await run(["git", "clone", "-q", "-b", "main", w.origin, elsewhere]);
 	await git(elsewhere, "push", "-q", "--force", "origin", `main:refs/heads/${BRANCH}`);
 	const before = await w.onOrigin(`refs/heads/${BRANCH}`);
-	await expect(squashBranch(run, w.station, 1, target)).rejects.toThrow("no commits on top of main");
+	await expect(squashBranch({ local: run, remote: run }, w.station, 1, target)).rejects.toThrow("no commits on top of main");
 	expect(await w.onOrigin(`refs/heads/${BRANCH}`)).toBe(before);
 });
