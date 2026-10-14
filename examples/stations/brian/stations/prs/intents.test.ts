@@ -87,7 +87,7 @@ describe("optimistic PR work", () => {
 		expect(await press("review", { pr: 42 }, () => Promise.reject(new Error("GitHub said no")))).toEqual({ kind: "refused", reason: "GitHub said no" });
 		const [refused] = intents.project([original]);
 		expect(refused).toEqual(original);
-		expect(intents.state("review:42")).toEqual({ busy: false, failure: "GitHub said no" });
+		expect(intents.state("review:42")).toEqual({ busy: false, failure: "GitHub said no", holding: null });
 		expect(Object.entries(refused!).filter(([, value]) => value === undefined)).toEqual([]);
 	});
 

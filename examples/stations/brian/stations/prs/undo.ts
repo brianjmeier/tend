@@ -1,34 +1,33 @@
-
-import { useEffect, useRef, useState } from "react";
-import { type Stand, useTimers } from "tend/kit";
+import { useEffect, useRef } from "react";
+import { type Controls, type Stand, useTimers } from "tend/kit";
 
 export const UNDO_MS = 5_000;
 
-export type Counting = { readonly id: string; readonly stand: Stand };
+export type Undoable = { readonly id: string; readonly key: string };
 
-export function useUndoable(): { readonly counting: Counting | null; readonly start: (id: string, act: () => void) => void; readonly undo: () => void } {
+export type Counting = Undoable & { readonly stand: Stand };
+
+export const countingOf = (controls: Controls, undoables: readonly Undoable[]): Counting | null =>
+	undoables.flatMap((undoable) => {
+		const stand = controls.state(undoable.key).holding;
+		return stand === undefined ? [] : [{ ...undoable, stand }];
+	})[0] ?? null;
+
+export function useUndoable(controls: Controls, undoables: readonly Undoable[]): { readonly counting: Counting | null; readonly start: (key: string, action: string, input: object) => void; readonly undo: () => void } {
 	const timers = useTimers();
-	const [counting, setCounting] = useState<Counting | null>(null);
-	const handle = useRef<unknown>(null);
-	const stop = () => {
-		if (handle.current !== null) timers.clearTimeout(handle.current);
-		handle.current = null;
-	};
-	useEffect(() => stop, [timers]);
+	const counting = countingOf(controls, undoables);
+	const leaving = useRef({ send: controls.send, undoables });
+	leaving.current = { send: controls.send, undoables };
+	useEffect(() => () => {
+		for (const undoable of leaving.current.undoables) leaving.current.send(undoable.key);
+	}, []);
 	return {
 		counting,
-		start: (id, act) => {
-			if (handle.current !== null) return;
-			setCounting({ id, stand: { startedAt: timers.now(), ms: UNDO_MS } });
-			handle.current = timers.setTimeout(() => {
-				handle.current = null;
-				setCounting(null);
-				act();
-			}, UNDO_MS);
+		start: (key, action, input) => {
+			if (counting === null) controls.hold(key, action, input, timers, UNDO_MS);
 		},
 		undo: () => {
-			stop();
-			setCounting(null);
+			if (counting !== null) controls.undo(counting.key);
 		},
 	};
 }

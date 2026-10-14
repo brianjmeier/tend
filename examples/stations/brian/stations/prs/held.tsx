@@ -4,7 +4,7 @@ import { Chip, controlKey, type Controls, OptionCard, Press, StateWord, TimeLeft
 
 import { short } from "./facts";
 import type { Review } from "./memory";
-import { useUndoable } from "./undo";
+import { countingOf, type Undoable, useUndoable } from "./undo";
 import { runWithWords } from "./verbs";
 import { isOnlyWaiting, VERDICT_WORD, WAIT_ID } from "./view-presentation";
 import type { Choice, Decision, Row } from "./view";
@@ -13,6 +13,9 @@ const VERDICT_TONE = { APPROVE: "green", REQUEST_CHANGES: "red" } as const;
 
 const LETTERS = ["A", "B", "C", "D"] as const;
 const keyOf = (row: Row, choice: Choice): string => controlKey(`held-${choice.id}`, String(row.number));
+const undoablesOf = (row: Row, decision: Decision | null): Undoable[] => (decision === null ? [] : decision.choices.map((choice) => ({ id: choice.id, key: keyOf(row, choice) })));
+
+export const isCounting = (row: Row, controls: Controls): boolean => countingOf(controls, undoablesOf(row, row.decision)) !== null;
 
 export function ReviewBody({ draft, title }: { readonly draft: Review; readonly title: string }) {
 	return (
@@ -61,14 +64,14 @@ function AnswerField({ row, controls }: { readonly row: Row; readonly controls: 
 }
 
 export function DecisionRail({ row, decision, controls, seeOnBoard }: { readonly row: Row; readonly decision: Decision; readonly controls: Controls; readonly seeOnBoard: (() => void) | null }) {
-	const { counting, start, undo } = useUndoable();
+	const { counting, start, undo } = useUndoable(controls, undoablesOf(row, decision));
 	const choose = (choice: Choice) => {
 		const act = choice.act;
 		if (act === null) {
 			undo();
 			return;
 		}
-		start(choice.id, () => controls.run(keyOf(row, choice), act.verb.action, act.verb.input));
+		start(keyOf(row, choice), act.verb.action, act.verb.input);
 	};
 	const isQuestion = row.question !== null;
 	const waits = !isQuestion && row.held !== null && isOnlyWaiting(row.held.heldFor);

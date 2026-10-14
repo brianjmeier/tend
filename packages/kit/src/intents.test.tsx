@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render } from "../../renderer/test-support/ren
 import { useState } from "react"
 
 import { Press, createIntents, useControls, useIntents, type Projection } from "./index"
+import { manualClock } from "../test-support/manual-timers"
 
 afterEach(cleanup)
 
@@ -67,14 +68,14 @@ describe("the intent ledger", () => {
     intents.observe([running])
     const outcome = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), answer.dispatch)
     expect(intents.project([running])).toEqual([{ ...running, state: "stopping" }])
-    expect(intents.state("stop:a")).toEqual({ busy: true, failure: null })
+    expect(intents.state("stop:a")).toEqual({ busy: true, failure: null, holding: null })
     answer.resolve({})
     expect(await outcome).toEqual({ kind: "answered", answer: {} })
     expect(intents.project([running])).toEqual([{ ...running, state: "stopping" }])
     const stopped: Item = { ...running, state: "idle" }
     intents.observe([stopped])
     expect(intents.project([stopped])).toEqual([stopped])
-    expect(intents.state("stop:a")).toEqual({ busy: false, failure: null })
+    expect(intents.state("stop:a")).toEqual({ busy: false, failure: null, holding: null })
   })
 
   test("a refusal rolls the row back and says why beside the press", async () => {
@@ -83,7 +84,7 @@ describe("the intent ledger", () => {
     const outcome = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), () => Promise.reject(new Error("The daemon is away.")))
     expect(await outcome).toEqual({ kind: "refused", reason: "The daemon is away." })
     expect(intents.project([running])).toEqual([running])
-    expect(intents.state("stop:a")).toEqual({ busy: false, failure: "The daemon is away." })
+    expect(intents.state("stop:a")).toEqual({ busy: false, failure: "The daemon is away.", holding: null })
   })
 
   test("a second press on the same row composes over the first instead of refusing", async () => {
@@ -108,11 +109,68 @@ describe("the intent ledger", () => {
     expect(refused).toEqual({ kind: "refused", reason: "GitHub is resting." })
     const answer = deferred()
     void intents.run("refresh", "refresh", {}, { subject: null, project: (item) => item, isSettled: (_item, isAnswered) => isAnswered }, answer.dispatch)
-    expect(intents.state("refresh")).toEqual({ busy: true, failure: null })
+    expect(intents.state("refresh")).toEqual({ busy: true, failure: null, holding: null })
     answer.resolve({})
     await Promise.resolve()
     await Promise.resolve()
-    expect(intents.state("refresh")).toEqual({ busy: false, failure: null })
+    expect(intents.state("refresh")).toEqual({ busy: false, failure: null, holding: null })
+  })
+})
+
+describe("a held press", () => {
+  const sent = () => {
+    const calls: string[] = []
+    return { calls, dispatch: async (action: string) => { calls.push(action); return {} } }
+  }
+
+  test("shows the asked-for row at once, counts its window down, and sends when the window ends", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const clock = manualClock()
+    const daemon = sent()
+    intents.observe([running])
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    expect(intents.project([running])).toEqual([{ ...running, state: "stopping" }])
+    expect(intents.state("stop:a")).toEqual({ busy: false, failure: null, holding: { startedAt: clock.now(), ms: 5_000 } })
+    clock.advance(4_999)
+    expect(daemon.calls).toEqual([])
+    clock.advance(1)
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["stop"])
+    expect(intents.state("stop:a").holding).toBeNull()
+    clock.advance(60_000)
+    expect(daemon.calls).toEqual(["stop"])
+  })
+
+  test("undo lets the row go back and nothing is ever sent", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const clock = manualClock()
+    const daemon = sent()
+    intents.observe([running])
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    intents.undo("stop:a")
+    expect(intents.project([running])).toEqual([running])
+    expect(intents.state("stop:a")).toEqual({ busy: false, failure: null, holding: null })
+    clock.advance(60_000)
+    await Promise.resolve()
+    expect(daemon.calls).toEqual([])
+  })
+
+  test("sending now skips the rest of the window, once, and a second hold on the same press meanwhile is ignored", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const clock = manualClock()
+    const daemon = sent()
+    intents.observe([running])
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    clock.advance(1_000)
+    intents.send("stop:a")
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["stop"])
+    expect(intents.project([running])).toEqual([{ ...running, state: "stopping" }])
+    clock.advance(60_000)
+    intents.send("stop:a")
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["stop"])
   })
 })
 

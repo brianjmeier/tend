@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { type Controls, cx, type DeskProps, EmptyState, Icon, IconButton, LandingBar, Link, LinkButton, Loader, MenuButton, type MenuItem, Press, type RegionProps, StateDot, Switch, type TendBoardSession, useIntents, useStationView } from "tend/kit";
 
-import { DecisionRail, ReviewBody } from "./held";
+import { DecisionRail, isCounting, ReviewBody } from "./held";
 import { PrRegions, type BoardOwner } from "./regions";
 import { TONE_DOT } from "./strip";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
@@ -236,8 +236,9 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 	const row = asDrawn(intents.rows).find((candidate) => candidate.number === pr);
 	if (draw === null) return null;
 	if (row === undefined) return <EmptyState icon="git">PR #{staged} is not on the board</EmptyState>;
-	const decision = row.pending ? null : row.decision;
-	const isMineHeldFix = row.isMine && row.held?.side === "fix";
+	const called = calledOf(row, drawn.find((candidate) => candidate.number === pr), controls);
+	const decision = called.pending ? null : called.decision;
+	const isMineHeldFix = called.isMine && called.held?.side === "fix";
 	const shownExplanation = explanation?.number === row.number && explanation.head === row.head ? explanation : null;
 	const explain = async () => {
 		setExplaining(true);
@@ -268,10 +269,10 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
 				) : (
 					<>
-						<div className="px-[18px] pt-4"><HeldHeader row={row} controls={controls} /></div>
-						<DecisionRail key={`${row.number}:${decision.question}`} row={row} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
-						<div className="px-[18px] pb-4"><Work row={row} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
-						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
+						<div className="px-[18px] pt-4"><HeldHeader row={called} controls={controls} /></div>
+						<DecisionRail key={`${row.number}:${decision.question}`} row={called} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
+						<div className="px-[18px] pb-4"><Work row={called} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
+						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={called.gates} land={<AutoMergeSwitch row={called} controls={controls} />} /></div> : null}
 					</>
 				)}
 				foot={decision === null && !row.pending ? <div className="flex-none px-[18px] pb-4"><FirstMessage row={row} controls={controls} words={words} onWords={setWords} /></div> : null}
@@ -279,6 +280,11 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 		</div>
 	);
 }
+
+const calledOf = (shown: Row, asked: Row | undefined, controls: Controls): Row => {
+	if (asked !== undefined && isCounting(asked, controls)) return asked;
+	return shown;
+};
 
 const conversationOf = (row: Row, decision: Decision | null): string | null => {
 	if (decision !== null) return decision.conversation;

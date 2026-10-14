@@ -1,6 +1,9 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react"
 
+import type { KitTimers } from "./clock"
+import type { Stand } from "./time-left"
+
 export const REFUSED_SILENTLY = "Tend refused, and did not say why."
 
 export const refusalOf = (failure: unknown, fallback: string = REFUSED_SILENTLY): string =>
@@ -29,13 +32,16 @@ export type IntentOutcome =
   | { readonly kind: "answered"; readonly answer: object }
   | { readonly kind: "refused"; readonly reason: string }
 
-export type IntentState = { readonly busy: boolean; readonly failure: string | null }
+export type IntentState = { readonly busy: boolean; readonly failure: string | null; readonly holding: Stand | null }
 
 type Standing<Row> = { readonly control: string; readonly projection: Projection<Row>; readonly isAnswered: boolean }
+
+type Held<Row> = { readonly entry: Standing<Row>; readonly stand: Stand; readonly stop: () => void; readonly send: () => Promise<IntentOutcome> }
 
 export const createIntents = <Row>(keyOf: (row: Row) => string) => {
   let standing: readonly Standing<Row>[] = []
   let failures: ReadonlyMap<string, string> = new Map()
+  const held = new Map<string, Held<Row>>()
   let rows: readonly Row[] = []
   let version = 0
   const listeners = new Set<() => void>()
@@ -59,6 +65,40 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
     next.delete(control)
     return next
   }
+  const stand = (control: string, projection: Projection<Row>): Standing<Row> => {
+    const entry: Standing<Row> = { control, projection, isAnswered: false }
+    standing = [...standing, entry]
+    failures = withoutFailure(control)
+    return entry
+  }
+  const dispatchFor = async (entry: Standing<Row>, action: string, input: object, dispatch: (action: string, input: object) => Promise<object>): Promise<IntentOutcome> => {
+    try {
+      const reply = await dispatch(action, input)
+      replace(entry, { ...entry, isAnswered: true })
+      settle()
+      publish()
+      return { kind: "answered", answer: reply }
+    } catch (failure) {
+      const reason = refusalOf(failure)
+      replace(entry, null)
+      failures = new Map(failures).set(entry.control, reason)
+      publish()
+      return { kind: "refused", reason }
+    }
+  }
+  const release = (control: string): Held<Row> | undefined => {
+    const hold = held.get(control)
+    if (hold === undefined) return undefined
+    hold.stop()
+    held.delete(control)
+    return hold
+  }
+  const send = (control: string) => {
+    const hold = release(control)
+    if (hold === undefined) return
+    publish()
+    void hold.send()
+  }
   return {
     version: () => version,
     subscribe: (listener: () => void) => {
@@ -75,28 +115,29 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
     project: (next: readonly Row[]): Row[] =>
       next.map((row) => standing.filter((entry) => entry.projection.subject === keyOf(row)).reduce((projected, entry) => entry.projection.project(projected), row)),
     state: (control: string): IntentState => ({
-      busy: standing.some((entry) => entry.control === control),
+      busy: !held.has(control) && standing.some((entry) => entry.control === control),
       failure: failures.get(control) ?? null,
+      holding: held.get(control)?.stand ?? null,
     }),
-    run: async (control: string, action: string, input: object, projection: Projection<Row>, dispatch: (action: string, input: object) => Promise<object>): Promise<IntentOutcome> => {
-      const entry: Standing<Row> = { control, projection, isAnswered: false }
-      standing = [...standing, entry]
-      failures = withoutFailure(control)
+    run: (control: string, action: string, input: object, projection: Projection<Row>, dispatch: (action: string, input: object) => Promise<object>): Promise<IntentOutcome> => {
+      const entry = stand(control, projection)
       publish()
-      try {
-        const answer = await dispatch(action, input)
-        replace(entry, { ...entry, isAnswered: true })
-        settle()
-        publish()
-        return { kind: "answered", answer }
-      } catch (failure) {
-        const reason = refusalOf(failure)
-        replace(entry, null)
-        failures = new Map(failures).set(control, reason)
-        publish()
-        return { kind: "refused", reason }
-      }
+      return dispatchFor(entry, action, input, dispatch)
     },
+    hold: (control: string, action: string, input: object, projection: Projection<Row>, dispatch: (action: string, input: object) => Promise<object>, timers: KitTimers, ms: number) => {
+      if (held.has(control)) return
+      const entry = stand(control, projection)
+      const timer = timers.setTimeout(() => send(control), ms)
+      held.set(control, { entry, stand: { startedAt: timers.now(), ms }, stop: () => timers.clearTimeout(timer), send: () => dispatchFor(entry, action, input, dispatch) })
+      publish()
+    },
+    undo: (control: string) => {
+      const hold = release(control)
+      if (hold === undefined) return
+      replace(hold.entry, null)
+      publish()
+    },
+    send,
   }
 }
 
@@ -107,11 +148,15 @@ export type ControlState = {
   readonly busy?: boolean
   readonly failure?: string
   readonly note?: string
+  readonly holding?: Stand
 }
 
 export type Controls = {
   readonly state: (key: string) => ControlState
   readonly run: (key: string, action: string, input: object, answered?: (answer: object) => string) => void
+  readonly hold: (key: string, action: string, input: object, timers: KitTimers, ms: number) => void
+  readonly undo: (key: string) => void
+  readonly send: (key: string) => void
 }
 
 const useLedger = <Row,>(ledger: IntentLedger<Row>, rows: readonly Row[]) => {
@@ -133,6 +178,7 @@ const controlsOver = <Row,>(
       ...(standing.busy ? { busy: true } : {}),
       ...(standing.failure === null ? {} : { failure: standing.failure }),
       ...(words === undefined ? {} : { note: words }),
+      ...(standing.holding === null ? {} : { holding: standing.holding }),
     }
   },
   run: (key, action, input, answered) => {
@@ -141,6 +187,12 @@ const controlsOver = <Row,>(
       if (outcome.kind === "answered" && answered !== undefined) note(key, answered(outcome.answer))
     })
   },
+  hold: (key, action, input, timers, ms) => {
+    note(key, null)
+    ledger.hold(key, action, input, projectionOf(action, input), dispatch, timers, ms)
+  },
+  undo: ledger.undo,
+  send: ledger.send,
 })
 
 const useNotes = (): [ReadonlyMap<string, string>, (key: string, words: string | null) => void] => {

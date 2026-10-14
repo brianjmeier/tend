@@ -416,7 +416,10 @@ and — where the head moved past the head the explanation is stamped with —
 `Explains <old>, head is now <new>`. Each choice acts on one click; one that
 is hard to reverse (Post, Discard, Send to the worker, Push, a question's
 option) counts five seconds down with Undo before its action is dispatched
-(`undo.ts`, on the kit's timers). A hold for `ci-pending` alone only waits:
+(`undo.ts`, a held press in the kit's shared intent ledger). Clicking and not
+reverting is accepting: the list shows the outcome from the click, and leaving
+the PR, or the call changing under the rail, sends the action at once; only
+Undo lets it go. A hold for `ci-pending` alone only waits:
 `Nothing needed · you can step in`, with Leave it held chosen — nothing
 posts by itself, the landing rules are unchanged.
 

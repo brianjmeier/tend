@@ -1041,14 +1041,45 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		expect(within(rail()).getAllByRole("radio").map((radio) => radio.getAttribute("aria-checked"))).toEqual(["false", "false"]);
 	});
 
-	test("leaving the desk mid-countdown lets the act go unrun", async () => {
-		const { view, choice, advance, calls } = heldDeskOf(heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), "3676");
+	test("leaving the desk mid-countdown sends the act at once, and only once", async () => {
+		const { view, choice, advance, calls } = heldDeskOf({ ...heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), repository: "acme/left" }, "3676");
 		fireEvent.click(choice(/Post the review/));
 		advance(2_000);
 		view.unmount();
+		await waitFor(() => expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]));
 		advance(60_000);
 		await Promise.resolve();
-		expect(calls()).toEqual([]);
+		expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]);
+	});
+
+	test("while the countdown runs the list already shows the act under way, and Undo puts the row back", async () => {
+		const drawn = { ...heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), repository: "acme/listed" };
+		const clock = manualClock();
+		const pressed: Call[] = [];
+		const dispatch: DeskArgs["dispatch"] = async (action, input) => {
+			pressed.push({ action, input });
+			return {};
+		};
+		const view = render(
+			<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+				<TimersContext.Provider value={clock.timers}>
+					<PrsView draw={drawn} sessions={[]} frame={null} dispatch={dispatch} stage={stage} />
+					<Desk {...deskProps("3676")} draw={drawn} dispatch={dispatch} />
+				</TimersContext.Provider>
+			</TendViewProvider>,
+		);
+		const line = () => view.container.querySelector('[data-pr="3676"]') as HTMLElement;
+		const rail = () => view.container.querySelector("[data-decision]") as HTMLElement;
+		expect(line().textContent).not.toContain("Posting the review");
+		fireEvent.click(within(rail()).getByRole("radio", { name: /Post the review/ }));
+		expect(line().textContent).toContain("Posting the review");
+		expect(rail().querySelector("[data-undo]")?.textContent).toBe("Posting the reviewUndo");
+		expect(pressed.filter((call) => call.action !== "refresh")).toEqual([]);
+		fireEvent.click(within(rail()).getByRole("button", { name: "Undo" }));
+		expect(line().textContent).not.toContain("Posting the review");
+		act(() => clock.advance(60_000));
+		await Promise.resolve();
+		expect(pressed.filter((call) => call.action !== "refresh")).toEqual([]);
 	});
 
 	test("when the head moves past the head the review explains, the desk says so; at the head it explains, it says nothing", () => {
