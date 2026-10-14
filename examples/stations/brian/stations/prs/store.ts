@@ -997,7 +997,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     post,
     setDraft,
-    autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
+    autoMerge: async (n: number, on: boolean) => {
+      await io.github.autoMerge(n, on)
+      core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isAutoMergeOn: on } }))
+      core.quicken()
+    },
     close: async (n: number) => {
       const pr = core.subjectOf(n)
       if (pr === undefined || pr.gh.isMerged || !isAuthor(pr, io.settings.me)) throw new Error("Only your pull requests are closed here.")

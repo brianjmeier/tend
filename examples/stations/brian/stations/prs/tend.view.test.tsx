@@ -499,7 +499,7 @@ describe("the Pull requests page", () => {
 
 	test("a muted PR leaves Needs you for folded Idle, last there, naming itself muted, where its press is Unmute; an unmuted row's hover press is Mute (PR-07)", async () => {
 		const calls: Array<{ action: string; input: object }> = [];
-		const muted = drawOf({ ...world, prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: "atHead" } } : pull)) });
+		const muted = drawOf({ ...world, repository: "acme/muting", prs: world.prs.map((pull) => (pull.number === 3473 ? { ...pull, remembered: { muted: "atHead" } } : pull)) });
 		const view = pageOf(muted, async (action, input) => { calls.push({ action, input }); return {}; });
 		expect(headerOf(view, "needs").textContent).toBe("Needs you2");
 		expect(tierOf(view, "needs").querySelector('[data-pr="3473"]')).toBeNull();
@@ -1485,16 +1485,16 @@ test("phone PR detail keeps its breadcrumb and full-width draft action from over
   setScreenWidth(390);
   try {
    const calls: string[] = [];
-   const view = pageOf(draw, async (action) => { calls.push(action); return {}; });
+   const view = pageOf(drawOf({ ...world, repository: "acme/phone-menu" }), async (action) => { calls.push(action); return {}; });
    fireEvent.click(view.getByRole("button", { name: "More on #3473" }));
    const mute = view.getByRole("menuitem", { name: "Mute" });
    fireEvent.pointerDown(mute);
    expect(mute.isConnected).toBe(true);
    fireEvent.click(mute);
    await waitFor(() => expect(calls).toContain("mute"));
-   fireEvent.click(view.getByRole("button", { name: "More on #3473" }));
+   fireEvent.click(view.getByRole("button", { name: "More on #3394" }));
    fireEvent.keyDown(document, { key: "Escape" });
-   expect(view.queryByRole("menu", { name: "#3473" })).toBeNull();
+   expect(view.queryByRole("menu", { name: "#3394" })).toBeNull();
   } finally { cleanup(); setScreenWidth(1440); }
  });
 
@@ -1549,5 +1549,89 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		const asked = view.getByRole("alertdialog", { name: "Close #3260 without merging?" });
 		fireEvent.click(within(asked).getByRole("button", { name: "Close pull request" }));
 		await waitFor(() => expect(calls.filter((call) => call.action === "close")).toEqual([{ action: "close", input: { pr: 3260, confirmed: true } }]));
+	});
+});
+
+describe("every press shows at once, however long GitHub takes", () => {
+	const held = () => {
+		const gate = Promise.withResolvers<object>();
+		const calls: Array<{ action: string; input: object }> = [];
+		const dispatch = async (action: string, input: object): Promise<object> => {
+			calls.push({ action, input });
+			return action === "refresh" ? {} : gate.promise;
+		};
+		return { gate, calls, dispatch };
+	};
+	const lineOf = (view: ReturnType<typeof render>, number: number) => view.container.querySelector(`[data-pr="${number}"]`) as HTMLElement;
+
+	test("Merge on a ready row says auto merge on at once, its press gone; refused, Merge is back", async () => {
+		const { gate, dispatch } = held();
+		const view = pageOf(drawOf({ now: NOW, repository: "acme/at-once-merge", prs: [mine(3080, { isApproved: true })] }), dispatch);
+		fireEvent.click(within(lineOf(view, 3080)).getByRole("button", { name: "Merge" }));
+		expect(within(lineOf(view, 3080)).queryByRole("button", { name: "Merge" })).toBeNull();
+		expect(lineOf(view, 3080).textContent).toContain("auto merge on");
+		gate.reject(new Error("GitHub said the PR is in clean status"));
+		await waitFor(() => expect(within(lineOf(view, 3080)).getByRole("button", { name: "Merge" })).toBeDefined());
+	});
+
+	test("the desk's Auto merge switch flips at once, and back with the refusal beside it", async () => {
+		const { gate, dispatch } = held();
+		const view = deskOf(drawOf({ now: NOW, repository: "acme/at-once-switch", prs: [mine(3260, { isApproved: true })] }), "3260", dispatch);
+		fireEvent.click(view.getAllByRole("switch", { name: "Auto merge" })[0]!);
+		expect(view.getAllByRole("switch", { name: "Auto merge" })[0]!.getAttribute("aria-checked")).toBe("true");
+		gate.reject(new Error("Auto merge is not allowed for this repository"));
+		await waitFor(() => {
+			expect(view.getAllByRole("switch", { name: "Auto merge" })[0]!.getAttribute("aria-checked")).toBe("false");
+			expect(view.container.textContent).toContain("Auto merge is not allowed for this repository");
+		});
+	});
+
+	test("Send to worker takes the kept self-review off the desk at once", () => {
+		const { calls, dispatch } = held();
+		const view = deskOf(drawOf({ now: NOW, repository: "acme/at-once-review", prs: [mine(3260, { remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" }, kept: { event: "APPROVE", summary: "Small and covered; nothing to change.", why: "clean and small" } } })] }), "3260", dispatch);
+		fireEvent.click(within(view.container.querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Send to worker" }));
+		expect(view.container.querySelector("[data-draft]")).toBeNull();
+		expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "send-review", input: { pr: 3260 } }]);
+	});
+
+	test("Mute files the row as muted at once", () => {
+		const { dispatch } = held();
+		const view = pageOf(drawOf({ now: NOW, repository: "acme/at-once-mute", prs: [mine(3080, { isApproved: true })] }), dispatch);
+		openMenu(within(lineOf(view, 3080)).getByRole("button", { name: "More on #3080" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Mute" }));
+		const idle = headerOf(view, "idle");
+		if (idle.getAttribute("aria-expanded") === "false") fireEvent.click(idle);
+		expect(factOf(lineOf(view, 3080))).toBe("muted");
+		expect(within(lineOf(view, 3080)).getByRole("button", { name: "Unmute" })).toBeDefined();
+	});
+
+	test("Close says closing on the row at once, once confirmed", () => {
+		const { dispatch } = held();
+		const view = pageOf(drawOf({ now: NOW, repository: "acme/at-once-close", prs: [mine(3080, { isApproved: true })] }), dispatch);
+		openMenu(within(lineOf(view, 3080)).getByRole("button", { name: "More on #3080" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Close pull request" }));
+		fireEvent.click(within(view.getByRole("alertdialog")).getByRole("button", { name: "Close pull request" }));
+		expect(lineOf(view, 3080).textContent).toContain("closing");
+	});
+
+	test("a mode rail takes the new mode at once, and goes back with the refusal beside it", async () => {
+		const { gate, dispatch } = held();
+		const slot = document.createElement("span");
+		document.body.appendChild(slot);
+		const drawn = drawOf({ ...world, repository: "acme/at-once-modes" });
+		render(
+			<TendViewProvider runtime={{ ...prsRuntime, station: { ...prsRuntime.station, draw: drawn } as unknown as TendViewRuntime["station"], titleActions: slot }}>
+				<PrsView draw={drawn} sessions={[]} frame={null} dispatch={dispatch} stage={stage} />
+			</TendViewProvider>,
+		);
+		const fixing = () => within(within(slot).getByRole("radiogroup", { name: "Fixing" }));
+		fireEvent.click(fixing().getByRole("radio", { name: "on" }));
+		expect(fixing().getByRole("radio", { name: "on" }).getAttribute("aria-checked")).toBe("true");
+		gate.reject(new Error("The Fixing switch is held by another machine"));
+		await waitFor(() => {
+			expect(fixing().getByRole("radio", { name: "off" }).getAttribute("aria-checked")).toBe("true");
+			expect(slot.textContent).toContain("The Fixing switch is held by another machine");
+		});
+		slot.remove();
 	});
 });

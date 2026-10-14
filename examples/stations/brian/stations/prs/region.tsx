@@ -14,6 +14,7 @@ import { PrDesk } from "./desk";
 import { COLUMNS, Line } from "./line";
 import { asDrawn, projectionOf, rowKey } from "./intents";
 import type { WorkerCard } from "./lib/worker-delegation";
+import type { Mode } from "./memory";
 import type { PrsDraw, Row } from "./view";
 
 
@@ -39,13 +40,18 @@ function ModeRail({ draw, name, controls }: { readonly draw: PrsDraw; readonly n
 	const key = `switch:${name}`;
 	const state = controls.state(key);
 	const rail = RAIL[name];
+	const drawnMode = draw.switches[name];
+	const [asked, setAsked] = useState<Mode | null>(null);
+	useEffect(() => {
+		if (asked === drawnMode || state.failure !== undefined) setAsked(null);
+	}, [asked, drawnMode, state.failure]);
 	return (
 		<span data-switch={name} className="inline-flex h-7 items-center gap-2 whitespace-nowrap text-note">
 			<span data-rail-name="" className="inline-flex items-center gap-[6px] text-eyebrow uppercase text-muted">
 				<Icon name={rail.icon} size={14} />
 				{rail.word}
 			</span>
-			<Segmented label={SWITCH_LABEL[name]} value={draw.switches[name]} options={MODES} onChange={(mode) => controls.run(key, name, { mode })} />
+			<Segmented label={SWITCH_LABEL[name]} value={asked ?? drawnMode} options={MODES} onChange={(mode) => { setAsked(mode); controls.run(key, name, { mode }); }} />
 			{state.failure === undefined ? null : <span className="text-note text-red">{state.failure}</span>}
 		</span>
 	);

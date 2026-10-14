@@ -2,7 +2,7 @@
 import { untilAnswered, type Projection } from "tend/kit";
 
 import { placed } from "./view-presentation";
-import type { Choice, Row } from "./view";
+import type { Choice, Gate, Row } from "./view";
 
 export const rowKey = (row: Row): string => String(row.number);
 
@@ -49,6 +49,77 @@ const drafted = (asked: Row, draft: boolean): Projection<Row> => ({
 	isSettled: (row) => row === undefined || row.isDraft === draft,
 });
 
+const AUTO_MERGE_ON: ReadonlySet<string> = new Set(["in the merge queue", "auto merge on"]);
+const landFactsOf = (row: Pick<Row, "gates">): readonly string[] => row.gates.find((gate) => gate.id === "land")?.facts ?? [];
+export const isAutoMergeOn = (row: Pick<Row, "gates">): boolean => landFactsOf(row).some((fact) => AUTO_MERGE_ON.has(fact));
+const isQueueSaying = (row: Row): boolean => landFactsOf(row).some((fact) => fact === "in the merge queue" || fact.startsWith("dropped from the merge queue"));
+const landGate = (on: boolean): Gate => (on ? { id: "land", tone: "ok", facts: ["auto merge on"] } : { id: "land", tone: "none", facts: ["auto merge off"] });
+
+const settledBy = (asked: Row, isConfirmed: (row: Row, isAnswered: boolean) => boolean) => (row: Row | undefined, isAnswered: boolean): boolean =>
+	row === undefined || isRefusedSince(row, asked) || isConfirmed(row, isAnswered);
+
+const saying = (headline: string) => ({ press: null, headline, headlineTone: "none" as const, headlineGate: null });
+
+const autoMerging = (asked: Row, on: boolean): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => {
+		const gates = row.gates.map((gate) => (gate.id === "land" ? landGate(on) : gate));
+		if (!on || row.press !== "autoMerge") return { ...row, gates };
+		return { ...row, gates, ...placed(row.plate, "working"), press: null, headline: "auto merge on", headlineTone: "ok", headlineGate: "land" };
+	},
+	isSettled: settledBy(asked, (row, isAnswered) => isAutoMergeOn(row) === on || (isAnswered && isQueueSaying(row))),
+});
+
+const reviewOf = (row: Row) => JSON.stringify(row.reviewOnDesk);
+
+const reviewLeaving = (asked: Row, doing: string, isWork: boolean): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, ...(isWork ? placed("working", "working") : {}), reviewOnDesk: null, ...saying(doing) }),
+	isSettled: settledBy(asked, (row, isAnswered) => reviewOf(row) !== reviewOf(asked) || (isAnswered && asked.draft === null)),
+});
+
+const muting = (asked: Row): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, ...placed("muted", "resting"), laterGroup: null, isMuted: true, ...saying("muted"), press: "unmute" }),
+	isSettled: settledBy(asked, (row) => row.isMuted),
+});
+
+const unmuting = (asked: Row): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, isMuted: false, ...saying("unmuting") }),
+	isSettled: settledBy(asked, (row) => !row.isMuted),
+});
+
+const sendingToWorkers = (asked: Row, sessionId: string): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, canSendToWorkers: false, departure: { sessionId, by: "person", reason: null, left: false } }),
+	isSettled: settledBy(asked, (row) => row.departure !== null || !row.canSendToWorkers),
+});
+
+const closing = (asked: Row): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, ...saying("closing") }),
+	isSettled: settledBy(asked, () => false),
+});
+
+const verifying = (asked: Row): Projection<Row> => ({
+	subject: rowKey(asked),
+	project: (row) => ({ ...row, ...saying("verifying the outcome") }),
+	isSettled: settledBy(asked, (row) => !row.canVerifyOutcome),
+});
+
+const onlyFor = (asked: Row): Readonly<Record<string, (input: object) => Projection<Row>>> => ({
+	"auto-merge": (input) => autoMerging(asked, (input as { on: boolean }).on),
+	post: () => reviewLeaving(asked, "Posting the review", true),
+	"send-review": () => reviewLeaving(asked, "Sending to the worker", true),
+	discard: () => reviewLeaving(asked, "Discarding the draft", false),
+	mute: () => muting(asked),
+	unmute: () => unmuting(asked),
+	"to-workers": () => (asked.session === null ? untilAnswered() : sendingToWorkers(asked, asked.session.id)),
+	close: () => closing(asked),
+	reconcile: () => verifying(asked),
+});
+
 export const projectionOf = (rows: readonly Row[]) => (action: string, input: object): Projection<Row> => {
 	const asked = rows.find((row) => row.number === (input as { pr?: number }).pr);
 	if (asked === undefined) return untilAnswered();
@@ -58,7 +129,8 @@ export const projectionOf = (rows: readonly Row[]) => (action: string, input: ob
 	if (action === "answer" && asked.question !== null) return decided(asked, `Answering “${(input as { text: string }).text}”`);
 	const choice = choiceOf(asked, action, input);
 	if (choice !== undefined && choice.act !== null) return decided(asked, choice.act.doing);
-	return untilAnswered();
+	const only = onlyFor(asked)[action];
+	return only === undefined ? untilAnswered() : only(input);
 };
 
 export const asDrawn = (rows: readonly Row[]): Row[] => rows.map((row) => (row.pending ? { ...row, ...placed("working", "working"), press: null } : row));

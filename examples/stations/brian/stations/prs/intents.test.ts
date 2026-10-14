@@ -131,6 +131,178 @@ describe("optimistic PR work", () => {
 		expect(intents.state("set-draft:42").failure).toBe("GitHub refused the conversion.");
 	});
 
+	describe("Merge and the Auto merge switch", () => {
+		const land = (tone: "ok" | "warn" | "none", fact: string) => [{ id: "land" as const, tone, facts: [fact] }];
+		const ready = row({ isMine: true, ...placed("yours", "needs"), press: "autoMerge", headline: "ready — turn auto merge on", headlineTone: "ok", headlineGate: "land", gates: land("warn", "ready") });
+		const armed = row({ ...ready, ...placed("yours", "working"), press: null, headline: "auto merge on", gates: land("ok", "auto merge on") });
+
+		test("Merge says auto merge on at once, past the receipt, until GitHub's row says so", async () => {
+			const { intents, press } = pressing([ready]);
+			const receipt = Promise.withResolvers<object>();
+			const running = press("auto-merge", { pr: 42, on: true }, () => receipt.promise);
+			expect(intents.project([ready])[0]).toMatchObject({ press: null, headline: "auto merge on", gates: land("ok", "auto merge on") });
+			receipt.resolve({});
+			await running;
+			intents.observe([ready]);
+			expect(intents.project([ready])[0]).toMatchObject({ press: null, headline: "auto merge on" });
+			expect(intents.state("auto-merge:42").busy).toBe(true);
+			intents.observe([armed]);
+			expect(intents.project([armed])[0]).toEqual(armed);
+			expect(intents.state("auto-merge:42").busy).toBe(false);
+		});
+
+		test("a refused Merge puts Merge back and says why", async () => {
+			const { intents, press } = pressing([ready]);
+			expect(await press("auto-merge", { pr: 42, on: true }, () => Promise.reject(new Error("Pull request is in clean status")))).toEqual({ kind: "refused", reason: "Pull request is in clean status" });
+			expect(intents.project([ready])[0]).toEqual(ready);
+			expect(intents.state("auto-merge:42").failure).toBe("Pull request is in clean status");
+		});
+
+		test("switching it off says off at once; once GitHub took it, the merge queue's own word stands", async () => {
+			const { intents, press } = pressing([armed]);
+			const receipt = Promise.withResolvers<object>();
+			const running = press("auto-merge", { pr: 42, on: false }, () => receipt.promise);
+			expect(intents.project([armed])[0]!.gates).toEqual(land("none", "auto merge off"));
+			const queued = row({ ...armed, gates: land("ok", "in the merge queue") });
+			intents.observe([queued]);
+			expect(intents.project([queued])[0]!.gates).toEqual(land("none", "auto merge off"));
+			receipt.resolve({});
+			await running;
+			intents.observe([queued]);
+			expect(intents.project([queued])[0]).toEqual(queued);
+		});
+	});
+
+	describe("the review on the desk", () => {
+		const review = { kind: "reviewed" as const, head: "a".repeat(40), summary: "Two findings", verdict: "REQUEST_CHANGES" as const, findings: [], land: false, heldFor: [], why: "two findings" };
+		const toPost = row({ ...placed("needsYou", "needs"), press: "post", headline: "Review ready · Changes requested", draft: review, reviewOnDesk: review });
+		const kept = row({ isMine: true, ...placed("landed", "resting"), press: null, headline: "Ready · Approved", reviewOnDesk: review, isReviewPublic: false });
+
+		test("Post takes the draft off the desk at once and says it is posting, past the receipt, until the drawn row has no draft on the desk", async () => {
+			const { intents, press } = pressing([toPost]);
+			const receipt = Promise.withResolvers<object>();
+			const running = press("post", { pr: 42 }, () => receipt.promise);
+			expect(intents.project([toPost])[0]).toMatchObject({ plate: "working", reviewOnDesk: null, press: null, headline: "Posting the review" });
+			receipt.resolve({});
+			await running;
+			intents.observe([toPost]);
+			expect(intents.project([toPost])[0]).toMatchObject({ reviewOnDesk: null, headline: "Posting the review" });
+			const reviewed = row({ ...placed("landed", "resting"), press: null, headline: "Reviewed · Changes requested" });
+			intents.observe([reviewed]);
+			expect(intents.project([reviewed])[0]).toEqual(reviewed);
+		});
+
+		test("a refused Post brings the draft back and says why", async () => {
+			const { intents, press } = pressing([toPost]);
+			await press("post", { pr: 42 }, () => Promise.reject(new Error("#42 has no draft to post")));
+			expect(intents.project([toPost])[0]).toEqual(toPost);
+			expect(intents.state("post:42").failure).toBe("#42 has no draft to post");
+		});
+
+		test("Discard takes the draft off at once where it stands; Send to worker says it is sending", () => {
+			const discarding = pressing([kept]);
+			void discarding.press("discard", { pr: 42 }, () => new Promise(() => {}));
+			expect(discarding.intents.project([kept])[0]).toMatchObject({ plate: "landed", reviewOnDesk: null, headline: "Discarding the draft" });
+			const sending = pressing([kept]);
+			void sending.press("send-review", { pr: 42 }, () => new Promise(() => {}));
+			expect(sending.intents.project([kept])[0]).toMatchObject({ plate: "working", reviewOnDesk: null, headline: "Sending to the worker" });
+		});
+
+		test("a kept review sent to the worker stays the record: the receipt lets the press go", async () => {
+			const { intents, press } = pressing([kept]);
+			await press("send-review", { pr: 42 }, async () => ({}));
+			intents.observe([kept]);
+			expect(intents.project([kept])[0]).toEqual(kept);
+			expect(intents.state("send-review:42").busy).toBe(false);
+		});
+	});
+
+	describe("the presses that file the row elsewhere", () => {
+		test("Mute files the row as muted at once, with Unmute as its press, until the drawn row is muted", async () => {
+			const original = row();
+			const { intents, press } = pressing([original]);
+			await press("mute", { pr: 42 }, async () => ({}));
+			intents.observe([original]);
+			expect(intents.project([original])[0]).toMatchObject({ plate: "muted", isMuted: true, press: "unmute", headline: "muted" });
+			const muted = row({ ...placed("muted", "resting"), isMuted: true, press: "unmute", headline: "muted", headlineTone: "none" });
+			intents.observe([muted]);
+			expect(intents.state("mute:42").busy).toBe(false);
+		});
+
+		test("Unmute says unmuting at once, until the drawn row is not muted", async () => {
+			const muted = row({ ...placed("muted", "resting"), isMuted: true, press: "unmute", headline: "muted", headlineTone: "none" });
+			const { intents, press } = pressing([muted]);
+			await press("unmute", { pr: 42 }, async () => ({}));
+			intents.observe([muted]);
+			expect(intents.project([muted])[0]).toMatchObject({ isMuted: false, press: null, headline: "unmuting" });
+			const back = row();
+			intents.observe([back]);
+			expect(intents.project([back])[0]).toEqual(back);
+		});
+
+		test("Send to Workers shows the fixer on its way at once, until the drawn row carries the departure", async () => {
+			const fixing = row({ isMine: true, ...placed("working", "working"), press: "stop", headline: "fixing", session: working, canSendToWorkers: true });
+			const { intents, press } = pressing([fixing]);
+			await press("to-workers", { pr: 42 }, async () => ({}));
+			intents.observe([fixing]);
+			expect(intents.project([fixing])[0]).toMatchObject({ canSendToWorkers: false, departure: { sessionId: "fix-42", by: "person", reason: null, left: false } });
+			const departing = row({ ...fixing, canSendToWorkers: false, departure: { sessionId: "fix-42", by: "person", reason: null, left: false } });
+			intents.observe([departing]);
+			expect(intents.state("to-workers:42").busy).toBe(false);
+		});
+
+		test("Close says closing at once and holds it past the receipt, until the PR leaves the board", async () => {
+			const original = row({ isMine: true, ...placed("yours", "resting"), press: null, headline: "waiting for approval" });
+			const { intents, press } = pressing([original]);
+			await press("close", { pr: 42, confirmed: true }, async () => ({}));
+			intents.observe([original]);
+			expect(intents.project([original])[0]).toMatchObject({ press: null, headline: "closing" });
+			intents.observe([]);
+			expect(intents.state("close:42").busy).toBe(false);
+		});
+
+		test("Verify outcome says it is verifying at once, until the row no longer asks for it", async () => {
+			const uncertain = row({ actionError: "This review may already be on GitHub. Verify outcome before trying again.", canVerifyOutcome: true });
+			const { intents, press } = pressing([uncertain]);
+			await press("reconcile", { pr: 42 }, async () => ({}));
+			intents.observe([uncertain]);
+			expect(intents.project([uncertain])[0]).toMatchObject({ headline: "verifying the outcome", canVerifyOutcome: true });
+			intents.observe([row()]);
+			expect(intents.state("reconcile:42").busy).toBe(false);
+		});
+	});
+
+	describe("nothing hangs", () => {
+		const presses: ReadonlyArray<readonly [string, object, Row]> = [
+			["auto-merge", { pr: 42, on: true }, row({ isMine: true, press: "autoMerge", gates: [{ id: "land", tone: "warn", facts: ["ready"] }] })],
+			["post", { pr: 42 }, row({ press: "post", reviewOnDesk: { kind: "reviewed", head: "a".repeat(40), summary: "ok", verdict: "APPROVE", findings: [], land: false, heldFor: [], why: "ok" } })],
+			["mute", { pr: 42 }, row()],
+			["unmute", { pr: 42 }, row({ isMuted: true, press: "unmute" })],
+			["to-workers", { pr: 42 }, row({ isMine: true, session: working, canSendToWorkers: true })],
+			["close", { pr: 42, confirmed: true }, row({ isMine: true })],
+			["reconcile", { pr: 42 }, row({ actionError: "may already be on GitHub", canVerifyOutcome: true })],
+		];
+
+		test("a press whose PR leaves the board is let go", async () => {
+			for (const [action, input, asked] of presses) {
+				const { intents, press } = pressing([asked]);
+				await press(action, input, async () => ({}));
+				intents.observe([]);
+				expect([action, intents.state(`${action}:42`).busy]).toEqual([action, false]);
+			}
+		});
+
+		test("a refusal the station writes on the row after the receipt puts the row back with it", async () => {
+			for (const [action, input, asked] of presses) {
+				const { intents, press } = pressing([asked]);
+				await press(action, input, async () => ({}));
+				const refused = row({ ...asked, actionError: "GitHub refused it" });
+				intents.observe([refused]);
+				expect([action, intents.project([refused])[0]]).toEqual([action, refused]);
+			}
+		});
+	});
+
 	describe("a choice on the call", () => {
 		const call: Decision = {
 			eyebrow: "Your call · fix held",

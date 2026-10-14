@@ -8,7 +8,7 @@ import { TONE_DOT } from "./strip";
 import type { WorkerCard as WorkerCardOf } from "./lib/worker-delegation";
 import { ageOf, dotClassOf, headlineFactsOf, Why } from "./line";
 import type { LaneName } from "./memory";
-import { asDrawn, projectionOf, rowKey } from "./intents";
+import { asDrawn, isAutoMergeOn, projectionOf, rowKey } from "./intents";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor } from "./PrFilters";
 import { prAge, prStateWord } from "./presentation";
@@ -151,8 +151,6 @@ function LeadCard({ row, controls, instruction, onRun }: { readonly row: Row; re
 	);
 }
 
-const isAutoMergeOn = (row: Row): boolean =>
-	row.gates.find((gate) => gate.id === "land")?.facts.some((fact) => fact === "in the merge queue" || fact === "auto merge on") === true;
 const autoMergeKey = (row: Row): string => `auto-merge:${row.number}`;
 
 function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
