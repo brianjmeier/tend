@@ -657,9 +657,9 @@ test("the Lead Worker holds its own grants, and every Worker keeps its own", asy
   const forSession = f.station.sessionCapabilities!.forSession
   const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null }
   const leadGrants = await forSession({ id: lead.id, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], alive: true }, props)
-  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.replyToWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable"]))
-  expect(leadGrants[0]!.operations).not.toContain("actions.workers.delegate")
+  expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.replyToWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
   const workerGrants = await forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
+  expect(workerGrants.flatMap((grant) => grant.operations)).toContain("actions.backlog.collaborate")
   expect(workerGrants.flatMap((grant) => grant.operations)).not.toContain("actions.workers.replyToWorker")
 })
 
@@ -690,6 +690,15 @@ test("the Lead Worker organizes without a name in Brian's message: it renames a 
   await f.invoke("rename", { workerId: "iso", name: "Registry fix" }, lead.caller)
   expect(f.kit.props().find((session) => session.id === f.isolated.id)?.displayName).toBe("Registry fix")
   await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person renames")
+})
+
+test("the Lead Worker starts a Worker through the normal delegate path as the person", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  expect(await f.invoke("delegate", { role: "frontline", goal: "Check the focused reveal fix", workspace: { mode: "conversation" } }, lead.caller)).toMatchObject({ status: "accepted" })
+  const entries = await f.roster.entries()
+  expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: "Check the focused reveal fix", origin: { kind: "user" } })
 })
 
 test("the Lead Worker's overview is every Worker by callsign, never the lead itself", async () => {
@@ -825,11 +834,11 @@ test("a delegate request Workers admitted but never answered — the process dro
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station").map((entry) => [entry.slot, entry.requestId])).toEqual([[admitted[0]!.slot, "start-b-wire-a"]])
 })
 
-test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it the PR is a draft PRs marks ready, never itself (WC-05)", async () => {
+test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it PRs marks the draft ready, never itself (WC-05)", async () => {
   const f = await fixture()
   expect(f.station.actions?.["to-prs"]?.description).toContain("After opening your own PR as a draft")
-  expect(f.station.actions?.["to-prs"]?.description).toContain("The PR stays a draft: PRs' self-review lane reviews it and marks it ready — never run `gh pr ready` or mark it ready yourself.")
-  expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready after its self-review, never you")
+  expect(f.station.actions?.["to-prs"]?.description).toContain("PRs marks it ready as it adopts the handoff — never run `gh pr ready` or mark it ready yourself.")
+  expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready when you hand it over, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
   await expect(f.invoke("to-prs", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])

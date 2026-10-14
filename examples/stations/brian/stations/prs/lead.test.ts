@@ -21,11 +21,12 @@ describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs").refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
 		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "reconcile", "refresh", "review", "reviewing", "send", "send-review", "set-draft", "stop", "to-workers", "unmute"]);
-		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(LEAD_ACTIONS.map((action) => `actions.prs.${action}`)));
+		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 
 	test("its skill names every read and press", () => {
 		for (const action of LEAD_ACTIONS) expect(leadSkill("prs")).toContain(`actions.prs.${action}`);
+		expect(leadSkill("prs")).toContain("actions.backlog.collaborate");
 		expect(leadSkill("prs")).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 

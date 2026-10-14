@@ -8,7 +8,7 @@ export type Hand = { kind: HandKind; said: (text: string) => string };
 
 export type Subject = { label: string; names: readonly string[]; reserved: string | null };
 
-export type LeadSpec = { station: string; name: string; ref: string; actions: readonly string[]; skill: string };
+export type LeadSpec = { station: string; name: string; ref: string; actions: readonly string[]; skill: string; extraActions?: readonly string[] };
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
 
@@ -73,7 +73,7 @@ export const createLead = (spec: LeadSpec) => {
 		const { items } = await sessions.transcript({ id: lead });
 		return handOn(subject, wordsOf(items), spec.name);
 	};
-	const operations = spec.actions.map((action) => `actions.${spec.station}.${action}`);
+	const operations = [...spec.actions.map((action) => `actions.${spec.station}.${action}`), ...(spec.extraActions ?? [])];
 	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
 	const userGrant = (sessionId: string) => ({ sessionId, for: "user" as const, resources: ["@action"], operations: [...operations], epoch });
 	const authorized = new Set<string>();
@@ -92,7 +92,7 @@ export const createLead = (spec: LeadSpec) => {
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: leadPolicyOf(spec.name) } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
 		grants: (sessionId: string) => [
-			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`), resources: ["@action"] },
+			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...(spec.extraActions ?? [])]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },

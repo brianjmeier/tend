@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -48,6 +48,7 @@ const BACKLOG_EFFECTS: Readonly<Record<string, ActionEffect>> = {
   update: "outside",
   comment: "outside",
   create: "outside",
+  collaborate: "outside",
   split: "outside",
   discard: "deletes",
 }
@@ -75,6 +76,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   search: "Search tickets",
   comment: "Comment on a ticket",
   create: "Create a ticket",
+  collaborate: "Create and spec a ticket",
   split: "Split a ticket",
   report: "Report on a ticket",
   ask: "Ask a question",
@@ -294,6 +296,15 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(worldOf(standing), callerOf(ctx.caller), input))
 
+  const collaborate = async (standing: Store, input: InferActionInput<typeof collaborateInput>, ctx: ActionProps) => {
+    const id = await standing.actions.create({ title: input.title, body: input.body ?? "", ...(input.priority === undefined ? {} : { priority: input.priority }) })
+    await standing.tick()
+    await standing.actions.spec(id, saidOf(input.notes ?? null, ctx.caller.kind))
+    const starting = input.startWhenSpecced !== false
+    if (starting) await standing.actions.setSwitch("starting", "on")
+    return { id, speccing: true, startWhenSpecced: starting }
+  }
+
   const redrawn = (section: ActionSection<BacklogDraw, WorkerCard>): ActionSection<BacklogDraw, WorkerCard> => ({
     ...section,
     run: async (tend, input, ctx) => {
@@ -450,6 +461,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Create a ticket, assigned to the Backlog's owner; a status is a follow-up update. With `hold`, it waits for a person as a proposal.",
         input: createInput, access: "all",
         run: verb<InferActionInput<typeof createInput>>((world, caller, input) => verbs.create(world, caller, input, input.hold)),
+      },
+      collaborate: {
+        description: "Create a ticket and start Backlog's spec lane on it. If startWhenSpecced is not false, Starting is turned on so a green landed spec can delegate a Worker automatically; the builder brief carries the ticket through PR handoff.",
+        input: collaborateInput, access: "all",
+        run: press<InferActionInput<typeof collaborateInput>>((standing, input, ctx) => collaborate(standing, input, ctx)),
       },
       split: {
         description: "Split a ticket into sub-issues, one per pull request, each under it. With `hold`, it waits for a person as a proposal.",

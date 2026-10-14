@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { handOn, viaOf } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, leadSkill, ORGANIZING, overviewOf, PRESSES, workerSubject, workersLead } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, leadSkill, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
 
 const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word], LEAD_NAME);
@@ -17,14 +17,16 @@ describe("the Lead Worker", () => {
 	test("wears its own ref and holds the Workers presses, its reads, and the organizing actions", () => {
 		const lead = workersLead("workers");
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
-		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining(LEAD_ACTIONS.map((action) => `actions.workers.${action}`)));
+		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
 		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "removeMonitor", "replyToWorker", "retry", "setMonitor", "stopTree", "to-prs"]);
+		expect([...STARTS].sort()).toEqual(["delegate"]);
 		expect([...ORGANIZING].sort()).toEqual(["fileWorker", "folders", "groupWorkers", "newFolder", "orderFolders", "removeFolder", "rename", "renameFolder", "sortFolder"]);
-		expect(LEAD_ACTIONS).not.toContain("delegate");
+		expect(LEAD_ACTIONS).toContain("delegate");
 	});
 
 	test("its skill names every read, press and organizing action", () => {
 		for (const action of LEAD_ACTIONS) expect(leadSkill("workers")).toContain(`actions.workers.${action}`);
+		expect(leadSkill("workers")).toContain("actions.backlog.collaborate");
 	});
 });
 

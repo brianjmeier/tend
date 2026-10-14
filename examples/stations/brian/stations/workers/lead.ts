@@ -5,12 +5,15 @@ export const LEAD_NAME = "Lead Worker";
 export { LEAD_REF } from "./lead-ref";
 import { LEAD_REF } from "./lead-ref";
 
+export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
+
 export const READS = [
 	"overview", "inspect", "readWorkerTranscript", "readWorkerBoards", "listMonitors",
 ] as const;
 export const PRESSES = ["replyToWorker", "answer", "closeDone", "archive", "delete", "to-prs", "retry", "cancel", "stopTree", "setMonitor", "removeMonitor"] as const;
+export const STARTS = ["delegate"] as const;
 export const ORGANIZING = ["rename", "folders", "groupWorkers", "fileWorker", "newFolder", "renameFolder", "removeFolder", "orderFolders", "sortFolder"] as const;
-export const LEAD_ACTIONS = [...READS, ...PRESSES, ...ORGANIZING] as const;
+export const LEAD_ACTIONS = [...READS, ...PRESSES, ...STARTS, ...ORGANIZING] as const;
 
 export type Named = {
 	sessionId: string | null;
@@ -64,6 +67,8 @@ export const leadSkill = (station: string) => leadSkillOf({
 		`\`actions.${station}.listMonitors\` (or \`{workerId}\` for one Worker): every monitor and its last run.`,
 	],
 	presses: [
+		`Create work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and reach PRs without another person press.`,
+		`Start a Worker when Brian asks: \`actions.${station}.delegate\` with the same input as New worker — a goal, role, and workspace/model choices as needed. Do not use shell commands or subagents to start Workers.`,
 		`Words to a Worker: \`actions.${station}.replyToWorker\` with \`{workerId, text}\` — it reaches the Worker as his composer's prompt, in his voice, marked as relayed by you. "Push it" is words too.`,
 		`Its open question or dialog: \`actions.${station}.answer\` with \`{sessionId, requestId, answer}\` as its row names them.`,
 		`Its life: \`actions.${station}.closeDone\` \`{sessionId}\`, \`actions.${station}.archive\` \`{by: "sessionId", id}\`, \`actions.${station}.delete\` \`{workerId, confirmed: true}\` once he said to delete it, \`actions.${station}.to-prs\` \`{pr, sessionId}\` to hand its PR to Pull Requests, \`actions.${station}.retry\` and \`actions.${station}.cancel\` \`{workerId}\`, \`actions.${station}.stopTree\` \`{root}\` to stop a Worker and the Workers it delegated.`,
@@ -72,8 +77,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	rules: [
 		"Brian names a Worker by its callsign (he may write @callsign), by the ticket it works on (THE-123, or just its number), or by its PR number. When he describes one in other words, find it in the overview, say which callsign you mean and what it is doing, and ask him to confirm.",
 		`Organize when he asks: \`actions.${station}.rename\` \`{workerId, name}\`, and the folder actions \`actions.${station}.folders\`, \`actions.${station}.groupWorkers\`, \`actions.${station}.fileWorker\`, \`actions.${station}.newFolder\`, \`actions.${station}.renameFolder\`, \`actions.${station}.removeFolder\`, \`actions.${station}.orderFolders\`, \`actions.${station}.sortFolder\`. These need no name in his message, but still wait for him to ask; say what you moved.`,
-		"You cannot start a new Worker: ask Brian to press New worker.",
 	],
 });
 
-export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, skill: leadSkill(station) });
+export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station) });

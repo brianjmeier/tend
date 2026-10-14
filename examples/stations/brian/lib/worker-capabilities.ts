@@ -15,6 +15,7 @@ const WORKERS_ACTIONS = [
 ] as const;
 
 const PUBLISHED_WORKERS_ACTIONS = ["delegate", "ask", "requestTunnel", "releaseTunnel", "database", "releaseDatabase"] as const;
+const COLLABORATION_ACTIONS = ["actions.backlog.collaborate"] as const;
 
 const SUB_WORKER_ACTIONS = ["delegate", "models", "inspect", "logs", "wait", "cancel", "retry", "clearSettled"] as const;
 
@@ -36,6 +37,7 @@ export const workerCapabilityProfile = (entry: RosterEntry & { sessionId: string
 	const workersGrants = ownerStationId === workersStationId ? WORKERS_ACTIONS : PUBLISHED_WORKERS_ACTIONS;
 	const actions = [...new Set([
 		...workersGrants.map((action) => `actions.${workersStationId}.${action}`),
+		...COLLABORATION_ACTIONS,
 		...(keepsOwnSubWorkers ? SUB_WORKER_ACTIONS.map((action) => `actions.${ownerStationId}.${action}`) : []),
 		...taskActionsFor(taskStationId, actionStationIds),
 	])];

@@ -27,6 +27,16 @@ test("a lane of any station, and a Worker, may ask Workers for a database and gi
 	}
 });
 
+test("every Worker can create follow-up work through Backlog collaboration without broader Backlog presses", () => {
+	for (const owner of ["workers", "prs", "backlog"]) {
+		const actions = actionsOf(owner);
+		expect(actions).toContain("actions.backlog.collaborate");
+	}
+	const pr = actionsOf("prs");
+	expect(pr).not.toContain("actions.backlog.create");
+	expect(pr).not.toContain("actions.backlog.start");
+});
+
 const background = (owner: string): RosterEntry & { sessionId: string } => ({
 	...entry(owner), role: "background", origin: { kind: "session", sessionId: "s-parent" }, supervisor: "s-parent",
 });

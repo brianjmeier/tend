@@ -42,6 +42,13 @@ export const createInput = {
   priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
   ...holdInput,
 } as const
+export const collaborateInput = {
+  title: "string",
+  body: { type: "string", optional: true, description: "Markdown for the filed ticket." },
+  notes: { type: "string", optional: true, description: "Instructions for the spec worker: background, constraints, and what green means." },
+  priority: { type: "string", optional: true, enum: ["urgent", "high", "medium", "low", "none"] },
+  startWhenSpecced: { type: "boolean", optional: true, description: "Default true. When true, Backlog's Starting lane is turned on so a green landed spec can delegate a Worker automatically." },
+} as const
 export const splitInput = { ...idInput, children: { type: "array", items: { type: "object", properties: { title: "string", body: { type: "string", optional: true } } }, description: "One sub-issue per pull request, each with its own title and body." }, ...holdInput } as const
 export const noteQuestionsInput = { ...idInput, questions: { type: "array", items: "string", description: "The questions still open on the ticket, one each; an empty list once they are answered." } } as const
 export const actionPointsInput = { points: { type: "array", items: { type: "object", properties: { title: "string", reason: "string" } }, description: "The person's own action points from the meeting, each one line with why." } } as const

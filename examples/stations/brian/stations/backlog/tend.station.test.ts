@@ -19,7 +19,7 @@ import { NO_PROJECTS, projectIndexOf } from "./lib/inbox"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { specBodyOf } from "./rules"
-import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./sources/contract"
+import { DEFAULT_FILTER, type Draft, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
 afterEach(() => {
@@ -46,12 +46,12 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
 const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
 
-const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: () => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
+const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: (draft: Draft) => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
   const state = temp("tend-backlog-state-")
   let clock = NOW
   let listed = tickets.map(ticket)
   let loseCommentReceipt = false
-  const happened: ({ kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
+  const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const readied: string[] = []
@@ -79,7 +79,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         }
         return comment.id
       },
-      create: source.create ?? (async () => "THE-100"),
+      create: async (draft) => {
+        const id = await (source.create ?? (async () => "THE-100"))(draft)
+        listed = [...listed, ticket({ id, title: draft.title, body: draft.body, priority: draft.priority ?? "none", status: "backlog" })]
+        happened.push({ kind: "created", id, draft })
+        return id
+      },
       update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
   })
@@ -145,15 +150,35 @@ test("a backlog.json an older Tend wrote, without a rules ledger, leaves the boa
 
 const visibleHappened = (f: Awaited<ReturnType<typeof fixture>>) => f.happened.map((event) => event.kind === "commented" ? { ...event, body: specBodyOf(event.body) } : event)
 
-test("who may call what: Brian's presses are his; every verb an agent uses — read, search, comment, create, split, update, report, ask — reaches a builder that is Workers' session; every verb an agent can be granted wears a title", async () => {
+test("who may call what: Brian's presses are his; every verb an agent uses reaches a builder that is Workers' session; every verb an agent can be granted wears a title", async () => {
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
   expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(15).fill("user"))
-  expect(Object.fromEntries(["read", "search", "comment", "create", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", split: "all", update: "all", report: "all", ask: "all" })
+  expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
   expect(f.station.machine.transport).toBe("ssh")
+})
+
+test("an agent can collaborate with Backlog: file a ticket, start speccing it, and arm Starting for the green spec", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(await f.invoke("collaborate", { title: "Teach Workers to file follow-ups", body: "Worker-found work should enter Backlog.", notes: "Spec the smallest user-visible loop.", priority: "high" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: true })
+  expect(f.happened).toContainEqual({ kind: "created", id: "THE-100", draft: { title: "Teach Workers to file follow-ups", body: "Worker-found work should enter Backlog.", priority: "high" } })
+  expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "on" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  expect(spec).toBeDefined()
+  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }])
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ headline: "Speccing", sessions: { spec: { id: spec.id } } })
+})
+
+test("a Backlog collaboration can leave Starting off when the caller asks for a person to review the spec first", async () => {
+  const f = await fixture()
+  await f.loop()
+  expect(await f.invoke("collaborate", { title: "Hold this for review", startWhenSpecced: false }, { kind: "agent", sessionId: f.worker.id })).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: false })
+  expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
 })
 
 test("only the active assignment's worker can file a report; omitted and stale modern IDs are refused", async () => {
