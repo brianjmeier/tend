@@ -253,6 +253,21 @@ test("the first loop pass, with no poll before it, connects, registers the owner
   expect(calls).toEqual([`register ${peer}`, "source-publications.references"])
 })
 
+test("a relay asked to start once the daemon is stopping starts no pass and lets the stop finish cleanly", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local")
+  let passes = 0
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async () => { passes += 1; return {} },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ idleIntervalMs: 15_000, runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], linkGeneration: () => 1, clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 1, report })
+  const stopping = mac.runtime.dispose()
+  relay.start()
+  await stopping
+  expect(passes).toBe(0)
+})
+
 test("a failed poll pass is reported to the daemon and latched, and the next pass still runs", async () => {
   const setup = await world(), mac = await setup.open(setup.mac, "local")
   let passes = 0

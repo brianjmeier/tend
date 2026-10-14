@@ -189,8 +189,7 @@ export const createSourcePublicationRelay = (options: {
   return {
     pollOnce,
     start: () => {
-      if (started || interval === 0) return
-      if (!scope.accepting) throw new StationLoadPendingError("Publication relay is shutting down.")
+      if (started || interval === 0 || !scope.accepting) return
       started = true
       scope.runFork(Effect.gen(function*() {
         while (scope.accepting) {
