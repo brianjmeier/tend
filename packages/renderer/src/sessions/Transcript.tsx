@@ -28,7 +28,7 @@ function SessionParty({ name }: { readonly name: string }) {
 function Party({ from }: { readonly from: Speaker }) {
   switch (from.kind) {
     case "session": return <SessionParty name={from.name} />
-    case "station": return <span className="text-ink">{from.stationId}</span>
+    case "station": return <span className="text-ink">{from.title}</span>
     case "user": return <span className="text-ink">you</span>
     case "tend": return <span className="text-ink">Tend</span>
   }

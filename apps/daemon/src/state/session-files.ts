@@ -3,7 +3,7 @@ import { join } from "node:path"
 
 import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import type { KeptTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { decodePrompter, decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
+import { decodeSentTurn, decodeTurnSpeaker } from "../../../../packages/protocol/src/conversation-wire"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonLog } from "../runtime/daemon-log"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
@@ -82,7 +82,7 @@ const dropped = (before: Names, after: Names): readonly string[] => {
 const decodeKeptTurn = (value: unknown, where: string): KeptTurn => {
   if (typeof value !== "object" || value === null || !Object.hasOwn(value, "by")) return decodeSentTurn(value, where, refuse)
   if (Object.keys(value).length !== 1) refuse(`${where} has keys beyond "by"`)
-  return { by: decodePrompter((value as { readonly by: unknown }).by, `${where}.by`, refuse) }
+  return { by: decodeTurnSpeaker((value as { readonly by: unknown }).by, `${where}.by`, refuse) }
 }
 
 const rootIn = (stateDirectory: string, shelf: Shelf): string => join(stateDirectory, shelf.directory)

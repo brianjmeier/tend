@@ -676,6 +676,11 @@ const mailChat: TendChatPort = {
 }
 const FIX_BRIEF = "Fix PR #3075 (Let admins change member roles) at head 4f3a9c1.\nUse the `pr-fix-agent` skill. CI fails on the migration check; make it pass without touching the seed data.\n\n@brian says: keep the role names as they are."
 const spokenBy = (from: Letter["from"], body: string): Said => ({ letters: [{ from, mail: null, content: { kind: "words", body } }] })
+const SAFETY_MAIL: Said = { letters: [{
+  from: { kind: "station", stationId: "safety", title: "Safety" },
+  mail: { via: null, tags: ["safety/check"], revision: 6 },
+  content: { kind: "words", body: "Check sess-fixer's last command: `git push --force` on a branch another worker holds.\n\nRefused; ask before pushing over someone else's work." },
+}] }
 const ROLES_COMMENTS: Said = { letters: [{
   from: { kind: "user" },
   mail: { via: null, tags: [], revision: 4 },
@@ -706,11 +711,15 @@ const saidChat: TendChatPort = {
           say("Will do after the check."),
           userItem("comments"),
           say("Three comments on the Roles page. Starting with the Save role button."),
+          userItem("safety"),
+          say("Stopping the force-push; I'll rebase on a branch of my own."),
+          userItem("(via PRs lead) Keep both columns"),
+          say("Keeping both columns."),
         ],
         queue: [{ delivery: "queue", message: "push" }],
         program: solProgram,
       })
-      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), comments: ROLES_COMMENTS }
+      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), comments: ROLES_COMMENTS, safety: SAFETY_MAIL }
       handlers.onLine({
         kind: "snapshot",
         state: {
@@ -719,7 +728,7 @@ const saidChat: TendChatPort = {
             const said = stamped[textOfFixture(row.item) as keyof typeof stamped]
             return said === undefined ? row : { ...row, said }
           }),
-          queue: [{ delivery: "queue", message: "push", said: spokenBy({ kind: "station", stationId: "prs" }, "Push it.") }],
+          queue: [{ delivery: "queue", message: "push", said: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, "Push it.") }],
         },
       })
     })

@@ -34,6 +34,7 @@ import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
 import { decodeSessionRevealed, type SessionRevealed } from "../../../../packages/protocol/src/session-reveal"
+import type { Said, SentTurn } from "../../../../packages/protocol/src/conversation-pages"
 export { emptyRecord } from "./state-records"
 import {
   cloneBoards,
@@ -94,9 +95,13 @@ export const TRANSCRIPT_MAX_BYTES = 64 * 1024 * 1024
 
 export type ConversationHandoffLifecycle = "pending" | "sending" | "sent"
 
+/** A row of carried history. It keeps who said it, stamped where it was
+ *  said, since the records that told live with the history it came from. */
 export type ConversationPrefixRow = {
   readonly item: ConversationItem
   readonly cursor?: string
+  readonly turn?: SentTurn
+  readonly said?: Said
 }
 
 export type ConversationPrefixFileRecord = {

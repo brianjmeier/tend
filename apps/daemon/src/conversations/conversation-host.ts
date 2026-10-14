@@ -24,6 +24,7 @@ import {
   type ConversationEvent,
   type ConversationForkAnswer,
   type ConversationProgramsAnswer,
+  type ConversationItem,
   type ConversationPart,
   type ConversationQuestionAnswer,
   type ConversationRequest,
@@ -45,7 +46,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { BOARD_FILE_NAME, ConversationReadFailure, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, type ConversationReadFailureCode, type Prompter, type Said } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -99,10 +100,14 @@ import {
   withContinueAction,
   withEffortSetting,
   withRequestAnswered,
-  withSaid,
+  withSaidAfter,
   withSaidRows,
   withQueuedSaid,
-  saidOf,
+  occurrencesAfter,
+  speakerAt,
+  saidReadingIn,
+  stationTitlesOf,
+  type SaidReading,
   withStop,
   type ConversationKeptFacts,
   type HeardEvent,
@@ -751,12 +756,14 @@ type Voice = PromptVoice | { readonly kind: "mail" }
 
 const MAIL: Voice = Object.freeze({ kind: "mail" })
 
-const prompterKey = (by: Prompter): string => (by.kind === "station" ? `station:${by.stationId}` : by.kind)
+const speakerKey = (by: TurnSpeaker): string => (by.kind === "station" ? `station:${by.stationId}` : by.kind)
 
-const voiceKey = (voice: Voice): string => (voice.kind === "spoken" ? prompterKey(voice.by) : voice.kind)
+const voiceKey = (voice: Voice): string => (voice.kind === "spoken" ? speakerKey(voice.by) : voice.kind)
 
-const saidInVoice = (voice: Voice, message: string): Said | undefined =>
-  voice.kind === "mail" ? readMail(message) : voice.kind === "spoken" ? spokenBy(voice.by, message) : undefined
+const saidInVoice = (voice: Voice, message: string, titles: StationTitles): Said | undefined => {
+  if (voice.kind === "mail") return readMail(message, titles)
+  return voice.kind === "spoken" ? spokenBy(voice.by, message, titles) : undefined
+}
 
 export type ConversationSpawnInput = {
   displayName: string
@@ -1005,6 +1012,9 @@ type Running = {
   wornEffort: string | undefined
   state: ConversationState
   turns: KeptTurns
+  /** The next occurrence of each turn's words already handed to the
+   *  program, by `recordedTurnKey`, for turns it has yet to echo. */
+  claimed: Map<string, number>
   transcriptReadGeneration: number
   stop: ConversationStop
   turnSequence: number
@@ -1408,6 +1418,20 @@ export const createConversationHost = (options: {
   const heardWordsOf = (entry: Running, message: string): string =>
     textOfItem(stripHandoffEnvelope({ role: "user", parts: [{ kind: "text", text: message }] }, carriedOf(entry)))
 
+  const stationTitles = stationTitlesOf(() => writer.current())
+
+  const readingIn = (turns: KeptTurns, handoff: ConversationHandoffRecord | undefined): SaidReading =>
+    saidReadingIn(turns, handoff, stationTitles)
+
+  const readingOf = (entry: Running): SaidReading => readingIn(entry.turns, entry.handoff)
+
+  /** A history read from a session's program, with who said each row. */
+  const stampedHistory = async (sessionId: string, handoff: ConversationHandoffRecord | undefined, rows: readonly ConversationRow[], carried: number): Promise<ConversationRow[]> => {
+    const live = running.get(sessionId)
+    const turns = live === undefined ? await writer.files.sentTurns(sessionId) : live.turns
+    return withSaidRows(readingIn(turns, handoff), rows, carried)
+  }
+
   const readCarried = async (stateDir: string | undefined, handoff: ConversationHandoffRecord | undefined): Promise<ConversationPrefixRow[]> => {
     if (handoff === undefined) return []
     if (stateDir === undefined) throw new Error("The conversation's carried history has no state directory to live in.")
@@ -1680,7 +1704,7 @@ export const createConversationHost = (options: {
       }
       return "incomplete"
     }
-    entry.state = withItems(entry.state, withSaidRows(entry.turns, canonicalRows(entry.prefix, read.rows, envelopeOf(entry))))
+    entry.state = withItems(entry.state, withSaidRows(readingOf(entry), canonicalRows(entry.prefix, read.rows, envelopeOf(entry)), entry.prefix.length))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry)
     return "replaced"
@@ -1704,8 +1728,8 @@ export const createConversationHost = (options: {
       : event
 
   const heardOf = (entry: Running, event: ConversationEvent): HeardEvent => {
-    if (event.kind === "queue") return { ...event, queued: [...event.queued.map(queued => withQueuedSaid(entry.turns, queued)), ...heldQueueOf(entry.sessionId)] }
-    if (event.kind === "item") return { kind: "item", ...withSaid(entry.turns, event) }
+    if (event.kind === "queue") return { ...event, queued: [...withQueuedSaid(readingOf(entry), entry.state.items, event.queued), ...heldQueueOf(entry.sessionId)] }
+    if (event.kind === "item") return { kind: "item", ...withSaidAfter(readingOf(entry), entry.state.items, event) }
     if (event.kind === "request" && event.ask.timeoutMs !== undefined) {
       armAskExpiry(entry, event.ask.requestId, event.ask.timeoutMs)
       return { ...event, ask: { ...event.ask, expiresAt: new Date(now() + event.ask.timeoutMs).toISOString() } }
@@ -1829,7 +1853,7 @@ export const createConversationHost = (options: {
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
       if (event.kind === "status") markedRunning.delete(entry)
-      if (event.kind === "queue") entry.programQueue = event.queued.map(queued => withQueuedSaid(entry.turns, queued))
+      if (event.kind === "queue") entry.programQueue = withQueuedSaid(readingOf(entry), entry.state.items, event.queued)
       if (event.kind === "limit") {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
         entry.isTurnRefused = entry.isTurnRefused === true || event.isTurnRefused === true
@@ -1937,9 +1961,10 @@ export const createConversationHost = (options: {
       state: {
         ...initialConversationState(input.epoch, input.draft, input.transport.deliveries, input.sent),
         status: "idle",
-        items: withSaidRows(turns, input.prefix ?? []),
+        items: withSaidRows(readingIn(turns, input.handoff), input.prefix ?? [], (input.prefix ?? []).length),
       },
       turns,
+      claimed: new Map(),
       transcriptReadGeneration: 0,
       stop: "none",
       turnSequence: 0,
@@ -2872,7 +2897,7 @@ export const createConversationHost = (options: {
 
   const heldQueueOf = (id: string): ConversationQueued[] =>
     (held.get(id) ?? []).map((prompt): ConversationQueued => {
-      const said = saidInVoice(prompt.from, prompt.message)
+      const said = saidInVoice(prompt.from, prompt.message, stationTitles)
       return said === undefined ? { delivery: "queue", message: prompt.message } : { delivery: "queue", message: prompt.message, said }
     })
 
@@ -2972,20 +2997,25 @@ export const createConversationHost = (options: {
     held.set(id, standing.filter(prompt => !taken.includes(prompt)))
     showHeld(entry)
     const fromProgram = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
-    const spoken = fromProgram.filter(words => saidOf(entry.turns, words) === undefined)
-    for (const words of fromProgram.filter(words => saidOf(entry.turns, words) !== undefined)) {
-      hold(entry, { from: voiceOf(entry, words), message: words, recall: null, doesCarry: true, told: UNTOLD })
+    const occurrences = occurrencesAfter(entry.state.items)
+    const voiced = fromProgram.map(words => ({ words, voice: voiceAt(entry, words, occurrences.next(words)) }))
+    for (const words of fromProgram) entry.claimed.delete(recordedTurnKey(words))
+    for (const { words, voice } of voiced.filter(isSomebodyElses)) {
+      hold(entry, { from: voice, message: words, recall: null, doesCarry: true, told: UNTOLD })
     }
     return { withdrawn: [
-      ...spoken.map(words => ({ message: words, recall: null, attachments: [] })),
+      ...voiced.filter(withdrawn => !isSomebodyElses(withdrawn)).map(({ words }) => ({ message: words, recall: null, attachments: [] })),
       ...taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] })),
     ] }
   }
 
-  const voiceOf = (entry: Running, words: string): Voice => {
-    if (readMail(words) !== undefined) return MAIL
-    const kept = entry.turns.get(recordedTurnKey(words))
-    return kept !== undefined && "by" in kept ? { kind: "spoken", by: kept.by } : PERSON
+  const isSomebodyElses = ({ voice }: { readonly voice: Voice }): boolean => voice.kind !== "person"
+
+  /** Who spoke the `occurrence`-th turn of these words the program holds. */
+  const voiceAt = (entry: Running, words: string, occurrence: number): Voice => {
+    if (isMail(words)) return MAIL
+    const by = speakerAt(readingOf(entry), words, occurrence)
+    return by === undefined || by.kind === "person" ? PERSON : { kind: "spoken", by }
   }
 
   const withdrawOwn = async (entry: Running): Promise<readonly string[]> => {
@@ -3085,10 +3115,9 @@ export const createConversationHost = (options: {
     )
   }
 
-  const keepSpoken = async (entry: Running, words: string, by: Prompter): Promise<void> => {
-    const key = sentTurnKey(words)
+  const keepSpoken = async (entry: Running, key: string, by: TurnSpeaker): Promise<void> => {
     const standing = entry.turns.get(key)
-    if (standing !== undefined && "by" in standing && prompterKey(standing.by) === prompterKey(by)) return
+    if (standing !== undefined && "by" in standing && speakerKey(standing.by) === speakerKey(by)) return
     await writer.change(
       (document) => ({ document, keeps: [keptTurn(entry.sessionId, key, { by })] }),
       () => {
@@ -3097,34 +3126,70 @@ export const createConversationHost = (options: {
     )
   }
 
-  /** The one place a prompt goes to the program. A prompt a station or
-   *  Tend speaks is kept by the words the program will echo before it is
-   *  sent, so every echo of it, live or read back, is theirs. */
+  type Claim = { readonly key: string; readonly occurrence: number }
+
+  /** Who keeps a record of a turn: a station or Tend always; the person only
+   *  over a record somebody else left at that turn and never spoke. */
+  const keeperOf = (entry: Running, voice: Voice, words: string, occurrence: number): TurnSpeaker | null => {
+    if (voice.kind === "spoken") return voice.by
+    const standing = speakerAt(readingOf(entry), words, occurrence)
+    return voice.kind === "person" && standing !== undefined && standing.kind !== "person" ? { kind: "person" } : null
+  }
+
+  /** Hands a send its turn — the next occurrence of its words after every
+   *  row and every turn already handed out — and keeps who speaks it before
+   *  it is sent, so every echo of it, live or read back, is theirs. */
+  const claimTurn = async (entry: Running, words: string, voice: Voice): Promise<Claim> => {
+    const key = recordedTurnKey(words)
+    const occurrence = Math.max(occurrencesAfter(entry.state.items).next(words), entry.claimed.get(key) ?? 0)
+    const claim = { key, occurrence }
+    entry.claimed.set(key, occurrence + 1)
+    const keeper = keeperOf(entry, voice, words, occurrence)
+    try {
+      if (keeper !== null) await keepSpoken(entry, spokenTurnKey(readingOf(entry).history, words, occurrence), keeper)
+    } catch (error) {
+      releaseClaim(entry, claim)
+      throw error
+    }
+    return claim
+  }
+
+  const releaseClaim = (entry: Running, { key, occurrence }: Claim): void => {
+    if (entry.claimed.get(key) === occurrence + 1) entry.claimed.set(key, occurrence)
+  }
+
+  /** The daemon's own echo of a prompt, for a program whose events carry
+   *  none. */
+  const echoOf = (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>): ConversationItem => {
+    const attachments = request.attachments ?? []
+    const named = attachments.filter(file => !file.mimeType.startsWith("image/")).map(file => file.name)
+    const text = [request.message, ...(named.length === 0 ? [] : [`[Attached: ${named.join(", ")}]`])].filter(part => part !== "").join("\n\n")
+    const parts: ConversationPart[] = [
+      ...(text === "" ? [] : [{ kind: "text" as const, text }]),
+      ...attachments.filter(file => file.mimeType.startsWith("image/")).map(file => ({ kind: "image" as const, mimeType: file.mimeType })),
+    ]
+    return stripHandoffEnvelope({ role: "user", parts, at: new Date(now()).toISOString() }, carriedOf(entry))
+  }
+
+  /** The one place a prompt goes to the program, as one turn of the words
+   *  its echo will read. */
   const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>, voice: Voice): Promise<CommandOutcome> => {
-    if (voice.kind === "spoken") await keepSpoken(entry, heardWordsOf(entry, request.message), voice.by)
     const echoes = entry.transport.liveHistory === "events"
+    const echo = echoOf(entry, request)
+    const claim = await claimTurn(entry, echoes ? textOfItem(echo) : heardWordsOf(entry, request.message), voice)
     const stopped = entry.continuationStop
     const isAlreadyMarked = markedRunning.has(entry)
     const isMarked = isAlreadyMarked || (entry.state.status === "idle" && running.get(entry.sessionId) === entry)
     if (isMarked && !isAlreadyMarked) markRunning(entry)
     const markedAt = statusesHeard.get(entry) ?? 0
     const sent = entry.client.request(request)
-    if (echoes && running.get(entry.sessionId) === entry) {
-      const attachments = request.attachments ?? []
-      const named = attachments.filter(file => !file.mimeType.startsWith("image/")).map(file => file.name)
-      const text = [request.message, ...(named.length === 0 ? [] : [`[Attached: ${named.join(", ")}]`])].filter(part => part !== "").join("\n\n")
-      const parts: ConversationPart[] = [
-        ...(text === "" ? [] : [{ kind: "text" as const, text }]),
-        ...attachments.filter(file => file.mimeType.startsWith("image/")).map(file => ({ kind: "image" as const, mimeType: file.mimeType })),
-      ]
-      const item = stripHandoffEnvelope({ role: "user", parts, at: new Date(now()).toISOString() }, carriedOf(entry))
-      handleDecoded(entry, { events: [{ kind: "item", item, cursor: sent.commandId }] })
-    }
+    if (echoes && running.get(entry.sessionId) === entry) handleDecoded(entry, { events: [{ kind: "item", item: echo, cursor: sent.commandId }] })
     const outcome = await sent.outcome
     if (isMarked && !hasStartedTurn(outcome) && (statusesHeard.get(entry) ?? 0) === markedAt && running.get(entry.sessionId) === entry) {
       markedRunning.delete(entry)
       wearStatus(entry, "idle")
     }
+    if (outcome.kind === "refused") releaseClaim(entry, claim)
     if (outcome.kind === "refused" && echoes && running.get(entry.sessionId) === entry) {
       entry.state = withItems(entry.state, entry.state.items.filter(row => row.cursor !== sent.commandId))
       broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
@@ -3285,7 +3350,9 @@ export const createConversationHost = (options: {
     return { launch: Object.keys(authored).length === 0 ? base : { ...base, env: authored }, kept: false }
   }
 
+  /** A resting conversation's whole history, each row with who said it. */
   const restingHistoryOf = async (
+    sessionId: string,
     run: ConversationRun,
     program: AgentProgram | undefined,
   ): Promise<
@@ -3297,7 +3364,7 @@ export const createConversationHost = (options: {
     const native = await readRestingHistory(run, transport, { tail: true })
     if (native.kind === "absent" && run.resume !== undefined) return { kind: "inside" }
     const prefix = await readCarried(run.stateDir, run.handoff)
-    const rows = canonicalRows(prefix, native.kind === "rows" ? native.rows : [], envelopeFor(run.stateDir, run.handoff))
+    const rows = await stampedHistory(sessionId, run.handoff, canonicalRows(prefix, native.kind === "rows" ? native.rows : [], envelopeFor(run.stateDir, run.handoff)), prefix.length)
     return native.kind === "rows" && native.unread !== undefined ? { kind: "rows", rows, unread: native.unread } : { kind: "rows", rows }
   }
 
@@ -3348,10 +3415,10 @@ export const createConversationHost = (options: {
         if (read.kind !== "complete") {
           speakably("The conversation's history could not be fully re-read; the conversation was not forked.")
         }
-        items = canonicalRows(entry.prefix, read.rows, envelopeOf(entry))
+        items = withSaidRows(readingOf(entry), canonicalRows(entry.prefix, read.rows, envelopeOf(entry)), entry.prefix.length)
         unread = read.unread
       } else {
-        const resting = await restingHistoryOf(run, program).catch((error: unknown) => {
+        const resting = await restingHistoryOf(id, run, program).catch((error: unknown) => {
           speakably(`The conversation's history could not be read whole (${messageOf(error)}); the conversation was not forked.`)
         })
         assertSourceCurrent()
@@ -3500,7 +3567,7 @@ export const createConversationHost = (options: {
       let history: ConversationRow[] | undefined
       let unread: HandoffUnread | undefined
       const restingForModel = options?.targetModel !== undefined && entry === undefined
-        ? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+        ? await restingHistoryOf(id, found.session.run, source).catch((error: unknown) => {
             speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
           })
         : undefined
@@ -3508,7 +3575,7 @@ export const createConversationHost = (options: {
         speakably("Revive this conversation before choosing a model on another program; its history lives inside the current program.")
       }
       if (entry === undefined) {
-        const resting = restingForModel ?? await restingHistoryOf(found.session.run, source).catch((error: unknown) => {
+        const resting = restingForModel ?? await restingHistoryOf(id, found.session.run, source).catch((error: unknown) => {
           speakably(`The conversation's history could not be read whole (${messageOf(error)}); the program was not switched.`)
         })
         if (resting.kind === "rows") {
@@ -3544,7 +3611,7 @@ export const createConversationHost = (options: {
         if (read.kind !== "complete") {
           speakably("The conversation's history could not be fully re-read; the program was not switched.")
         }
-        history = canonicalRows(entry.prefix, read.rows, envelopeOf(entry))
+        history = withSaidRows(readingOf(entry), canonicalRows(entry.prefix, read.rows, envelopeOf(entry)), entry.prefix.length)
         if (read.unread !== undefined) unread = { kind: "past-bounds", ...read.unread }
       }
       let restoredDraft: string | undefined
@@ -3697,7 +3764,7 @@ export const createConversationHost = (options: {
           prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
           live.prefix = carried.rows
         }
-        live.state = withItems(live.state, withSaidRows(live.turns, canonicalRows(carried.rows, probe.rows, undefined)))
+        live.state = withItems(live.state, withSaidRows(readingOf(live), canonicalRows(carried.rows, probe.rows, undefined), carried.rows.length))
         const {
           configured: _cleared,
           draft: _earlierDraft,

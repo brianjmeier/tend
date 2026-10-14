@@ -1,10 +1,10 @@
 import { describe, expect, test } from "bun:test"
 
-import { withQueuedSaid, withSaid, withSaidRows, type KeptTurns } from "./conversation-state"
+import { withQueuedSaid, withSaidAfter, withSaidRows, type ConversationRow, type KeptTurns, type SaidReading } from "./conversation-state"
 import { mailDeliveryMessage } from "../sessions/mail-delivery"
 import { commentBatchMessage, commentReplyMessage } from "../sessions/board-comments"
 import { saidPreviewOf } from "./conversation-pages"
-import { sentTurnKey, type Said, type SentTurn, type Speaker } from "../../../../packages/protocol/src/conversation-pages"
+import { sentTurnKey, spokenTurnKey, type Said, type SentTurn, type Speaker } from "../../../../packages/protocol/src/conversation-pages"
 import { claudeCodeTransport } from "../../../../packages/tend/src/claude-code-transport"
 import { codexTransport } from "../../../../packages/tend/src/codex-transport"
 import { piTransport } from "../../../../packages/tend/src/pi-transport"
@@ -31,43 +31,44 @@ const DELIVERED: Said = {
       mail: { via: "workers/reply", tags: ["workers/brief"], revision: 2 },
       content: { kind: "words", body: "Rebase onto main.\n\nThen run the gates." },
     },
-    { from: { kind: "station", stationId: "prs" }, mail: { via: null, tags: [], revision: 3 }, content: { kind: "words", body: "PR #12 is green." } },
+    { from: { kind: "station", stationId: "prs", title: "Pull Requests" }, mail: { via: null, tags: [], revision: 3 }, content: { kind: "words", body: "PR #12 is green." } },
   ],
 }
 
 const BRIEF = "Fix PR #12 (Let admins change roles) at head 4f3a.\nUse the `pr-fix-agent` skill."
 
 const user = (text: string): ConversationItem => ({ role: "user", parts: [{ kind: "text", text }] })
-const NO_TURNS: KeptTurns = new Map()
-const SPOKEN: KeptTurns = new Map([
-  [sentTurnKey(BRIEF), { by: { kind: "station", stationId: "prs" } }],
-  [sentTurnKey("Continue the interrupted work."), { by: { kind: "tend" } }],
-])
+const STATION_TITLES: Readonly<Record<string, string>> = { prs: "Pull Requests", safety: "Safety" }
+const readingOf = (turns: KeptTurns, history: string): SaidReading => ({ turns, history, titles: (stationId) => STATION_TITLES[stationId]! })
+const NO_TURNS = readingOf(new Map(), "")
+const PRS = { kind: "station", stationId: "prs" } as const
+const FROM_PRS: Speaker = { ...PRS, title: "Pull Requests" }
+const SPOKEN = readingOf(new Map([
+  [spokenTurnKey("", BRIEF, 0), { by: PRS }],
+  [spokenTurnKey("", "Continue the interrupted work.", 0), { by: { kind: "tend" } }],
+]), "")
+const withSaid = (reading: SaidReading, row: ConversationRow): ConversationRow => withSaidAfter(reading, [], row)
+const speakersOf = (rows: readonly { readonly said?: Said }[]) => rows.map(row => row.said?.letters.map(each => each.from) ?? "person")
 
 describe("a turn somebody else said is marked on its row, never the person's turn", () => {
   test("a user row carrying Tend's mail framing carries its letters, each with its sender and stamp", () => {
     expect(withSaid(NO_TURNS, { item: user(MAIL), cursor: "c1" })).toEqual({ item: user(MAIL), cursor: "c1", said: DELIVERED })
   })
 
-  test("a prompt a station spoke reads back as one letter from that station, Tend's own as one from Tend", () => {
+  test("a prompt a station spoke reads back as one letter from that station, named by its title; Tend's own as one from Tend", () => {
     expect(withSaid(SPOKEN, { item: user(BRIEF), cursor: "c1" })).toEqual({
       item: user(BRIEF),
       cursor: "c1",
-      said: { letters: [{ from: { kind: "station", stationId: "prs" }, mail: null, content: { kind: "words", body: BRIEF } }] },
+      said: { letters: [{ from: FROM_PRS, mail: null, content: { kind: "words", body: BRIEF } }] },
     })
     expect(withSaid(SPOKEN, { item: user("Continue the interrupted work.") }).said?.letters[0]?.from).toEqual({ kind: "tend" })
   })
 
   test("the person's own words carry nothing said, and keep the turn Tend kept for them", () => {
     const turn: SentTurn = { words: "ship it", blocks: [], board: null, files: [] }
-    const row = withSaid(new Map([[sentTurnKey("ship it"), turn]]), { item: user("ship it") })
+    const row = withSaid(readingOf(new Map([[sentTurnKey("ship it"), turn]]), ""), { item: user("ship it") })
     expect(row).toEqual({ item: user("ship it"), turn })
     expect(withSaid(NO_TURNS, { item: user("a note about [tend mail] in passing") })).toEqual({ item: user("a note about [tend mail] in passing") })
-  })
-
-  test("the later keep of the same words wins: the person typing a station's words makes them the person's", () => {
-    const turn: SentTurn = { words: BRIEF, blocks: [], board: null, files: [] }
-    expect(withSaid(new Map([[sentTurnKey(BRIEF), turn]]), { item: user(BRIEF) })).toEqual({ item: user(BRIEF), turn })
   })
 
   test("a program cannot claim a row was said by somebody else: only Tend's framing and records mark it", () => {
@@ -84,15 +85,67 @@ describe("a turn somebody else said is marked on its row, never the person's tur
   })
 
   test("waiting mail and a waiting station prompt carry what was said in the queue; the person's queued words do not", () => {
-    expect(withQueuedSaid(NO_TURNS, { delivery: "queue", message: MAIL })).toEqual({ delivery: "queue", message: MAIL, said: DELIVERED })
-    expect(withQueuedSaid(SPOKEN, { delivery: "queue", message: BRIEF }).said?.letters[0]?.from).toEqual({ kind: "station", stationId: "prs" })
-    expect(withQueuedSaid(SPOKEN, { delivery: "steer", message: "also the tests" })).toEqual({ delivery: "steer", message: "also the tests" })
+    expect(withQueuedSaid(SPOKEN, [], [
+      { delivery: "queue", message: MAIL },
+      { delivery: "queue", message: BRIEF },
+      { delivery: "steer", message: "also the tests" },
+    ])).toEqual([
+      { delivery: "queue", message: MAIL, said: DELIVERED },
+      { delivery: "queue", message: BRIEF, said: { letters: [{ from: FROM_PRS, mail: null, content: { kind: "words", body: BRIEF } }] } },
+      { delivery: "steer", message: "also the tests" },
+    ])
   })
 
   test("an oversized row ships its letters under the preview budget, senders and stamps whole", () => {
     const cut = saidPreviewOf(DELIVERED, 10)
     expect(cut.letters.map(each => each.content)).toEqual([{ kind: "words", body: "Rebase ont" }, { kind: "words", body: "" }])
     expect(cut.letters.map(each => [each.from, each.mail])).toEqual(DELIVERED.letters.map(each => [each.from, each.mail]))
+  })
+})
+
+describe("who spoke is kept by the turn, not by the words", () => {
+  const PUSH = "Push it."
+  const twice = [{ item: user(PUSH), cursor: "c1" }, { item: { role: "agent" as const, parts: [{ kind: "text" as const, text: "Pushed." }] } }, { item: user(PUSH), cursor: "c2" }]
+
+  test("the same words from a station and from the person are each their own turn, whichever came first", () => {
+    expect(speakersOf(withSaidRows(readingOf(new Map([[spokenTurnKey("", PUSH, 0), { by: PRS }]]), ""), twice, 0).filter(row => row.item.role === "user")))
+      .toEqual([[FROM_PRS], "person"])
+    expect(speakersOf(withSaidRows(readingOf(new Map([[spokenTurnKey("", PUSH, 1), { by: PRS }]]), ""), twice, 0).filter(row => row.item.role === "user")))
+      .toEqual(["person", [FROM_PRS]])
+  })
+
+  test("a row heard live is the turn it is among the rows before it", () => {
+    const reading = readingOf(new Map([[spokenTurnKey("", PUSH, 1), { by: PRS }]]), "")
+    expect(withSaidAfter(reading, [], { item: user(PUSH) }).said).toBeUndefined()
+    expect(withSaidAfter(reading, twice.slice(0, 2), { item: user(PUSH) }).said?.letters[0]?.from).toEqual(FROM_PRS)
+  })
+
+  test("a waiting message is the turn it will be once heard: after every row, in the order they wait", () => {
+    const reading = readingOf(new Map([[spokenTurnKey("", PUSH, 2), { by: PRS }]]), "")
+    expect(speakersOf(withQueuedSaid(reading, twice.slice(0, 1), [{ delivery: "queue", message: PUSH }, { delivery: "queue", message: PUSH }])))
+      .toEqual(["person", [FROM_PRS]])
+  })
+
+  test("the person's record over a station's turn that never became a row makes that turn the person's", () => {
+    const reading = readingOf(new Map([[spokenTurnKey("", PUSH, 0), { by: { kind: "person" } }], [sentTurnKey(PUSH), { by: PRS }]]), "")
+    expect(withSaid(reading, { item: user(PUSH) }).said).toBeUndefined()
+  })
+
+  test("a record kept by the words alone, before turns were kept, still names who spoke them", () => {
+    expect(withSaid(readingOf(new Map([[sentTurnKey(PUSH), { by: PRS }]]), ""), { item: user(PUSH) }).said?.letters[0]?.from).toEqual(FROM_PRS)
+  })
+
+  test("a turn kept in one carried history speaks for none of another's rows", () => {
+    const kept = new Map([[spokenTurnKey("h-1", PUSH, 0), { by: PRS }]])
+    expect(withSaid(readingOf(kept, "h-1"), { item: user(PUSH) }).said?.letters[0]?.from).toEqual(FROM_PRS)
+    expect(withSaid(readingOf(kept, "h-2"), { item: user(PUSH) }).said).toBeUndefined()
+  })
+
+  test("carried rows keep who said them where they were said; the program's own rows cannot claim it", () => {
+    const carried = { item: user(BRIEF), cursor: "c1", said: { letters: [{ from: FROM_PRS, mail: null, content: { kind: "words" as const, body: BRIEF } }] } }
+    const typed: SentTurn = { words: "look", blocks: [], board: null, files: [] }
+    const rows = withSaidRows(NO_TURNS, [carried, { item: user("look"), turn: typed }, { item: user(BRIEF), said: carried.said }], 2)
+    expect(rows).toEqual([carried, { item: user("look"), turn: typed }, { item: user(BRIEF) }])
   })
 })
 
@@ -144,8 +197,8 @@ describe("board comments the person sent read back as the board and its comments
 
 describe("the mark survives each program's own record of the turn", () => {
   const stamped = (rows: readonly { item: ConversationItem; cursor?: string }[]) =>
-    withSaidRows(SPOKEN, rows).filter(row => row.item.role === "user").map(row => row.said?.letters.map(each => each.from))
-  const expected: Speaker[][] = [DELIVERED.letters.map(each => each.from), [{ kind: "station", stationId: "prs" }]]
+    withSaidRows(SPOKEN, rows, 0).filter(row => row.item.role === "user").map(row => row.said?.letters.map(each => each.from))
+  const expected: Speaker[][] = [DELIVERED.letters.map(each => each.from), [FROM_PRS]]
 
   test("Claude Code", () => {
     const lines = [MAIL, BRIEF].map((content, at) => ({ type: "user", uuid: `u${at}`, parentUuid: at === 0 ? null : `u${at - 1}`, message: { role: "user", content } }))

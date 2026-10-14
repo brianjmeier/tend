@@ -957,19 +957,31 @@ with one header line built from its stamped author and metadata —
 never from the body. Every turn the person did not type carries one typed
 marker, `said: { letters }` (`Said`, `conversation-pages.ts`), stamped by the
 daemon and never by a program: each letter names who spoke (`Speaker`: a
-session, a station, the person through Tend, or Tend), how it came as mail
-(via, tags, message number) and what it says — words, or the person's board
+session, a station by its id and the title the station registry gives it when
+the row is read, the person through Tend, or Tend), how it came as mail (via,
+tags, message number) and what it says — words, or the person's board
 comments (`board-comments` / `board-reply`, read back from the daemon's own
 `[tend board comments]` text by `readCommentLetter`). Mail is read back from
 its framing (`readMail`). A prompt a station or Tend speaks — a station's
 `sessions.prompt` without the person's recall, a station's spawn brief, a
 repair brief, Continue, the usage-limit handoff prompts, a gate's refusal
-words — is kept by its fingerprint on the session's `sent-turns` shelf in
-`sendPrompt`, the one place a prompt goes to a program, before it is sent; the
-later keep of the same words wins, so the person typing them makes them
-theirs. A station relaying what the person typed (its `recall`) stays the
-person's turn. `withSaid` stamps rows and `withQueuedSaid` queue entries from
-both readers, and drops any `said` a program sent. The renderer draws only
+words — is kept by its turn on the session's `sent-turns` shelf in
+`sendPrompt`, the one place a prompt goes to a program, before it is sent. A
+turn is the n-th time its words reach this history of the conversation
+(`spokenTurnKey`: the carried history's nonce, the words' fingerprint, the
+occurrence): every program's echo keeps the words and their order, so the key
+survives it, and the same words from the person and a station are two turns.
+`sendPrompt` hands each send the next occurrence after every row and every
+send its program has yet to echo (`claimTurn`); a refused send gives its turn
+back, a withdrawn one too, and the person's send writes its own record only
+over somebody else's that never became a row. A record kept by the words
+alone (written before turns were) still reads. A station relaying what the
+person typed (its `recall`) stays the person's turn. `withSaidRows` stamps
+rows, `withSaidAfter` a row heard live and `withQueuedSaid` queue entries,
+and drops any `said` a program sent; carried history rows (a fork's, a
+program switch's) keep the `said` and `turn` stamped where they were said,
+since the records that told live with the history they came from. The
+renderer draws only
 from that stamp: one folded trace row per letter on the agent's side
 (`MessageTurn`: `Message from <party>` and the first line, or
 `N comments on <board>` whose opened comments each open the Desk's board on

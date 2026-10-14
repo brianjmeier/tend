@@ -78,9 +78,12 @@ const deliveredMessages = (mail: string): readonly DeliveredMessage[] => {
  *  the person through Tend (their own mail and board comments), or Tend. */
 export type Speaker =
   | { readonly kind: "session"; readonly name: string }
-  | { readonly kind: "station"; readonly stationId: string }
+  | { readonly kind: "station"; readonly stationId: string; readonly title: string }
   | { readonly kind: "user" }
   | { readonly kind: "tend" }
+
+/** A station's title by its id, as the daemon's registry names it now. */
+export type StationTitles = (stationId: string) => string
 
 /** How a letter came as mail: the station action it went through, its
  *  tags and its number in the mailbox. */
@@ -103,24 +106,28 @@ export type Letter = {
  *  letter per message, in order. A row without it is the person's own. */
 export type Said = { readonly letters: readonly Letter[] }
 
-/** The speakers whose prompts Tend records as it sends them; mail and the
- *  person's own words are known another way. */
-export type Prompter = Extract<Speaker, { readonly kind: "station" | "tend" }>
+/** The speakers whose prompts Tend records as it sends them, a station by
+ *  its id; mail and the person's own words are known another way. */
+export type Prompter = { readonly kind: "station"; readonly stationId: string } | { readonly kind: "tend" }
 
-const senderOf = (from: string): Speaker => {
+const speakerOf = (by: Prompter, titles: StationTitles): Speaker =>
+  by.kind === "station" ? { kind: "station", stationId: by.stationId, title: titles(by.stationId) } : by
+
+const senderOf = (from: string, titles: StationTitles): Speaker => {
   if (from === "the user") return { kind: "user" }
-  if (from.startsWith("station ")) return { kind: "station", stationId: from.slice("station ".length) }
+  if (from.startsWith("station ")) return speakerOf({ kind: "station", stationId: from.slice("station ".length) }, titles)
   return { kind: "session", name: from.slice("session ".length) }
 }
 
 export const contentOf = (body: string): LetterContent => readCommentLetter(body) ?? { kind: "words", body }
 
-const letterOf = ({ header, body }: DeliveredMessage): Letter => header === null
+const letterOf = ({ header, body }: DeliveredMessage, titles: StationTitles): Letter => header === null
   ? { from: { kind: "tend" }, mail: null, content: contentOf(body) }
-  : { from: senderOf(header.from), mail: { via: header.via, tags: header.tags, revision: header.revision }, content: contentOf(body) }
+  : { from: senderOf(header.from, titles), mail: { via: header.via, tags: header.tags, revision: header.revision }, content: contentOf(body) }
 
 /** A prompt a station or Tend spoke, as one letter. */
-export const spokenBy = (by: Prompter, text: string): Said => ({ letters: [{ from: by, mail: null, content: { kind: "words", body: text } }] })
+export const spokenBy = (by: Prompter, text: string, titles: StationTitles): Said =>
+  ({ letters: [{ from: speakerOf(by, titles), mail: null, content: { kind: "words", body: text } }] })
 
 const deliveriesIn = (text: string): readonly string[] => {
   const lines = text.split("\n")
@@ -132,10 +139,12 @@ const deliveriesIn = (text: string): readonly string[] => {
 /** The daemon's reading of a turn it framed as mail; undefined for a turn
  *  that does not open with Tend's mail line. Mail held and joined into one
  *  turn reads back as every letter, in order. */
-export const readMail = (text: string): Said | undefined => {
-  if (!text.startsWith(MAIL_DELIVERY_HEADER)) return undefined
-  return { letters: deliveriesIn(text).flatMap((mail) => deliveredMessages(mail.replace(/^\n+/, "")).map(letterOf)) }
+export const readMail = (text: string, titles: StationTitles): Said | undefined => {
+  if (!isMail(text)) return undefined
+  return { letters: deliveriesIn(text).flatMap((mail) => deliveredMessages(mail.replace(/^\n+/, "")).map((message) => letterOf(message, titles))) }
 }
+
+export const isMail = (text: string): boolean => text.startsWith(MAIL_DELIVERY_HEADER)
 
 export type AttachedFile = {
   readonly name: string
@@ -162,11 +171,16 @@ const manifestAt = (text: string): { readonly words: string; readonly lines: rea
 
 export const submittedWords = (text: string): string | undefined => manifestAt(text)?.words
 
-/** A turn a station or Tend spoke, kept by its fingerprint as it was sent. */
-export type SpokenTurn = { readonly by: Prompter }
+/** Who spoke one turn Tend sent. The person's own record stands only where
+ *  it replaces a station's record that never became a row. */
+export type TurnSpeaker = Prompter | { readonly kind: "person" }
 
-/** What Tend kept of a turn it sent: the person's own parts, or who else
- *  spoke it. The later keep of the same words wins. */
+/** Who spoke one turn, kept under its `spokenTurnKey` as it was sent. */
+export type SpokenTurn = { readonly by: TurnSpeaker }
+
+/** What Tend kept of the turns it sent: the person's own parts by their
+ *  words (the later keep of the same words wins), and who spoke each turn
+ *  by the turn. */
 export type KeptTurn = SentTurn | SpokenTurn
 
 export const BOARD_FILE_NAME = "tend-board-state.txt"
@@ -250,6 +264,13 @@ export const sentTurnOf = (words: string, message: string, attachments: readonly
 export const sentTurnKey = (message: string): string => textFingerprint(message)
 
 export const recordedTurnKey = (text: string): string => sentTurnKey(submittedWords(text) ?? text)
+
+/** One turn: the `occurrence`-th time (from 0) these words reached this
+ *  history of the conversation. Every program's echo keeps the words and
+ *  their order, so the key survives it. `history` names the carried history
+ *  the program's rows follow, "" for none: a switch or a fork starts anew. */
+export const spokenTurnKey = (history: string, text: string, occurrence: number): string =>
+  `${history}/${recordedTurnKey(text)}/${String(occurrence)}`
 
 const withoutLegacyBoardSentence = (words: string): string => {
   for (const sentence of LEGACY_BOARD_SENTENCES) {

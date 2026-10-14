@@ -846,13 +846,14 @@ describe("the composer", () => {
       expect(view.container.querySelector('[data-turn="message"]')).toBeNull()
     })
 
-    test("a prompt a station spoke is one folded row from that station: no bubble, no edit, no fork", async () => {
+    test("a prompt a station spoke is one folded row from that station, named by its title: no bubble, no edit, no fork", async () => {
       const brief = "Fix PR #12 at head 4f3a.\nUse the pr-fix-agent skill."
-      const said = { letters: [{ from: { kind: "station" as const, stationId: "prs" }, mail: null, content: { kind: "words" as const, body: brief } }] }
+      const said = { letters: [{ from: { kind: "station" as const, stationId: "prs", title: "Pull Requests" }, mail: null, content: { kind: "words" as const, body: brief } }] }
       const { view } = mount({ status: "idle", items: [{ item: user(brief), cursor: "c1", said }, say("On it.")] })
       const row = await shown(view, '[data-turn="message"]')
       expect(row.textContent).toContain("Message from")
-      expect(row.textContent).toContain("prs")
+      expect(row.textContent).toContain("Pull Requests")
+      expect(row.textContent).not.toContain("prs")
       expect(row.querySelector('[data-message-gist]')!.textContent).toBe("Fix PR #12 at head 4f3a.")
       expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
       expect(view.container.querySelector('[data-turn="user"]')).toBeNull()

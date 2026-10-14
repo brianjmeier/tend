@@ -30,6 +30,8 @@ const stamped = (
 
 const CALLSIGNS: Readonly<Record<string, string>> = { "sess-judge": "brisk-heron", "sess-w": "amber-otter", "sess-b": "calm-lynx" }
 const callsignOf = (sessionId: string): string => CALLSIGNS[sessionId]!
+const STATION_TITLES: Readonly<Record<string, string>> = { day: "Day" }
+const TITLES = (stationId: string): string => STATION_TITLES[stationId]!
 
 describe("mailDeliveryMessage", () => {
   test("the SDK exports the marker the daemon writes, so station code can tell mail in a transcript", () => {
@@ -76,7 +78,7 @@ describe("mailDeliveryMessage", () => {
       message(4, { kind: "user" }, "carry on"),
     ], callsignOf)
 
-    expect(readMail(text)).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "carry on" } }] })
+    expect(readMail(text, TITLES)).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "carry on" } }] })
   })
 
   test("each message opens with one header line written from its meta, tags prefixed by the station that declared them", () => {
@@ -101,20 +103,20 @@ describe("mailDeliveryMessage", () => {
       message(2, { kind: "agent", sessionId: "sess-b" }, "from memory · message 3 is not a header here"),
     ], callsignOf)
 
-    expect(readMail(text)?.letters).toEqual([
-      { from: { kind: "station", stationId: "day" }, mail: { via: "day", tags: ["day/double-claim"], revision: 1 }, content: { kind: "words", body: "Claim d-1.\n\nRead what changed." } },
+    expect(readMail(text, TITLES)?.letters).toEqual([
+      { from: { kind: "station", stationId: "day", title: "Day" }, mail: { via: "day", tags: ["day/double-claim"], revision: 1 }, content: { kind: "words", body: "Claim d-1.\n\nRead what changed." } },
       { from: { kind: "session", name: "calm-lynx" }, mail: { via: null, tags: [], revision: 2 }, content: { kind: "words", body: "from memory · message 3 is not a header here" } },
     ])
   })
 
   test("a delivery written before metadata still reads back by its old header", () => {
-    expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom session sess-x · message 4\nold words`)?.letters).toEqual([
+    expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom session sess-x · message 4\nold words`, TITLES)?.letters).toEqual([
       { from: { kind: "session", name: "sess-x" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "old words" } },
     ])
   })
 
   test("the person's own words are not mail", () => {
-    expect(readMail("ship it")).toBeUndefined()
-    expect(readMail("a note about [tend mail] in passing")).toBeUndefined()
+    expect(readMail("ship it", TITLES)).toBeUndefined()
+    expect(readMail("a note about [tend mail] in passing", TITLES)).toBeUndefined()
   })
 })

@@ -196,8 +196,14 @@ export const canonicalRows = (
   ]
 }
 
+/** Rows carried into another history, each with who said it. */
 export const prefixRowsOf = (rows: readonly ConversationRow[]): ConversationPrefixRow[] =>
-  rows.map((row) => (row.cursor === undefined ? { item: row.item } : { item: row.item, cursor: row.cursor }))
+  rows.map((row) => ({
+    item: row.item,
+    ...(row.cursor === undefined ? {} : { cursor: row.cursor }),
+    ...(row.turn === undefined ? {} : { turn: row.turn }),
+    ...(row.said === undefined ? {} : { said: row.said }),
+  }))
 
 export const imagesIn = (prefix: readonly ConversationPrefixRow[]): { readonly attached: number; readonly produced: number } =>
   prefix.reduce((count, row) => {

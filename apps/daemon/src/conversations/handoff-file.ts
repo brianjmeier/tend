@@ -4,7 +4,7 @@ import { constants } from "node:fs"
 import { open } from "node:fs/promises"
 import { join } from "node:path"
 
-import { decodeConversationItem } from "../../../../packages/protocol/src/conversation-wire"
+import { decodeConversationItem, decodeSaid, decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
 import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { writeOwnerFile } from "../state/owner-file"
 import {
@@ -51,6 +51,8 @@ export const writeHandoffFiles = async (
   return { file: HANDOFF_PREFIX_FILE, sha256: digestOf(text), rows: prefix.length, bytes }
 }
 
+const PREFIX_ROW_KEYS: readonly string[] = ["item", "cursor", "turn", "said"]
+
 const decodeRows = (value: unknown, file: string): ConversationPrefixRow[] => {
   if (!Array.isArray(value)) return unreadable(file, "is not a list of rows")
   const refuse = (detail: string): never => unreadable(file, `holds a malformed row: ${detail}`)
@@ -58,13 +60,15 @@ const decodeRows = (value: unknown, file: string): ConversationPrefixRow[] => {
     const at = `[${String(index)}]`
     if (!isRecord(row)) return refuse(`${at} must be an object`)
     const keys = Object.keys(row)
-    if (!keys.includes("item") || keys.some((key) => key !== "item" && key !== "cursor")) {
-      return refuse(`${at} carries an item and an optional cursor only`)
+    if (!keys.includes("item") || keys.some((key) => !PREFIX_ROW_KEYS.includes(key))) {
+      return refuse(`${at} carries an item and an optional cursor, turn and said only`)
     }
     if (Object.hasOwn(row, "cursor") && typeof row.cursor !== "string") return refuse(`${at}.cursor must be a string`)
     return {
       item: decodeConversationItem(row.item, `${at}.item`, refuse),
       ...(typeof row.cursor === "string" ? { cursor: row.cursor } : {}),
+      ...(Object.hasOwn(row, "turn") ? { turn: decodeSentTurn(row.turn, `${at}.turn`, refuse) } : {}),
+      ...(Object.hasOwn(row, "said") ? { said: decodeSaid(row.said, `${at}.said`, refuse) } : {}),
     }
   })
 }

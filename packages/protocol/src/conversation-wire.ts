@@ -18,7 +18,7 @@ import type {
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
 import type { CommentBoard, LetterComment } from "./board-comment-letters"
-import { recordedTurnOf, type ConversationPage, type Letter, type LetterContent, type Prompter, type Said, type Speaker, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
+import { recordedTurnOf, type ConversationPage, type Letter, type LetterContent, type Said, type Speaker, type TurnSpeaker, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
 import {
   decodeQuestions,
@@ -225,8 +225,8 @@ const decodeSpeaker = (value: unknown, where: string, refuse: Refuse): Speaker =
       expectKeys(record, ["kind", "name"], [], where, refuse)
       return { kind, name: expectNonEmptyString(record.name, `${where}.name`, refuse) }
     case "station":
-      expectKeys(record, ["kind", "stationId"], [], where, refuse)
-      return { kind, stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse) }
+      expectKeys(record, ["kind", "stationId", "title"], [], where, refuse)
+      return { kind, stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse), title: expectNonEmptyString(record.title, `${where}.title`, refuse) }
     case "user":
     case "tend":
       expectKeys(record, ["kind"], [], where, refuse)
@@ -234,11 +234,16 @@ const decodeSpeaker = (value: unknown, where: string, refuse: Refuse): Speaker =
   }
 }
 
-/** The kept record of a prompt a station or Tend spoke. */
-export const decodePrompter = (value: unknown, where: string, refuse: Refuse): Prompter => {
-  const speaker = decodeSpeaker(value, where, refuse)
-  if (speaker.kind !== "station" && speaker.kind !== "tend") refuse(`${where} must be a station or Tend`)
-  return speaker as Prompter
+/** Who spoke one kept turn: a station by its id, Tend, or the person. */
+export const decodeTurnSpeaker = (value: unknown, where: string, refuse: Refuse): TurnSpeaker => {
+  const record = expectRecord(value, where, refuse)
+  const kind = expectOneOf(record.kind, ["station", "tend", "person"] as const, `${where}.kind`, refuse)
+  if (kind !== "station") {
+    expectKeys(record, ["kind"], [], where, refuse)
+    return { kind }
+  }
+  expectKeys(record, ["kind", "stationId"], [], where, refuse)
+  return { kind, stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse) }
 }
 
 const decodeCommentBoard = (value: unknown, where: string, refuse: Refuse): CommentBoard => {

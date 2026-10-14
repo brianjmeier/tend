@@ -8,12 +8,15 @@ import {
   readMail,
   recordedTurnKey,
   spokenBy,
+  spokenTurnKey,
   type ConversationWidget,
   type KeptTurn,
   type Said,
   type SentTurn,
+  type StationTitles,
+  type TurnSpeaker,
 } from "../../../../packages/protocol/src/conversation-pages"
-import type { ConversationSummary } from "../state/state-document"
+import type { ConversationHandoffRecord, ConversationSummary, StateDocument } from "../state/state-document"
 import { settingOf, textOfItem } from "../../../../packages/protocol/src/conversation-wire"
 export { textOfItem }
 import {
@@ -37,44 +40,110 @@ export type ConversationRow = {
 
 export type HeardEvent = Exclude<ConversationEvent, { kind: "item" }> | ({ readonly kind: "item" } & ConversationRow)
 
-/** What Tend kept of each turn it sent, by the turn's fingerprint. */
+/** What Tend kept of the turns it sent, by key. */
 export type KeptTurns = ReadonlyMap<string, KeptTurn>
 
-/** Who said a text Tend put into the conversation: mail it framed, or a
- *  prompt a station or Tend spoke; undefined for the person's own words. */
-export const saidOf = (turns: KeptTurns, text: string): Said | undefined => {
-  const mail = readMail(text)
-  if (mail !== undefined) return mail
-  const kept = turns.get(recordedTurnKey(text))
-  return kept !== undefined && "by" in kept ? spokenBy(kept.by, text) : undefined
+/** How Tend reads who said the rows of one conversation: the turns it kept,
+ *  the carried history its program's rows follow, and each station's title. */
+export type SaidReading = {
+  readonly turns: KeptTurns
+  readonly history: string
+  readonly titles: StationTitles
 }
 
-/** Who spoke a user row, as Tend knows it: a turn somebody else said carries
- *  its letters and is never the person's turn; the person's own turn carries
- *  the parts Tend kept when it was sent. A program never stamps either. */
-export const withSaid = (turns: KeptTurns, row: ConversationRow): ConversationRow => {
+/** The reading of one conversation whose program's rows follow `handoff`'s
+ *  carried history. */
+export const saidReadingIn = (turns: KeptTurns, handoff: ConversationHandoffRecord | undefined, titles: StationTitles): SaidReading =>
+  ({ turns, history: handoff?.nonce ?? "", titles })
+
+/** Each station's title as the state names it now; a station it no longer
+ *  names reads as its id. */
+export const stationTitlesOf = (current: () => StateDocument): StationTitles => (stationId) =>
+  current().stations.find((station) => station.id === stationId)?.title ?? stationId
+
+/** Who spoke the `occurrence`-th turn of these words, as kept by the turn;
+ *  a record by the words alone was written before turns were kept. */
+export const speakerAt = (reading: SaidReading, text: string, occurrence: number): TurnSpeaker | undefined => {
+  const kept = reading.turns.get(spokenTurnKey(reading.history, text, occurrence)) ?? reading.turns.get(recordedTurnKey(text))
+  return kept !== undefined && "by" in kept ? kept.by : undefined
+}
+
+/** Who said a text Tend put into the conversation as the `occurrence`-th
+ *  turn of its words: mail it framed, or a prompt a station or Tend spoke;
+ *  undefined for the person's own words. */
+export const saidOf = (reading: SaidReading, text: string, occurrence: number): Said | undefined => {
+  const mail = readMail(text, reading.titles)
+  if (mail !== undefined) return mail
+  const by = speakerAt(reading, text, occurrence)
+  return by === undefined || by.kind === "person" ? undefined : spokenBy(by, text, reading.titles)
+}
+
+const isUserRow = (row: ConversationRow): boolean => row.item.role === "user"
+
+/** Counts each turn's words as they come: `next` answers which occurrence of
+ *  its words a text is, from 0, and counts it. */
+export type Occurrences = { readonly next: (text: string) => number }
+
+/** The occurrences that follow `rows`' user rows. */
+export const occurrencesAfter = (rows: readonly ConversationRow[]): Occurrences => {
+  const counted = new Map<string, number>()
+  const next = (text: string): number => {
+    const key = recordedTurnKey(text)
+    const occurrence = counted.get(key) ?? 0
+    counted.set(key, occurrence + 1)
+    return occurrence
+  }
+  for (const row of rows.filter(isUserRow)) next(textOfItem(row.item))
+  return { next }
+}
+
+const occurrenceOf = (occurrences: Occurrences, row: ConversationRow): number =>
+  isUserRow(row) ? occurrences.next(textOfItem(row.item)) : 0
+
+const keepsCarried = (row: ConversationRow): boolean => row.said !== undefined || row.turn !== undefined
+
+const stamped = (reading: SaidReading, row: ConversationRow, occurrence: number): ConversationRow => {
   const { said: _claimed, ...unstamped } = row
-  if (row.item.role !== "user") return unstamped
+  if (!isUserRow(row)) return unstamped
   const text = textOfItem(row.item)
-  const said = saidOf(turns, text)
+  const said = saidOf(reading, text, occurrence)
   if (said !== undefined) {
     const { turn: _turn, ...words } = unstamped
     return { ...words, said }
   }
-  const kept = turns.get(recordedTurnKey(text))
+  const kept = reading.turns.get(recordedTurnKey(text))
   return kept === undefined || "by" in kept ? unstamped : { ...unstamped, turn: kept }
 }
 
-export const withSaidRows = (turns: KeptTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
-  rows.map((row) => withSaid(turns, row))
+/** Who spoke each user row, as Tend knows it: a turn somebody else said
+ *  carries its letters and is never the person's turn; the person's own turn
+ *  carries the parts Tend kept when it was sent. A program never stamps
+ *  either; the first `carried` rows are Tend's carried history and keep what
+ *  they carry. */
+export const withSaidRows = (reading: SaidReading, rows: readonly ConversationRow[], carried: number): ConversationRow[] => {
+  const occurrences = occurrencesAfter([])
+  return rows.map((row, index) => {
+    const occurrence = occurrenceOf(occurrences, row)
+    return index < carried && keepsCarried(row) ? row : stamped(reading, row, occurrence)
+  })
+}
+
+/** One row heard after `earlier`, stamped as the turn it is among them. */
+export const withSaidAfter = (reading: SaidReading, earlier: readonly ConversationRow[], row: ConversationRow): ConversationRow =>
+  stamped(reading, row, occurrenceOf(occurrencesAfter(earlier), row))
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 
 export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string; readonly said?: Said }
 
-export const withQueuedSaid = (turns: KeptTurns, { delivery, message }: ConversationQueued): ConversationQueued => {
-  const said = saidOf(turns, message)
-  return said === undefined ? { delivery, message } : { delivery, message, said }
+/** Messages waiting for their program, each read as the turn it will be once
+ *  heard: after every row, in the order they wait. */
+export const withQueuedSaid = (reading: SaidReading, rows: readonly ConversationRow[], queued: readonly ConversationQueued[]): ConversationQueued[] => {
+  const occurrences = occurrencesAfter(rows)
+  return queued.map(({ delivery, message }) => {
+    const said = saidOf(reading, message, occurrences.next(message))
+    return said === undefined ? { delivery, message } : { delivery, message, said }
+  })
 }
 
 export const RESERVED_SETTINGS = Object.freeze({

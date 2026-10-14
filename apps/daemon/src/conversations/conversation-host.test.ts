@@ -22,7 +22,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
-import { MAIL_DELIVERY_HEADER } from "../../../../packages/protocol/src/conversation-pages"
+import { MAIL_DELIVERY_HEADER, spokenTurnKey } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
@@ -201,6 +201,8 @@ const backgroundProgram = (id: string): AgentProgramSpawn => {
   }
   return { id, effort: { kind: "none" }, transport, command: () => ({ executable: PRESENT, args: [] }) }
 }
+
+const FROM_WORKERS = { kind: "station", stationId: "workers", title: "Workers" } as const
 
 const askFrame = (requestId: string): unknown => ({ type: "extension_ui_request", id: requestId, method: "confirm", title: "Run the controlled thing?", message: "one controlled ask" })
 
@@ -2098,30 +2100,61 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Busy", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
-    const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
+    const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station workers · message 4\nPR #12 is green.`
     await host.deliverMail(id, framed, "queue")
     expect(host.transcript(id)?.queue).toEqual([{
       delivery: "queue",
       message: framed,
-      said: { letters: [{ from: { kind: "station", stationId: "prs" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "PR #12 is green." } }] },
+      said: { letters: [{ from: FROM_WORKERS, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "PR #12 is green." } }] },
     }])
     await host.rest(id)
   })
 
-  test("a prompt a station speaks is the station's row: no prompt stamp, no recall history, and kept for the transcript at rest", async () => {
+  test("a prompt a station speaks is the station's row, named by the station's title: no prompt stamp, no recall history, and kept by its turn for the transcript at rest", async () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
     const brief = "Fix PR #12 at head 4f3a.\nUse the pr-fix-agent skill."
-    const { id } = await host.spawnInto("workers", { displayName: "Fixer", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("prs") } })
+    const { id } = await host.spawnInto("workers", { displayName: "Fixer", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
     await until(() => said(host, id).includes("You said: Fix PR #12") && host.transcript(id)?.status === "idle" ? true : undefined, "the brief's turn")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("prs")), "You said: Push it.")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
     const rows = host.transcript(id)!.items.filter(row => row.item.role === "user")
-    expect(rows.map(row => row.said?.letters.map(letter => letter.from))).toEqual([[{ kind: "station", stationId: "prs" }], [{ kind: "station", stationId: "prs" }]])
+    expect(rows.map(row => row.said?.letters.map(letter => letter.from))).toEqual([[FROM_WORKERS], [FROM_WORKERS]])
     expect(rows.map(row => row.turn)).toEqual([undefined, undefined])
     expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
     expect(host.transcript(id)?.sent).toEqual([])
     const kept = await writer.files.sentTurns(id)
-    expect([...kept.values()]).toEqual([{ by: { kind: "station", stationId: "prs" } }, { by: { kind: "station", stationId: "prs" } }])
+    expect(Object.fromEntries(kept)).toEqual({
+      [spokenTurnKey("", brief, 0)]: { by: { kind: "station", stationId: "workers" } },
+      [spokenTurnKey("", "Push it.", 0)]: { by: { kind: "station", stationId: "workers" } },
+    })
+    await host.rest(id)
+  })
+
+  test("the same words from a station and from the person are each their own turn, live and read again", async () => {
+    const { host, writer } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Pusher", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: "Push it." }, PERSON), "Push it.")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "Push it.")
+    const speakers = () => host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => row.said?.letters.map(letter => letter.from) ?? "person")
+    await until(() => speakers().length === 3 ? true : undefined, "three turns")
+    expect(speakers()).toEqual([[FROM_WORKERS], "person", [FROM_WORKERS]])
+    expect(recordOf(writer, id)?.lastPromptAt).toBeDefined()
+    await host.rest(id)
+  })
+
+  test("a fork carries who said each row it copies", async () => {
+    const { host, writer } = await world()
+    const brief = "Fix PR #12 at head 4f3a."
+    const { id } = await host.spawnInto("workers", { displayName: "Brancher", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
+    await until(() => said(host, id).includes("You said: Fix PR #12") && host.transcript(id)?.status === "idle" ? true : undefined, "the brief's turn")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: "second attempt", message: "second attempt" }, PERSON), "You said: second attempt")
+    const point = host.transcript(id)!.items.find(row => row.item.role === "user" && JSON.stringify(row.item).includes("second attempt"))!
+    const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
+    const carried = host.transcript(forked.id!)!.items.filter(row => row.item.role === "user")
+    expect(carried.map(row => row.said?.letters.map(letter => letter.from) ?? "person")).toEqual([[FROM_WORKERS]])
+    expect(await carriedText(writer, forked.id!)).toContain('"said"')
+    await host.rest(forked.id!)
     await host.rest(id)
   })
 
@@ -2132,7 +2165,7 @@ describe("the conversation host", () => {
     await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
     await host.prompt(id, { recall: null, message: "Rebase onto main.", delivery: "queue" }, spokenByStation("prs"))
     await until(() => host.transcript(id)?.queue.length === 2 ? true : undefined, "the queue")
-    expect(host.transcript(id)?.queue.map(row => row.said?.letters.map(letter => letter.from) ?? "person")).toEqual(["person", [{ kind: "station", stationId: "prs" }]])
+    expect(host.transcript(id)?.queue.map(row => row.said?.letters.map(letter => letter.from) ?? "person")).toEqual(["person", [{ kind: "station", stationId: "prs", title: "prs" }]])
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: "mine typed", attachments: [] }] })
     expect(host.transcript(id)?.queue.map(row => row.message)).toEqual(["Rebase onto main."])
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
