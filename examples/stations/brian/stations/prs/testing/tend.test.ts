@@ -40,8 +40,8 @@ test("a report from a session no pull request remembers is refused, as the worke
   expect(tend.seen().find((seen) => seen.number === 1)?.headline).not.toContain("report");
 });
 
-test("a report naming an assignment the station does not know is refused, and the row shows the refusal", async () => {
+test("a report naming an assignment the station does not know is refused to its worker, and the row keeps showing the pull request's own state", async () => {
   const tend = await fixer();
   await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "already-fixed", assignmentId: "assignment-404" })).rejects.toThrow("The report");
-  expect(tend.painted().find((seen) => seen.number === 1)).toMatchObject({ headline: expect.stringContaining("report refused") });
+  expect(tend.painted().some((seen) => seen.headline.includes("report refused"))).toBe(false);
 });

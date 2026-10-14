@@ -208,9 +208,9 @@ removeTemporaryDirectoriesAfterAll(async () => {
 })
 
 describe("a report the station refuses", () => {
-	test("a stale report goes back to its worker alone; a malformed or unknown one marks the pull request", () => {
+	test("a stale or unknown-assignment report goes back to its worker alone; only a malformed one marks the pull request", () => {
 		expect(admissionRefusal({ kind: "stale" })).toEqual({ why: "names a stale assignment", marksPr: false });
 		expect(admissionRefusal({ kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
-		expect(admissionRefusal({ kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: true });
+		expect(admissionRefusal({ kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: false });
 	});
 });
