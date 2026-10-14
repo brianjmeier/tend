@@ -259,6 +259,40 @@ test("Brian's update writes to the source and the draw shows the row where it la
   expect(f.lastDraw().switches).toEqual({ speccing: "on", starting: "off" })
 })
 
+test("a loop pass and an action running at once each read the ticket source through their own activation, never the other's", async () => {
+  const state = temp("tend-backlog-activations-")
+  const kit = conversationTestKit()
+  const tendOf = (name: string) => ({ name, draw: async () => {}, manage: () => ({ retire: async () => {} }), sessions: kit.sessions }) as unknown as Tend<BacklogDraw, WorkerCard> & { name: string }
+  const pass = tendOf("pass")
+  const action = tendOf("action")
+  const indexedBy: string[] = []
+  const passFacets = Promise.withResolvers<void>()
+  const passMayGoOn = Promise.withResolvers<void>()
+  const station = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+    environment: { XDG_STATE_HOME: state }, now: () => NOW,
+    checkouts: { ready: async () => CHECKOUT, warm: async () => {}, settled: async () => {} },
+    tickets: (tend) => ({
+      name: "Linear · THE",
+      list: async () => [],
+      read: async () => { throw new Error("none") },
+      search: async () => [],
+      facets: async () => {
+        if (tend === pass) { passFacets.resolve(); await passMayGoOn.promise }
+        return { members: [], projects: [], cycles: [] }
+      },
+      index: async () => { indexedBy.push((tend as unknown as { name: string }).name); return { prefixes: [], projects: [], tickets: [] } },
+      comment: async () => "c", create: async () => "x", update: async () => {},
+    }),
+  })
+  const props = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null }
+  const passing = station.loop!.run(pass, { ...props, signal: new AbortController().signal })
+  await passFacets.promise
+  await station.actions!.refresh!.run(action, {} as never, { ...props, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } })
+  passMayGoOn.resolve()
+  await passing
+  expect(indexedBy).toEqual(["pass"])
+})
+
 test("the saved filter is a file of its own beside the memories: a selection reads back edited, Save makes it the default, Reset returns to it", async () => {
   const f = await fixture()
   await f.loop()

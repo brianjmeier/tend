@@ -20,17 +20,6 @@ export const activationScopeOf = <A>(store: string): { within: <R>(activation: A
 	};
 };
 
-export const activationOf = <A>(store: string): { current: () => A; set: (activation: A) => void } => {
-	let latest: A | null = null;
-	return {
-		current: () => {
-			if (latest === null) throw new Error(`The ${store} store has no activation yet.`);
-			return latest;
-		},
-		set: (activation) => { latest = activation; },
-	};
-};
-
 const onBoard = ({ offBoard: _, ...session }: Session): Session => session;
 
 export const sessionOfProvided = (provided: ProvidedSession, remembered: Session | null, at: number): { session: Session; isNew: boolean } => {

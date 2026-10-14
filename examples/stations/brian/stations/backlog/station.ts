@@ -16,7 +16,7 @@ import { asksPath, asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
-import { activationOf } from "./lib/lane-session"
+import { activationScopeOf } from "./lib/lane-session"
 import { saidOf } from "./lib/lanes/lane"
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
@@ -127,23 +127,22 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     now,
   })
 
-  const { current, set } = activationOf<Activation>("Backlog")
+  const { within, current } = activationScopeOf<Activation>("Backlog")
 
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
   const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded = false
-  const standingOf = async (tend: BacklogTend, ctx: StationProps): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
-    set({ tend, ctx })
+  const standingOf = async (): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
     if (loaded) return { kind: "readable" }
     try { await store.load() }
     catch (error) { return { kind: "unreadable", why: messageOf(error) } }
     loaded = true
     return { kind: "readable" }
   }
-  const storeOf = async (tend: BacklogTend, ctx: StationProps): Promise<Store> => {
-    const standing = await standingOf(tend, ctx)
+  const storeOf = async (): Promise<Store> => {
+    const standing = await standingOf()
     if (standing.kind === "unreadable") throw new Error(standing.why)
     return store
   }
@@ -285,12 +284,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   })
 
   type Act = (standing: Store) => Promise<unknown>
-  const acting = async (tend: Tend<BacklogDraw, WorkerCard>, ctx: ActionProps, act: Act) => {
-    const standing = await storeOf(tend as BacklogTend, ctx)
+  const acting = (tend: Tend<BacklogDraw, WorkerCard>, ctx: ActionProps, act: Act) => within({ tend: tend as BacklogTend, ctx }, async () => {
+    const standing = await storeOf()
     const result = await act(standing)
     await tend.draw(drawOf(standing))
     return result
-  }
+  })
   const press = <I>(run: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) =>
     (tend: Tend<BacklogDraw, WorkerCard>, input: I, ctx: ActionProps) => acting(tend, ctx, (standing) => run(standing, input, ctx))
   const verb = <I>(run: (world: verbs.World, caller: verbs.Caller, input: I) => Promise<unknown>) =>
@@ -307,11 +306,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const redrawn = (section: ActionSection<BacklogDraw, WorkerCard>): ActionSection<BacklogDraw, WorkerCard> => ({
     ...section,
-    run: async (tend, input, ctx) => {
+    run: (tend, input, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => {
       const result = await section.run(tend, input, ctx)
       await acting(tend, ctx, async () => {})
       return result
-    },
+    }),
   })
 
   return defineStation<BacklogDraw, WorkerCard>({
@@ -323,22 +322,24 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       every: "30s",
       run: async (tend, props) => {
         const ctx = await carryOld(tend, props)
-        const opened = await standingOf(tend as BacklogTend, ctx)
-        if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))
-        const standing = store
-        await refreshFacets()
-        await refreshIndex()
-        await standing.tick()
-        await publish(standing, ctx)
-        const pass: RequestPass = { tend, ctx }
-        const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
-        await settleResolves(standing, pass, carried)
-        await settleFiles(standing, pass, carried)
-        await settleFileAndSpecs(standing, pass, ctx, carried)
-        await settleReportApplies(standing, pass, ctx, carried)
-        await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
-        await quietly(checkouts.warm(settings.workspaceRepo))
-        await tend.draw(drawOf(standing))
+        return within({ tend: tend as BacklogTend, ctx }, async () => {
+          const opened = await standingOf()
+          if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why))
+          const standing = store
+          await refreshFacets()
+          await refreshIndex()
+          await standing.tick()
+          await publish(standing, ctx)
+          const pass: RequestPass = { tend, ctx }
+          const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
+          await settleResolves(standing, pass, carried)
+          await settleFiles(standing, pass, carried)
+          await settleFileAndSpecs(standing, pass, ctx, carried)
+          await settleReportApplies(standing, pass, ctx, carried)
+          await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
+          await quietly(checkouts.warm(settings.workspaceRepo))
+          await tend.draw(drawOf(standing))
+        })
       },
     },
     sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
@@ -440,7 +441,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       explain: {
         description: "Show the current Spec and Start checks, what is owed, assigned or completed, and the captured assignment IDs. This does not start work.",
         input: idInput, access: "all",
-        run: async (tend, input: InferActionInput<typeof idInput>, ctx) => (await storeOf(tend as BacklogTend, ctx)).explain(input.id),
+        run: (tend, input: InferActionInput<typeof idInput>, ctx) => within({ tend: tend as BacklogTend, ctx }, async () => (await storeOf()).explain(input.id)),
       },
       verifyOutcome: {
         description: "Check the ticket source for the specific interrupted Spec comment or Start status change; settle it only when source evidence matches the recorded effect.",
@@ -489,15 +490,15 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       report: {
         description: "File the outcome of your work on the ticket: spec, done, ready, nothing, failed or unclear. The station acts on it on its next tick.",
         input: reportInput, access: "all",
-        run: async (tend, input: ReportInput, ctx: ActionProps) => {
+        run: (tend, input: ReportInput, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
           const caller = callerOf(ctx.caller)
           if (caller.kind !== "agent") throw new Error("Only a worker files a report.")
           const report = reportOf(input)
-          const standing = await storeOf(tend as BacklogTend, ctx)
+          const standing = await storeOf()
           standing.validateReport(caller.sessionId, report)
           await reports.file(caller.sessionId, report)
           return { accepted: true }
-        },
+        }),
       },
       ask: redrawn(askVerbs.ask),
       answer: redrawn(askVerbs.answer),

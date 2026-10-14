@@ -169,8 +169,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   search · comment · create · split · update · report`, all `access: "all"`, since
   the builder is a Workers session and the daemon lists a verb to an agent
   of another station only at `all` — with `ask` and `answer` mounted from
-  `lib/asks` with the ticket adapter; every activation's `tend` and `ctx`
-  is the latest, so the Io reads the daemon's sessions as of now.
+  `lib/asks` with the ticket adapter. Every pass and every action runs
+  `within` its own activation (`lib/lane-session.ts`), so the Io reads that
+  run's `tend` and `ctx` — its sessions and its signal — for everything it
+  awaits or starts, never another run's; there is no shared latest one.
   `verifyOutcome` is a user action delegable to an authorized agent; its
   source read only resolves the one interrupted claim when evidence matches.
 - **io.ts** — the store's Io from Tend's seams: a managed `linear` runner on

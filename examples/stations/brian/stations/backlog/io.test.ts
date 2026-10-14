@@ -5,7 +5,8 @@ import { join } from "node:path"
 
 import type { StationProps } from "tend"
 
-import { backlogIo, type BacklogTend, type IoWorld } from "./io"
+import { backlogIo, type Activation, type BacklogTend, type IoWorld } from "./io"
+import { activationScopeOf } from "./lib/lane-session"
 import type { WorkerDelegation, WorkerSummary } from "./lib/worker-delegation"
 
 const NOW = Date.parse("2026-10-07T12:00:00Z")
@@ -32,6 +33,46 @@ const rosterOf = async (workers: WorkerSummary[]) => {
     await rm(dir, { recursive: true, force: true })
   }
 }
+
+test("a pass's reads carry the pass's own signal, and an action's carry its own, even while both run", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tend-backlog-signals-"))
+  try {
+    const pass = new AbortController()
+    const action = new AbortController()
+    const heard: AbortSignal[] = []
+    const passFirstRead = Promise.withResolvers<void>()
+    const passMayGoOn = Promise.withResolvers<void>()
+    const delegation = {
+      reconcile: async (_tend: unknown, ctx: StationProps) => {
+        heard.push(ctx.signal)
+        if (heard.length === 1) { passFirstRead.resolve(); await passMayGoOn.promise }
+        return { workers: [] }
+      },
+    } as unknown as WorkerDelegation
+    const { within, current } = activationScopeOf<Activation>("Backlog")
+    const world = {
+      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+      now: () => NOW,
+      current,
+      builders: { roster: async () => [] },
+      delegation,
+    } as unknown as IoWorld
+    const io = backlogIo(world)
+    const activation = (signal: AbortSignal): Activation => ({ tend: {} as BacklogTend, ctx: { signal, sessions: [] } as unknown as StationProps })
+    const passing = within(activation(pass.signal), async () => {
+      await io.roster()
+      await io.roster()
+    })
+    await passFirstRead.promise
+    await within(activation(action.signal), () => io.roster())
+    passMayGoOn.resolve()
+    await passing
+    expect(heard.map((signal) => (signal === pass.signal ? "pass" : signal === action.signal ? "action" : "other"))).toEqual(["pass", "action", "pass"])
+    expect(() => current()).toThrow("outside a pass or an action")
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})
 
 test("a spec worker waiting on its sub-Worker stands as running and held by it; once the sub-Worker is gone it rests and is held by no one", async () => {
   const child = worker({ slot: "child", sessionId: "sess-child", supervisor: "sess-spec", root: "spec", depth: 1, goal: "Check the schema", state: "running" })
