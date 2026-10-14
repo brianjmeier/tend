@@ -2187,20 +2187,8 @@ describe("the conversation host", () => {
   test("fork spawns a new session before the selected message, leaving the source and its history untouched", async () => {
     const { host, writer } = await world()
     const program = fakeAgent({ executable: process.execPath })
-    const { id } = await host.spawnInto("workers", {
-      displayName: "Branching conversation",
-      program,
-      prompt: "first attempt",
-    })
-    await until(
-      () => runOf(writer, id).summary.status === "idle" && said(host, id).includes("You said: first attempt") ? true : undefined,
-      "the first settle",
-    )
-    await host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" })
-    await until(
-      () => runOf(writer, id).summary.status === "idle" && said(host, id).includes("You said: second attempt") ? true : undefined,
-      "the second settle",
-    )
+    const { id } = await spawnSettled(host, writer, { displayName: "Branching conversation", program }, "first attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
     const point = await until(
       () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
       "the fork point",
@@ -3188,13 +3176,10 @@ describe("the second program through the same host", () => {
 
   test("fork branches into a new session whose first prompt carries the prefix once", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Fake branching", program, prompt: "first attempt" })
-    await until(() => said(host, id).includes("You said: first attempt") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the first settle")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" })
+    const { id } = await spawnSettled(host, writer, { displayName: "Fake branching", program }, "first attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
     const point = await until(
-      () => said(host, id).includes("You said: second attempt")
-        ? host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt"))
-        : undefined,
+      () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
       "the fork point",
     )
     await expect(host.fork(id, "999", { program })).rejects.toThrow(/not a message/)
@@ -5284,8 +5269,7 @@ describe("transcript access", () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Forker", program, prompt: "first attempt" })
-    await until(() => said(host, id).includes("You said: first attempt") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the settle")
+    const { id } = await spawnSettled(host, writer, { displayName: "Forker", program }, "first attempt")
     const point = await until(
       () => host.transcript(id)?.items.find((row) => row.item.role === "user" && row.cursor !== undefined),
       "the first fork point",
@@ -5539,10 +5523,8 @@ describe("transcript access", () => {
     const { host, writer, owner, faults } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Fork failure", program, prompt: "remember me" })
-    await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the first settle")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" })
-    await until(() => said(host, id).includes("You said: second attempt") ? true : undefined, "the second settle")
+    const { id } = await spawnSettled(host, writer, { displayName: "Fork failure", program }, "remember me")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
     await host.configure(id, { setting: "model", value: "fake-2" })
     const second = await until(
       () => host.transcript(id)?.items.filter((row) => row.item.role === "user" && row.cursor !== undefined).at(-1),
