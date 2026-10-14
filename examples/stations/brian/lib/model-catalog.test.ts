@@ -53,3 +53,36 @@ test("the Workers models action carries explicit legacy metadata from live agent
 		["sonnet", true], ["litellm/fireworks/global/flash", false], ["litellm/venice/us/flash", undefined],
 	]);
 });
+
+test("a refused model names its program and the exact ids to use, closest first", async () => {
+	const catalog = createModelCatalog({ isAdmittedRoute: (value: string) => value !== "litellm/anthropic/us/claude-fable-5" });
+	const tend = { sessions: {}, stations: { models: async () => ({
+		status: "ok", sourceProgram: "pi", thinkingLevels: { levels: [] },
+		models: { models: [
+			{ value: "litellm/fireworks/global/kimi-k3" },
+			{ value: "litellm/anthropic/us/claude-fable-5" },
+			{ value: "litellm/anthropic/us/claude-opus-5-5" },
+			{ value: "litellm/openai/us/gpt-6-sol" },
+		] },
+	}) } } as unknown as WorkerTend;
+	const ctx = { id: "workers", sessions: [] } as WorkerStation;
+	await expect(catalog.validateModel(tend, ctx, "pi", "litellm/openai/us/gpt-6.1-sol")).rejects.toThrow(
+		'Unknown or disallowed configured model "litellm/openai/us/gpt-6.1-sol": pi offers no model by that id. Use one of its exact ids: litellm/openai/us/gpt-6-sol, litellm/anthropic/us/claude-opus-5-5, litellm/fireworks/global/kimi-k3.',
+	);
+	await expect(catalog.validateModel(tend, ctx, "pi", "litellm/anthropic/us/claude-fable-5")).rejects.toThrow(
+		'Unknown or disallowed configured model "litellm/anthropic/us/claude-fable-5": this profile does not admit it for pi. Use one of its exact ids: litellm/anthropic/us/claude-opus-5-5, litellm/openai/us/gpt-6-sol, litellm/fireworks/global/kimi-k3.',
+	);
+});
+
+test("a refusal lists at most eight ids and says how to read the rest", async () => {
+	const ids = Array.from({ length: 12 }, (_, index) => `litellm/vendor/model-${String(index)}`);
+	const catalog = createModelCatalog({ isAdmittedRoute: () => true });
+	const tend = { sessions: {}, stations: { models: async () => ({
+		status: "ok", sourceProgram: "pi", thinkingLevels: { levels: [] },
+		models: { models: ids.map((value) => ({ value })) },
+	}) } } as unknown as WorkerTend;
+	const ctx = { id: "workers", sessions: [] } as WorkerStation;
+	await expect(catalog.validateModel(tend, ctx, "pi", "opus")).rejects.toThrow(
+		`Use one of its exact ids: ${ids.slice(0, 8).join(", ")} (4 more: actions.workers.models lists them all).`,
+	);
+});

@@ -49,7 +49,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 		title: "Wait for a Worker to rest",
 		access: "all",
 		description:
-			"Wait up to 60 seconds for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
+			"Wait up to 45 seconds (timeoutMs at most 45000) for your direct child's rest and return its terminal diagnostics. Typed unavailable/unsupported results include recovery guidance; do not repeat unavailable calls.",
 		input: { ...workerIdInput, timeoutMs: { type: "number", optional: true } },
 		run: (tend, input, ctx) => workerController.wait(tend, ctx, input, originOf(ctx.caller)),
 	},

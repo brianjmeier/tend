@@ -59,6 +59,7 @@ export const ROSTER_DETAIL =
 	"Inspect one Worker by workerId for its goal, workspace, result and mail; archived Workers answer the same way.";
 
 const TITLE_CAP = 80;
+const MAX_WAIT_MS = 45_000;
 
 const headlineOf = (goal: string): string => {
 	const line = Array.from(goal.trim().split("\n")[0]!);
@@ -262,8 +263,8 @@ export const createWorkerRecovery = ({
 	) => {
 		const entry = await ownedWorker(ctx, input.workerId, caller);
 		const timeoutMs = input.timeoutMs ?? 30000;
-		if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > 60000)
-			throw new Error("Wait timeout must be between 0 and 60000 milliseconds.");
+		if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 0 || timeoutMs > MAX_WAIT_MS)
+			throw new Error(`Wait timeout must be between 0 and ${String(MAX_WAIT_MS)} milliseconds; wait again for longer.`);
 		if (!entry.sessionId)
 			return {
 				status: entry.launchFailure ? "failed" : "pending",

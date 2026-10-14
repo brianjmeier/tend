@@ -764,6 +764,15 @@ test("a provisioning Worker's wait and logs answer JSON, carrying a launch failu
   expect(failWait).toMatchObject({ status: "failed", failure: { message: "clone failed" } })
 })
 
+test("a wait asks for at most 45 seconds, so it answers inside an agent's 60-second tool call", async () => {
+  const tend = { sessions: {} } as unknown as WorkerTend
+  const ctx = { sessions: [] } as never
+  const { delegation } = recoveryOf([pendingChild("p", "sess-a", "a")])
+  await expect(delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 60000 }, { kind: "user" }))
+    .rejects.toThrow("Wait timeout must be between 0 and 45000 milliseconds; wait again for longer.")
+  expect((await delegation.wait(tend, ctx, { workerId: "p", timeoutMs: 45000 }, { kind: "user" })).status).toBe("pending")
+})
+
 test("logs carries a result only once the lane has settled", async () => {
   const { delegation } = recoveryOf([worker("r", "sess-r")])
   const ctx = { sessions: [glance("sess-r")] } as never
