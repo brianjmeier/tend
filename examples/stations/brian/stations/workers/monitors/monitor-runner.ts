@@ -120,11 +120,12 @@ export type MonitorAttempt = {
 	timeoutMs: number;
 	previous: MonitorPrevious | undefined;
 	cwd: string | undefined;
+	stop: AbortSignal;
 };
 
 export interface MonitorRunner {
 	attempt(tend: MonitorTend, checker: MonitorChecker, options: MonitorAttempt): Promise<MonitorRun>;
-	tick(tend: MonitorTend): Promise<MonitorFacts>;
+	tick(tend: MonitorTend, stop: AbortSignal): Promise<MonitorFacts>;
 }
 
 export const createMonitorRunner = ({
@@ -153,7 +154,7 @@ export const createMonitorRunner = ({
 		return checker;
 	};
 
-	const attempt: MonitorRunner["attempt"] = (tend, checker, { timeoutMs, previous, cwd }) => {
+	const attempt: MonitorRunner["attempt"] = (tend, checker, { timeoutMs, previous, cwd, stop }) => {
 		const runner = runnerFor(tend);
 		return runMonitorOnce(
 			checker,
@@ -169,10 +170,11 @@ export const createMonitorRunner = ({
 				fetch: fetcher,
 			},
 			timeoutMs,
+			stop,
 		);
 	};
 
-	const runOne = async (tend: MonitorTend, record: MonitorRecord, entry: RosterEntry): Promise<void> => {
+	const runOne = async (tend: MonitorTend, record: MonitorRecord, entry: RosterEntry, stop: AbortSignal): Promise<void> => {
 		const started = clock.now();
 		const at = new Date(started).toISOString();
 		const run = async (): Promise<MonitorRun> =>
@@ -180,11 +182,13 @@ export const createMonitorRunner = ({
 				timeoutMs: record.timeoutSeconds * 1_000,
 				previous: previousOf(record),
 				cwd: workspaceCwdOf(entry),
+				stop,
 			});
 		const outcome = await run().then(
 			(finished) => reported(record, at, finished),
 			(error: unknown) => failed(record, at, clock.now() - started, error),
 		);
+		if (stop.aborted) return;
 		const ran = (current: MonitorRecord): MonitorRecord => ({
 			...current,
 			runs: current.runs + 1,
@@ -242,7 +246,7 @@ export const createMonitorRunner = ({
 
 	const isRunnable = (record: MonitorRecord): boolean => record.enabled && record.paused === undefined;
 
-	const tick: MonitorRunner["tick"] = async (tend) => {
+	const tick: MonitorRunner["tick"] = async (tend, stop) => {
 		const live = new Map((await roster.entries()).filter(isLive).map((entry) => [entry.slot, entry]));
 		const records = await store.mutate((held) => {
 			const kept = held.flatMap((record) => {
@@ -255,7 +259,7 @@ export const createMonitorRunner = ({
 		});
 		await Promise.allSettled(records.filter(isInterrupted).map((record) => settleInterrupted(tend, record)));
 		await Promise.allSettled(
-			records.filter(isRunnable).map((record) => runOne(tend, record, live.get(record.slot)!)),
+			records.filter(isRunnable).map((record) => runOne(tend, record, live.get(record.slot)!, stop)),
 		);
 		return Object.fromEntries(
 			[...groupBy(await store.list(), (record) => record.slot)].flatMap(([slot, held]) => {

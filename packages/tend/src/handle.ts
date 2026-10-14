@@ -1411,6 +1411,13 @@ export type StationProps = {
    *  one Settings › Agents edits — or null when none is written. Its rules'
    *  `compactFromPercent` is the one compaction floor. */
   fallback: AgentFallback | null
+  /** Aborts when Tend stops this work: a loop pass when its loop stops,
+   *  everything else when the activation retires (a reload, a removal, the
+   *  daemon stopping). `tend.manage` work and `tend.sessions.await` already
+   *  end with the activation; hand the signal to your own `fetch`, timers and
+   *  subprocesses. Work that ignores it is let go after a short bound and
+   *  reported as an unclean stop. */
+  signal: AbortSignal
 }
 
 /** @deprecated alias, dies in the alpha after this one ships */

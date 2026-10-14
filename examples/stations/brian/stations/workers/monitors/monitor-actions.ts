@@ -38,7 +38,7 @@ export const ONLY_ROSTERED = "Only a rostered Worker can add a monitor.";
 export const ANOTHER_WORKERS = "That monitor belongs to another Worker.";
 
 export interface MonitorActions {
-	add(tend: MonitorTend, input: AddMonitorInput, caller: Caller): Promise<AddMonitorResult>;
+	add(tend: MonitorTend, input: AddMonitorInput, caller: Caller, stop: AbortSignal): Promise<AddMonitorResult>;
 	list(input: { workerId?: string; includeSource?: boolean }, caller: Caller): Promise<{ monitors: MonitorView[] }>;
 	set(input: { monitorId: string; enabled: boolean }, caller: Caller): Promise<MonitorView>;
 	remove(input: { monitorId: string }, caller: Caller): Promise<{ removed: string }>;
@@ -133,7 +133,7 @@ export const createMonitorActions = ({
 	};
 
 	return {
-		add: async (tend, input, caller) => {
+		add: async (tend, input, caller, stop) => {
 			const entry = await entryOf(caller, ONLY_ROSTERED);
 			if (entry === undefined || entry.sessionId === undefined) throw new Error(ONLY_ROSTERED);
 			const name = nameOf(input);
@@ -152,6 +152,7 @@ export const createMonitorActions = ({
 				timeoutMs: timeoutSeconds * 1_000,
 				previous: undefined,
 				cwd: workspaceCwdOf(entry),
+				stop,
 			});
 			const at = now();
 			const record: MonitorRecord = {

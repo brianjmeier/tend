@@ -75,7 +75,7 @@ describe("the PR Reviewers station", () => {
 
     await observeReviewRequests(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
       async () => [pullRequest],
     )
 
@@ -99,7 +99,7 @@ describe("the PR Reviewers station", () => {
           { machine: "local", id: "reviewer-dead", callsign: "called-reviewer-dead", displayName: "#42 · Ship canvas", alive: false },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [pullRequest],
     )
@@ -121,7 +121,7 @@ describe("the PR Reviewers station", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
         42,
         workspace.workspaces,
         async (number) => {
@@ -160,7 +160,7 @@ describe("the PR Reviewers station", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
         42,
         workspace.workspaces,
         async () => ({ ...pullRequest, state: "MERGED" }),
@@ -176,7 +176,7 @@ describe("the PR Reviewers station", () => {
     const current = { ...pullRequest, title: "Current review scope" }
     await startReview(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
       current.number,
       workspace.workspaces,
       async () => current,
@@ -197,7 +197,7 @@ describe("the PR Reviewers station", () => {
     await expect(
       startReview(
         recording.tend,
-        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+        { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
         0,
         workspace.workspaces,
         async () => pullRequest,
@@ -222,7 +222,7 @@ describe("the PR Reviewers station", () => {
             { machine: "local", id: "reviewer-live", callsign: "called-reviewer-live", displayName: "#42 · Short", alive: false },
           ],
           requests: [],
-          asked: [], fallback: null,
+          asked: [], fallback: null, signal: new AbortController().signal,
         },
         42,
         workspace.workspaces,
@@ -240,7 +240,7 @@ describe("the PR Reviewers station", () => {
     const recording = recordingTend()
     await startReview(
       recording.tend,
-      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null },
+      { machine: "local", id: "pr-reviewers", title: "PR Reviewers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
       42,
       recordingWorkspaces().workspaces,
       async () => ({ ...pullRequest, title: "🧵".repeat(60) }),
@@ -264,7 +264,7 @@ describe("the PR Reviewers station", () => {
           { machine: "local", id: "manual", callsign: "called-manual", displayName: "scratch", alive: true },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [],
       async (number) => ({ ...pullRequest, number, state: "MERGED" }),
@@ -369,7 +369,7 @@ describe("the PR Reviewers station", () => {
           { machine: "local", id: "reviewed", callsign: "called-reviewed", displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [],
       async () => pullRequest,

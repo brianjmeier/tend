@@ -78,7 +78,9 @@ export type LoopSection<Region, Card> = {
   /** `"<n>s"` or `"<n>m"`: the first run fires at activation, the next
    *  `every` after a run completes; a failure doubles the wait. */
   every: string
-  /** One pass: read `ctx`, write verbs. It never overlaps itself. */
+  /** One pass: read `ctx`, write verbs. It never overlaps itself. When the
+   *  loop stops, `ctx.signal` aborts; a pass that honours it ends the stop at
+   *  once. */
   run(tend: Tend<Region, Card>, ctx: StationProps): Promise<void> | void
 }
 

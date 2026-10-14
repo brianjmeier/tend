@@ -104,7 +104,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const declared = station.machine.agent
   const defaultChoice: ActionProps["agentChoice"] = declared === undefined ? noAgentChoice : agentChoiceFor(declared.id)
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, sessions: ActionProps["sessions"] = kit.props().map(session => ({ ...session, machine: sessionMachine })), agentChoice: ActionProps["agentChoice"] = defaultChoice, start?: ActionProps["start"]) => {
-    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, caller, checked: null, agentChoice, ...(start === undefined ? {} : { start }) }
+    const ctx: ActionProps = { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice, ...(start === undefined ? {} : { start }) }
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve().then(() => action.run(tend, input as never, ctx))
@@ -118,7 +118,7 @@ test("a new folder keeps the profile's identity after a station reload", async (
   const f = await fixture(profile)
   expect(await f.invoke("newFolder", { label: "Fixes" })).toEqual({ id: "folder-owned-id", label: "Fixes" })
   const reloaded = createWorkersStation(profile, io())
-  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
+  const ctx: ActionProps = { machine: f.machine, id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
   expect(await reloaded.actions!.folders!.run(f.tend, {} as never, ctx)).toMatchObject({ folders: [{ id: "folder-owned-id", label: "Fixes" }] })
 })
 
@@ -174,7 +174,7 @@ test("Workers' models action reads the selected station cache before any Worker 
     calls.push(input)
     return { status: "ok", sourceProgram: "claude-code", models: { models: [{ value: "sonnet", name: "Sonnet" }] }, thinkingLevels: { levels: [] } }
   } } } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
+  const ctx: ActionProps = { id: "workers", title: "Workers", machine: "local", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: noAgentChoice }
   const result = await station.actions!.models!.run(tend, { program: "claude-code" } as never, ctx)
   expect(result).toMatchObject({ status: "ok", sourceProgram: "claude-code", models: [{ id: "sonnet", value: "sonnet" }] })
   expect(calls).toEqual([{ stationId: "workers", program: "claude-code" }])
@@ -212,7 +212,7 @@ test("Workers discovers only the selected program's routes and admits an OpenCod
   const tend = { manage: () => Promise.resolve(), sessions } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (program?: string): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: live as never,
-    requests: [], asked: [], fallback: null, caller: { kind: "user" }, checked: null, agentChoice: (program ?? station.machine.agent?.id) === undefined ? noAgentChoice : agentChoiceFor((program ?? station.machine.agent!.id)),
+    requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: (program ?? station.machine.agent?.id) === undefined ? noAgentChoice : agentChoiceFor((program ?? station.machine.agent!.id)),
     ...(program === undefined ? {} : { start: { program } }),
   })
   const models = (input: object, program?: string) => station.actions!.models!.run(tend, input as never, props(program))
@@ -307,7 +307,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   } } as unknown as Tend<WorkerRegion, WorkerCard>
   const props = (caller: ActionProps["caller"], start?: { program: string }): ActionProps => ({
     id: "workers", title: "Workers", machine: "local", sessions: [parent] as never,
-    requests: [], asked: [], fallback: null, caller, checked: null, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
+    requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
   })
   const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
     station.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)
@@ -569,14 +569,14 @@ test("a fresh install's Workers draws: with the shipped settings (no login, no r
   const kit = conversationTestKit()
   const draws: WorkerRegion[] = []
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), sessions: kit.sessions } as unknown as Tend<WorkerRegion, WorkerCard>
-  await fresh.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null })
+  await fresh.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   const drawn = draws.at(-1)!
   expect(drawn).not.toHaveProperty("login")
   expect(drawn).not.toHaveProperty("defaultRepository")
   expect(drawn).toMatchObject({ workers: [], repositories: [], machine: "local" })
   expect(toJsonPaint(drawn, "draw")).toEqual(JSON.parse(JSON.stringify(drawn)))
   const configured = createWorkersStation(createWorkersProfile(workersSettingsOf({ machine: "local", repositories: ["brian/tend"], login: "brian" }), stationIoFixture().io), io())
-  await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null })
+  await configured.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)).toMatchObject({ login: "brian", defaultRepository: "tend" })
 })
 
@@ -655,7 +655,7 @@ test("the Lead Worker holds its own grants, and every Worker keeps its own", asy
   const f = await fixture()
   const lead = await leadOf(f)
   const forSession = f.station.sessionCapabilities!.forSession
-  const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null }
+  const props = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   const leadGrants = await forSession({ id: lead.id, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], alive: true }, props)
   expect(leadGrants[0]!.operations).toEqual(expect.arrayContaining(["actions.workers.delegate", "actions.workers.replyToWorker", "actions.workers.overview", "actions.workers.rename", "actions.workers.fileWorker", "actions.workers.boardTable", "actions.backlog.collaborate"]))
   const workerGrants = await forSession({ id: f.isolated.id, displayName: "worker:iso · Fix the thing", alive: true }, props)
@@ -769,7 +769,7 @@ test("a builder the Backlog asked for through Workers' requests is launched by t
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Build ticket THE-1: the thing.\nThe plan is the last spec comment.", refs: [ref], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" } }, id: "start-the-1-a" })
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Nowhere", refs: [], workspace: { mode: "isolated", repository: "nowhere", branch: "brian/the-2" } }, id: "start-the-2-a" })
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   await f.station.loop!.run(tend, ctx())
   const asked = (id: string) => requests.props("backlog").asked.find((request) => request.id === id)!
   const settled = asked("start-the-1-a")
@@ -794,7 +794,7 @@ test("a request naming a program Workers does not offer is refused instead of us
     role: "frontline", goal: "Spec THE-1", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "brian/the-1" }, program: "nowhere", model: "fable", thinkingLevel: "medium",
   } })
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
-  await f.station.loop!.run(tend, { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
+  await f.station.loop!.run(tend, { machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   expect(requests.props("backlog").asked[0]!.outcome).toMatchObject({ state: "refused", refusal: expect.stringContaining('Workers does not offer the program "nowhere".') })
   expect((await f.roster.entries()).filter((entry) => entry.origin.kind === "station")).toHaveLength(0)
 })
@@ -809,7 +809,7 @@ test("a station request for a conversation-only Worker is admitted with no confi
   } })
   const kit = conversationTestKit()
   const tend = { draw: async () => {}, manage: () => Promise.resolve(), sessions: kit.sessions, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
-  await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers"), fallback: null })
+  await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   const outcome = requests.props("backlog").asked[0]!.outcome
   expect(outcome.state).toBe("settled")
   const slot = (outcome as { result: { slot: string } }).result.slot
@@ -822,7 +822,7 @@ test("a delegate request Workers admitted but never answered — the process dro
   const requests = requestTestKit({ stations: ["backlog", "workers"] })
   await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Work the block: Wire the cut.", refs: [], workspace: { mode: "isolated", repository: "monorepo", branch: "main" } }, id: "start-b-wire-a" })
   const tendWith = (verbs: ReturnType<RequestTestKit["handle"]>) => ({ draw: async () => {}, manage: () => Promise.resolve(), sessions: f.tend.sessions, requests: verbs }) as unknown as Tend<WorkerRegion, WorkerCard>
-  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null })
+  const ctx = () => ({ machine: "brian@dev.internal", id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: "brian@dev.internal" })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   const dropped = { ...requests.handle("workers"), settle: async () => { throw new Error("The daemon is gone.") } }
   await f.station.loop!.run(tendWith(dropped), ctx())
   expect(requests.props("workers").requests.map((request) => request.id)).toEqual(["start-b-wire-a"])
@@ -865,7 +865,7 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
     const where = held.get(id) ?? "workers"
     if (where !== "workers" && !where.startsWith("wf-")) throw new Error(`Session "${id}" is held by station "${where}".`)
     const lane = f.kit.get(id)
-    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
     await f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
     archived.push(id)
   }
@@ -930,7 +930,7 @@ test("Workers declares mail relations: a background Worker's mail to its supervi
     ],
     result: undefined,
   }))
-  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null }
+  const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   const relations = f.station.mail!.relations
   expect(relations(reporter.id, boss.id, ctx)).toEqual([])
   await f.station.loop!.run({ ...f.tend, manage: () => Promise.resolve() } as unknown as Tend<WorkerRegion, WorkerCard>, ctx)
@@ -1300,7 +1300,7 @@ test("the draw files each Worker under the ticket and project Backlog's index kn
 const requestPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, station = f.station) => {
   const draws: WorkerRegion[] = []
   const tend = { ...f.tend, draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
-  await station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers"), fallback: null })
+  await station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   return { tend, draw: draws.at(-1)! }
 }
 

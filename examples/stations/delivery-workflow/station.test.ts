@@ -10,7 +10,7 @@ import { deliveryFiles, type DeliveryFiles } from "./state"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-const props: ActionProps = { machine: "local", id: "steering", title: "Steering", sessions: [], requests: [], asked: [], fallback: null, caller: {kind:"user"}, checked: null, agentChoice: { kind: "not-requested" } }
+const props: ActionProps = { machine: "local", id: "steering", title: "Steering", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: {kind:"user"}, checked: null, agentChoice: { kind: "not-requested" } }
 const setup = async (builder = false, files: DeliveryFiles = deliveryFiles, policy?: DeliveryOptions["setup"]) => {
   let nextId = 0
   const root = await mkdtemp(join(tmpdir(), "tend-delivery-steering-test-"))

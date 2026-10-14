@@ -112,6 +112,35 @@ test("repeated completed activations detach from their hosting parent", async ()
   await writer.close()
 })
 
+test("the activation's signal aborts the moment it begins to retire, before its owners drain", async () => {
+  const runtime = createDaemonRuntime()
+  const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+    stateDirectory: await mkdtemp(join(tmpdir(), "tend-activation-signal-")),
+  })
+  const loopDrain = Promise.withResolvers<void>()
+  const activation = prepareStationActivation({
+    scope: runtime.scope("hosting"),
+    stationId: "work",
+    writer,
+    prepareLoop: () => ({
+      host: { start: () => {}, settled: () => loopDrain.promise, stop: () => loopDrain.promise },
+      prepareStart: () => () => {},
+    }),
+  })
+  activation.install()
+  activation.start()
+  expect(activation.signal.aborted).toBe(false)
+
+  const retirement = activation.retire()
+
+  expect(activation.signal.aborted).toBe(true)
+  expect(String(activation.signal.reason)).toContain("retired")
+  loopDrain.resolve()
+  await retirement
+  await runtime.dispose()
+  await writer.close()
+})
+
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })

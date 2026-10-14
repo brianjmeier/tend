@@ -21,7 +21,7 @@ const fixture = (entries: RosterEntry[], command?: ManagedCommandRunner, require
   };
   const { action, stop, resume } = factory(roster, { environment: { HOME: "/fixture/home", PATH: "/usr/bin:/bin" }, runnerFor: () => command ?? runner, requiresClean, onlyIsolated, allowTeamUsage: true });
   const station = (caller: ActionProps["caller"], sessions = ["reviewer"], glance: Partial<ActionProps["sessions"][number]> = {}): ActionProps => ({
-    id: "prs", title: "Pull Requests", machine: "host", caller, checked: null, agentChoice: { kind: "not-requested" }, requests: [], asked: [], fallback: null,
+    id: "prs", title: "Pull Requests", machine: "host", caller, checked: null, agentChoice: { kind: "not-requested" }, requests: [], asked: [], fallback: null, signal: new AbortController().signal,
     sessions: sessions.map((id) => ({ id, callsign: `called-${id}`, displayName: id, alive: true, machine: "host", terminal: "zellij", ...glance })),
   });
   const invoke = (caller: ActionProps["caller"], sessions?: string[], glance?: Partial<ActionProps["sessions"][number]>): Promise<unknown> => Promise.resolve(action.run({} as Tend, { prompt: "/simplify" } as never, station(caller, sessions, glance)));

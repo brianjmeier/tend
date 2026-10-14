@@ -103,7 +103,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), fallback: null, caller, checked: null, agentChoice: { kind: "not-requested" } })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine })), ...requests.props("backlog"), fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)
@@ -267,7 +267,7 @@ test("the saved filter is a file of its own beside the memories: a selection rea
   expect(f.lastDraw().filter.saved).toHaveLength(2)
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW, tickets: () => ({ name: "L", list: async () => [], read: async () => { throw new Error("none") }, search: async () => [], facets: async () => ({ members: [], projects: [], cycles: [] }), index: async () => ({ prefixes: [], projects: [], tickets: [] }), comment: async () => "c", create: async () => "x", update: async () => {} }) })
   const draws: BacklogDraw[] = []
-  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null })
+  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)!.filter).toMatchObject({ current: [{ assignee: "u-alan", cycle: "42" }], isDefault: false })
 
   await f.invoke("saveFilters", {})
@@ -305,7 +305,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
     }),
   })
   const draws: BacklogDraw[] = []
-  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), requests: [], asked: [], fallback: null })
+  await again.loop!.run({ draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>, { machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", headline: "Specced · the ticket names the file" })
   expect(JSON.parse(await readFile(join(f.state, "tend", "backlog", "backlog.reports.json"), "utf8"))).toEqual([])
 })
@@ -552,11 +552,11 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   })
   const draws: BacklogDraw[] = []
   const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
-  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } })
+  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: f.kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } })
   await again.loop!.run(tend, ctx())
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { handle: asked!.id } } })
-  const workers = { tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers"), fallback: null } }
+  const workers = { tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers"), fallback: null, signal: new AbortController().signal } }
   await answerCarried(workers, legacyQueue("workers", join(f.state, "tend", "requests")), ["delegate"])
   await again.loop!.run(tend, ctx())
   expect(draws.at(-1)!.rows[0]).toMatchObject({ id: "THE-1", sessions: { start: { id: "sess-builder", handle: asked!.id } } })
@@ -714,7 +714,7 @@ test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields
   await f.loop()
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
   const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
-  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null }
+  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   expect(await f.station.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
     { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },

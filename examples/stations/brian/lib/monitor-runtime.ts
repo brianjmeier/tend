@@ -101,8 +101,16 @@ export const runMonitorOnce = async (
 	checker: MonitorChecker,
 	tools: MonitorRunTools,
 	timeoutMs: number,
+	stop: AbortSignal,
 ): Promise<MonitorRun> => {
 	const controller = new AbortController();
+	const stopping = Promise.withResolvers<never>();
+	const onStop = () => {
+		controller.abort(stop.reason);
+		stopping.reject(new Error("The monitor stopped with its station."));
+	};
+	stop.addEventListener("abort", onStop, { once: true });
+	if (stop.aborted) onStop();
 	const log: string[] = [];
 	const api: MonitorApi = {
 		run: (argv, options = {}) =>
@@ -133,9 +141,10 @@ export const runMonitorOnce = async (
 		}, timeoutMs);
 	});
 	try {
-		const value = await Promise.race([checker(api), timedOut]);
+		const value = await Promise.race([checker(api), timedOut, stopping.promise]);
 		return { report: boundedReport(value), log, durationMs: tools.clock.now() - started };
 	} finally {
+		stop.removeEventListener("abort", onStop);
 		if (timer !== undefined) tools.clock.clearTimeout(timer);
 	}
 };

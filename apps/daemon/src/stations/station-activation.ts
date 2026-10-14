@@ -7,6 +7,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 
 export type StationActivationLifetime = {
   readonly handle: Tend
+  readonly signal: AbortSignal
   readonly catalogScope: DaemonScope
   handleFor(actor: StationChangeAuthor, running: StationMailRun, start?: SessionStart): Tend
   install(): void
@@ -39,7 +40,8 @@ export const prepareStationActivation = (options: {
   startWork?: (scope: DaemonScope) => void
 }): StationActivationLifetime => {
   let installed = false
-  const scope = options.scope.child()
+  const retiring = new AbortController()
+  const scope = options.scope.child(() => retiring.abort(retiredActivationError(options.stationId)))
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.stationId) })
   const handleFor = (actor: StationChangeAuthor | undefined, running: StationMailRun, start?: SessionStart): Tend => makeTendHandle({
     stationId: options.stationId,
@@ -79,6 +81,7 @@ export const prepareStationActivation = (options: {
   }
   return {
     handle,
+    signal: retiring.signal,
     catalogScope: scope,
     handleFor,
     install: () => { installed = true },

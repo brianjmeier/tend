@@ -17,6 +17,7 @@ afterEach(() => {
 });
 
 const OWNER = "sess-owner";
+const running = new AbortController().signal;
 const UPDATE = "actions.backlog.update";
 const DELETE = "actions.workers.delete";
 const SOURCE = 'const answer = await api.fetch("https://status.test/"); return await answer.json();';
@@ -39,9 +40,14 @@ const world = () => {
 	const entries = [entry];
 	const roster = { entries: async () => entries };
 	const clock = testClock({ startsAt: Date.parse("2026-10-09T12:00:00.000Z") });
-	let status: "ok" | "alert" | Error = "ok";
-	const fetcher = (async () => {
+	let status: "ok" | "alert" | "hang" | Error = "ok";
+	const hanging = Promise.withResolvers<void>();
+	const fetcher = (async (_input: unknown, init: RequestInit) => {
 		if (status instanceof Error) throw status;
+		if (status === "hang") {
+			hanging.resolve();
+			return new Promise<never>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(init.signal?.reason)));
+		}
 		return new Response(JSON.stringify({ status, summary: `upstream ${status}` }));
 	}) as unknown as typeof fetch;
 	const calls: Call[] = [];
@@ -73,7 +79,7 @@ const world = () => {
 		createId: () => `monitor-${++ids}`,
 	});
 	const add = (policy: MonitorPolicyInput) =>
-		actions.add(tend, { name: "upstream-done", source: SOURCE, timeoutSeconds: 5, ...policy }, { kind: "agent", sessionId: OWNER });
+		actions.add(tend, { name: "upstream-done", source: SOURCE, timeoutSeconds: 5, ...policy }, { kind: "agent", sessionId: OWNER }, running);
 	const only = async (): Promise<MonitorRecord> => {
 		const [record] = await store.list();
 		if (record === undefined) throw new Error("No monitor stands.");
@@ -82,6 +88,7 @@ const world = () => {
 	return {
 		store, stateRoot, tend, calls, mail, runner, add, only, actions,
 		alert: () => { status = "alert"; },
+		hang: () => { status = "hang"; return hanging.promise; },
 		fail: (error: Error) => { status = error; },
 		archive: () => { entries[0] = { ...entry, archived: true }; },
 		ok: () => { status = "ok"; },
@@ -97,15 +104,15 @@ test("a once monitor acts as its owner on the first alert, turns itself off, and
 	const w = world();
 	expect(await w.add(actOnce)).toMatchObject({ first: { status: "ok" }, wouldAct: false });
 	const runner = w.runner();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	expect(w.calls).toEqual([]);
 	w.alert();
-	await runner.tick(w.tend);
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
 	expect(w.calls).toEqual([{ owner: OWNER, operation: UPDATE, input: { ticket: "THE-5844", state: "started" } }]);
 	expect(await w.only()).toMatchObject({ enabled: false, act: { state: "acted", outcome: "ran" } });
 	expect(w.mail).toEqual([]);
-	expect(await runner.tick(w.tend)).toMatchObject({ [OWNER]: [{ status: "disabled", ran: "backlog.update" }] });
+	expect(await runner.tick(w.tend, running)).toMatchObject({ [OWNER]: [{ status: "disabled", ran: "backlog.update" }] });
 });
 
 test("a once monitor stopped mid-action is never retried: the next start mails its owner once that it may not have run", async () => {
@@ -118,13 +125,13 @@ test("a once monitor stopped mid-action is never retried: the next start mails i
 		reached.resolve();
 		return new Promise(() => {});
 	});
-	void w.runner().tick(w.tend);
+	void w.runner().tick(w.tend, running);
 	await reached.promise;
 	expect(await w.only()).toMatchObject({ enabled: false, act: { state: "acting" } });
 
 	const restarted = w.runner();
-	await restarted.tick(w.tend);
-	await restarted.tick(w.tend);
+	await restarted.tick(w.tend, running);
+	await restarted.tick(w.tend, running);
 	expect(w.calls).toHaveLength(1);
 	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] ${UPDATE} may not have run: Workers stopped while it was acting. It will not be retried; check whether it ran.\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 	expect(await w.only()).toMatchObject({ act: { state: "acted", outcome: "unknown" } });
@@ -135,13 +142,13 @@ test("an on-each-alert monitor acts on each turn into alert, not on every run th
 	await w.add(actOnEachTurn);
 	const runner = w.runner();
 	w.alert();
-	await runner.tick(w.tend);
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
 	expect(w.calls).toHaveLength(1);
 	w.ok();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	w.alert();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	expect(w.calls).toHaveLength(2);
 	expect(await w.only()).toMatchObject({ enabled: true, act: { state: "acted", outcome: "ran" } });
 });
@@ -152,11 +159,11 @@ test("a refused action pauses the monitor and mails its owner the reason", async
 	w.answerWith(() => Promise.reject(new Error("The Tend session credential has no current grant for that procedure.")));
 	const runner = w.runner();
 	w.alert();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	w.ok();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	w.alert();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	expect(w.calls).toHaveLength(1);
 	expect(await w.only()).toMatchObject({
 		act: { state: "acted", outcome: "refused" },
@@ -181,28 +188,28 @@ test("one trigger rule serves mail and act: turns-alert mails on each turn into 
 	await turns.add({ when: "turns-alert", once: false, then: { kind: "mail" } });
 	const turning = turns.runner();
 	turns.alert();
-	await turning.tick(turns.tend);
-	await turning.tick(turns.tend);
+	await turning.tick(turns.tend, running);
+	await turning.tick(turns.tend, running);
 	turns.ok();
-	await turning.tick(turns.tend);
+	await turning.tick(turns.tend, running);
 	turns.alert();
-	await turning.tick(turns.tend);
+	await turning.tick(turns.tend, running);
 	expect(turns.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`, `${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 
 	const every = world();
 	await every.add({ when: "every-alert", once: false, then: update });
 	const acting = every.runner();
 	every.alert();
-	await acting.tick(every.tend);
-	await acting.tick(every.tend);
+	await acting.tick(every.tend, running);
+	await acting.tick(every.tend, running);
 	expect(every.calls).toHaveLength(2);
 
 	const once = world();
 	await once.add({ when: "every-alert", once: true, then: { kind: "mail" } });
 	const mailing = once.runner();
 	once.alert();
-	await mailing.tick(once.tend);
-	await mailing.tick(once.tend);
+	await mailing.tick(once.tend, running);
+	await mailing.tick(once.tend, running);
 	expect(once.mail).toHaveLength(1);
 	expect(await once.only()).toMatchObject({ enabled: false });
 });
@@ -226,7 +233,7 @@ test("a monitor saved before monitors could act reads its notify as a mail polic
 	await writePrivateJson(await ensurePrivateDirectory(w.stateRoot, "unused"), MONITORS_FILE, { version: 1, monitors: [legacy] });
 	expect(await w.only()).toMatchObject({ id: "old", when: "every-alert", once: false, then: { kind: "mail" } });
 	w.alert();
-	await w.runner().tick(w.tend);
+	await w.runner().tick(w.tend, running);
 	expect(w.calls).toEqual([]);
 	expect(w.mail).toEqual([`${OWNER}: [monitor ci] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 });
@@ -235,11 +242,11 @@ test("a change monitor keeps its first report as the baseline, mails a changed s
 	const w = world();
 	await w.add({ when: "change", once: false, then: { kind: "mail" } });
 	const runner = w.runner();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	expect(w.mail).toEqual([]);
 	w.alert();
-	await runner.tick(w.tend);
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
 	expect(w.mail).toEqual([`${OWNER}: [monitor upstream-done] alert: upstream alert\nInspect with actions.workers.listMonitors; remove with actions.workers.removeMonitor.`]);
 });
 
@@ -248,28 +255,45 @@ test("three consecutive failures pause a monitor and mail its owner; it runs aga
 	await w.add({ when: "change", once: false, then: { kind: "mail" } });
 	const runner = w.runner();
 	w.fail(new Error("Source unavailable"));
-	await runner.tick(w.tend);
-	await runner.tick(w.tend);
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
+	await runner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ runs: 4, consecutiveFailures: 3, paused: { reason: "Source unavailable" } });
 	expect(w.mail.at(-1)).toContain("paused after 3 consecutive errors");
 	const mailed = w.mail.length;
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	expect(await w.only()).toMatchObject({ runs: 4 });
 	expect(w.mail).toHaveLength(mailed);
 	await w.actions.set({ monitorId: "monitor-1", enabled: true }, { kind: "user" });
 	w.ok();
-	await runner.tick(w.tend);
+	await runner.tick(w.tend, running);
 	const record = await w.only();
 	expect(record).toMatchObject({ runs: 5, consecutiveFailures: 0, last: { status: "ok" } });
 	expect(record.paused).toBeUndefined();
+});
+
+test("a station stop aborts a running check's fetch and leaves the monitor as it stood", async () => {
+	const w = world();
+	await w.add(actOnce);
+	const before = await w.only();
+	const fetching = w.hang();
+	const stopping = new AbortController();
+	const ticking = w.runner().tick(w.tend, stopping.signal);
+	await fetching;
+
+	stopping.abort();
+	await ticking;
+
+	expect(await w.only()).toEqual(before);
+	expect(w.mail).toEqual([]);
+	expect(w.calls).toEqual([]);
 });
 
 test("an archived Worker's monitor no longer runs and is removed from the store", async () => {
 	const w = world();
 	await w.add({ when: "change", once: false, then: { kind: "mail" } });
 	w.archive();
-	expect(await w.runner().tick(w.tend)).toEqual({});
+	expect(await w.runner().tick(w.tend, running)).toEqual({});
 	expect(await w.store.list()).toEqual([]);
 	expect(w.mail).toEqual([]);
 });

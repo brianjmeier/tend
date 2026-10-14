@@ -62,7 +62,7 @@ const fixture = async () => {
     },
   } as unknown as Tend<RetrospectiveDraw, WorkerCard>
   const machine = "brian@dev.internal"
-  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: onBoard().map((session) => ({ ...session, machine })), ...requests.props("retrospective"), fallback: null, caller, checked: null, agentChoice: { kind: "not-requested" } })
+  const ctx = (caller: ActionProps["caller"]): ActionProps => ({ machine, id: "retrospective", title: "Retrospective", sessions: onBoard().map((session) => ({ ...session, machine })), ...requests.props("retrospective"), fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: { kind: "not-requested" } })
   const archive = (id: string) => { kit.rest(id); archived.add(id) }
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }) => {
     const action = station.actions?.[name]
@@ -245,7 +245,7 @@ test("the runs are a file of their own under the state root: a fresh station ove
   await f.invoke("run", {})
   const again = f.make()
   const draws: RetrospectiveDraw[] = []
-  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [], requests: [], asked: [], fallback: null })
+  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)!.runs.map((one) => [one.state, one.edits.map((edit) => edit.isDiscarded)])).toEqual([["gone", []], ["reported", [true, false]]])
 })
 
@@ -259,6 +259,6 @@ test("a run written before discussions and subjects were kept reads back with ne
   writeFileSync(path, JSON.stringify({ ...file, runs: file.runs.map(({ discussions: _d, subjects: _s, ...run }) => run) }))
   const again = f.make()
   const draws: RetrospectiveDraw[] = []
-  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [], requests: [], asked: [], fallback: null })
+  await again.loop!.run({ draw: async (draw: RetrospectiveDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), sessions: f.kit.sessions } as unknown as Tend<RetrospectiveDraw, WorkerCard>, { machine: "m", id: "retrospective", title: "Retrospective", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   expect(draws.at(-1)!.runs[0]!.findings).toEqual([{ ...finding, id: `${draws.at(-1)!.runs[0]!.id}:f0`, discussion: null }])
 })

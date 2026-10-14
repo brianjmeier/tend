@@ -2579,6 +2579,36 @@ describe("the walking skeleton", () => {
     }
   })
 
+  test("a closure's ctx carries the activation's signal, which aborts when hosting stops", async () => {
+    const seen = Symbol.for("tend.test.activation-signal")
+    const { stationsRoot, host } = await openWorld()
+    try {
+      await writeStationDirectory(stationsRoot, "reader", `
+        import { defineStation, local, type Terminal } from "tend"
+        const terminal: Terminal = {
+          id: "fake", spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }), alive: async () => true,
+          kill: async () => {}, attach: () => ({ argv: ["fake"] }),
+        }
+        export default defineStation({
+          id: "reader", title: "Reader", machine: local({ terminal }),
+          actions: { hold: { description: "Keeps its signal", input: {}, async run(_tend, _input, ctx) {
+            Reflect.set(globalThis, Symbol.for("tend.test.activation-signal"), ctx.signal)
+            return { aborted: ctx.signal.aborted }
+          } } },
+        })
+      `)
+      await host.tick()
+      expect(await host.invokeAction("reader", "hold", {})).toEqual({ aborted: false })
+      const signal = Reflect.get(globalThis, seen) as AbortSignal
+
+      await host.stop()
+
+      expect(signal.aborted).toBe(true)
+    } finally {
+      Reflect.deleteProperty(globalThis, seen)
+    }
+  })
+
   test("a station reads the agent policy's fallback as a prop — the one compaction floor — and null when none is written", async () => {
     const { stationsRoot, host, writer } = await openWorld()
     await writeStationDirectory(stationsRoot, "reader", `

@@ -4,6 +4,7 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
 import { reporterOf, type Report } from "../runtime/report"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { narrateCondition } from "./condition-narration"
 import { loopFailureBackoff, schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import type { StateWriter } from "../state/state-writer"
@@ -40,7 +41,7 @@ export type LoopHostOptions = {
   run: (tend: Tend, ctx: StationProps) => Promise<void> | void
   handle: Tend
   writer: StateWriter
-  stationProps: () => StationProps
+  stationProps: () => Omit<StationProps, "signal">
   timers: Timers
   deferFirstRun?: boolean
   report?: Report
@@ -86,9 +87,10 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     }
   })
 
-  const run = (): Effect.Effect<number, unknown> => owned(async () => {
+  const runBound = { boundMs: OWNER_STOP_BOUND_MS, timers, work: `The ${stationId} loop run` }
+  const run = (): Effect.Effect<number, unknown> => foreignPromise(async (signal) => {
     try {
-      await options.run(options.handle, options.stationProps())
+      await options.run(options.handle, { ...options.stationProps(), signal })
       if (!scope.accepting) return everyMs
       failureBackoff.reset()
       await narrate(null)
@@ -99,7 +101,7 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
       await narrate(failureDetail(error))
       return failureBackoff.next()
     }
-  })
+  }, runBound)
   const launch = (deferred: boolean) => {
     if (started || !scope.accepting) return
     started = true

@@ -51,7 +51,7 @@ const world = (files: Record<string, string>) => {
 			archive: async () => {},
 		},
 	} as never;
-	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null };
+	const ctx: StationProps = { machine: "local", id: SAFETY_STATION, title: "Safety", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal };
 	const judge = (call: GatedCall, rows: readonly ConversationTranscriptRow[] = []) =>
 		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
 	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);

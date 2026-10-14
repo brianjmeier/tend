@@ -579,7 +579,7 @@ export const createWorkersStation = (
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
-				standingMonitors = (await quietly(monitorRunner.tick(tend))) ?? {};
+				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
 				return publish(tend, ctx, projection);
 			},
@@ -802,7 +802,7 @@ export const createWorkersStation = (
 				access: "station",
 				input: addMonitorInput,
 				run: (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof addMonitorInput>, ctx: ActionProps) =>
-					monitorActions.add(tend, input, callerOf(ctx.caller)),
+					monitorActions.add(tend, input, callerOf(ctx.caller), ctx.signal),
 			},
 			watchSlack: {
 				description:
@@ -819,7 +819,7 @@ export const createWorkersStation = (
 						when: "every-alert",
 						once: false,
 						then: { kind: "mail" },
-					}, callerOf(ctx.caller));
+					}, callerOf(ctx.caller), ctx.signal);
 				},
 			},
 			listMonitors: {

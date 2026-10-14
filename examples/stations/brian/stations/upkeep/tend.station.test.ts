@@ -82,7 +82,7 @@ const fixture = () => {
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<UpkeepDraw, WorkerCard>
-  const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null })
+  const ctx = (caller: ActionProps["caller"], from?: { page: string }): ActionProps => ({ ...(from === undefined ? {} : { from }), machine: "local", id: "upkeep", title: "Upkeep", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("upkeep"), fallback: null, signal: new AbortController().signal, caller, agentChoice: { kind: "not-requested" }, checked: null })
   const invoke = (name: string, input: object, caller: ActionProps["caller"] = { kind: "user" }, from?: { page: string }) => {
     const action = station.actions?.[name]
     if (action === undefined) throw new Error(`No action ${name}`)

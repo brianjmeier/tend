@@ -17,7 +17,7 @@ const fixture = () => {
   const draws: FilesDraw[] = []
   const tend: Pick<Tend<FilesDraw, FilesCard>, 'draw'> = { draw: async (draw) => { draws.push(draw) } }
   const backend = createFilesBackend({ now: () => 0, roots:[{name:'project',label:'Project',absolutePath:root}] })
-  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',callsign:'called-s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
+  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',callsign:'called-s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null, signal: new AbortController().signal,caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
   const input = {sessionId:'s',machine:'local',root:'project',path:'a.ts'}
   writeFileSync(join(root, 'a.ts'), '\uFEFFhello😀\r\n')
   return {root,backend,ctx,input,draws,tend}
@@ -53,7 +53,7 @@ nativeTest('the files backend rejects forged authority and uses only the agent c
 nativeTest('the files backend authorizes files against the hosting machine it is told, never a local literal', async () => {
   const {backend,input,draws,tend} = fixture()
   const peer = 'brian@dev.internal'
-  const hosted: ActionProps = { machine: peer, id:'files', title:'Files', sessions:[{id:'s',callsign:'called-s',machine:peer,displayName:'S',alive:true}], requests: [], asked: [], fallback: null, caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
+  const hosted: ActionProps = { machine: peer, id:'files', title:'Files', sessions:[{id:'s',callsign:'called-s',machine:peer,displayName:'S',alive:true}], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
   const remoteFile = {...input, machine: peer}
   expect(backend.read(remoteFile, hosted).text).toBe('\uFEFFhello😀\r\n')
   expect(backend.list({sessionId:'s',root:'project',path:''}, hosted).entries).toContainEqual({name:'a.ts',kind:'file'})
@@ -88,6 +88,6 @@ nativeTest('a TypeScript configuration is refused where process-group retirement
   expect(() => createFilesBackend({ now: () => 0, roots, typescript })).toThrow(UNPROVEN_PROCESS_GROUP)
   writeFileSync(join(root, 'a.ts'), 'hello')
   const backend = createFilesBackend({ now: () => 0, roots })
-  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',callsign:'called-s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null,caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
+  const ctx: ActionProps = { machine: "local", id:'files',title:'Files',sessions:[{id:'s',callsign:'called-s',machine:'local',displayName:'S',alive:true}], requests: [], asked: [], fallback: null, signal: new AbortController().signal,caller:{kind:'user'}, checked: null, agentChoice: { kind: 'not-requested' } }
   expect(backend.read({sessionId:'s',machine:'local',root:'project',path:'a.ts'}, ctx).text).toBe('hello')
 })

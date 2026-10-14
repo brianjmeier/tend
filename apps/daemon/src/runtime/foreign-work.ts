@@ -6,11 +6,13 @@ import type { Timers } from "./timers"
 
 export type ForeignJoin =
   | "settled"
-  | { readonly boundMs: number; readonly timers: Timers }
+  | { readonly boundMs: number; readonly timers: Timers; readonly work?: string }
 
 export class ForeignWorkUnjoinedError extends Error {
-  constructor(boundMs: number) {
-    super(`Cancelled foreign work did not settle within ${boundMs} ms.`)
+  constructor(boundMs: number, work?: string) {
+    super(work === undefined
+      ? `Cancelled foreign work did not settle within ${boundMs} ms.`
+      : `${work} did not end within ${boundMs} ms of its cancellation.`)
     this.name = "ForeignWorkUnjoinedError"
   }
 }
@@ -29,7 +31,7 @@ const joinWithin = (acknowledged: Promise<void>, join: ForeignJoin): Effect.Effe
       const timer = timers.setTimeout(() => {
         if (done) return
         done = true
-        resume(Effect.die(new ForeignWorkUnjoinedError(join.boundMs)))
+        resume(Effect.die(new ForeignWorkUnjoinedError(join.boundMs, join.work)))
       }, join.boundMs)
       void acknowledged.then(() => {
         if (done) return

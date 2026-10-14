@@ -7,6 +7,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { startLoopHost, type LoopHost } from "./loop-host"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { StationRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import { makeTendHandle } from "../sessions/tend-handle"
@@ -61,7 +62,7 @@ const openLoopWorld = async () => {
     stations: [bareStation("c")],
   }))
   const handle = makeTendHandle({ running: STATION_CLOSURE, stationId: "c", writer })
-  const props = (): StationProps => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [], fallback: null })
+  const props = (): Omit<StationProps, "signal"> => ({ machine: "local", id: "c", title: "c", sessions: [], requests: [], asked: [], fallback: null })
   return { writer, handle, props }
 }
 
@@ -326,7 +327,61 @@ describe("startLoopHost", () => {
     const drained = host.stop()
     release?.()
     await drained
-    expect(scheduled.length).toBe(0)
+    expect(scheduled.filter((entry) => !entry.cleared)).toEqual([])
+    await writer.close()
+  })
+
+  test("stop aborts the running pass's signal, so a pass that honours it ends the stop at once", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const running = Promise.withResolvers<AbortSignal>()
+    const host = startLoopHost({ scope: runtime.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: (_tend, ctx) => new Promise<void>((_resolve, reject) => {
+        running.resolve(ctx.signal)
+        ctx.signal.addEventListener("abort", () => reject(ctx.signal.reason))
+      }),
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+    })
+    const signal = await running.promise
+    expect(signal.aborted).toBe(false)
+
+    await host.stop()
+
+    expect(signal.aborted).toBe(true)
+    expect(conditionsOf(writer)).toEqual([])
+    await writer.close()
+  })
+
+  test("a pass that ignores its signal is let go at the owner stop bound, and the stop names the loop", async () => {
+    const { writer, handle, props } = await openLoopWorld()
+    const clock = testClock({ startsAt: 0 })
+    const stopping = createDaemonRuntime()
+    const host = startLoopHost({ scope: stopping.scope("hosting"),
+      stationId: "c",
+      everyMs: 30_000,
+      run: () => new Promise<never>(() => {}),
+      handle,
+      writer,
+      stationProps: props,
+      timers: clock.timers,
+    })
+    const stopped = host.stop().then(() => undefined, (error: unknown) => error)
+    await clock.whenPending((pending) => pending.includes(OWNER_STOP_BOUND_MS))
+    await clock.advance(OWNER_STOP_BOUND_MS - 1)
+    let settled = false
+    void stopped.then(() => { settled = true })
+    await Bun.sleep(0)
+    expect(settled).toBe(false)
+
+    await clock.advance(1)
+    const failure = await stopped
+    expect(String(failure)).toContain(`The c loop run did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.`)
+    await expect(stopping.dispose()).rejects.toThrow("Daemon cleanup did not finish cleanly in the hosting phase.")
     await writer.close()
   })
 
@@ -421,7 +476,13 @@ describe("startLoopHost", () => {
       handle,
       writer: blockedWriter,
       stationProps: props,
-      timers: failureAt === "run" ? timers : { ...timers, setTimeout: () => { throw new Error("scheduler failed") } },
+      timers: failureAt === "run" ? timers : {
+        ...timers,
+        setTimeout: (callback: () => void, delayMs: number) => {
+          if (delayMs === OWNER_STOP_BOUND_MS) return timers.setTimeout(callback, delayMs)
+          throw new Error("scheduler failed")
+        },
+      },
     })
 
     await entered
@@ -468,7 +529,9 @@ describe("startLoopHost", () => {
       requests: [],
       asked: [],
       fallback: null,
+      signal: expect.any(AbortSignal),
     })
+    expect(seen?.signal.aborted).toBe(false)
     await host.stop()
     await writer.close()
   })

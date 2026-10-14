@@ -86,7 +86,7 @@ const cardWorld = async () => {
 			messages: async () => ({ messages: [], nextRevision: 0 }), await: async () => ({ kind: "timeout" }),
 		},
 	};
-	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null });
+	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
 	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx() }), {
 		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); },

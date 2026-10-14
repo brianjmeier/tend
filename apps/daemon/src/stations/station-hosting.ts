@@ -22,6 +22,7 @@ import { inspectCarriedTrees, type CarriedTree } from "./carried-tree"
 import { narrateCondition } from "./condition-narration"
 import type { ProgramPreflight } from "./program-preflight"
 import { foreignPromise } from "../runtime/foreign-work"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import {
   admitStationSettings,
@@ -132,7 +133,7 @@ import { actionFailureLine } from "./action-failure-line"
 
 const REPAIR_PROGRAM: AgentProgram = pi()
 
-const PROGRAM_CHECK_JOIN_MS = 5_000
+const PROGRAM_CHECK_JOIN_MS = OWNER_STOP_BOUND_MS
 
 const RECONCILER_KINDS: readonly FrameKind[] = [
   "duplicate-id",
@@ -655,7 +656,7 @@ export const startStationHosting = (options: {
     const session = props.sessions.find(candidate => candidate.id === caller.sessionId)
     return { kind: "session", id: caller.sessionId, machine: session === undefined ? machineId : session.machine }
   }
-  const stationProps = (config: StationConfig) => (): StationProps => {
+  const stationProps = (config: StationConfig) => (): Omit<StationProps, "signal"> => {
     const document = writer.current()
     const record = document.stations.find((station) => station.id === config.id)
     const own = record?.sessions ?? []
@@ -694,6 +695,7 @@ export const startStationHosting = (options: {
       fallback: document.agents?.fallback ?? null,
     }
   }
+  const propsOf = (activation: Activation): StationProps => ({ ...stationProps(activation.config)(), signal: activation.signal })
 
   type PreparedActivationCommit = {
     commit(): void
@@ -1033,7 +1035,7 @@ export const startStationHosting = (options: {
     const arrival = activation?.config.arrival
     if (activation === undefined || arrival === undefined) return
     try {
-      await arrival.run(activation.handle, session, stationProps(activation.config)())
+      await arrival.run(activation.handle, session, propsOf(activation))
       await narrateArrival(activation, null)
     } catch (error) {
       await narrateArrival(
@@ -1058,7 +1060,7 @@ export const startStationHosting = (options: {
   ): Promise<readonly import("../../../../packages/tend/src/station-config").SessionCapabilityScope[]> => {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
-    return await activation.config.sessionCapabilities?.forSession(session, stationProps(activation.config)()) ?? []
+    return await activation.config.sessionCapabilities?.forSession(session, propsOf(activation)) ?? []
   }
 
   const runSessionMailPolicy = async (
@@ -1068,7 +1070,7 @@ export const startStationHosting = (options: {
     const activation = stopped ? undefined : activationOf(stationId)
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running.`)
     const mail = activation.config.sessionCapabilities?.mail
-    const policy = mail === undefined ? "base" : await mail(session, stationProps(activation.config)())
+    const policy = mail === undefined ? "base" : await mail(session, propsOf(activation))
     if (policy !== "base" && policy !== "granted") {
       throw new Error('sessionCapabilities.mail must return "base" or "granted".')
     }
@@ -1083,7 +1085,7 @@ export const startStationHosting = (options: {
     if (activation === undefined) throw new Error(`The station "${stationId}" is not running to review this call.`)
     const section = activation.config.grantReview
     if (section === undefined) throw new Error(`The station "${stationId}" declares no grantReview.`)
-    return await section.review(activation.handle, request, stationProps(activation.config)())
+    return await section.review(activation.handle, request, propsOf(activation))
   }
 
   const runChecker = async (
@@ -1095,7 +1097,7 @@ export const startStationHosting = (options: {
     if (activation === undefined) throw new Error(`The checker "${stationId}" is not running.`)
     const section = activation.config.checker
     if (section === undefined) throw new Error(`The station "${stationId}" declares no checker.`)
-    return await section.check(activation.handle, { call, transcript }, stationProps(activation.config)())
+    return await section.check(activation.handle, { call, transcript }, propsOf(activation))
   }
 
   const declaresSessionLifecycle = (stationId: string): boolean =>
@@ -1122,7 +1124,7 @@ export const startStationHosting = (options: {
     await section.remove(
       activation.handle,
       event,
-      stationProps(activation.config)(),
+      propsOf(activation),
     )
   }
 
@@ -1133,14 +1135,14 @@ export const startStationHosting = (options: {
     const activation = requireLifecycleActivation(stationId)
     const restore = activation.config.sessionLifecycle?.restore
     if (restore === undefined) return
-    await restore(activation.handle, session, stationProps(activation.config)())
+    await restore(activation.handle, session, propsOf(activation))
   }
 
   const mailRelations = (stationId: string, sender: string, recipient: string): readonly string[] => {
     const activation = activationOf(stationId)
     const relations = activation?.config.mail?.relations
     if (activation === undefined || relations === undefined) return []
-    return relations(sender, recipient, stationProps(activation.config)())
+    return relations(sender, recipient, propsOf(activation))
   }
 
   const invokeAction = async (
@@ -1264,7 +1266,7 @@ export const startStationHosting = (options: {
       throw new Error(`The station "${stationId}" cannot start an agent while its owner is not running.`)
     }
     const runAction = async (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null): Promise<unknown> => {
-      const props = stationProps(activation.config)()
+      const props = propsOf(activation)
       const running = Promise.resolve(action.run(
         activation.handleFor(actorOf(caller, props), {
           kind: "action",

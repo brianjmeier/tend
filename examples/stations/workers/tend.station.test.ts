@@ -50,7 +50,7 @@ describe("the Workers station", () => {
       machine: "local",
       id: "workers",
       title: "Workers",
-      sessions: [], requests: [], asked: [], fallback: null,
+      sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal,
     }, async () => [ticket], async () => "unassigned")
 
     expect(recording.spawned).toEqual([
@@ -84,7 +84,7 @@ describe("the Workers station", () => {
         { machine: "local", id: "manual", callsign: "called-manual", displayName: "scratch", alive: true },
       ],
       requests: [],
-      asked: [], fallback: null,
+      asked: [], fallback: null, signal: new AbortController().signal,
     }, async () => [ticket], async () => "done")
 
     expect(recording.spawned).toEqual([])
@@ -110,7 +110,7 @@ describe("the Workers station", () => {
           { machine: "local", id: "worker-done", callsign: "called-worker-done", displayName: "TEN-14 · Done", alive: false },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [ticket],
       async (identifier) => {
@@ -144,7 +144,7 @@ describe("the Workers station", () => {
             { machine: "local", id: "worker-live", callsign: "called-worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
-          asked: [], fallback: null,
+          asked: [], fallback: null, signal: new AbortController().signal,
         },
         async () => [],
         async () => "active",
@@ -162,7 +162,7 @@ describe("the Workers station", () => {
           { machine: "local", id: "worker-live", callsign: "called-worker-live", displayName: "TEN-15 · Ship workers", alive: true },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [ticket],
       async () => "active",
@@ -184,7 +184,7 @@ describe("the Workers station", () => {
             { machine: "local", id: "worker-live", callsign: "called-worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
-          asked: [], fallback: null,
+          asked: [], fallback: null, signal: new AbortController().signal,
         },
         async () => [],
         async () => disposition,
@@ -198,7 +198,7 @@ describe("the Workers station", () => {
       const recording = recordingTend()
       await synchronizeWorkers(
         recording.tend,
-        { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null },
+        { machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
         async () => [{ ...ticket, title }],
       )
       const name = (recording.spawned[0] as { displayName: string }).displayName
@@ -218,7 +218,7 @@ describe("the Workers station", () => {
           { machine: "local", id: "worker-live", callsign: "called-worker-live", displayName: "TEN-15 · Short", alive: true },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [{ ...ticket, title: "x".repeat(100) }],
     )
@@ -239,7 +239,7 @@ describe("the Workers station", () => {
             { machine: "local", id: "worker-live", callsign: "called-worker-live", displayName: "TEN-15 · Ship workers", alive: true },
           ],
           requests: [],
-          asked: [], fallback: null,
+          asked: [], fallback: null, signal: new AbortController().signal,
         },
         async () => [],
         async () => {
@@ -262,7 +262,7 @@ describe("the Workers station", () => {
           { machine: "local", id: "worker-dead", callsign: "called-worker-dead", displayName: "TEN-15 · Ship workers", alive: false },
         ],
         requests: [],
-        asked: [], fallback: null,
+        asked: [], fallback: null, signal: new AbortController().signal,
       },
       async () => [ticket],
     )
@@ -333,7 +333,7 @@ second line`)
 
     await synchronizeWorkers(
       recording.tend,
-      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
       async () => [],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )
@@ -341,7 +341,7 @@ second line`)
 
     await synchronizeWorkers(
       recording.tend,
-      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null },
+      { machine: "local", id: "workers", title: "Workers", sessions: [manual], requests: [], asked: [], fallback: null, signal: new AbortController().signal },
       async () => [{ ...ticket, identifier: "TEN-9", title: "Investigate", url: "https://linear.app/tend/issue/TEN-9" }],
       async (identifier) => { readIdentifiers.push(identifier); return "done" },
     )
