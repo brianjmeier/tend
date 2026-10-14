@@ -86,6 +86,17 @@ test("a refused or slow abort cannot masquerade as newly admitted work", () => {
   expect(isStalled(stillRunning.sessions.fix!, 24 * HOUR + MINUTE)).toBe(true)
 })
 
+test("a session whose program waits for memory is still working: not quit, and never stalled", () => {
+  const working = withRoster(memory(session({ lastActiveAt: HOUR })), [session({ lastActiveAt: HOUR })], true, HOUR)
+  const waiting = withRoster(working, [session({ running: false, lastActiveAt: HOUR, waitingForMemory: true })], true, 2 * HOUR)
+  expect(waiting.sessions.fix).toMatchObject({ running: true, waitingForMemory: true })
+  expect(quitsSince(working, waiting, () => true)).toEqual([])
+  expect(isStalled(waiting.sessions.fix!, 9 * HOUR)).toBe(false)
+  const started = withRoster(waiting, [session({ lastActiveAt: 9 * HOUR })], true, 9 * HOUR)
+  expect(started.sessions.fix).not.toHaveProperty("waitingForMemory")
+  expect(isStalled(started.sessions.fix!, 9 * HOUR + 10 * MINUTE)).toBe(false)
+})
+
 test("a session waiting for an agent to come back is still working: not quit, and never stalled", () => {
   const working = withRoster(memory(session({ lastActiveAt: HOUR })), [session({ lastActiveAt: HOUR })], true, HOUR)
   const waiting = withRoster(working, [session({ running: false, lastActiveAt: HOUR, waitingForAgent: true })], true, 2 * HOUR)

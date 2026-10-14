@@ -1,5 +1,5 @@
 
-import type { StationRequest } from "tend";
+import type { StationRequest, Tend } from "tend";
 
 import { messageOf } from "./lib/errors";
 import {
@@ -21,7 +21,7 @@ import {
 } from "./lib/pantry-protocol";
 import { refuseUnread, settleOnce, type RequestPass } from "./lib/request-pass";
 import { projectOf, type SupabaseDriver } from "./kinds/supabase";
-import { configurationOf, leaseAdmissionOf, placementOf, queueDecisionOf, readinessOf, type LeaseScenario } from "./lease-policy";
+import { configurationOf, leaseAdmissionOf, placementOf, queueDecisionOf, readinessOf, startOf, type LeaseScenario } from "./lease-policy";
 import type { Shown } from "./lib/rules-engine";
 import type { PantryDraw, PantryEvent, Stray } from "./view";
 
@@ -88,7 +88,15 @@ export type PoolDeps = {
 	settings: PoolSettings;
 	newId(): string;
 	now(): number;
+	/** The machine's memory line a database start waits in. */
+	memory: Pick<Tend["memory"], "ask" | "withdraw">;
 };
+
+/** What one Supabase stack holds running: measured 1.5–2.3 GB across its
+ *  containers on dev-brian, with room for its first queries. */
+export const DATABASE_BYTES = 2.5 * 1024 ** 3;
+
+const memoryKeyOf = (instance: string): string => `database ${instance}`;
 
 
 const EVENTS_KEPT = 20;
@@ -105,6 +113,7 @@ export const createPantry = (deps: PoolDeps) => {
 	const { now } = deps;
 	const iso = (at: number) => new Date(at).toISOString();
 	const jobs = new Map<string, Promise<void>>();
+	const waitingForMemory = new Set<string>();
 	let isFirstPass = true;
 	let queue: Promise<unknown> = Promise.resolve();
 	const exclusive = <T>(work: () => Promise<T>): Promise<T> => {
@@ -162,6 +171,23 @@ export const createPantry = (deps: PoolDeps) => {
 			});
 		})().finally(() => jobs.delete(instance.id));
 		jobs.set(instance.id, job);
+	};
+
+	const startWhenMemoryAllows = async (state: PoolState): Promise<void> => {
+		const due = state.instances.filter((candidate) => candidate.state === "starting" && !jobs.has(candidate.id));
+		for (const instance of due) {
+			const decision = startOf(await deps.memory.ask({ key: memoryKeyOf(instance.id), bytes: DATABASE_BYTES }));
+			if (decision.value === "start") {
+				waitingForMemory.delete(instance.id);
+				startJob(instance);
+			} else {
+				waitingForMemory.add(instance.id);
+			}
+		}
+		for (const id of [...waitingForMemory].filter((waiting) => !due.some((instance) => instance.id === waiting))) {
+			waitingForMemory.delete(id);
+			await deps.memory.withdraw({ key: memoryKeyOf(id) });
+		}
 	};
 
 	const freeBlock = (state: PoolState): number => {
@@ -375,6 +401,7 @@ export const createPantry = (deps: PoolDeps) => {
 			...(instance.idleSince === undefined ? {} : { idleSince: instance.idleSince }),
 			...(instance.stoppedAt === undefined ? {} : { stoppedAt: instance.stoppedAt }),
 			...(instance.error === undefined ? {} : { error: instance.error }),
+			...(waitingForMemory.has(instance.id) ? { waitingForMemory: true as const } : {}),
 			leases: leasesOn(state, instance.id).map((lease) => ({ id: lease.id, holder: lease.holder.sessionId, name: lease.holder.name, station: lease.holder.station, since: lease.grantedAt, configured: lease.configured !== undefined })),
 		})),
 		queue: pending
@@ -413,7 +440,7 @@ export const createPantry = (deps: PoolDeps) => {
 			state = await serveLease(requestPass, state, request).catch((error: unknown) => noted(before, `Could not serve a database request: ${messageOf(error)}`));
 		}
 		state = await tidied(state);
-		for (const instance of state.instances.filter((candidate) => candidate.state === "starting" && !jobs.has(candidate.id))) startJob(instance);
+		await startWhenMemoryAllows(state);
 		await deps.store.write(state);
 		await refuseUnread({ ...requestPass, ctx: { ...requestPass.ctx, requests: pending } }, [PANTRY_LEASE, PANTRY_RELEASE, PANTRY_RENEW], "Pantry");
 		const held = new Set(state.instances.map((instance) => projectOf(instance.id)));

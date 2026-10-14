@@ -13,7 +13,7 @@ export type ScreenSession = {
 	lastActiveAt?: string;
 	lastPromptAt?: string;
 	inputRevision?: number;
-	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ConversationAsk };
+	conversation?: { status?: string; pendingRequests?: number; statusLine?: string; question?: string; ask?: ConversationAsk; waitingForMemory?: { since: string } };
 };
 
 export type WorkerNode = {

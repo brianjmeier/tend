@@ -7,7 +7,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 
@@ -189,6 +189,7 @@ export const sessionsOf = <D, L extends string, C extends string>(memory: Memory
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null
 export const isBusy = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session))
+export const isWaitingForMemory = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => sessionsOf(memory).some(([, session]) => isRunning(session) && session.waitingForMemory === true)
 export const isStopping = <D, L extends string, C extends string>(memory: Memory<D, L, C>) => isBusy(memory) && sessionsOf(memory).filter(([, session]) => isRunning(session)).every(([, session]) => session.reported === true)
 export const asReadBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L): Memory<D, L, C> =>
   memory.pressedFor === null || memory.pressedFor === lane ? memory : { ...memory, pressed: false }
@@ -207,7 +208,7 @@ const STALL_MS = 20 * 60_000
 const CEILING_MS = 120 * 60_000
 export const isPastCeiling = (session: Session, now: number) => now - session.startedAt > CEILING_MS
 export const isStalled = (session: Session, now: number) =>
-  session.running && session.waitingForAgent !== true && ((session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
+  session.running && session.waitingForAgent !== true && session.waitingForMemory !== true && ((session.heldBy === null && now - session.lastActiveAt > STALL_MS) || isPastCeiling(session, now))
 
 
 export type Switches<W extends string> = Record<W, Mode>

@@ -7,6 +7,7 @@ import { leaseRequestId, leasedOf, type LeaseMode } from "./lib/pantry-protocol"
 import type { DatabaseConnect } from "./lib/pantry-protocol";
 import type { Stray, SupabaseDriver } from "./kinds/supabase";
 import { createPantry, DEFAULT_POOL_SETTINGS, EMPTY_POOL, type PoolSettings, type PoolState } from "./pool";
+import { subtitleOf } from "./view";
 
 const MINUTE = 60_000;
 
@@ -29,6 +30,16 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	};
 	let state: PoolState = EMPTY_POOL;
 	let minted = 0;
+	let memoryFree = true;
+	const memoryLine: string[] = [];
+	const memory: Parameters<typeof createPantry>[0]["memory"] = {
+		ask: async ({ key }) => {
+			if (memoryFree) return { state: "admitted" };
+			if (!memoryLine.includes(key)) memoryLine.push(key);
+			return { state: "waiting", ahead: memoryLine.indexOf(key) };
+		},
+		withdraw: async ({ key }) => { memoryLine.splice(0, memoryLine.length, ...memoryLine.filter((waiting) => waiting !== key)); },
+	};
 	const deps: Parameters<typeof createPantry>[0] = {
 		store: { read: async () => structuredClone(state), write: async (next) => { state = structuredClone(next); } },
 		driver,
@@ -43,6 +54,7 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 		settings: { ...DEFAULT_POOL_SETTINGS, ...settings },
 		newId: () => String(++minted),
 		now: clock,
+		memory,
 	};
 	const pantry = createPantry(deps);
 	const workers = kit.handle("workers");
@@ -73,7 +85,8 @@ const world = (settings: Partial<PoolSettings> = {}, strays: Stray[] = []) => {
 	};
 	const explain = (session: string, scenario: "as-listed" | "capacity-available", mode: LeaseMode = "shared") =>
 		pantry.explain({ tend: { requests: kit.handle("pantry") }, ctx: { id: "pantry", ...kit.props("pantry") } }, leaseRequestId(mode, session), scenario);
-	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; } };
+	const memoryRuns = (free: boolean) => { memoryFree = free; if (free) memoryLine.length = 0; };
+	return { kit, calls, pass, ask, configure, outcomeOf, granted, release, pantry, reload, explain, memoryRuns, memoryLine, state: () => state, later: (ms: number) => { at += ms; }, fail: (message: string | null) => { failing = message; } };
 };
 
 describe("explaining a lease", () => {
@@ -404,5 +417,35 @@ describe("strays", () => {
 		expect(w.calls.some((call) => call.startsWith("stop-project"))).toBe(false);
 		expect(await w.pantry.stopStray("monorepo")).toEqual({ stopped: 2 });
 		await expect(w.pantry.stopStray("pantry-1")).rejects.toThrow("is Pantry's own");
+	});
+});
+
+describe("a database waits for its machine's memory", () => {
+	test("a database due to start waits while its machine is short of memory, says so, and starts when memory frees", async () => {
+		const pantry = world();
+		pantry.memoryRuns(false);
+		await pantry.ask("sess-a", "monorepo");
+		const waiting = await pantry.pass();
+		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual([]);
+		expect(waiting.instances.map((instance) => ({ state: instance.state, waitingForMemory: instance.waitingForMemory }))).toEqual([{ state: "starting", waitingForMemory: true }]);
+		expect(subtitleOf(waiting)).toBe("1 of 15 databases running · 1 waiting for memory");
+		pantry.later(20 * MINUTE);
+		await pantry.pass();
+		expect(pantry.outcomeOf("sess-a")).toEqual({ state: "pending" });
+		pantry.memoryRuns(true);
+		const started = await pantry.pass();
+		expect(pantry.calls.filter((call) => call.startsWith("up "))).toEqual(["up pantry-1"]);
+		expect(started.instances[0]?.waitingForMemory).toBeUndefined();
+	});
+
+	test("a database no longer due leaves the memory line", async () => {
+		const pantry = world();
+		pantry.memoryRuns(false);
+		await pantry.ask("sess-a", "monorepo", "isolated");
+		await pantry.pass();
+		expect(pantry.memoryLine).toEqual(["database 1"]);
+		await pantry.release("sess-a");
+		await pantry.pass();
+		expect(pantry.memoryLine).toEqual([]);
 	});
 });

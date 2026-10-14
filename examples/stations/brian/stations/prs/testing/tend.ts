@@ -749,6 +749,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       }
       roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
     },
+    waitsForMemory: (session: string, waiting: boolean) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
+      const { waitingForMemory: _waiting, ...rest } = live
+      roster.set(session, waiting ? { ...rest, running: false, waitingForMemory: true } : { ...rest, running: true, lastActiveAt: nowMs })
+    },
     heldBy: (session: string, child: string | null) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)

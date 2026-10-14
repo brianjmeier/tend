@@ -8,7 +8,7 @@ import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDe
 import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { pick, pickAll } from "./lib/rules-engine/rules"
-import { isUnresolvedEffect } from "./lib/lanes/memory"
+import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
 import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligations"
@@ -162,6 +162,7 @@ const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isRelease
 const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
 const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
 const isWorking: Holds      = (pr) => isBusy(pr.memory)
+const waitsForMemory: Holds = (pr) => isWaitingForMemory(pr.memory)
 const isMutedByMe: Holds    = (pr, me) => isAuthor(pr, me) && isMuted(pr)
 const isMutedForMe: Holds   = (pr, me) => !isAuthor(pr, me) && isMuted(pr)
 const isMyDraft: Holds      = (pr, me) => isAuthor(pr, me) && pr.gh.isDraft
@@ -286,6 +287,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
+  row("Waiting for memory", [on("isWaitingForMemory", "no worker waiting for memory", waitsForMemory)], "working", "stop", "queued", says(() => "waiting for memory", "none", null)),
   row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),

@@ -42,6 +42,7 @@ export const createPantryStation = (settings: PantrySettings, io: PantryIo, work
 			settings: pool,
 			newId: io.newId,
 			now: io.now,
+			memory: tend.memory,
 		});
 		return pantry;
 	};

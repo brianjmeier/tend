@@ -545,6 +545,23 @@ test("a reviewer waiting on its sub-Worker past the silence limit is neither rea
 	expect(aborted(tend)).toEqual(["sess-1"]);
 });
 
+test("a reviewer whose program waits for memory reads so, is never reaped while it waits, and works once memory frees", async () => {
+	const tend = await standing({ switches: { reviewing: "on" }, prs: [{ number: 3802, author: "bob", requestedReviewers: [ME] }] });
+	await tend.tick();
+	expect(started(tend)).toMatchObject([{ pr: 3802, session: "sess-1" }]);
+	tend.waitsForMemory("sess-1", true);
+	tend.wait(25);
+	await tend.tick();
+	tend.wait(150);
+	await tend.tick();
+	expect(aborted(tend)).toEqual([]);
+	expect(started(tend)).toHaveLength(1);
+	expect(row(tend, 3802)).toMatchObject({ plate: "working", headline: "waiting for memory" });
+	tend.waitsForMemory("sess-1", false);
+	await tend.tick();
+	expect(row(tend, 3802)).toMatchObject({ plate: "working", headline: "reviewing" });
+});
+
 describe("a fix worker's report", () => {
 	const reported = async (report: Parameters<Tend["reports"]["fix"]>[1], github: Partial<WorldPull> = {}) => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(report.pr, { remembered: { selfReviewedAtHead: true } })] });

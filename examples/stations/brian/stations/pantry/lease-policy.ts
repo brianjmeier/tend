@@ -1,4 +1,4 @@
-import type { StationRequest, StationRequestOutcome } from "tend";
+import type { MemoryAskAnswer, StationRequest, StationRequestOutcome } from "tend";
 
 import { engineFor, type Gate, type Shown } from "./lib/rules-engine";
 import type { Configured, DatabaseConnect, LeaseMode } from "./lib/pantry-protocol";
@@ -92,6 +92,15 @@ const QUEUE = queue.table<QueueDecision>([
 ], queue.otherwise("refuse", () => "refuse"));
 
 export const queueDecisionOf = (facts: QueueFacts): Shown<QueueDecision> => queue.show(QUEUE, facts);
+
+export type StartDecision = "start" | "wait for memory";
+
+const starting = engineFor<{ memory: MemoryAskAnswer }>();
+const START = starting.table<StartDecision>([
+	starting.branch("start", [starting.wait("hasMemory", "Starting it now would leave its machine under the memory floor.", (facts) => facts.memory.state === "admitted")], () => "start"),
+], starting.otherwise("wait for memory", () => "wait for memory"));
+
+export const startOf = (memory: MemoryAskAnswer): Shown<StartDecision> => starting.show(START, { memory });
 
 const admission = engineFor<{ isAnswered: boolean }>();
 const ADMISSION = [admission.check("isPending", "This lease request is already answered.", (facts) => !facts.isAnswered)];

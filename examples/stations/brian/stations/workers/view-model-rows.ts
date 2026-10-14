@@ -10,7 +10,7 @@ import {
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { groupBy } from "./lib/group-by";
 import { ageOf, clip } from "./lib/text";
-import { ROW_WORD, sessionLife, type RowLife } from "./desk/worker-life";
+import { isWaitingForMemory, ROW_WORD, sessionLife, WAITING_FOR_MEMORY, type RowLife } from "./desk/worker-life";
 import type { Ask } from "./lib/asks";
 import { rowAskOf, type RowAsk } from "./lib/asks-rows";
 import type { ConversationAsk } from "tend/kit";
@@ -203,7 +203,8 @@ const branchOf = (workspace: WorkerSummary["workspace"] | undefined): string | n
 const monitorsOf = (sessionId: string | null, monitors: MonitorFacts): MonitorsChip | null =>
 	sessionId === null ? null : monitorsChip(monitors[sessionId] ?? []);
 
-const wordOf = (life: RowLife, worker: WorkerSummary | undefined): string => {
+const wordOf = (life: RowLife, worker: WorkerSummary | undefined, session: ScreenSession | undefined): string => {
+	if (isWaitingForMemory(session)) return WAITING_FOR_MEMORY;
 	if (worker?.state === "returned" && worker.result?.status === "failed") return "failed";
 	if (worker?.state === "returned" && worker.result?.status === "cancelled") return "cancelled";
 	if (worker?.state === "failed" && worker.failure !== undefined) return "launch failed";
@@ -234,7 +235,7 @@ const rowOf = (node: WorkerNode, facts: RowFacts): WorkerRow => {
 	const at = worker?.result?.at ?? worker?.outcome?.at ?? worker?.createdAt ?? null;
 	const done = worker?.done;
 	const work = workOf({ life, ...(worker === undefined ? {} : { state: worker.state }), lastActiveAt: session?.lastActiveAt ?? at, now, ...(done === undefined ? {} : { done }) });
-	const word = done !== undefined ? doneWord(done) : wordOf(life, worker);
+	const word = done !== undefined ? doneWord(done) : wordOf(life, worker, session);
 	return bubbleOf(withRecordAsk({
 		slot: node.slot,
 		sessionId: node.sessionId,
@@ -263,7 +264,7 @@ const looseRowOf = (session: ScreenSession, { now, asks, filed, handoffs }: RowF
 	const displayName = session.displayName ?? session.id;
 	const life = sessionLife(session);
 	const work = workOf({ life, lastActiveAt: session.lastActiveAt ?? session.createdAt ?? null, now });
-	const word = ROW_WORD[life];
+	const word = isWaitingForMemory(session) ? WAITING_FOR_MEMORY : ROW_WORD[life];
 	return withRecordAsk({
 		slot: looseSlot(session.id),
 		sessionId: session.id,

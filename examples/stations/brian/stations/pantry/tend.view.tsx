@@ -75,7 +75,7 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 		);
 		if (instance.leases.length === 0) {
 			return [
-				<Line key={instance.id} dot={DOT[instance.state]} age="" main={<><Quiet>{instance.state === "starting" ? "Starting" : "Failed"} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
+				<Line key={instance.id} dot={instance.waitingForMemory === true ? "queued" : DOT[instance.state]} age="" main={<><Quiet>{instance.waitingForMemory === true ? "Waiting for memory" : instance.state === "starting" ? "Starting" : "Failed"} {instance.id}</Quiet><Quiet>{instance.mode}</Quiet></>} />,
 				failed,
 			];
 		}
@@ -83,11 +83,11 @@ export default function PantryView({ draw, dispatch, stage }: RegionProps<Pantry
 			...instance.leases.map((drawnLease) => {
 				const lease = leaseOf(drawnLease.id) ?? { ...drawnLease, isReleasing: false };
 				const key = controlKey("releaseLease", lease.id);
-				const word = lease.isReleasing ? "releasing" : instance.state === "starting" ? "starting" : lease.configured ? instance.mode : "configuring";
+				const word = lease.isReleasing ? "releasing" : instance.waitingForMemory === true ? "waiting for memory" : instance.state === "starting" ? "starting" : lease.configured ? instance.mode : "configuring";
 				return (
 					<Line
 						key={lease.id}
-						dot={lease.isReleasing ? "stopping" : DOT[instance.state]}
+						dot={lease.isReleasing ? "stopping" : instance.waitingForMemory === true ? "queued" : DOT[instance.state]}
 						age={ageOf(lease.since, now)}
 						main={<>{holder(lease)}<Quiet>{word}</Quiet><Url href={instance.apiUrl} /></>}
 						action={

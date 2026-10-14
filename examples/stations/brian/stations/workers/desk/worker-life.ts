@@ -16,14 +16,21 @@ export const ROW_WORD: Readonly<Record<RowLife, string>> = {
 
 export type LifeSession = {
 	alive?: boolean;
-	conversation?: { status?: string; pendingRequests?: number };
+	conversation?: { status?: string; pendingRequests?: number; waitingForMemory?: { since: string } };
 };
+
+/** A worker whose program waits to start until its machine has the memory. */
+export const isWaitingForMemory = (session: LifeSession | undefined): boolean =>
+	session?.alive !== false && session?.conversation?.waitingForMemory !== undefined;
+
+export const WAITING_FOR_MEMORY = "waiting for memory";
 
 export const sessionLife = (session: LifeSession | undefined): RowLife => {
 	if (session === undefined) return "working";
 	if (session.alive === false) return "resting";
 	const conversation = session.conversation;
 	if (conversation === undefined) return "settled";
+	if (conversation.waitingForMemory !== undefined) return "queued";
 	if (conversation.status === "stopping") return "stopping";
 	if ((conversation.pendingRequests ?? 0) > 0 || conversation.status === "waiting") return "needs";
 	if (conversation.status === "running" || conversation.status === "compacting") return "working";

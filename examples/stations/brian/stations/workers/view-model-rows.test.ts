@@ -457,6 +457,12 @@ describe("topRowsOf", () => {
 		expect(rows[0]!.chips).toEqual([{ text: "tend" }, { text: "the-4932-review-bot-v0-…", title: "brian/the-4932-review-bot-v0-run-review-prompt" }]);
 		expect(rows[0]!.branch).toBe("brian/the-4932-review-bot-v0-run-review-prompt");
 	});
+	test("a Worker whose program waits for its machine's memory reads waiting for memory, queued", () => {
+		const sessions = [session("held", { lastActiveAt: ago(1), conversation: { status: "idle", pendingRequests: 0, waitingForMemory: { since: ago(1) } } })];
+		const workers = [worker("w-held", "held")];
+		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, "brian");
+		expect(rows.map((each) => [each.life, each.word])).toEqual([["queued", "waiting for memory"]]);
+	});
 	test("a Worker whose handoff to Pull Requests is waiting carries the reason as its chip", () => {
 		const sessions = [session("handing")];
 		const workers = [worker("w-handing", "handing")];

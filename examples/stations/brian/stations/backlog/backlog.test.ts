@@ -162,6 +162,12 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     store, happened, io,
     ledger,
     reads: () => reads,
+    waitsForMemory: (session: string, waiting: boolean) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No worker ${session} on the roster.`)
+      const { waitingForMemory: _waiting, ...rest } = live
+      roster.set(session, waiting ? { ...rest, running: false, waitingForMemory: true } : { ...rest, running: true, lastActiveAt: now })
+    },
     row: (id: string) => {
       const row = store.rows().find((candidate) => candidate.id === id)
       if (row === undefined) throw new Error(`${id} is not on the page.`)
@@ -287,6 +293,19 @@ describe("what a row says", () => {
     await tend.tick(5)
     expect(tend.row("THE-1")).toMatchObject({ headline: "In review", press: null, state: "resting", refs: [{ kind: "pr", id: "#12" }] })
     expect(tend.row("THE-1").sessions.start).toMatchObject({ id: builder })
+  })
+
+  test("a spec writer whose program waits for memory reads so, and speccing once memory frees", async () => {
+    const tend = await standing([{ id: "THE-1", status: "inProgress" }])
+    await tend.store.actions.spec("THE-1")
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working" })
+    tend.waitsForMemory("sess-1", true)
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Waiting for memory", state: "working", press: "stop" })
+    tend.waitsForMemory("sess-1", false)
+    await tend.tick()
+    expect(tend.row("THE-1")).toMatchObject({ headline: "Speccing", state: "working" })
   })
 
   test("a row's life: needs where a press waits on Brian or a worker gave up, working while a lane is on it, broken for a start the daemon refused, resting otherwise", async () => {

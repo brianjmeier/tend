@@ -22,10 +22,10 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
     if (binding !== undefined && binding.sessionId === session.id && live.id !== session.id) bindings[lane] = { ...binding, sessionId: live.id }
     const held = heldBindings[lane]
     if (held !== undefined && held.sessionId === session.id && live.id !== session.id) heldBindings[lane] = { ...held, sessionId: live.id }
-    const { offBoard: _, waitingForAgent: _waiting, ...onBoard } = session
-    const isWaiting = live.waitingForAgent === true
+    const { offBoard: _, waitingForAgent: _waiting, waitingForMemory: _memory, ...onBoard } = session
+    const isWaiting = live.waitingForAgent === true || live.waitingForMemory === true
     const running = live.running || isWaiting
-    const hasResumed = session.waitingForAgent === true && !isWaiting
+    const hasResumed = (session.waitingForAgent === true || session.waitingForMemory === true) && !isWaiting
     const newInput = hasNewInput(session, live)
     const newWork = newInput || hasResumed || live.inputRevision === undefined && live.running && !session.running && session.reported !== true
     const beganAt = newInput || hasResumed ? observedAt ?? live.lastActiveAt : live.lastActiveAt
@@ -37,7 +37,8 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),
       reported: !newWork && session.reported === true && running, seenLive: true,
       ...(live.error === undefined ? {} : { error: live.error }),
-      ...(isWaiting ? { waitingForAgent: true } : {}),
+      ...(live.waitingForAgent === true ? { waitingForAgent: true } : {}),
+      ...(live.waitingForMemory === true ? { waitingForMemory: true } : {}),
     }]]
   })
   return { ...memory, bindings, heldBindings, sessions: Object.fromEntries(sessions) as Partial<Record<L, Session>>, question: askerHeard(memory, roster) ? null : memory.question }

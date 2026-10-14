@@ -2,7 +2,7 @@
 import type { Project } from "./lib/inbox"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
-import { isUnresolvedEffect } from "./lib/lanes/memory"
+import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
 import { pick } from "./lib/rules-engine/rules"
 import { currentSession, hasLandedAt, heldWordOf, isHeldAt, wordOf, type Facts, type Landed, type LaneName, type Memory, type Proposal, type Session, type Subject, type WornRef } from "./memory"
 import { PLATE_OF_STATUS } from "./page"
@@ -84,12 +84,15 @@ const pendingHeadline = (subject: Subject, me: string): string => {
   return [`Pending ${subject.memory.pending}`, ...behind].join(" · ")
 }
 
+const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
+
 export const SITUATIONS: Situation[] = [
   { holds: isMuted,                          press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
   { holds: isPending,                        press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question?.text}`, tone: "warn", state: "needs" },
   { holds: hasDraft,                         press: "post",   headline: waitingHeadline,                          tone: "warn", state: "needs" },
   { holds: isBuildHeld,                      press: "open",   headline: (s) => heldHeadline("Build ready", s),    tone: "warn", state: "needs" },
+  { holds: waitsForMemory,                   press: "stop",   headline: () => "Waiting for memory",               tone: "none", state: "working" },
   { holds: isSpeccing,                       press: "stop",   headline: () => "Speccing",                         tone: "ok",   state: "working" },
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
