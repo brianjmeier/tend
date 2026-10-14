@@ -411,15 +411,20 @@ const gatewayProcedures = (
   },
 })
 
+export type MachineGrantRevocation = {
+  readonly owner: Pick<MachineGrantOwner, "revoke">
+  readonly gateway: Pick<PhoneGateway, "status">
+}
+
 const machineGrantProcedures = (
-  machineGrants: Pick<MachineGrantOwner, "revoke">,
+  machineGrants: MachineGrantRevocation,
   requireDesktop: (execution: Parameters<Procedure>[1]) => void,
 ): Record<string, Procedure> => ({
   "devices.revoke": async (input, execution) => {
     requireDesktop(execution)
     const body = expectOnly(input, "devices.revoke", ["id"])
-    const verified = await machineGrants.revoke(expectString(body.id, "id"))
-    return { devices: verified.grants.map(({ id, name, pairedAt }) => ({ id, name, pairedAt })) }
+    await machineGrants.owner.revoke(expectString(body.id, "id"))
+    return machineGrants.gateway.status()
   },
 })
 
@@ -463,7 +468,7 @@ export const buildProcedures = (options: {
   stationHealth?: { machine: string; read(): readonly StationHealth[] }
   memory?: MachineMemoryOwner
   gateway?: PhoneGateway
-  machineGrants?: Pick<MachineGrantOwner, "revoke">
+  machineGrants?: MachineGrantRevocation
   composer?: { note(model: AgentModel): Promise<void> }
   diagnostics?: {
     readonly logPath: string | undefined

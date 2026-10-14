@@ -110,6 +110,7 @@ export const createInstallationTendClient = (options: {
     if (stopped || sources.get(source.machineId) !== source) return
     const next = source.client.getState()
     const available = next.status === "ready" && source.client.connected()
+    const homeChanged = source.machineId === OWN_MACHINE && (source.available !== available || (next.snapshot !== undefined && next.snapshot !== source.snapshot))
     if (source.available !== available) {
       archiveEpoch += 1
       source.available = available
@@ -128,14 +129,15 @@ export const createInstallationTendClient = (options: {
       source.snapshot = next.snapshot
       // Page stream decoding and the daemon share this plain wire shape.
       source.stream!.publish(next.snapshot as WireSnapshot)
-      if (source.machineId === OWN_MACHINE) {
-        homeUpdates = new Map((next.snapshot.machineUpdates ?? []).filter(update => update.machineId !== OWN_MACHINE).map(update => [update.machineId, update]))
-        for (const peer of sources.values()) if (peer !== source) stand(peer)
-      }
       if (source.machineId === OWN_MACHINE && next.snapshot.composer !== undefined) {
         local = { revision: local.revision + 1, stations: [], composer: { recents: next.snapshot.composer.recents.map(model => ({ ...model })) } }
         for (const listener of localListeners) listener(local)
       }
+    }
+    if (homeChanged) {
+      const said = available ? source.snapshot?.machineUpdates ?? [] : []
+      homeUpdates = new Map(said.filter(update => update.machineId !== OWN_MACHINE).map(update => [update.machineId, update]))
+      for (const peer of sources.values()) if (peer !== source) stand(peer)
     }
     stand(source)
     publish()

@@ -1352,7 +1352,9 @@ typing. The phone reaches a peer directly, so it never judges an update by its
 own link: HOME's phone snapshot carries `machineUpdates`, one entry per peer
 HOME is updating, and the phone's installation client freezes that peer's rows
 under the same frame and refuses the same procedures with the same sentence
-before the peer is asked.
+before the peer is asked. HOME's word holds only while HOME is reachable: when
+HOME's link drops, the phone forgets every `machineUpdates` entry and each peer
+stands on its own link again.
 `rearm()` cuts the pause between attempts and starts
 the ladder and the count over: the coordinator re-arms every machine when the
 shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`;

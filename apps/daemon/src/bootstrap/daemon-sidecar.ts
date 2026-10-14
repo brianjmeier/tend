@@ -778,7 +778,7 @@ const boot = bootDaemonWithRollback({
       },
       remoteHosting,
       ...(gateway === undefined || admittedPhoneHome === "off" ? {} : { gateway }),
-      ...(machineGrants === undefined ? {} : { machineGrants }),
+      ...(machineGrants === undefined || gateway === undefined ? {} : { machineGrants: { owner: machineGrants, gateway } }),
       connections: {
         rearm: (reason) => {
           remoteStations?.rearm(reason)

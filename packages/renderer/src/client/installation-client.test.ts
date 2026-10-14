@@ -127,6 +127,23 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
   await client.stop()
 })
 
+test("when HOME goes away its updating word lapses, so a peer back ready shows its rows and takes a press", async () => {
+  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
+  const home = source(updating), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const workers = () => client.getState().snapshot?.stations.find(station => station.id === "workers")
+  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
+  home.publish({ status: "unavailable", settings, snapshot: updating, issue: { code: "daemon-unavailable", message: "asleep" } })
+  peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
+  expect(workers()?.frame).toBeNull()
+  await client.dispatchAction("workers", "run", {})
+  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.workers.run:{}"])
+  home.publish({ status: "ready", settings, snapshot: updating })
+  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
+  await client.stop()
+})
+
 test("archive reads merge source claims and restore addresses the peer owner while home is unavailable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }

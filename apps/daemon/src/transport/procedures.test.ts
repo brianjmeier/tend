@@ -29,6 +29,7 @@ import {
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { decodeGatewayStatus, type GatewayStatus } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { MachineFileUploadEnd, MachineFileUploadPiece, MachineFileUploadStart } from "../../../../packages/protocol/src/machine-file-upload"
 import { TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
 
@@ -298,24 +299,30 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("devices.revoke on a machine removes the phone through the machine's own grants and answers the phones it still lets in", async () => {
-    const revoked: string[] = []
+  test("devices.revoke on a machine removes the phone through the machine's own grants and answers the gateway's status without it", async () => {
     const jwk = { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) }
+    let grants = [{ id: "device-a", name: "Phone", pairedAt: "2026-10-13T00:00:00.000Z", jwk }, { id: "device-b", name: "iPad", pairedAt: "2026-10-14T00:00:00.000Z", jwk }]
+    const status = (): GatewayStatus => ({
+      enabled: true, listening: false, port: 0, address: null, addresses: [], away: null, code: null,
+      fingerprint: "f".repeat(32), lines: [], relayUrl: null,
+      devices: grants.map(({ id, name, pairedAt }) => ({ id, name, pairedAt, connected: false })),
+    })
     const { writer, procedures } = await openWorld({
       machineGrants: {
-        revoke: async (deviceId) => {
-          revoked.push(deviceId)
-          return { version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 4,
-            grants: [{ id: "device-b", name: "iPad", pairedAt: "2026-10-14T00:00:00.000Z", jwk }] }
+        owner: {
+          revoke: async (deviceId) => {
+            grants = grants.filter(grant => grant.id !== deviceId)
+            return { version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 4, grants }
+          },
         },
+        gateway: { status },
       },
     })
-    expect(await procedures["devices.revoke"]({ id: "device-a" })).toEqual({
-      devices: [{ id: "device-b", name: "iPad", pairedAt: "2026-10-14T00:00:00.000Z" }],
-    })
+    const answer = decodeGatewayStatus(await procedures["devices.revoke"]({ id: "device-a" }))
+    expect(answer.devices.map(device => device.id)).toEqual(["device-b"])
     await expect(procedures["devices.revoke"]({ id: "device-b" }, { caller: { kind: "device", id: "device-b", label: "iPad" } as never })).rejects.toThrow(/desktop's alone/)
     await expect(procedures["devices.revoke"]({ id: "device-b" }, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
-    expect(revoked).toEqual(["device-a"])
+    expect(grants.map(grant => grant.id)).toEqual(["device-b"])
     await runtime.dispose(); await writer.close()
   })
 
