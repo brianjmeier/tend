@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto"
 import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
-import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
+import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import type { CallVia, GrantCallReview } from "../../../../packages/tend/src/handle"
@@ -228,6 +228,9 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positions.slice(Math.max(0, positions.length - limit)).map((index) => JSON.parse(JSON.stringify(history[index])) as JournalEntry)
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
+  const fenceIfUncertain = (error: unknown): void => {
+    if (error instanceof OwnerFileCommitUncertainError) fenced = true
+  }
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
     const result = tail.then(work)
     tail = result.then(() => undefined, () => undefined)
@@ -235,7 +238,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
   }
   const save = async (path: string, text: string): Promise<void> => {
     try { await write(path, text, 0o600) }
-    catch (error) { fenced = true; throw error }
+    catch (error) { fenceIfUncertain(error); throw error }
   }
   const keepAnswer = async (id: string, answer: string | null): Promise<void> => {
     if (answer === null) return
@@ -244,7 +247,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
         await mkdir(answersDirectory, { mode: 0o700 })
         await syncOwnerDirectory(dirname(answersDirectory))
       }
-    } catch (error) { fenced = true; throw error }
+    } catch (error) { fenceIfUncertain(error); throw error }
     await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
   }
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
@@ -255,7 +258,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
         await mkdir(directory, { mode: 0o700 })
         await syncOwnerDirectory(dirname(directory))
       }
-    } catch (error) { fenced = true; throw error }
+    } catch (error) { fenceIfUncertain(error); throw error }
     const path = join(directory, callName(stored.paths.length, entry.id))
     await save(path, text)
     await keepAnswer(entry.id, entry.answer)

@@ -90,6 +90,24 @@ test("uncertain durable write fences later admissions", async () => {
   expect(await (await openGrantJournal({ id: testIds(0), path })).list()).toMatchObject([{ outcome: "unknown" }])
 })
 
+test("a transient durable write failure does not fence later admissions", async () => {
+  const path = await setup()
+  let fail = true
+  let next = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++next}`, write: async (target, contents, mode) => {
+    if (fail) { fail = false; throw new Error("ENOSPC: no space left on device, write") }
+    await writeOwnerFile(target, contents, mode)
+  } })
+  const input = { grantId: "g", sessionId: "agent", operation: "answer", resource: "worker", input: {}, at: "instant" }
+
+  await expect(journal.admit(input)).rejects.toThrow("no space left on device")
+  expect(await journal.list()).toEqual([])
+  const admitted = await journal.admit(input)
+  await journal.finish(admitted.id, "succeeded", null)
+
+  expect(await journal.list()).toMatchObject([{ id: "call-2", outcome: "succeeded" }])
+})
+
 test("rejects oversized input and unsafe oversized journal documents", async () => {
   const path = await setup()
   const journal = await openGrantJournal({ id: testIds(0), path })
