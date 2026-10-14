@@ -44,6 +44,9 @@ const manualTimers = () => {
     runOut: () => {
       for (const onDue of [...pending.keys()]) { pending.delete(onDue); onDue() }
     },
+    runShorterThan: (ms: number) => {
+      for (const [onDue, armed] of [...pending]) if (armed < ms) { pending.delete(onDue); onDue() }
+    },
     armed,
     elapse: async (ms: number) => {
       await armed(ms)
@@ -286,6 +289,21 @@ describe("tend mcp", () => {
     const listed = await listing
     expect((listed.result?.tools as { name: string }[]).map((tool) => tool.name)).toContain("actions.workers.delegate")
     expect(served.stderr()).not.toContain(new CapabilitiesUnsettled().message)
+  })
+
+  test("a session that starts while its daemon is still booting is served, and its first list waits for the daemon", async () => {
+    const { socketPath } = await daemon()
+    let refused = 0
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
+      refused >= 4 ? fetch(input, init) : (refused += 1, Promise.reject(new Error("connect ENOENT"))))
+    await served.client.request("server/discover", { ...modernMeta })
+    let listed: JsonRpc | undefined
+    void served.client.request("tools/list", { ...modernMeta }).then((answer) => { listed = answer })
+    while (listed === undefined) {
+      served.timers.runShorterThan(5_000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect((listed.result?.tools as { name: string }[]).map((tool) => tool.name)).toContain("actions.workers.delegate")
   })
 
   test("a list still waiting on settling capabilities ends when the client gives up on it", async () => {

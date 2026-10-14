@@ -8,7 +8,7 @@ import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-re
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
-import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_UNREACHABLE, EXIT_USAGE, openTendApi, refusalOf, sessionSpeaker, type Speaker, type TendApi, type UnixFetch } from "./tend-api"
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, openTendApi, refusalOf, sessionSpeaker, type Speaker, type TendApi, type UnixFetch } from "./tend-api"
 
 export type McpIo = {
   readonly env: Readonly<Record<string, string | undefined>>
@@ -52,14 +52,18 @@ const resultOf = (answer: unknown) => {
 }
 
 
-/* A list asked while the session's capabilities settle waits for them, so
-   the program sees the server as still connecting, never as failed. */
+/* The daemon is booting or the session's capabilities are settling: the
+   program sees the server as still connecting, never as failed. */
+const isNotYet = (api: TendApi, error: unknown): boolean =>
+  error instanceof CapabilitiesUnsettled || refusalOf(error, api.socketPath).isUnreachable
+
+/* A list asked while the daemon is not ready waits for it. */
 const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) => {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await api.catalogue(signal)
     } catch (error) {
-      if (!(error instanceof CapabilitiesUnsettled) || signal.aborted) throw error
+      if (!isNotYet(api, error) || signal.aborted) throw error
     }
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => {
@@ -80,7 +84,7 @@ const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | unde
   try {
     return answerText({ tools: await api.catalogue(signal) }, false)
   } catch (error) {
-    if (error instanceof CapabilitiesUnsettled) return undefined
+    if (isNotYet(api, error)) return undefined
     return answerText({ refused: refusalOf(error, api.socketPath).sentence }, false)
   }
 }
@@ -145,10 +149,9 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   try {
     known = answerText({ tools: await api.catalogue() }, false)
   } catch (error) {
-    if (!(error instanceof CapabilitiesUnsettled)) {
-      const refusal = refusalOf(error, io.socketPath)
-      io.stderr(`tend mcp: ${refusal.sentence}\n`)
-      return refusal.isUnreachable ? EXIT_UNREACHABLE : EXIT_REFUSED
+    if (!isNotYet(api, error)) {
+      io.stderr(`tend mcp: ${refusalOf(error, io.socketPath).sentence}\n`)
+      return EXIT_REFUSED
     }
   }
 
