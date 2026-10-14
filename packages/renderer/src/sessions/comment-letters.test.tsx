@@ -27,7 +27,7 @@ describe("board comments the person sent, inside the Desk that holds the board",
   const opened = (holder: string) => {
     const aims: (BoardAim | null)[] = []
     const view = render(<Desk label="Planner" sessionId="s1" boardOpen={false} chat={<Entry entry={entry(holder)} />} board={(aim) => { aims.push(aim); return <div>Drawing</div> }} />)
-    fireEvent.click(view.container.querySelector('[data-turn="message"] [aria-expanded]') as HTMLElement)
+    fireEvent.click(view.container.querySelector('[data-turn="said"] [aria-expanded]') as HTMLElement)
     return { view, aims }
   }
 

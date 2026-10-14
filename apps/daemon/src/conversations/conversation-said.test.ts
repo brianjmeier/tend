@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import { withQueuedSaid, withSaidAfter, withSaidRows, type ConversationRow, type KeptTurns, type SaidReading } from "./conversation-state"
 import { mailDeliveryMessage } from "../sessions/mail-delivery"
-import { commentBatchMessage, commentReplyMessage } from "../sessions/board-comments"
+import { commentBatchMessage, commentReplyMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import { saidPreviewOf } from "./conversation-pages"
 import { sentTurnKey, spokenTurnKey, type Said, type SentTurn, type Speaker } from "../../../../packages/protocol/src/conversation-pages"
 import { claudeCodeTransport } from "../../../../packages/tend/src/claude-code-transport"
@@ -213,5 +213,37 @@ describe("the mark survives each program's own record of the turn", () => {
   test("Pi", () => {
     const lines = [MAIL, BRIEF].map((content, at) => ({ type: "message", id: `u${at}`, parentId: at === 0 ? null : `u${at - 1}`, message: { role: "user", content } }))
     expect(stamped(piTransport().transcript!.select(lines, { limit: 10 }).items)).toEqual(expected)
+  })
+})
+
+describe("board comments the person sent are never read as a message, in each program's own record", () => {
+  const BOARD = "b-e2eb53f4-3c8a-42c6-962d-cd5546343032"
+  const board = { name: "Board 1", revision: 14, shapes: [{ id: "api", kind: "html", x: 0, y: 0, w: 10, h: 10, html: "" }] } as never
+  const comment = (index: number, extra: Partial<BoardComment>): BoardComment => ({
+    id: `bc-${index}`, target: { shape: "api", element: { selector: `#c-${index}`, text: "Needs your attention: (one) \"two\", three" }, at: { x: 1, y: 1 } },
+    author: "user", body: `1. no worry, gpt-6 for now.\n2. zoom in here.\n\nWhy is this ${index} here?`, state: "sent", revision: 2, createdAt: "2026-10-14T00:00:00.000Z", ...extra,
+  })
+  const comments = Array.from({ length: 8 }, (_, index) => comment(index, index % 2 === 0 ? { edited: { selector: `#c-${index}`, before: "A, B", after: "A" } } : {}))
+  const batch = commentBatchMessage({ owner: { session: "sess-7d128ce2-4a44" }, boardId: BOARD, board, comments })
+  const reply = commentReplyMessage({ owner: { session: "sess-7d128ce2-4a44" }, boardId: BOARD, board, comment: comments[0]!, body: "Yes.\n\nAnd the other one." })
+  const turns = [batch, reply].map((body, at) => mailDeliveryMessage([letter(at + 1, { kind: "user" }, body)], callsignOf))
+  const kinds = (rows: readonly ConversationRow[]) =>
+    withSaidRows(NO_TURNS, rows, 0).map(row => row.said?.letters.map(each => [each.from.kind, each.content.kind] as string[]))
+  const expected: string[][][] = [[["user", "board-comments"]], [["user", "board-reply"]]]
+
+  test("Claude Code records the turn as one string", () => {
+    const lines = turns.map((content, at) => ({ type: "user", uuid: `u${at}`, parentUuid: at === 0 ? null : `u${at - 1}`, message: { role: "user", content } }))
+    expect(kinds(claudeCodeTransport().transcript!.select(lines, { limit: 10 }).items)).toEqual(expected)
+  })
+
+  test("Pi records the turn as text parts", () => {
+    const lines = turns.map((text, at) => ({ type: "message", id: `u${at}`, parentId: at === 0 ? null : `u${at - 1}`, timestamp: "2026-10-14T19:11:15.322Z", message: { role: "user", content: [{ type: "text", text }], timestamp: 1792005075303 } }))
+    expect(kinds(piTransport().transcript!.select(lines, { limit: 10 }).items)).toEqual(expected)
+  })
+
+  test("every comment keeps its place and words", () => {
+    const content = withSaid(NO_TURNS, { item: user(turns[0]!) }).said?.letters[0]?.content
+    expect(content?.kind === "board-comments" ? content.comments.map(each => [each.id, each.element?.selector, each.body]) : content)
+      .toEqual(comments.map(each => [each.id, each.target.element?.selector, each.body]))
   })
 })

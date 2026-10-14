@@ -9,7 +9,7 @@ import type { CommentBoard, LetterComment } from "../../../protocol/src/board-co
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { SessionChip, useChatSessionRefs } from "../chat/chat-session-refs"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, MessageHeading, MessageTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, FoldedHeading, FoldedTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
 import { useDeskAim } from "../../../kit/src/desk"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
@@ -80,20 +80,20 @@ function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly wait
   const toggle = () => setOpen((held) => !held)
   const word = waiting ? "waiting" : null
   const provenance = provenanceOf(letter.mail)
-  const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-message-provenance="">{provenance}</p>
+  const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-said-provenance="">{provenance}</p>
   const content = letter.content
   switch (content.kind) {
     case "words":
       return (
-        <MessageTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
           <Markdown text={content.body} />
           {stamp}
-        </MessageTurn>
+        </FoldedTurn>
       )
     case "board-comments":
       return (
-        <MessageTurn icon="shapes" verb={`${counted(content.comments.length, "comment")} on`} party={<BoardName board={content.board} />} gist={gistOf(content.comments[0]?.body ?? "")} word={word} open={open} onToggle={toggle}>
-          <ol className="my-1 flex list-none flex-col gap-2 p-0" data-message-comments="">
+        <FoldedTurn icon="shapes" verb={`${counted(content.comments.length, "comment")} on`} party={<BoardName board={content.board} />} gist={gistOf(content.comments[0]?.body ?? "")} word={word} open={open} onToggle={toggle}>
+          <ol className="my-1 flex list-none flex-col gap-2 p-0" data-said-comments="">
             {content.comments.map((comment) => (
               <li key={comment.id} className="flex min-w-0 flex-col gap-0.5">
                 <CommentPlace board={content.board} comment={comment} />
@@ -102,16 +102,16 @@ function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly wait
             ))}
           </ol>
           {stamp}
-        </MessageTurn>
+        </FoldedTurn>
       )
     case "board-reply":
       return (
-        <MessageTurn icon="shapes" verb="Reply on" party={<BoardName board={content.board} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="shapes" verb="Reply on" party={<BoardName board={content.board} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
           <CommentPlace board={content.board} comment={content.comment} />
           <p className="my-1 text-meta text-muted">{content.comment.body}</p>
           <Markdown text={content.body} />
           {stamp}
-        </MessageTurn>
+        </FoldedTurn>
       )
   }
 }
@@ -249,7 +249,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"
   const sent = sentMailOf(tool)
-  const headingFallback = sent !== null ? <MessageHeading icon="send" verb="Message to" party={<SessionParty name={sent.to} />} gist={gistOf(sent.body)} /> : <>
+  const headingFallback = sent !== null ? <FoldedHeading icon="send" verb="Message to" party={<SessionParty name={sent.to} />} gist={gistOf(sent.body)} /> : <>
     <span className="shrink-0"><Icon name="wrench" size={12} /></span>
     <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
     <span className="min-w-0 truncate font-mono text-fact text-faint">{tool.toolCallId}</span>

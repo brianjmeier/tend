@@ -15,7 +15,7 @@ import {
 } from "../../../../packages/boards/src/board-comments"
 import { boardElementSelector, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
 import { boardShapeBox } from "../../../../packages/boards/src/board-layout"
-import { TEND_BOARD_COMMENTS_HEADER } from "../../../../packages/tend/src/agent-guidance"
+import { commentBatchMessage, commentReplyMessage } from "../../../../packages/protocol/src/board-comment-letters"
 import {
   decodeTendToolInput,
   type BoardCommentDraftAnswer,
@@ -93,81 +93,12 @@ const replaceComment = (board: BoardRecord, next: BoardComment): BoardComment[] 
 const isMeasuredBox = (box: BoardCommentBox, withArea: boolean): boolean =>
   [box.x, box.y, box.w, box.h].every(Number.isFinite) && (withArea ? box.w > 0 && box.h > 0 : box.w >= 0 && box.h >= 0)
 
-const quoted = (text: string): string => JSON.stringify(text)
-
-const holderWords = (owner: BoardOwnerRef): { address: BoardOwnerRef; holder: string } =>
-  "station" in owner
-    ? { address: { station: owner.station }, holder: `station ${owner.station}` }
-    : { address: { session: owner.session }, holder: `session ${owner.session}` }
-
-const shapeKindOf = (board: BoardRecord, shapeId: string): string =>
-  board.shapes.find((candidate) => candidate.id === shapeId)?.kind ?? "removed"
-
-const REPLY_RECALL_CHARS = 160
-const recalled = (body: string): string => {
-  const line = body.replace(/\s+/g, " ").trim()
-  return line.length <= REPLY_RECALL_CHARS ? line : `${line.slice(0, REPLY_RECALL_CHARS - 1)}…`
-}
-
 const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
   caller.kind === "agent"
     ? { session: caller.sessionId }
     : caller.kind === "station"
       ? { station: caller.stationId }
       : "user"
-
-export const commentBatchMessage = (options: {
-  readonly owner: BoardOwnerRef
-  readonly boardId: string
-  readonly board: BoardRecord
-  readonly comments: readonly BoardComment[]
-}): string => {
-  const { owner, boardId, board, comments } = options
-  const { address, holder } = holderWords(owner)
-  const named = board.name === undefined || board.name === "" ? "" : ` (${quoted(board.name)})`
-  const count = `${comments.length} comment${comments.length === 1 ? "" : "s"}`
-  const call = JSON.stringify({ ...address, board: boardId, comment: "<id>" })
-  const lines = [
-    `${TEND_BOARD_COMMENTS_HEADER} ${count} on board ${quoted(boardId)}${named} of ${holder}; the drawing is at revision ${board.revision}.`,
-    `Reply or resolve each by its id: board.comments.reply / board.comments.resolve with ${call}.`,
-  ]
-  comments.forEach((comment, index) => {
-    const entry = [`${index + 1}. ${comment.id} · shape ${quoted(comment.target.shape)} (${shapeKindOf(board, comment.target.shape)}) · made at revision ${comment.revision}`]
-    const element = comment.target.element
-    if (element !== undefined) {
-      entry.push(`   element: ${element.selector}`)
-      if (element.text !== "") entry.push(`   text: ${quoted(element.text)}`)
-    }
-    if (comment.edited !== undefined) entry.push(`   edited: ${JSON.stringify(comment.edited)}`)
-    if (comment.marked !== undefined) entry.push(`   marked: ${JSON.stringify(comment.marked)}`)
-    entry.push(...comment.body.split("\n").map((line) => `   ${line}`))
-    lines.push(entry.join("\n"))
-  })
-  return lines.join("\n\n")
-}
-
-export const commentReplyMessage = (options: {
-  readonly owner: BoardOwnerRef
-  readonly boardId: string
-  readonly board: BoardRecord
-  readonly comment: BoardComment
-  readonly body: string
-}): string => {
-  const { owner, boardId, board, comment, body } = options
-  const { address, holder } = holderWords(owner)
-  const kind = shapeKindOf(board, comment.target.shape)
-  const call = JSON.stringify({ ...address, board: boardId, comment: comment.id })
-  const element = comment.target.element === undefined ? "" : ` · element: ${comment.target.element.selector}`
-  return [
-    `${TEND_BOARD_COMMENTS_HEADER} The person replied under comment ${comment.id} on board ${quoted(boardId)} of ${holder}; the drawing is at revision ${board.revision}.`,
-    `Reply or resolve it by its id: board.comments.reply / board.comments.resolve with ${call}.`,
-    [
-      `${comment.id} · shape ${quoted(comment.target.shape)} (${kind})${element} · their comment: ${quoted(recalled(comment.body))}`,
-      ...body.split("\n").map((line) => `   ${line}`),
-    ].join("\n"),
-  ].join("\n\n")
-}
-
 
 export const createBoardComments = (options: {
   writer: StateWriter

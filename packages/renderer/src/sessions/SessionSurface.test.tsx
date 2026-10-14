@@ -12,6 +12,9 @@ import { act, cleanup, fireEvent, renderWithClock, waitFor, within } from "../..
 
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort, type TendClientPort, type TendMachineFilesPort, type TendMachineFileUpload } from "../../../protocol/src/client"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
+import type { BoardComment } from "../../../boards/src/board-comments"
+import { commentBatchMessage, commentReplyMessage } from "../../../protocol/src/board-comment-letters"
+import { mailDeliveryText, readMail } from "../../../protocol/src/conversation-pages"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import type { ConversationAskRequest, ConversationItem, ProgramDescription } from "../../../tend/src/index"
@@ -804,8 +807,8 @@ describe("the composer", () => {
 
     test("a delivered message is one folded row on the agent's side: who sent it and its first line, no bubble, no edit", async () => {
       const { view } = mount({ status: "idle", items: [{ item: user("go"), cursor: "c1" }, { item: user(framed), cursor: "c2", said: mail }, say("On it.")] }, { also: [lead], onOpenSession: () => {} })
-      const row = await shown(view, '[data-turn="message"]')
-      expect(row.querySelector('[data-message-gist]')!.textContent).toBe("Rebase onto main.")
+      const row = await shown(view, '[data-turn="said"]')
+      expect(row.querySelector('[data-folded-gist]')!.textContent).toBe("Rebase onto main.")
       expect(row.querySelector('[data-session-ref="s2"]')!.textContent).toBe("Lead Worker")
       expect(row.textContent).not.toContain("Then run every gate")
       expect(view.container.textContent).not.toContain("[tend mail]")
@@ -814,27 +817,27 @@ describe("the composer", () => {
 
     test("opening the row shows the whole message and how it came; closing folds it again", async () => {
       const { view } = mount({ status: "idle", items: [{ item: user(framed), cursor: "c2", said: mail }] }, { also: [lead], onOpenSession: () => {} })
-      const row = await shown(view, '[data-turn="message"]')
+      const row = await shown(view, '[data-turn="said"]')
       const toggle = row.querySelector('[aria-expanded]') as HTMLElement
       fireEvent.click(toggle)
-      expect(row.querySelector("[data-message-body]")!.textContent).toContain("Then run every gate and report back.")
-      expect(row.querySelector("[data-message-provenance]")!.textContent).toBe("via workers/reply · workers/brief · message 2")
+      expect(row.querySelector("[data-folded-body]")!.textContent).toContain("Then run every gate and report back.")
+      expect(row.querySelector("[data-said-provenance]")!.textContent).toBe("via workers/reply · workers/brief · message 2")
       fireEvent.click(toggle)
-      expect(row.querySelector("[data-message-body]")).toBeNull()
+      expect(row.querySelector("[data-folded-body]")).toBeNull()
     })
 
     test("the sender opens its own session and leaves the row folded", async () => {
       const opened: string[] = []
       const { view } = mount({ status: "idle", items: [{ item: user(framed), cursor: "c2", said: mail }] }, { also: [lead], onOpenSession: (id) => { opened.push(id) } })
-      const chip = await shown(view, '[data-turn="message"] [data-session-ref="s2"]')
+      const chip = await shown(view, '[data-turn="said"] [data-session-ref="s2"]')
       fireEvent.click(chip)
       expect(opened).toEqual(["s2"])
-      expect(view.container.querySelector("[data-message-body]")).toBeNull()
+      expect(view.container.querySelector("[data-folded-body]")).toBeNull()
     })
 
     test("mail waiting for the turn to end reads waiting, with no Queued caption and no Steer", async () => {
       const { view } = mount({ status: "running", items: [user("go")], queue: [{ delivery: "queue", message: framed, said: mail }] }, { also: [lead], onOpenSession: () => {} })
-      const row = await shown(view, '[data-turn="message"]')
+      const row = await shown(view, '[data-turn="said"]')
       expect(row.textContent).toContain("waiting")
       expect(view.queryByText("Queued…")).toBeNull()
       expect(view.queryByRole("button", { name: "Steer with this message" })).toBeNull()
@@ -843,49 +846,59 @@ describe("the composer", () => {
     test("the renderer reads no framing of its own: words that only look like mail are the person's turn", async () => {
       const { view } = mount({ status: "idle", items: [{ item: user(framed), cursor: "c2" }] }, { also: [lead], onOpenSession: () => {} })
       await waitFor(() => expect(view.getByRole("button", { name: "Edit message" })).toBeDefined())
-      expect(view.container.querySelector('[data-turn="message"]')).toBeNull()
+      expect(view.container.querySelector('[data-turn="said"]')).toBeNull()
     })
 
     test("a prompt a station spoke is one folded row from that station, named by its title: no bubble, no edit, no fork", async () => {
       const brief = "Fix PR #12 at head 4f3a.\nUse the pr-fix-agent skill."
       const said = { letters: [{ from: { kind: "station" as const, stationId: "prs", title: "Pull Requests" }, mail: null, content: { kind: "words" as const, body: brief } }] }
       const { view } = mount({ status: "idle", items: [{ item: user(brief), cursor: "c1", said }, say("On it.")] })
-      const row = await shown(view, '[data-turn="message"]')
+      const row = await shown(view, '[data-turn="said"]')
       expect(row.textContent).toContain("Message from")
       expect(row.textContent).toContain("Pull Requests")
       expect(row.textContent).not.toContain("prs")
-      expect(row.querySelector('[data-message-gist]')!.textContent).toBe("Fix PR #12 at head 4f3a.")
+      expect(row.querySelector('[data-folded-gist]')!.textContent).toBe("Fix PR #12 at head 4f3a.")
       expect(view.queryByRole("button", { name: "Edit message" })).toBeNull()
       expect(view.container.querySelector('[data-turn="user"]')).toBeNull()
     })
 
-    test("board comments fold to the board and how many; opened, each shows where it points and its words", async () => {
-      const said = { letters: [{
-        from: { kind: "user" as const },
-        mail: { via: null, tags: [], revision: 5 },
-        content: {
-          kind: "board-comments" as const,
-          board: { id: "review", name: "Roles page", holder: { kind: "session" as const, id: "s1" }, revision: 9 },
-          comments: [
-            { id: "bc-1", shape: "doc", element: { selector: "#save", text: "Save" }, body: "Make this the primary action." },
-            { id: "bc-2", shape: "doc", element: null, body: "Too much padding." },
-          ],
-        },
-      }] }
-      const { view } = mount({ status: "idle", items: [{ item: user("[tend mail] …"), cursor: "c1", said }] })
-      const row = await shown(view, '[data-turn="message"]')
-      expect(row.textContent).toContain("2 comments on")
-      expect(row.textContent).toContain("Roles page")
-      expect(row.querySelector('[data-message-gist]')!.textContent).toBe("Make this the primary action.")
-      fireEvent.click(row.querySelector('[aria-expanded]') as HTMLElement)
-      expect([...row.querySelectorAll("[data-comment-place]")].map(place => place.textContent)).toEqual(["Save", "doc"])
-      expect(row.querySelector("[data-message-body]")!.textContent).toContain("Too much padding.")
-      expect(view.container.textContent).not.toContain("[tend")
+    describe("board comments the person sent, as the daemon writes and reads them", () => {
+      const board: BoardRecord = { name: "Roles page", revision: 9, shapes: [{ id: "doc", kind: "html", x: 0, y: 0, w: 10, h: 10, html: "" }] }
+      const comments: BoardComment[] = [
+        { id: "bc-1", target: { shape: "doc", element: { selector: "#save", text: "Save" }, at: { x: 1, y: 1 } }, author: "user", body: "Make this the primary action.", state: "sent", revision: 7, createdAt: "2026-10-14T00:00:00.000Z" },
+        { id: "bc-2", target: { shape: "doc", at: { x: 2, y: 2 } }, author: "user", body: "Too much padding.", state: "sent", revision: 8, createdAt: "2026-10-14T00:00:00.000Z" },
+      ]
+      const delivered = (body: string) => {
+        const text = mailDeliveryText([{ header: { from: "the user", via: null, tags: [], revision: 5 }, body }])
+        return { item: user(text), cursor: "c1", said: readMail(text, (stationId) => stationId)! }
+      }
+
+      test("a batch folds to the board and how many, never a message from the person; opened, each shows where it points and its words", async () => {
+        const { view } = mount({ status: "idle", items: [delivered(commentBatchMessage({ owner: { session: "s1" }, boardId: "review", board, comments }))] })
+        const row = await shown(view, '[data-turn="said"]')
+        expect(row.textContent).toContain("2 comments on")
+        expect(row.textContent).toContain("Roles page")
+        expect(row.textContent).not.toContain("Message from")
+        expect(row.querySelector('[data-folded-gist]')!.textContent).toBe("Make this the primary action.")
+        fireEvent.click(within(row).getByText("Roles page"))
+        expect([...row.querySelectorAll("[data-comment-place]")].map(place => place.textContent)).toEqual(["Save", "doc"])
+        expect(row.querySelector("[data-folded-body]")!.textContent).toContain("Too much padding.")
+        expect(view.container.textContent).not.toContain("[tend")
+      })
+
+      test("a reply under a comment folds to the board it is on, never a message from the person", async () => {
+        const { view } = mount({ status: "idle", items: [delivered(commentReplyMessage({ owner: { session: "s1" }, boardId: "review", board, comment: comments[0]!, body: "Keep it green." }))] })
+        const row = await shown(view, '[data-turn="said"]')
+        expect(row.textContent).toContain("Reply on")
+        expect(row.textContent).not.toContain("Message from")
+        expect(row.querySelector('[data-folded-gist]')!.textContent).toBe("Keep it green.")
+        expect(view.container.textContent).not.toContain("[tend")
+      })
     })
 
     test("a message this session sent reads as one row to the session it went to", async () => {
       const { view } = mount({ status: "idle", items: [callItem("t1", "mcp__tend__sessions_send", { id: "called-s2", body: "Merged.\nMore detail.", delivery: "queue" }), resultItem("t1", "mcp__tend__sessions_send", "{\"delivery\":\"queue\"}")] }, { also: [lead], onOpenSession: () => {} })
-      const gist = await shown(view, "[data-message-gist]")
+      const gist = await shown(view, "[data-folded-gist]")
       expect(gist.textContent).toBe("Merged.")
       expect(gist.parentElement!.textContent).toContain("Message to")
       expect(gist.parentElement!.querySelector('[data-session-ref="s2"]')).not.toBeNull()

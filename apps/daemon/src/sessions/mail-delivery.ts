@@ -11,7 +11,7 @@ import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
 import { messageOf } from "../../../../packages/protocol/src/errors"
-import { MAIL_DELIVERY_HEADER, mailHeaderLine } from "../../../../packages/protocol/src/conversation-pages"
+import { mailDeliveryText, type MailHeader } from "../../../../packages/protocol/src/conversation-pages"
 
 export type HandedMail = { readonly spoken: Promise<void> }
 
@@ -35,24 +35,20 @@ const spokenAuthor = (from: MessageAuthor, callsignOf: (sessionId: string) => st
       ? `station ${from.stationId}`
       : "the user"
 
-const headerOf = (message: SessionMessage, callsignOf: (sessionId: string) => string): string => {
+const headerOf = (message: SessionMessage, callsignOf: (sessionId: string) => string): MailHeader => {
   const via = message.meta.via
-  return mailHeaderLine({
+  return {
     from: spokenAuthor(message.from, callsignOf),
     via: via === undefined ? null : via.action === undefined ? via.stationId : `${via.stationId}/${via.action}`,
     tags: via === undefined ? [] : (message.meta.tags ?? []).map((tag) => `${via.stationId}/${tag}`),
     revision: message.revision,
-  })
+  }
 }
 
 export const mailDeliveryMessage = (
   messages: readonly SessionMessage[],
   callsignOf: (sessionId: string) => string,
-): string =>
-  [
-    `${MAIL_DELIVERY_HEADER} Coordination messages delivered to this session — not ordinary human chat in this conversation.`,
-    ...messages.map((message) => `${headerOf(message, callsignOf)}\n${message.body}`),
-  ].join("\n\n")
+): string => mailDeliveryText(messages.map((message) => ({ header: headerOf(message, callsignOf), body: message.body })))
 
 const deliveryOf = (messages: readonly SessionMessage[]): MessageDelivery =>
   messages.some((message) => message.meta.delivery === "steer") ? "steer" : "queue"

@@ -5,6 +5,7 @@ import {
   type KeyboardEvent,
   type ReactNode,
   type Ref,
+  type SyntheticEvent,
 } from "react"
 
 import { cx } from "./cx"
@@ -100,24 +101,28 @@ export function Trace({
   )
 }
 
-/** The heading of one message the person did not write: what it is, the
- *  other party, and its first line. */
-export function MessageHeading({ icon, verb, party, gist }: { readonly icon: IconName; readonly verb: string; readonly party: ReactNode; readonly gist: string }) {
+const keepToParty = (event: SyntheticEvent): void => {
+  if (event.target instanceof Element && event.target.closest("a, button") !== null) event.stopPropagation()
+}
+
+/** The heading of a folded row: what it is (a message, board comments, a
+ *  reply), the other party or the board, and its first line. */
+export function FoldedHeading({ icon, verb, party, gist }: { readonly icon: IconName; readonly verb: string; readonly party: ReactNode; readonly gist: string }) {
   return (
     <>
       <span className="shrink-0"><Icon name={icon} size={12} /></span>
       <span className="shrink-0 whitespace-nowrap font-medium">{verb}</span>
-      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center [&>*]:max-w-full" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>{party}</span>
-      <span className="min-w-0 truncate text-faint" data-message-gist="">{gist}</span>
+      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center [&>*]:max-w-full" onClick={keepToParty} onKeyDown={keepToParty}>{party}</span>
+      <span className="min-w-0 truncate text-faint" data-folded-gist="">{gist}</span>
     </>
   )
 }
 
-/** One message somebody other than the person said into this session —
- *  another session, a station, Tend, or the person's own board comments: a
- *  trace row on the agent's side, folded to its heading; the whole message
- *  only when opened. Never the person's own turn. */
-export function MessageTurn({
+/** One thing somebody other than the person put into this session — a
+ *  message from another session, a station or Tend, or the person's own board
+ *  comments: a trace row on the agent's side, folded to its heading; the
+ *  whole of it only when opened. Never the person's own turn. */
+export function FoldedTurn({
   icon,
   verb,
   party,
@@ -137,16 +142,16 @@ export function MessageTurn({
   readonly children: ReactNode
 }) {
   return (
-    <div className="my-1 min-w-0" data-turn="message">
+    <div className="my-1 min-w-0" data-turn="said">
       <Trace
         kind="message"
         label={verb}
-        heading={<MessageHeading icon={icon} verb={verb} party={party} gist={gist} />}
+        heading={<FoldedHeading icon={icon} verb={verb} party={party} gist={gist} />}
         {...(word === null ? {} : { word })}
         open={open}
         onToggle={onToggle}
       >
-        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-message-body="">
+        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-folded-body="">
           {children}
         </div>
       </Trace>

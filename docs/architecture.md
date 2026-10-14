@@ -983,7 +983,7 @@ program switch's) keep the `said` and `turn` stamped where they were said,
 since the records that told live with the history they came from. The
 renderer draws only
 from that stamp: one folded trace row per letter on the agent's side
-(`MessageTurn`: `Message from <party>` and the first line, or
+(`FoldedTurn`: `Message from <party>` and the first line, or
 `N comments on <board>` whose opened comments each open the Desk's board on
 the element they point at; `waiting` while queued), never the user's
 right-aligned turn, no fork pencil, no Queued or Steer. Such a turn is never

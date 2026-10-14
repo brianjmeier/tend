@@ -44,7 +44,15 @@ export const mailHeaderLine = (header: MailHeader): string =>
     `message ${header.revision}`,
   ].join(" · ")
 
-const MAIL_HEADER_LINE = /^from (session \S+|station \S+|the user)(?: · via (\S+))?(?: · tags (\S+(?: \S+)*))? · message (\d+)$/
+/** The one turn Tend hands a program for messages waiting in its mailbox;
+ *  `readMail` reads it back. */
+export const mailDeliveryText = (messages: readonly { readonly header: MailHeader; readonly body: string }[]): string =>
+  [
+    `${MAIL_DELIVERY_HEADER} Coordination messages delivered to this session — not ordinary human chat in this conversation.`,
+    ...messages.map(({ header, body }) => `${mailHeaderLine(header)}\n${body}`),
+  ].join("\n\n")
+
+const MAIL_HEADER_LINE =/^from (session \S+|station \S+|the user)(?: · via (\S+))?(?: · tags (\S+(?: \S+)*))? · message (\d+)$/
 
 const parsedHeader = (line: string): MailHeader | null => {
   const match = MAIL_HEADER_LINE.exec(line)

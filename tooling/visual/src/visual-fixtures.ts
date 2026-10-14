@@ -11,7 +11,8 @@ import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops
 import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
 import type { BoardOp } from "../../../packages/tend/src/index"
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram } from "../../../packages/protocol/src/agents-wire"
-import type { Letter, Said } from "../../../packages/protocol/src/conversation-pages"
+import { mailDeliveryText, readMail, type Letter, type Said } from "../../../packages/protocol/src/conversation-pages"
+import { commentBatchMessage } from "../../../packages/protocol/src/board-comment-letters"
 import type {
   FakeTendClient,
   FakeTendClientOptions,
@@ -681,19 +682,23 @@ const SAFETY_MAIL: Said = { letters: [{
   mail: { via: null, tags: ["safety/check"], revision: 6 },
   content: { kind: "words", body: "Check sess-fixer's last command: `git push --force` on a branch another worker holds.\n\nRefused; ask before pushing over someone else's work." },
 }] }
-const ROLES_COMMENTS: Said = { letters: [{
-  from: { kind: "user" },
-  mail: { via: null, tags: [], revision: 4 },
-  content: {
-    kind: "board-comments",
-    board: { id: "review", name: "Roles page", holder: { kind: "session", id: "sess-fixer" }, revision: 12 },
+const rolesComment = (id: string, shape: string, element: { selector: string; text: string } | null, body: string, revision: number): BoardComment => ({
+  id, target: { shape, ...(element === null ? {} : { element }), at: { x: 0, y: 0 } }, author: "user", body, state: "sent", revision, createdAt: "2026-10-14T12:00:00.000Z",
+})
+const ROLES_COMMENTS_TURN = mailDeliveryText([{
+  header: { from: "the user", via: null, tags: [], revision: 4 },
+  body: commentBatchMessage({
+    owner: { session: "sess-fixer" },
+    boardId: "review",
+    board: { name: "Roles page", revision: 12, shapes: [{ id: "page", kind: "html", x: 0, y: 0, w: 640, h: 480, html: "" }, { id: "legend", kind: "text", x: 660, y: 0, text: "Legend" }] },
     comments: [
-      { id: "bc-1", shape: "page", element: { selector: "#save-role", text: "Save role" }, body: "Make this the primary action; it is easy to miss next to Cancel." },
-      { id: "bc-2", shape: "page", element: { selector: "#role-table", text: "Member · Role · Since" }, body: "Too much padding between rows." },
-      { id: "bc-3", shape: "legend", element: null, body: "Drop the legend; the column headers say it." },
+      rolesComment("bc-1", "page", { selector: "#save-role", text: "Save role" }, "Make this the primary action; it is easy to miss next to Cancel.", 10),
+      { id: "bc-2", target: { shape: "page", element: { selector: "#role-table", text: "Member · Role · Since" }, at: { x: 0, y: 0 } }, author: "user", body: "Too much padding between rows.", state: "sent", revision: 11, createdAt: "2026-10-14T12:00:00.000Z", edited: { selector: "#role-since", before: "Since", after: "Member since" } },
+      rolesComment("bc-3", "legend", null, "Drop the legend; the column headers say it.", 12),
     ],
-  },
-}] }
+  }),
+}])
+const ROLES_COMMENTS: Said = readMail(ROLES_COMMENTS_TURN, (stationId) => stationId)!
 const saidChat: TendChatPort = {
   subscribe: (_id, handlers) => {
     queueMicrotask(() => {
@@ -709,7 +714,7 @@ const saidChat: TendChatPort = {
           say("Picking up where I stopped: the enum order is fixed, running the check."),
           userItem("Tighten the header too.\n\n[tend selection]\nboard: review\nhtml page \"Roles page\" at 0,0 640×480"),
           say("Will do after the check."),
-          userItem("comments"),
+          userItem(ROLES_COMMENTS_TURN),
           say("Three comments on the Roles page. Starting with the Save role button."),
           userItem("safety"),
           say("Stopping the force-push; I'll rebase on a branch of my own."),
@@ -719,7 +724,7 @@ const saidChat: TendChatPort = {
         queue: [{ delivery: "queue", message: "push" }],
         program: solProgram,
       })
-      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), comments: ROLES_COMMENTS, safety: SAFETY_MAIL }
+      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs", title: "Pull Requests" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), [ROLES_COMMENTS_TURN]: ROLES_COMMENTS, safety: SAFETY_MAIL }
       handlers.onLine({
         kind: "snapshot",
         state: {
