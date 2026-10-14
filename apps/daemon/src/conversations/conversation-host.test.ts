@@ -9675,9 +9675,9 @@ describe("mail held behind a turn is never lost", () => {
   }
 
   const spokenOnce = async (host: ConversationHost, id: string): Promise<void> => {
-    await until(() => said(host, id).includes("You said:") && said(host, id).includes("your lane failed") ? true : undefined, "the mail spoken")
-    const mailTurns = (host.transcript(id)?.items ?? []).filter(entry => entry.item.role === "user" && JSON.stringify(entry.item.parts).includes("your lane failed"))
-    expect(mailTurns).toHaveLength(1)
+    const mailTurns = () => (host.transcript(id)?.items ?? []).filter(entry => entry.item.role === "user" && JSON.stringify(entry.item.parts).includes("your lane failed"))
+    await until(() => mailTurns().length > 0 && said(host, id).includes("You said:") ? true : undefined, "the mail spoken")
+    expect(mailTurns()).toHaveLength(1)
   }
 
   test("a conversation put to rest mid-turn wakes to the mail it was holding", async () => {
