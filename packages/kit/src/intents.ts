@@ -70,7 +70,7 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
   }
   const stand = (control: string, projection: Projection<Row>): Standing<Row> => {
     const entry: Standing<Row> = { control, projection, isAnswered: false }
-    standing = [...standing, entry]
+    standing = [...standing.filter((other) => other.control !== control), entry]
     failures = withoutFailure(control)
     return entry
   }
@@ -83,6 +83,7 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
       return { kind: "answered", answer: reply }
     } catch (failure) {
       const reason = refusalOf(failure)
+      if (!standing.includes(entry)) return { kind: "refused", reason }
       replace(entry, null)
       failures = new Map(failures).set(entry.control, reason)
       publish()
@@ -123,6 +124,7 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
       holding: held.get(control)?.stand ?? null,
     }),
     run: (control: string, action: string, input: object, projection: Projection<Row>, dispatch: (action: string, input: object) => Promise<object>): Promise<IntentOutcome> => {
+      release(control)
       const entry = stand(control, projection)
       publish()
       return dispatchFor(entry, action, input, dispatch)

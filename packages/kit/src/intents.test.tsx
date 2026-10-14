@@ -103,6 +103,31 @@ describe("the intent ledger", () => {
     expect(intents.project([landed])).toEqual([landed])
   })
 
+  test("a newer press on the same control replaces the older one, so the row ends where the last press asked", async () => {
+    const intents = createIntents<Item>(keyOf)
+    intents.observe([running])
+    const setting = (state: Item["state"]): Projection<Item> => ({ subject: "a", project: (item) => ({ ...item, state }), isSettled: (item) => item === undefined || item.state === state })
+    const first = intents.run("state:a", "set", { state: "stopping" }, setting("stopping"), async () => ({}))
+    const second = intents.run("state:a", "set", { state: "running" }, setting("running"), async () => ({}))
+    await Promise.all([first, second])
+    intents.observe([running])
+    expect(intents.project([running])).toEqual([running])
+    expect(intents.state("state:a")).toEqual({ busy: false, failure: null, holding: null })
+  })
+
+  test("an older press refused after a newer one on the same control says nothing beside it", async () => {
+    const intents = createIntents<Item>(keyOf)
+    intents.observe([running])
+    const older = deferred()
+    const newer = deferred()
+    const first = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), older.dispatch)
+    void intents.run("stop:a", "stop", { id: "a" }, stopping("a"), newer.dispatch)
+    older.reject(new Error("Already stopping."))
+    await first
+    expect(intents.state("stop:a")).toEqual({ busy: true, failure: null, holding: null })
+    expect(intents.project([running])).toEqual([{ ...running, state: "stopping" }])
+  })
+
   test("a press about no row is busy until answered, and a new press clears the last failure", async () => {
     const intents = createIntents<Item>(keyOf)
     const refused = await intents.run("refresh", "refresh", {}, { subject: null, project: (item) => item, isSettled: (_item, isAnswered) => isAnswered }, () => Promise.reject(new Error("GitHub is resting.")))
@@ -139,6 +164,19 @@ describe("a held press", () => {
     expect(intents.state("stop:a").holding).toBeNull()
     clock.advance(60_000)
     expect(daemon.calls).toEqual(["stop"])
+  })
+
+  test("a newer press on the held control takes its place: only the newer one is sent", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const clock = manualClock()
+    const daemon = sent()
+    intents.observe([running])
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    await intents.run("stop:a", "fix", { id: "a" }, queued("a", "fix"), daemon.dispatch)
+    clock.advance(60_000)
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["fix"])
+    expect(intents.project([running])).toEqual([{ ...running, queued: ["fix"] }])
   })
 
   test("undo lets the row go back and nothing is ever sent", async () => {

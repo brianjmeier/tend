@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 
 import { createIntents } from "tend/kit";
 
-import { asDrawn, projectionOf, rowKey } from "./intents";
+import { asDrawn, controlOf, projectionOf, rowKey } from "./intents";
 import { placed, VERB, type Decision, type Row } from "./view";
 
 const row = (overrides: Partial<Row> = {}): Row => ({
@@ -59,7 +59,7 @@ const working = { id: "fix-42", running: true, heldBy: null, checkout: "/tmp/42"
 const pressing = (rows: Row[]) => {
 	const intents = createIntents<Row>(rowKey);
 	intents.observe(rows);
-	const press = (action: string, input: object, answer: () => Promise<object>) => intents.run(`${action}:${String((input as { pr: number }).pr)}`, action, input, projectionOf(rows)(action, input), answer);
+	const press = (action: string, input: object, answer: () => Promise<object>) => intents.run(controlOf(action, (input as { pr: number }).pr), action, input, projectionOf(rows)(action, input), answer);
 	return { intents, press };
 };
 
@@ -158,6 +158,16 @@ describe("optimistic PR work", () => {
 			expect(intents.state("auto-merge:42").failure).toBe("Pull request is in clean status");
 		});
 
+		test("on then off, both taken before a redraw: the row ends off, nothing left saying on", async () => {
+			const { intents, press } = pressing([ready]);
+			await press("auto-merge", { pr: 42, on: true }, async () => ({}));
+			await press("auto-merge", { pr: 42, on: false }, async () => ({}));
+			const off = row({ ...ready, gates: land("none", "auto merge off") });
+			intents.observe([off]);
+			expect(intents.project([off])[0]).toEqual(off);
+			expect(intents.state(controlOf("auto-merge", 42)).busy).toBe(false);
+		});
+
 		test("switching it off says off at once; once GitHub took it, the merge queue's own word stands", async () => {
 			const { intents, press } = pressing([armed]);
 			const receipt = Promise.withResolvers<object>();
@@ -240,6 +250,25 @@ describe("optimistic PR work", () => {
 			expect(intents.project([back])[0]).toEqual(back);
 		});
 
+		test("Mute then Unmute, both taken before a redraw: the row stays where it is, not filed as muted", async () => {
+			const original = row();
+			const { intents, press } = pressing([original]);
+			await press("mute", { pr: 42 }, async () => ({}));
+			await press("unmute", { pr: 42 }, async () => ({}));
+			intents.observe([original]);
+			expect(intents.project([original])[0]).toEqual(original);
+			expect(intents.state(controlOf("mute", 42)).busy).toBe(false);
+		});
+
+		test("Send to Workers for a new fixer keeps it on its way past an older fixer's departure", async () => {
+			const fixing = row({ isMine: true, ...placed("working", "working"), press: "stop", headline: "fixing", session: working, canSendToWorkers: true, departure: { sessionId: "fix-41", by: "person", reason: null, left: true } });
+			const { intents, press } = pressing([fixing]);
+			await press("to-workers", { pr: 42 }, async () => ({}));
+			intents.observe([fixing]);
+			expect(intents.project([fixing])[0]).toMatchObject({ canSendToWorkers: false, departure: { sessionId: "fix-42", left: false } });
+			expect(intents.state(controlOf("to-workers", 42)).busy).toBe(true);
+		});
+
 		test("Send to Workers shows the fixer on its way at once, until the drawn row carries the departure", async () => {
 			const fixing = row({ isMine: true, ...placed("working", "working"), press: "stop", headline: "fixing", session: working, canSendToWorkers: true });
 			const { intents, press } = pressing([fixing]);
@@ -288,7 +317,7 @@ describe("optimistic PR work", () => {
 				const { intents, press } = pressing([asked]);
 				await press(action, input, async () => ({}));
 				intents.observe([]);
-				expect([action, intents.state(`${action}:42`).busy]).toEqual([action, false]);
+				expect([action, intents.state(controlOf(action, 42)).busy]).toEqual([action, false]);
 			}
 		});
 

@@ -1605,6 +1605,19 @@ describe("every press shows at once, however long GitHub takes", () => {
 		expect(within(lineOf(view, 3080)).getByRole("button", { name: "Unmute" })).toBeDefined();
 	});
 
+	test("Unmute pressed while Mute is still on its way takes the row back out of muted at once", () => {
+		const { calls, dispatch } = held();
+		const view = pageOf(drawOf({ now: NOW, repository: "acme/at-once-unmute", prs: [mine(3080, { isApproved: true })] }), dispatch);
+		openMenu(within(lineOf(view, 3080)).getByRole("button", { name: "More on #3080" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Mute" }));
+		const idle = headerOf(view, "idle");
+		if (idle.getAttribute("aria-expanded") === "false") fireEvent.click(idle);
+		fireEvent.click(within(lineOf(view, 3080)).getByRole("button", { name: "Unmute" }));
+		expect(factOf(lineOf(view, 3080))).not.toBe("muted");
+		expect(lineOf(view, 3080).textContent).toContain("unmuting");
+		expect(calls.filter((call) => call.action !== "refresh").map((call) => call.action)).toEqual(["mute", "unmute"]);
+	});
+
 	test("Close says closing on the row at once, once confirmed", () => {
 		const { dispatch } = held();
 		const view = pageOf(drawOf({ now: NOW, repository: "acme/at-once-close", prs: [mine(3080, { isApproved: true })] }), dispatch);

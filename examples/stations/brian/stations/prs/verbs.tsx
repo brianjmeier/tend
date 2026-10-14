@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { Confirm, controlKey, type Controls, menuGroups, type MenuEntry, type MenuItem, Press } from "tend/kit";
 
+import { controlOf } from "./intents";
 import { openOutside, type OpenExternal } from "./lib/open-outside";
 import { PRESS, VERB } from "./view-presentation";
 import type { Row, Verb } from "./view";
@@ -30,7 +31,7 @@ export const hoverVerbsOf = (row: Row): Verb[] => [
 	...(row.canSendToWorkers ? [VERB.toWorkers(row.number)] : []),
 ];
 
-export const verbKey = (verb: Verb, pr: number): string => controlKey(verb.id, String(pr));
+export const verbKey = (verb: Verb, pr: number): string => controlOf(verb.action, pr);
 export const failureOf = (controls: Controls, pr: number) => (verb: Verb): string | undefined => controls.state(verbKey(verb, pr)).failure;
 
 export const runWithWords = (controls: Controls, key: string, action: string, input: object, onSent: (() => void) | undefined): void =>

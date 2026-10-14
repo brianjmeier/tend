@@ -1,10 +1,13 @@
 
-import { untilAnswered, type Projection } from "tend/kit";
+import { controlKey, untilAnswered, type Projection } from "tend/kit";
 
 import { placed } from "./view-presentation";
 import type { Choice, Gate, Row } from "./view";
 
 export const rowKey = (row: Row): string => String(row.number);
+
+const CONTROL_OF: Readonly<Record<string, string>> = { unmute: "mute" };
+export const controlOf = (action: string, pr: number): string => controlKey(CONTROL_OF[action] ?? action, String(pr));
 
 const outcomeOf = (row: Row) => JSON.stringify([row.question, row.draft]);
 const hasStartedSince = (row: Row, asked: Row) =>
@@ -93,7 +96,7 @@ const unmuting = (asked: Row): Projection<Row> => ({
 const sendingToWorkers = (asked: Row, sessionId: string): Projection<Row> => ({
 	subject: rowKey(asked),
 	project: (row) => ({ ...row, canSendToWorkers: false, departure: { sessionId, by: "person", reason: null, left: false } }),
-	isSettled: settledBy(asked, (row) => row.departure !== null || !row.canSendToWorkers),
+	isSettled: settledBy(asked, (row) => row.departure?.sessionId === sessionId || !row.canSendToWorkers),
 });
 
 const closing = (asked: Row): Projection<Row> => ({
