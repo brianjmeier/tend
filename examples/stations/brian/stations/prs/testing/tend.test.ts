@@ -32,3 +32,16 @@ test("a wall of prose is refused by the bound even with its ask drawn, which no 
   await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "needs-brian", questions: [wall] })).rejects.toThrow("one glance at the decision, at most 140 characters");
   expect(tend.seen().find((seen) => seen.number === 1)).toMatchObject({ plate: "needsYou", headline: expect.stringContaining("report refused · asks a") });
 });
+
+test("a report from a session no pull request remembers is refused, as the worker's own call is, and nothing settles", async () => {
+  const tend = await tendOf({ prs: [{ number: 1, author: ME, ci: "failing" }] });
+  await expect(tend.reports.fix("sess-9", { pr: 1, verdict: "already-fixed" })).rejects.toThrow("No pull request remembers session sess-9");
+  await tend.tick();
+  expect(tend.seen().find((seen) => seen.number === 1)?.headline).not.toContain("report");
+});
+
+test("a report naming an assignment the station does not know is refused, and the row shows the refusal", async () => {
+  const tend = await fixer();
+  await expect(tend.reports.fix("sess-1", { pr: 1, verdict: "already-fixed", assignmentId: "assignment-404" })).rejects.toThrow("The report");
+  expect(tend.seen().find((seen) => seen.number === 1)).toMatchObject({ headline: expect.stringContaining("report refused") });
+});

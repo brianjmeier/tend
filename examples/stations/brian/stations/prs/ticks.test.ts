@@ -420,7 +420,7 @@ test("a fixer reaped at the ceiling releases the self-review suspension", async 
 	const reassigned = /assignmentId: "(\d+)"/.exec(spoken(tend).at(-1)!.words)![1];
 	expect(reassigned).not.toBe("1");
 	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
-	await tend.reports.fix("sess-1", { pr: 3670, assignmentId: "1", verdict: "already-fixed" });
+	await expect(tend.reports.fix("sess-1", { pr: 3670, assignmentId: "1", verdict: "already-fixed" })).rejects.toThrow("names a stale assignment");
 	await tend.tick();
 	expect(waits()).toBe(`self-review waits: fix owed (assignment ${reassigned})`);
 });

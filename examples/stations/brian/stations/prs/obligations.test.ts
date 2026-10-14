@@ -320,7 +320,7 @@ test("a report credits only the debt captured before work began; delayed A after
   expect(assignmentA).not.toBe(assignmentB)
   await tend.reboot()
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: assignmentA })
-  await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: null })
+  await expect(tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed", assignmentId: null })).rejects.toThrow("needs a known assignment")
   await tend.tick()
   await tend.tick()
   expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["thread:thread-1:comment-1"])

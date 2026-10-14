@@ -2,10 +2,10 @@
 import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session } from "../memory"
-import { askIsDrawn } from "../ask-board"
-import { reportInput, reportOnto, type OptionInput } from "../report"
+import { reportInput, type OptionInput } from "../report"
+import { reportAction, type ReportCalled, type ReportTend } from "../report-action"
 import { begin, complete, emptyLedger } from "../lib/rules-engine"
-import { GitHubRateLimited, makeStore, type Sender } from "../store"
+import { GitHubRateLimited, makeStore, type Sender, type Store } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { pageOf } from "../page"
@@ -647,6 +647,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     mailbox.set(session, [...(mailbox.get(session) ?? []), { id: String(++reportSequence), report }])
   }
 
+  const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), unreadable: null })
+  const stationTend: ReportTend = { board: boards.board, draw: async () => {} }
+  const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })
+
   const file = async (session: string, report: ReportInput, assigned?: string | null) => {
     const assignmentId = assigned === null ? undefined : assigned ?? assignmentBySession.get(session)
     const target = store.subjectOfSession(session)
@@ -656,8 +660,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     let phase = report.phase
     if (phase === undefined && binding?.phase === "drafted" && report.kind === "reviewed") phase = "continuation"
     if (phase === undefined && released?.by === "fix" && (report.kind === "pushed" || report.kind === "ready" || report.kind === "question" || report.kind === "failed")) phase = "continuation"
-    const settled = await reportOnto({ actions: { refuse: async (pr: number, why: string) => { if (target !== null) await store.actions.refuse(pr, why) } } }, target?.pr ?? 0, { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) }, target?.lane ?? null, { canGuide: store.canGuide, askDrawn: () => askIsDrawn(boards.board.read, session) })
-    hold(session, settled)
+    await reportsAction.run(stationTend, { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) }, { caller: { kind: "agent", sessionId: session } })
   }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {
@@ -685,7 +688,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     boardPatches: () => boards.patches,
     monitorFailures: () => monitorFailures,
     readings: () => monitor.readingsOf(store.listed()),
-    draw: (): PrsDraw => ({ rows: store.rows(), projects: store.projectsOf(store.rows()), readings: monitor.readingsOf(store.listed()), switches: store.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - store.read().refreshedAt, restingUntil: store.restingUntil(), unreadable: null }),
+    draw: (): PrsDraw => drawOf(store),
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },

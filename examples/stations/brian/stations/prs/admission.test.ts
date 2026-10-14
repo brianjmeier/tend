@@ -26,8 +26,7 @@ test("a Fix assignment cannot file a GitHub review or claim review credit", asyn
   await tend.press.fix(n)
   await tend.tick()
   const assignment = tend.explain(n).lanes.fix.assigned[0]!.assignmentIds[0]!
-  expect(tend.reportAdmission("sess-1", reviewed(assignment, "initial", true))).toMatchObject({ kind: "refused", why: expect.stringContaining("cannot file reviewed from the fix assignment") })
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment })
+  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: assignment })).rejects.toThrow("cannot file reviewed from the fix assignment")
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])
@@ -37,8 +36,7 @@ test("a Fix assignment cannot file a GitHub review or claim review credit", asyn
 
 test("a held reviewer cannot bypass the person's Post by filing a landing continuation", async () => {
   const { tend, assignment } = await heldReviewer()
-  expect(tend.reportAdmission("sess-1", reviewed(assignment, "continuation", true))).toMatchObject({ kind: "refused", why: expect.stringContaining("only the person's Post") })
-  await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, phase: "continuation" })
+  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: assignment, phase: "continuation" })).rejects.toThrow("only the person's Post")
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])
@@ -54,8 +52,7 @@ test("held A cannot publish a moved-head continuation while newer B is working",
   await tend.tick()
   const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
   expect(newer).toBeDefined()
-  expect(tend.reportAdmission("sess-1", { ...reviewed(held, "continuation", true), head: nextHead })).toMatchObject({ kind: "refused", why: expect.stringContaining("only the person's Post") })
-  await tend.reports.review("sess-1", { pr: n, assignmentId: held, phase: "continuation", head: nextHead })
+  await expect(tend.reports.review("sess-1", { pr: n, assignmentId: held, phase: "continuation", head: nextHead })).rejects.toThrow("only the person's Post")
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(posted(tend)).toEqual([])

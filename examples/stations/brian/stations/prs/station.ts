@@ -27,8 +27,7 @@ import { currentSession, type Mode, type Report } from "./memory";
 import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
-import { askIsDrawn } from "./ask-board";
-import { admissionRefusal, reportInput, reportOnto, ReportRefused } from "./report";
+import { reportAction } from "./report-action";
 import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -381,36 +380,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					return { pr, worker, ...(await readSession(tend, worker, input)) };
 				},
 			},
-			report: {
-				description: "File the outcome of your work on the pull request: pushed, ready, reviewed, question, nothing or failed. The station acts on it on its next tick.",
-				input: reportInput,
-				run: async (tend, input: InferActionInput<typeof reportInput>, ctx: ActionProps) => {
-					const caller = callerOf(ctx.caller);
-					if (caller.kind !== "agent") throw new Error("Only a worker files a report.");
-					const standing = await storeOf(tend as PrsTend, ctx);
-					const pr = standing.subjectOfSession(caller.sessionId)?.pr ?? null;
-					if (pr === null) {
-						console.warn(`[prs] refused a ${input.kind} report from session ${caller.sessionId}: no pull request remembers it.`);
-						throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`);
-					}
-					const report = await reportOnto(standing, pr, input, standing.subjectOfSession(caller.sessionId)?.lane ?? null, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
-						await tend.draw(drawOf(standing));
-						throw error;
-					});
-					const admission = standing.reportAdmission(caller.sessionId, report);
-					if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
-						const refusal = admissionRefusal(admission.kind === "refused" ? admission : { kind: admission.kind });
-						if (refusal.marksPr) {
-							await standing.actions.refuse(pr, refusal.why);
-							await tend.draw(drawOf(standing));
-						}
-						throw new ReportRefused(refusal.why);
-					}
-					if (admission.kind === "duplicate") return { accepted: true, pr };
-					await mailbox.file(caller.sessionId, report);
-					return { accepted: true, pr };
-				},
-			},
+			report: reportAction<Tend<PrsDraw, WorkerCard>, ActionProps>({ storeOf: (tend, ctx) => storeOf(tend as PrsTend, ctx), drawOf, file: (session, report) => mailbox.file(session, report) }),
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",
 				input: prInput, access: "station",

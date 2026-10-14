@@ -1,5 +1,5 @@
 ID: ST-36
-Status: ready-for-agent
+Status: done
 Type: task
 Created: 2026-10-12
 Priority: unprioritized
@@ -22,3 +22,4 @@ Spec: [Stations](../spec.md)
 - 2026-10-12 (agent): on that branch the harness files through the same settle seam the action calls (`reportOnto`), with `askDrawn` answered from its own `memoryBoard`, so shape, bounds and ask-drawn rules are visible in harness tests again — pinned by `testing/tend.test.ts`, where a worker's wall of prose now fails. What no test runs is the action's own three lines: `callerOf`, `subjectOfSession`, and `askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId)`. Those three are this ticket's subject.
 - 2026-10-12 (Brian): the tests should run the report action. Decided; the ticket becomes the work, not the discussion. The counterpart is that ai-sharing's worker skills still teach the old question shape (`review-pr/tend-mode.md`, `pr-fix-agent/SKILL.md`); they sync at merge, and the refusal teaches a worker that follows them in the meantime.
 - 2026-10-12 (Brian): start this **after `feat/prs-ask-digest` merges** — the station-level harness lands cleaner on top of that branch's shared settle seam than beside it.
+- 2026-10-14 (agent): done. The `report` action is one module, `stations/prs/report-action.ts` (`reportAction({ storeOf, drawOf, file })`); `station.ts` registers it over its own store and mailbox, and the harness's `file` runs the same action over the test store with an agent caller, the `memoryBoard` as `tend.board` and its in-memory mailbox as `file`. So the caller check, the session→PR lookup, `askIsDrawn(tend.board.read, …)`, admission with the row's refusal, the duplicate return and the mailbox write all run in every harness filing. Not built: a harness that drives `createPrsStation` end to end (Tend fake + `gh` runner), since the station builds its store from `tendIoOf` and the harness's fault injection lives on the `Io` it hands `makeStore`; `sync-behavior.test.ts` pins that the registered action refuses a person and an unknown session without filing. The ~200 unbound filings measured above did not appear on main: only six tests filed what the action refuses (a fix assignment's review, a held continuation, a stale or missing assignment, another session's report), and they now expect the refusal.

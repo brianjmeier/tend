@@ -260,7 +260,7 @@ describe("a reviewer that has returned may still revise its draft", () => {
 
 	test("a report from a session that is not the PR's is never taken", async () => {
 		const tend = await standing({ prs: [returnedWithDraft()] });
-		await tend.reports.review("sess-someone-else", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true });
+		await expect(tend.reports.review("sess-someone-else", { pr: 3462, head: REVIEWED_HEAD, event: "APPROVE", hold: true })).rejects.toThrow("No pull request remembers session sess-someone-else");
 		await tend.tick();
 		expect((await tend.remembered(3462)).draft).toEqual({ head: LAUNCH_HEAD, event: "REQUEST_CHANGES" });
 	});

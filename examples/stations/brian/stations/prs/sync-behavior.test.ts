@@ -229,3 +229,23 @@ test("the explain action takes only a PR and returns current work and opening mo
     await rm(scratch, { recursive: true, force: true })
   }
 })
+
+test("the station's report action refuses a person, and a worker no pull request remembers, filing nothing", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-report-")))
+  try {
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const tend = { draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+    const called = (caller: ActionProps["caller"]) => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller, agentChoice: { kind: "not-requested" } }) as unknown as ActionProps
+    const nothing = { kind: "nothing", reason: "already green" } as never
+    await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "user" })))).rejects.toThrow("Only a worker files a report.")
+    await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "agent", sessionId: "sess-9" })))).rejects.toThrow("No pull request remembers session sess-9")
+    expect(await Bun.file(join(dirname(settings.statePath), "prs.reports.json")).exists()).toBe(false)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})

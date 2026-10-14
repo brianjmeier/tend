@@ -343,7 +343,7 @@ for Brian to re-rank.
 | [ST-33 — One station vocabulary in current docs and gates](stations/issues/33-station-docs-and-gates.md) | task | ready-for-agent |
 | [ST-34 — Retire the legacy Tend-context aliases](stations/issues/34-retire-context-aliases.md) | task | ready-for-agent |
 | [ST-35 — Load records from a stations root that moved never stop the daemon](stations/issues/35-stale-load-records-never-stop-the-daemon.md) | bug | done |
-| [ST-36 — The PRs station's tests run the report action, not a stand-in](stations/issues/36-tests-run-the-report-action.md) | task | ready-for-agent |
+| [ST-36 — The PRs station's tests run the report action, not a stand-in](stations/issues/36-tests-run-the-report-action.md) | task | done |
 
 ## Core stability
 
