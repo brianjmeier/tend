@@ -28,7 +28,7 @@ export const prepareFixture = async (root: string): Promise<void> => {
     baseRef: { target: { oid: base } }, isDraft: false, isCrossRepository: false, mergeable: "MERGEABLE", reviewDecision: "REVIEW_REQUIRED",
     autoMergeRequest: null, mergeQueueEntry: null, queueEvents: { nodes: [] }, reviewRequestEvents: { pageInfo: { hasPreviousPage: false }, nodes: [] }, labels: { pageInfo: { hasNextPage: false }, nodes: [] }, reviewRequests: { pageInfo: { hasNextPage: false }, nodes: [] },
     commits: { nodes: [{ commit: { committedDate: "2023-11-14T22:15:00.000Z", statusCheckRollup: { state: "SUCCESS" }, author: { user: { login: "fixture-dev" } } } }] },
-    myReviews: { nodes: [] }, myVerdicts: { nodes: [] }, botReviews: { nodes: [] }, latestReviews: { pageInfo: { hasNextPage: false }, nodes: [] }, comments: { pageInfo: { hasPreviousPage: false }, nodes: [] }, reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
+    myReviews: { nodes: [] }, myVerdicts: { nodes: [] }, botReviews: { nodes: [] }, latestReviews: { pageInfo: { hasNextPage: false }, nodes: [] }, reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [] }, comments: { pageInfo: { hasPreviousPage: false }, nodes: [] }, reviewThreads: { pageInfo: { hasNextPage: false }, nodes: [] },
   }
   await Promise.all([
     writeFile(join(external, "github.json"), JSON.stringify({ pulls: { "101": node }, closed: [] }, null, 2) + "\n", { mode: 0o600 }),

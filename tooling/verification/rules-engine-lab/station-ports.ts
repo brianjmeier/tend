@@ -48,6 +48,7 @@ const lastPage = <T>(nodes: T[], before: string | undefined, size: number) => {
 const listedPull = (pull: any): any => ({ ...pull,
   comments: lastPage(pull.comments.nodes, undefined, 100), reviewRequestEvents: lastPage(pull.reviewRequestEvents.nodes, undefined, 100),
   reviewRequests: firstPage(pull.reviewRequests.nodes, undefined, 20), latestReviews: firstPage(pull.latestReviews.nodes, undefined, 100),
+  reviewHistory: lastPage(pull.reviewHistory.nodes, undefined, 100),
   reviewThreads: firstPage(pull.reviewThreads.nodes, undefined, 100), labels: firstPage(pull.labels.nodes, undefined, 20),
 });
 type GitHubFault = { kind: "lose-review-response" } | { kind: "withhold-review"; number: string; reviewId: string };
@@ -66,6 +67,7 @@ const nestedPull = (pull: any, variables: Record<string, string>): any => ({ num
   ...(variables.withEvents === "true" ? { reviewRequestEvents: lastPage(pull.reviewRequestEvents.nodes, variables.eventsBefore, 100) } : {}),
   ...(variables.withRequests === "true" ? { reviewRequests: firstPage(pull.reviewRequests.nodes, variables.requestsAfter, 20) } : {}),
   ...(variables.withReviews === "true" ? { latestReviews: firstPage(pull.latestReviews.nodes, variables.reviewsAfter, 100) } : {}),
+  ...(variables.withHistory === "true" ? { reviewHistory: lastPage(pull.reviewHistory.nodes, variables.historyBefore, 100) } : {}),
   ...(variables.withThreads === "true" ? { reviewThreads: firstPage(pull.reviewThreads.nodes, variables.threadsAfter, 100) } : {}),
   ...(variables.withLabels === "true" ? { labels: firstPage(pull.labels.nodes, variables.labelsAfter, 20) } : {}),
 });
@@ -123,6 +125,7 @@ const fixtureGitHub = async (args: readonly string[]): Promise<ManagedCommandRes
     const verdict = fields.event === "APPROVE" ? "APPROVED" : fields.event === "REQUEST_CHANGES" ? "CHANGES_REQUESTED" : "COMMENTED";
     const review = { id: `PRR_fixture_${pull.latestReviews.nodes.length + 1}`, author: { login: "fixture-dev" }, state: verdict, body: fields.body, commit: { oid: pull.headRefOid }, submittedAt: at };
     pull.latestReviews.nodes.push(review);
+    pull.reviewHistory.nodes.push({ id: review.id, author: { __typename: "User", login: "fixture-dev" }, state: verdict, body: fields.body, commit: review.commit });
     pull.myReviews.nodes = [{ commit: review.commit, submittedAt: at }];
     if (verdict !== "COMMENTED") pull.myVerdicts.nodes = [{ commit: review.commit, state: verdict }];
     const loseResponse = state.fault?.kind === "lose-review-response";
