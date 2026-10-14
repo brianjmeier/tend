@@ -16,7 +16,7 @@ import { asksPath, asksRecord, type AsksRecord } from "./lib/asks-record"
 import { callerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
-import { activationScopeOf } from "./lib/lane-session"
+import { activationScopeOf, relaySaid } from "./lib/lane-session"
 import { saidOf } from "./lib/lanes/lane"
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox"
 import { DELEGATE } from "./lib/delegate-requests"
@@ -230,10 +230,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         displayName: displayNameOf(seed.ticket),
         ...(seed.ticket === null ? {} : { subtitle: seed.ticket.title }),
         refs: conversationRefs(seed.ticket, stationId, String(now())),
-        conversation: { prompt: conversationBrief(seed, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
+        conversation: { prompt: conversationBrief(seed.ticket, { repository, checkout }), ...(checkout === null ? {} : { cwd: checkout }) },
       })
     }
     const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, spawn)
+    const isAlive = provided.how === "created" || standing?.alive === true
+    if (seed.notes.length > 0) await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: seed.notes, by: "user" })
     return { sessionId: provided.id }
   }
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))

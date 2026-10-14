@@ -782,7 +782,7 @@ test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields
   expect(await f.station.sessionCapabilities!.forSession(glance(f.worker.id), ctx)).toEqual([])
 })
 
-test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes, and is settled naming both", async () => {
+test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes said after Backlog's brief as the person's own turn, and is settled naming both", async () => {
   const f = await fixture()
   const asker = f.requests.handle("asker")
   await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning." }, id: "spec-h-1" })
@@ -792,7 +792,10 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   const sessionId = (outcome as { result: { sessionId: string } }).result.sessionId
   const conversation = conversationOf(f, sessionId)
   expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { station: "backlog", desk: "THE-100" } }])
-  expect(conversation.details.prompt).toContain("The header shouts at me every morning.")
+  expect(conversation.details.prompt).toContain("You are speccing a ticket together with the person")
+  expect(conversation.details.prompt).not.toContain("The header shouts at me every morning.")
+  expect(f.kit.get(sessionId).prompts.slice(1)).toEqual([{ delivery: "queue", message: "The header shouts at me every morning.", recall: "The header shouts at me every morning." }])
+  expect(f.kit.get(sessionId).revives).toEqual([])
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })
 

@@ -30,17 +30,16 @@ const writeLine = (ticket: ConversationTicket | null) =>
     ? "- `actions.backlog.writeSpec` with `{title, body?, priority?, spec}`: it files the ticket and posts the spec on it as a comment, specced, in one step, and answers the ticket's id."
     : `- \`actions.backlog.writeSpec\` with \`{id: "${ticket.id}", spec}\`: it posts the spec on the ticket as a comment and marks it specced, in one step.`
 
-export const conversationBrief = (seed: Seed, reading: Reading) => lines([
+export const conversationBrief = (ticket: ConversationTicket | null, reading: Reading) => lines([
   "You are speccing a ticket together with the person reading this conversation. They answer you here; this is an interview, not a job to finish alone.",
-  ...ticketLines(seed.ticket),
-  seed.notes.length > 0 && `What they said when they opened it:\n\n${seed.notes}\n`,
+  ...ticketLines(ticket),
   ...readingLines(reading),
   "How the interview goes:",
   "1. Understand the problem before any solution: `actions.backlog.read` the ticket and its comments, read the code it touches, and `actions.backlog.search` for duplicates — a duplicate is usually Done; say so.",
   "2. Ask the person — a few questions at a time, only the ones whose answers change the spec — until the problem, the scope, what is out of scope, and how we know it is done are pinned. Ask, don't assume; end your turn after asking.",
   "3. Draft the title and the spec here in the conversation for them to read: what it is, where in the code it lives, the approach, the risks, what it depends on or duplicates, and done-when.",
   "4. When they agree — and not before — write it:",
-  writeLine(seed.ticket),
+  writeLine(ticket),
   "5. Then tell them it is specced and the spec is posted on the ticket as a comment, where they can read it. That is the end of the conversation.",
   "Whenever they ask for a change to the ticket itself — the spec in its body, its project, priority, assignee, cycle, estimate, parent or title — make it with `actions.backlog.update` and `{id, patch}` (a new ticket's id is the one writeSpec answered), and say what changed. The patch names a project by its name.",
   "Never write code, never ask for a builder or offer to build it, and never change the ticket through Linear yourself: the Backlog writes.",
