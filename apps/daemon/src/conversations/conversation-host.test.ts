@@ -9124,6 +9124,26 @@ describe("a usage limit", () => {
     await host.rest(id)
   })
 
+  test("mail sent while a usage limit's strategy runs waits for the move to finish, then is spoken", async () => {
+    const released = Promise.withResolvers<void>()
+    let isRunning = false
+    const slow: HandoffStrategy = {
+      id: "slow",
+      handOff: async () => { isRunning = true; await released.promise; return "stayed" },
+    }
+    const source = limitedAgent("fake-a", WARNED)
+    const { policy } = policyOf([source, plainAgent("fake-b")], [slow])
+    const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
+    await governedBy(writer, [{ program: "fake-b" }], "slow")
+    const { id } = await spawnSettled(host, writer, { displayName: "Moving", program: source }, "first attempt")
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await until(() => isRunning ? true : undefined, "the strategy under way")
+    const handed = await host.deliverMail(id, "mail during the move", "queue")
+    expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["mail during the move"])
+    await settledTurn(host, writer, id, async () => { released.resolve(); await handed.spoken }, "You said: mail during the move")
+    await host.rest(id)
+  })
+
   test("a spent limit with nothing left on the ladder says the conversation waits for an agent and switches nothing", async () => {
     const source = limitedAgent("fake-a", SPENT)
     const { policy, marks } = policyOf([source])

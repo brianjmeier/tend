@@ -3116,11 +3116,11 @@ export const createConversationHost = (options: {
       if (switching.has(id)) {
         speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
       }
-      if (governing.has(id)) speakably(HANDOFF_UNDER_WAY)
       return entry
     }
     const work = async (): Promise<HandedMail> => {
       const entry = admitted()
+      if (governing.has(id)) return heldMail(entry, message)
       const plan = planOf(entry, delivery)
       if (plan.kind === "hold") return heldMail(entry, message)
       const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, "mail")
