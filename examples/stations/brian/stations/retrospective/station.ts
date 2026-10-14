@@ -8,7 +8,7 @@ import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-
 import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
-import { continueSession } from "./lib/lane-session"
+import { continueSession, relaySaid } from "./lib/lane-session"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { countWord } from "./lib/text"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
@@ -53,6 +53,8 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     ...ctx.sessions.map((session) => ({ id: session.id, alive: session.alive, isWorking: laneWorking(session) })),
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
+  const isAlive = (ctx: StationProps, provided: ProvidedSession): boolean =>
+    provided.how === "found" && ctx.sessions.some((session) => session.id === provided.id && session.alive)
   const tell = (tend: RetrospectiveTend, ctx: StationProps, provided: ProvidedSession, words: string): Promise<void> =>
     continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words, [])
 
@@ -93,7 +95,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   const spawnDiscussion = (tend: RetrospectiveTend, ctx: StationProps, run: Run, finding: Finding, words: string) =>
     delegateBriefed(tend, ctx, "frontline", discussionBrief(finding, run, settings, words), `Discuss · Q${finding.question} · ${finding.subject}`)
 
-  const discuss = async (tend: RetrospectiveTend, ctx: StationProps, id: string, words: string) => {
+  const discuss = async (tend: RetrospectiveTend, ctx: ActionProps, id: string, words: string) => {
     const message = words.trim()
     if (message === "") throw new Error("Say something: the first message starts the discussion.")
     const standing = await load()
@@ -104,7 +106,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     if (provided.how === "created") {
       await save(withRun(standing, target, discussing(target, index, provided.id)))
     } else {
-      await tell(tend, ctx, provided, message)
+      await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { text: message, by: ctx.caller.kind })
     }
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }

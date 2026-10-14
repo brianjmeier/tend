@@ -108,9 +108,10 @@ settings · presentation beside · region (the page) and desk over the draw, mar
   `discard {run, edit}` (a person's) drops one proposed edit and keeps the
   report. `discuss {finding, message}` (a person's, the desk's composer):
   one session per finding — the one remembered on the run when it stands or
-  comes back from the archive is told the message (prompted while its turn
-  runs, mailed and revived otherwise); otherwise one frontline session is
-  delegated with `discussionBrief`, which ends with the message, named
+  comes back from the archive hears the message as the person's own turn
+  (prompted with its recall, revived first when it rests); otherwise one
+  frontline session is delegated with `discussionBrief`, which ends with the
+  message, named
   `Discuss · Q<n> · <subject>` and remembered — answering `{session, how}`.
   `report` (the worker's; refused for a person, for a discussion and for a
   session on no run) files the run's report and redraws. The loop (60 s)
