@@ -151,7 +151,7 @@ test("a prs.json an older Tend wrote, without a rules ledger, leaves the board u
   }
 })
 
-test("a fresh prs.json with both switches off starts no worker, whatever each PR owes or asks", async () => {
+test("a fresh prs.json with both switches off starts no fixer and no review of another's PR, whatever each PR owes or asks; his own PRs are self-reviewed", async () => {
   const tend = await tendOf({ prs: [
     { number: 1, author: DEV, ci: "failing", failingChecks: ["unit"] },
     { number: 2, author: DEV, hasConflicts: true },
@@ -159,7 +159,9 @@ test("a fresh prs.json with both switches off starts no worker, whatever each PR
   ] })
   await tend.tick()
   await tend.tick()
-  expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
+  const started = tend.happened.flatMap((event) => event.kind === "started" ? [event] : [])
+  expect(started.map((event) => event.pr).sort()).toEqual([1, 2])
+  expect(started.every((event) => event.goal.includes(`Review PR #${event.pr}`) && event.goal.includes("reviewed as it opens"))).toBe(true)
 })
 
 test("each tick reads what Backlog last published: a PR files under its project once the index names its ticket", async () => {

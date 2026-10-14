@@ -329,7 +329,7 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const route = routeOf(pr, me)
   const reviewLaneFor = laneNamed(route.lane) ?? reviewLane
   const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
-  const review = standingOf(reviewing, route.lane, me, ledger, reviewLaneFor.rules)
+  const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
   return { pr, me, fix, review }
 }
 

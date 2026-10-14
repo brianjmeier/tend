@@ -234,7 +234,7 @@ export const reviewLane: Lane = {
 
 export const selfReviewLane: Lane = {
   name: "self-review",
-  switch: null,
+  switch: "fixing",
   needsWorker: true,
   rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),

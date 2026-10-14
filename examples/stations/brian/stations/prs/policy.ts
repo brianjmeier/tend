@@ -3,11 +3,13 @@ import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { fixObligations, manualReview, reviewObligations } from "./obligations"
-import { isFixable } from "./rules"
+import { isFixable, isFixSwitchedOn } from "./rules"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
+const DRAFT_AT_START = "draft-at-start:"
+const SELF_REVIEW_ROUND = "self-review:"
 export const SELF_REVIEW_APPROVED = "approved"
 export const MAX_SELF_REVIEW_ROUNDS = 3
 
@@ -35,11 +37,15 @@ const selfReviewReceiptsOf = (f: OwedFacts) => {
   return f.ledger.receipts.filter((receipt) => receipt.route === route && receipt.generation === generationOf(f.ledger, route))
 }
 const isSelfReviewApproved = (f: OwedFacts) => selfReviewReceiptsOf(f).at(-1)?.scope === SELF_REVIEW_APPROVED
+export const isSelfReviewApprovedIn = (pr: PullRequest, me: string, ledger: Ledger) => isSelfReviewApproved({ pr, me, ledger })
 const selfReviewRoundsOf = (f: OwedFacts) => new Set(selfReviewReceiptsOf(f).map((receipt) => receipt.assignmentId)).size
-const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && doesPass([isFixable], f.pr, f.me))
+const roundIdAtHead = (f: OwedFacts) =>
+  selfReviewReceiptsOf(f).find((receipt) => receipt.scope === f.pr.gh.head && receipt.id.startsWith(SELF_REVIEW_ROUND))?.id ?? `${SELF_REVIEW_ROUND}${f.pr.gh.head}`
+const isFixTaken = (f: SelfReviewFacts) => f.pr.memory.pending === "fix" || doesPass([isFixable, isFixSwitchedOn], f.pr, f.me)
+const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && isFixTaken(f))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
 const SELF_REVIEW_OWED = obligations<SelfReviewFacts>([
-  { name: "round", when: (f) => !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: `self-review:${f.pr.gh.head}`, reason: "self-review of this head" }] },
+  { name: "round", when: (f) => !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: roundIdAtHead(f), reason: "self-review of this head" }] },
   manualReview("self-review"),
 ], [{
   name: "fixNotOwed",
@@ -85,8 +91,12 @@ export const assignmentOf = (pr: PullRequest, lane: LaneName, me: string, ledger
   const ids = evaluation.outstanding.map((entry) => entry.id)
   if (lane === "review" && !ledger.assignments.some((assignment) => assignment.route === evaluation.route && assignment.scope === evaluation.scope))
     ids.push(`${EXTERNAL_CUTOFF}${pr.gh.myLastReviewSubmittedAt ?? "none"}`)
+  if (lane === "self-review") ids.push(`${DRAFT_AT_START}${pr.gh.isDraft}`)
   return { route: evaluation.route, scope: evaluation.scope, ids }
 }
+
+export const wasDraftWhenAssigned = (ledger: Ledger, assignmentId: string | null): boolean =>
+  ledger.assignments.some((assignment) => assignment.id === assignmentId && assignment.ids.includes(`${DRAFT_AT_START}true`))
 
 type ExplanationState = { pr: PullRequest; me: string; switches: Switches }
 

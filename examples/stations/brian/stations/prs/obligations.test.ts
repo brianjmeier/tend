@@ -60,7 +60,7 @@ test("a standalone PR comment older than my current head is not new fix work", a
 const commented = (over: { id: string; by: string; isBot?: boolean; body?: string; head?: string }) => ({ head, body: "", state: "COMMENTED" as const, ...over })
 
 test("a review that only comments at my head, from a person other than me, is owed a fix like requested changes and says so on the row", async () => {
-  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", recordedReviews: [commented({ id: "review-c1", by: "reviewer-alpha", body: "Have you considered the empty case?" })] }] })
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", remembered: { selfReviewedAtHead: true }, recordedReviews: [commented({ id: "review-c1", by: "reviewer-alpha", body: "Have you considered the empty case?" })] }] })
   await tend.tick()
   expect(idsOf(tend).outstanding.map((entry) => [entry.id, entry.reason])).toEqual([["comment-review:review-c1", "review comments to address"]])
   expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Fix", headline: "review comments by @reviewer-alpha", next: "Review · review comments by @reviewer-alpha" })
@@ -112,7 +112,7 @@ test("a later commented review by the same reviewer does not hide their earlier 
   const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
   const change = { id: "alice-change", author: { login: "alice" }, state: "CHANGES_REQUESTED" as const, body: "Please split this.", commit: { oid: head }, submittedAt: at(10) }
   const comment = { id: "alice-comment", author: { login: "alice" }, state: "COMMENTED" as const, body: "One more thing.", commit: { oid: head }, submittedAt: at(5) }
-  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead" }] }, { reviewConnections: new Map([[n, { latestReviews: [comment], reviews: [change, comment] }]]) })
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", remembered: { selfReviewedAtHead: true } }] }, { reviewConnections: new Map([[n, { latestReviews: [comment], reviews: [change, comment] }]]) })
   await tend.tick()
   expect(idsOf(tend).outstanding.map((entry) => entry.id)).toEqual(["change:alice-change", "comment-review:alice-comment"])
   expect(tend.seen()[0]).toMatchObject({ headline: "changes requested by @alice", then: expect.arrayContaining(["Review · review comments by @alice"]) })

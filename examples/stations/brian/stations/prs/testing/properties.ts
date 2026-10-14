@@ -67,9 +67,10 @@ export const noSilentSelfReviewStall = (code: Code): Property<Mine, Seen> => {
   return {
     name: "no silent stall (self-review)",
     violation: (state, seen) => {
-      if (!isOpenOrDraft(state) || state.ciRelativeToFixWord !== "green" || state.selfReview !== "none") return null
+      if (!isOpenOrDraft(state) || state.selfReview !== "none") return null
       const owed = seen.policyFor(fix)
-      if (owed.outstanding.length > 0 || owed.assigned.length > 0) return null
+      const isFixTaken = state.fixing === "on" || state.press === "fix"
+      if (owed.assigned.length > 0 || (owed.outstanding.length > 0 && isFixTaken)) return null
       const decision = decisionOf(selfReview, seen)
       return decision.kind === "start" || (decision.kind === "refused" && VISIBLE_SELF_REVIEW.has(decision.name)) ? null : `a PR of his owes no fix, yet self-review ${said(decision)}`
     },

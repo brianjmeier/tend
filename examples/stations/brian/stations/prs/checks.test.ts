@@ -67,7 +67,7 @@ describe("the monitor's reading in the draw", () => {
 	});
 
 	test("a PR with no conversation costs no read: its reading has no checks of the monitor's, and the store's merge and queue", async () => {
-		const tend = await standing({ prs: [mine(8, { hasConflicts: true })] });
+		const tend = await standing({ prs: [mine(8, { hasConflicts: true, remembered: { selfReviewedAtHead: true } })] });
 
 		await tend.tick();
 

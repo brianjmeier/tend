@@ -428,7 +428,7 @@ describe("Fix on a child whose parent still owes a fix", () => {
 	});
 
 	test("Stop while queued keeps a resting session of the PR's: the next Fix wakes it rather than starting afresh", async () => {
-		const tend = await standing({ prs: [stack()[0]!, { ...stack()[1]!, remembered: { session: { id: "sess-old", state: "resting", role: "fix" } } }] });
+		const tend = await standing({ prs: [{ ...stack()[0]!, remembered: { selfReviewedAtHead: true } }, { ...stack()[1]!, remembered: { selfReviewedAtHead: true, session: { id: "sess-old", state: "resting", role: "fix" } } }] });
 		await tend.press.fix(2);
 		await tend.tick();
 		await tend.press.stop(2);

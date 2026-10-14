@@ -129,7 +129,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   alone (`inTend` — no claim or review posted: a `land` at the current head
   marks a draft ready, turns auto-merge on, and stays on the desk as `kept`
   to read — a stacked draft (based on another PR's branch, or mid stack
-  rebase) stays a draft with auto-merge off, since it waits for its base, and
+  rebase) stays a draft with auto-merge off, since it waits for its base:
+  the stack rebase's push marks it ready and, when its last self-review
+  approved, turns auto-merge on (a refusal is written on the row) — and
   a PR something else marked ready is never drafted again; a land whose head
   moved changes nothing and the new head is reviewed. A hold is kept, never a
   draft to post: its findings are the fix lane's `self-review:<head>`
@@ -178,10 +180,13 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
     every PR of mine as it opens, with no worker on it and no press · nothing
     assigned on its fix route in the work ledger, nor anything outstanding
-    there the fix lane could take (the fixer goes first; its credited answer,
-    even `nothing`, frees the review; CI still running never waits) · no fix
+    there the fix lane would take — Fixing on, a Fix press waiting, or the
+    self-review's own findings (the fixer goes first; its credited answer,
+    even `nothing`, frees the review; with Fixing off, red CI or a change
+    request never holds it; CI still running never waits) · no fix
     held for Push · not muted · nobody on it · no open question · no held
-    review at this head · a round owed: none credited at this head, the last
+    review at this head · a round owed: none credited at this head (a round
+    the reviewer filed at the head it pushed itself counts there), the last
     round did not approve (an approval is credited at the scope `approved`),
     and fewer than `MAX_SELF_REVIEW_ROUNDS` (three) rounds in the work ledger
     — Review runs another past any of these, and past a give-up · not given up
@@ -207,7 +212,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     undrafting returns it to draft if the head moved meanwhile, and auto-merge
     is armed only once the PR is confirmed ready at the reviewed head — an arm
     GitHub refuses leaves the report for the next tick. A ready PR stays ready
-    and is armed the same way. A newer head keeps the draft and is reviewed
+    and is armed the same way. A landing cut off mid-settle (a restart) is
+    settled again on the next tick, ready or draft; if the head moved
+    meanwhile, only a PR that was a draft when its round started is returned
+    to draft. A newer head keeps the draft and is reviewed
     when the GitHub feed catches up. A hold becomes the fixer's work (the row
     reads `fixing`), and the fixer's pushed head starts the next round
     (`self-review` while it runs). Three rounds that still ask for changes, or

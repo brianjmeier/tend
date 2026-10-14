@@ -10,7 +10,7 @@ import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf } from "./policy"
+import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
@@ -547,6 +547,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           await core.write(n, { ...core.memoryOf(n), actionError: `The rebase was pushed, but #${n} was not marked ready: ${error instanceof Error ? error.message : String(error)}. Check the branch before marking it ready.` })
           core.quicken()
         }
+        const promoted = core.subjectOf(n)
+        if (promoted !== undefined && promoted.gh.promoteFrom === null && isSelfReviewApprovedIn(promoted, io.settings.me, core.read().engine)) {
+          try { await io.github.autoMerge(n, true) }
+          catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `#${n} is ready on main and its self-review approved it, but auto merge was not turned on: ${messageOf(error)}.` }) }
+        }
       }
       if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
@@ -1034,13 +1039,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         if (effect.kind === "report" && effect.lane === "self-review" && effect.sessionId === session.id) {
           const pending = await io.reports.peek(session)
           if (pending?.id === id && pending.report.kind === "reviewed" && pending.report.land) {
-            let current = await io.github.head(n)
-            if (current.head !== pending.report.head && !current.isDraft) {
+            const current = await io.github.head(n)
+            if (current.head !== pending.report.head && !current.isDraft && wasDraftWhenAssigned(core.read().engine, effect.assignmentId)) {
               if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable in this station's GitHub connection.")
               await io.github.setDraft(n, true)
-              current = await io.github.head(n)
             }
-            if (current.isDraft) await core.reconcileReport(n, "self-review", id, { kind: "retry" })
+            await core.reconcileReport(n, "self-review", id, { kind: "retry" })
           }
         }
       }

@@ -324,7 +324,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   }, (state) => [state.shape, state.baseSinceFixWord, state.conflictRelativeToFixWord !== "none", state.ciRelativeToFixWord, state.changeRequestRelativeToFixWord !== "none", state.threadsRelativeToFixWord !== "none", state.dequeuedRelativeToFixWord !== "none"].join())
   const memoryOf = memo((state: Mine) => {
     const held = holdOn(code, words[state.lastFixWord], state.hold, "fix")
-    const pressed = state.press === "none" ? held : code.presses.press(held, state.press, null)
+    const pressed = state.press === "none" ? held : { ...code.presses.press(held, state.press, null), pending: state.press }
     return memories({ ...pressed, kept: SELF_REVIEWS[state.selfReview] ?? pressed.kept, actedAt: actedAtOf(state.hold) })
   }, (state) => [state.selfReview, state.lastFixWord, state.hold, state.press].join())
   const parentOf = memo((state: Mine): PullRequest | null => {
