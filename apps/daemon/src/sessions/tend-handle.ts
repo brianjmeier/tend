@@ -126,6 +126,7 @@ export type SessionVerbs = {
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+  restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
   respond(input: ConversationRespondInput): Promise<void>
@@ -179,6 +180,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   prompt: () => notBuilt("prompt"),
   draft: () => notBuilt("draft"),
   fork: () => notBuilt("fork"),
+  restart: () => notBuilt("restart"),
   abort: () => notBuilt("abort"),
   withdraw: () => notBuilt("withdraw"),
   respond: () => notBuilt("respond"),
@@ -548,6 +550,10 @@ export const makeTendHandle = (options: {
       fork: async (input) => {
         assertLive()
         return sessionVerbs.fork(input)
+      },
+      restart: async (id) => {
+        assertLive()
+        return sessionVerbs.restart(id)
       },
       abort: async (id) => {
         assertLive()

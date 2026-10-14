@@ -99,8 +99,25 @@ export const inlineStartOf = (prefix: readonly ConversationPrefixRow[]): number 
   return start
 }
 
+export const RESTART_NOTE_TEXT = "Started over"
+
+export const restartNoteRow = (at: string): ConversationPrefixRow => ({
+  item: { role: "note", parts: [{ kind: "note", text: RESTART_NOTE_TEXT, note: "restart" }], at },
+})
+
+const isRestartRow = (row: ConversationPrefixRow): boolean =>
+  row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.note === "restart")
+
+/** The rows a program is handed: only what was said since the
+ *  conversation last started over. The rows before stay on screen. */
+const sinceRestart = (prefix: readonly ConversationPrefixRow[]): readonly ConversationPrefixRow[] => {
+  let start = prefix.length
+  while (start > 0 && !isRestartRow(prefix[start - 1]!)) start -= 1
+  return prefix.slice(start)
+}
+
 export const needsHistoryFile = (prefix: readonly ConversationPrefixRow[]): boolean =>
-  inlineStartOf(prefix) > 0
+  inlineStartOf(sinceRestart(prefix)) > 0
 
 const envelopeOpen = (nonce: string): string => `${HANDOFF_OPEN} [${nonce}]`
 const envelopeClose = (nonce: string): string => `${HANDOFF_CLOSE} [${nonce}]`
@@ -110,15 +127,16 @@ export const handoffEnvelopeOf = (
   envelope: HandoffEnvelope,
   images?: HandoffImages,
 ): string => {
-  const start = inlineStartOf(prefix)
+  const carried = sinceRestart(prefix)
+  const start = inlineStartOf(carried)
   const lines: string[] = []
   if (start > 0) {
     lines.push(
       `The complete earlier transcript is in the file ${envelope.history}; ` +
-        `read it for anything older. Its ${String(prefix.length - start)} most recent entries follow.`,
+        `read it for anything older. Its ${String(carried.length - start)} most recent entries follow.`,
     )
   }
-  for (const row of prefix.slice(start)) lines.push(rowText(row))
+  for (const row of carried.slice(start)) lines.push(rowText(row))
   if (images !== undefined) lines.push(...imagesText(images, envelope.nonce))
   return `${envelopeOpen(envelope.nonce)}\n${lines.join("\n")}\n${envelopeClose(envelope.nonce)}\n\n`
 }
@@ -130,8 +148,10 @@ export const handoffMessageOf = (
   images?: HandoffImages,
 ): string => `${handoffEnvelopeOf(prefix, envelope, images)}${message}`
 
-export const handoffHistoryText = (prefix: readonly ConversationPrefixRow[]): string =>
-  `# Earlier transcript (${String(prefix.length)} entries, oldest first)\n\n${prefix.map(rowText).join("\n\n")}\n`
+export const handoffHistoryText = (prefix: readonly ConversationPrefixRow[]): string => {
+  const carried = sinceRestart(prefix)
+  return `# Earlier transcript (${String(carried.length)} entries, oldest first)\n\n${carried.map(rowText).join("\n\n")}\n`
+}
 
 const stripEnvelopeFromItem = (item: ConversationItem, nonce: string, exact?: string): ConversationItem => {
   if (item.role !== "user") return item
@@ -359,6 +379,11 @@ export const carriedRowsOf = (
   const ended = left > 0 || needsHistoryFile(short) ? note(historyPath) : note()
   return { rows: [...rows, ...ended], whole: [...(left > 0 ? history : rows), ...ended] }
 }
+
+/** A conversation started over: its history stays on screen within the
+ *  transcript's bounds, closed by the note the next program starts after. */
+export const restartedRowsOf = (history: readonly ConversationPrefixRow[], at: string): ConversationPrefixRow[] =>
+  [...withinCarryBounds(history, { rows: 1, bytes: 1024 }).rows, restartNoteRow(at)]
 
 const clockOf = (at: Date): string =>
   `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`

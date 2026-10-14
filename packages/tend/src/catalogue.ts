@@ -559,6 +559,13 @@ export const TEND_TOOL_DEFINITIONS = [
     },
   },
   {
+    name: "sessions.restart",
+    kind: "verb",
+    description:
+      "Start a conversation over: a fresh conversation on its own program with nothing carried into it, inside the same session — the same id, card, callsign, boards and their comments, working folder, station and grants. The earlier transcript stays readable above a \"Started over\" note. A running turn is stopped first; a resting conversation stands again.",
+    input: sessionIdInputSchema,
+  },
+  {
     name: "sessions.fork",
     kind: "verb",
     description:

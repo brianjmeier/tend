@@ -446,6 +446,7 @@ export interface TendSessionFilesPort {
 
 export interface TendSessionVerbsPort {
   readonly revive: (id: string, then: ReviveThen) => Promise<void>
+  readonly restart: (id: string) => Promise<void>
   readonly move: (id: string, stationId: string) => Promise<void>
   readonly archive: (id: string) => Promise<void>
   readonly restore: (id: string) => Promise<void>
@@ -719,6 +720,7 @@ const noDaemon = (): Promise<never> =>
 
 const sessionVerbsUnavailable: TendSessionVerbsPort = {
   revive: noDaemon,
+  restart: noDaemon,
   move: noDaemon,
   archive: noDaemon,
   restore: noDaemon,

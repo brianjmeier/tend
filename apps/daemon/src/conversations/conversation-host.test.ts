@@ -2,7 +2,7 @@ import { uploadTestFile } from "../test-support/machine-file-uploads"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
-import { unlinkSessionInDocument } from "../sessions/session-boards"
+import { createSessionBoards, unlinkSessionInDocument } from "../sessions/session-boards"
 import { STATION_CLOSURE } from "../sessions/session-mail"
 import { createSessionHost } from "../sessions/session-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
@@ -7718,6 +7718,83 @@ test("an idle switch retains the whole history and hands it to the next explicit
     const firstRow = JSON.stringify({ role: "user", parts: [{ kind: "text", text: "first attempt" }] })
     expect(host.transcript(id)!.items.filter(row => JSON.stringify(row.item) === firstRow)).toHaveLength(1)
     await host.rest(id)
+})
+
+describe("starting over", () => {
+  const namedFakeAgent = (id: string) => ({ ...fakeAgent({ executable: process.execPath }), id })
+  const restartNotes = (host: ConversationHost, id: string) =>
+    (host.transcript(id)?.items ?? []).filter(row => row.item.parts.some(part => part.kind === "note" && part.note === "restart"))
+
+  test("keeps the session, shows its history above a Started over note, and the program starts with nothing carried", async () => {
+    const { host, writer } = await world()
+    const program = namedFakeAgent("fake-a")
+    const { id } = await spawnSettled(host, writer, { displayName: "Starter", program }, "first attempt")
+    let minted = 0
+    const boards = createSessionBoards({ writer, now: () => new Date(1_000_000_000_000), mintId: () => `bc-${String(++minted)}` })
+    await boards.patch({ session: id, board: "plan", create: true, ops: [{ op: "add", shape: { id: "kept", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "Kept" } }] }, { kind: "user" })
+    const before = runOf(writer, id)
+    expect(Object.keys(before.boards ?? {})).toEqual(["plan"])
+    const launch = recordOf(writer, id)!.launch
+
+    await host.restart(id, program)
+
+    const run = runOf(writer, id)
+    expect(writer.current().stations.flatMap(station => station.sessions).map(session => session.id)).toEqual([id])
+    expect(recordOf(writer, id)!.launch).toEqual(launch)
+    expect(recordOf(writer, id)!.alive).toBe(true)
+    expect(run.program).toBe("fake-a")
+    expect(run.configured?.model).toEqual({ modelId: "fake-1" })
+    expect(run.summary.epoch).toBe(before.summary.epoch + 1)
+    expect(run.resume).not.toEqual(before.resume)
+    expect(run.stateDir).not.toBe(before.stateDir)
+    expect(run.retired).toContain(before.stateDir!)
+    expect(run.boards).toEqual(before.boards)
+    expect(run.handoff?.lifecycle).toBe("sent")
+    expect(said(host, id)).toContain("You said: first attempt")
+    expect(restartNotes(host, id).map(row => row.item.parts)).toEqual([[{ kind: "note", text: "Started over", note: "restart" }]])
+
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
+    const handed = handedOf(run.stateDir!)
+    expect(handed).toContain("second attempt")
+    expect(handed).not.toContain("first attempt")
+    expect(said(host, id)).toContain("You said: first attempt")
+    await host.rest(id)
+  })
+
+  test("a later switch hands the next program only what was said since the conversation started over", async () => {
+    const { host, writer } = await world()
+    const a = namedFakeAgent("fake-a")
+    const b = namedFakeAgent("fake-b")
+    const { id } = await spawnSettled(host, writer, { displayName: "Starter", program: a }, "before the restart")
+    await host.restart(id, a)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "after the restart" }, PERSON), "You said: after the restart")
+    await host.switchProgram(id, b)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on the new program" }, PERSON), "on the new program")
+    const handed = handedOf(runOf(writer, id).stateDir!)
+    expect(handed).toContain("after the restart")
+    expect(handed).not.toContain("before the restart")
+    expect(said(host, id)).toContain("You said: before the restart")
+    await host.rest(id)
+  })
+
+  test("a running turn is stopped and a resting conversation stands again, each started over", async () => {
+    const { host, writer } = await world()
+    const program = namedFakeAgent("fake-a")
+    const { id } = await spawnSettled(host, writer, { displayName: "Busy", program }, "first attempt")
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep forever" }, PERSON)
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+    await host.restart(id, program)
+    expect(host.transcript(id)?.status).toBe("idle")
+    expect(restartNotes(host, id)).toHaveLength(1)
+
+    await host.rest(id)
+    expect(recordOf(writer, id)!.alive).toBe(false)
+    await host.restart(id, program)
+    expect(recordOf(writer, id)!.alive).toBe(true)
+    expect(restartNotes(host, id)).toHaveLength(2)
+    expect(said(host, id)).toContain("You said: first attempt")
+    await host.rest(id)
+  })
 })
 
 test("a switch keeps its new credential provisional through target history and durable publication", async () => {

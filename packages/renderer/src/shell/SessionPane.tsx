@@ -20,6 +20,7 @@ export type SessionVerbs = {
   readonly copyId: () => void
   readonly archive: () => void
   readonly revive: () => void
+  readonly restart: () => void
   readonly openInWindow: () => void
 }
 
@@ -98,6 +99,7 @@ export function SessionPane({
   const childCount = station === undefined ? 0 : insideOf(station, session.id).length
   const facts: SessionMenuFacts = {
     resting: !session.alive,
+    conversation: session.conversation !== undefined,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached,
     ...(phone === true ? { phone: true } : {}),
@@ -125,6 +127,7 @@ export function SessionPane({
           copyId: closing(verbs.copyId),
           archive: closing(verbs.archive),
           revive: closing(verbs.revive),
+          restart: closing(verbs.restart),
           openInWindow: closing(verbs.openInWindow),
         })
   return (

@@ -624,3 +624,33 @@ test("a program switch on a resting session reaches the conversation host with t
   await host.userVerbs().configure({ id: "sess-conversation", setting: "program", value: "claude" })
   expect(switched).toEqual([{ id: "sess-conversation", program: "claude", source: "pi" }])
 })
+
+const restartCustody = (): { custody: ConversationCustody; restarts: Array<{ id: string; program: string }> } => {
+  const restarts: Array<{ id: string; program: string }> = []
+  const custody: Pick<ConversationCustody, "restart"> = {
+    restart: async (id, program) => { restarts.push({ id, program: program.id }) },
+  }
+  return { custody: custody as ConversationCustody, restarts }
+}
+
+test("starting over hands the conversation's own program to the conversation host, from the person and from its own station alike, each an input", async () => {
+  const { host, writer } = await world()
+  const { custody, restarts } = restartCustody()
+  host.wireConversations(custody)
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("claude"), program("pi")] }))
+  await host.userVerbs().restart("sess-conversation")
+  await host.verbsFor("workers").restart("sess-conversation")
+  expect(restarts).toEqual([{ id: "sess-conversation", program: "pi" }, { id: "sess-conversation", program: "pi" }])
+  expect(writer.current().stations[0]!.sessions[0]!.inputRevision).toBe(2)
+})
+
+test("a station starts over only its own sessions, and a program not at hand is named, before anything moves", async () => {
+  const { host, writer } = await world()
+  const { custody, restarts } = restartCustody()
+  host.wireConversations(custody)
+  host.wireHosting(hostingPort({ agentPrograms: () => [program("claude")] }))
+  await expect(host.verbsFor("planner").restart("sess-conversation")).rejects.toThrow("a station starts over only its own sessions")
+  await expect(host.userVerbs().restart("sess-conversation")).rejects.toThrow('The program "pi" is not at hand')
+  expect(restarts).toEqual([])
+  expect(writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0).toBe(0)
+})

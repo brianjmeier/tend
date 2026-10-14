@@ -98,6 +98,7 @@ const wordsChat = (text: string): TendChatPort => ({
 const mount = () => render(standKit(<TendApp client={createFakeTendClient(world())} />, { tipDelay: 0 }))
 const movingSessions = (moved: [string, string][]): TendSessionVerbsPort => ({
   revive: async () => {},
+  restart: async () => {},
   move: async (id, stationId) => {
     moved.push([id, stationId])
   },

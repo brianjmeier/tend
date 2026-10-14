@@ -787,6 +787,35 @@ const compactedChat: TendChatPort = {
   ...chatVerbs,
 }
 
+const restartedStations: readonly TendBoardStation[] = [
+  station("workers", "Workers", [
+    { ...session("sess-restart", "Lead Worker"), conversation: conversationGlance("idle") },
+  ]),
+]
+const restartedChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 2 })
+      handlers.onLine({
+        kind: "snapshot",
+        state: snapshotOf({
+          status: "idle",
+          items: [
+            userItem("Map every Worker on your board and tell me what to finish first."),
+            say("Mapped nine Workers on the board; the roles PR and the docs pass finish first."),
+            { role: "note", parts: [{ kind: "note", text: "Started over", note: "restart" }] },
+            userItem("Fresh start: read the board and pick up from what it shows."),
+            say("The board shows nine Workers; two wait on you. I'll start with the roles PR."),
+          ],
+          program: solProgram,
+        }),
+      })
+    })
+    return () => {}
+  },
+  ...chatVerbs,
+}
+
 const settledChat: TendChatPort = {
   subscribe: (_id, handlers) => {
     queueMicrotask(() => {
@@ -2403,6 +2432,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "chat-said-dark": ready(saidChatStations, "dark"),
   "chat-compacted": ready(compactedStations),
   "chat-compacted-dark": ready(compactedStations, "dark"),
+  "chat-restarted": ready(restartedStations),
+  "chat-restarted-dark": ready(restartedStations, "dark"),
   machines: ready(machineStations, "light", machinePins),
   "machines-dark": ready(machineStations, "dark", machinePins),
   archived: ready(whiteboardStations),
@@ -2537,6 +2568,7 @@ const refuseSpeakably = () =>
 
 const unstagedVerbs = {
   revive: refuseSpeakably,
+  restart: refuseSpeakably,
   move: refuseSpeakably,
   archive: refuseSpeakably,
   rename: refuseSpeakably,
@@ -2789,6 +2821,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-said-dark": { chat: saidChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
+  "chat-restarted": { chat: restartedChat },
+  "chat-restarted-dark": { chat: restartedChat },
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   stations: stationsClient,
   "stations-dark": stationsClient,

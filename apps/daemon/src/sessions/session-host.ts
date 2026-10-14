@@ -334,6 +334,7 @@ export type UserSessionVerbs = {
   prompt(input: ConversationPromptInput): Promise<void>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+  restart(id: string): Promise<void>
   abort(id: string): Promise<void>
   withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
   respond(input: ConversationRespondInput): Promise<void>
@@ -443,6 +444,11 @@ export type ConversationCustody = {
     id: string,
     program: AgentProgram,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; rewind?: string },
+  ): Promise<void>
+  restart(
+    id: string,
+    program: AgentProgram,
+    options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   abort(id: string): Promise<void>
   continueInterruptedTurn(id: string): Promise<void>
@@ -1500,6 +1506,26 @@ export const createSessionHost = (options: {
     )
     const found = requireOwnedConversation(input.id, withinStationId, "a station forks only its own sessions")
     return conversationsOr().fork(input.id, input.entryId, programAtHand(found.stationId, found.run.program))
+  }
+
+  const conversationRestart = async (
+    id: string,
+    withinStationId?: string,
+    lease?: MutationLease,
+  ): Promise<void> => {
+    const clause = "a station starts over only its own sessions"
+    assertProcessAdmissionOpen()
+    const found = requireOwnedConversation(id, withinStationId, clause)
+    refuseHeldForRemoval(id, "it can start over")
+    const { program } = programAtHand(found.stationId, found.run.program)
+    if (program === undefined) speakably(`The program "${found.run.program}" is not at hand; load its station/adapter to start the conversation over.`)
+    await advanceInputRevision(id, withinStationId, clause)
+    await conversationsOr().restart(id, program, {
+      guard: (_record, ownerStationId) => {
+        lease?.assertLive()
+        requireOwnership(id, ownerStationId, withinStationId, clause)
+      },
+    })
   }
 
   const conversationAbort = async (
@@ -3382,6 +3408,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       prompt: (input) => conversationPrompt(input, "continue", stationId),
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
+      restart: (id) => conversationRestart(id, stationId, lease),
       abort: (id) => conversationAbort(id, stationId),
       withdraw: (input) => conversationWithdraw(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
@@ -3411,6 +3438,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       prompt: (input) => conversationPrompt(input, "words"),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
+      restart: (id) => conversationRestart(id),
       abort: (id) => conversationAbort(id),
       withdraw: (input) => conversationWithdraw(input),
       respond: (input) => conversationRespond(input),

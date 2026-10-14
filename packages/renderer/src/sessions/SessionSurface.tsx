@@ -138,16 +138,17 @@ const windowOf = (
   entries: readonly ChatEntry[],
   reveal: Reveal,
 ): { readonly boundary: string | null; readonly start: number; readonly shown: readonly ChatEntry[] } => {
-  let compactionAt = -1
+  let boundaryAt = -1
   for (let index = entries.length - 1; index >= 0; index -= 1) {
-    if (entries[index]?.kind === "compaction") {
-      compactionAt = index
+    const kind = entries[index]?.kind
+    if (kind === "compaction" || kind === "restart") {
+      boundaryAt = index
       break
     }
   }
-  const boundary = entries[compactionAt]?.key ?? null
+  const boundary = entries[boundaryAt]?.key ?? null
   const revealed = reveal.boundary === boundary ? reveal.count : 0
-  const start = Math.max(0, Math.max(0, entries.length - PAGE, compactionAt) - revealed)
+  const start = Math.max(0, Math.max(0, entries.length - PAGE, boundaryAt) - revealed)
   return { boundary, start, shown: start === 0 ? entries : entries.slice(start) }
 }
 

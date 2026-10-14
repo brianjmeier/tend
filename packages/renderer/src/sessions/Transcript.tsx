@@ -452,6 +452,12 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
       return <ToolTrace tool={entry.tool} entryKey={entry.key} />
     case "compaction":
       return <Compaction summary={entry.summary} />
+    case "restart":
+      return (
+        <p className="my-1 flex h-6 items-center gap-2 font-mono text-fact text-faint before:h-px before:flex-1 before:bg-line after:h-px after:flex-1 after:bg-line" data-note="restart">
+          started over
+        </p>
+      )
     case "note":
       if (entry.switched !== undefined) {
         const { from, to, caveats } = entry.switched

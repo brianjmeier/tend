@@ -69,6 +69,7 @@ export type ChatEntry =
     }
   | { kind: "said"; key: string; said: Said; entryId: string | null; omitted?: { bytes: number; lines: number } | null; at?: string }
   | { kind: "compaction"; key: string; summary: string }
+  | { kind: "restart"; key: string }
   | { kind: "note"; key: string; text: string; switched?: ConversationSwitch }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
   | { kind: "tool-result"; key: string; entryId: string | null; tool: ToolCallView }
@@ -281,6 +282,7 @@ const entryFromRow = (
     case "tool":
       return null
     case "note": {
+      if (item.parts.some(part => part.kind === "note" && part.note === "restart")) return { kind: "restart", key }
       const compaction = item.parts.find(part => part.kind === "note" && part.note === "compaction")
       if (compaction !== undefined && compaction.kind === "note") {
         return compaction.text === "" ? null : { kind: "compaction", key, summary: compaction.text }

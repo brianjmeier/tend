@@ -204,6 +204,7 @@ const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresent
 
 const neverVerbs = {
   revive: async () => {},
+  restart: async () => {},
   move: async () => {},
   archive: async () => {},
   restore: async () => {},
@@ -1467,6 +1468,17 @@ test("Stop shows its intent immediately while the provider acknowledgement is he
 })
 
 describe("the transcript", () => {
+  test("a conversation that started over opens on its fresh conversation under a plain divider, the earlier one a press above", async () => {
+    const restarted: ConversationItem = { role: "note", parts: [{ kind: "note", text: "Started over", note: "restart" }] }
+    const { view } = mount({ status: "idle", items: [user("before the restart"), say("the old reply"), restarted, user("after the restart")] })
+    await waitFor(() => expect(view.getByText("after the restart")).toBeDefined())
+    expect(view.getByText("started over")).toBeDefined()
+    expect(view.queryByText("before the restart")).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: /show 2 earlier/ }))
+    await waitFor(() => expect(view.getByText("before the restart")).toBeDefined())
+    expect(view.getByText("the old reply")).toBeDefined()
+  })
+
   test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session for the words, then delivers them as an ordinary prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())

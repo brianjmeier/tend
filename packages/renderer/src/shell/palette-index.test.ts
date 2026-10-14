@@ -270,7 +270,7 @@ describe("an authored row's sub (CK-03)", () => {
 })
 
 describe("Verbs (CK-04)", () => {
-  const focused = { id: "w2", menu: { resting: false, hasSheet: false, detached: false } }
+  const focused = { id: "w2", menu: { resting: false, conversation: false, hasSheet: false, detached: false } }
   test("'arch' with a focused worker: Archive first, naming the worker, running the session verb the menu runs", () => {
     const sections = paletteSections("arch", world({ session: focused }))
     expect(sections[0]?.label).toBe("Verbs")
@@ -285,6 +285,7 @@ describe("Verbs (CK-04)", () => {
       .find((section) => section.label === "Verbs")!.rows.filter((row) => row.run.kind === "session-verb").map((row) => row.label)
     expect(verbs(focused.menu)).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive"])
     expect(verbs({ ...focused.menu, resting: true })).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Archive", "Revive"])
+    expect(verbs({ ...focused.menu, conversation: true })).toEqual(["Rename", "Copy session id", "Open beside", "Open below", "Open board", "Start over", "Archive"])
     expect(paletteSections("move to", world({ session: focused }))[0]?.rows.map((row) => row.label)).toEqual(["Move to pane 2 →"])
   })
 

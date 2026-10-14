@@ -129,6 +129,7 @@ import {
   HANDOFF_HISTORY_FILE,
   canonicalRows,
   carriedRowsOf,
+  restartedRowsOf,
   handoffHistoryText,
   handoffMessageOf,
   handoffNonce,
@@ -937,6 +938,7 @@ export type RelaunchOptions = {
   reason?: string
   fallbackFrom?: ConversationFallbackFrom
   rewind?: string
+  restart?: true
 }
 
 export type UpdateLease = { readonly lease: string; close(): boolean }
@@ -982,6 +984,11 @@ export type ConversationHost = {
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
   switchProgram(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
   relaunch(id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void>
+  /** Starts the conversation over on its own program: a fresh program
+   *  session with nothing carried, the history kept on screen above a
+   *  Started over note. A running turn is stopped first; a resting
+   *  conversation stands again. */
+  restart(id: string, program: AgentProgram, options?: { guard?: RelaunchOptions["guard"] }): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
@@ -3509,9 +3516,12 @@ export const createConversationHost = (options: {
       }
       const standingAccount = accountNamed(found.session.run.configured?.account)
       const isSameProgram = found.session.run.program === program.id
+      const restarts = options?.restart === true
+      const keepsProgram = options?.rewind !== undefined || restarts
       if (options?.rewind !== undefined && !isSameProgram) speakably("The conversation's program changed before its earlier message could be prepared; edit it again.")
+      if (restarts && !isSameProgram) speakably("The conversation's program changed before it could start over; start it over again.")
       const account = options?.account === undefined && isSameProgram ? standingAccount : accountNamed(options?.account)
-      let launchConfigured: ConversationConfigured = options?.rewind !== undefined ? { ...found.session.run.configured } : {
+      let launchConfigured: ConversationConfigured = keepsProgram ? { ...found.session.run.configured } : {
         ...(options?.targetModel === undefined ? {} : { model: modelOfValue(options.targetModel.value) }),
         ...(options?.effort === undefined ? {} : { thinkingLevel: options.effort }),
         ...(account === undefined ? {} : { account }),
@@ -3519,7 +3529,7 @@ export const createConversationHost = (options: {
       let wear = wearOf(launchConfigured)
       const isStandingAccount = account === standingAccount
       const isWearing = Object.keys(wear).length > 0
-      if (isSameProgram && isStandingAccount && !isWearing && options?.rewind === undefined) return false
+      if (isSameProgram && isStandingAccount && !isWearing && !keepsProgram) return false
       const base = accountBaseOf(inherited, program.id, launchConfigured)
       const transport = expectConversationTransport(program.transport, `The agent program "${program.id}"`)
       remember(program)
@@ -3529,7 +3539,7 @@ export const createConversationHost = (options: {
       if (entry !== undefined && (entry.state.status !== "idle" || entry.state.busy !== null || entry.state.pendingRequests.length > 0)) {
         speakably("Wait for the conversation to settle before switching its program.")
       }
-      if (options?.rewind !== undefined && entry !== undefined) {
+      if (keepsProgram && entry !== undefined) {
         const model = settingOf(entry.state.program, RESERVED_SETTINGS.model)
         const effort = settingOf(entry.state.program, RESERVED_SETTINGS.effort)
         launchConfigured = {
@@ -3591,7 +3601,7 @@ export const createConversationHost = (options: {
               ? `${source?.label ?? record.program}'s own store`
               : `${source?.label ?? record.program}'s own store, under its session ${JSON.stringify(record.resume)}`,
           })
-          const revived = await reviveHeld(id, { then: "continue", ...(source === undefined ? {} : { program: source }) }, inherited, ambientCwd)
+          const revived = await reviveHeld(id, { then: restarts ? "words" : "continue", ...(source === undefined ? {} : { program: source }) }, inherited, ambientCwd)
             .then(() => undefined, (error: unknown) => messageOf(error))
           entry = running.get(id)
           if (revived !== undefined || entry === undefined) {
@@ -3637,7 +3647,8 @@ export const createConversationHost = (options: {
       const targetDir = join(conversationsDirectory, `${id}-${handoffNonce(randomId()).slice(0, 12)}`)
       const held = (await heldImagesOf(id)).length
       const switchedAt = new Date(now()).toISOString()
-      const carriedWearing = (worn: AgentWear) => carriedRowsOf(
+      const restartedRows = restarts ? restartedRowsOf(prefixRowsOf(history ?? []), switchedAt) : undefined
+      const carriedWearing = (worn: AgentWear) => restartedRows !== undefined ? { rows: restartedRows, whole: restartedRows } : carriedRowsOf(
         prefixRowsOf(history ?? []),
         {
           ...(options?.rewind !== undefined ? { rewound: true as const } : { switched: {
@@ -3728,7 +3739,7 @@ export const createConversationHost = (options: {
         try {
           const [read] = await Promise.all([readHistory(live, provisionalRun), refreshFacts(live)])
           probe = read
-          if (options?.rewind !== undefined && read.kind === "complete") {
+          if (keepsProgram && read.kind === "complete") {
             const refused = await wearConfigured(live, launchConfigured)
             if (refused !== undefined) speakably(`The conversation refused its settings while returning to the message: ${refused}.`)
             await refreshFacts(live)
@@ -3749,7 +3760,7 @@ export const createConversationHost = (options: {
         }
         const wornEffort = settingOf(live.state.program, RESERVED_SETTINGS.effort) === undefined ? undefined : options?.effort
         const { thinkingLevel: _unworn, ...unworn } = launchConfigured
-        const configured = options?.rewind !== undefined ? launchConfigured : wornEffort === undefined ? unworn : launchConfigured
+        const configured = keepsProgram ? launchConfigured : wornEffort === undefined ? unworn : launchConfigured
         if (failure === undefined && probe.kind === "complete" && wornEffort !== undefined && live.effort.kind === "live") {
           await request(live, { kind: "configure", setting: RESERVED_SETTINGS.effort, value: wornEffort })
         }
@@ -3779,9 +3790,10 @@ export const createConversationHost = (options: {
           programLabel: _retiredLabel,
           programIcon: _retiredIcon,
           fallbackFrom: _earlierFallback,
+          interruptedTurn,
           ...restRun
         } = run
-        const handoff: ConversationHandoffRecord = { lifecycle: "pending", from: run.program, nonce: handoffNonce(randomId()), prefix: prefixFile }
+        const handoff: ConversationHandoffRecord = { lifecycle: restarts ? "sent" : "pending", from: run.program, nonce: handoffNonce(randomId()), prefix: prefixFile }
         const isHome = run.fallbackFrom !== undefined && isSameAccount(run.fallbackFrom.choice, { program: program.id, ...(account === undefined ? {} : { account }) })
         const fallbackFrom = options?.fallbackFrom ?? (isHome ? undefined : run.fallbackFrom)
         const source = run.stateDir ?? run.sessionFile
@@ -3789,6 +3801,7 @@ export const createConversationHost = (options: {
         const retired = allRetired.slice(-CONVERSATION_RETIRED_MAX)
         const nextRun: ConversationRunRecord = {
           ...restRun,
+          ...(interruptedTurn === undefined || restarts ? {} : { interruptedTurn }),
           ...((restoredDraft ?? run.draft ?? "") === "" ? {} : { draft: restoredDraft ?? run.draft }),
           program: program.id,
           ...(Object.keys(configured).length === 0 ? {} : { configured }),
@@ -3880,6 +3893,12 @@ export const createConversationHost = (options: {
 
   const relaunchOnly = async (id: string, program: AgentProgram, options?: RelaunchOptions): Promise<void> => {
     await relaunch(id, program, options)
+  }
+
+  const restart = async (id: string, program: AgentProgram, options?: { guard?: RelaunchOptions["guard"] }): Promise<void> => {
+    const entry = running.get(id)
+    if (entry !== undefined && !isSettledState(entry.state)) await rest(id)
+    await relaunch(id, program, { source: program, restart: true, ...(options?.guard === undefined ? {} : { guard: options.guard }) })
   }
 
   const ledgerOf = (accounts: ConversationPolicy["accounts"]): ExhaustionLedger => {
@@ -4794,6 +4813,7 @@ export const createConversationHost = (options: {
     fork: admittedStart(fork),
     switchProgram: admittedStart(relaunchOnly),
     relaunch: admittedStart(relaunchOnly),
+    restart: admittedStart(restart),
     readRestingTranscript: admitted(async (source: TranscriptSource, transport: ConversationTransport | undefined) => {
       const shaping = transport ?? (source.program === undefined ? undefined : transportsById.get(source.program))
       const native = shaping === undefined ? [] : await readRestingTranscript(source, shaping)

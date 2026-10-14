@@ -99,6 +99,7 @@ const sessionVerbs = (
   overrides: Partial<TendSessionVerbsPort> = {},
 ): TendSessionVerbsPort => ({
   revive: async () => {},
+  restart: async () => {},
   move: async () => {},
   archive: async () => {},
   restore: async () => {},

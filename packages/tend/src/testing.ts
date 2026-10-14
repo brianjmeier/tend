@@ -80,6 +80,8 @@ export type TestConversation = {
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
+  /** How many times the conversation started over. */
+  restarts: number
   aborts: number
   /** What followed each revive that woke the lane, in order: a revive
    *  handing the turn to words sent next reads `words`; mail wakes it with
@@ -129,6 +131,9 @@ export type ConversationTestKit = {
       expectedInputRevision?: number
     }): Promise<void>
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+    /** The daemon's start-over: the same lane stands on a fresh epoch,
+     *  idle, its turn and questions dropped. */
+    restart(id: string): Promise<void>
     abort(id: string): Promise<void>
     /** The daemon's withdraw: the fake lane delivers every prompt at once,
      *  so nothing is ever queued to take back. */
@@ -238,6 +243,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       configures: [],
       responses: [],
       forks: [],
+      restarts: 0,
       aborts: 0,
       revives: [],
       inputRevision: 0,
@@ -298,6 +304,13 @@ export const conversationTestKit = (): ConversationTestKit => {
           ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }), conversation: details })
         get(branch.id).glance = { ...lane.glance, epoch: 1, revision: 0, status: "idle", pendingRequests: 0 }
         return { cancelled: false, text: "", id: branch.id }
+      },
+      restart: async (id) => {
+        const lane = get(id)
+        lane.restarts += 1
+        lane.inputRevision += 1
+        lane.alive = true
+        lane.glance = { ...lane.glance, epoch: lane.glance.epoch + 1, status: "idle", pendingRequests: 0 }
       },
       abort: async (id) => {
         const lane = get(id)

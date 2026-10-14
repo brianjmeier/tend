@@ -1115,6 +1115,13 @@ export interface Tend<Region = unknown, Card = unknown> {
     draft(input: ConversationDraftInput): Promise<void>
     /** Verb: fork before a previous user message and restore its text. */
     fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
+    /** Verb: start a conversation over — a fresh conversation with its
+     *  own program, nothing carried into it, inside the same session: the
+     *  same id, card, callsign, boards and their comments, working folder,
+     *  station and grants. The earlier transcript stays readable above a
+     *  "Started over" note. A running turn is stopped first; a resting
+     *  conversation stands again. */
+    restart(id: string): Promise<void>
     /** Verb: abort a conversation's streaming turn. */
     abort(id: string): Promise<void>
     /** Verb: take queued messages back before they are delivered — one,

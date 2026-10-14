@@ -1082,6 +1082,7 @@ export function Shell({
   const reloadFailingIds = stations.filter((station) => station.frame?.kind === "reload-failing").map((station) => station.id)
   const sessionMenuFacts = (session: TendBoardSession): SessionMenuFacts => ({
     resting: !session.alive,
+    conversation: session.conversation !== undefined,
     hasSheet: Object.keys(session.conversation?.boards ?? {}).length > 0,
     detached: sessionInWindow(session.id),
     phone,
@@ -1436,6 +1437,7 @@ export function Shell({
           copyId: () => copyId(session.id),
           archive: () => archiveSession(session),
           revive: () => void client.sessions.revive(session.id, "continue").catch(refuse),
+          restart: () => void client.sessions.restart(session.id).catch(refuse),
           openInWindow: () => openInWindow(session),
         }}
       >
@@ -1801,6 +1803,7 @@ export function Shell({
       copyId: () => copyId(sessionId),
       archive: () => archiveSession(session),
       revive: () => void client.sessions.revive(sessionId, "continue").catch(refuse),
+      restart: () => void client.sessions.restart(sessionId).catch(refuse),
       openInWindow: () => openInWindow(session),
     }
   }

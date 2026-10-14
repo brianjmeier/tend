@@ -16,6 +16,7 @@ export const closingVerbs = <T extends Record<string, unknown>>(verbs: T, close:
 
 export type SessionMenuFacts = {
   readonly resting: boolean
+  readonly conversation: boolean
   readonly hasSheet: boolean
   readonly detached: boolean
   readonly phone?: boolean
@@ -29,6 +30,7 @@ export type SessionMenuVerbs = {
   readonly copyId: () => void
   readonly archive: () => void
   readonly revive: () => void
+  readonly restart: () => void
   readonly openInWindow: () => void
 }
 
@@ -41,6 +43,7 @@ export type SessionVerbId =
   | "copy-id"
   | "archive"
   | "revive"
+  | "restart"
   | "open-in-window"
 
 export type SessionVerb = {
@@ -70,6 +73,7 @@ export const sessionVerbGroups = (facts: SessionMenuFacts): readonly (readonly S
   ],
   [{ verb: "move", label: "Move to…", submenu: true }],
   [
+    ...(facts.conversation ? [{ verb: "restart" as const, label: "Start over" }] : []),
     { verb: "archive", label: "Archive", kbd: "⌘E" },
     ...(facts.resting ? [{ verb: "revive" as const, label: "Revive" }] : []),
   ],
@@ -95,6 +99,8 @@ export const runSessionVerb = (verbs: SessionMenuVerbs, verb: SessionVerbId): vo
       return verbs.archive()
     case "revive":
       return verbs.revive()
+    case "restart":
+      return verbs.restart()
     case "open-in-window":
       return verbs.openInWindow()
   }

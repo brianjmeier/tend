@@ -349,7 +349,7 @@ export type ConversationPart =
   | {
       readonly kind: "note"
       readonly text: string
-      readonly note?: "compaction" | "system" | "aborted" | "error"
+      readonly note?: "compaction" | "system" | "aborted" | "error" | "restart"
       /** On Tend's own switch note alone: the programs it names, so a
        *  renderer can show each as its mark, model and effort. */
       readonly switched?: ConversationSwitch

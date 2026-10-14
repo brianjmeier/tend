@@ -157,6 +157,7 @@ const forwardDeadlineOf = (name: string, input: unknown): number | undefined => 
   if (name === "machines.upload.append") return uploadDeadlineMs(MACHINE_UPLOAD_CHUNK_BYTES)
   if (name === "sessions.configure" && isRecord(input) && input.compact === true) return COMPACTION_FORWARD_DEADLINE_MS
   if (name === "sessions.configure" && isRecord(input) && input.setting === "program") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
+  if (name === "sessions.restart") return PROGRAM_SWITCH_FORWARD_DEADLINE_MS
   return undefined
 }
 const awaitDeadlineOf = (input: unknown): number => {

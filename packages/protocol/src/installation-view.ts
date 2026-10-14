@@ -11,7 +11,7 @@ import { isRecord } from "./wire-vocabulary"
 export const INSTALLATION_PROCEDURE_TARGETS = {
   machine: ["machines.upload.begin", "machines.upload.append", "machines.upload.complete", "machines.discard", "agents.configure", "accounts.add", "accounts.remove", "accounts.signIn.begin", "accounts.signIn.complete", "accounts.signIn.status"],
   station: ["draw", "sessions.spawn", "stations.configureDefaults", "requests.list", "requests.settle", "stations.programs", "stations.start", "stations.press", "stations.models"],
-  session: ["sessions.files.list", "sessions.files.read", "sessions.revive", "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.rename", "sessions.show", "sessions.rest", "sessions.desk", "sessions.send", "sessions.messages", "sessions.prompt", "sessions.draft", "sessions.fork", "sessions.abort", "sessions.withdraw", "sessions.respond", "sessions.configure", "sessions.transcript", "sessions.agentInfo", "sessions.programs"],
+  session: ["sessions.files.list", "sessions.files.read", "sessions.revive", "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.rename", "sessions.show", "sessions.rest", "sessions.desk", "sessions.send", "sessions.messages", "sessions.prompt", "sessions.draft", "sessions.fork", "sessions.restart", "sessions.abort", "sessions.withdraw", "sessions.respond", "sessions.configure", "sessions.transcript", "sessions.agentInfo", "sessions.programs"],
   board: ["board.patch", "board.read", "boards.archived", "boards.delete", "board.comments.list", "board.comments.draft", "board.comments.send", "board.comments.reply", "board.comments.resolve", "board.comments.delete"],
   presence: ["boards.present", "boards.absent"],
 } as const

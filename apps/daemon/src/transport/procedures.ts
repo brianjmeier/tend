@@ -610,6 +610,10 @@ export const buildProcedures = (options: {
       requireUser(execution)
       return user.fork(input as ConversationForkInput)
     },
+    "sessions.restart": async (input, execution) => {
+      requireUser(execution)
+      await user.restart((input as Record<string, unknown>).id as string)
+    },
     "sessions.abort": async (input, execution) => {
       requireUser(execution)
       await user.abort((input as Record<string, unknown>).id as string)
