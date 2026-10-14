@@ -83,6 +83,7 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
       ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
       ...claimCommentsOf(pull, head, dev, fixtureNow),
       ...rereviewAsksOf(pull, dev, fixtureNow, myReviewedAt),
+      ...(pull.comments ?? []).map((comment) => ({ id: comment.id, author: { login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging.", createdAt: iso(comment.at) })),
       ...(pull.heldNoticeAt === undefined ? [] : [{ id: `${pull.number}-held-${pull.heldNoticeAt}`, author: { login: dev }, body: `<!-- tend:held head=${head} -->`, createdAt: iso(pull.heldNoticeAt) }]),
     ] },
     reviewThreads: {
@@ -692,6 +693,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     daemonRefusesRestoreOnce: (reason: string) => { archiveRefusal = reason },
     daemonRefusesMoveOnce: (reason: string) => { moveRefusal = reason },
     github: (number: number, over: Partial<Pull>) => { pulls.set(number, { ...pull(number), ...over }) },
+    adopt: (number: number, session = `author-${number}`) => store.actions.adopt(number, { id: session, running: true, heldBy: null, checkout: `/clones/hand-${number}`, startedAt: nowMs, lastActiveAt: nowMs }),
     worker: (session: string, state: WorkerState, error?: Session["error"]) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)

@@ -6,7 +6,7 @@ import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyM
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
-const CADENCE_MS = [60_000, 120_000, 240_000] as const
+const CADENCE_MS = [60_000, 120_000, 120_000] as const
 const UNCERTAIN_WORD = "A report may have taken effect. It needs reconciliation before this work can continue."
 type Step = 0 | 1 | 2
 

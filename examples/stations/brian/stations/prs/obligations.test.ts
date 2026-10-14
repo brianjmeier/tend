@@ -8,6 +8,7 @@ const head = headOf(n)
 const nextHead = "e".repeat(40)
 const base = "c".repeat(40)
 const newBase = "d".repeat(40)
+const now = Date.parse("2026-09-11T12:00:00Z")
 const thread = (lastId: string) => [{ by: "reviewer-alpha", id: "thread-1", lastId }]
 const idsOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.explain(n).lanes.fix
 
@@ -37,6 +38,23 @@ test("one completed fix credits each native ID once; a new same-head event and m
   expect(tend.explain(n).history.total).toBe(10)
   await tend.tick()
   expect(tend.explain(n).history.total).toBe(10)
+})
+
+test("a standalone PR comment on my current head is treated as possible review feedback", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{
+    number: n, author: ME, reviewBot: "reviewedHead", comments: [{ id: "comment-reviewish", at: now - 5 * 60_000, by: "reviewer-alpha", words: "This looks like it still needs the guard." }],
+  }] })
+  await tend.tick()
+  expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual(["comment:comment-reviewish"])
+  expect(idsOf(tend).assigned[0]!.reason).toBe("standalone PR comment may be a review")
+})
+
+test("a standalone PR comment older than my current head is not new fix work", async () => {
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{
+    number: n, author: ME, reviewBot: "reviewedHead", comments: [{ id: "old-comment", at: now - 2 * 60 * 60_000, by: "reviewer-alpha", words: "Earlier concern." }],
+  }] })
+  await tend.tick()
+  expect(idsOf(tend).assigned).toEqual([])
 })
 
 test("a question after Push stays with the held assignment until the worker can finish", async () => {

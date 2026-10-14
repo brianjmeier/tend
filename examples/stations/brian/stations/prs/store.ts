@@ -44,6 +44,7 @@ export const budgetFloorMs = (budget: Budget | null, now: number): number => {
 const owedKey = (gh: GitHubFacts) => JSON.stringify([
   gh.hasConflicts, gh.baseHead, gh.isCiFailing, gh.isCiGreen,
   gh.changeRequestsAtHead.map((review) => review.id),
+  gh.standaloneReviewCommentsAtHead.map((comment) => comment.id),
   gh.threads.map((thread) => [thread.id, thread.lastId, thread.isResolved, thread.lastBy]),
   gh.reviewAsks.map((ask) => ask.id), gh.heldReplyAsks.map((ask) => ask.id),
   gh.dequeued?.id ?? null, gh.isDraft, gh.baseRef, gh.promoteFrom, gh.promoteOccurrence,
@@ -903,6 +904,23 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return { pr: n, sessionId: fixer.id, status: "after-its-turn" }
   }
 
+  const setDraft = async (n: number, draft: boolean) => {
+    const pr = core.subjectOf(n)
+    if (!pr || !isAuthor(pr, io.settings.me)) throw new Error("Only your pull requests can be changed between draft and ready here.")
+    if (!io.github.setDraft) throw new Error("Changing draft status is unavailable in this station's GitHub connection.")
+    await io.github.setDraft(n, draft)
+    core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
+    core.quicken()
+  }
+
+  const adopt = async (n: number, session: Session) => {
+    await core.actions.adopt(n, "fix", session)
+    const pr = core.subjectOf(n)
+    if (pr === undefined || !pr.gh.isDraft || !isAuthor(pr, io.settings.me)) return
+    try { await setDraft(n, false) }
+    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not mark #${n} ready after the handoff to PRs: ${messageOf(error)}.` }) }
+  }
+
   const actions = {
     choose,
     fix:       (n: number, words: string | null, caller: CallerKind) => {
@@ -968,14 +986,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       })
     },
     post,
-    setDraft: async (n: number, draft: boolean) => {
-      const pr = core.subjectOf(n)
-      if (!pr || !isAuthor(pr, io.settings.me)) throw new Error("Only your pull requests can be changed between draft and ready here.")
-      if (!io.github.setDraft) throw new Error("Changing draft status is unavailable in this station's GitHub connection.")
-      await io.github.setDraft(n, draft)
-      core.amend(n, (item) => ({ ...item, gh: { ...item.gh, isDraft: draft } }))
-      core.quicken()
-    },
+    setDraft,
     autoMerge: async (n: number, on: boolean) => { await io.github.autoMerge(n, on); core.quicken() },
     close: async (n: number) => {
       const pr = core.subjectOf(n)
@@ -984,7 +995,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await io.github.close(n)
       core.quicken()
     },
-    adopt:     (n: number, session: Session) => core.actions.adopt(n, "fix", session),
+    adopt,
     toWorkers,
     refuse:    core.actions.refuse,
     setSwitch: core.actions.setSwitch,

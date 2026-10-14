@@ -1534,6 +1534,13 @@ describe("a draft handed over for babysitting", () => {
 		mine(number, { isDraft: true, remembered: { session: { id: `author-${number}`, state: "resting", role: "hand" } }, ...over });
 	const draftsFlipped = (tend: Tend) => tend.happened.filter((event) => event.kind === "setDraft");
 
+	test("to-prs marks the draft ready as PRs adopts the babysitter", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
+		await tend.adopt(9);
+		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+
 	test("a watched ready PR is self-reviewed once: a later push from another session starts no second review, and only Review runs it again", async () => {
 		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead" })] });
 		await tend.tick();
@@ -2362,8 +2369,8 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(fixer).toMatchObject({ pr: 3813 });
 		expect(fixer!.goal).toContain("The merge queue ejected this PR");
 		expect(fixer!.goal).toContain("gh-readonly-queue/main/pr-3813-");
-		expect(fixer!.goal).toContain(`linear issue create --no-interactive --team ${FLAKY_TICKETS.team} --project "${FLAKY_TICKETS.project}"`);
-		expect(fixer!.goal).toContain("`actions.workers.delegate` (role `frontline`");
+		expect(fixer!.goal).toContain("`actions.backlog.collaborate`");
+		expect(fixer!.goal).toContain("Backlog will spec it, delegate a Worker if green, and route its PR back here");
 		expect(fixer!.goal).toContain("gh pr merge 3813 --auto");
 		expect(fixer!.goal).toContain("does not wait for its ticket's Worker");
 	});

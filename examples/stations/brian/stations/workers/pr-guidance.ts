@@ -6,11 +6,11 @@ description: Use when your work ends in a pull request, and before you watch, re
 # Pull requests belong to PRs
 
 Your work ends when the PR is open as a draft and your checks have run. From
-then on the PRs station owns it. PRs reads GitHub every few minutes and starts
+then on the PRs station owns it. PRs reads GitHub about every minute or two and starts
 a session for each thing a PR owes:
 
 - red CI, a conflict, a change request or an unanswered thread: a fix;
-- a draft at a new head: a self-review that marks it ready when it lands;
+- a draft handed over from Workers: marked ready as PRs adopts it;
 - a stack parent that merged: the child rebased onto main, pushed and marked
   ready;
 - a reviewer whose change request was pushed past: asked to review again;

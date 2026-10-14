@@ -6,6 +6,7 @@ export type ReviewState = "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISM
 export type Thread = { id: string; lastId: string; isResolved: boolean; openedBy: string; openedByBot: boolean; openedIn: ReviewState; severity: Severity; lastBy: string }
 export type ReviewAsk = { id: string; createdAt: number; kind: "comment" | "requested" }
 export type ChangeRequest = { id: string; by: string }
+export type StandaloneReviewComment = { id: string; by: string }
 export type PostedReview = { id: string; head: Head | null; state: ReviewState; body: string | null }
 export type ForwardPage = { hasNextPage: boolean; endCursor?: string | null }
 export type BackwardPage = { hasPreviousPage: boolean; startCursor?: string | null }
@@ -23,6 +24,7 @@ export type GitHubFacts = {
   hasChangesRequested: boolean
   changesRequestedAtHeadBy: string[]; changesRequestedAtOlderHeadBy: string[]
   changeRequestsAtHead: ChangeRequest[]
+  standaloneReviewCommentsAtHead: StandaloneReviewComment[]
   reviewAsks: ReviewAsk[]; heldReplyAsks: ReviewAsk[]
   requestedReviewers: string[]
   rereviewOwedBy: string[]
@@ -192,7 +194,9 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     ...node.comments.nodes.filter(isRelevantRereviewComment(node.author.login, who.me)).map((comment) => ({ id: comment.id, createdAt: Date.parse(comment.createdAt), kind: "comment" as const })),
     ...node.reviewRequestEvents.nodes.filter((event) => event.actor?.login === node.author.login && event.requestedReviewer?.login === who.me).map((event) => ({ id: event.id, createdAt: Date.parse(event.createdAt), kind: "requested" as const })),
   ]
+  const standaloneReviewCommentsAtHead = node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who.me, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login }))
   if (reviewAsks.some((ask) => !ask.id || !Number.isFinite(ask.createdAt))) throw new Error(`PR #${node.number} has a missing review ask identity`)
+  if (standaloneReviewCommentsAtHead.some((comment) => !comment.id || !comment.by)) throw new Error(`PR #${node.number} has a missing standalone comment identity`)
   if (submittedAt != null && !Number.isFinite(Date.parse(submittedAt))) throw new Error(`PR #${node.number} has an invalid review submission time`)
   return {
     number: node.number, title: node.title, url: node.url, author: node.author.login, head: node.headRefOid,
@@ -207,6 +211,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     hasChangesRequested: changeRequestsAtHead.length > 0,
     changesRequestedAtHeadBy: changeRequestsAtHead.flatMap((review) => loginOf(review.author)),
     changeRequestsAtHead: changeRequestsAtHead.map((review) => ({ id: review.id, by: review.author?.login ?? "" })),
+    standaloneReviewCommentsAtHead,
     changesRequestedAtOlderHeadBy,
     reviewAsks,
     heldReplyAsks: lastHeld === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > Date.parse(lastHeld.createdAt)),
@@ -262,6 +267,8 @@ const isRelevantRereviewComment = (author: string, me: string) => {
   const mentionsMe = new RegExp(`@${me}\\b`, "i")
   return (comment: Comment) => comment.author.login === author && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
 }
+const isStandaloneReviewCommentAtHead = (author: string, me: string, committedAt: number) => (comment: Comment) =>
+  comment.author.login !== me && comment.author.login !== author && Date.parse(comment.createdAt) > committedAt
 const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
   const relevant = isRelevantRereviewComment(author, me)
   const reviewedAt = Date.parse(myLastReviewedAt)
@@ -314,7 +321,7 @@ const queueOf = (node: Pick<PullNode, "queueEvents" | "mergeQueueEntry">, commit
 export const mergedFactsOf = (previous: GitHubFacts | undefined, number: number): GitHubFacts => ({
   ...(previous ?? NO_FACTS), number, isMerged: true,
 })
-const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
+const NO_FACTS: GitHubFacts = { number: 0, title: "", url: "", author: "", head: "", headRef: "", baseRef: "", baseHead: "", openedAt: 0, isDraft: false, isMerged: false, isAdr: false, isCrossRepository: false, promoteFrom: null, promoteOccurrence: null, hasConflicts: false, isCiFailing: false, isCiGreen: false, hasChangesRequested: false, changesRequestedAtHeadBy: [], changeRequestsAtHead: [], standaloneReviewCommentsAtHead: [], changesRequestedAtOlderHeadBy: [], reviewAsks: [], heldReplyAsks: [], approvalsShort: 0, requestedReviewers: [], rereviewOwedBy: [], threads: [], lastCommitBy: "", myLastReviewAt: null, myLastReviewSubmittedAt: null, authoredReviews: [], authoredComments: [], myLastVerdict: null, isApproved: false, isAutoMergeOn: false, isQueued: false, dequeued: null, queue: NOT_QUEUED, headAgeMs: 0, reviewBotReviewedAt: null, hasNudgedThisHead: false, reviewClaim: null, isRereviewAsked: false, isRereviewAskedSinceHeld: false }
 
 export const isAwaitingAuthor = (thread: Thread, me: string) =>
   !thread.isResolved && thread.lastBy !== me && !isSideNote(thread) && (!thread.openedByBot || isBlockingBotThread(thread))

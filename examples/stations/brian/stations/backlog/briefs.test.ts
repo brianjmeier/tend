@@ -85,7 +85,7 @@ describe("the build brief", () => {
     expect(brief).toContain("brian/the-4335")
     expect(brief).toContain("actions.workers.to-prs {pr}")
     expect(brief).toContain("opening the pull request as a draft: open it with `gh pr create --draft`")
-    expect(brief).toContain("PRs' self-review lane reviews it and marks it ready — never `gh pr ready`, never mark it ready yourself.")
+    expect(brief).toContain("PRs marks the draft ready as it adopts the handoff — never `gh pr ready`, never mark it ready yourself.")
     expect(brief).toContain("you then open it as a draft, hand it over and file `done`")
     expect(brief).toContain("file `done` with `summary`, `pr` and `why`")
     expect(brief).toContain('`actions.backlog.update` the ticket with `{status: "done"}`')

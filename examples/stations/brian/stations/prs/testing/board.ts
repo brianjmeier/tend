@@ -47,6 +47,10 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     ...(pull.rereviewAsks ?? []).filter((ask) => isRelevantAsk(ask.by, ask.words)).map((ask) => ({ id: ask.id, createdAt: ask.at, kind: "comment" as const })),
     ...(pull.reviewRequestEvents ?? []).filter((ask) => loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) === author && loginOf(ask.reviewer ?? "me", dev) === dev).map((ask) => ({ id: ask.id, createdAt: ask.at, kind: "requested" as const })),
   ]
+  const committedAt = now - (pull.headAgeMinutes ?? 60) * 60_000
+  const standaloneReviewCommentsAtHead = (pull.comments ?? [])
+    .filter((comment) => loginOf(comment.by ?? "reviewer-alpha", dev) !== dev && loginOf(comment.by ?? "reviewer-alpha", dev) !== author && comment.at > committedAt)
+    .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev) }))
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -70,6 +74,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     hasChangesRequested: (pull.changesRequestedBy ?? []).length > 0 || (pull.changeRequestsAtHead ?? []).length > 0 || pull.reviewBot === "changesRequested",
     changesRequestedAtHeadBy: [...changesRequestedAtHeadBy, ...(pull.changeRequestsAtHead ?? []).map((review) => loginOf(review.by, dev))],
     changeRequestsAtHead: [...(pull.changesRequestedBy ?? []).map((login, index) => ({ id: `${pull.number}-change-${head}-${index}`, by: loginOf(login, dev) })), ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, by: loginOf(review.by, dev) })), ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, by: world.reviewBot ?? "coderabbitai" }] : [])],
+    standaloneReviewCommentsAtHead,
     changesRequestedAtOlderHeadBy,
     reviewAsks,
     heldReplyAsks: heldNoticeAt === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > heldNoticeAt),
