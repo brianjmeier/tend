@@ -25,8 +25,22 @@ import { openSealedLine, type SealSocket } from "../../../apps/daemon/src/phone/
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
 import { createRelayCore, RELAY_AUTH_GRACE_MS, RELAY_PIPE_HOME_AWAY, type HomeSocket } from "../../../apps/relay/relay-core"
 import { startRelay, type Relay } from "../../../apps/relay/relay"
+import { parseBuildVersion } from "../../../packages/protocol/src/build-version"
 import { testClock } from "../../../packages/protocol/src/test-clock"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
+
+const nextBuildIdAfter = (buildId: string): string => {
+  const version = parseBuildVersion(buildId)
+  if (version === undefined) throw new Error(`Cannot derive a newer build id from ${buildId}.`)
+  if (version.prerelease.length === 0) return `${version.major}.${version.minor}.${version.patch + 1}`
+  const prerelease = [...version.prerelease]
+  const last = prerelease.at(-1)
+  if (typeof last === "number") prerelease[prerelease.length - 1] = last + 1
+  else prerelease.push(0)
+  return `${version.major}.${version.minor}.${version.patch}-${prerelease.join(".")}`
+}
+
+const NEWER_BUILD_ID = nextBuildIdAfter(TEND_BUILD_ID)
 
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
 const running: Array<{ stop(): Promise<void> | void }> = []
@@ -94,31 +108,31 @@ test("a state document written by a newer build refuses to boot, names both buil
   const runtime = runtimeOf()
   const directory = await privateStateDirectory()
   const path = join(directory, STATE_DOCUMENT_FILENAME)
-  expect(TEND_BUILD_ID).not.toBe("0.0.1-alpha.99")
+  expect(TEND_BUILD_ID).not.toBe(NEWER_BUILD_ID)
 
-  const newerSchema = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
+  const newerSchema = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION + 1, buildId: NEWER_BUILD_ID, ...emptyStateDocument() })
   await writeFile(path, newerSchema, { mode: 0o600 })
   const log = recordingLog()
   const refusal = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory, log }).catch((error: unknown) => error)
   expect(refusal).toBeInstanceOf(Error)
   expect((refusal as Error).message).toBe(
     `The state document at ${path} was refused: The state document is schema version ${STATE_DOCUMENT_SCHEMA_VERSION + 1}, ` +
-      `written by build 0.0.1-alpha.99; this build (${TEND_BUILD_ID}) understands schema version ${STATE_DOCUMENT_SCHEMA_VERSION} at most. ` +
+      `written by build ${NEWER_BUILD_ID}; this build (${TEND_BUILD_ID}) understands schema version ${STATE_DOCUMENT_SCHEMA_VERSION} at most. ` +
       "It was left in place: a newer build wrote it, it is not corrupt. " +
-      `Run Tend 0.0.1-alpha.99 or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
+      `Run Tend ${NEWER_BUILD_ID} or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
   )
   expect(await readFile(path, "utf8")).toBe(newerSchema)
   expect(log.lines).toEqual([{ level: "error", message: `The state document at ${path} was refused; it stays in place.`, detail: expect.stringContaining("schema version") }])
 
-  const newerBuild = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: "0.0.1-alpha.99", ...emptyStateDocument() })
+  const newerBuild = JSON.stringify({ schemaVersion: STATE_DOCUMENT_SCHEMA_VERSION, buildId: NEWER_BUILD_ID, ...emptyStateDocument() })
   await writeFile(path, newerBuild, { mode: 0o600 })
   const buildRefusal = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory }).catch((error: unknown) => error)
   expect(buildRefusal).toBeInstanceOf(Error)
   expect((buildRefusal as Error).message).toBe(
-    `The state document at ${path} was refused: The state document was last written by build 0.0.1-alpha.99; ` +
+    `The state document at ${path} was refused: The state document was last written by build ${NEWER_BUILD_ID}; ` +
       `this build (${TEND_BUILD_ID}) is older and refuses to write it. ` +
       "It was left in place: a newer build wrote it, it is not corrupt. " +
-      `Run Tend 0.0.1-alpha.99 or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
+      `Run Tend ${NEWER_BUILD_ID} or newer, or restore state written by Tend ${TEND_BUILD_ID}.`,
   )
   expect(await readFile(path, "utf8")).toBe(newerBuild)
   expect((await readdir(directory)).filter((name) => name.includes(".rejected-"))).toEqual([])

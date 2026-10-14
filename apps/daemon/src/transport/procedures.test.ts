@@ -1304,6 +1304,26 @@ test("agent discovery keeps message reads own-only while await includes granted 
   await runtime.dispose(); await writer.close()
 })
 
+test("agent discovery refreshes station capabilities before projecting action tools", async () => {
+  const tools = [
+    { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },
+  ]
+  const { writer, procedures, sessions } = await openWorld({ actionTools: () => tools as never }, true)
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+  let refreshes = 0
+  sessions.ensureAgentCapabilities = async (refreshedSessionId, issuer) => {
+    refreshes += 1
+    await sessions.verbsFor(issuer).mintGrant!({ sessionId: refreshedSessionId, for: "session", resources: ["@action"], operations: ["actions.workers.delegate"], epoch: `refreshed-${refreshes}` })
+    return "base"
+  }
+  const listed = (await procedures.tools!({}, { caller: {
+    kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
+  } }) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
+  expect(refreshes).toBe(1)
+  expect(listed).toContain("actions.workers.delegate")
+  await runtime.dispose(); await writer.close()
+})
+
 test("an action menu matches the grant principal for the exact session", async () => {
   const tools = [
     { name: "actions.workers.local", description: "Local", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },

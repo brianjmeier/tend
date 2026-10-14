@@ -8691,8 +8691,8 @@ describe("a usage limit", () => {
 
   const idleOnlyAgent = (id: string): AgentProgram => {
     const base = plainAgent(id)
-    const decode: ChildTransport["decode"] = (frame, memo, context) => {
-      const fold = base.transport.decode(frame, memo, context)
+    const decode: ChildTransport["decode"] = (frame, memo, state) => {
+      const fold = base.transport.decode(frame, memo, state)
       return { ...fold, events: fold.events.filter(event => event.kind !== "settled") }
     }
     return Object.freeze({ ...base, transport: { ...base.transport, decode } })

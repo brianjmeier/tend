@@ -9,9 +9,23 @@ import { MachineUnavailable } from "../../../apps/daemon/src/machines/machine-fa
 import { createSnapshotMerger, type SnapshotSource } from "../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../../../apps/daemon/src/state/state-document"
 import type { Report } from "../../../apps/daemon/src/runtime/report"
+import { parseBuildVersion } from "../../../packages/protocol/src/build-version"
 import { RECONNECT_GRACE_MS, type ConnectionState } from "../../../packages/protocol/src/connection-state"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { createMockChannelTransport, type MockChannelTransport } from "./mock-channel-transport"
+
+const nextBuildIdAfter = (buildId: string): string => {
+  const version = parseBuildVersion(buildId)
+  if (version === undefined) throw new Error(`Cannot derive a newer build id from ${buildId}.`)
+  if (version.prerelease.length === 0) return `${version.major}.${version.minor}.${version.patch + 1}`
+  const prerelease = [...version.prerelease]
+  const last = prerelease.at(-1)
+  if (typeof last === "number") prerelease[prerelease.length - 1] = last + 1
+  else prerelease.push(0)
+  return `${version.major}.${version.minor}.${version.patch}-${prerelease.join(".")}`
+}
+
+const NEWER_BUILD_ID = nextBuildIdAfter(TEND_BUILD_ID)
 
 const machineId = "brian@dev.internal"
 const empty: SnapshotSource = { current: () => ({ revision: 0, stations: [] }), subscribe: () => () => {} }
@@ -311,12 +325,12 @@ test(`an older remote build (0.0.1-alpha.1 against ${TEND_BUILD_ID}) reads as sk
   }
 })
 
-test(`a newer remote build (0.0.1-alpha.99 against ${TEND_BUILD_ID}) is adopted on the hello, never skew (CS-04)`, async () => {
+test(`a newer remote build (${NEWER_BUILD_ID} against ${TEND_BUILD_ID}) is adopted on the hello, never skew (CS-04)`, async () => {
   const transport = createMockChannelTransport()
   const h = harness(transport)
   try {
     await h.open(snapshot(1, ["ready"]))
-    transport.setBuildId("0.0.1-alpha.99")
+    transport.setBuildId(NEWER_BUILD_ID)
     transport.simulateDisconnect()
     transport.restore()
     await until(() => h.states.some((state) => state.kind !== "connected"), "the drop to be seen")
