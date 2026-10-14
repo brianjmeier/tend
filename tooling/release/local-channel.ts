@@ -398,10 +398,13 @@ const finishInstall = async (host: LocalChannelHost, version: string, mode: Test
     host.log(await installLocalUpdates(host))
     const { buildId, directory, check } = await releaseLocal(host, mode)
     host.log(`Published ${buildId} to ${directory}`)
+    const tag = `v${version}`
+    await host.capture(["git", "tag", tag], host.environment)
+    await host.capture(["git", "push", "--quiet", "origin", `refs/tags/${tag}`], host.environment)
     try {
       await host.capture(["git", "push", "--quiet", "origin", "main"], host.environment)
     } catch (error) {
-      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} Pushing chore(release): ${version} to origin/main failed, so push it by hand: ${messageOf(error)}` }
+      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} Pushing chore(release): ${version} to origin/main failed, so push it by hand; the build is tag ${tag}: ${messageOf(error)}` }
     }
     return { installed: true, line: `Published ${buildId} and pushed chore(release): ${version} to origin/main. ${CHECK_SENTENCES[check]}` }
   } catch (error) {

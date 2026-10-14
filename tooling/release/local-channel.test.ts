@@ -97,6 +97,8 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
       if (line.startsWith("git commit --quiet -m ")) return ""
       if (line === "git push --quiet origin main" && script.pushed === "refused") throw new Error("git push --quiet origin main exited with 1: rejected")
       if (line === "git push --quiet origin main") return ""
+      if (line.startsWith("git tag v")) return ""
+      if (line.startsWith("git push --quiet origin refs/tags/v")) return ""
       if (command[0] === "/bin/launchctl") return ""
       if (line.endsWith("tooling/build/build-id.ts digest")) return `${script.digest}\n`
       if (line === "git reflog show --date=unix --format=%H %gd HEAD") return script.reflog.map(entry => `${entry}\n`).join("")
@@ -637,6 +639,7 @@ test("the background publish signs with the key, publishes, pushes the bump, and
   expect(world.environments.every(environment => environment.TAURI_SIGNING_PRIVATE_KEY === KEY && environment.TAURI_SIGNING_PRIVATE_KEY_PASSWORD === PASSWORD)).toBe(true)
   expect(JSON.parse(await readFile(join(world.root, ".cache/updates/latest.json"), "utf8")).version).toBe("0.0.1-alpha.91")
   expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin main")
+  expect(world.captures.map(command => command.join(" "))).toEqual(expect.arrayContaining(["git tag v0.0.1-alpha.91", "git push --quiet origin refs/tags/v0.0.1-alpha.91"]))
   expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.91+0123456789ab and pushed chore(release): 0.0.1-alpha.91 to origin/main. Tend is checking for it now.")
   expect(child.notices).toHaveLength(1)
   expect(child.notices[0]).toContain("Published 0.0.1-alpha.91+0123456789ab")
@@ -647,6 +650,7 @@ test("a failed background publish keeps the bump commit local, pushes nothing, a
   const child = await childOf(world)
   expect(await publishInstall(child.host, child.version, "changed")).toBe(false)
   expect(world.captures.map(command => command.join(" "))).not.toContain("git push --quiet origin main")
+  expect(world.captures.map(command => command.join(" ")).some(line => line.startsWith("git tag "))).toBe(false)
   expect(world.lines.at(-1)).toStartWith("0.0.1-alpha.91 was not published: ")
   expect(world.lines.at(-1)).toEndWith("The commit chore(release): 0.0.1-alpha.91 stays local; bun run install:local tries it again.")
 })
@@ -656,6 +660,8 @@ test("a refused push after a publish says the build is out and the commit needs 
   const child = await childOf(world)
   expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
   expect(world.lines.at(-1)).toContain("Pushing chore(release): 0.0.1-alpha.91 to origin/main failed, so push it by hand")
+  expect(world.lines.at(-1)).toContain("the build is tag v0.0.1-alpha.91")
+  expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin refs/tags/v0.0.1-alpha.91")
 })
 
 test("the key and the password never reach a log line, a notification, a command or an error", async () => {
