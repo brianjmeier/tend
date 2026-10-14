@@ -14,9 +14,10 @@ export type BoardWindowsPort = {
   readonly carryOut: ((ref: BoardRef, screen: Screen) => void) | null
   readonly windowOf: (holder: BoardHolder) => BoardInWindow | null
   readonly bringBack: (holder: BoardHolder) => void
+  readonly focus: (holder: BoardHolder) => void
 }
 
-export const NO_BOARD_WINDOWS: BoardWindowsPort = { carryOut: null, windowOf: () => null, bringBack: () => {} }
+export const NO_BOARD_WINDOWS: BoardWindowsPort = { carryOut: null, windowOf: () => null, bringBack: () => {}, focus: () => {} }
 
 export const BoardWindows = createContext<BoardWindowsPort>(NO_BOARD_WINDOWS)
 
@@ -28,6 +29,7 @@ export type PaneHolder = {
   readonly holder: BoardHolder
   readonly away: PaneAway | null
   readonly bringBack: () => void
+  readonly focusAway: () => void
   readonly carryOut: ((board: string, screen: Screen) => void) | null
 }
 
@@ -41,6 +43,7 @@ export const usePaneHolder = (own: BoardHolder, stations: readonly TendBoardStat
     holder,
     away: away === null ? null : { ...away, name: boardAt(stations)({ holder, board: away.board })?.name ?? away.board },
     bringBack: () => windows.bringBack(holder),
+    focusAway: () => windows.focus(holder),
     carryOut: carryOut === null ? null : (board, screen) => carryOut({ holder, board }, screen),
   }
 }

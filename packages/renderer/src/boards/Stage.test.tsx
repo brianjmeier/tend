@@ -85,12 +85,16 @@ describe("the kit Desk on the stage", () => {
 
   test("a board carried into a window keeps chat on the Desk and names where the board went", () => {
     let back = 0
+    let focused = 0
     const held = session({ plan: { name: "diagram-proof", revision: 1, shapes: [] } })
     const windows: BoardWindowsPort = {
       carryOut: () => {},
       windowOf: (holder) => ("session" in holder && holder.session === held.id ? { board: "plan", monitor: "Display 2" } : null),
       bringBack: () => {
         back += 1
+      },
+      focus: () => {
+        focused += 1
       },
     }
     const view = render(
@@ -113,6 +117,40 @@ describe("the kit Desk on the stage", () => {
     const press = view.getByRole("button", { name: "Bring back" })
     fireEvent.click(press)
     expect(back).toBe(1)
+    expect(focused).toBe(0)
+  })
+
+  test("a reveal for a board already in another window focuses that window without opening the main board pane", async () => {
+    let focused = 0
+    const held: TendBoardSession = {
+      ...session({ plan: { name: "diagram-proof", revision: 1, shapes: [{ id: "target", kind: "rect", x: 10, y: 10, w: 200, h: 100 }] } }),
+      desk: JSON.stringify({ v: 3, sizes: { files: 3, board: 4, chat: 3 }, tucked: ["files", "board"], revealSeen: 0 }),
+      reveal: { nonce: 1, target: { kind: "board", board: "plan", shape: "target", element: null } },
+    }
+    const windows: BoardWindowsPort = {
+      carryOut: () => {},
+      windowOf: (holder) => ("session" in holder && holder.session === held.id ? { board: "plan", monitor: "Display 2" } : null),
+      bringBack: () => {},
+      focus: () => {
+        focused += 1
+      },
+    }
+    const view = render(
+      <BoardWindows.Provider value={windows}>
+        <Stage sshHost={undefined}
+          client={createFakeTendClient({ status: "ready" } as never)}
+          appearance="light"
+          boards={false}
+          session={held}
+          stations={[{ id: "workers", title: "Workers", sessions: [held] } as never]}
+          visible
+          renderChat={() => <div data-the-chat="" />}
+        />
+      </BoardWindows.Provider>,
+    )
+    await waitFor(() => expect(focused).toBe(1))
+    expect(view.container.querySelector("[data-held-in-window]")).toBeNull()
+    expect(view.container.querySelector("[data-desk-revealed]")).toBeNull()
   })
 })
 

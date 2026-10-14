@@ -91,6 +91,7 @@ const aWindowShell = () => {
   const openSessionListeners = new Set<(sessionId: string, how: "replace" | "tab") => void>()
   const monitorListeners = new Set<(report: { readonly label: string; readonly name: string | undefined }) => void>()
   const told: { label: string; boards: readonly BoardRef[] }[] = []
+  const focused: string[] = []
   const asked: CarryOutIntent[] = []
   let frames: { label: string; frame: WindowFrame }[] = []
   let closedThis = 0
@@ -112,6 +113,9 @@ const aWindowShell = () => {
     frames: async () => frames,
     tellBoards: async (label, boards) => {
       told.push({ label, boards })
+    },
+    focus: async (label) => {
+      focused.push(label)
     },
     onBoards: async (listener) => {
       boardsListeners.add(listener)
@@ -147,6 +151,7 @@ const aWindowShell = () => {
     opened,
     titles,
     told,
+    focused,
     asked,
     standAt: (next: { label: string; frame: WindowFrame }[]) => {
       frames = next

@@ -137,6 +137,7 @@ if (layoutParam === "s2boarddetached" || layoutParam === "s2window") {
     setTitle: async () => {},
     frames: async () => [],
     tellBoards: async () => {},
+    focus: async () => {},
     onBoards: async () => () => {},
     carryOut: async () => {},
     onCarryOut: async () => () => {},

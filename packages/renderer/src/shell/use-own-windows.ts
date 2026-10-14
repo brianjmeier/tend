@@ -31,6 +31,7 @@ export interface OwnWindows {
   readonly detachStation: (stationId: string, screen: ScreenPoint) => void
   readonly carryBoard: (ref: BoardRef, screen: ScreenPoint, from?: string) => Promise<void>
   readonly bringBack: (holder: BoardHolder) => void
+  readonly focus: (holder: BoardHolder) => void
   readonly monitorOf: (holder: BoardHolder) => string | undefined
   readonly inWindow: (holder: BoardHolder) => BoardInWindow | null
 }
@@ -77,6 +78,12 @@ export const useOwnWindows = ({
     if (left.length === 0) forgetDetachedWindow(subject)
     else updateDetachedBoards(subject.id, left)
     void port.tellBoards(detachedWindowLabel(subject), left)
+  }
+  const focus = (holder: BoardHolder) => {
+    const port = detachedWindowPort()
+    const subject = windowOf(holder)
+    if (subject === undefined || port === null || !active) return
+    void port.focus(detachedWindowLabel(subject)).catch(() => {})
   }
   const detachStation = (stationId: string, screen: ScreenPoint) => {
     const port = detachedWindowPort()
@@ -209,5 +216,5 @@ export const useOwnWindows = ({
     }
   }, [snapshot, active, allStationIds])
 
-  return { detachStation, carryBoard, bringBack, monitorOf, inWindow }
+  return { detachStation, carryBoard, bringBack, focus, monitorOf, inWindow }
 }

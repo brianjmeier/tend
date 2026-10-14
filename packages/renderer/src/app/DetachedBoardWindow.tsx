@@ -24,7 +24,7 @@ import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort } from "../boards/board-places-port"
 import { usePanePlaces } from "../boards/use-pane-places"
 import type { BoardHolder } from "../../../boards/src/board-holder"
-import type { BoardRecord } from "../../../boards/src/board-geometry"
+import { boardElementSelector, type BoardRecord } from "../../../boards/src/board-geometry"
 import type { PlaceTrail } from "../boards/board-places"
 import { EMPTY_TRAIL } from "../shell/history"
 import { sessionNameOf } from "../boards/board-link-standing"
@@ -221,6 +221,7 @@ export function DetachedBoardWindow({
     }
     if (held === undefined || session === undefined || home === undefined) return <Banner tone="lost">This session left the board</Banner>
     if (session.conversation?.boards === undefined || board === undefined || shownId === undefined) return <Banner tone="lost">{`${name} · no board`}</Banner>
+    const conversation = session.conversation
     return (
       <TendViewProvider runtime={runtimeOf(home)}>
         <Desk
@@ -232,14 +233,16 @@ export function DetachedBoardWindow({
           onRemember={(bytes) => rememberDeskFor(client)(session.id, bytes)}
           files={deskFilesFor(client, session, sshHost)}
           reveal={session.reveal ?? null}
-          board={
+          board={(aim, needsRoom) =>
             <BoardPlaces.Provider value={places}>
               <BoardCanvas
-                key={`board-${session.id}-${shownId}`}
+                key={`board-${session.id}-${aim?.board ?? shownId}`}
                 {...canvasProps}
                 session={session}
-                initialBoardId={shownId}
-                {...(session.conversation.statusLine === undefined ? {} : { agentHand: session.conversation.statusLine })}
+                initialBoardId={aim?.board ?? shownId}
+                {...(aim === null || aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.element === null ? null : { selector: boardElementSelector(aim.element) }, nonce: aim.nonce } })}
+                onNeedsRoom={needsRoom}
+                {...(conversation.statusLine === undefined ? {} : { agentHand: conversation.statusLine })}
                 onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}
               />
             </BoardPlaces.Provider>

@@ -179,6 +179,7 @@ describe("a detached renderer carrying a board", () => {
       setTitle: async () => {},
       frames: async () => [],
       tellBoards: async () => {},
+      focus: async () => {},
       onBoards: async () => () => {},
       carryOut: async (intent) => {
         carried.push(intent)
@@ -231,6 +232,7 @@ describe("the main window's hands on a board window (h4)", () => {
       tellBoards: async (label, boards) => {
         told.push({ label, boards })
       },
+      focus: async () => {},
       onBoards: async () => () => {},
       carryOut: async () => {},
       onCarryOut: async () => () => {},
@@ -295,12 +297,16 @@ describe("the Tauri port", () => {
     const heard = new Map<string, (event: { payload: unknown }) => void>()
     const emitted: { label: string; event: string; payload: unknown }[] = []
     const titles: string[] = []
+    const focused: string[] = []
     const port = createTauriDetachedWindowPort({
       setCurrentTitle: async (title) => {
         titles.push(title)
       },
       currentMonitorName: async () => "Display 2",
       focusMain: async () => {},
+      focusWindow: async (label) => {
+        focused.push(label)
+      },
       invoke: async (command, args) => {
         invoked.push({ command, args })
         if (command === "native_detached_window_frames") {
@@ -323,7 +329,7 @@ describe("the Tauri port", () => {
       closeCurrent: async () => {},
       currentLabel: () => "detached-boards-w9",
     })
-    return { port, invoked, heard, emitted, titles }
+    return { port, invoked, heard, emitted, titles, focused }
   }
 
   test("opens a window by label and URL at the frame, and hears it close", async () => {

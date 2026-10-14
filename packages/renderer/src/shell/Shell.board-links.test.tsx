@@ -103,6 +103,7 @@ const windowShell = () => {
     tellBoards: async (label, boards) => {
       told.push({ label, boards })
     },
+    focus: async () => {},
     onBoards: quiet,
     carryOut: async () => {},
     onCarryOut: quiet,

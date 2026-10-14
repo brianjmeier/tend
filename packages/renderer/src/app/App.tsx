@@ -1046,7 +1046,7 @@ export function TendApp({
       setWorkspaceActiveStation(next === null ? null : treeTabs(next)[0] ?? null)
     }
   }
-  const { detachStation, carryBoard, bringBack, inWindow } = useOwnWindows({
+  const { detachStation, carryBoard, bringBack, focus: focusWindow, inWindow } = useOwnWindows({
     active: detached === undefined,
     snapshot,
     allStationIds,
@@ -1075,7 +1075,7 @@ export function TendApp({
     void carryBoard(ref, screen)
   }
   const boardWindows: BoardWindowsPort =
-    detachedWindowPort() === null ? NO_BOARD_WINDOWS : { carryOut: detachBoard, windowOf: inWindow, bringBack }
+    detachedWindowPort() === null ? NO_BOARD_WINDOWS : { carryOut: detachBoard, windowOf: inWindow, bringBack, focus: focusWindow }
   const affordancesFor = (station: TendBoardStation): SessionAffordances => ({
     takeOver: (session) => {
       if (suppressedSessionOpen.current.delete(session.id)) return

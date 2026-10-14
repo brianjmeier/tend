@@ -188,6 +188,7 @@ export interface DetachedWindowPort {
     readonly { readonly label: string; readonly frame: WindowFrame }[]
   >
   readonly tellBoards: (label: string, boards: readonly BoardRef[]) => Promise<void>
+  readonly focus: (label: string) => Promise<void>
   readonly onBoards: (
     listener: (boards: readonly BoardRef[]) => void,
   ) => Promise<() => void>

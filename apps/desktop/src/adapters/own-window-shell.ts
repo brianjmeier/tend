@@ -31,6 +31,7 @@ type TauriDetachedDependencies = {
   readonly currentLabel: () => string
   readonly currentMonitorName: () => Promise<string | undefined>
   readonly focusMain: () => Promise<void>
+  readonly focusWindow: (label: string) => Promise<void>
 }
 
 export const createTauriDetachedWindowPort = (
@@ -48,6 +49,13 @@ export const createTauriDetachedWindowPort = (
       await main?.show()
       await main?.unminimize()
       await main?.setFocus()
+    },
+    focusWindow: async (label) => {
+      const { WebviewWindow } = await import("@tauri-apps/api/webviewWindow")
+      const window = await WebviewWindow.getByLabel(label)
+      await window?.show()
+      await window?.unminimize()
+      await window?.setFocus()
     },
   },
 ): DetachedWindowPort => ({
@@ -93,6 +101,7 @@ export const createTauriDetachedWindowPort = (
   },
   tellBoards: (label, boards) =>
     dependencies.emitTo(label, DETACHED_BOARDS_EVENT, { boards }),
+  focus: (label) => dependencies.focusWindow(label),
   onBoards: (listener) =>
     dependencies.listen(DETACHED_BOARDS_EVENT, (event) => {
       const boards = boardsIn((event.payload as { boards?: unknown } | null)?.boards)

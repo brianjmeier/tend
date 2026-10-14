@@ -87,6 +87,7 @@ const aPort = () => {
     },
     frames: async () => [],
     tellBoards: async () => {},
+    focus: async () => {},
     onBoards: async (listener) => {
       boardsListeners.add(listener)
       return () => boardsListeners.delete(listener)
@@ -167,6 +168,15 @@ describe("the detached window", () => {
     const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([worker(), other()]))} windowId="w1" />)
     fireEvent.click(view.container.querySelector('[data-glance="s2"]')!)
     expect(shell.opened).toEqual(["ses_2"])
+  })
+
+  test("a reveal for the board it holds opens the detached desk board and frames the target there", async () => {
+    const shell = aPort()
+    installDetachedWindowPort(shell.port)
+    remembered([{ sessionId: "ses_1", boardId: "b1" }])
+    const view = render(<DetachedBoardWindow client={createFakeTendClient(ready([{ ...worker(), reveal: { nonce: 1, target: { kind: "board", board: "b1", shape: "s2", element: null } } }, other()]))} windowId="w1" />)
+    await waitFor(() => expect(view.container.querySelector("[data-board-focus]")).not.toBeNull())
+    expect(view.container.querySelector('[data-shape="s2"]')).not.toBeNull()
   })
 
   test("a file card pressed here brings the Worker's desk forward in the MAIN window — and stops there (Brian, 2026-09-11)", async () => {

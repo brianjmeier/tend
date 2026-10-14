@@ -239,6 +239,7 @@ describe("a desk's board carried into its own window", () => {
       carryOut: (ref, screen) => carried.push({ ref, screen }),
       windowOf: (holder) => ("station" in holder && holder.station === "prs" ? away : null),
       bringBack: (holder) => broughtBack.push(holder),
+      focus: () => {},
     }
     return { port, carried, broughtBack, standOut: (next: BoardInWindow | null) => (away = next) }
   }

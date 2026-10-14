@@ -77,9 +77,14 @@ export function Stage({
   const sessionId = session?.id
   const own: BoardHolder = { session: sessionId ?? "" }
   const pane = usePaneHolder(own, stations)
+  const reveal = session?.reveal ?? null
+  const revealHeldAway = pane.away !== null && reveal?.target.kind === "board" && reveal.target.board === pane.away.board
   const over = !sameHolder(pane.holder, own)
   const alive = session?.alive === true
   const conversation = session?.conversation !== undefined
+  useEffect(() => {
+    if (revealHeldAway) pane.focusAway()
+  }, [reveal?.nonce, revealHeldAway])
   useEffect(() => {
     if (conversation && visible) void preloadBoardCanvas().catch(() => {})
   }, [conversation, visible])
@@ -151,7 +156,7 @@ export function Stage({
             boardOpen={boards}
             {...(onBoardsChange === undefined ? {} : { onBoardOpenChange: onBoardsChange })}
             {...(boardRequest === undefined ? {} : { boardRequest })}
-            reveal={session.reveal ?? null}
+            reveal={revealHeldAway ? null : reveal}
             board={(aim, needsRoom) => away === null ? canvas(aim, needsRoom) : <HeldInWindow away={away} onBringBack={pane.bringBack} />}
             chat={renderChat(undefined)}
           />

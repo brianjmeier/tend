@@ -135,6 +135,9 @@ export const createBrowserDetachedWindowPort = (dependencies: BrowserWindowDepen
         .get(label)
         ?.postMessage?.({ kind: "boards", payload: boards }, window.location.origin)
     },
+    focus: async (label) => {
+      windows.get(label)?.focus()
+    },
     onBoards: (listener) =>
       messages("boards", (payload) => {
         const boards = boardsIn(payload)
