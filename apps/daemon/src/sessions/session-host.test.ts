@@ -15,6 +15,7 @@ const mkdtemp = async (prefix: string): Promise<string> => {
 
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 let runtime: DaemonRuntime
 beforeRuntime(() => { runtime = createDaemonRuntime() })
 afterRuntime(() => runtime.dispose())
@@ -1831,7 +1832,7 @@ describe("the alive poll", () => {
     }
   })
 
-  test("startPolling stop drains silent sessions in two global timeout waves", async () => {
+  test("a shutdown cuts the silent sessions' alive checks at the owner stop bound instead of waiting out their timeouts", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-poll-cap-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     const stations = Array.from({ length: 10 }, (_, index) => ({
@@ -1899,36 +1900,20 @@ describe("the alive poll", () => {
       (entry) => entry.delayMs === 5_000 && !entry.fired && !entry.cleared,
     ).length
     let stopped = false
-    const stopping = host.stop().then(() => {
+    const stopping = runtime.dispose().then(() => {
       stopped = true
     })
-    const waves: number[] = []
-    for (let round = 0; round < 20 && !stopped; round += 1) {
-      let wave: Scheduled[] = []
-      for (let turn = 0; turn < 200 && !stopped; turn += 1) {
-        wave = scheduled.filter(
-          (entry) =>
-            entry.delayMs === 5_000 && !entry.fired && !entry.cleared,
-        )
-        if (wave.length > 0) break
-        await Bun.sleep(1)
-      }
-      if (wave.length === 0) break
-      waves.push(wave.length)
-      for (const entry of wave) {
-        entry.fired = true
-        entry.callback()
-      }
-      await Bun.sleep(1)
-    }
+    const cut = scheduled.find((entry) => entry.delayMs === OWNER_STOP_BOUND_MS)!
+    await Bun.sleep(1)
+    expect(stopped).toBe(false)
+    cut.fired = true
+    cut.callback()
     await stopping
 
     expect(firstWave).toBe(8)
-    expect(waves).toEqual([8, 2])
-    expect(
-      scheduled.filter((entry) => entry.delayMs === 5_000),
-    ).toHaveLength(10)
-    await runtime.dispose(); await writer.close()
+    expect(scheduled.filter((entry) => entry.delayMs === 5_000 && entry.fired)).toEqual([])
+    expect(scheduled.filter((entry) => !entry.fired && !entry.cleared)).toEqual([])
+    await writer.close()
   })
 
   test("alive checks run concurrently under a deliberate cap", async () => {
@@ -3994,7 +3979,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }
   })
 
-  test("stop owns a timed-out spawn through late rejection, final cleanup, and closed admission", async () => {
+  test("a shutdown owns a timed-out spawn through late rejection, final cleanup, and closed admission", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
@@ -4060,7 +4045,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await expect(spawning).rejects.toThrow(ADAPTER_TIMEOUT)
 
       let stopSettled = false
-      const stopping = host.stop()
+      const stopping = runtime.dispose()
       void stopping.then(() => {
         stopSettled = true
       })
@@ -4097,8 +4082,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         admittedAfterStop: false,
         spawnCalls: 1,
       })
-      expect(host.stop()).toBe(stopping)
-      expect(scheduled.size).toBe(0)
+      expect([...scheduled.values()].map((entry) => entry.delayMs)).toEqual([])
       await host.pollOnce()
       expect(lateCleanupAttempts).toBe(attemptsAfterStop)
     } finally {
@@ -4326,7 +4310,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     await runtime.dispose(); await writer.close()
   })
 
-  test("stop owns a timed-out revive through a hanging late cleanup's bound and final pass", async () => {
+  test("a shutdown owns a timed-out revive through a hanging late cleanup, cut at the owner stop bound, and its final pass", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
@@ -4391,7 +4375,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await expect(reviving).rejects.toThrow(ADAPTER_TIMEOUT)
 
       let stopSettled = false
-      const stopping = host.stop()
+      const stopping = runtime.dispose()
       void stopping.then(() => {
         stopSettled = true
       })
@@ -4400,7 +4384,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
 
       finishRevive("late-revived-process")
       while (lateCleanupAttempts === 0) await Bun.sleep(0)
-      ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
+      ;[...scheduled.values()].find((entry) => entry.delayMs === OWNER_STOP_BOUND_MS)!.callback()
       for (let turn = 0; turn < 20 && lateCleanupAttempts < 2; turn += 1) {
         await Bun.sleep(0)
       }
@@ -4410,8 +4394,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         stopSettledBeforeLate: false,
         lateCleanupAttempts: 2,
       })
-      expect(host.stop()).toBe(stopping)
-      expect(scheduled.size).toBe(0)
+      expect([...scheduled.values()].map((entry) => entry.delayMs)).toEqual([])
       await host.pollOnce()
       expect(lateCleanupAttempts).toBe(2)
     } finally {
@@ -4419,7 +4402,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     }
   })
 
-  test("stop bounds and diagnoses a contract-violating spawn whose result and retirement never settle", async () => {
+  test("a shutdown bounds and diagnoses a contract-violating spawn whose result and retirement never settle", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
@@ -4472,14 +4455,14 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await expect(spawning).rejects.toThrow(ADAPTER_TIMEOUT)
       while (retireCalls === 0) await Bun.sleep(0)
 
-      const stopping = host.stop()
+      const stopping = runtime.dispose()
       let stopSettled = false
       void stopping.then(() => {
         stopSettled = true
       })
       await Bun.sleep(0)
       expect(stopSettled).toBe(false)
-      ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
+      ;[...scheduled.values()].find((entry) => entry.delayMs === OWNER_STOP_BOUND_MS)!.callback()
       await stopping
       expect(retireCalls).toBe(1)
       expect(
@@ -4498,13 +4481,13 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         }),
       ).rejects.toThrow(ADAPTER_TIMEOUT)
       expect(spawnCalls).toBe(1)
-      expect(scheduled.size).toBe(0)
+      expect([...scheduled.values()].map((entry) => entry.delayMs)).toEqual([])
     } finally {
       await runtime.dispose(); await writer.close()
     }
   })
 
-  test("stop drains an in-flight bounded attempt, performs one bounded final pass, and diagnoses what remains", async () => {
+  test("a shutdown cuts an in-flight cleanup attempt at the owner stop bound, still asks once more, and diagnoses what remains", async () => {
     const directory = await mkdtemp(join(tmpdir(), "tend-sessions-cleanup-"))
     const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
     await writer.write((document) => ({
@@ -4556,17 +4539,11 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       hang = true
       const polling = host.pollOnce()
       while (kills < 2) await Bun.sleep(0)
-      const stopping = host.stop()
+      const stopping = runtime.dispose()
       expect(kills).toBe(2)
 
-      ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
+      ;[...scheduled.values()].find((entry) => entry.delayMs === OWNER_STOP_BOUND_MS)!.callback()
       await polling
-      for (let turn = 0; turn < 20 && kills < 3; turn += 1) {
-        await Bun.sleep(0)
-      }
-      if (kills === 3) {
-        ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
-      }
       await stopping
 
       expect(kills).toBe(3)

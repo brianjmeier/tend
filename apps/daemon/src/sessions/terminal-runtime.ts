@@ -4,6 +4,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { mapConcurrent } from "../runtime/map-concurrent"
 import { reporterOf, type Report } from "../runtime/report"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 
 export interface TerminalSpawn {
@@ -18,6 +19,8 @@ const ADAPTER_CALL_TIMEOUT_MS = 5_000
 const ORPHAN_CLEANUP_CAPACITY = 64
 const ORPHAN_CLEANUP_MAX_ATTEMPTS = 4
 const ADAPTER_CALL_TIMEOUT_MESSAGE = "The terminal adapter did not answer within 5 seconds."
+const SHUTDOWN_CUT_MS = OWNER_STOP_BOUND_MS
+const SHUTDOWN_CUT_MESSAGE = `The terminal adapter did not answer within ${SHUTDOWN_CUT_MS} ms of the daemon's shutdown.`
 
 export const createTerminalRuntime = (options: {
   scope: DaemonScope
@@ -29,8 +32,25 @@ export const createTerminalRuntime = (options: {
 }) => {
   const { timers } = options
   const report = reporterOf(options.report)
-  const scope = options.scope.child(undefined, options.beforeDrain)
+  let shutdownCut = false
+  let shutdownCutTimer: unknown
+  const cutOffs = new Set<() => void>()
+  const scope = options.scope.child((reason) => {
+    if (reason !== "shutdown") return
+    shutdownCutTimer = timers.setTimeout(() => {
+      shutdownCut = true
+      for (const cutOff of cutOffs) cutOff()
+    }, SHUTDOWN_CUT_MS)
+  }, options.beforeDrain)
   const operations = scope.child()
+  const cutAtShutdown = (cutOff: Error): { readonly cut: Promise<never>; release(): void } => {
+    const cut = Promise.withResolvers<never>()
+    void cut.promise.catch(() => undefined)
+    const fire = () => cut.reject(cutOff)
+    if (shutdownCut) fire()
+    else cutOffs.add(fire)
+    return { cut: cut.promise, release: () => { cutOffs.delete(fire) } }
+  }
   const timedAdapterCall = async <Result>(
     call: () => Promise<Result>,
     options: {
@@ -39,10 +59,12 @@ export const createTerminalRuntime = (options: {
   ): Promise<Result> => {
     const pending = Promise.resolve().then(call)
     const timeout = new Error(ADAPTER_CALL_TIMEOUT_MESSAGE)
+    const cutOff = new Error(SHUTDOWN_CUT_MESSAGE)
+    const shutdown = cutAtShutdown(cutOff)
     try {
-      return await withDeadline(pending, { ms: ADAPTER_CALL_TIMEOUT_MS, timers, expired: () => { throw timeout } })
+      return await withDeadline(Promise.race([pending, shutdown.cut]), { ms: ADAPTER_CALL_TIMEOUT_MS, timers, expired: () => { throw timeout } })
     } catch (error) {
-      if (error === timeout) {
+      if (error === timeout || error === cutOff) {
         void pending
           .then(
             (result) => options.compensateLate?.(result),
@@ -61,7 +83,7 @@ export const createTerminalRuntime = (options: {
           })
       }
       throw error
-    }
+    } finally { shutdown.release() }
   }
 
   type OrphanCleanup = {
@@ -411,6 +433,7 @@ export const createTerminalRuntime = (options: {
           messageOf(owned.lastFailure),
         )
       }
+      if (shutdownCutTimer !== undefined) timers.clearTimeout(shutdownCutTimer)
     }
   })
 
