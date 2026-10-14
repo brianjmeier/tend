@@ -18,7 +18,7 @@ const refusalOf = (model: string, program: string, ids: readonly string[], isAdm
 	const ordered = closestFirst(model, ids);
 	const rest = ordered.length - LISTED_IDS;
 	const more = rest > 0 ? ` (${String(rest)} more: actions.workers.models lists them all)` : "";
-	return `Unknown or disallowed configured model "${model}": ${why}. Use one of its exact ids: ${ordered.slice(0, LISTED_IDS).join(", ")}${more}.`;
+	return `Unknown or disallowed configured model "${model}": ${why}. Its exact ids: ${ordered.slice(0, LISTED_IDS).join(", ")}${more}. Ask the person which of these to use; never pick a different model yourself.`;
 };
 
 export const createModelCatalog =({ isAdmittedRoute }: Pick<WorkerAdmission, "isAdmittedRoute">) => {

@@ -26,7 +26,7 @@ export const delegateInput = (profile: WorkflowProfile) =>
 			type: "string",
 			optional: true,
 			description:
-				"Run this Worker on an exact model value admitted by its selected program and this profile. Use models for choices; routed models look like provider/model, while some programs offer bare aliases. Defaults to the program's own model.",
+				"Run this Worker on an exact model value admitted by its selected program and this profile. Use models for choices; routed models look like provider/model, while some programs offer bare aliases. Defaults to the program's own model. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself.",
 		},
 		thinkingLevel: {
 			type: "string",

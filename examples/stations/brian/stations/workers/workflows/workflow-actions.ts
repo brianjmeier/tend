@@ -46,7 +46,7 @@ const defineInput = {
 				shape: { type: "string" as const, description: "The box's id on the board." },
 				prompt: { type: "string" as const, description: "What any sub-Worker does in this node." },
 				program: { type: "string" as const, optional: true, description: "The offered program a sub-Worker delegated here starts on, by catalog id. Absent: Workers' default." },
-				model: { type: "string" as const, optional: true, description: "An exact model id from `models` for that program." },
+				model: { type: "string" as const, optional: true, description: "An exact model id from `models` for that program. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself." },
 				thinkingLevel: { type: "string" as const, optional: true, description: "The node's effort." },
 				produces: { type: "array" as const, optional: true, description: "The artefacts a sub-Worker here hands on.", items: artefactInput },
 			},

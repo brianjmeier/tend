@@ -67,10 +67,10 @@ test("a refused model names its program and the exact ids to use, closest first"
 	}) } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
 	await expect(catalog.validateModel(tend, ctx, "pi", "litellm/openai/us/gpt-6.1-sol")).rejects.toThrow(
-		'Unknown or disallowed configured model "litellm/openai/us/gpt-6.1-sol": pi offers no model by that id. Use one of its exact ids: litellm/openai/us/gpt-6-sol, litellm/anthropic/us/claude-opus-5-5, litellm/fireworks/global/kimi-k3.',
+		'Unknown or disallowed configured model "litellm/openai/us/gpt-6.1-sol": pi offers no model by that id. Its exact ids: litellm/openai/us/gpt-6-sol, litellm/anthropic/us/claude-opus-5-5, litellm/fireworks/global/kimi-k3. Ask the person which of these to use; never pick a different model yourself.',
 	);
 	await expect(catalog.validateModel(tend, ctx, "pi", "litellm/anthropic/us/claude-fable-5")).rejects.toThrow(
-		'Unknown or disallowed configured model "litellm/anthropic/us/claude-fable-5": this profile does not admit it for pi. Use one of its exact ids: litellm/anthropic/us/claude-opus-5-5, litellm/openai/us/gpt-6-sol, litellm/fireworks/global/kimi-k3.',
+		'Unknown or disallowed configured model "litellm/anthropic/us/claude-fable-5": this profile does not admit it for pi. Its exact ids: litellm/anthropic/us/claude-opus-5-5, litellm/openai/us/gpt-6-sol, litellm/fireworks/global/kimi-k3. Ask the person which of these to use; never pick a different model yourself.',
 	);
 });
 
@@ -83,6 +83,6 @@ test("a refusal lists at most eight ids and says how to read the rest", async ()
 	}) } } as unknown as WorkerTend;
 	const ctx = { id: "workers", sessions: [] } as WorkerStation;
 	await expect(catalog.validateModel(tend, ctx, "pi", "opus")).rejects.toThrow(
-		`Use one of its exact ids: ${ids.slice(0, 8).join(", ")} (4 more: actions.workers.models lists them all).`,
+		`Its exact ids: ${ids.slice(0, 8).join(", ")} (4 more: actions.workers.models lists them all). Ask the person which of these to use; never pick a different model yourself.`,
 	);
 });
