@@ -60,7 +60,7 @@ const renderPage = (
 }
 
 describe("the archive page", () => {
-  test("lists reachable rows under a banner naming the unreachable machine", () => {
+  test("lists reachable rows under a calm line naming the machine it waits for, never an alert", () => {
     const surface: ArchiveSurface = {
       ...ready([{ ...session("s1", "worker:9f1c · Loop backoff"), subtitle: "Archived description" }]),
       unreachable: [{ machineId: "brian@dev-brian", detail: 'The machine "brian@dev-brian" is unreachable.' }],
@@ -68,14 +68,15 @@ describe("the archive page", () => {
     const { view, restored, retried } = renderPage(surface)
     expect(view.getByText("Archived description")).toBeDefined()
 
-    expect(view.getByRole("alert").textContent).toContain('The machine "brian@dev-brian" is unreachable.')
+    expect(view.queryByRole("alert")).toBeNull()
+    expect(view.getByRole("status").textContent).toBe("Waiting for brian@dev-brian; its archived sessions appear when it answers.")
     const title = view.getByText("worker:9f1c · Loop backoff")
     const row = title.parentElement
     if (!(row instanceof HTMLElement)) throw new Error("The archived session row did not render.")
     fireEvent.click(within(row).getByRole("button", { name: "Restore" }))
     expect(restored[0]?.key).toBe("session:s1")
-    fireEvent.click(view.getByRole("button", { name: "Retry" }))
-    expect(retried()).toBe(1)
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(retried()).toBe(0)
   })
 
   test("confirms a permanent session delete and cancel leaves it alone", () => {

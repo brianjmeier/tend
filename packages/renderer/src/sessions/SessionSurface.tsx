@@ -63,6 +63,8 @@ import { askFollowThrough, useAskFollowThrough } from "../../../kit/src/ask-foll
 import { openExternalHref } from "../platform/external-links"
 import { useDismiss } from "../shell/use-dismiss"
 import { useNow } from "../shell/clock"
+import { isMachineAway } from "../shell/machine-reach"
+import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { ProgramIdentity, SessionOpening } from "../../../kit/src/index"
 import { admit, attachmentLabel, isImage, MAX_ATTACHED_FILES, pastedFiles, uploadFromFile } from "./attachments"
 import { isLongMessage, longMessageFile } from "../../../protocol/src/long-message"
@@ -316,7 +318,7 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false
-  const stationReconnecting = station.frame?.kind === "reconnecting"
+  const machineAway = isMachineAway(station)
   const authoritativeModel = useChatModel(controller)
   const mintId = useMintId()
   const editing = editOwnerFor(controller)
@@ -404,6 +406,9 @@ function Connected({
   const busy = (model.status === "running" || model.busy !== null) && alive
   const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending"), [model.entries])
   const { toasts, toast } = useToasts(model.notices)
+  const toastFailure = useCallback((error: unknown, fallback: string) => {
+    if (!isTransientFailure(error)) toast(reasonOf(error, fallback))
+  }, [toast])
   const abortRun = () => {
     if (stopState.busy) return
     editIntents.controls.run("stop", "stop", {})
@@ -494,7 +499,7 @@ function Connected({
             setFailedModelRead(null)
           }
         },
-        () => { if (!cancelled) setFailedModelRead(sessionId) },
+        (error: unknown) => { if (!cancelled && !isTransientFailure(error)) setFailedModelRead(sessionId) },
       ).finally(() => { pending = false })
     }
     let timer: unknown
@@ -707,7 +712,7 @@ function Connected({
         delivery = { kind: "upload", spoken: folded.message, upload: folded.upload }
       }
     } catch (error) {
-      toast(reasonOf(error, "The Board state could not be prepared. Your draft is kept."))
+      toastFailure(error, "The Board state could not be prepared. Your draft is kept.")
       return
     }
     const submit = (spoken: string, recall: string, files: readonly TendUploadedFile[]) => {
@@ -735,7 +740,7 @@ function Connected({
             setWaking(false)
             setDraft((held) => (held === "" ? words : held))
             setAttachments((held) => [...attachments.filter((file) => !held.some((entry) => entry.id === file.id)), ...held])
-            toast(reasonOf(error, "Tend could not wake this session."))
+            toastFailure(error, "Tend could not wake this session.")
           })
         return
       }
@@ -780,7 +785,7 @@ function Connected({
           }
         } catch (error) {
           if (uploaded !== undefined) void client.machineFiles.discard(uploaded).catch(() => {})
-          toast(reasonOf(error, `Tend could not attach ${attaching.kind === "file" ? "the Board changes" : "this message"}.`))
+          toastFailure(error, `Tend could not attach ${attaching.kind === "file" ? "the Board changes" : "this message"}.`)
         } finally {
           sendingBoardFile.current = false
         }
@@ -790,7 +795,7 @@ function Connected({
     try {
       submit(delivery.spoken, words, attachments)
     } catch (error) {
-      toast(reasonOf(error, "The message could not be submitted."))
+      toastFailure(error, "The message could not be submitted.")
     }
   }
   const forkChoices = useMemo(
@@ -859,7 +864,7 @@ function Connected({
   const setDefault = (choice: ModelChoice | null) =>
     void client
       .configureStationDefaults(station.id, stationDefaultChange(station.agent, choice))
-      .catch((error: unknown) => toast(reasonOf(error, String(error))))
+      .catch((error: unknown) => toastFailure(error, String(error)))
 
   const slashQuery = slashQueryOf(draft)
   const slashRows = useMemo(() => {
@@ -1020,7 +1025,7 @@ function Connected({
     const childId = child.sessionId
     const verb = (run: (id: string) => Promise<unknown>) => () => {
       closePopover()
-      if (childId !== null) void run(childId).catch((error: unknown) => toast(reasonOf(error, "Tend refused")))
+      if (childId !== null) void run(childId).catch((error: unknown) => toastFailure(error, "Tend refused"))
     }
     return [
       {
@@ -1098,7 +1103,7 @@ function Connected({
 
   const identity = { sessionId, epoch: model.epoch }
   const activityFacts = { ...identity, ...(model.busy === null ? { status: "running" as const } : { status: "busy" as const, word: model.busy }) }
-  const leaf = !stationReconnecting && (busy || (hasWordsOnTheWay && alive)) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
+  const leaf = !machineAway && (busy || (hasWordsOnTheWay && alive)) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   const strip = (...nodes: readonly ReactNode[]): ReactNode => <div className={cx("pt-2 @container", phone && "px-4")}>
     {nodes.length === 1 ? nodes[0] : <div data-strip-row="" className="grid items-start gap-x-3 @xl:grid-cols-2">{nodes.map((node, index) => <div key={index} className="min-w-0">{node}</div>)}</div>}
@@ -1185,7 +1190,7 @@ function Connected({
     setWaking(true)
     void client.sessions.revive(sessionId, "continue").catch((error: unknown) => {
       setWaking(false)
-      toast(reasonOf(error, "Tend could not revive this session."))
+      toastFailure(error, "Tend could not revive this session.")
     })
   }
   useEffect(() => {
@@ -1198,7 +1203,7 @@ function Connected({
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
   const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
-  const loading = !stationReconnecting && !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
+  const loading = !machineAway && !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   const asks: readonly ConversationAskRequest[] = [
     ...model.pendingRequests,
@@ -1346,14 +1351,12 @@ function Connected({
           Drop to attach
         </div>
       ) : null}
-      {lost || stationReconnecting ? (
-        <Banner tone="lost" {...(model.connection === "lost" ? { onRetry: () => void client.retry().catch((error: unknown) => toast(reasonOf(error, "Tend could not reconnect"))) } : {})}>
+      {lost && (model.exit !== null || model.connection === "over" || !machineAway) ? (
+        <Banner tone="lost" {...(model.connection === "lost" ? { onRetry: () => void client.retry().catch((error: unknown) => toastFailure(error, "Tend could not reconnect")) } : {})}>
           {model.exit !== null
             ? `The agent exited (${model.exit.code ?? "?"}) ${(model.exit.reason ?? "").slice(-200)}`
             : model.connection === "over"
               ? "This conversation left the board"
-              : stationReconnecting
-                ? "Reconnecting to this machine…"
               : "The connection dropped — reconnecting"}
         </Banner>
       ) : null}

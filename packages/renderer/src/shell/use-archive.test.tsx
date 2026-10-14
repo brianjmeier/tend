@@ -125,7 +125,8 @@ describe("the archive surface", () => {
     const confirm = view.getByRole("alertdialog", { name: "Delete everything in the archive" })
     fireEvent.click(within(confirm).getByRole("button", { name: "Delete 2 forever" }))
 
-    await waitFor(() => expect(view.getByRole("alert").textContent).toContain("brian@dev-brian"))
+    await waitFor(() => expect(view.getByText("Waiting for brian@dev-brian; its archived sessions appear when it answers.")).toBeDefined())
+    expect(view.queryByRole("alert")).toBeNull()
     expect(view.getByText("Nothing archived")).toBeDefined()
     expect(cleared).toBe(1)
   })

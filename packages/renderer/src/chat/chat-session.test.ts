@@ -8,6 +8,7 @@ import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure, type Said, ty
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
+import { TransientFailure, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 
 const loopTurn = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
 
@@ -22,6 +23,20 @@ const until = async <T>(clock: TestClock, work: Promise<T>): Promise<T> => {
 }
 
 let refuseNext = false
+
+const dropUntilLost = async (w: { controller: ChatController; close: () => void; flush: () => void; clock: TestClock }): Promise<{ waits: number[]; liveThrough: number }> => {
+  const waits: number[] = []
+  let liveThrough = 0
+  for (let drop = 0; drop < 40 && w.controller.getModel().connection !== "lost"; drop += 1) {
+    w.close()
+    w.flush()
+    if (w.controller.getModel().connection === "lost") break
+    liveThrough += 1
+    waits.push(...w.clock.pending())
+    await w.clock.next()
+  }
+  return { waits, liveThrough }
+}
 
 const userRows = (w: { controller: ChatController }) =>
   w.controller.getModel().entries.filter((entry) => entry.kind === "user")
@@ -51,6 +66,7 @@ const world = (options?: {
   draft?: (draft: string) => Promise<void>
   draftDebounceMs?: number
   productionReconnect?: boolean
+  reconnectDelayMs?: number
   deliveryRetryDelayMs?: number
   prompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>
   respond?: TendChatPort["respond"]
@@ -117,7 +133,7 @@ const world = (options?: {
     timers: clock.timers,
     mintId: () => `invocation-${++invocations}`,
     schedule: (run) => scheduled.push(run),
-    ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: 5 }),
+    ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: options?.reconnectDelayMs ?? 5 }),
     draftDebounceMs: options?.draftDebounceMs ?? 5,
     deliveryRetryDelayMs: options?.deliveryRetryDelayMs ?? 1,
     preparePrompt: options?.preparePrompt,
@@ -171,7 +187,7 @@ test("a folded prompt prepares once, retries identical bytes and matches its att
   let preparations = 0, attempts = 0
   const w = world({
     preparePrompt: async input => { preparations++; return { ...input, message: "Read message.txt", recall: "Read message.txt", attachments: [file] } },
-    prompt: async () => { if (++attempts === 1) throw new Error("lost response") },
+    prompt: async () => { if (++attempts === 1) throw new TransientFailure("lost response") },
   })
   w.emit(snapshotOf(1, []))
   await w.until(w.controller.prompt("x".repeat(40_000), null))
@@ -298,14 +314,15 @@ test("words sent before the conversation syncs wait as sent and go out on its fi
   w.controller.stop()
 })
 
-test("words held for a conversation that is lost before it ever syncs stand as not delivered, never held unseen", async () => {
-  const w = world()
+test("words held for a conversation that is lost past the sustained window before it ever syncs stand as not delivered, never held unseen", async () => {
+  const w = world({ reconnectDelayMs: UNREACHABLE_AFTER_MS / 2 })
   w.controller.draft("hello early")
   await w.controller.submit({ recall: null, delivery: "queue", draftVersion: w.controller.getModel().draftVersion, message: "hello early" })
   expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
   for (let attempt = 0; attempt < 20 && w.controller.getModel().connection !== "lost"; attempt += 1) {
     w.close()
-    await w.pass(10)
+    if (w.controller.getModel().connection !== "lost") expect(userRows(w).map(row => row.delivery)).toEqual(["sending"])
+    await w.pass(UNREACHABLE_AFTER_MS / 2)
   }
   expect(w.controller.getModel().connection).toBe("lost")
   w.flush()
@@ -608,7 +625,7 @@ describe("the chat controller", () => {
       prompt: async () => {
         if (refusals === 0) return
         refusals -= 1
-        throw new Error('The machine "dev-brian" is unreachable.')
+        throw new TransientFailure('The machine "dev-brian" is unreachable.')
       },
     })
     w.emit(snapshotAt(1, []))
@@ -627,10 +644,45 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a send through a minute-long redeploy stays sending under one invocation id and lands, with no failure shown", async () => {
+    let awayFor = 75_000
+    const w = world({
+      deliveryRetryDelayMs: 15_000,
+      prompt: async () => {
+        if (awayFor <= 0) return
+        awayFor -= 15_000
+        throw new TransientFailure('The machine "dev-brian" is unreachable.')
+      },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const sending = w.controller.prompt("keep my words", null)
+    const shown = new Set<string>()
+    const unsubscribe = w.controller.subscribe(() => { for (const row of userRows(w)) shown.add(`${row.delivery}:${row.deliveryError ?? ""}`) })
+    await w.until(sending)
+    unsubscribe()
+    expect([...shown]).not.toContainEqual(expect.stringMatching(/^failed/))
+    expect(userRows(w)[0]).toMatchObject({ delivery: "accepted", text: "keep my words" })
+    expect(w.prompts).toHaveLength(6)
+    expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
+    expect(w.controller.getModel().notices).toEqual([])
+    w.controller.stop()
+  })
+
+  test("a definitive refusal fails the send at once, with its reason, without walking the ladder", async () => {
+    const w = world({ deliveryRetryDelayMs: 15_000, prompt: async () => { throw new Error("The session is archived.") } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("archived")
+    expect(w.prompts).toHaveLength(1)
+    expect(userRows(w)[0]).toMatchObject({ delivery: "failed", deliveryError: "The session is archived." })
+    w.controller.stop()
+  })
+
   test("the transcript echoing the words ends the ladder at once, without another send", async () => {
     const w = world({
       deliveryRetryDelayMs: 60_000,
-      prompt: async () => { throw new Error("lost response") },
+      prompt: async () => { throw new TransientFailure("lost response") },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
@@ -649,7 +701,7 @@ describe("the chat controller", () => {
   test("a later echo cannot jump ahead of an earlier retrying send", async () => {
     const w = world({
       deliveryRetryDelayMs: 60_000,
-      prompt: async (input) => { if (input.message === "first") throw new Error('The machine "dev-brian" is unreachable.') },
+      prompt: async (input) => { if (input.message === "first") throw new TransientFailure('The machine "dev-brian" is unreachable.') },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
@@ -670,7 +722,7 @@ describe("the chat controller", () => {
   test("stop() ends a ladder's wait at once", async () => {
     const w = world({
       deliveryRetryDelayMs: 60_000,
-      prompt: async () => { throw new Error("lost response") },
+      prompt: async () => { throw new TransientFailure("lost response") },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
@@ -681,36 +733,37 @@ describe("the chat controller", () => {
     expect(w.prompts).toHaveLength(1)
   })
 
-  test("a spent ladder stands failed with its reason; Retry walks it again under the same id", async () => {
+  test("a machine away past the sustained window stands failed with its reason; Retry walks it again under the same id", async () => {
     let reachable = false
     const w = world({
-      prompt: async () => { if (!reachable) throw new Error('The machine "dev-brian" is unreachable.') },
+      deliveryRetryDelayMs: UNREACHABLE_AFTER_MS / 2,
+      prompt: async () => { if (!reachable) throw new TransientFailure('The machine "dev-brian" is unreachable.') },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
     await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("unreachable")
-    expect(w.prompts).toHaveLength(6)
+    expect(w.prompts).toHaveLength(3)
     const row = userRows(w)[0]!
     expect(row).toMatchObject({ delivery: "failed", deliveryError: 'The machine "dev-brian" is unreachable.' })
     w.controller.draft("a new thought")
     await expect(w.until(w.controller.retryDelivery(row.key))).rejects.toThrow("unreachable")
-    expect(w.prompts).toHaveLength(12)
+    expect(w.prompts).toHaveLength(6)
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "failed" })
     reachable = true
     await w.until(w.controller.retryDelivery(row.key))
-    expect(w.prompts).toHaveLength(13)
+    expect(w.prompts).toHaveLength(7)
     expect(userRows(w)[0]).toMatchObject({ key: row.key, delivery: "accepted" })
     expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     expect(w.controller.getModel().draft).toBe("a new thought")
     await w.until(w.controller.retryDelivery(row.key))
-    expect(w.prompts).toHaveLength(13)
+    expect(w.prompts).toHaveLength(7)
     w.controller.stop()
   })
 
   test("a restart mid-ladder is the machine coming back: the ladder keeps walking and the next attempt lands in the new epoch", async () => {
     let reachable = false
     const w = world({
-      prompt: async () => { if (!reachable) throw new Error('The machine "dev-brian" is unreachable.') },
+      prompt: async () => { if (!reachable) throw new TransientFailure('The machine "dev-brian" is unreachable.') },
     })
     w.emit(snapshotAt(1, [user("keep my words")]))
     w.flush()
@@ -1509,26 +1562,21 @@ describe("the chat controller", () => {
     expect(w.controller.getModel().connection).toBe("live")
   })
 
-  test("transient losses retry silently with exponential backoff before the banner appears", async () => {
+  test("transient losses retry silently with exponential backoff until the machine has been away past the sustained window", async () => {
     const w = world({ productionReconnect: true })
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotAt(1, [user("still here")]))
     w.flush()
 
-    const waits: number[] = []
-    for (let failure = 1; failure <= 7; failure += 1) {
-      w.close()
-      w.flush()
-      expect(w.controller.getModel().connection).toBe(
-        failure < 7 ? "live" : "lost",
-      )
-      waits.push(...w.clock.pending())
-      if (failure < 7) expect(await w.clock.next()).toBe(true)
-    }
+    const { waits } = await dropUntilLost(w)
 
-    expect(waits).toEqual([
-      250, 500, 1_000, 2_000, 4_000, 8_000, 15_000,
+    expect(w.controller.getModel().connection).toBe("lost")
+    expect(waits.slice(0, 8)).toEqual([
+      250, 500, 1_000, 2_000, 4_000, 8_000, 15_000, 15_000,
     ])
+    const total = waits.reduce((sum, wait) => sum + wait, 0)
+    expect(total).toBeGreaterThanOrEqual(UNREACHABLE_AFTER_MS)
+    expect(total - waits.at(-1)!).toBeLessThan(UNREACHABLE_AFTER_MS)
     expect(w.controller.getModel().entries).toHaveLength(1)
     w.controller.stop()
   })
@@ -1539,11 +1587,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [user("still here")]))
     w.flush()
 
-    for (let failure = 1; failure <= 7; failure += 1) {
-      w.close()
-      w.flush()
-      if (failure < 7) await w.clock.next()
-    }
+    await dropUntilLost(w)
     expect(w.controller.getModel().connection).toBe("lost")
 
     expect(await w.clock.next()).toBe(true)
@@ -1560,11 +1604,7 @@ describe("the chat controller", () => {
     w.emit(snapshotAt(1, [user("still here")]))
     w.flush()
 
-    for (let failure = 1; failure <= 7; failure += 1) {
-      w.close()
-      w.flush()
-      if (failure < 7) await w.clock.next()
-    }
+    await dropUntilLost(w)
     expect(await w.clock.next()).toBe(true)
     w.emit({ kind: "hello", epoch: 1 })
     w.close()
@@ -2233,7 +2273,7 @@ describe("a resting chat whose first read fails reads again", () => {
   test("a read refused while the machine redeploys is read again when the stream comes back", async () => {
     let reads = 0
     const w = world({ transcript: () => ++reads === 1
-      ? Promise.reject(new Error("The machine \"dev-brian\" is unreachable."))
+      ? Promise.reject(new TransientFailure("The machine \"dev-brian\" is unreachable."))
       : Promise.resolve(resting) })
     await w.controller.seed()
     w.flush()
@@ -2249,11 +2289,7 @@ describe("a resting chat whose first read fails reads again", () => {
 
   test("after the lost banner, the reconnect's read draws the resting transcript", async () => {
     const w = world({ productionReconnect: true, transcript: () => Promise.resolve(resting) })
-    for (let failure = 1; failure <= 7; failure += 1) {
-      w.close()
-      w.flush()
-      if (failure < 7) await w.clock.next()
-    }
+    await dropUntilLost(w)
     expect(await w.clock.next()).toBe(true)
     w.emit({ kind: "hello", epoch: 13 })
     await new Promise(resolve => setTimeout(resolve, 0))

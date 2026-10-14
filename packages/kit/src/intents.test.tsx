@@ -7,6 +7,7 @@ import { useState } from "react"
 
 import { Press, createIntents, useControls, useIntents, type Projection } from "./index"
 import { manualClock } from "../test-support/manual-timers"
+import { TransientFailure } from "../../protocol/src/connection-state"
 
 afterEach(cleanup)
 
@@ -85,6 +86,16 @@ describe("the intent ledger", () => {
     expect(await outcome).toEqual({ kind: "refused", reason: "The daemon is away." })
     expect(intents.project([running])).toEqual([running])
     expect(intents.state("stop:a")).toEqual({ busy: false, failure: "The daemon is away.", holding: null })
+  })
+
+  test("a press refused while its machine reconnects rolls back without a failure beside it", async () => {
+    const intents = createIntents<Item>(keyOf)
+    intents.observe([running])
+    const away = 'The machine "dev-brian" is unreachable.'
+    const outcome = intents.run("stop:a", "stop", { id: "a" }, stopping("a"), () => Promise.reject(new TransientFailure(away)))
+    expect(await outcome).toEqual({ kind: "refused", reason: away })
+    expect(intents.project([running])).toEqual([running])
+    expect(intents.state("stop:a")).toEqual({ busy: false, failure: null, holding: null })
   })
 
   test("a second press on the same row composes over the first instead of refusing", async () => {

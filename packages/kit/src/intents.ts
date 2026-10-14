@@ -2,6 +2,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 
 import type { KitTimers } from "./clock"
+import { isTransientFailure } from "../../protocol/src/connection-state"
 import type { Stand } from "./time-left"
 
 export const REFUSED_SILENTLY = "Tend refused, and did not say why."
@@ -85,7 +86,7 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
       const reason = refusalOf(failure)
       if (!standing.includes(entry)) return { kind: "refused", reason }
       replace(entry, null)
-      failures = new Map(failures).set(entry.control, reason)
+      if (!isTransientFailure(failure)) failures = new Map(failures).set(entry.control, reason)
       publish()
       return { kind: "refused", reason }
     }

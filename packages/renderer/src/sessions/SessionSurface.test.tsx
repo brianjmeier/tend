@@ -14,6 +14,7 @@ import { createFakeTendClient, type TendBoardStation, type TendBoardSession, typ
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import type { BoardComment } from "../../../boards/src/board-comments"
 import { commentBatchMessage, commentReplyMessage } from "../../../protocol/src/board-comment-letters"
+import { TransientFailure, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 import { mailDeliveryText, readMail } from "../../../protocol/src/conversation-pages"
 import { installExternalLinkPort } from "../platform/external-links"
 import { installMachineFileLinkPort } from "../platform/machine-file-links"
@@ -581,7 +582,7 @@ describe("the composer", () => {
     fireEvent.click(view.getByRole("button", { name: "Send" }))
     expect(document.activeElement).toBe(field(view))
     fireEvent.input(field(view), { target: { value: "my next thought" } })
-    delivery.reject(new Error('The machine "dev-brian" is unreachable.'))
+    delivery.reject(new TransientFailure('The machine "dev-brian" is unreachable.'))
     await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
     expect(view.queryByText('The machine "dev-brian" is unreachable.')).toBeNull()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
@@ -1712,12 +1713,12 @@ describe("the transcript", () => {
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", delivery: "queue", recall: "keep the attached edit", attachments: [attached] }]))
   })
 
-  test("leaving during a rewind keeps every queued message and its retry identity after delivery failure", async () => {
+  test("leaving during a rewind keeps every queued message and its retry identity after the machine stays away past the window", async () => {
     const answer = Promise.withResolvers<void>()
     const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
     const { view, remount, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, { chat: {
       configure: () => answer.promise, draft: async () => {},
-      prompt: async (_id, input) => { inputs.push(input); if (input.message === "first held message" && inputs.filter(sent => sent.message === input.message).length <= 6) throw new Error("delivery unavailable") },
+      prompt: async (_id, input) => { inputs.push(input); if (input.message === "first held message" && inputs.filter(sent => sent.message === input.message).length <= 12) throw new TransientFailure("delivery unavailable") },
     } })
     await ready(view)
     fireEvent.click(view.getByRole("button", { name: "Edit message" }))
@@ -1729,18 +1730,18 @@ describe("the transcript", () => {
     act(() => pushSnapshot("s1", { epoch: 2, revision: 2, status: "idle", draft: "original", items: [] }))
     answer.resolve()
     await turn()
-    await advanceSettled(31_100)
+    await advanceSettled(UNREACHABLE_AFTER_MS + 1_100)
     const reopened = remount()
     await ready(reopened)
     await waitFor(() => expect(reopened.getByText("delivery unavailable")).toBeDefined())
     expect(reopened.getByText("first held message")).toBeDefined()
     expect(reopened.getByText("second held message")).toBeDefined()
     const firstAttempts = inputs.filter(input => input.message === "first held message")
-    expect(firstAttempts).toHaveLength(6)
+    expect(firstAttempts).toHaveLength(12)
     expect(new Set(firstAttempts.map(input => input.invocationId)).size).toBe(1)
     expect(inputs.filter(input => input.message === "second held message")).toHaveLength(1)
     fireEvent.click(reopened.getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(inputs.filter(input => input.message === "first held message")).toHaveLength(7))
+    await waitFor(() => expect(inputs.filter(input => input.message === "first held message")).toHaveLength(13))
     expect(inputs.at(-1)!.invocationId).toBe(firstAttempts[0]!.invocationId)
   })
 
@@ -1750,7 +1751,7 @@ describe("the transcript", () => {
     const attached = { type: "file" as const, machine: "dev-brian", id: "authored-edit-file", name: "worker.txt", mimeType: "text/plain", sizeBytes: 3 }
     const { view, spoken, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, {
       machineFiles: { upload: async () => attached, discard: async () => {} },
-      onPrompt: async input => { routed.push(input); if (routed.length === 1) throw new Error("action answer lost") },
+      onPrompt: async input => { routed.push(input); if (routed.length === 1) throw new TransientFailure("action answer lost") },
       chat: { configure: () => answer.promise, draft: async () => {} },
     })
     await ready(view)
@@ -2364,12 +2365,14 @@ describe("the composer's one live-work indicator", () => {
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
   })
 
-  test("a reconnecting station shows reconnecting instead of the running leaf", async () => {
+  test("a station whose machine is away leaves the word to its indicator: no banner, no running leaf", async () => {
     const { view } = mount(
       { status: "running", revision: 1, items: [user("go")] },
       { stationFrame: { kind: "reconnecting", detail: "dev-brian is reconnecting" } },
     )
-    await waitFor(() => expect(view.getByText("Reconnecting to this machine…")).toBeDefined())
+    await waitFor(() => expect(view.getByText("go")).toBeDefined())
+    expect(view.queryByText("Reconnecting to this machine…")).toBeNull()
+    expect(view.queryByText(/unreachable|connection dropped/)).toBeNull()
     expect(view.container.querySelector("[data-tail-loader]")).toBeNull()
     expect(view.queryByText("Floating downstream")).toBeNull()
   })

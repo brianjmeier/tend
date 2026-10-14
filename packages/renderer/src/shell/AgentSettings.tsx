@@ -470,9 +470,9 @@ export function AgentSettings({
           <div className={row}>
             <StateDot state="gone" size={6} />
             <span className="min-w-0 flex-1 truncate font-mono font-medium">{entry.machineId}</span>
-            <span className="font-mono text-fact text-muted">out of reach</span>
+            <span className="font-mono text-fact text-muted" title={entry.detail}>waiting</span>
           </div>
-          <p className={note}>{entry.detail}</p>
+          <p className={note}>Its settings appear when it answers.</p>
         </section>
       ))}
     </div>

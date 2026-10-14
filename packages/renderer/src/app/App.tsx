@@ -45,6 +45,7 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { Shell, type ShellHandle, type ShellProps } from "../shell/Shell"
+import { createMachineReach, useReachedStations } from "../shell/machine-reach"
 import { pageTab, sessionDeskTab } from "../shell/tab-id"
 import {
   columnWidthOf,
@@ -333,7 +334,11 @@ export function TendApp({
     readBoardPreferences,
     readBoardPreferences,
   )
-  const presentedStations = usePresentedStations(state.snapshot?.stations, client.fetchViewBundle)
+  const reach = useMemo(() => createMachineReach(timers), [timers])
+  const pinnedMachines = state.snapshot?.machinePins
+  const machineOf = useCallback((stationId: string) => pinnedMachines?.find(pin => pin.stationId === stationId)?.pinned ?? stationId, [pinnedMachines])
+  const reachedStations = useReachedStations(reach, state.snapshot?.stations, machineOf)
+  const presentedStations = usePresentedStations(reachedStations, client.fetchViewBundle)
   const { stations: shownStations, archiving } = useLeaving(presentedStations)
   const snapshot = useMemo(() => state.snapshot === undefined ? undefined : { ...state.snapshot, stations: shownStations }, [state.snapshot, shownStations])
   const presentedStationsRef = useRef(presentedStations)

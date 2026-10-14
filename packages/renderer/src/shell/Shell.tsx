@@ -133,6 +133,7 @@ import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
+import { isTransientFailure } from "../../../protocol/src/connection-state"
 import { BoardPlaces } from "../boards/board-places-port"
 import type { BoardHolder } from "../../../boards/src/board-holder"
 import { useBoardWindows } from "../boards/board-windows"
@@ -495,7 +496,7 @@ export function Shell({
     setToasts((current) => [...current, { id, text }])
     timers.setTimeout(() => setToasts((current) => current.filter((entry) => entry.id !== id)), TOAST_MS)
   }, [timers])
-  const refuse = useCallback((error: unknown) => toast(speakable(error)), [toast])
+  const refuse = useCallback((error: unknown) => { if (!isTransientFailure(error)) toast(speakable(error)) }, [toast])
   const [confirm, setConfirm] = useState<{
     readonly title: string
     readonly body?: string
@@ -547,7 +548,7 @@ export function Shell({
         setStationsRefusal(null)
       },
       (error: unknown) => {
-        if (reading) setStationsRefusal(speakable(error))
+        if (reading && !isTransientFailure(error)) setStationsRefusal(speakable(error))
       },
     )
     return () => {

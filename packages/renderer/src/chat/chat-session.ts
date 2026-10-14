@@ -13,6 +13,7 @@ import { createConversationHistory, type HistoryNavigation, type HistoryRow } fr
 import { createChatDraft } from "./chat-draft"
 import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
 import { ladderDelay } from "../../../protocol/src/backoff"
+import { isSustainedAway, isTransientFailure } from "../../../protocol/src/connection-state"
 import type { Timers } from "../../../protocol/src/timers"
 import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
@@ -425,10 +426,8 @@ export type ChatControllerOptions = {
 }
 
 const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
-const CHAT_RECONNECT_ERROR_AFTER = CHAT_RECONNECT_DELAYS_MS.length
 
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
-const CHAT_DELIVERY_FAILED_AFTER = CHAT_DELIVERY_RETRY_DELAYS_MS.length
 
 export const COMPACT_SETTING = "compact"
 export const CONTINUE_SETTING = "continue"
@@ -678,6 +677,7 @@ export const createChatController = (
   const applySnapshot = (raw: unknown, streamBaseline = false): void => {
     if (stopped || protocolFailed) return
     consecutiveFailures = 0
+    awayMs = 0
     const state = (raw ?? {}) as Partial<ConversationSnapshot>
     if (state.page) {
       const held = history.timeline()
@@ -706,7 +706,7 @@ export const createChatController = (
         history.merge(state.page, rows, state.revision ?? 0)
         reduceHistory()
       } catch (error) {
-        notice("error", error instanceof Error ? error.message : "The conversation page could not be loaded")
+        noticeFailure(error, "The conversation page could not be loaded")
         return
       }
     } else {
@@ -825,7 +825,7 @@ export const createChatController = (
       model = { ...model, sent: parsed }
       publish()
     } catch (error) {
-      notice("error", `Your sent messages could not be loaded for ↑ / ↓: ${error instanceof Error ? error.message : "the read failed"}.`)
+      if (!isTransientFailure(error)) notice("error", `Your sent messages could not be loaded for ↑ / ↓: ${error instanceof Error ? error.message : "the read failed"}.`)
     }
   }
 
@@ -985,9 +985,14 @@ export const createChatController = (
     publish()
   }
 
+  const noticeFailure = (error: unknown, fallback: string): void => {
+    if (isTransientFailure(error)) return
+    notice("error", error instanceof Error ? error.message : fallback)
+  }
+
   const draft = createChatDraft(
     value => port.draft(sessionId, value),
-    error => notice("error", error instanceof Error ? error.message : "The draft could not be saved."),
+    error => noticeFailure(error, "The draft could not be saved."),
     timers,
     options.draftDebounceMs,
   )
@@ -1022,13 +1027,14 @@ export const createChatController = (
   const isSettled = (message: OutgoingMessage): boolean =>
     stopped || message.observed || message.delivery === "failed"
   const deliver = async (message: OutgoingMessage): Promise<void> => {
+    let waited = 0
     for (let rung = 0; ; rung += 1) {
       try {
         await sendOnce(message)
         return
       } catch (error) {
         if (isSettled(message)) return
-        if (message.prepared === undefined || rung === CHAT_DELIVERY_FAILED_AFTER) {
+        if (message.prepared === undefined || !isTransientFailure(error) || isSustainedAway(waited)) {
           outgoing.failed(message, error)
           throw error
         }
@@ -1036,7 +1042,9 @@ export const createChatController = (
       } finally {
         publishNow()
       }
-      await sleep(rungDelay(rung), () => isSettled(message))
+      const delay = rungDelay(rung)
+      waited += delay
+      await sleep(delay, () => isSettled(message))
       if (isSettled(message)) return
     }
   }
@@ -1073,7 +1081,7 @@ export const createChatController = (
       publishNow()
       return withdrawn
     } catch (error) {
-      notice("error", error instanceof Error ? error.message : "the queued messages could not be taken back")
+      noticeFailure(error, "the queued messages could not be taken back")
       throw error
     }
   }
@@ -1324,7 +1332,7 @@ export const createChatController = (
       })
       .catch((error: unknown) => {
         reconcilePending = false
-        if (!stopped && fence === readFence) notice("error", error instanceof Error ? error.message : "The recent conversation page could not be read")
+        if (!stopped && fence === readFence) noticeFailure(error, "The recent conversation page could not be read")
       })
   }
 
@@ -1337,6 +1345,7 @@ export const createChatController = (
       .then((answer) => {
         if (stopped || fence !== readFence || failures !== consecutiveFailures || model.connection !== "lost") return
         consecutiveFailures = 0
+        awayMs = 0
         model = { ...model, connection: "live" }
         publish()
         if (!model.hasSynced) applyRestingRead(answer, epochAtRead, revisionAtRead)
@@ -1352,7 +1361,7 @@ export const createChatController = (
     const revisionAtRead = lastRevision
     restingReadsOut += 1
     const answer = await boundedRead({ read: "recent" }).catch((error: unknown) => {
-      notice("error", error instanceof Error ? error.message : "the transcript could not be read")
+      noticeFailure(error, "the transcript could not be read")
       return undefined
     }).finally(() => { restingReadsOut -= 1 })
     if (stopped) return
@@ -1366,6 +1375,7 @@ export const createChatController = (
   let unsubscribe: () => void = () => {}
   let retryTimer: unknown = null
   let consecutiveFailures = 0
+  let awayMs = 0
   let awaitingStreamBaseline = false
   const reconnectDelay = (): number =>
     options.reconnectDelayMs ??
@@ -1381,13 +1391,10 @@ export const createChatController = (
           } else {
             model = {
               ...model,
-              connection:
-                consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER
-                  ? "lost"
-                  : "live",
+              connection: isSustainedAway(awayMs) ? "lost" : "live",
               epoch: line.epoch,
             }
-            if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) confirmReconnected()
+            if (isSustainedAway(awayMs)) confirmReconnected()
             publish()
           }
           if (wantsRestingRead && !model.hasSynced && restingReadsOut === 0) void restingRead()
@@ -1429,15 +1436,17 @@ export const createChatController = (
       if (protocolFailed || stopped || model.connection === "over" || retryTimer !== null) return
       draft.disconnect()
       consecutiveFailures += 1
-      if (consecutiveFailures >= CHAT_RECONNECT_ERROR_AFTER) {
+      if (isSustainedAway(awayMs)) {
         model = { ...model, connection: "lost" }
         failUnsyncedHolds()
         publish()
       }
+      const delay = reconnectDelay()
+      awayMs += delay
       retryTimer = timers.setTimeout(() => {
         retryTimer = null
         if (!stopped && model.connection !== "over") connect()
-      }, reconnectDelay())
+      }, delay)
     },
   }
   const connect = (): void => {
@@ -1520,7 +1529,7 @@ export const createChatController = (
         reduceHistory()
       } catch (error) {
         if (!stopped && fence === readFence) {
-          notice("error", error instanceof Error ? error.message : "History could not be loaded")
+          noticeFailure(error, "History could not be loaded")
           const code = error instanceof ConversationReadFailure ? error.code : undefined
           if (code === "stale-cursor" || code === "stale-content") reconcile()
         }
@@ -1596,7 +1605,7 @@ export const createChatController = (
       try {
         await port.abort(sessionId)
       } catch (error) {
-        notice("error", error instanceof Error ? error.message : "the abort was refused")
+        noticeFailure(error, "the abort was refused")
         throw error
       }
     },
@@ -1667,7 +1676,7 @@ export const createChatController = (
             }
             applySnapshot(snapshot)
           }).catch(error => {
-            if (isCurrent()) notice("error", error instanceof Error ? error.message : "The updated conversation could not be read.")
+            if (isCurrent()) noticeFailure(error, "The updated conversation could not be read.")
           })
         }
       } catch (error) {

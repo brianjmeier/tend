@@ -109,7 +109,7 @@ const daemon = (initial: AgentPolicyListing, options: { readonly statuses?: Agen
 
 const configured = (calls: unknown[][]) => calls.filter(([verb]) => verb === "configure").map(([, change]) => change)
 
-test("the policy stands once, each host's stations say what they start on, and a machine out of reach is listed", async () => {
+test("the policy stands once, each host's stations say what they start on, and a machine not answering is listed as waiting, never as unreachable", async () => {
   const { client } = daemon({ hosts: [HERE], unreachable: [{ machineId: "brian@laptop", detail: "The machine \"brian@laptop\" is unreachable." }] })
   const view = render(<AgentSettings client={client} />)
 
@@ -132,7 +132,8 @@ test("the policy stands once, each host's stations say what they start on, and a
   expect(within(workers).queryByRole("button", { name: /override/ })).toBeNull()
 
   const away = view.getByRole("region", { name: "brian@laptop" })
-  expect(within(away).getByText("out of reach")).toBeDefined()
+  expect(within(away).getByText("waiting")).toBeDefined()
+  expect(within(away).queryByText(/unreachable/)).toBeNull()
 })
 
 test("every press on the page carries a glyph", async () => {

@@ -92,9 +92,9 @@ export function ArchivePage({
 }
         {surface.phase === "ready"
           ? surface.unreachable.map((machine) => (
-              <Banner key={machine.machineId} tone="lost" onRetry={onRetry}>
-                {machine.detail}
-              </Banner>
+              <p key={machine.machineId} role="status" data-archive-waiting={machine.machineId} title={machine.detail} className="m-0 px-3 py-2 text-meta text-muted">
+                {`Waiting for ${machine.machineId}; its archived sessions appear when it answers.`}
+              </p>
             ))
           : null}
         {surface.phase === "ready" && surface.rows.length === 0 ? (

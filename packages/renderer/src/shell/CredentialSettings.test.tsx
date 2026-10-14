@@ -150,12 +150,13 @@ test("a remote host's rows carry no enter press and say the value is entered on 
   expect(within(there).getByText("Entered on dev-brian itself; only whether each is entered reaches here.")).toBeDefined()
 })
 
-test("a host out of reach is named beside the hosts that answered", async () => {
+test("a host not answering is named calmly beside the hosts that answered", async () => {
   const detail = 'The machine "brian@laptop" is unreachable.'
   const { client } = daemon({ hosts: [HERE], unreachable: [{ machineId: "brian@laptop", detail }] })
   const view = render(<CredentialSettings client={client} />)
 
-  expect(await view.findByText(detail)).toBeDefined()
+  expect(await view.findByText("waiting")).toBeDefined()
+  expect(view.queryByText(detail)).toBeNull()
   expect(view.getByText("GOOGLE_REFRESH_TOKEN")).toBeDefined()
 })
 
