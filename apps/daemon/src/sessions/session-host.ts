@@ -96,6 +96,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import type { SessionMailPolicy } from "../../../../packages/tend/src/station-config"
 import { validSkills } from "../../../../packages/tend/src/skills"
+import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
 import {
   summarizeConversation,
@@ -587,6 +588,7 @@ export const createSessionHost = (options: {
   })
   if (stopGrantToolChanges !== undefined) scope.own(stopGrantToolChanges)
   const catalogReads = new Map<string, { generation: object; read: ReturnType<typeof startRestingModelCatalogRead> }>()
+  const catalogFailuresLogged = new Map<string, string>()
   scope.own(() => {
     for (const active of catalogReads.values()) active.read.abort()
     catalogReads.clear()
@@ -1814,7 +1816,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       const program = hostingPort?.agentPrograms(found.stationId)?.find((candidate) => candidate.id === run.program)
       if (program?.modelCatalog !== undefined) {
         const generation = hostingPort?.catalogGeneration?.(found.stationId)
-        if (generation === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
+        if (generation === undefined) refuseCatalog(found.stationId, program, "the station's programs are not loaded yet")
         const answer = await readProgramCatalog(found.stationId, program, generation, false)
         const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
         if (!scope.accepting || current.stationId !== found.stationId || hostingPort?.catalogGeneration?.(found.stationId) !== generation ||
@@ -1828,22 +1830,37 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return conversationsOr().agentInfo(input.id)
   }
 
+  const catalogKeyOf = (stationId: string, program: AgentProgram): string => `${stationId}\0${program.id}`
+
+  const catalogReportFor = (key: string): Report => (message, detail) => {
+    const line = `${message} ${messageOf(detail)}`
+    if (catalogFailuresLogged.get(key) === line) return
+    catalogFailuresLogged.set(key, line)
+    report(message, detail)
+  }
+
+  function refuseCatalog(stationId: string, program: AgentProgram, reason: string): never {
+    catalogReportFor(catalogKeyOf(stationId, program))(`[tend] ${program.label ?? program.id}'s model catalog is unavailable:`, reason)
+    throw catalogUnavailable(reason)
+  }
+
   const readProgramCatalog = (
     stationId: string, program: AgentProgram, generation: object, includeMetadata: boolean,
   ): Promise<ConversationAgentInfoAnswer> => {
-    if (!scope.accepting || program.modelCatalog === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
-    const key = `${stationId}\0${program.id}`
+    if (!scope.accepting) refuseCatalog(stationId, program, "the daemon is stopping")
+    if (program.modelCatalog === undefined) refuseCatalog(stationId, program, `${program.label ?? program.id} offers no model catalog`)
+    const key = catalogKeyOf(stationId, program)
     let active = catalogReads.get(key)
     if (active !== undefined && active.generation !== generation) {
       active.read.abort()
-      if (!active.read.released()) throw new Error("The model catalog is unavailable; retry shortly.")
+      if (!active.read.released()) refuseCatalog(stationId, program, "the read for the station's previous programs has not stopped yet")
       catalogReads.delete(key)
       active = undefined
     }
     if (active === undefined) {
       const owner = hostingPort?.catalogReadScope?.(stationId, generation)
-      if (hostingPort?.catalogReadScope !== undefined && owner === undefined) throw new Error("The model catalog is unavailable; retry shortly.")
-      active = { generation, read: startRestingModelCatalogRead(owner ?? scope, program.modelCatalog, timers, report) }
+      if (hostingPort?.catalogReadScope !== undefined && owner === undefined) refuseCatalog(stationId, program, "the station reloaded its programs during the read")
+      active = { generation, read: startRestingModelCatalogRead(owner ?? scope, program.label ?? program.id, program.modelCatalog, timers, catalogReportFor(key)) }
       catalogReads.set(key, active)
       const held = active
       void held.read.settled.then(
@@ -1851,7 +1868,10 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         error => report("[tend] model catalog read cleanup failed:", messageOf(error)),
       )
     }
-    return active.read.read(includeMetadata)
+    return active.read.read(includeMetadata).then(answer => {
+      catalogFailuresLogged.delete(key)
+      return answer
+    })
   }
 
   const authoredProgramModels = async (stationId: string, program: AgentProgram, generation?: object): Promise<ConversationAgentInfoAnswer> => {

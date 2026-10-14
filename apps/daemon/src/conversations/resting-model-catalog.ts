@@ -1,5 +1,6 @@
 
 import type { AgentModelCatalog, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
+import { catalogUnavailable, ModelCatalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import { Effect, Either, Exit } from "effect"
 import { withDeadline } from "../runtime/deadline"
 import { foreignPromise } from "../runtime/foreign-work"
@@ -11,7 +12,6 @@ const MAX_MODELS = 512
 const MAX_NAME = 200
 const READ_MS = 3_000
 const JOIN_MS = 1_000
-const unavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 
 const clean = (value: unknown, limit: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= limit && !/[\x00-\x1f\x7f]/.test(value)
@@ -21,23 +21,25 @@ const rate = (value: unknown): value is number =>
 
 export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata = false): ConversationAgentInfoAnswer => {
   const rows = catalog?.rows
-  if (!Array.isArray(rows) || rows.length === 0 || rows.length > MAX_MODELS) throw new Error("The model catalog is unavailable; retry shortly.")
+  if (!Array.isArray(rows)) throw catalogUnavailable("the catalog carries no list of models")
+  if (rows.length === 0) throw catalogUnavailable("the catalog lists no models")
+  if (rows.length > MAX_MODELS) throw catalogUnavailable(`the catalog lists ${rows.length} models, more than the ${MAX_MODELS} a picker holds`)
   if (typeof catalog.updatedAt !== "string" || catalog.updatedAt.length > 40 || !Number.isFinite(Date.parse(catalog.updatedAt)) || new Date(catalog.updatedAt).toISOString() !== catalog.updatedAt || typeof catalog.stale !== "boolean") {
-    throw new Error("The model catalog is unavailable; retry shortly.")
+    throw catalogUnavailable("the catalog carries no valid update time and freshness")
   }
   const seen = new Set<string>()
-  const models = rows.map((row) => {
-    if (row === null || typeof row !== "object" || !clean(row.name, MAX_NAME)) {
-      throw new Error("The model catalog is unavailable; retry shortly.")
-    }
-    if (row.provider !== undefined && !clean(row.provider, 64)) throw new Error("The model catalog is unavailable; retry shortly.")
-    if (row.id !== undefined && !clean(row.id, MAX_NAME)) throw new Error("The model catalog is unavailable; retry shortly.")
+  const models = rows.map((row, index) => {
+    const ordinal = `the catalog's model ${index + 1}`
+    if (row === null || typeof row !== "object" || !clean(row.name, MAX_NAME)) throw catalogUnavailable(`${ordinal} has no usable name`)
+    if (row.provider !== undefined && !clean(row.provider, 64)) throw catalogUnavailable(`${ordinal} has an unusable provider`)
+    if (row.id !== undefined && !clean(row.id, MAX_NAME)) throw catalogUnavailable(`${ordinal} has an unusable id`)
     const legacyRoute = row.provider !== undefined && row.id !== undefined ? `${row.provider}/${row.id}` : undefined
     const value = row.value ?? legacyRoute
-    if (!clean(value, 4096) || seen.has(value)) throw new Error("The model catalog is unavailable; retry shortly.")
+    if (!clean(value, 4096)) throw catalogUnavailable(`${ordinal} has no usable value`)
+    if (seen.has(value)) throw catalogUnavailable(`the catalog lists ${value} twice`)
     seen.add(value)
     const cost = row.cost
-    if (cost !== undefined && (!rate(cost.input) || !rate(cost.output))) throw new Error("The model catalog is unavailable; retry shortly.")
+    if (cost !== undefined && (!rate(cost.input) || !rate(cost.output))) throw catalogUnavailable(`${ordinal} has an unusable cost`)
     return {
       ...(includeMetadata || row.value !== undefined ? { value, label: row.name } : {}),
       ...(row.provider === undefined ? {} : { provider: row.provider }),
@@ -53,12 +55,12 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
   })
   const native = catalog.nativeDefault
   if (native !== undefined) {
-    if (native.scope !== "environment" && native.scope !== "workspace") throw unavailable()
-    if (native.model !== undefined && (!clean(native.model.value, 4096) || native.model.name !== undefined && !clean(native.model.name, MAX_NAME))) throw unavailable()
-    if (native.effort !== undefined && !clean(native.effort, 80)) throw unavailable()
+    if (native.scope !== "environment" && native.scope !== "workspace") throw catalogUnavailable("the catalog's default has no known scope")
+    if (native.model !== undefined && (!clean(native.model.value, 4096) || native.model.name !== undefined && !clean(native.model.name, MAX_NAME))) throw catalogUnavailable("the catalog's default model is unusable")
+    if (native.effort !== undefined && !clean(native.effort, 80)) throw catalogUnavailable("the catalog's default effort is unusable")
   }
   const aliases = catalog.aliases
-  if (aliases !== undefined && (aliases.scope !== "environment" && aliases.scope !== "workspace" || !Array.isArray(aliases.rows) || aliases.rows.length > MAX_MODELS || aliases.rows.some(alias => !clean(alias.value, 4096) || !clean(alias.name, MAX_NAME)))) throw unavailable()
+  if (aliases !== undefined && (aliases.scope !== "environment" && aliases.scope !== "workspace" || !Array.isArray(aliases.rows) || aliases.rows.length > MAX_MODELS || aliases.rows.some(alias => !clean(alias.value, 4096) || !clean(alias.name, MAX_NAME)))) throw catalogUnavailable("the catalog's aliases are unusable")
   const publicAliases = aliases === undefined ? undefined : { scope: aliases.scope, rows: aliases.rows.map(alias => ({ value: alias.value, name: alias.name })) }
   const nativeDefault = native === undefined ? {} : { nativeDefault: {
     scope: native.scope,
@@ -68,8 +70,12 @@ export const publicModelCatalog = (catalog: AgentModelCatalog, includeMetadata =
   return { commands: { commands: [] }, models: { models, catalog: { updatedAt: catalog.updatedAt, stale: catalog.stale, ...(includeMetadata ? nativeDefault : {}), ...(includeMetadata && publicAliases !== undefined ? { aliases: publicAliases } : {}) } }, thinkingLevels: { levels: [] }, stats: null }
 }
 
+const refusalOf = (label: string, error: unknown): ModelCatalogUnavailable =>
+  error instanceof ModelCatalogUnavailable ? error : catalogUnavailable(`${label}'s model catalog read failed`)
+
 export const startRestingModelCatalogRead = (
   owner: DaemonScope,
+  label: string,
   read: (input: { readonly signal: AbortSignal }) => Promise<AgentModelCatalog>,
   timers: Timers,
   report: Report,
@@ -92,7 +98,7 @@ export const startRestingModelCatalogRead = (
   const fiber = readScope.runFork(Effect.either(foreignPromise((signal) => {
     callbackStarted = true
     const pending = Promise.resolve().then(() => {
-      if (signal.aborted) throw unavailable()
+      if (signal.aborted) throw catalogUnavailable(`${label}'s model catalog read was stopped before it began`)
       return read({ signal })
     })
     void pending.then(() => rawSettled.resolve(), () => rawSettled.resolve())
@@ -100,17 +106,22 @@ export const startRestingModelCatalogRead = (
   }, { boundMs: JOIN_MS, timers, overrun: "fails" })))
   fiber.addObserver(exit => {
     if (!callbackStarted) rawSettled.resolve()
-    if (Exit.isSuccess(exit) && Either.isRight(exit.value)) outcome.resolve(exit.value.right)
-    else outcome.reject(unavailable())
+    if (Exit.isFailure(exit)) outcome.reject(catalogUnavailable(`${label}'s model catalog read was stopped`))
+    else if (Either.isLeft(exit.value)) outcome.reject(exit.value.left)
+    else outcome.resolve(exit.value.right)
     close()
   })
   const answer = withDeadline(outcome.promise, { ms: READ_MS, timers,
-    expired: () => { close(); throw unavailable() } })
+    expired: () => { close(); throw catalogUnavailable(`${label}'s model catalog took longer than ${READ_MS / 1000} s to read`) } })
   void answer.catch(() => undefined)
   return {
     read: async (includeMetadata = false): Promise<ConversationAgentInfoAnswer> => {
       try { return publicModelCatalog(await answer, includeMetadata) }
-      catch { throw unavailable() }
+      catch (error) {
+        const refusal = refusalOf(label, error)
+        report(`[tend] ${label}'s model catalog is unavailable:`, refusal === error ? refusal.reason : error)
+        throw refusal
+      }
     },
     settled: rawSettled.promise,
     released: () => released,

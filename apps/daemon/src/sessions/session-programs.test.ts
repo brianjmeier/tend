@@ -8,6 +8,7 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter } from "../state/state-writer"
 import { mapConversationRun } from "../state/state-document"
 import type { AgentProgram, ConversationAgentInfoAnswer } from "../../../../packages/tend/src/index"
+import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import type { Timers } from "../runtime/timers"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
@@ -574,7 +575,23 @@ test("a resting catalog failure never sends a credential-bearing error to the ca
     ...program("pi"),
     modelCatalog: async () => { throw new Error("credential and private endpoint") },
   }] }))
-  await expect(host.userVerbs().agentInfo({ id: "sess-conversation" })).rejects.toThrow("The model catalog is unavailable; retry shortly.")
+  const failure = await host.userVerbs().agentInfo({ id: "sess-conversation" }).then(() => undefined, (error: unknown) => error)
+  expect(String(failure)).toMatch(/The model catalog is unavailable: .+'s model catalog read failed\./)
+  expect(String(failure)).not.toContain("credential")
+})
+
+test("a resting catalog refusal names why the managed discovery has no catalog, logged once while the picker keeps asking", async () => {
+  const reports: unknown[][] = []
+  const { host } = await world({ resting: true, report: (...line) => { reports.push(line) } })
+  host.wireHosting(hostingPort({ agentPrograms: () => [{
+    ...program("pi"),
+    modelCatalog: async () => { throw catalogUnavailable("Pi was not found on the machine's PATH (exit status 127)") },
+  }] }))
+  for (let ask = 0; ask < 3; ask++) {
+    await expect(host.userVerbs().agentInfo({ id: "sess-conversation" })).rejects.toThrow("The model catalog is unavailable: Pi was not found on the machine's PATH (exit status 127).")
+  }
+  expect(reports).toHaveLength(1)
+  expect(reports[0]![1]).toBe("Pi was not found on the machine's PATH (exit status 127)")
 })
 
 test.each(["pi", "claude-code", "codex", "opencode"])("editing on %s relaunches the recorded program through the same generic rewind", async id => {

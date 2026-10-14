@@ -3,9 +3,11 @@ import type { AgentModelCatalog, AgentModelCatalogRow, AgentModelInventory, Agen
 import { claudeCatalogRequest, claudeCatalogInventoryFromFrame } from "../../../../packages/tend/src/claude-code-transport"
 import { codexModelInventory } from "../../../../packages/tend/src/codex-transport"
 import { piCatalogExchange } from "../../../../packages/tend/src/pi-transport"
+import { catalogUnavailable, ModelCatalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import type { Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
 import type { ProgramFileLeases } from "./launch-files"
 import { type ProcessGroupSignals } from "./process-groups"
@@ -16,7 +18,6 @@ const DISCOVERY_MS = 15_000
 const CLOSE_MS = 3_000
 const MAX_BYTES = 1024 * 1024
 const MAX_ROWS = 512
-const unavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 class DiscoveryCleanupFailure extends Error {
   constructor(cause: unknown) { super("Managed model discovery could not retire all owned resources.", { cause }) }
 }
@@ -26,18 +27,22 @@ const label = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
 export const opencodeModelRows = (output: string): AgentModelCatalogRow[] => {
-  if (!output.endsWith("\n") || Buffer.byteLength(output) > MAX_BYTES) throw unavailable()
+  if (!output.endsWith("\n")) throw catalogUnavailable("OpenCode's model list did not end with a newline")
+  if (Buffer.byteLength(output) > MAX_BYTES) throw catalogUnavailable("OpenCode's model list was larger than 1 MiB")
   const rows: AgentModelCatalogRow[] = []
   const seen = new Set<string>()
   for (const line of output.slice(0, -1).split("\n")) {
     const value = line.endsWith("\r") ? line.slice(0, -1) : line
     const slash = value.indexOf("/")
-    if (slash <= 0 || slash === value.length - 1 || !label(value, 4096) || !label(value.slice(0, slash), 64) || !label(value.slice(slash + 1), 200) || /\s/.test(value) || seen.has(value)) throw unavailable()
+    if (slash <= 0 || slash === value.length - 1 || !label(value, 4096) || !label(value.slice(0, slash), 64) || !label(value.slice(slash + 1), 200) || /\s/.test(value)) {
+      throw catalogUnavailable(`OpenCode's model line ${rows.length + 1} is not a provider/model route`)
+    }
+    if (seen.has(value)) throw catalogUnavailable(`OpenCode listed ${value} twice`)
     seen.add(value)
     rows.push({ value, provider: value.slice(0, slash), id: value.slice(slash + 1), name: value.slice(slash + 1) })
-    if (rows.length > MAX_ROWS) throw unavailable()
+    if (rows.length > MAX_ROWS) throw catalogUnavailable(`OpenCode listed more than the ${MAX_ROWS} models a picker holds`)
   }
-  if (rows.length === 0) throw unavailable()
+  if (rows.length === 0) throw catalogUnavailable("OpenCode listed no models")
   return rows
 }
 
@@ -51,10 +56,21 @@ export type ModelDiscoveryIo = {
   readonly files: ProgramFileLeases
 }
 
+const programName = (program: AgentProgram): string => program.label ?? program.id
+const cancelledDiscovery = (program: AgentProgram) => catalogUnavailable(`${programName(program)}'s model discovery was cancelled`)
+
+const exitReason = (name: string, status: number | null, when: string): string => {
+  if (status === null) return `${name} closed its output ${when}`
+  if (status === 127) return `${name} was not found on the machine's PATH (exit status 127)`
+  if (status === 126) return `${name} could not be executed (exit status 126)`
+  return `${name} exited with status ${status} ${when}`
+}
+
 export const discoverModelInventory = async (
   program: AgentProgram, cwd: string, signal: AbortSignal, io: ModelDiscoveryIo,
 ): Promise<AgentModelInventory> => {
-  if (signal.aborted || program.modelDiscovery === undefined) throw unavailable()
+  if (signal.aborted) throw cancelledDiscovery(program)
+  if (program.modelDiscovery === undefined) throw catalogUnavailable(`${programName(program)} declares no model discovery`)
   const environment = Object.freeze(Object.fromEntries(Object.entries(io.environment).filter((entry): entry is [string, string] => typeof entry[1] === "string")))
   if (program.files === undefined) return discoverPreparedInventory(program, cwd, signal, io, { environment, files: {} })
   const lease = await io.files.lease(program.files)
@@ -78,10 +94,11 @@ const discoverPreparedInventory = async (
   input: Parameters<NonNullable<AgentProgram["modelDiscovery"]>["command"]>[0],
 ): Promise<AgentModelInventory> => {
   const { spawn, groupSignals, timers } = io
+  const name = programName(program)
   const discovery = program.modelDiscovery
-  if (!discovery) throw unavailable()
+  if (!discovery) throw catalogUnavailable(`${name} declares no model discovery`)
   const { environment } = input
-  if (signal.aborted) throw unavailable()
+  if (signal.aborted) throw cancelledDiscovery(program)
   const command = discovery.command(input)
   const chosen = discovery.nativeChoice?.({ environment })
   const env = { ...environment, ...command.env }
@@ -99,22 +116,32 @@ const discoverPreparedInventory = async (
   }
   let interrupt!: (error: Error) => void
   const interrupted = new Promise<never>((_resolve, reject) => { interrupt = reject })
-  const cancelled = () => { killGroup(); interrupt(unavailable()) }
+  const cancelled = () => { killGroup(); interrupt(cancelledDiscovery(program)) }
   signal.addEventListener("abort", cancelled, { once: true })
   if (signal.aborted) cancelled()
   let bytes = 0
   let pending = ""
   const reader = child.stdout.getReader()
   const decoder = new TextDecoder()
+  const tooLarge = () => catalogUnavailable(`${name}'s answer was larger than 1 MiB`)
+  const endedEarly = async (): Promise<ModelCatalogUnavailable> => {
+    const status = await withDeadline(child.exited.then((code): number | null => code), { ms: CLOSE_MS, timers, expired: () => null })
+    return catalogUnavailable(exitReason(name, status, "before answering"))
+  }
+  const exitedAfterAnswering = (status: number) => catalogUnavailable(exitReason(name, status, "after answering"))
+  const parsed = (line: string): unknown => {
+    try { return JSON.parse(line) }
+    catch { throw catalogUnavailable(`${name} answered a line that is not JSON`) }
+  }
   const readLine = async (): Promise<string> => {
     for (;;) {
-      if (signal.aborted) throw unavailable()
+      if (signal.aborted) throw cancelledDiscovery(program)
       const end = pending.indexOf("\n")
       if (end >= 0) { const line = pending.slice(0, end); pending = pending.slice(end + 1); return line.endsWith("\r") ? line.slice(0, -1) : line }
       const chunk = await reader.read()
-      if (chunk.done) throw unavailable()
+      if (chunk.done) throw await endedEarly()
       bytes += chunk.value.byteLength
-      if (bytes > MAX_BYTES) throw unavailable()
+      if (bytes > MAX_BYTES) throw tooLarge()
       pending += decoder.decode(chunk.value, { stream: true })
     }
   }
@@ -124,94 +151,104 @@ const discoverPreparedInventory = async (
         for (const request of pi.requests) child.stdin.write(JSON.stringify(request) + "\n")
         await child.stdin.flush()
         let complete = false
-        for (let count = 0; count < 128 && !complete; count++) complete = pi.accept(JSON.parse(await readLine()))
-        if (!complete) throw unavailable()
+        for (let count = 0; count < 128 && !complete; count++) complete = pi.accept(parsed(await readLine()))
+        if (!complete) throw catalogUnavailable(`${name} sent 128 lines without answering both model requests`)
         const inventory = pi.inventory()
         await child.stdin.end()
         for (;;) {
           const chunk = await reader.read()
           if (chunk.done) break
           bytes += chunk.value.byteLength
-          if (bytes > MAX_BYTES) throw unavailable()
+          if (bytes > MAX_BYTES) throw tooLarge()
         }
-        if (await child.exited !== 0 || signal.aborted) throw unavailable()
+        const status = await child.exited
+        if (status !== 0) throw exitedAfterAnswering(status)
+        if (signal.aborted) throw cancelledDiscovery(program)
         return inventory
       }
       if (discovery.protocol === "claude-initialize") {
         try {
-          if (signal.aborted) throw unavailable()
+          if (signal.aborted) throw cancelledDiscovery(program)
           child.stdin.write(JSON.stringify(claudeCatalogRequest()) + "\n")
           await child.stdin.flush()
-          const inventory = claudeCatalogInventoryFromFrame(JSON.parse(await readLine()))
+          const inventory = claudeCatalogInventoryFromFrame(parsed(await readLine()))
           await child.stdin.end()
-          if (pending !== "") throw unavailable()
+          if (pending !== "") throw catalogUnavailable(`${name} wrote more after its model answer`)
           for (;;) {
-            if (signal.aborted) throw unavailable()
+            if (signal.aborted) throw cancelledDiscovery(program)
             const chunk = await reader.read()
             if (chunk.done) break
             bytes += chunk.value.byteLength
-            if (bytes > MAX_BYTES || chunk.value.byteLength > 0) throw unavailable()
+            if (bytes > MAX_BYTES) throw tooLarge()
+            if (chunk.value.byteLength > 0) throw catalogUnavailable(`${name} wrote more after its model answer`)
           }
-          if (await child.exited !== 0 || signal.aborted) throw unavailable()
+          const status = await child.exited
+          if (status !== 0) throw exitedAfterAnswering(status)
+          if (signal.aborted) throw cancelledDiscovery(program)
           return inventory
-        } catch {
-          throw unavailable()
+        } catch (error) {
+          throw error instanceof ModelCatalogUnavailable ? error : catalogUnavailable(`${name}'s model answer could not be read`)
         }
       }
       if (discovery.protocol === "codex-app-server") {
         const write = async (frame: unknown) => { child.stdin.write(JSON.stringify(frame) + "\n"); await child.stdin.flush() }
-        const response = async (id: number): Promise<Record<string, unknown>> => {
+        const response = async (id: number, method: string): Promise<Record<string, unknown>> => {
           for (;;) {
-            const frame = record(JSON.parse(await readLine()))
-            if (!frame) throw unavailable()
-            if (frame.method !== undefined && frame.id !== undefined) throw unavailable()
+            const frame = record(parsed(await readLine()))
+            if (!frame) throw catalogUnavailable(`${name} answered a line that is not a JSON object`)
+            if (frame.method !== undefined && frame.id !== undefined) throw catalogUnavailable(`${name} asked Tend a question during model discovery`)
             if (frame.id !== id) continue
-            if (frame.error !== undefined) throw unavailable()
+            if (frame.error !== undefined) throw catalogUnavailable(`${name} refused ${method}`)
             const result = record(frame.result)
-            if (!result) throw unavailable()
+            if (!result) throw catalogUnavailable(`${name}'s answer to ${method} carried no result`)
             return result
           }
         }
         await write({ id: 1, method: "initialize", params: { clientInfo: { name: "tend", title: "Tend", version: "0" }, capabilities: {} } })
-        await response(1)
+        await response(1, "initialize")
         await write({ method: "initialized" })
         await write({ id: 2, method: "config/read", params: { cwd: "." } })
-        const configured = await response(2)
+        const configured = await response(2, "config/read")
         const pages: unknown[] = []
         const cursors = new Set<string>()
         let cursor: string | undefined
         for (let id = 3; id <= 21; id++) {
           await write({ id, method: "model/list", params: { limit: MAX_ROWS, includeHidden: false, ...(cursor === undefined ? {} : { cursor }) } })
-          const page = await response(id)
+          const page = await response(id, "model/list")
           pages.push(page)
           if (page.nextCursor == null) return codexModelInventory(pages, configured)
-          if (!label(page.nextCursor, 4096) || cursors.has(page.nextCursor)) throw unavailable()
+          if (!label(page.nextCursor, 4096)) throw catalogUnavailable(`${name}'s model list carried an unusable page cursor`)
+          if (cursors.has(page.nextCursor)) throw catalogUnavailable(`${name}'s model list repeated a page`)
           cursors.add(page.nextCursor)
           cursor = page.nextCursor
         }
-        throw unavailable()
+        throw catalogUnavailable(`${name}'s model list ran past 19 pages`)
       }
       if (discovery.protocol === "opencode-models") {
         let output = ""
         for (;;) {
-          if (signal.aborted) throw unavailable()
+          if (signal.aborted) throw cancelledDiscovery(program)
           const chunk = await reader.read()
           if (chunk.done) break
           bytes += chunk.value.byteLength
-          if (bytes > MAX_BYTES) throw unavailable()
+          if (bytes > MAX_BYTES) throw tooLarge()
           output += decoder.decode(chunk.value, { stream: true })
         }
         output += decoder.decode()
-        if (await child.exited !== 0) throw unavailable()
+        const status = await child.exited
+        if (status !== 0) throw catalogUnavailable(exitReason(name, status, "while listing models"))
         const rows = opencodeModelRows(output)
         const value = chosen?.model
         const row = rows.find(candidate => candidate.value === value)
         return { rows, ...(value === undefined ? {} : { nativeDefault: { scope: "environment" as const, model: { value, ...(row === undefined ? {} : { name: row.name }) } } }) }
       }
-      throw unavailable()
+      throw catalogUnavailable(`${name} names a model discovery protocol Tend does not speak`)
   })()
   try {
-    return await withDeadline(Promise.race([exchange, interrupted]), { ms: DISCOVERY_MS, timers, expired: () => { killGroup(); throw unavailable() } })
+    return await withDeadline(Promise.race([exchange, interrupted]), { ms: DISCOVERY_MS, timers, expired: () => {
+      killGroup()
+      throw catalogUnavailable(`${name} did not answer within ${DISCOVERY_MS / 1000} s`)
+    } })
   } finally {
     signal.removeEventListener("abort", cancelled)
     killGroup()
@@ -259,14 +296,19 @@ export type ModelDiscovery = {
 export type ModelCatalogShelf = {
   hold(holder: DaemonScope, program: AgentProgram, cwd: string): void
   catalogOf(program: AgentProgram): AgentModelCatalog | undefined
+  whyUnlearned(program: AgentProgram): string
 }
 
-type ShelfEntry = { catalog?: AgentModelCatalog; readonly holders: Set<DaemonScope>; readonly runner: DaemonScope }
+type ShelfEntry = { catalog?: AgentModelCatalog; failure: string; readonly holders: Set<DaemonScope>; readonly runner: DaemonScope }
+
+const failureReason = (program: AgentProgram, error: unknown): string =>
+  error instanceof ModelCatalogUnavailable ? error.reason : `${programName(program)}'s model discovery failed`
 
 export const createModelCatalogShelf = (options: {
   readonly scope: DaemonScope
   readonly discovery: ModelDiscovery
   readonly onChanged: (program: AgentProgram) => void
+  readonly report: Report
 }): ModelCatalogShelf => {
   const { discovery } = options
   const { timers } = discovery
@@ -280,11 +322,17 @@ export const createModelCatalogShelf = (options: {
       const inventory = await discovery.discover(program, cwd, signal)
       if (entry.runner.accepting) {
         entry.catalog = { ...inventory, observationCwd: cwd, updatedAt: new Date(discovery.clock.now()).toISOString(), stale: false }
+        entry.failure = `${programName(program)}'s model discovery is answering`
         options.onChanged(program)
       }
       return true
     } catch (error) {
       if (error instanceof DiscoveryCleanupFailure) throw error
+      const failure = failureReason(program, error)
+      if (entry.runner.accepting && failure !== entry.failure) {
+        options.report(`[tend] ${programName(program)}'s model discovery in ${cwd} failed; retrying every minute:`, error instanceof ModelCatalogUnavailable ? failure : error)
+      }
+      entry.failure = failure
       if (entry.runner.accepting && entry.catalog) {
         entry.catalog = { ...entry.catalog, stale: true }
         options.onChanged(program)
@@ -299,7 +347,7 @@ export const createModelCatalogShelf = (options: {
     }
   })
   const started = (program: AgentProgram, cwd: string): ShelfEntry => {
-    const entry: ShelfEntry = { holders: new Set(), runner: options.scope.child() }
+    const entry: ShelfEntry = { failure: `${programName(program)}'s first model discovery has not finished`, holders: new Set(), runner: options.scope.child() }
     entries.set(program, entry)
     entry.runner.runFork(refresh(entry, program, cwd))
     return entry
@@ -318,6 +366,7 @@ export const createModelCatalogShelf = (options: {
       holder.own(() => release(program, entry, holder))
     },
     catalogOf: program => entries.get(program)?.catalog,
+    whyUnlearned: program => entries.get(program)?.failure ?? `${programName(program)}'s model discovery is not running`,
   }
 }
 
@@ -330,8 +379,9 @@ export const prepareManagedModelCatalogs = (
     if (program.modelCatalog !== undefined || program.modelDiscovery === undefined) return program
     learned.push(program)
     return withManagedCatalog(program, async () => {
+      if (!owner?.accepting) throw catalogUnavailable("the station is not running")
       const catalog = shelf.catalogOf(program)
-      if (!owner?.accepting || catalog === undefined) throw unavailable()
+      if (catalog === undefined) throw catalogUnavailable(shelf.whyUnlearned(program))
       return catalog
     })
   })

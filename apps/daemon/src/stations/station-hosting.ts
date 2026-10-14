@@ -601,7 +601,7 @@ export const startStationHosting = (options: {
   const refreshLaunchPreviews = () => {
     void publishLaunchPreviews().catch(reportReconciliationFailureSafely)
   }
-  const modelCatalogShelf = createModelCatalogShelf({ scope: hostingScope, discovery: options.modelDiscovery, onChanged: refreshLaunchPreviews })
+  const modelCatalogShelf = createModelCatalogShelf({ scope: hostingScope, discovery: options.modelDiscovery, onChanged: refreshLaunchPreviews, report })
   const programs = options.programs
   const pollIntervalMs = options.pollIntervalMs ?? 500
   const directories = new Map<string, DirectoryState>()

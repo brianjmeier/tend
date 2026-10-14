@@ -23,9 +23,8 @@ import type {
   UsageLimit,
 } from "./index"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
-import { elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, limitReachedDetailOf, numberOf, selectOf, speakably, stringOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
-const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 const catalogText = (value: unknown, max = 200): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 export const codexEffectiveChoiceOf = (answer: unknown): AgentWear => {
@@ -39,19 +38,20 @@ export const codexModelRows = (pages: readonly unknown[]): AgentModelCatalogRow[
   const seen = new Set<string>()
   for (const page of pages) {
     const data = isRecord(page) ? page.data : undefined
-    if (!Array.isArray(data)) throw catalogUnavailable()
+    if (!Array.isArray(data)) throw catalogUnavailable("a Codex model/list page carried no list of models")
     for (const raw of data) {
       if (!isRecord(raw) || raw.hidden === true) continue
-      if (!catalogText(raw.id, 4096) || !catalogText(raw.displayName) || seen.has(raw.id)) throw catalogUnavailable()
+      if (!catalogText(raw.id, 4096) || !catalogText(raw.displayName)) throw catalogUnavailable(`Codex's model ${rows.length + 1} has no usable id and name`)
+      if (seen.has(raw.id)) throw catalogUnavailable(`Codex listed ${raw.id} twice`)
       seen.add(raw.id)
       const input = Array.isArray(raw.inputModalities) ? raw.inputModalities.filter(kind => kind === "text" || kind === "image") : []
       rows.push({ value: raw.id, name: raw.displayName,
         ...(catalogText(raw.upgrade, 4096) || isRecord(raw.upgradeInfo) ? { legacy: true } : {}),
         ...(input.includes("text") ? { input: [...new Set(input)] as ("text" | "image")[] } : {}) })
-      if (rows.length > 512) throw catalogUnavailable()
+      if (rows.length > 512) throw catalogUnavailable("Codex listed more than the 512 models a picker holds")
     }
   }
-  if (rows.length === 0) throw catalogUnavailable()
+  if (rows.length === 0) throw catalogUnavailable("Codex listed no visible models")
   return rows
 }
 export const codexModelInventory = (pages: readonly unknown[], config: unknown): AgentModelInventory => {

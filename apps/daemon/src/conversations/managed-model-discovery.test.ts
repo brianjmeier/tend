@@ -573,7 +573,7 @@ test("one program is asked once for every activation that offers it, hourly, unt
   const hosting = runtime.scope("hosting")
   const clock = testClock({ startsAt: STAMP })
   const asked: string[] = []
-  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => {
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, report: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => {
     asked.push(cwd)
     return { rows: [{ value: "exact", name: "Exact" }] }
   } } })
@@ -611,7 +611,7 @@ test("configured program variants do not share one observed native choice across
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("hosting")
   const clock = testClock({ startsAt: STAMP })
-  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => ({
+  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, report: () => {}, discovery: { clock, timers: clock.timers, discover: async (_program, cwd) => ({
     rows: [{ value: cwd === "/one" ? "a" : "b", name: cwd === "/one" ? "A" : "B" }],
     nativeDefault: { scope: "workspace" as const, model: { value: cwd === "/one" ? "a" : "b", name: cwd === "/one" ? "A" : "B" } },
   }) } })
@@ -630,7 +630,7 @@ test("a program that cannot answer is asked again within a minute, and a later r
   const hosting = runtime.scope("hosting")
   const clock = testClock({ startsAt: STAMP })
   const answers = [false, true, false]
-  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async () => {
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, report: () => {}, discovery: { clock, timers: clock.timers, discover: async () => {
     if (answers.shift() !== true) throw new Error("The model catalog is unavailable; retry shortly.")
     return { rows: [{ value: "exact", name: "Exact" }] }
   } } })
@@ -647,10 +647,33 @@ test("a program that cannot answer is asked again within a minute, and a later r
   await runtime.dispose()
 })
 
+test("a program the machine cannot find says so, and the shelf logs it once and hands the reason to the picker", async () => {
+  const notFound = await discoverModelInventory({ ...program("pi-rpc"), label: "Pi" }, process.cwd(), signal(), {
+    files: unusedFiles, spawn: (_command, options) => Bun.spawn(["/bin/sh", "-c", "exit 127"], options),
+    timers: testClock({ startsAt: 0 }).timers, environment: {}, groupSignals: hostProcessGroupSignals,
+  }).then(() => undefined, (error: unknown) => error)
+  expect(String(notFound)).toBe("ModelCatalogUnavailable: The model catalog is unavailable: Pi was not found on the machine's PATH (exit status 127).")
+  const runtime = createDaemonRuntime()
+  const hosting = runtime.scope("hosting")
+  const clock = testClock({ startsAt: STAMP })
+  const reported: unknown[][] = []
+  const shelf = createModelCatalogShelf({ scope: hosting, onChanged: () => {}, report: (...line) => { reported.push(line) },
+    discovery: { clock, timers: clock.timers, discover: async () => { throw notFound } } })
+  const managed = prepareManagedModelCatalogs([{ ...program("pi-rpc"), label: "Pi" }], "/station", shelf)
+  const read = managed.programs[0]!.modelCatalog!
+  managed.start(hosting.child())
+  await turns()
+  await clock.advance(MINUTE)
+  await clock.advance(MINUTE)
+  await expect(read({ signal: signal() })).rejects.toThrow("The model catalog is unavailable: Pi was not found on the machine's PATH (exit status 127).")
+  expect(reported).toEqual([["[tend] Pi's model discovery in /station failed; retrying every minute:", "Pi was not found on the machine's PATH (exit status 127)"]])
+  await runtime.dispose()
+})
+
 test("every offered program that can describe its models is learned, and an authored catalog is kept", () => {
   const runtime = createDaemonRuntime()
   const clock = testClock({ startsAt: STAMP })
-  const shelf = createModelCatalogShelf({ scope: runtime.scope("hosting"), onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async () => ({ rows: [] }) } })
+  const shelf = createModelCatalogShelf({ scope: runtime.scope("hosting"), onChanged: () => {}, report: () => {}, discovery: { clock, timers: clock.timers, discover: async () => ({ rows: [] }) } })
   const declared = program("codex-app-server")
   const shipped = program("claude-initialize")
   const silent: AgentProgram = { ...program("opencode-models"), modelDiscovery: undefined }
@@ -679,7 +702,7 @@ test("class-backed programs keep prototype, nonenumerable state and private laun
   const runtime = createDaemonRuntime()
   const scope = runtime.scope("hosting")
   const clock = testClock({ startsAt: STAMP })
-  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, discovery: { clock, timers: clock.timers, discover: async candidate => {
+  const shelf = createModelCatalogShelf({ scope, onChanged: () => {}, report: () => {}, discovery: { clock, timers: clock.timers, discover: async candidate => {
     expect(candidate).toBe(authored)
     return { rows: [{ value: "provider/model", name: "model" }] }
   } } })

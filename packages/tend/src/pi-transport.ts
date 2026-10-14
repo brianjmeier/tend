@@ -21,21 +21,22 @@ export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
-import { isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 const PI_CATALOG_STATE = "tend-model-state"
 const PI_CATALOG_MODELS = "tend-model-list"
-const piCatalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 const catalogText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 export const piModelInventory = (state: unknown, models: unknown): AgentModelInventory => {
   const offered = isRecord(models) ? models.models : undefined
-  if (!Array.isArray(offered) || offered.length === 0 || offered.length > 512) throw piCatalogUnavailable()
+  if (!Array.isArray(offered)) throw catalogUnavailable("Pi's model list answer carried no list of models")
+  if (offered.length === 0) throw catalogUnavailable("Pi listed no models")
+  if (offered.length > 512) throw catalogUnavailable(`Pi listed ${offered.length} models, more than the 512 a picker holds`)
   const seen = new Set<string>()
-  const rows = offered.map(raw => {
-    if (!isRecord(raw) || !catalogText(raw.provider, 64) || !catalogText(raw.id, 200)) throw piCatalogUnavailable()
+  const rows = offered.map((raw, index) => {
+    if (!isRecord(raw) || !catalogText(raw.provider, 64) || !catalogText(raw.id, 200)) throw catalogUnavailable(`Pi's model ${index + 1} has no usable provider and id`)
     const value = `${raw.provider}/${raw.id}`
-    if (seen.has(value)) throw piCatalogUnavailable()
+    if (seen.has(value)) throw catalogUnavailable(`Pi listed ${value} twice`)
     seen.add(value)
     return { value, provider: raw.provider, id: raw.id, name: catalogText(raw.name, 200) ? raw.name : raw.id }
   })
@@ -57,13 +58,13 @@ export const piCatalogExchange = () => {
     requests: [{ type: "get_state", id: PI_CATALOG_STATE }, { type: "get_available_models", id: PI_CATALOG_MODELS }],
     accept(frame: unknown): boolean {
       if (!isRecord(frame) || frame.type !== "response" || frame.id !== PI_CATALOG_STATE && frame.id !== PI_CATALOG_MODELS) return false
-      if (frame.success !== true) throw piCatalogUnavailable()
+      if (frame.success !== true) throw catalogUnavailable(`Pi refused ${frame.id === PI_CATALOG_STATE ? "get_state" : "get_available_models"}`)
       if (frame.id === PI_CATALOG_STATE) state = frame.data
       if (frame.id === PI_CATALOG_MODELS) models = frame.data
       return state !== undefined && models !== undefined
     },
     inventory(): AgentModelInventory {
-      if (state === undefined || models === undefined) throw piCatalogUnavailable()
+      if (state === undefined || models === undefined) throw catalogUnavailable("Pi has not answered both model requests")
       return piModelInventory(state, models)
     },
   }

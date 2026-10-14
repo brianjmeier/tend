@@ -17,11 +17,10 @@ import type {
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
-import { elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 const CATALOG_REQUEST_ID = "tend-model-catalog"
 const CATALOG_ROWS_MAX = 512
-const catalogUnavailable = () => new Error("The model catalog is unavailable; retry shortly.")
 const catalogText = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length > 0 && value.length <= max && !/[\x00-\x1f\x7f]/.test(value)
 
@@ -58,12 +57,14 @@ const modelMenuOf = (models: readonly ClaudeModel[]): ClaudeModel[] => {
 }
 
 const catalogModelsOf = (models: unknown): ClaudeModel[] => {
-  if (!Array.isArray(models) || models.length === 0 || models.length > CATALOG_ROWS_MAX) throw catalogUnavailable()
+  if (!Array.isArray(models)) throw catalogUnavailable("Claude Code's answer carried no list of models")
+  if (models.length === 0) throw catalogUnavailable("Claude Code listed no models")
+  if (models.length > CATALOG_ROWS_MAX) throw catalogUnavailable(`Claude Code listed ${models.length} models, more than the ${CATALOG_ROWS_MAX} a picker holds`)
   const offered: ClaudeModel[] = []
   const seen = new Set<string>()
-  for (const raw of models) {
-    if (!isRecord(raw) || !catalogText(raw.value, 4096) ||
-      !catalogText(raw.displayName, 200) || seen.has(raw.value)) throw catalogUnavailable()
+  for (const [index, raw] of models.entries()) {
+    if (!isRecord(raw) || !catalogText(raw.value, 4096) || !catalogText(raw.displayName, 200)) throw catalogUnavailable(`Claude Code's model ${index + 1} has no usable value and name`)
+    if (seen.has(raw.value)) throw catalogUnavailable(`Claude Code listed ${raw.value} twice`)
     seen.add(raw.value)
     offered.push(claudeModelOf({ ...raw, value: raw.value }))
   }
@@ -74,9 +75,10 @@ export const claudeModelRows = (models: unknown): AgentModelCatalogRow[] =>
   modelMenuOf(catalogModelsOf(models)).map(model => ({ value: model.value, name: model.label }))
 
 export const claudeCatalogInventoryFromFrame = (frame: unknown): AgentModelInventory => {
-  if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable()
+  if (!isRecord(frame) || frame.type !== "control_response" || !isRecord(frame.response)) throw catalogUnavailable("Claude Code's first line was not the answer to Tend's model request")
   const envelope = frame.response
-  if (envelope.request_id !== CATALOG_REQUEST_ID || envelope.subtype !== "success" || !isRecord(envelope.response)) throw catalogUnavailable()
+  if (envelope.request_id !== CATALOG_REQUEST_ID) throw catalogUnavailable("Claude Code answered a different request than Tend's model request")
+  if (envelope.subtype !== "success" || !isRecord(envelope.response)) throw catalogUnavailable("Claude Code refused Tend's model request")
   const offered = catalogModelsOf(envelope.response.models)
   const rows = modelMenuOf(offered).map(model => ({ value: model.value, name: model.label }))
   const own = offered.find(model => model.value === CLAUDE_CODE_PICKS)

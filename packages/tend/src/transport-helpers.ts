@@ -14,6 +14,15 @@ export const speakably: (message: string) => never = (message) => {
   throw new Error(message)
 }
 
+export class ModelCatalogUnavailable extends Error {
+  constructor(readonly reason: string) {
+    super(`The model catalog is unavailable: ${reason}.`)
+    this.name = "ModelCatalogUnavailable"
+  }
+}
+
+export const catalogUnavailable = (reason: string): ModelCatalogUnavailable => new ModelCatalogUnavailable(reason)
+
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value)
 
