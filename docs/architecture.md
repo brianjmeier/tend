@@ -525,12 +525,23 @@ machinery — not a verb, not a catalogue entry, not a wire procedure: work
 registered synchronously against the
 current activation has teardown invoked exactly once when the result settles
 or the activation is replaced, removed, or shut down. Tend awaits that teardown
-for at most five seconds; a timed-out teardown may continue outside the wait.
+for at most `OWNER_STOP_BOUND_MS` (one second, derived from the shutdown grace
+in `apps/daemon/src/runtime/shutdown-budget.ts`); a timed-out teardown may
+continue outside the wait.
 If a fulfilled operation's teardown fails or times out, `manage` rejects with
 the generic speakable teardown error. If the result already rejected or the
 activation was retired, that primary error remains and cleanup produces only a
 sanitized secondary diagnostic. `manage` never crosses the wire and never
 becomes a tool.
+
+**A closure's `ctx.signal` is its stop.** Every closure's props carry an
+ordinary `AbortSignal`: a loop pass gets its own run's, aborted when the loop
+stops; everything else gets the activation's, aborted the moment the
+activation begins to retire. Authors hand it to their own `fetch`, timers and
+subprocesses; `tend.manage` and `tend.sessions.await` already end with the
+activation. A loop pass that ignores it is let go after `OWNER_STOP_BOUND_MS`
+and reported, so a planned stop never waits on authored code
+([daemon runtime ownership](daemon-runtime-ownership.md#cancelling-authored-work)).
 
 `apps/daemon/src/sessions/tend-handle.ts` implements the handle per activation. `toJsonPaint`
 is the single JSON-serializability gate for every draw — it refuses with a
@@ -1452,7 +1463,12 @@ shell is gone" beside `ESRCH`, so a reused pid cannot keep an
 orphaned daemon alive (`daemon-sidecar.test.ts`, `daemon-supervisor.test.ts`). The common runtime drains its phases in order: `services`,
 `hosting`, `sessions`, `merger`, then `writer`, preserving durable publication
 until its dependent owners have finished
-([daemon runtime ownership](daemon-runtime-ownership.md)).
+([daemon runtime ownership](daemon-runtime-ownership.md)). Each phase drains by
+a deadline carved from one five-second grace; a phase that overruns it is
+abandoned and the next begins, so the writer still drains and the durable
+writes already queued land. A stop in which every phase drained exits 0; a
+failed or abandoned phase, or a fatal error, exits 1 with the phases named
+([the shutdown budget](daemon-runtime-ownership.md#the-shutdown-budget)).
 
 On a running daemon, server stop first closes RPC admission and force-closes
 long-lived canvas connections while joining accepted RPC handlers. Hosting and

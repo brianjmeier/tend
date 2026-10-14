@@ -36,6 +36,7 @@ their lifetime through the `DaemonScope` contract:
 | `scope.accepting` / `scope.activeChildren` | The synchronous admission fact and the count of children still pending or failed. Owners consult `accepting` at every commit point instead of keeping a second "stopped" flag. |
 | `runtime.own(stop, phase)` | A phase-level stop for an owner that builds its own scopes from the runtime and exposes a plain `stop()` — hosting, the remote coordinator, the snapshot merger, the boot-time watchers. It is the intended phase API, not a migration: unlike a scope, a phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
 | `runtime.checkpoint()` | Between boot steps: throws once shutdown has begun so partial startup rolls back through the same drain. |
+| `runtime.shutdown(timers)` | The bounded drain a signal or fatal error runs: each phase drains by its deadline from the [shutdown budget](#the-shutdown-budget); a phase that overruns is abandoned and the next begins, so the writer always drains. It rejects naming every phase that failed or was abandoned. `runtime.dispose()` is the same drain without deadlines (tests, startup rollback). |
 | `runtime.drainProgress()` | The phases still draining and the phases not yet begun. Bootstrap's shutdown names them when it abandons the drain at its grace, so an unclean exit says which phase held it. |
 | `runtime.runFork` / `runtime.runPromise` | Services-phase jobs for code that has a runtime but no narrower scope; prefer `scope.runFork`. |
 
@@ -67,10 +68,63 @@ clean stop over lost custody. Draining the writer last is what makes a cleanup
 failure mean something — it is either written, or reported as a cleanup error
 by the scope that could not write it.
 
+A phase that does not drain by its deadline is abandoned, not waited for:
+`runtime.shutdown` records it as unclean and begins the next phase, so a stuck
+station loop or adapter call never keeps the writer from landing the durable
+writes queued behind it. The abandoned owners keep running until the process
+exits; the drain only stops waiting for them.
+
 `dispose()` is itself synchronous at the boundary: it marks the runtime as
 stopping and closes `services` admission before returning its drain, and it
 waits for a boot in progress before closing the root, so partial startup rolls
 back through the same phase order.
+
+## The shutdown budget
+
+`apps/daemon/src/runtime/shutdown-budget.ts` is the one source of truth for how
+long a stop may take. `SHUTDOWN_GRACE_MS` (5 s) fits inside the tightest
+supervisor that sends SIGKILL after SIGTERM — the desktop shell waits 6 s for
+the daemon it spawned and SIGKILLs a retiring launchd job after 5 s; systemd's
+`TimeoutStopSec` is 15 s. Everything else
+is derived from it:
+
+- `PHASE_BUDGET_MS` splits the grace across the five phases (services 1.5 s,
+  hosting and sessions 1.25 s each, merger 0.25 s, writer 0.5 s), leaving a
+  slice for removing the lock and socket. Deadlines are cumulative from the
+  signal, so a phase that drains early leaves its time to the phases after it.
+- `OWNER_STOP_BOUND_MS` (1 s) is how long one owner may take to stop: it fits
+  the smallest phase that holds owners with a slice to spare. Every owner that
+  bounds its own stop takes it from here — an authored loop pass after its
+  signal aborts (`stations/loop-host`), managed-work teardown
+  (`stations/managed-work`), the program check an activation starts
+  (`stations/station-hosting`), and an agent program's SIGTERM, SIGKILL and
+  process-group retirement (`conversations/child`).
+
+Bootstrap's `createDaemonShutdown` runs `runtime.shutdown` under the whole
+grace as a backstop and exits **0** when every phase drained cleanly — a
+planned stop whose loops ended on their signal is clean. It exits **1** when a
+phase failed or was abandoned, or when a fatal error started the drain, and
+reports the phases by name.
+
+Still outside the budget: the terminal adapter's retirement calls
+(`sessions/terminal-runtime`, 5 s each, pinned by the session-host tests) can
+outlast the sessions phase; the phase deadline abandons them rather than the
+writer waiting.
+
+## Cancelling authored work
+
+Authored code is plain `async`/`await` and never sees Effect, so cancellation
+reaches it as an ordinary `AbortSignal` on the props it already receives:
+`ctx.signal` (`StationProps.signal`). A loop pass gets the signal of its own
+run, aborted when the loop stops — the `foreignPromise` that hosts the pass
+hands its cancellation signal through. Every other closure (actions, arrival,
+lifecycle hooks, reviews) gets the activation's signal, aborted synchronously
+when the activation begins to retire, before its owners drain. `tend.manage`
+and the verbs that wait (`tend.sessions.await`) already end with the
+activation, so authors pass the signal on only to their own `fetch`, timers
+and subprocesses. A pass that ignores it is let go at `OWNER_STOP_BOUND_MS`
+and reported as `The <station> loop run did not end within … of its
+cancellation.` — the stop is unclean, but bounded.
 
 ## The synchronous-admission contract
 
@@ -101,8 +155,8 @@ owned fiber. Hand-written `Effect.async` and bare `Effect.promise` on something
 that can be stopped are what it replaces.
 
 ```ts
-foreignPromise((signal) => fetch(url, { signal }), { boundMs: 5_000 })
-foreignPromise(() => authoredRun(), "settled")
+foreignPromise((signal) => fetch(url, { signal }), { boundMs: 5_000, timers })
+foreignPromise((signal) => authoredRun(signal), { boundMs: OWNER_STOP_BOUND_MS, timers, work: "The prs loop run" })
 foreignCallback<void>((settle) => {
   const timer = timers.setTimeout(() => settle.succeed(undefined), delayMs)
   return () => timers.clearTimeout(timer)
@@ -124,11 +178,12 @@ Three things hold at every boundary:
   cancellation is the acknowledgement, not a failure) or for the cancel's own
   Promise, under the `ForeignJoin` the caller names. `{ boundMs }` releases the
   interruption at the bound and raises `ForeignWorkUnjoinedError` to the
-  owning scope; a cancel that throws or rejects is raised the same way. Both
-  surface as the scope's cleanup failure — the drain reports them, it does not
-  swallow them. `"settled"` retains custody until the real thing settles; an
-  owner chooses it only where an ancestor already bounds the drain, as the
-  daemon's unclean-exit budget bounds an authored loop run.
+  owning scope, naming the `work` when the caller gives it; a cancel that
+  throws or rejects is raised the same way. Both surface as the scope's
+  cleanup failure — the drain reports them, it does not swallow them.
+  `"settled"` retains custody until the real thing settles; an owner chooses
+  it only where an ancestor already bounds the drain, as the phase deadline
+  bounds a narration write.
 
 `Effect.sleep` needs no adapter — the clock is the fiber's own. Subprocesses use
 `useBoundedSubprocess` (kill and reap in one bracket) or
@@ -244,7 +299,8 @@ either is stale.
 
 | File (`apps/daemon/src/`) | Status | Notes |
 | --- | --- | --- |
-| `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains. |
+| `runtime/daemon-runtime` | done | The one runtime; phases, scopes, admission and drains, bounded per phase at shutdown. |
+| `runtime/shutdown-budget` | done | The shutdown grace and every stop bound derived from it. |
 | `runtime/foreign-work` | done | The foreign Promise/callback adapter (this pass). |
 | `runtime/daemon-log` | done | The synchronous diagnostic sink; owns one append descriptor and no runtime work. |
 | `runtime/disposable-subprocess` | done | Kill-and-reap bracket; owned post-boot subprocess. |
@@ -258,9 +314,9 @@ either is stale.
 | `bootstrap/daemon-boot`, `bootstrap/daemon-lock` | done | Pure recovery barrier and synchronous lock/PID checks; nothing to own. |
 | `stations/station-discovery-worker-client` | pending | Scoped and bracketed through `useBoundedSubprocess`; its own `Effect.async`/`Effect.promise` reader adapters move to `foreignPromise`. |
 | `stations/station-discovery`, `stations/station-build` | pending | Scoped; the build deadline timer in `station-build` is a raw `Timers` boundary — adopt `foreignCallback`. |
-| `stations/station-activation` | done | Child scope per activation; `trackRetirement` seam retired (EFF-03.R4) — the parent scope joins the drain. |
+| `stations/station-activation` | done | Child scope per activation; `trackRetirement` seam retired (EFF-03.R4) — the parent scope joins the drain. Its admission close aborts the activation's `signal`, the one every closure's `ctx.signal` carries. |
 | `stations/managed-work` | done | Bounded teardown driver; injected-timer bound through `foreignCallback` (this pass). |
-| `stations/loop-host` | done | Authored runs and narration through `foreignPromise(…, "settled")`, timers through `foreignCallback` (this pass). |
+| `stations/loop-host` | done | Authored runs through `foreignPromise` with the run's signal as `ctx.signal`, joined within `OWNER_STOP_BOUND_MS`; narration `"settled"`; timers through `foreignCallback`. |
 | `stations/station-hosting` | pending | Scoped; the source poll timer and reload hand-off are raw boundaries — adopt `foreignCallback`. |
 | `stations/station-pin` | done | Pure receipt. |
 | `machines/remote-machine-supervisor` | pending | Scoped, joined finalization; its `Effect.async` connection/stream adapters move to `foreignPromise`/`foreignCallback`. |

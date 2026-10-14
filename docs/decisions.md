@@ -2158,3 +2158,39 @@ a delayed alarm never closes an adopted socket, and malformed attachments are
 refused. `bun run check-types:core`, `bun run check-deps`, and the relay and
 home-link suites stay green. Production hibernation remains a runtime proof,
 not a core one.
+
+### D049 — A planned stop cancels authored work and fits one shutdown budget
+
+On 2026-10-14 a deploy's SIGTERM left the devbox daemon `failed`: the drain was
+abandoned after five seconds with "admitted work never settled", and every
+phase behind the one that held it — sessions, merger, writer — never drained.
+Authored loop passes were joined until they settled and had no way to hear the
+stop, and several owners each allowed themselves five seconds inside a
+five-second total.
+
+A stop now reaches authored code as `ctx.signal`, an ordinary `AbortSignal` on
+the props every closure already receives: a loop pass's aborts when its loop
+stops, every other closure's when the activation begins to retire. A pass that
+ignores it is let go at `OWNER_STOP_BOUND_MS` and reported by station. One
+module, `apps/daemon/src/runtime/shutdown-budget.ts`, owns the five-second
+grace; per-phase deadlines and every owner's stop bound derive from it.
+`runtime.shutdown` abandons a phase at its deadline and begins the next, so
+the writer always drains. A stop in which every phase drained exits 0; a
+failed or abandoned phase, or a fatal error, exits 1 naming the phases.
+
+**Why:** Authors write plain `async`/`await`, so cancellation has to be the
+platform's ordinary signal, not an Effect interruption they cannot see. A
+deadline per phase instead of one over the whole drain is what keeps a stuck
+owner from costing the durable writes queued behind it. Deriving the bounds
+from one grace makes "fits inside the supervisor's SIGKILL window" checkable
+in one place.
+
+**Behavioral proof required:** On injected clocks: an abandoned phase is
+named and every later phase still drains, the writer last; unused phase time
+carries forward; a planned stop whose owners finish exits 0 and an abandoned
+phase exits 1 naming it (`daemon-runtime.test.ts`, `daemon-sidecar.test.ts`).
+A loop stop aborts the running pass's signal and a pass that honours it ends
+the stop at once; a pass that ignores it is released at the bound with its
+station named (`loop-host.test.ts`). An activation's signal aborts as it
+begins to retire, and an action's `ctx` carries it
+(`station-activation.test.ts`, `station-hosting.test.ts`).
