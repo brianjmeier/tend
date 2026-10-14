@@ -4,13 +4,13 @@ import { isRecord } from "./lib/decode"
 import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
 import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
-import { escalationWords, guidedBrief, reviewForAuthor, selfFixWords } from "./briefs"
-import { briefOf, draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
+import { draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
-import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, reviewOnDeskOf, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
-import { assignmentOf, explainPr, routeOf as policyRouteOf, standingOf } from "./policy"
+import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
+import { assignmentOf, explainPr, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
@@ -19,9 +19,7 @@ import { explainRow, rowOf, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
-const UNSENT_SELF_REVIEW = "Could not send the self-review to a worker:"
-
-const isReviewWord = (outcome: Outcome): boolean => outcome.kind === "drafted" || (outcome.kind === "handled" && Boolean(outcome.kept))
+const isApproval = (lane: LaneName, outcome: Outcome): boolean => lane === "self-review" && outcome.kind === "handled" && outcome.landing?.land === true
 
 export const BUDGET_SHARE = 0.5
 export type Budget = { cost: number; remaining: number; limit: number; resetAt: number }
@@ -484,6 +482,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         }
         if (outcome.kind === "handled") {
           if (outcome.stamp === "") return { kind: "none" }
+          if (isApproval(outcome.by, outcome)) return { kind: "complete", scope: SELF_REVIEW_APPROVED }
           if (outcome.by === "fix" && outcome.landing?.land === false) return { kind: "retain", phase: "ready" }
           return { kind: "complete", scope: outcome.stamp }
         }
@@ -549,9 +548,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           core.quicken()
         }
       }
-      if (!routeOfLane(lane).returnsToAuthor || !isReviewWord(outcome)) return
-      try { await deliverReview(n) }
-      catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
+      if (isApproval(lane, outcome)) await tellAuthorOfApproval(n)
     },
     pace: {
       floorMs: (now) => budgetFloorMs(budget, now),
@@ -575,7 +572,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
   const tick = async () => {
     await reconcileSelfReviews()
-    for (const pr of openPrs().filter(isUnsentSelfReview)) await recoverSelfReview(pr)
     const published = await io.backlog()
     index = projectIndexOf(published)
     builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
@@ -614,31 +610,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }
   }
 
-  const deliverReview = async (n: number): Promise<void> => {
+  const tellAuthorOfApproval = async (n: number): Promise<void> => {
     const pr = core.subjectOf(n)
     const memory = core.memoryOf(n)
-    const review = reviewOnDeskOf(memory)
-    if (pr === undefined || review === null) throw new Error(`#${n} has no review to send`)
-    const reviewer = memory.sessions["self-review"]
-    const author = memory.sessions.fix?.id === reviewer?.id ? undefined : memory.sessions.fix
-    if (await sendsTo(author, reviewForAuthor(pr, review))) return
-    if (review.land) return
-    if (await sendsTo(reviewer, selfFixWords(pr, review, io.settings.me))) return
-    throw new Error("neither the fixer nor the self-reviewer could take its findings")
-  }
-
-  const isUnsentSelfReview = (pr: PullRequest): boolean => isAuthor(pr, io.settings.me) && pr.memory.actionError?.startsWith(UNSENT_SELF_REVIEW) === true
-
-  const recoverSelfReview = async (pr: PullRequest): Promise<void> => {
-    const n = pr.gh.number
-    const memory = core.memoryOf(n)
-    const review = reviewOnDeskOf(memory)
-    const isCurrent = review !== null && review.head === pr.gh.head
-    await core.write(n, { ...memory, draft: null, kept: review, actionError: null })
-    core.quicken()
-    if (!isCurrent) return
-    try { await deliverReview(n) }
-    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `${UNSENT_SELF_REVIEW} ${error instanceof Error ? error.message : String(error)}` }) }
+    if (pr === undefined || memory.kept === null) return
+    await sendsTo(memory.sessions.fix, reviewForAuthor(pr, memory.kept))
   }
 
   const approveAdrPush = async (pr: PullRequest, via: PushApproval["via"], heldHead: string, sessionId: string, assignmentId: string | null): Promise<void> => {
@@ -674,7 +650,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (draft.head !== pr.gh.head) {
       const atNewHead = standingOf(pr, route.lane, io.settings.me, core.read().engine, [])
       if (atNewHead.outstanding.length === 0 && atNewHead.assigned.length > 0 && core.memoryOf(n).reserved[route.lane] === undefined) throw new Error(`#${n} moved to ${short(pr.gh.head)} and its reviewer is already reviewing it there; the draft at ${short(draft.head)} is not posted.`)
-      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, briefOf(route, subject, io.settings), handoff, execution))
+      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, route.brief(subject, io.settings), handoff, execution))
       await core.update(n, (memory) => presses.release(memory, route.lane, draft.head))
       return
     }
@@ -682,7 +658,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     if (drafted.kind === "missing") throw new Error(`#${n}'s draft has no matching review assignment to post`)
     if (drafted.kind === "stale") throw new Error(`#${n}'s draft assignment is stale`)
     if (drafted.assignment.scope !== draft.head) {
-      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, route.brief(subject, io.settings.me, false), handoff, execution))
+      await core.perform(n, route.lane, (subject, io, handoff, execution) => startReviewer(route, subject, io, reviewBrief(subject, io.settings.me, false), handoff, execution))
       await core.update(n, (memory) => presses.release(memory, route.lane, draft.head))
       return
     }
@@ -916,13 +892,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     core.quicken()
   }
 
-  const adopt = async (n: number, session: Session) => {
-    await core.actions.adopt(n, "fix", session)
-    const pr = core.subjectOf(n)
-    if (pr === undefined || !pr.gh.isDraft || !isAuthor(pr, io.settings.me)) return
-    try { await setDraft(n, false) }
-    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not mark #${n} ready after the handoff to PRs: ${messageOf(error)}.` }) }
-  }
+  const adopt = (n: number, session: Session) => core.actions.adopt(n, "fix", session)
 
   const owesFixOnPress = (pr: PullRequest, pressed: PullRequest["memory"]) => {
     const evaluated = standingOf({ ...pr, memory: pressed }, "fix", io.settings.me, core.read().engine, fixLane.rules)
@@ -1005,13 +975,6 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
     unmute:    core.actions.unmute,
     discard:   core.actions.discard,
-    sendReview: async (n: number) => {
-      const pr = core.subjectOf(n)
-      await deliverReview(n)
-      const draft = core.memoryOf(n).draft
-      if (pr === undefined || draft === null) return
-      await core.write(n, presses.release(core.memoryOf(n), routeOf(pr, io.settings.me).lane, draft.head))
-    },
     reconcile,
     stop:      core.actions.stop,
     push:      async (n: number, caller: "user" | "agent") => {

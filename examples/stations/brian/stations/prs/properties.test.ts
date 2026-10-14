@@ -28,7 +28,7 @@ const factsReadingBaseRefOid = (node: PullNode, who: Who): GitHubFacts => ({ ...
 
 const FIX_FACTS_GATE_SELF_REVIEW = wait<PullRequest>("hasNoFixOwed", "fix owed", (pr, me) => pr.gh.isDraft || !doesOweFix.holds(pr, me))
 const SELF_REVIEW_GATED_ON_FIX_FACTS: Code = { ...TODAY, lanes: lanes.map((lane) => lane.name === "self-review" ? { ...lane, rules: [...lane.rules, FIX_FACTS_GATE_SELF_REVIEW] } : lane) }
-const PR_FIXER_SAID_NOTHING: Mine = { shape: "open", fixing: "on", press: "none", hold: "none", parent: "none", lastFixWord: "nothing", baseSinceFixWord: "same", conflictRelativeToFixWord: "none", ciRelativeToFixWord: "green", changeRequestRelativeToFixWord: "before", threadsRelativeToFixWord: "none", dequeuedRelativeToFixWord: "none" }
+const PR_FIXER_SAID_NOTHING: Mine = { shape: "open", fixing: "on", press: "none", hold: "none", parent: "none", lastFixWord: "nothing", baseSinceFixWord: "same", conflictRelativeToFixWord: "none", ciRelativeToFixWord: "green", changeRequestRelativeToFixWord: "before", threadsRelativeToFixWord: "none", dequeuedRelativeToFixWord: "none", selfReview: "none" }
 
 const RULES_BEFORE_D52E9E09: Code = { ...TODAY, lanes: withRule(NOT_FIXED_AT_HEAD_BEFORE_D52E9E09) }
 const READ_BEFORE_D52E9E09: Code = { ...TODAY, factsOf: factsReadingBaseRefOid }
@@ -36,7 +36,7 @@ const READ_BEFORE_D52E9E09: Code = { ...TODAY, factsOf: factsReadingBaseRefOid }
 const PRESS_HOLDS_FIX: ReadonlySet<string> = new Set(["isCaughtUp", "isFixable", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoDraft", "doesOweFix", "isParentNotOwingFix"])
 const PRESS_HOLDS_REVIEW: ReadonlySet<string> = new Set(["isCaughtUp", "isOpen", "isNotMuted", "isNotStopping", "isNotBusy", "hasNoDraftAtHead", "isCiGreenToReview", "isReviewWanted"])
 
-const PR_3662: Mine = { shape: "open", fixing: "on", press: "none", hold: "none", parent: "none", lastFixWord: "pushed", baseSinceFixWord: "moved", conflictRelativeToFixWord: "since", ciRelativeToFixWord: "green", changeRequestRelativeToFixWord: "none", threadsRelativeToFixWord: "none", dequeuedRelativeToFixWord: "none" }
+const PR_3662: Mine = { shape: "open", fixing: "on", press: "none", hold: "none", parent: "none", lastFixWord: "pushed", baseSinceFixWord: "moved", conflictRelativeToFixWord: "since", ciRelativeToFixWord: "green", changeRequestRelativeToFixWord: "none", threadsRelativeToFixWord: "none", dequeuedRelativeToFixWord: "none", selfReview: "none" }
 const PR_BASE_MUTATION: Mine = { ...PR_3662, conflictRelativeToFixWord: "before" }
 
 const named = <A>(verdicts: Verdict<A>[], property: string): Verdict<A> => {
@@ -97,9 +97,16 @@ describe("the self-review lane today", () => {
     expect(named(today, "no silent stall (self-review)").violations).toEqual([])
   })
 
+  test("its findings reach a fixer on a draft or a ready PR, Fixing on or off, and an approval never reviews again unpressed", () => {
+    expect(named(today, "findings reach a fixer (self-review)").checked).toBeGreaterThan(100)
+    expect(named(today, "findings reach a fixer (self-review)").violations).toEqual([])
+    expect(named(today, "an approval rests (self-review)").checked).toBeGreaterThan(100)
+    expect(named(today, "an approval rests (self-review)").violations).toEqual([])
+  })
+
   test("gating it on GitHub's owed-fix facts instead of the ledger stalls it silently", async () => {
     const gated = check(await mineModel(SELF_REVIEW_GATED_ON_FIX_FACTS), mineProperties(SELF_REVIEW_GATED_ON_FIX_FACTS, PRESS_HOLDS_FIX))
-    expect(named(gated, "no silent stall (self-review)").violations).toContainEqual({ state: PR_FIXER_SAID_NOTHING, why: `a ready PR owes no fix, yet self-review refused by hasNoFixOwed ("fix owed")` })
+    expect(named(gated, "no silent stall (self-review)").violations).toContainEqual({ state: PR_FIXER_SAID_NOTHING, why: `a PR of his owes no fix, yet self-review refused by hasNoFixOwed ("fix owed")` })
   }, 15_000)
 })
 
@@ -132,7 +139,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
 
   test("the fix and self-review lanes pin the input, read time, author, head and a failure waking cannot fix", async () => {
     const model = await mineModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.standaloneReviewCommentsAtHead", "input", "memory.asked"], isParentNotOwingFix: ["input"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["gh.head", "memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.standaloneReviewCommentsAtHead", "input"], isParentNotOwingFix: ["input"], isAllowed: ["gh.head"] })
     expect(pinnedOf(model, laneNamed(TODAY, "self-review"), 997)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author", "input"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
   }, 15_000)
 

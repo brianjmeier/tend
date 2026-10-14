@@ -1233,21 +1233,20 @@ describe("the held desk is the desk's own resizable row, remembered beside the a
 describe("a held self-review and a held fix take the same rail", () => {
 	const selfReview = drawOf({ now: NOW, repository: "acme/held-self", prs: [{ number: 3470, author: ME, isDraft: true, remembered: { draft: { event: "REQUEST_CHANGES", findings: 1, heldFor: ["question-open"], why: "unclear whether the cache is meant to be shared" } } }] });
 
-	test("a self-review of a draft of mine offers Send to the worker, never Post — it stays inside Tend", async () => {
-		const { rail, choice, advance, calls } = heldDeskOf(selfReview, "3470");
-		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Send this review to the worker, or discard it?");
-		expect(within(rail()).queryByRole("radio", { name: /Post/ })).toBeNull();
-		expect(whyOf(rail())).toEqual(["The self-reviewer held it because a question is open.", "In its words: unclear whether the cache is meant to be shared"]);
-		fireEvent.click(choice(/Send to the worker/));
-		advance(5_000);
-		await waitFor(() => expect(calls()).toEqual([{ action: "send-review", input: { pr: 3470 } }]));
+	test("a held self-review of a draft of mine asks nothing on the rail and offers no Send, Discard or Post: it is there to read, and the station runs on", () => {
+		const view = deskOf(selfReview, "3470");
+		expect(view.container.querySelector("[data-decision]")).toBeNull();
+		const card = view.container.querySelector("[data-draft]") as HTMLElement;
+		expect(card.textContent).toContain("Self-review");
+		expect(within(card).queryAllByRole("button")).toEqual([]);
+		expect(view.queryByRole("radio", { name: /Send to the worker|Discard|Post/ })).toBeNull();
 	});
 
 	test("an act the station refuses says why on the rail once its countdown ends", async () => {
-		const { rail, choice, advance } = heldDeskOf({ ...selfReview, repository: "acme/held-self-refused" }, "3470", "send-review");
-		fireEvent.click(choice(/Send to the worker/));
+		const { rail, choice, advance } = heldDeskOf(drawOf({ now: NOW, repository: "acme/held-fix-refused", prs: [mine(3260, { remembered: { landing: { by: "fix", land: false, why: "touches the deadline migration" } } })] }), "3260", "push");
+		fireEvent.click(choice(/Push the fix/));
 		advance(5_000);
-		await waitFor(() => expect(within(rail()).getByRole("alert").textContent).toContain("#3470 has nothing to send-review"));
+		await waitFor(() => expect(within(rail()).getByRole("alert").textContent).toContain("#3260 has nothing to push"));
 	});
 
 	test("a held fix asks whether to push, with the fixer's why; Push counts down and then pushes", async () => {
@@ -1614,12 +1613,11 @@ describe("every press shows at once, however long GitHub takes", () => {
 		});
 	});
 
-	test("Send to worker takes the kept self-review off the desk at once", () => {
-		const { calls, dispatch } = held();
-		const view = deskOf(drawOf({ now: NOW, repository: "acme/at-once-review", prs: [mine(3260, { remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" }, kept: { event: "APPROVE", summary: "Small and covered; nothing to change.", why: "clean and small" } } })] }), "3260", dispatch);
-		fireEvent.click(within(view.container.querySelector("[data-draft]") as HTMLElement).getByRole("button", { name: "Send to worker" }));
-		expect(view.container.querySelector("[data-draft]")).toBeNull();
-		expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "send-review", input: { pr: 3260 } }]);
+	test("the kept self-review stays on the desk to read, with no press beside it", () => {
+		const view = deskOf(drawOf({ now: NOW, repository: "acme/at-once-review", prs: [mine(3260, { remembered: { landing: { by: "self-review", land: true, why: "clean and small", verdict: "APPROVE" }, kept: { event: "APPROVE", summary: "Small and covered; nothing to change.", why: "clean and small" } } })] }), "3260");
+		const card = view.container.querySelector("[data-draft]") as HTMLElement;
+		expect(card.textContent).toContain("Small and covered; nothing to change.");
+		expect(within(card).queryAllByRole("button")).toEqual([]);
 	});
 
 	test("Mute files the row as muted at once", () => {

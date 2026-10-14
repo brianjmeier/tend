@@ -120,7 +120,6 @@ const verifying = (asked: Row): Projection<Row> => ({
 const onlyFor = (asked: Row): Readonly<Record<string, (input: object) => Projection<Row>>> => ({
 	"auto-merge": (input) => autoMerging(asked, (input as { on: boolean }).on),
 	post: () => reviewLeaving(asked, "Posting the review", true),
-	"send-review": () => reviewLeaving(asked, "Sending to the worker", true),
 	discard: () => reviewLeaving(asked, "Discarding the draft", false),
 	mute: () => muting(asked),
 	unmute: () => unmuting(asked),

@@ -1,6 +1,6 @@
 import { minted, obligations, type Obligation, type ObligationRow } from "./lib/rules-engine"
 import { threadsAwaitingAuthor, type GitHubFacts } from "./facts"
-import type { LaneName, PullRequest } from "./memory"
+import type { LaneName, PullRequest, Review } from "./memory"
 
 type Facts = { pr: PullRequest; me: string }
 type ReviewFacts = Facts & { cutoff: number | null }
@@ -10,6 +10,14 @@ export const manualReview = <F extends Facts>(lane: LaneName): Readonly<Obligati
 })
 
 export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.asked
+
+export const SELF_REVIEW_FIX = "self-review:"
+export const openSelfReviewOf = (pr: PullRequest): Review | null => (pr.memory.kept !== null && !pr.memory.kept.land ? pr.memory.kept : null)
+export const heldSelfReviewOf = (pr: PullRequest): Review | null => {
+  const open = openSelfReviewOf(pr)
+  return open !== null && open.head === pr.gh.head ? open : null
+}
+export const owesSelfReviewFix = (pr: PullRequest) => heldSelfReviewOf(pr) !== null
 
 const promotionOf = (gh: GitHubFacts) => {
   if (!gh.promoteOccurrence) throw new Error(`PR #${gh.number} has no promotion occurrence`)
@@ -29,6 +37,7 @@ const FIX_ROWS = [
   fixRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
   fixRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
   fixRow("drop", (f) => f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued], (drop) => ({ id: `drop:${drop.id}`, reason: "removed from merge queue" })),
+  fixRow("self-review", (f) => [heldSelfReviewOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),
 ] as const satisfies readonly ObligationRow<Facts>[]
 

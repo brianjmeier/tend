@@ -32,7 +32,6 @@ export const VERB = {
   toWorkers: (pr: number): Verb => ({ id: "to-workers", label: "Send to Workers", title: "Move the fixer, its checkout and its board to Workers; you direct it from there.", icon: "users", action: "to-workers", input: { pr } }),
   post: PRESS.post.verb,
   reconcile: (pr: number): Verb => ({ id: "reconcile", label: "Verify outcome", icon: "refresh", action: "reconcile", input: { pr } }),
-  sendReview: (pr: number): Verb => ({ id: "send-review", label: "Send to worker", icon: "send", action: "send-review", input: { pr } }),
   discard: (pr: number): Verb => ({ id: "discard", label: "Discard", icon: "x", action: "discard", input: { pr }, danger: true }),
   push: PRESS.push.verb,
   autoMerge: PRESS.autoMerge.verb,

@@ -76,8 +76,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   boundary. The head stamps (`handled` per lane, `acted.nudge`) are the
   durable half: a read shows only the last ten comments, and a chatty bot can
   push our ask out of them.
-- **briefs.ts** — what a worker is told: `fixBrief`, `reviewBrief`,
-  `rereviewBrief` (a draft of a head that moved), `selfReviewBrief`, and
+- **briefs.ts** — what a worker is told: `fixBrief` (with the current head's
+  held self-review in it), `reviewBrief`, `rereviewBrief` (a public draft of a
+  head that moved), `selfReviewBrief` (with the last round's findings), and
   `reviewForAuthor` — a self-review as its author reads it, held or landed. Every brief
   carries the landing judgment (`lib/landing-judgment.ts`, one prompt for
   every lane of both stations) in place of a leash, and the worker decides
@@ -126,20 +127,21 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   before the start, a `land` posted as filed, a hold waiting as a draft for
   Post, a give-up closing the claim); a draft of mine hears it inside Tend
   alone (`inTend` — no claim or review posted: a `land` at the current head
-  marks the draft ready and stays on the desk as `kept` — a stacked draft
-  (based on another PR's branch, or mid stack rebase) stays a draft, since
-  the stack's rebase onto main is what marks it ready, and a PR something
-  else marked ready is never drafted again; a hold stands on
-  the desk with no Post). A self-review never waits for a click: once it
-  settles (`afterSettle`), a hold goes to the authoring worker — or, with
-  none, starts a fixer briefed with it (`fixBrief(pr, me, review)`), the
-  PR's author from then on — and a land goes to the authoring worker where
-  there is one. **Send to worker** (`send-review`, open to agents too) does
-  the same by hand, starting a fixer when no worker wrote the PR. Every landing and hold goes to the
+  marks a draft ready, turns auto-merge on, and stays on the desk as `kept`
+  to read — a stacked draft (based on another PR's branch, or mid stack
+  rebase) stays a draft with auto-merge off, since it waits for its base, and
+  a PR something else marked ready is never drafted again; a land whose head
+  moved changes nothing and the new head is reviewed. A hold is kept, never a
+  draft to post: its findings are the fix lane's `self-review:<head>`
+  obligation, which `fixBrief` carries to the PR's fixer — a new one where
+  none stands — on a draft and with Fixing off alike). A self-review never
+  waits for a click and offers no Send or Discard; a land is mailed to the
+  authoring worker where there is one. Every landing and hold goes to the
   ledger (`lib/ledger.ts`, `ledger/prs.jsonl` under the state root) for the
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open, or a watched draft one position
-    behind a main-based parent that has merged and whose base is now main · unclaimed · owes a fix (a conflict, red
+    behind a main-based parent that has merged and whose base is now main, or
+    a draft whose self-review at this head asked for changes · unclaimed · owes a fix (its self-review's findings at this head, a conflict, red
     CI, a change request at this head, a review at this head that only commented
     with words of its own — from a person other than me, or from a bot whose
     summary carries a P1/P2 badge, and not followed by that reviewer's approval
@@ -150,8 +152,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     and it waits for its reviewer) · not handled at
     this head by any lane but self-review (or CI turned red, main moved into a conflict, or new blocking
     review feedback arrived at that head) · parent owes
-    nothing · not given up at this head · pressed or switch on → a worker with
-    `fixBrief`, in the PR's existing session when there is one.
+    nothing · not given up at this head · pressed, switch on, or its
+    self-review's findings owed → a worker with `fixBrief`, in the PR's
+    existing session when there is one.
     An ADR fix is a local proposal: the worker commits without pushing,
     files `ready`, and the desk asks Brian to inspect the diff before Push.
     Agent Fix requests cannot instruct an ADR worker or release a held fix;
@@ -172,20 +175,22 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     claimed by another agent · not reviewed at this head · not given up at this
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
-  - **self-review** (Self-reviewing): caught up · mine · open, draft or ready · handed over
-    or pressed (a session stands on it — the babysit adoption is the arming;
-    a PR Brian writes by hand has no worker and waits until he presses Review,
-    which also runs it again past a give-up) · for a ready PR, nothing
-    outstanding or assigned on its fix route in the work ledger (the fixer
-    goes first; its credited answer, even `nothing`, frees the review; CI
-    still running never waits) · no fix held for Push · not muted · nobody on
-    it · no open question · no held review at this head · never self-reviewed
-    — once per PR, as it opens, credited in the work ledger: a new head, a fix
-    or a stack rebase starts no second one; only Review runs it again, and a
-    landing a moved head undid does not count · not given up → no claim — the self-review itself stays
-    inside Tend even when the reviewer pushes code, and a reviewer that never
-    saw the author's reasoning (its own session, never a handoff; the route is
-    the `selfReview` setting) with `selfReviewBrief`. The reviewer commits its
+  - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
+    every PR of mine as it opens, with no worker on it and no press · nothing
+    assigned on its fix route in the work ledger, nor anything outstanding
+    there the fix lane could take (the fixer goes first; its credited answer,
+    even `nothing`, frees the review; CI still running never waits) · no fix
+    held for Push · not muted · nobody on it · no open question · no held
+    review at this head · a round owed: none credited at this head, the last
+    round did not approve (an approval is credited at the scope `approved`),
+    and fewer than `MAX_SELF_REVIEW_ROUNDS` (three) rounds in the work ledger
+    — Review runs another past any of these, and past a give-up · not given up
+    → no claim — the self-review itself stays inside Tend even when the
+    reviewer pushes code — and a new reviewer each round that never saw the
+    author's reasoning: a conversation of its own, never the fixer's or a
+    babysitter's, never the last round's (archived as the next one starts; a
+    retry within a round wakes the same one); the route is the `selfReview`
+    setting, the brief `selfReviewBrief` with the last round's findings. The reviewer commits its
     work and checks that its clone is clean — the PRs action refuses a dirty
     checkout and serves only PRs-owned isolated reviewers, not an authoring
     Worker handed over from Workers — then invokes `actions.prs.claudeCode`
@@ -197,19 +202,18 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     changes, tests, commits what remains and pushes without force. A Team
     usage-limit refusal also skips simplification. The review summary tells
     the author which simplifications stayed, were discarded, or were skipped.
-    A held review's draft at
-    an older head rides back in as `rereviewBrief`. Only its `land: true` at
-    the freshly point-read current head marks a draft ready (no review posted);
-    a second read after undrafting returns it to draft if the head moved
-    meanwhile. A newer head keeps the draft and is reviewed when the GitHub feed catches
-    up. A hold mails the author the findings (the row reads `fixing`), the author's
-    pushed head restarts the review there (`self-review` while it runs), and
-    Brian reads each review on the PR's desk like any other.
-    Every new head of a watched ready PR is independently reviewed in the
-    reviewer's own session, using its earlier held or landed review to brief
-    the diff since. An already ready PR keeps its draft status, including
-    when the head moves during its review; a hold goes back to the author
-    and keeps that PR ready.
+    Only its `land: true` at the freshly point-read current head marks a draft
+    ready and turns auto-merge on (no review posted); a second read after
+    undrafting returns it to draft if the head moved meanwhile, and auto-merge
+    is armed only once the PR is confirmed ready at the reviewed head — an arm
+    GitHub refuses leaves the report for the next tick. A ready PR stays ready
+    and is armed the same way. A newer head keeps the draft and is reviewed
+    when the GitHub feed catches up. A hold becomes the fixer's work (the row
+    reads `fixing`), and the fixer's pushed head starts the next round
+    (`self-review` while it runs). Three rounds that still ask for changes, or
+    a fixer that answered `nothing` to them, leave the PR under Needs you as
+    `self-review · 2 findings open` with Review as its press; Brian reads each
+    review on the PR's desk.
     An ADR is never reviewed by the switch (`ADR gated`): asked, it stands
     under Needs you for a Review press; unasked, under Later. A pressed
     review of one gives its verdict like any other.
@@ -303,8 +307,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   page and in ⌘K.
 - **One conversation per side, for the PR's life.** A PR keeps two
   conversations: the author's (the fix lane; on a babysat draft, the Worker
-  that wrote it) and the reviewer's (review and self-review — never the
-  author's, WC-05). Each is started on the side's first work and woken,
+  that wrote it) and the reviewer's (review — never the author's, WC-05). A
+  self-review is no side's conversation: each round starts its own. Each side's is started on the side's first work and woken,
   never replaced, by every later fix or review on that side (the store's
   `wokenOnItsSide` handoff, `keepsConversations`): one archived from outside
   is remembered and restored — words and a self-review for it restore it
@@ -313,7 +317,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   lane gave up goes to the archive, so it cannot hold the PR busy), and only
   the merge or close lets it go, to the archive, where it stays. A babysat
   draft whose Worker went to the archive keeps it as its author: the
-  self-review still runs at each head, and its word restores that Worker. A
+  self-review still runs at each head, and its findings restore that Worker. A
   conversation woken after resting past the prompt cache's life
   (`PROMPT_CACHE_LIFE_MS`, five minutes) is compacted first — nobody is at
   the keyboard to choose — when its own context reading is at least the
@@ -453,8 +457,9 @@ posts by itself, the landing rules are unchanged.
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
+| mine, its self-review's findings left open (three rounds, or the fixer answered nothing) | Needs you | Review | `self-review · 2 findings open` |
 | mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
-| mine, its self-review landed at this head (the PR was marked ready) | Landed | — | `Ready · Approved · clean and small` (until it can be armed or the head moves) |
+| mine, its self-review landed at this head (marked ready, auto-merge on) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
 | theirs, muted at this head | Muted (collapsed) | Unmute | `muted` |
@@ -554,7 +559,7 @@ The tick refuses any request of a kind it does not read.
 `PRS_DEV_LOGIN`, `PRS_REPOSITORY` (owner/name), `PRS_WORKSPACE_REPO`,
 `PRS_REVIEW_BOT` (default `coderabbitai`), `PRS_CAPACITY` (workers at once,
 default 30), `PRS_SELF_REVIEW_MODEL` and `PRS_SELF_REVIEW_THINKING_LEVEL` (the
-self-reviewer's route on a draft handed over for babysitting; unset is the
+self-reviewer's route; unset is the
 profile's own main model and default thinking). The two switches live in
 `prs.json`, set from the page's header:
 two rails, each named by the lane's glyph and its word in the eyebrow voice

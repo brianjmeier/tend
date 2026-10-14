@@ -9,6 +9,7 @@ import { GitHubRateLimited, makeStore, type Sender } from "../store"
 import { BASE_HEAD, cellsOfPage, seenRows } from "./board"
 import { NO_ITEMS } from "../lib/item-shapes"
 import { pageOf } from "../page"
+import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
@@ -284,6 +285,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     engine = complete(engine, { route, assignmentId, scope })
     return assignmentId
   }
+  const approved = (route: string, scope: string, id: string) => {
+    const assignmentId = assigned(route, scope, id)
+    engine = complete(engine, { route, assignmentId, scope: SELF_REVIEW_APPROVED })
+  }
   const memoriesText = JSON.stringify({
     version: 5,
     switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
@@ -298,7 +303,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (session.state === "archived") shelved.add(session.id)
         else roster.set(session.id, live)
       }
-      if (remembered.selfReviewedAtHead) credited(`pr:${candidate.number}:self-review`, head, `self-review:${head}`)
+      if (remembered.selfReviewedAtHead) approved(`pr:${candidate.number}:self-review`, head, `self-review:${head}`)
       if (remembered.landing?.by === "fix" && remembered.landing.land) credited(`pr:${candidate.number}:fix`, head, `pushed:${head}`)
       const drafted = remembered.draft === undefined || session === undefined || lane !== "review" ? null : { sessionId: session.id, assignmentId: assigned(`pr:${candidate.number}:review`, head, `review-head:${head}`), phase: "drafted" }
       if (drafted !== null) assignmentBySession.set(drafted.sessionId, drafted.assignmentId)
@@ -748,7 +753,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       post: (pr: number) => store.actions.post(pr),
       reconcile: (pr: number) => store.actions.reconcile(pr),
       discard: (pr: number) => store.actions.discard(pr),
-      sendReview: (pr: number) => store.actions.sendReview(pr),
       talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, caller),
       answer: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.answer(pr, words, caller),
       choose: (pr: number, option: number, caller: "user" | "agent" = "user") => store.actions.choose(pr, option, caller),

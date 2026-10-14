@@ -4,7 +4,7 @@ import type { emptyMemory as EmptyMemory, Mode, presses as Presses, remember as 
 import type { Model, Space } from "../lib/rules-engine/check"
 import { begin, complete, emptyLedger, type Ledger, type ObligationEvaluation } from "../lib/rules-engine"
 import { captureAssignment } from "../lib/lanes/bridge"
-import { obligationsOf, routeOf, standingOf } from "../policy"
+import { obligationsOf, routeOf, SELF_REVIEW_APPROVED, standingOf } from "../policy"
 import type { Lane, settle as Settle } from "../lanes"
 import type { LaneName, Memory, PullRequest, Review, SwitchName } from "../memory"
 
@@ -33,6 +33,7 @@ const iso = (ms: number) => new Date(ms).toISOString()
 export type FixWordTiming = "none" | "before" | "since"
 export type FixWordCi = "green" | "pending" | "red-before" | "red-since"
 export type Hold = "none" | "behind-read" | "muted" | "question" | "draft" | "draft-older" | "running" | "stopping" | "given-up"
+export type SelfReviewWord = "none" | "held" | "approved"
 
 export type Mine = {
   shape: "open" | "draft" | "promoting" | "merged"
@@ -47,6 +48,7 @@ export type Mine = {
   changeRequestRelativeToFixWord: FixWordTiming
   threadsRelativeToFixWord: FixWordTiming
   dequeuedRelativeToFixWord: FixWordTiming
+  selfReview: SelfReviewWord
 }
 
 export type Theirs = {
@@ -78,6 +80,7 @@ export const MINE_SPACE: Space<Mine> = {
   changeRequestRelativeToFixWord: TIMINGS,
   threadsRelativeToFixWord: TIMINGS,
   dequeuedRelativeToFixWord: TIMINGS,
+  selfReview: ["none", "held", "approved"],
 }
 
 export const THEIRS_SPACE: Space<Theirs> = {
@@ -105,6 +108,7 @@ const hasPrePushCiChangeRequestOrDequeue = (state: Mine) => state.ciRelativeToFi
 const hasSinceConflictWithoutBaseMove = (state: Mine) => state.conflictRelativeToFixWord === "since" && state.baseSinceFixWord === "same"
 
 export const isPossibleMine = (state: Mine): boolean => {
+  if (state.selfReview !== "none" && (state.hold !== "none" || state.press !== "none")) return false
   if (!hasFixWordAtHead(state)) return isPossibleWithoutFixWordAtHead(state)
   if (state.lastFixWord === "pushed" && hasPrePushCiChangeRequestOrDequeue(state)) return false
   return !hasSinceConflictWithoutBaseMove(state)
@@ -200,6 +204,18 @@ const SESSION = { id: "worker-1", running: false, heldBy: null, checkout: "/clon
 const REVIEW_SESSION = { ...SESSION, id: "reviewer-1" }
 const RUNNING = { ...SESSION, running: true }
 const REVIEW: Review = { kind: "reviewed", head: HEAD, summary: "looks fine", verdict: "APPROVE", findings: [], land: false, heldFor: [], why: "first time" }
+const SELF_REVIEWS: Readonly<Record<SelfReviewWord, Review | null>> = {
+  none: null,
+  held: { ...REVIEW, verdict: "REQUEST_CHANGES", findings: ["the parser needs its guard"], why: "one finding" },
+  approved: { ...REVIEW, land: true, why: "clean" },
+}
+const SELF_REVIEW_SCOPES: Readonly<Record<Exclude<SelfReviewWord, "none">, string>> = { held: HEAD, approved: SELF_REVIEW_APPROVED }
+const withSelfReview = (ledger: Ledger, word: SelfReviewWord): Ledger => {
+  if (word === "none") return ledger
+  const route = routeOf(1, "self-review")
+  const started = begin(ledger, { route, scope: HEAD, ids: [`self-review:${HEAD}`] })
+  return complete(started.state, { route, assignmentId: started.assignment.id, scope: SELF_REVIEW_SCOPES[word] })
+}
 const emptyOf = (code: Code): Memory => code.emptyMemory()
 const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 
@@ -266,7 +282,9 @@ const seenOf = (code: Code, switches: Record<SwitchName, Mode>, pr: PullRequest,
   return { pr, ledger, forLane, policyFor, fingerprint }
 }
 
-const ledgerOfMine = (code: Code, state: Mine): Ledger => {
+const ledgerOfMine = (code: Code, state: Mine): Ledger => withSelfReview(fixLedgerOfMine(code, state), state.selfReview)
+
+const fixLedgerOfMine = (code: Code, state: Mine): Ledger => {
   if (!hasFixWordAtHead(state)) return emptyLedger()
   const before = sideOfMine(state)
   const previous = {
@@ -298,7 +316,7 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   const facts = interned<GitHubFacts>()
   const memories = interned<Memory>()
   const ledgers = interned<Ledger>()
-  const ledgerOf = memo((state: Mine) => ledgers(ledgerOfMine(code, state)), (state) => [state.lastFixWord, state.shape === "promoting", state.conflictRelativeToFixWord === "before", state.ciRelativeToFixWord === "red-before", state.changeRequestRelativeToFixWord === "before", state.threadsRelativeToFixWord === "before", state.dequeuedRelativeToFixWord === "before"].join())
+  const ledgerOf = memo((state: Mine) => ledgers(ledgerOfMine(code, state)), (state) => [state.selfReview, state.lastFixWord, state.shape === "promoting", state.conflictRelativeToFixWord === "before", state.ciRelativeToFixWord === "red-before", state.changeRequestRelativeToFixWord === "before", state.threadsRelativeToFixWord === "before", state.dequeuedRelativeToFixWord === "before"].join())
   const ghOf = memo((state: Mine) => {
     const read = code.factsOf(nodeOf(sideOfMine(state)), who)
     if (state.shape === "merged") return facts(code.mergedFactsOf(read, read.number))
@@ -307,8 +325,8 @@ export const mineModel = async (code: Code): Promise<Model<Mine, Seen>> => {
   const memoryOf = memo((state: Mine) => {
     const held = holdOn(code, words[state.lastFixWord], state.hold, "fix")
     const pressed = state.press === "none" ? held : code.presses.press(held, state.press, null)
-    return memories({ ...pressed, actedAt: actedAtOf(state.hold) })
-  }, (state) => [state.lastFixWord, state.hold, state.press].join())
+    return memories({ ...pressed, kept: SELF_REVIEWS[state.selfReview] ?? pressed.kept, actedAt: actedAtOf(state.hold) })
+  }, (state) => [state.selfReview, state.lastFixWord, state.hold, state.press].join())
   const parentOf = memo((state: Mine): PullRequest | null => {
     if (state.parent === "none") return null
     return { gh: code.factsOf(nodeOf({ ...QUIET, hasConflicts: state.parent === "owes-fix" }), who), memory: emptyOf(code), parent: null, providerWallUntil: 0, readAt: READ_AT }

@@ -98,7 +98,7 @@ test("a held reviewer can revise the same draft without publishing it", async ()
   expect(posted(tend)).toHaveLength(1)
 })
 
-test("a self-review that asks for changes reaches the completed fixer as mail and owes the fix lane nothing new", async () => {
+test("a self-review that asks for changes owes the fix lane its findings: the completed fixer is woken once, briefed with them", async () => {
   const tend = await tendOf({ prs: [{ number: n, author: ME, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)
   await tend.tick()
@@ -108,7 +108,6 @@ test("a self-review that asks for changes reaches the completed fixer as mail an
   await tend.tick()
   tend.github(n, { isDraft: true, ci: "green" })
   await tend.refresh()
-  await tend.press.review(n)
   await tend.tick()
   const reviewer = tend.happened.find((item) => item.kind === "started" && item.session !== "sess-1")
   expect(reviewer?.kind).toBe("started")
@@ -116,11 +115,14 @@ test("a self-review that asks for changes reaches the completed fixer as mail an
   await tend.reports.review(reviewer.session, { pr: n, hold: true })
   tend.worker(reviewer.session, "resting")
   await tend.tick()
-  expect(tend.explain(n).lanes.fix.assigned).toEqual([])
-  expect(tend.happened.filter((item) => item.kind === "spoken" && item.session === "sess-1")).toHaveLength(1)
+  await tend.tick()
+  expect(tend.explain(n).lanes.fix.assigned.map(idOf)).toEqual([`self-review:${head}`])
+  const told = tend.happened.filter((item) => item.kind === "spoken" && item.session === "sess-1")
+  expect(told).toHaveLength(1)
+  expect(told[0]).toMatchObject({ words: expect.stringContaining(`Self-review of PR #${n}`) })
 })
 
-test("a self-review reaches an active author as mail without replacing its active batch", async () => {
+test("a self-review's findings wait for a running author and reach it as its next fix brief once it rests", async () => {
   const tend = await tendOf({ prs: [{ number: n, author: ME, isDraft: true, remembered: { session: { id: "active-author", state: "resting", role: "fix" } } }] })
   await tend.tick()
   const reviewer = tend.happened.find((item) => item.kind === "started")
@@ -130,8 +132,13 @@ test("a self-review reaches an active author as mail without replacing its activ
   await tend.reports.review(reviewer.session, { pr: n, hold: true })
   tend.worker(reviewer.session, "resting")
   await tend.tick()
-  expect(tend.happened.filter((item) => item.kind === "spoken" && item.session === "active-author")).toHaveLength(1)
-  expect(tend.explain(n).lanes.fix.assigned).toEqual([])
+  const toAuthor = () => tend.happened.filter((item) => item.kind === "spoken" && item.session === "active-author")
+  expect(toAuthor()).toEqual([])
+  expect(tend.explain(n).lanes.fix.outstanding.map(idOf)).toEqual([`self-review:${head}`])
+  tend.worker("active-author", "resting")
+  await tend.tick()
+  expect(toAuthor()).toHaveLength(1)
+  expect(tend.explain(n).lanes.fix.assigned.map(idOf)).toEqual([`self-review:${head}`])
 })
 
 test("Post never reaches GitHub if its pre-effect durable claim cannot be saved", async () => {

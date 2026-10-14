@@ -11,6 +11,7 @@ import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
 import { standingOf } from "./policy"
+import { heldSelfReviewOf, openSelfReviewOf, SELF_REVIEW_FIX } from "./obligations"
 import { GATE_LABEL, VERB, isOnlyWaiting, placed, VERDICT_WORD, WAIT_ID, type Plate, type Press } from "./view-presentation"
 export type { Plate, Press } from "./view-presentation"
 export { GATE_LABEL, VERB, isOnlyWaiting, placed, PLATE, PLATES, PRESS, VERDICT_WORD, WAIT_ID } from "./view-presentation"
@@ -176,7 +177,7 @@ const gaveUpReason = (pr: PullRequest): string => {
 const gaveUpHeadline = (lane: Lane) => (pr: PullRequest, me: string) => [gaveUpReason(pr), ...refusalsOf(lane, pr, me)].join(" · ")
 const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusalsOf(fixLane, pr, me).length > 0
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
-const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off"
+const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off" && heldSelfReviewOf(pr) === null
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
 const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
@@ -211,7 +212,6 @@ const landedHeadline = (state: string, pr: PullRequest) => {
 const isFixHeld: Holds = (pr, me) => isAuthor(pr, me) && isHeldAt(pr.memory, pr.gh.head, "fix")
 const isFixReleased: Holds = (pr, me) => isAuthor(pr, me) && isReleasedAt(pr.memory, pr.gh.head, "fix")
 const isReviewRedone: Holds = (pr, me) => isDraftReleased(pr, me) && routeOf(pr, me).isPublic
-const isReviewSent: Holds = (pr, me) => isDraftReleased(pr, me) && !routeOf(pr, me).isPublic && pr.memory.draft?.head === pr.gh.head
 const hasFixLanded: Holds = (pr, me) => isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "fix")
 const hasReviewLanded: Holds = (pr, me) => !isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "review")
 const hasSelfReviewLanded: Holds = (pr, me) => isAuthor(pr, me) && hasLandedAt(pr.memory, pr.gh.head, "self-review")
@@ -248,6 +248,14 @@ const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
+const isSelfReviewFix = (standing: ObligationEvaluation["outstanding"][number]) => typeof standing.id === "string" && standing.id.startsWith(SELF_REVIEW_FIX)
+const isLoopIdle = (evaluation: ObligationEvaluation) => evaluation.outstanding.length === 0 && evaluation.assigned.length === 0 && evaluation.suspended === null
+const hasOpenSelfReviewFindings = (f: Facts) => isAuthor(f.pr, f.me) && openSelfReviewOf(f.pr) !== null && isLoopIdle(f.review) && f.fix.assigned.length === 0 && !f.fix.outstanding.some(isSelfReviewFix)
+const openFindings = prs.check("hasOpenSelfReviewFindings", "no self-review findings left open", hasOpenSelfReviewFindings)
+const openFindingsHeadline = (pr: PullRequest) => {
+  const count = pr.memory.kept?.findings.length ?? 0
+  return `self-review · ${count} finding${count === 1 ? "" : "s"} open`
+}
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
 const notHeld = ruled(isNotWaitingOnSubWorker)
 const working = on("isWorking", "no worker running", isWorking)
@@ -284,9 +292,9 @@ export const SITUATIONS = prs.table<Situation>([
   row("Waiting on its sub-Worker", [working], "working", "stop", "working", says(() => "waiting on its sub-Worker", "ok", null)),
   row("Fix ready", [on("isFixHeld", "no fix held", isFixHeld)], "needsYou", "push", "needs", says((pr) => heldHeadline("Fix ready", pr), "warn", null)),
   row("Reviewing again", [on("isReviewRedone", "no released review to redo", isReviewRedone)], "working", null, "working", says(() => "Reviewing again · the head moved", "ok", null)),
-  row("Review sent", [on("isReviewSent", "no review sent to the worker", isReviewSent)], "yours", null, "resting", says(() => "Review sent to the worker", "none", null)),
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
+  row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
   row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused)], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
   row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
@@ -368,7 +376,7 @@ const HOUR_MS = 3_600_000
 const conversationOf = (session: Session | undefined): string | null => (session === undefined || session.offBoard === true ? null : session.id)
 const heldOf = (pr: PullRequest, me: string, lane: LaneName): Held | null => {
   const { draft, landing, sessions } = pr.memory
-  if (draft !== null && hasDraft(pr, me)) return { side: "review", conversation: conversationOf(sessions[lane]), heldFor: draft.heldFor, explains: draft.head }
+  if (draft !== null && hasDraftToPost(pr, me)) return { side: "review", conversation: conversationOf(sessions[lane]), heldFor: draft.heldFor, explains: draft.head }
   if (landing === null || !isFixHeld(pr, me)) return null
   return { side: "fix", conversation: conversationOf(sessions.fix), heldFor: landing.heldFor, explains: landing.stamp }
 }
@@ -383,10 +391,7 @@ const heldLines = (who: string, held: Held, why: string): string[] => {
   return why === "" ? [criteria] : [criteria, `In its words: ${why}`]
 }
 
-const workerOf = (row: Undecided, held: Held): string => {
-  if (held.side === "fix") return "The fixer"
-  return row.isReviewPublic ? "The reviewer" : "The self-reviewer"
-}
+const WORKER_OF: Readonly<Record<Held["side"], string>> = { fix: "The fixer", review: "The reviewer" }
 
 const staleOf = (row: Undecided, held: Held): string | null => (held.explains === row.head ? null : `Explains ${short(held.explains)}, head is now ${short(row.head)}`)
 
@@ -397,9 +402,7 @@ const LEAVE_IT: Readonly<Record<Held["side"], Choice>> = {
 
 const reviewChoices = (row: Undecided, draft: Review, waits: boolean): Choice[] => {
   const now = waits ? " now" : ""
-  const send: Choice = row.isReviewPublic
-    ? { id: "post", label: `Post the review${now}`, consequence: `Posts ${VERDICT_WORD[draft.verdict]} at ${short(draft.head)} on GitHub, as drafted.`, act: { verb: VERB.post(row.number), doing: "Posting the review" } }
-    : { id: "send-review", label: `Send to the worker${now}`, consequence: "The findings go to the author's worker; nothing reaches GitHub.", act: { verb: VERB.sendReview(row.number), doing: "Sending to the worker" } }
+  const send: Choice = { id: "post", label: `Post the review${now}`, consequence: `Posts ${VERDICT_WORD[draft.verdict]} at ${short(draft.head)} on GitHub, as drafted.`, act: { verb: VERB.post(row.number), doing: "Posting the review" } }
   const discard: Choice = { id: "discard", label: "Discard the draft", consequence: "Nothing is posted; the draft is gone.", act: { verb: VERB.discard(row.number), doing: "Discarding the draft" } }
   return [...(waits ? [LEAVE_IT.review] : []), send, discard]
 }
@@ -409,12 +412,9 @@ const fixChoices = (row: Undecided, waits: boolean): Choice[] => [
   { id: "push", label: waits ? "Push the fix now" : "Push the fix", consequence: `The fixer pushes its commits to ${row.branch}.`, act: { verb: VERB.push(row.number), doing: "Pushing the fix" } },
 ]
 
-const QUESTION_OF: Readonly<Record<Held["side"], (row: Undecided, waits: boolean) => string>> = {
-  review: (row, waits) => {
-    if (waits) return "Leave the review held, or post it now?"
-    return row.isReviewPublic ? "Post this review, or discard it?" : "Send this review to the worker, or discard it?"
-  },
-  fix: (_row, waits) => (waits ? "Leave the fix held, or push it now?" : "Push this fix?"),
+const QUESTION_OF: Readonly<Record<Held["side"], (waits: boolean) => string>> = {
+  review: (waits) => (waits ? "Leave the review held, or post it now?" : "Post this review, or discard it?"),
+  fix: (waits) => (waits ? "Leave the fix held, or push it now?" : "Push this fix?"),
 }
 
 const WAITING = "Nothing needed · you can step in"
@@ -434,8 +434,8 @@ const heldDecision = (row: Undecided, held: Held): Decision => {
   const why = held.side === "review" ? row.draft?.why ?? "" : row.landing?.why ?? ""
   return {
     eyebrow: waits ? WAITING : `Your call · ${held.side} held`,
-    question: QUESTION_OF[held.side](row, waits),
-    reasons: heldLines(workerOf(row, held), held, why),
+    question: QUESTION_OF[held.side](waits),
+    reasons: heldLines(WORKER_OF[held.side], held, why),
     stale: staleOf(row, held),
     choices: held.side === "review" && row.draft !== null ? reviewChoices(row, row.draft, waits) : fixChoices(row, waits),
     conversation: held.conversation,

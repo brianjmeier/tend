@@ -118,7 +118,7 @@ test("an explanation can clear a question with Press Fix without writing the PR 
     moves, diff: { clearedChecks: ["hasNoOpenQuestion", "isAllowed"], newBlockers: [], newlyOwed: [], noLongerOwed: [], newlyAssigned: [], newlySatisfied: [] },
   })))
   expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
-    passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
+    passed: false, reads: [{ path: "memory.kept", kind: "value", value: null }, { path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
   })
   expect(explanation.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
     passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
@@ -128,10 +128,11 @@ test("an explanation can clear a question with Press Fix without writing the PR 
   expect(ledger.receipts).toEqual([])
 })
 
-test("Press Review opens my self-review and another author's review, including new manual work", () => {
+test("my self-review starts with no move, and Press Review opens another author's review, including new manual work", () => {
   const own = subject({ number: 3670, author: ME })
   const mine = explainPr(own, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" })
-  expect(mine.lanes["self-review"].wouldOpen.map((entry) => entry.moves)).toEqual([["Press Review"]])
+  expect(mine.lanes["self-review"].decision).toEqual({ kind: "start" })
+  expect(mine.lanes["self-review"].wouldOpen).toEqual([])
   expect(mine.lanes.review.wouldOpen).toEqual([])
   const other = subject({ number: 3671, requestedReviewers: [ME] })
   const theirs = explainPr(other, "brian", emptyLedger(), lanes, { fixing: "off", reviewing: "off" })
@@ -149,6 +150,7 @@ test("an explanation shows the facts holding a draft PR's fix lane and the facts
       { path: "gh.isDraft", kind: "value", value: true },
       { path: "gh.isMerged", kind: "value", value: false },
       { path: "gh.promoteFrom", kind: "value", value: null },
+      { path: "memory.kept", kind: "value", value: null },
       { path: "memory.pressed", kind: "value", value: false },
     ],
   })

@@ -58,7 +58,6 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	unmute: "Unmute a pull request",
 	push: "Push a held fix",
 	post: "Post the drafted review",
-	"send-review": "Send the review to its worker",
 	reconcile: "Verify an interrupted PR review",
 	discard: "Discard the review on the desk",
 	"set-draft": "Draft or ready a pull request",
@@ -296,11 +295,6 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Post the drafted review at the head it reviewed.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.post(input.pr)),
-			},
-			"send-review": {
-				description: "Send the review on this PR's desk — held or landed — to the PR's authoring worker. Nothing is posted to GitHub.",
-				input: prInput, access: "all",
-				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.sendReview(input.pr)),
 			},
 			reconcile: {
 				description: "Check GitHub for the review this PR may already have posted; finish it without posting again only when the evidence matches.",

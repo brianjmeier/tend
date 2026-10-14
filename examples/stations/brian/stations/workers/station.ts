@@ -611,7 +611,7 @@ export const createWorkersStation = (
 			...boardActions,
 			done: reconciling({
 				description:
-					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready when you hand it over, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
+					"Say that your work is done — pushed, merged, or nowhere it needs to be — in one sentence, naming your PR when there is one (opened as a draft; PRs marks it ready once its self-review approves, never you). Then end your turn and wait: the person decides whether this session babysits the PR, carries on, or is archived. Never archive yourself; never call this before the work is really on GitHub.",
 				input: doneInput,
 				run: async (tend, input: InferActionInput<typeof doneInput>, ctx) => {
 					if (profile.providers.pantry && ctx.caller.kind === "agent") await refuseDatabaseDrift(profile.execution.commands(tend), await holderOf(ctx.caller.sessionId), DATABASE_ADAPTERS);
@@ -637,7 +637,7 @@ export const createWorkersStation = (
 				},
 			},
 			"to-prs": {
-				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. PRs marks it ready as it adopts the handoff — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
+				description: "After opening your own PR as a draft, compact this session after the turn ends, move it into PRs, and watch using the same session and checkout. PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself. Use existing user authorization; if unspecified, ask once after opening the PR. End your turn after acceptance. The user may hand a Worker over the same way by naming its session.",
 				delegable: true,
 				input: { pr: { type: "number" as const, description: "Your authored PR number." }, sessionId: { type: "string" as const, optional: true, description: "For the user: the Worker session to hand over. An agent hands over only itself." } },
 				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: { pr: number; sessionId?: string }, ctx: ActionProps) => {

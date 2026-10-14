@@ -1,11 +1,15 @@
 import { differingLeaves, evaluateObligations, generationOf, obligations, traceRule, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
+import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
 import { fixObligations, manualReview, reviewObligations } from "./obligations"
+import { isFixable } from "./rules"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
 
 const EXTERNAL_CUTOFF = "external-review-cutoff:"
+export const SELF_REVIEW_APPROVED = "approved"
+export const MAX_SELF_REVIEW_ROUNDS = 3
 
 export const routeOf = (number: number, lane: LaneName): string => `pr:${number}:${lane}`
 
@@ -26,14 +30,20 @@ const isCreditedOn = (f: OwedFacts, lane: LaneName, scope: (scope: string) => bo
   const route = routeOf(f.pr.gh.number, lane)
   return f.ledger.receipts.some((receipt) => receipt.route === route && receipt.generation === generationOf(f.ledger, route) && scope(receipt.scope))
 }
-const isSelfReviewed = (f: OwedFacts) => isCreditedOn(f, "self-review", () => true)
+const selfReviewReceiptsOf = (f: OwedFacts) => {
+  const route = routeOf(f.pr.gh.number, "self-review")
+  return f.ledger.receipts.filter((receipt) => receipt.route === route && receipt.generation === generationOf(f.ledger, route))
+}
+const isSelfReviewApproved = (f: OwedFacts) => selfReviewReceiptsOf(f).at(-1)?.scope === SELF_REVIEW_APPROVED
+const selfReviewRoundsOf = (f: OwedFacts) => new Set(selfReviewReceiptsOf(f).map((receipt) => receipt.assignmentId)).size
+const isFixWaitedOn = (f: SelfReviewFacts) => f.fix.assigned.length > 0 || (f.fix.outstanding.length > 0 && doesPass([isFixable], f.pr, f.me))
 const fixAssignmentIds = (f: SelfReviewFacts) => f.fix.assigned.flatMap((standing) => standing.assignmentIds)
 const SELF_REVIEW_OWED = obligations<SelfReviewFacts>([
-  { name: "once", when: (f) => !isSelfReviewed(f), owed: (f) => [{ id: `self-review:${f.pr.gh.head}`, reason: "self-review as it opens" }] },
+  { name: "round", when: (f) => !isSelfReviewApproved(f) && selfReviewRoundsOf(f) < MAX_SELF_REVIEW_ROUNDS, owed: (f) => [{ id: `self-review:${f.pr.gh.head}`, reason: "self-review of this head" }] },
   manualReview("self-review"),
 ], [{
   name: "fixNotOwed",
-  holds: (f) => f.pr.gh.isDraft || (f.fix.outstanding.length === 0 && f.fix.assigned.length === 0),
+  holds: (f) => !isFixWaitedOn(f),
   reason: (f) => fixAssignmentIds(f).length === 0 ? "self-review waits: fix owed" : `self-review waits: fix owed (assignment ${fixAssignmentIds(f).join(", ")})`,
 }], fixAssignmentIds)
 

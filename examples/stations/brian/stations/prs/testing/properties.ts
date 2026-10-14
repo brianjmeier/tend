@@ -22,10 +22,11 @@ const said = (decision: PolicyDecision) => {
 }
 
 export const isFixInScope = (state: Mine) => state.shape === "open" || state.shape === "promoting"
+const isOpenOrDraft = (state: Mine) => state.shape === "open" || state.shape === "draft"
 export const doesOweFix = (state: Mine) =>
-  state.shape === "promoting" || fixWordTimingsOf(state).some((timing) => timing !== "none")
+  state.shape === "promoting" || state.selfReview === "held" || fixWordTimingsOf(state).some((timing) => timing !== "none")
 export const isOwedSinceFixWord = (state: Mine) =>
-  !hasFixWordAtHead(state) || (state.conflictRelativeToFixWord !== "none" && state.baseSinceFixWord === "moved") || fixWordTimingsOf(state).includes("since")
+  !hasFixWordAtHead(state) || state.selfReview === "held" || (state.conflictRelativeToFixWord !== "none" && state.baseSinceFixWord === "moved") || fixWordTimingsOf(state).includes("since")
 
 const isVisibleFixRefusal = (decision: PolicyDecision) =>
   decision.kind === "start" || (decision.kind === "refused" && VISIBLE_FIX.has(decision.name))
@@ -66,11 +67,34 @@ export const noSilentSelfReviewStall = (code: Code): Property<Mine, Seen> => {
   return {
     name: "no silent stall (self-review)",
     violation: (state, seen) => {
-      if (state.shape !== "open" || state.ciRelativeToFixWord !== "green" || (state.lastFixWord === "never" && state.press !== "self-review")) return null
+      if (!isOpenOrDraft(state) || state.ciRelativeToFixWord !== "green" || state.selfReview !== "none") return null
       const owed = seen.policyFor(fix)
       if (owed.outstanding.length > 0 || owed.assigned.length > 0) return null
       const decision = decisionOf(selfReview, seen)
-      return decision.kind === "start" || (decision.kind === "refused" && VISIBLE_SELF_REVIEW.has(decision.name)) ? null : `a ready PR owes no fix, yet self-review ${said(decision)}`
+      return decision.kind === "start" || (decision.kind === "refused" && VISIBLE_SELF_REVIEW.has(decision.name)) ? null : `a PR of his owes no fix, yet self-review ${said(decision)}`
+    },
+  }
+}
+
+export const selfReviewFindingsReachAFixer = (code: Code): Property<Mine, Seen> => {
+  const fix = laneNamed(code, "fix")
+  return {
+    name: "findings reach a fixer (self-review)",
+    violation: (state, seen) => {
+      if (!isOpenOrDraft(state) || state.selfReview !== "held") return null
+      const decision = decisionOf(fix, seen)
+      return isVisibleFixRefusal(decision) ? null : `its self-review asks for changes, yet the fix ${said(decision)}`
+    },
+  }
+}
+
+export const approvedSelfReviewRests = (code: Code): Property<Mine, Seen> => {
+  const selfReview = laneNamed(code, "self-review")
+  return {
+    name: "an approval rests (self-review)",
+    violation: (state, seen) => {
+      if (state.selfReview !== "approved" || state.press === "self-review") return null
+      return decisionOf(selfReview, seen).kind === "start" ? "self-reviews again after its approval" : null
     },
   }
 }
@@ -140,7 +164,7 @@ export const pressReaches = <A extends { press: string }>(code: Code, name: Lane
 }
 
 export const mineProperties = (code: Code, holdsAgainstPress: ReadonlySet<string>): Property<Mine, Seen>[] =>
-  [noSilentFixStall(code), fixOncePerObligation(code), noSilentSelfReviewStall(code), partition(code), totality(code), pressReaches(code, "fix", holdsAgainstPress)]
+  [noSilentFixStall(code), fixOncePerObligation(code), noSilentSelfReviewStall(code), selfReviewFindingsReachAFixer(code), approvedSelfReviewRests(code), partition(code), totality(code), pressReaches(code, "fix", holdsAgainstPress)]
 export const theirsProperties = (code: Code, holdsAgainstPress: ReadonlySet<string>): Property<Theirs, Seen>[] =>
   [noSilentReviewStall(code), reviewOncePerObligation(code), partition(code), totality(code), pressReaches(code, "review", holdsAgainstPress)]
 

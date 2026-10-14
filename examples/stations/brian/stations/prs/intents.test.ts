@@ -209,21 +209,10 @@ describe("optimistic PR work", () => {
 			expect(intents.state("post:42").failure).toBe("#42 has no draft to post");
 		});
 
-		test("Discard takes the draft off at once where it stands; Send to worker says it is sending", () => {
+		test("Discard takes the draft off at once where it stands", () => {
 			const discarding = pressing([kept]);
 			void discarding.press("discard", { pr: 42 }, () => new Promise(() => {}));
 			expect(discarding.intents.project([kept])[0]).toMatchObject({ plate: "landed", reviewOnDesk: null, headline: "Discarding the draft" });
-			const sending = pressing([kept]);
-			void sending.press("send-review", { pr: 42 }, () => new Promise(() => {}));
-			expect(sending.intents.project([kept])[0]).toMatchObject({ plate: "working", reviewOnDesk: null, headline: "Sending to the worker" });
-		});
-
-		test("a kept review sent to the worker stays the record: the receipt lets the press go", async () => {
-			const { intents, press } = pressing([kept]);
-			await press("send-review", { pr: 42 }, async () => ({}));
-			intents.observe([kept]);
-			expect(intents.project([kept])[0]).toEqual(kept);
-			expect(intents.state("send-review:42").busy).toBe(false);
 		});
 	});
 

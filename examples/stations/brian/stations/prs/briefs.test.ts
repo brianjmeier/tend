@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
-import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs";
+import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
@@ -76,7 +76,7 @@ describe("the review brief", () => {
 
 	test("a re-review after the head moved carries the judgment and the review's landing again, deciding afresh", () => {
 		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, heldFor: ["first-time"], why: "the first review on this repo" };
-		const brief = rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft);
+		const brief = rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft, false);
 		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
 		expect(brief).toContain("deciding afresh whether it lands or holds");
 		expect(brief).toContain(LANDING_JUDGMENT);
@@ -85,35 +85,36 @@ describe("the review brief", () => {
 });
 
 describe("the self-review brief", () => {
-	test("a draft handed over is reviewed before the world sees it, and never held: landing marks it ready with nothing posted, and findings go to a fixer or back to the reviewer", () => {
-		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true }), DEV);
+	test("a draft is reviewed before the world sees it, and never held: landing marks it ready with auto-merge on and nothing posted, and findings go to the fix worker, never back to the reviewer", () => {
+		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true }), DEV, null);
 		expect(brief).toContain("Review PR #7 (brian/the-7 → main)");
 		expect(brief).toContain("a draft of @brian's");
 		expect(brief).toContain("This review stays inside Tend: never post, comment or review on GitHub.");
 		expect(brief).not.toContain(LANDING_JUDGMENT);
 		expect(brief).toContain("A self-review is never held");
-		expect(brief).toContain("a draft is marked ready for review, unless it is stacked on another PR's branch, where the stack's rebase onto main marks it ready; an already ready PR stays ready.");
-		expect(brief).toContain("the station sends them to the PR's fix worker, or — when there is none — back to you to fix yourself");
+		expect(brief).toContain("a draft is marked ready for review and auto-merge is turned on, unless it is stacked on another PR's branch, where it waits for its base; an already ready PR stays ready, with auto-merge turned on.");
+		expect(brief).toContain("the station sends them to the PR's fix worker, and a new self-review reads the head it pushes. Do not fix them yourself.");
+		expect(brief).not.toContain("The last self-review");
 		expect(brief).not.toContain("heldFor");
 		expect(brief).toContain("- kind `reviewed` with `head` (the full 40-hex SHA you reviewed), `verdict` (APPROVE | REQUEST_CHANGES), `summary` (the review body), `findings` (one line each), `land` and `why`;");
 		expect(brief).not.toMatch(/Brian/);
 	});
 
-	test("the person's words ride at the end under their login, and a re-review after the head moved carries the self-review's landing, deciding afresh", () => {
-		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV).endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
-		const draft: Review = { kind: "reviewed", head: "a".repeat(40), summary: "one finding", verdict: "REQUEST_CHANGES", findings: ["a finding"], land: false, heldFor: ["disagree"], why: "held for the author" };
-		const brief = rereviewBrief(pull({ number: 7, author: ME, head: "b".repeat(40) }), draft, "Landing here is the pull request marked ready for review, with nothing posted to GitHub: file `reviewed` with `land: true`.");
-		expect(brief).toContain("The head moved from aaaaaaa to bbbbbbb.");
-		expect(brief).toContain("deciding afresh whether it lands or holds");
-		expect(brief).toContain(LANDING_JUDGMENT);
-		expect(brief).toContain("marked ready for review");
-		expect(brief).not.toContain("the review waits as a draft for a person to read and post");
+	test("a later round names what the last round asked for, so its new reviewer checks each finding at the new head", () => {
+		const earlier: Review = { kind: "reviewed", head: "a".repeat(40), summary: "two findings", verdict: "REQUEST_CHANGES", findings: ["the parser needs its guard", "the retry has no ceiling"], land: false, heldFor: [], why: "not yet" };
+		const brief = selfReviewBrief(pull({ number: 7, author: ME, isDraft: true, head: "b".repeat(40) }), DEV, earlier);
+		expect(brief).toContain("Review PR #7 (brian/the-7 → main) at head bbbbbbb");
+		expect(brief).toContain("The last self-review, at head aaaaaaa, asked for these changes; check each one at this head:\n- the parser needs its guard\n- the retry has no ceiling");
+	});
+
+	test("the person's words ride at the end under their login", () => {
+		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV, null).endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
 	});
 });
 
 test("self-review commits before one Claude Code simplification pass and tells the author what was kept or skipped", () => {
   const pr = pull({ number: 7, author: ME });
-  const brief = selfReviewBrief(pr, DEV);
+  const brief = selfReviewBrief(pr, DEV, null);
   expect(brief).toContain("actions.prs.claudeCode");
   expect(brief.indexOf("commit")).toBeLessThan(brief.indexOf("actions.prs.claudeCode"));
   expect(brief).toContain("gh pr diff <PR number> --name-only");
@@ -122,8 +123,8 @@ test("self-review commits before one Claude Code simplification pass and tells t
   expect(brief).toContain("usage limit");
   expect(brief).toContain("tell the author");
   expect(brief).toContain("`simplification`");
-  const moved = rereviewBrief(pr, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["disagree"], why: "needs work" }, "Landing here is the pull request marked ready for review", SELF_REVIEW_PREPARATION);
-  expect(moved).toContain("actions.prs.claudeCode");
+  const later = selfReviewBrief(pr, DEV, { kind: "reviewed", head: "b".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: [], why: "needs work" });
+  expect(later).toContain("actions.prs.claudeCode");
   const notice = reviewForAuthor(pr, { kind: "reviewed", head: "a".repeat(40), summary: "The PR is sound.", simplification: "Kept the smaller parser; discarded the test churn.", verdict: "APPROVE", findings: [], land: true, heldFor: [], why: "ready" });
   expect(notice).toContain("Simplification: Kept the smaller parser; discarded the test churn.");
 });
@@ -192,10 +193,10 @@ describe("a hold or a question is drawn before it is filed", () => {
 			fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS),
 			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV, FLAKY_TICKETS),
 			reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV),
-			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft),
+			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft, false),
 		];
 		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
-		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV)).not.toContain(HELD_EXPLANATION);
+		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV, null)).not.toContain(HELD_EXPLANATION);
 		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
 		expect(fixBrief(stackRebase, DEV, FLAKY_TICKETS)).not.toContain(HELD_EXPLANATION);
 	});
@@ -235,7 +236,7 @@ describe("a closer review", () => {
 
 	test("asks for the change in plain words, the user's intent, the ticket's clarity, and a stricter security bar, first review and re-review alike", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) });
-		for (const brief of [reviewBrief(pr, DEV, true), rereviewBrief(pr, draft, undefined, undefined, true)]) {
+		for (const brief of [reviewBrief(pr, DEV, true), rereviewBrief(pr, draft, true)]) {
 			expect(brief).toContain("Walk a person through the issue and the fix on your board `pr` before you file, whether it lands or holds.");
 			expect(brief).toContain("`walk-flow` The flow — how the issue happens and how the fix changes the path through the system");
 			expect(brief).toContain("`walk-value` The value — what changes for someone using the product");
@@ -251,7 +252,7 @@ describe("a closer review", () => {
 
 	test("an ordinary review asks none of it", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) });
-		for (const brief of [reviewBrief(pr, DEV), rereviewBrief(pr, draft)]) {
+		for (const brief of [reviewBrief(pr, DEV), rereviewBrief(pr, draft, false)]) {
 			expect(brief).not.toContain(CLOSER_REVIEW);
 			expect(brief).not.toContain("What this change does");
 			expect(brief).not.toContain("walk-flow");
@@ -267,6 +268,6 @@ describe("a closer review", () => {
 describe("no brief names a person", () => {
 	test("a fixer and a reviewer read 'a person' or the settings' login, never a name written into the brief", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
-		for (const brief of [fixBrief(pr, DEV, FLAKY_TICKETS), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" })]) expect(brief).not.toMatch(/Brian/);
+		for (const brief of [fixBrief(pr, DEV, FLAKY_TICKETS), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV, null), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" }, false)]) expect(brief).not.toMatch(/Brian/);
 	});
 });

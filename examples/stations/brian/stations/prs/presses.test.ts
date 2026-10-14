@@ -20,7 +20,7 @@ const standing = async (world: World): Promise<Tend> => {
 };
 
 const theirs = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3462, title: "EXAMPLE-5079 remove the unverified-update banners", author: "reviewer-alpha", head: LAUNCH_HEAD, ci: "green", isApprovalShort: true, waitingHours: 3, ...over });
-const mine = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3462, author: ME, ci: "green", head: LAUNCH_HEAD, ...over });
+const mine = (over: Partial<WorldPull> = {}): WorldPull => ({ number: 3462, author: ME, ci: "green", head: LAUNCH_HEAD, ...over, remembered: { selfReviewedAtHead: true, ...over.remembered } });
 const reviewedBefore = (state: "resting" | "archived", over: Partial<WorldPull> = {}): WorldPull =>
 	theirs({ head: REVIEWED_HEAD, myReviewAt: PRIOR_HEAD, remembered: { session: { id: "sess-old", checkout: CHECKOUT, state, role: "review" } }, ...over });
 

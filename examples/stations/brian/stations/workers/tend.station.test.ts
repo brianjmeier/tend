@@ -834,11 +834,11 @@ test("a delegate request Workers admitted but never answered — the process dro
   expect((await roster.entries()).filter((entry) => entry.origin.kind === "station").map((entry) => [entry.slot, entry.requestId])).toEqual([[admitted[0]!.slot, "start-b-wire-a"]])
 })
 
-test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it PRs marks the draft ready, never itself (WC-05)", async () => {
+test("a Worker that hands its PR to babysitting wears the PR from then on: `#212` with its page and PRs' desk, beside what it already wore; the verb tells it PRs marks the draft ready once its self-review approves, never itself (WC-05)", async () => {
   const f = await fixture()
   expect(f.station.actions?.["to-prs"]?.description).toContain("After opening your own PR as a draft")
-  expect(f.station.actions?.["to-prs"]?.description).toContain("PRs marks it ready as it adopts the handoff — never run `gh pr ready` or mark it ready yourself.")
-  expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready when you hand it over, never you")
+  expect(f.station.actions?.["to-prs"]?.description).toContain("PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself.")
+  expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready once its self-review approves, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
   await expect(f.invoke("to-prs", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])

@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS } from "./facts"
-import { isAskedToFix, owesFix } from "./obligations"
+import { isAskedToFix, owesFix, owesSelfReviewFix } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -42,7 +42,8 @@ export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.revi
 export const isMine              = rule("isMine",              "theirs",                isAuthor)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => !isAuthor(pr, me))
 export const isOpen              = rule("isOpen",              "draft",                 isOpenForReview)
-export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr)))
+export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr) || owesSelfReviewFix(pr)))
+export const isFixAllowed        = skipOnPress(rule("isAllowed", "switch off",           (pr) => pr.memory.mode !== "off" || owesSelfReviewFix(pr)))
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))
@@ -53,7 +54,6 @@ export const isNotAdr            = skipOnPress(rule("isNotAdr", "ADR gated", isA
 export const isCiGreenToReview   = wait("isCiGreenToReview",   "CI not green",          isCiGreenForReview)
 export const isReviewWanted      = rule("isReviewWanted",      "not asked",             wantsReview)
 export const isNotReviewedAtHead = rule("isNotReviewedAtHead", "reviewed at this head", isUnreviewedAtHead)
-export const isHandedOverOrPressed = rule("isHandedOverOrPressed", "no worker", (pr) => pr.memory.pressed || Object.keys(pr.memory.sessions).length > 0)
 const isDraftAtHead = (pr: PullRequest) => pr.memory.draft !== null && pr.memory.draft.head === pr.gh.head
 export const hasNoDraftAtHead  = rule("hasNoDraftAtHead",  "a draft waits at this head", (pr) => !isDraftAtHead(pr))
 export const hasDraftAtHead    = rule("hasDraftAtHead",    "no draft at this head",      isDraftAtHead)

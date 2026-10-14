@@ -1,17 +1,19 @@
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
-import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
+import { quietly } from "./lib/errors"
+import { openSelfReviewOf } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isHandedOverOrPressed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import { hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -107,76 +109,99 @@ export type ReviewLanding = { kind: "landed"; kept: Review | null } | { kind: "m
 export type ReviewRoute = {
   readonly lane: "review" | "self-review"
   readonly isPublic: boolean
-  readonly returnsToAuthor: boolean
   readonly launch: (settings: Settings) => { model?: string; thinkingLevel?: string }
-  readonly brief: (pr: PullRequest, me: string, closer: boolean) => string
-  readonly landing: string
-  readonly preparation: string
+  readonly brief: (pr: PullRequest, settings: Settings) => string
   readonly land: (pr: PullRequest, review: Review, io: Io, effectId: string) => Promise<ReviewLanding>
   readonly hold: (pr: PullRequest, review: Review, io: Io) => Promise<void>
 }
+
+const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdApprovalsFrom ?? []).includes(pr.gh.author)
+
+const publicBriefOf = (pr: PullRequest, settings: Settings) => {
+  const earlier = pr.memory.draft
+  const closer = isHeldAuthor(pr, settings)
+  return earlier === null ? reviewBrief(pr, settings.me, closer) : rereviewBrief(pr, earlier, closer)
+}
+
 const onGitHub: ReviewRoute = {
   lane: "review",
   isPublic: true,
-  returnsToAuthor: false,
   launch: () => ({}),
-  brief: reviewBrief,
-  landing: REVIEW_LANDING,
-  preparation: "",
+  brief: publicBriefOf,
   land: async (pr, review, io, effectId) => { await postReview(pr, review, io, effectId); return { kind: "landed", kept: null } },
   hold: tellHeld,
 }
+
+type Current = Awaited<ReturnType<Io["github"]["head"]>>
+const notApplied = (error: unknown) => new SettlementNotApplied(error instanceof Error ? error.message : String(error))
+const currentOf = async (pr: PullRequest, io: Io): Promise<Current> => {
+  try { return await io.github.head(pr.gh.number) }
+  catch (error) { throw notApplied(error) }
+}
+const draftSwitchOf = (io: Io) => {
+  const setDraft = io.github.setDraft
+  if (setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
+  return setDraft
+}
+const markedReady = async (pr: PullRequest, review: Review, io: Io): Promise<ReviewLanding | null> => {
+  const setDraft = draftSwitchOf(io)
+  await setDraft(pr.gh.number, false)
+  let after: Current
+  try { after = await io.github.head(pr.gh.number) }
+  catch (error) {
+    try { await setDraft(pr.gh.number, true) }
+    catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
+    throw notApplied(error)
+  }
+  if (after.head !== review.head) {
+    if (!after.isDraft) await setDraft(pr.gh.number, true)
+    return { kind: "moved" }
+  }
+  if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
+  return null
+}
+const armed = async (pr: PullRequest, io: Io): Promise<void> => {
+  try { await io.github.autoMerge(pr.gh.number, true) }
+  catch (error) { throw notApplied(error) }
+}
+const approvedOnGitHub = async (pr: PullRequest, review: Review, io: Io): Promise<ReviewLanding> => {
+  const current = await currentOf(pr, io)
+  if (isStacked(pr.gh) || current.baseRef !== "main") return { kind: "landed", kept: review }
+  if (current.head !== review.head) {
+    if (pr.gh.isDraft && !current.isDraft) await draftSwitchOf(io)(pr.gh.number, true)
+    return { kind: "moved" }
+  }
+  const moved = current.isDraft ? await markedReady(pr, review, io) : null
+  if (moved !== null) return moved
+  await armed(pr, io)
+  return { kind: "landed", kept: review }
+}
+
 const inTend: ReviewRoute = {
   lane: "self-review",
   isPublic: false,
-  returnsToAuthor: true,
   launch: (settings) => ({ model: settings.selfReview?.model, thinkingLevel: settings.selfReview?.thinkingLevel }),
-  brief: selfReviewBrief,
-  landing: SELF_REVIEW_LANDING,
-  preparation: SELF_REVIEW_PREPARATION,
-  land: async (pr, review, io) => {
-    let current: Awaited<ReturnType<Io["github"]["head"]>>
-    try { current = await io.github.head(pr.gh.number) }
-    catch (error) { throw new SettlementNotApplied(error instanceof Error ? error.message : String(error)) }
-    if (isStacked(pr.gh) || current.baseRef !== "main" || (!pr.gh.isDraft && !current.isDraft)) return { kind: "landed", kept: review }
-    if (io.github.setDraft === undefined) throw new Error("Changing draft status is unavailable. Refresh and try again.")
-    if (current.head !== review.head) {
-      if (!current.isDraft) await io.github.setDraft(pr.gh.number, true)
-      return { kind: "moved" }
-    }
-    if (!current.isDraft) return { kind: "landed", kept: review }
-    await io.github.setDraft(pr.gh.number, false)
-    let after: { head: Head; isDraft: boolean; baseRef: string }
-    try { after = await io.github.head(pr.gh.number) }
-    catch (error) {
-      try { await io.github.setDraft(pr.gh.number, true) }
-      catch (restore) { throw new AggregateError([error, restore], "Could not verify or restore the draft after marking it ready.") }
-      throw new SettlementNotApplied(error instanceof Error ? error.message : String(error))
-    }
-    if (after.head !== review.head) {
-      if (!after.isDraft) await io.github.setDraft(pr.gh.number, true)
-      return { kind: "moved" }
-    }
-    if (after.isDraft) throw new SettlementNotApplied("GitHub has not confirmed the pull request is ready. Retry this self-review settlement.")
-    return { kind: "landed", kept: review }
-  },
+  brief: (pr, settings) => selfReviewBrief(pr, settings.me, openSelfReviewOf(pr)),
+  land: approvedOnGitHub,
   hold: async () => {},
 }
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
 
-const isHeldAuthor = (pr: PullRequest, settings: Settings) => (settings.holdApprovalsFrom ?? []).includes(pr.gh.author)
-
-export const briefOf = (route: ReviewRoute, pr: PullRequest, settings: Settings) => {
-  const earlier = pr.memory.draft ?? (route.returnsToAuthor ? pr.memory.kept : null)
-  const closer = isHeldAuthor(pr, settings)
-  return earlier === null || (pr.memory.draft === null && earlier.head === pr.gh.head) ? route.brief(pr, settings.me, closer) : rereviewBrief(pr, earlier, route.landing, route.preparation, closer, route.isPublic)
-}
-
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
   const start = () => startWorker(pr, route.lane, io, brief, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
+
+const isSameRound = (pr: PullRequest, execution: Execution) => execution.kind === "assignment" && pr.memory.bindings["self-review"]?.assignmentId === execution.assignment.id
+const withNewReviewer = async (pr: PullRequest, io: Io, execution: Execution): Promise<PullRequest> => {
+  const { "self-review": previous, ...others } = pr.memory.sessions
+  if (previous === undefined || isSameRound(pr, execution)) return pr
+  await quietly(io.workers.retire(previous))
+  return { ...pr, memory: { ...pr.memory, sessions: others } }
+}
+const selfReview = async (pr: PullRequest, io: Io, execution: Execution): Promise<Outcome> =>
+  startReviewer(inTend, await withNewReviewer(pr, io, execution), io, inTend.brief(pr, io.settings), fresh(), execution)
 
 export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {
   const why = failedWhyOf(pr.memory)
@@ -195,7 +220,7 @@ export const fixLane: Lane = {
   name: "fix",
   switch: "fixing",
   needsWorker: true,
-  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, io.settings.flakyTickets), handoff, execution),
 }
 
@@ -204,15 +229,15 @@ export const reviewLane: Lane = {
   switch: "reviewing",
   needsWorker: true,
   rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
-  work: (pr, io, handoff, execution) => startReviewer(onGitHub, pr, io, briefOf(onGitHub, pr, io.settings), handoff, execution),
+  work: (pr, io, handoff, execution) => startReviewer(onGitHub, pr, io, onGitHub.brief(pr, io.settings), handoff, execution),
 }
 
 export const selfReviewLane: Lane = {
   name: "self-review",
   switch: null,
   needsWorker: true,
-  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, isNotPromoting, isHandedOverOrPressed, ...idle, hasNoDraftAtHead, isNotGivenUp],
-  work: (pr, io, _handoff, execution) => startReviewer(inTend, pr, io, briefOf(inTend, pr, io.settings), fresh(), execution),
+  rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp],
+  work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
 }
 
 export const cleanupLane: Lane = {

@@ -14,7 +14,7 @@ const reviewers = [ME, ...Array.from({ length: 24 }, (_, index) => `reviewer-${i
 test("a PR with many nested source pages preserves native IDs while another PR's new CI dispatches", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [
     { number: 40, requestedReviewers: reviewers, reviewRequestEvents: requests, rereviewAsks: comments, changeRequestsAtHead: changes, threads, ci: "green" },
-    { number: 41, author: ME, ci: "green", reviewBot: "reviewedHead" },
+    { number: 41, author: ME, remembered: { selfReviewedAtHead: true }, ci: "green", reviewBot: "reviewedHead" },
   ] })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toEqual([])
@@ -41,7 +41,7 @@ test("a PR with many nested source pages preserves native IDs while another PR's
 
 test("all labels are read before a large unlabeled PR chooses the ordinary fix brief", async () => {
   const labels = Array.from({ length: 27 }, (_, index) => `other-${index}`)
-  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 40, author: ME, ci: "failing", labels, reviewBot: "reviewedHead" }] })
+  const tend = await tendOf({ switches: { fixing: "on" }, prs: [{ number: 40, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", labels, reviewBot: "reviewedHead" }] })
   await tend.tick()
   const started = tend.happened.find((event) => event.kind === "started")
   expect(started?.kind).toBe("started")
@@ -65,7 +65,7 @@ test("missing, stalled and cyclic nested cursors fail closed instead of silently
 test("a head changed between outer and nested pages is retried from a new complete read", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [
     { number: 40, requestedReviewers: [ME], ci: "green" },
-    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+    { number: 41, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" },
   ] })
   tend.github(40, { rereviewAsks: comments })
   tend.whileNestedGitHubAnswers(() => tend.github(40, { head: "b".repeat(40) }))
@@ -80,7 +80,7 @@ test("a head changed between outer and nested pages is retried from a new comple
 test("a source that keeps moving is deferred, not failed, and the next tick recovers", async () => {
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [
     { number: 40, requestedReviewers: [ME], ci: "green" },
-    { number: 41, author: ME, ci: "green", reviewBot: "reviewedHead" },
+    { number: 41, author: ME, remembered: { selfReviewedAtHead: true }, ci: "green", reviewBot: "reviewedHead" },
   ] })
   tend.github(40, { rereviewAsks: comments })
   await tend.refresh()
@@ -98,11 +98,11 @@ test("a source that keeps moving is deferred, not failed, and the next tick reco
 })
 
 test("nested windows on a later PR page still leave its sibling's fix visible", async () => {
-  const earlier = Array.from({ length: 25 }, (_, index) => ({ number: index + 1, author: ME, ci: "green" as const }))
+  const earlier = Array.from({ length: 25 }, (_, index) => ({ number: index + 1, author: ME, remembered: { selfReviewedAtHead: true }, ci: "green" as const }))
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [
     ...earlier,
     { number: 40, requestedReviewers: [ME], reviewRequestEvents: requests, rereviewAsks: comments, ci: "green" },
-    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+    { number: 41, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" },
   ] })
   await tend.tick()
   expect(tend.happened.filter((event) => event.kind === "started")).toMatchObject([{ pr: 41 }])
@@ -151,7 +151,7 @@ test("review pagination continues the latest-review connection without reviving 
   }]])
   const tend = await tendOf({ switches: { fixing: "on" }, prs: [
     { number: 40, ci: "green" },
-    { number: 41, author: ME, ci: "failing", reviewBot: "reviewedHead" },
+    { number: 41, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" },
   ] }, { reviewConnections })
 
   const changeDebt = tend.explain(40).lanes.fix.outstanding

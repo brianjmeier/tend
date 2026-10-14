@@ -19,6 +19,7 @@ const standing = async (world: World): Promise<Tend> => {
 
 const mine = (number: number, over: Partial<WorldPull> = {}): WorldPull => ({ number, author: ME, ci: "green", ...over });
 const red = (number: number, over: Partial<WorldPull> = {}): WorldPull => mine(number, { ci: "failing", failingChecks: ["unit"], ...over });
+const reviewed = (pull: WorldPull): WorldPull => ({ ...pull, remembered: { selfReviewedAtHead: true, ...pull.remembered } });
 const PUSHED = "e".repeat(40);
 const PREPARED = "d".repeat(40);
 
@@ -357,7 +358,7 @@ describe("a pressed Fix", () => {
 	});
 
 	test("Fix with words on a draft of his starts a fixer, while Fixing and a wordless Fix still leave drafts alone", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3, { isDraft: true }), mine(4, { isDraft: true })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(red(3, { isDraft: true })), reviewed(mine(4, { isDraft: true }))] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
 		expect(() => tend.press.fix(3)).toThrow("draft");
@@ -835,9 +836,9 @@ describe("Fixing on", () => {
 
 	test("ordinary drafts stay out, but a direct stacked draft retargeted by GitHub after its main-based parent merged is rebased and undrafted after a push", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
-			mine(1, { branch: "feature/base", base: "main" }),
-			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
-			red(3, { isDraft: true }),
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base", isDraft: true })),
+			reviewed(red(3, { isDraft: true })),
 		] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
@@ -852,13 +853,13 @@ describe("Fixing on", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
-		expect(started(tend).map((event) => event.pr)).toEqual([2, 2]);
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
 	});
 
 	test("a direct stacked child that is not a draft is rebased onto main too once its parent merged, left ready, and rebased once", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
-			mine(1, { branch: "feature/base", base: "main" }),
-			mine(2, { branch: "feature/child", base: "feature/base" }),
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base" })),
 		] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
@@ -875,7 +876,7 @@ describe("Fixing on", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(tend.happened.filter((event) => event.kind === "setDraft")).toEqual([]);
-		expect(started(tend).map((event) => event.pr)).toEqual([2, 2]);
+		expect(started(tend).map((event) => event.pr)).toEqual([2]);
 		expect(row(tend, 2).plate).not.toBe("needsYou");
 	});
 
@@ -966,10 +967,10 @@ describe("Fixing on", () => {
 
 	test("a manual retarget and a draft whose merged parent was itself stacked do not enter Fixing on", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
-			mine(1, { branch: "feature/base", base: "main" }),
-			mine(2, { branch: "feature/manual", base: "feature/base", isDraft: true }),
-			mine(3, { branch: "feature/deeper", base: "feature/base" }),
-			mine(4, { branch: "feature/child", base: "feature/deeper", isDraft: true }),
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/manual", base: "feature/base", isDraft: true })),
+			reviewed(mine(3, { branch: "feature/deeper", base: "feature/base" })),
+			reviewed(mine(4, { branch: "feature/child", base: "feature/deeper", isDraft: true })),
 		] });
 		await tend.tick();
 		tend.github(2, { base: "main" });
@@ -1016,8 +1017,8 @@ describe("Fixing on", () => {
 
 	test("closing the watched parent without merging cannot promote its draft", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
-			mine(1, { branch: "feature/base", base: "main" }),
-			mine(2, { branch: "feature/child", base: "feature/base", isDraft: true }),
+			reviewed(mine(1, { branch: "feature/base", base: "main" })),
+			reviewed(mine(2, { branch: "feature/child", base: "feature/base", isDraft: true })),
 		] });
 		tend.github(1, { isClosed: true });
 		tend.github(2, { base: "main" });
@@ -1026,14 +1027,14 @@ describe("Fixing on", () => {
 	});
 
 	test("every PR of his that owes a fix gets a worker, no press needed; one that owes nothing does not", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [red(1), mine(2), red(3, { hasConflicts: true })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(red(1)), reviewed(mine(2)), reviewed(red(3, { hasConflicts: true }))] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([1, 3]);
 		expect(row(tend, 2)).toMatchObject({ plate: "yours" });
 	});
 
 	test("not for a change request made at an older head — that waits for its reviewer, on Yours; the one at this head gets the worker", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(1, { changesRequestedAtOlderHeadBy: ["alan"] }), mine(2, { changesRequestedBy: ["alan"] })] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(mine(1, { changesRequestedAtOlderHeadBy: ["alan"] })), reviewed(mine(2, { changesRequestedBy: ["alan"] }))] });
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([2]);
 		expect(row(tend, 1)).toMatchObject({ plate: "yours", press: null, headline: "waiting for @alan to re-review" });
@@ -1553,65 +1554,78 @@ describe("Reviewing on", () => {
 	});
 });
 
-describe("a draft handed over for babysitting", () => {
+describe("self review runs to completion on its own", () => {
 	const handedOver = (number: number, over: Partial<WorldPull> = {}): WorldPull =>
 		mine(number, { isDraft: true, remembered: { session: { id: `author-${number}`, state: "resting", role: "hand" } }, ...over });
 	const draftsFlipped = (tend: Tend) => tend.happened.filter((event) => event.kind === "setDraft");
+	const autoMerged = (tend: Tend) => tend.happened.filter((event) => event.kind === "autoMerge");
+	const toldTo = (tend: Tend, session: string) => spoken(tend).filter((event) => event.session === session);
+	const READY = { kind: "setDraft" as const, pr: 9, draft: false };
+	const MERGES = { kind: "autoMerge" as const, pr: 9, on: true };
 
-	test("to-prs marks the draft ready as PRs adopts the babysitter", async () => {
-		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
+	test("every PR of his is self-reviewed as it opens, draft or ready, with no worker on it and no press: a reviewer of its own, nothing on GitHub", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true }), mine(10, { reviewBot: "reviewedHead" })] });
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr).sort((a, b) => a - b)).toEqual([9, 10]);
+		expect(started(tend).every((event) => event.goal.includes("Use the `review-pr` skill"))).toBe(true);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
+		expect(row(tend, 10)).toMatchObject({ plate: "working", headline: "self-review" });
+		expect(commented(tend)).toEqual([]);
+		expect(posted(tend)).toEqual([]);
+		expect(draftsFlipped(tend)).toEqual([]);
+	});
+
+	test("to-prs leaves the draft a draft as PRs adopts the babysitter", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true, remembered: { selfReviewedAtHead: true } })] });
 		await tend.adopt(9);
-		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
+		expect(draftsFlipped(tend)).toEqual([]);
 		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
 	});
 
-	test("a watched ready PR is self-reviewed once: a later push from another session starts no second review, and only Review runs it again", async () => {
-		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead" })] });
+	test("a handed-over draft goes ready with auto merge on only when its self-review approves, and the review reaches its babysitter", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3787, session: "sess-1" }]);
-		expect(started(tend)[0]!.goal).toContain("reviewed once as it opens");
-		await tend.reports.review("sess-1", { pr: 3787, event: "APPROVE" });
+		expect(started(tend)).toMatchObject([{ pr: 9, session: "sess-1" }]);
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect(autoMerged(tend)).toEqual([]);
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		tend.worker("author-3787", "resting");
-		tend.github(3787, { head: PUSHED, lastCommitBy: ME, headAgeMinutes: 1 });
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+		expect(posted(tend)).toEqual([]);
+		expect(toldTo(tend, "author-9")).toMatchObject([{ words: expect.stringContaining(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`) }]);
+	});
+
+	test("an approval of a ready PR turns auto merge on and leaves it ready; nothing is posted", async () => {
+		const tend = await standing({ prs: [mine(9, { reviewBot: "reviewedHead" })] });
 		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the change is sound" });
+		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toEqual([]);
 		expect(draftsFlipped(tend)).toEqual([]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
 		expect(posted(tend)).toEqual([]);
 		expect(commented(tend)).toEqual([]);
-		await tend.press.review(3787);
-		await tend.tick();
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`to ${PUSHED.slice(0, 7)}`) }]);
-		expect(started(tend)).toHaveLength(1);
 	});
 
-	test("a head moving during a ready PR's self-review lands the review as filed: no second review, and no draft change", async () => {
-		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead", headAgeMinutes: 1 })] });
+	test("an approval GitHub will not arm is tried again on the next tick, and the PR stays ready meanwhile", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		tend.github(3787, { head: PUSHED });
-		await tend.reports.review("sess-1", { pr: 3787, head: headOf(3787), event: "APPROVE" });
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
 		tend.worker("sess-1", "resting");
-		await tend.tick();
-		await tend.tick();
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([]);
-		expect(await tend.remembered(3787)).toMatchObject({ kept: { head: headOf(3787), event: "APPROVE" } });
+		tend.githubRefusesAutoMergeOnce("auto merge is briefly unavailable");
+		await expect(tend.tickSoon()).rejects.toThrow("auto merge is briefly unavailable");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([]);
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
 	});
 
-	test("a ready PR is self-reviewed as it opens, before its CI is green", async () => {
-		const tend = await standing({ prs: [handedOver(9, { isDraft: false, ci: "running" })] });
-		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 9, goal: expect.stringContaining("Review PR #9") }]);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
-	});
-
-	test("a stacked draft is self-reviewed as it opens and an approval keeps it a draft; the stack's rebase marks it ready, and no second self-review starts", async () => {
+	test("a stacked draft's approval waits for its base: it stays a draft with auto merge off; the stack's rebase marks it ready, and no second self-review starts", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [
-			mine(1, { branch: "feature/base", base: "main" }),
+			mine(1, { branch: "feature/base", base: "main", reviewBot: "reviewedHead", remembered: { selfReviewedAtHead: true } }),
 			handedOver(2, { branch: "feature/child", base: "feature/base" }),
 		] });
 		await tend.tick();
@@ -1620,6 +1634,7 @@ describe("a draft handed over for babysitting", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(draftsFlipped(tend)).toEqual([]);
+		expect(autoMerged(tend)).toEqual([]);
 		expect(await tend.remembered(2)).toMatchObject({ kept: { event: "APPROVE" } });
 		tend.worker("author-2", "resting");
 		tend.github(1, { isMerged: true });
@@ -1633,10 +1648,174 @@ describe("a draft handed over for babysitting", () => {
 		await tend.tick();
 		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 2, draft: false }]);
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toEqual([]);
+		expect(toldTo(tend, "sess-1")).toEqual([]);
 	});
 
-	test("a self-review landing after something else marked its draft ready at a newer head leaves it ready", async () => {
+	test("its findings become the fix worker's work: the fix brief carries them, the reviewer is told nothing, and the draft stays a draft", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		const told = toldTo(tend, "author-9");
+		expect(told).toHaveLength(1);
+		expect(told[0]!.words).toContain("Fix PR #9");
+		expect(told[0]!.words).toContain(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)} needs changes`);
+		expect(told[0]!.words).toContain("- the parser needs its guard");
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(posted(tend)).toEqual([]);
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect((await tend.remembered(9)).draft).toBeNull();
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+
+	test("with no worker on the PR and Fixing off, the findings start a fixer of their own; the reviewer never fixes", async () => {
+		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		const fixer = started(tend).find((event) => event.goal.includes("Fix PR #9"));
+		expect(fixer?.session).toBe("sess-2");
+		expect(fixer!.goal).toContain("- the parser needs its guard");
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
+	});
+
+	test("a fix worker that no longer exists is passed over: a fresh fixer takes the findings, and nothing errors on the row", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.daemonLoses("author-9");
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		const fixer = started(tend).find((event) => event.goal.includes("Fix PR #9"));
+		expect(fixer?.session).toBe("sess-2");
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(tend.store().read().memories.get(9)?.actionError ?? null).toBeNull();
+	});
+
+	test("after the fixer pushes, a new reviewer in a conversation of its own reviews the new head, told what the last round found; the last reviewer is let go; an approval there marks the PR ready with auto merge on", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard"], why: "one finding" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.reports.fix("author-9", { pr: 9, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.worker("author-9", "resting");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		await tend.tick();
+		const second = started(tend).at(-1)!;
+		expect(second).toMatchObject({ pr: 9, session: "sess-2" });
+		expect(second.goal).toContain(`Review PR #9 (brian/the-9 → main) at head ${PUSHED.slice(0, 7)}`);
+		expect(second.goal).toContain(`The last self-review, at head ${headOf(9).slice(0, 7)}, asked for these changes`);
+		expect(second.goal).toContain("- the parser needs its guard");
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(retired(tend)).toEqual(["sess-1"]);
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
+		await tend.reports.review("sess-2", { pr: 9, event: "APPROVE", head: PUSHED, why: "the findings are addressed" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(posted(tend)).toEqual([]);
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+		expect((await tend.remembered(9)).landing).toEqual({ land: true, why: "the findings are addressed", verdict: "APPROVE" });
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${PUSHED.slice(0, 7)} landed`) });
+		tend.worker("author-9", "resting");
+		await tend.tick();
+		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · the findings are addressed", tone: "ok", press: null });
+	});
+
+	test("three rounds at most: a third self-review that still asks for changes leaves the PR under Needs you with its open findings, no fourth reviewer starts on its own, and Review runs another", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		const pushes = ["1", "2", "3"].map((digit) => digit.repeat(40));
+		await tend.tick();
+		for (const [round, pushed] of pushes.entries()) {
+			const reviewer = started(tend).at(-1)!.session;
+			const at = round === 0 ? headOf(9) : pushes[round - 1]!;
+			await tend.reports.review(reviewer, { pr: 9, event: "REQUEST_CHANGES", hold: true, head: at, findings: [`round ${round + 1} finding`], why: "not yet" });
+			tend.worker(reviewer, "resting");
+			await tend.tick();
+			await tend.tickSoon();
+			await tend.reports.fix("author-9", { pr: 9, verdict: "fixed", pushed, head: pushed });
+			tend.worker("author-9", "resting");
+			tend.github(9, { head: pushed, lastCommitBy: ME });
+			await tend.tick();
+			await tend.tick();
+		}
+		expect(started(tend).map((event) => event.session)).toEqual(["sess-1", "sess-2", "sess-3"]);
+		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Review", headline: "self-review · 1 finding open" });
+		expect(draftsFlipped(tend)).toEqual([]);
+		await tend.press.review(9);
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-4", goal: expect.stringContaining(`at head ${pushes[2]!.slice(0, 7)}`) });
+	});
+
+	test("a fixer that answers nothing to the findings leaves them open under Needs you; no second review starts at that head", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, findings: ["the parser needs its guard", "the retry has no ceiling"], why: "two findings" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tickSoon();
+		await tend.reports.fix("author-9", { pr: 9, verdict: "already-fixed", summary: "both are fine as they stand" });
+		tend.worker("author-9", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(row(tend, 9)).toMatchObject({ plate: "needsYou", press: "Review", headline: "self-review · 2 findings open" });
+	});
+
+	test("an approved ready PR is not self-reviewed again when a later push lands; only Review runs it again, on a new reviewer", async () => {
+		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead" })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3787, session: "sess-1" }]);
+		expect(started(tend)[0]!.goal).toContain("reviewed as it opens");
+		await tend.reports.review("sess-1", { pr: 3787, event: "APPROVE" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(autoMerged(tend)).toEqual([{ kind: "autoMerge", pr: 3787, on: true }]);
+		tend.worker("author-3787", "resting");
+		tend.github(3787, { head: PUSHED, lastCommitBy: ME, headAgeMinutes: 1 });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect(posted(tend)).toEqual([]);
+		await tend.press.review(3787);
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+	});
+
+	test("a head moving during a ready PR's self-review is reviewed again at the new head by a new reviewer; the approval of the old head changes nothing on GitHub", async () => {
+		const tend = await standing({ prs: [handedOver(3787, { isDraft: false, reviewBot: "reviewedHead", headAgeMinutes: 1 })] });
+		await tend.tick();
+		tend.github(3787, { head: PUSHED });
+		await tend.reports.review("sess-1", { pr: 3787, head: headOf(3787), event: "APPROVE" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect(autoMerged(tend)).toEqual([]);
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+	});
+
+	test("a ready PR is self-reviewed as it opens, before its CI is green", async () => {
+		const tend = await standing({ prs: [handedOver(9, { isDraft: false, ci: "running" })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 9, goal: expect.stringContaining("Review PR #9") }]);
+		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
+	});
+
+	test("a self-review landing after something else marked its draft ready at a newer head leaves it ready, arms nothing, and reviews the newer head", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		tend.github(9, { head: PUSHED, lastCommitBy: ME, isDraft: false });
@@ -1645,7 +1824,9 @@ describe("a draft handed over for babysitting", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(draftsFlipped(tend)).toEqual([]);
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toEqual([]);
+		expect(autoMerged(tend)).toEqual([]);
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
 	});
 
 	test("a reviewer that never saw the author's reasoning starts on a session of its own, on the selfReview route, posting no claim; the PR stays a draft and the row reads self-review", async () => {
@@ -1663,25 +1844,6 @@ describe("a draft handed over for babysitting", () => {
 		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review", press: "Stop" });
 	});
 
-	test("Review on a draft of his own nobody handed over self-reviews it: a reviewer of its own, nothing on GitHub", async () => {
-		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
-		await tend.tick();
-		await tend.press.review(9);
-		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(started(tend)[0]!.goal).toContain("marked ready for review");
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
-		expect(commented(tend)).toEqual([]);
-	});
-
-	test("a draft nobody handed over — his own, no worker on it — waits on Your drafts for his press", async () => {
-		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([]);
-		expect(row(tend, 9)).toMatchObject({ plate: "yourDrafts", headline: "draft" });
-	});
-
 	test("a muted draft is left alone, however it was handed over", async () => {
 		const tend = await standing({ prs: [handedOver(9, { remembered: { muted: "atHead", session: { id: "author-9", state: "resting", role: "hand" } } })] });
 		await tend.tick();
@@ -1689,240 +1851,7 @@ describe("a draft handed over for babysitting", () => {
 		expect(row(tend, 9)).toMatchObject({ plate: "muted" });
 	});
 
-	test("a self-review is never held: its findings go to the PR's live fix worker naming the PR and the head, nothing waits on the desk, and the PR stays a draft; the author at work reads fixing", async () => {
-		const tend = await standing({ prs: [handedOver(9)] });
-		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([]);
-		expect(spoken(tend)).toMatchObject([{ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)}`) }]);
-		expect((await tend.remembered(9)).draft).toBeNull();
-		expect(row(tend, 9).plate).not.toBe("needsYou");
-		expect(tend.ledger).toEqual([]);
-		await tend.tickSoon();
-		expect(started(tend)).toHaveLength(1);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "fixing" });
-	});
-
-	test("a self-review that asks for changes runs once: the author's push starts no second review and the draft stays a draft; Review runs it again on the same reviewer, and a landing there marks the PR ready", async () => {
-		const tend = await standing({ prs: [handedOver(9)] });
-		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		await tend.reports.fix("author-9", { pr: 9, verdict: "fixed", pushed: PUSHED, head: PUSHED });
-		tend.worker("author-9", "resting");
-		tend.github(9, { head: PUSHED, lastCommitBy: ME });
-		await tend.tick();
-		await tend.tick();
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([]);
-		await tend.press.review(9);
-		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend).find((event) => event.session === "sess-1")?.words).toContain("actions.prs.claudeCode");
-			expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`The head moved from ${headOf(9).slice(0, 7)} to ${PUSHED.slice(0, 7)}.`) }]);
-		expect((await tend.remembered(9)).draft).toBeNull();
-		expect(draftsFlipped(tend)).toEqual([]);
-		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
-		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "the findings are addressed" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-		expect((await tend.remembered(9)).landing).toEqual({ land: true, why: "the findings are addressed", verdict: "APPROVE" });
-		expect(await tend.remembered(9)).toMatchObject({ draft: null, kept: { head: PUSHED, event: "APPROVE" } });
-		expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`Self-review of PR #9 at head ${PUSHED.slice(0, 7)} landed`) });
-		tend.worker("author-9", "resting");
-		await tend.tick();
-		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · the findings are addressed", tone: "ok", press: null });
-		expect(commented(tend).map((event) => event.body)).toEqual(["@coderabbitai please review"]);
-	});
-
-	test("a landed self-review reads Ready on the row until the PR can be armed or the head moves: approved and green, Auto merge is the press; a push past it takes the word off", async () => {
-		const tend = await standing({ prs: [handedOver(9)] });
-		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		tend.worker("author-9", "resting");
-		await tend.tick();
-		expect(row(tend, 9)).toMatchObject({ plate: "landed", headline: "Ready · Approved · clean and small" });
-		tend.github(9, { isApproved: true });
-		await tend.tick();
-		expect(row(tend, 9)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Merge" });
-		tend.github(9, { isApproved: false, head: PUSHED, lastCommitBy: ME });
-		await tend.tick();
-		expect(row(tend, 9).headline).not.toContain("Ready");
-		expect(started(tend)).toHaveLength(1);
-	});
-
-	test("a newer head during re-review leaves nothing held on the desk, and the review follows the latest head", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "the parser needs its guard" });
-    tend.worker("sess-1", "resting");
-    await tend.tick();
-    tend.worker("author-9", "resting");
-    tend.github(9, { head: PUSHED, lastCommitBy: ME });
-    await tend.tick();
-    await tend.press.review(9);
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "the guard stands" });
-    tend.worker("sess-1", "resting");
-    const newest = "f".repeat(40);
-    tend.github(9, { head: newest, lastCommitBy: ME });
-    await tend.tickSoon();
-    expect((await tend.remembered(9)).draft).toBeNull();
-    expect(draftsFlipped(tend)).toEqual([]);
-    await tend.press.review(9);
-    await tend.tick();
-    expect(spoken(tend).filter((event) => event.session === "sess-1").at(-1)?.words).toContain(`to ${newest.slice(0, 7)}`);
-  });
-
-  test("a failed rollback leaves the report pending until a later tick restores the draft", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    tend.duringUndraft(() => tend.github(9, { head: PUSHED, lastCommitBy: ME }));
-    tend.githubRefusesRestoreOnce("GitHub temporarily refused draft restoration");
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
-    tend.worker("sess-1", "resting");
-    await expect(tend.tickSoon()).rejects.toThrow("GitHub temporarily refused draft restoration");
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }, { kind: "setDraft", pr: 9, draft: true }]);
-    expect((await tend.remembered(9)).kept).toBeNull();
-  });
-
-  test("a head pushed during the ready transition is returned to draft and re-reviewed", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    tend.duringUndraft(() => tend.github(9, { head: PUSHED, lastCommitBy: ME }));
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
-    tend.worker("sess-1", "resting");
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }, { kind: "setDraft", pr: 9, draft: true }]);
-    expect((await tend.remembered(9)).kept).toBeNull();
-    await tend.tick();
-    expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) }]);
-  });
-
-  test("a head check failing after undraft restores draft and retries the retained report", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    tend.duringUndraft(() => tend.githubRefusesHeadOnce("network unavailable"));
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
-    tend.worker("sess-1", "resting");
-    await expect(tend.tickSoon()).rejects.toThrow("network unavailable");
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }, { kind: "setDraft", pr: 9, draft: true }]);
-    await tend.tickSoon();
-    expect(draftsFlipped(tend).at(-1)).toEqual({ kind: "setDraft", pr: 9, draft: false });
-    expect(spoken(tend).filter((event) => event.session === "author-9")).toHaveLength(1);
-  });
-
-  test("an undraft whose effect is uncertain does not retry or post a second review", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
-    tend.worker("sess-1", "resting");
-    await expect(tend.tickSoon()).rejects.toThrow("transport failed after changing draft status");
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-    await tend.tickSoon();
-    expect(row(tend, 9).refusal).toContain("needs reconciliation");
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-    expect((await tend.remembered(9)).kept).toBeNull();
-  });
-
-  test("a failed current-head read retains the self-review report for the next tick", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
-    tend.worker("sess-1", "resting");
-    tend.githubRefusesHeadOnce("GitHub is temporarily unavailable");
-    await expect(tend.tickSoon()).rejects.toThrow("GitHub is temporarily unavailable");
-    expect(draftsFlipped(tend)).toEqual([]);
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-    expect(spoken(tend).filter((event) => event.session === "author-9")).toHaveLength(1);
-  });
-
-  test("a newly pushed reviewer head that GitHub has not exposed yet never gets stamped as reviewed", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "simplification pushed" });
-    tend.worker("sess-1", "resting");
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([]);
-    tend.github(9, { head: PUSHED, lastCommitBy: ME });
-    await tend.tick();
-    expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) }]);
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "final head checked" });
-    tend.worker("sess-1", "resting");
-    await tend.tick();
-    expect(draftsFlipped(tend)).toContainEqual({ kind: "setDraft", pr: 9, draft: false });
-  });
-
-  test("a simplification commit pushed after the last GitHub read can be reviewed and undrafted at its actual head", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "simplification kept and pushed" });
-    tend.github(9, { head: PUSHED, lastCommitBy: ME });
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-    expect((await tend.remembered(9)).kept).toMatchObject({ head: PUSHED });
-    expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`at head ${PUSHED.slice(0, 7)} landed`) });
-  });
-
-  test("a newer remote head than the reviewer's report keeps the draft and re-reviews it", async () => {
-    const tend = await standing({ prs: [handedOver(9)] });
-    await tend.tick();
-    await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
-    tend.worker("sess-1", "resting");
-    tend.github(9, { head: PUSHED, lastCommitBy: ME });
-    await tend.tickSoon();
-    expect(draftsFlipped(tend)).toEqual([]);
-    expect((await tend.remembered(9)).kept).toBeNull();
-    await tend.tick();
-    expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) }]);
-  });
-
-	test("a review landing at an older head posts nothing and never marks the draft ready: the head moved, and the review runs again at the new one", async () => {
-		const tend = await standing({ prs: [handedOver(9)] });
-		await tend.tick();
-		tend.github(9, { head: PUSHED, lastCommitBy: ME });
-		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(posted(tend)).toEqual([]);
-		expect(draftsFlipped(tend)).toEqual([]);
-		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toMatchObject([{ words: expect.stringContaining(`Review PR #9 (brian/the-9 → main) at head ${PUSHED.slice(0, 7)}`) }]);
-		expect(row(tend, 9)).toMatchObject({ headline: "self-review" });
-	});
-
-	test("a self-review of our own PR posts nothing — GitHub refuses an author's own approval, and the review stays inside Tend — while a review of another author's PR is posted with its filed event", async () => {
-		const own = await standing({ prs: [handedOver(9)] });
-		await own.tick();
-		await own.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the draft is sound" });
-		own.worker("sess-1", "resting");
-		await own.tick();
-		expect(posted(own)).toEqual([]);
-		expect(commented(own)).toEqual([]);
-		expect(own.happened.filter((event) => event.kind === "setDraft")).toEqual([{ kind: "setDraft", pr: 9, draft: false }]);
-
-		const others = await standing({ switches: { reviewing: "on" }, prs: [{ number: 7, ci: "green", requestedReviewers: [ME] }] });
-		await others.tick();
-		await others.reports.review("sess-1", { pr: 7, event: "APPROVE", why: "looks right" });
-		others.worker("sess-1", "resting");
-		await others.tick();
-		expect(posted(others)[0]).toMatchObject({ pr: 7, event: "APPROVE" });
-	});
-
-	test("a self-review's findings never wait on the desk for a person: no needs-you, no Post, nothing on GitHub", async () => {
+	test("a self-review's findings never wait on the desk for a person: no needs-you while its fixer works, no Post, nothing on GitHub", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
@@ -1934,7 +1863,7 @@ describe("a draft handed over for babysitting", () => {
 		expect(commented(tend)).toEqual([]);
 	});
 
-	test("a landed self-review goes back to its author on its own and stays on the desk; Send to worker mails it again — nothing on GitHub", async () => {
+	test("a landed self-review goes back to its author on its own and stays on the desk to read — nothing on GitHub", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small", simplification: "Kept the smaller parser and discarded a redundant wrapper." });
@@ -1942,63 +1871,24 @@ describe("a draft handed over for babysitting", () => {
 		await tend.tick();
 		expect((await tend.remembered(9)).kept).toEqual({ head: headOf(9), event: "APPROVE" });
 		const landed = `Self-review of PR #9 at head ${headOf(9).slice(0, 7)} landed`;
-		const mailed = () => spoken(tend).map((event) => [event.session, event.words.startsWith(landed)]);
-		expect(mailed()).toEqual([["author-9", true]]);
-      expect(spoken(tend)[0]!.words).toContain("Simplification: Kept the smaller parser and discarded a redundant wrapper.");
-		await tend.press.sendReview(9);
-		expect(mailed()).toEqual([["author-9", true], ["author-9", true]]);
-		await tend.press.discard(9);
-		expect((await tend.remembered(9)).kept).toBeNull();
+		expect(spoken(tend).map((event) => [event.session, event.words.startsWith(landed)])).toEqual([["author-9", true]]);
+		expect(spoken(tend)[0]!.words).toContain("Simplification: Kept the smaller parser and discarded a redundant wrapper.");
 		expect(posted(tend)).toEqual([]);
 		expect(commented(tend)).toEqual([]);
 	});
 
-	test("with no fix worker, a self-review's findings go back to the reviewer, which amends and pushes itself; no fixer starts, and no second self-review starts at the new head", async () => {
+	test("a landed self-review with no worker on the PR tells no one and asks nothing", async () => {
 		const tend = await standing({ prs: [mine(9, { isDraft: true })] });
 		await tend.tick();
-		await tend.press.review(9);
-		await tend.tick();
-		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "clean and small" });
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		const told = spoken(tend).filter((event) => event.session === "sess-1").at(-1)!.words;
-		expect(told).toContain(`Self-review of PR #9 at head ${headOf(9).slice(0, 7)}`);
-		expect(told).toContain("fix these findings yourself");
-		expect(told).toContain("--force-with-lease");
-		expect((await tend.remembered(9)).draft).toBeNull();
-		expect(row(tend, 9).plate).not.toBe("needsYou");
-		await tend.reports.fix("sess-1", { pr: 9, verdict: "fixed", pushed: PUSHED, head: PUSHED });
-		tend.worker("sess-1", "resting");
-		tend.github(9, { head: PUSHED, lastCommitBy: ME });
-		await tend.tick();
-		await tend.tick();
-		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend).filter((event) => event.session === "sess-1")).toHaveLength(1);
-		expect(row(tend, 9).headline).not.toBe("self-review");
-	});
-
-	test("a fix worker that no longer exists is passed over: the findings go to the reviewer, and nothing errors on the row", async () => {
-		const tend = await standing({ prs: [handedOver(9)] });
-		await tend.tick();
-		tend.daemonLoses("author-9");
-		await tend.reports.review("sess-1", { pr: 9, event: "REQUEST_CHANGES", hold: true, why: "two findings need the author" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		expect(spoken(tend).at(-1)).toMatchObject({ session: "sess-1", words: expect.stringContaining("fix these findings yourself") });
+		expect(spoken(tend)).toEqual([]);
 		expect(tend.store().read().memories.get(9)?.actionError ?? null).toBeNull();
-		expect(started(tend)).toHaveLength(1);
-	});
-
-	test("a PR stuck on a failed self-review send recovers on the next tick: the error clears, and a landed review with no live worker to tell asks nothing more", async () => {
-		const tend = await standing({ prs: [mine(9, { isDraft: false, remembered: { kept: { event: "APPROVE", summary: "clean", findings: 0, why: "reviewed" }, landing: { by: "self-review", land: true, why: "reviewed" }, actionError: "Could not send the self-review to a worker: the session is gone" } })] });
-		await tend.tick();
-		expect(tend.store().read().memories.get(9)?.actionError ?? null).toBeNull();
-		expect(started(tend)).toEqual([]);
 		expect(row(tend, 9).plate).not.toBe("needsYou");
 	});
 
-	test("a self-reviewer that quits four times gives up without a word on the PR: there is no claim to withdraw", async () => {
+	test("a self-reviewer that quits is woken again in the same conversation; four quits give up without a word on the PR: there is no claim to withdraw", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		for (let quits = 1; quits <= 4; quits += 1) {
@@ -2006,11 +1896,13 @@ describe("a draft handed over for babysitting", () => {
 			await tend.tick();
 		}
 		expect(spoken(tend)).toHaveLength(3);
+		expect(spoken(tend).every((event) => event.session === "sess-1")).toBe(true);
+		expect(started(tend)).toHaveLength(1);
 		expect(commented(tend)).toEqual([]);
 		expect(posted(tend)).toEqual([]);
 	});
 
-	test("Review on a draft of mine whose self-review gave up wakes the self-review again at the same head", async () => {
+	test("Review on a draft of mine whose self-review gave up starts a new reviewer at the same head", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
 		for (let quits = 1; quits <= 4; quits += 1) {
@@ -2020,10 +1912,142 @@ describe("a draft handed over for babysitting", () => {
 		expect(started(tend)).toHaveLength(1);
 		await tend.press.review(9);
 		await tend.tick();
-		expect(spoken(tend)).toHaveLength(4);
-		expect(spoken(tend)[3]).toMatchObject({ session: "sess-1", words: expect.stringContaining("marked ready for review") });
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining("marked ready for review") });
 		expect(row(tend, 9)).toMatchObject({ plate: "working", headline: "self-review" });
 		expect(commented(tend)).toEqual([]);
+	});
+
+	test("a self-review of our own PR posts nothing — GitHub refuses an author's own approval, and the review stays inside Tend — while a review of another author's PR is posted with its filed event", async () => {
+		const own = await standing({ prs: [handedOver(9)] });
+		await own.tick();
+		await own.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "the draft is sound" });
+		own.worker("sess-1", "resting");
+		await own.tick();
+		expect(posted(own)).toEqual([]);
+		expect(commented(own)).toEqual([]);
+		expect(draftsFlipped(own)).toEqual([READY]);
+
+		const others = await standing({ switches: { reviewing: "on" }, prs: [{ number: 7, ci: "green", requestedReviewers: [ME] }] });
+		await others.tick();
+		await others.reports.review("sess-1", { pr: 7, event: "APPROVE", why: "looks right" });
+		others.worker("sess-1", "resting");
+		await others.tick();
+		expect(posted(others)[0]).toMatchObject({ pr: 7, event: "APPROVE" });
+	});
+
+	test("a failed rollback leaves the report pending until a later tick restores the draft", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.duringUndraft(() => tend.github(9, { head: PUSHED, lastCommitBy: ME }));
+		tend.githubRefusesRestoreOnce("GitHub temporarily refused draft restoration");
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
+		tend.worker("sess-1", "resting");
+		await expect(tend.tickSoon()).rejects.toThrow("GitHub temporarily refused draft restoration");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY, { kind: "setDraft", pr: 9, draft: true }]);
+		expect(autoMerged(tend)).toEqual([]);
+		expect((await tend.remembered(9)).kept).toBeNull();
+	});
+
+	test("a head pushed during the ready transition is returned to draft, arms nothing, and is reviewed again by a new reviewer", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.duringUndraft(() => tend.github(9, { head: PUSHED, lastCommitBy: ME }));
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
+		tend.worker("sess-1", "resting");
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY, { kind: "setDraft", pr: 9, draft: true }]);
+		expect(autoMerged(tend)).toEqual([]);
+		expect((await tend.remembered(9)).kept).toBeNull();
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
+	});
+
+	test("a head check failing after undraft restores draft and retries the retained report", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.duringUndraft(() => tend.githubRefusesHeadOnce("network unavailable"));
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
+		tend.worker("sess-1", "resting");
+		await expect(tend.tickSoon()).rejects.toThrow("network unavailable");
+		expect(draftsFlipped(tend)).toEqual([READY, { kind: "setDraft", pr: 9, draft: true }]);
+		await tend.tickSoon();
+		expect(draftsFlipped(tend).at(-1)).toEqual(READY);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+		expect(toldTo(tend, "author-9")).toHaveLength(1);
+	});
+
+	test("an undraft whose effect is uncertain does not retry or post a second review", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		tend.githubRefusesUndraftAfterEffectOnce("transport failed after changing draft status");
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
+		tend.worker("sess-1", "resting");
+		await expect(tend.tickSoon()).rejects.toThrow("transport failed after changing draft status");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		await tend.tickSoon();
+		expect(row(tend, 9).refusal).toContain("needs reconciliation");
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect((await tend.remembered(9)).kept).toBeNull();
+	});
+
+	test("a failed current-head read retains the self-review report for the next tick", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", why: "simplification kept" });
+		tend.worker("sess-1", "resting");
+		tend.githubRefusesHeadOnce("GitHub is temporarily unavailable");
+		await expect(tend.tickSoon()).rejects.toThrow("GitHub is temporarily unavailable");
+		expect(draftsFlipped(tend)).toEqual([]);
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+		expect(toldTo(tend, "author-9")).toHaveLength(1);
+	});
+
+	test("a newly pushed reviewer head that GitHub has not exposed yet never gets stamped as reviewed", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "simplification pushed" });
+		tend.worker("sess-1", "resting");
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([]);
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`at head ${PUSHED.slice(0, 7)}`) });
+		await tend.reports.review("sess-2", { pr: 9, event: "APPROVE", head: PUSHED, why: "final head checked" });
+		tend.worker("sess-2", "resting");
+		await tend.tick();
+		expect(draftsFlipped(tend)).toContainEqual(READY);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+	});
+
+	test("a simplification commit pushed after the last GitHub read can be reviewed and undrafted at its actual head", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: PUSHED, why: "simplification kept and pushed" });
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([READY]);
+		expect(autoMerged(tend)).toEqual([MERGES]);
+		expect((await tend.remembered(9)).kept).toMatchObject({ head: PUSHED });
+		expect(spoken(tend).at(-1)).toMatchObject({ session: "author-9", words: expect.stringContaining(`at head ${PUSHED.slice(0, 7)} landed`) });
+	});
+
+	test("a newer remote head than the reviewer's report keeps the draft and is reviewed by a new reviewer", async () => {
+		const tend = await standing({ prs: [handedOver(9)] });
+		await tend.tick();
+		await tend.reports.review("sess-1", { pr: 9, event: "APPROVE", head: headOf(9), why: "the old head was fine" });
+		tend.worker("sess-1", "resting");
+		tend.github(9, { head: PUSHED, lastCommitBy: ME });
+		await tend.tickSoon();
+		expect(draftsFlipped(tend)).toEqual([]);
+		expect((await tend.remembered(9)).kept).toBeNull();
+		await tend.tick();
+		expect(started(tend).at(-1)).toMatchObject({ session: "sess-2", goal: expect.stringContaining(`Review PR #9 (brian/the-9 → main) at head ${PUSHED.slice(0, 7)}`) });
+		expect(toldTo(tend, "sess-1")).toEqual([]);
+		expect(row(tend, 9)).toMatchObject({ headline: "self-review" });
 	});
 });
 
@@ -2400,7 +2424,7 @@ describe("a PR of mine the merge queue ejected", () => {
 	});
 
 	test("a person taking it out of the queue themselves owes no fix", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("manual")] });
+		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(ejected("manual"))] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
 		expect(row(tend, 3813).headline).not.toContain("dropped from the merge queue");

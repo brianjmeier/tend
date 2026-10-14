@@ -165,14 +165,11 @@ function AutoMergeSwitch({ row, controls }: { readonly row: Row; readonly contro
 	);
 }
 
-function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
-	const draft = row.reviewOnDesk;
-	if (draft === null) return null;
-	const post = row.isReviewPublic ? VERB.post(row.number) : VERB.sendReview(row.number);
+function DraftPresses({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
+	const post = VERB.post(row.number);
 	const discard = VERB.discard(row.number);
 	return (
-		<section data-draft={row.number} aria-label={`Drafted review for PR ${row.number}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
-			<ReviewBody draft={draft} title={row.draft === null ? "Self-review" : "Draft"} />
+		<>
 			<div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
 				<VerbPress verb={post} pr={row.number} controls={controls} kind="primary" />
 				<VerbPress verb={discard} pr={row.number} controls={controls} />
@@ -181,6 +178,17 @@ function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Co
 				const failure = failureOf(controls, row.number)(verb);
 				return failure ? <div role="alert" key={verb.id} className="text-note text-red">{failure}</div> : null;
 			})}
+		</>
+	);
+}
+
+function DraftCard({ row, controls }: { readonly row: Row; readonly controls: Controls }) {
+	const draft = row.reviewOnDesk;
+	if (draft === null) return null;
+	return (
+		<section data-draft={row.number} aria-label={`Drafted review for PR ${row.number}`} className="mt-5 grid gap-2 rounded-card border border-line-strong bg-card px-4 py-3">
+			<ReviewBody draft={draft} title={row.isReviewPublic ? "Draft" : "Self-review"} />
+			{row.isReviewPublic ? <DraftPresses row={row} controls={controls} /> : null}
 		</section>
 	);
 }

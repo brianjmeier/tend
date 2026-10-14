@@ -12,7 +12,7 @@ export const BACKLOG_COLLABORATE = "actions.backlog.collaborate";
 export const LEAD_ACTIONS = [
 	"overview", "inspectPr", "explain", "refresh",
 	"fix", "review", "send", "answer", "choose", "stop", "to-workers", "mute", "unmute",
-	"push", "post", "reconcile", "send-review", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
+	"push", "post", "reconcile", "discard", "set-draft", "auto-merge", "rebase", "squash", "close",
 	"fixing", "reviewing",
 ] as const;
 
@@ -31,7 +31,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 		`Create follow-up work in Backlog when Brian asks: \`${BACKLOG_COLLABORATE}\` with \`{title, body?, notes?, priority?, startWhenSpecced?}\`. It files the ticket, starts Backlog's spec worker, and when \`startWhenSpecced\` is not false a green landed spec can delegate a Worker and return to PRs without another person press.`,
 		`Fix, review: \`actions.${station}.fix\`, \`actions.${station}.review\` with \`{pr, instruction?}\`.`,
 		`Words to a PR's worker: \`actions.${station}.send\` with \`{pr, text}\`; answer the worker's question with \`actions.${station}.answer\` \`{pr, text}\`, or pick one of its options with \`actions.${station}.choose\` \`{pr, option}\` (an option that names a press runs it without waking the worker). Words reach the worker in Brian's voice, marked as relayed by you.`,
-		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.reconcile\` (a review whose Post was interrupted: verify it against GitHub before trying again), \`actions.${station}.send-review\` (the review to its PR's author worker), \`actions.${station}.discard\` (the review on the desk).`,
+		`Land held work: \`actions.${station}.push\` (a held fix), \`actions.${station}.post\` (a drafted review), \`actions.${station}.reconcile\` (a review whose Post was interrupted: verify it against GitHub before trying again), \`actions.${station}.discard\` (the review on the desk).`,
 		`The PR itself: \`actions.${station}.set-draft\`, \`actions.${station}.auto-merge\`, \`actions.${station}.rebase\` and \`actions.${station}.squash\` (both rewrite his branch; a conflict starts a fixer), \`actions.${station}.close\` (pass \`confirmed: true\` once he said to close it), \`actions.${station}.mute\`, \`actions.${station}.unmute\`, \`actions.${station}.stop\`.`,
 		`A fixer he wants to direct himself: \`actions.${station}.to-workers\` with \`{pr}\` moves it to Workers with its checkout, only on his word and never mid-turn (\`stop\` it first).`,
 		`The station's own switches, only when he asks: \`actions.${station}.fixing\` and \`actions.${station}.reviewing\` with \`{mode: "off" | "on"}\`.`,

@@ -10,7 +10,8 @@ then on the PRs station owns it. PRs reads GitHub about every minute or two and 
 a session for each thing a PR owes:
 
 - red CI, a conflict, a change request or an unanswered thread: a fix;
-- a draft handed over from Workers: marked ready as PRs adopts it;
+- every PR of yours: a self-review in a session of its own; its findings go to
+  the fix session, and an approval marks the PR ready with auto-merge on;
 - a stack parent that merged: the child rebased onto main, pushed and marked
   ready;
 - a reviewer whose change request was pushed past: asked to review again;
