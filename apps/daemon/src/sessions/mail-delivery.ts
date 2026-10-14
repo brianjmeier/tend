@@ -7,6 +7,7 @@ import type {
 } from "../../../../packages/tend/src/index"
 import { everySession, type MailboxRecord, type SessionRecord, type StateDocument } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { sessionMailKept } from "../state/mail-tail"
 import { admitOperation } from "../runtime/owned-operation"
 import { findLive } from "./session-boards"
 import { reporterOf, type Report } from "../runtime/report"
@@ -76,7 +77,7 @@ const withSpoken = (document: StateDocument, id: string, spoken: number): StateD
   stations: document.stations.map((station) => ({
     ...station,
     sessions: station.sessions.map((session) =>
-      session.id === id && session.mail !== undefined ? { ...session, mail: { ...session.mail, spoken } } : session),
+      session.id === id && session.mail !== undefined ? sessionMailKept({ ...session, mail: { ...session.mail, spoken } }) : session),
   })),
 })
 

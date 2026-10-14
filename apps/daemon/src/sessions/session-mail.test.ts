@@ -35,6 +35,7 @@ import {
 } from "./session-mail"
 import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
+import { MAIL_SETTLED_KEPT } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -431,6 +432,35 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(spoken).toHaveLength(1)
     expect(spoken[0]).toContain("start wave 0")
     expect(spoken[0]).toContain("from session sess-supervisor")
+  })
+
+  test("a conversation keeps the newest tail of the mail already spoken into it, and all mail not yet spoken", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    let speaking = Promise.resolve()
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => ({ spoken: speaking }),
+    } as never)
+
+    for (let index = 1; index <= MAIL_SETTLED_KEPT + 4; index += 1) {
+      await world.host.mail.send({ id, delivery: "queue", body: `note ${index}` }, asUser)
+      await world.host.mailDelivery.settled()
+    }
+    const held = Promise.withResolvers<void>()
+    speaking = held.promise
+    await world.host.mail.send({ id, delivery: "queue", body: "not yet spoken" }, asUser)
+
+    const mail = sessionRecord(world, id)!.mail!
+    expect(mail.spoken).toBe(MAIL_SETTLED_KEPT + 4)
+    expect(mail.revision).toBe(MAIL_SETTLED_KEPT + 5)
+    expect(mail.messages.map((message) => message.body)).toEqual([
+      ...Array.from({ length: MAIL_SETTLED_KEPT }, (_, index) => `note ${index + 5}`),
+      "not yet spoken",
+    ])
+    held.resolve()
+    await world.host.mailDelivery.settled()
   })
 
   test("a session's own note to the person is not spoken back to it", async () => {
