@@ -2171,12 +2171,23 @@ five-second total.
 A stop now reaches authored code as `ctx.signal`, an ordinary `AbortSignal` on
 the props every closure already receives: a loop pass's aborts when its loop
 stops, every other closure's when the activation begins to retire. A pass that
-ignores it is let go at `OWNER_STOP_BOUND_MS` and reported by station. One
-module, `apps/daemon/src/runtime/shutdown-budget.ts`, owns the five-second
-grace; per-phase deadlines and every owner's stop bound derive from it.
-`runtime.shutdown` abandons a phase at its deadline and begins the next, so
-the writer always drains. A stop in which every phase drained exits 0; a
-failed or abandoned phase, or a fatal error, exits 1 naming the phases.
+ignores it is let go at `OWNER_STOP_BOUND_MS` and logged by station; letting
+it go is not a failure. One module, `apps/daemon/src/runtime/shutdown-budget.ts`,
+owns the five-second grace; per-phase deadlines and every owner's shutdown
+stop bound derive from it. `runtime.shutdown` abandons a phase at its deadline
+and begins the next, so the writer always drains. A stop in which every phase
+drained exits 0; a failed or abandoned phase, or a fatal error, exits 1 naming
+the phases.
+
+The short bounds belong to the shutdown alone. Every stop callback a scope
+runs receives a required `StopReason` — `"shutdown"` inside the drain,
+`"ordinary"` otherwise — and an owner whose grace matters chooses its bounds
+from it. An agent program put to rest, archived, switched or refreshed keeps
+its ordinary grace (SIGKILL after 2 s, a 5 s drain) so it can save its
+session; only the shutdown drain stops it within `OWNER_STOP_BOUND_MS`. The
+terminal runtime likewise keeps its 5 s adapter bound for ordinary calls and
+cuts every call still waiting at `OWNER_STOP_BOUND_MS` once its shutdown
+begins.
 
 **Why:** Authors write plain `async`/`await`, so cancellation has to be the
 platform's ordinary signal, not an Effect interruption they cannot see. A
@@ -2190,7 +2201,13 @@ named and every later phase still drains, the writer last; unused phase time
 carries forward; a planned stop whose owners finish exits 0 and an abandoned
 phase exits 1 naming it (`daemon-runtime.test.ts`, `daemon-sidecar.test.ts`).
 A loop stop aborts the running pass's signal and a pass that honours it ends
-the stop at once; a pass that ignores it is released at the bound with its
-station named (`loop-host.test.ts`). An activation's signal aborts as it
-begins to retire, and an action's `ctx` carries it
-(`station-activation.test.ts`, `station-hosting.test.ts`).
+the stop at once; a pass that ignores it is released at the bound, logged
+with its station named, and the shutdown stays clean (`loop-host.test.ts`,
+`foreign-work.test.ts`). An activation's signal aborts as it begins to
+retire, and an action's `ctx` carries it (`station-activation.test.ts`,
+`station-hosting.test.ts`). A stop hears `"ordinary"` from a lone close and
+`"shutdown"` from the drain (`daemon-runtime.test.ts`); an ordinary agent
+program stop waits 2 s before SIGKILL and a shutdown one escalates within the
+owner bound (`child.test.ts`); a shutdown cuts waiting terminal adapter calls
+at the owner bound (`session-host.test.ts`); a PRs GitHub read's retry pause
+and command end when the pass's signal aborts (`prs/io.test.ts`).

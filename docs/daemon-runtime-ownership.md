@@ -92,24 +92,37 @@ is derived from it:
   hosting and sessions 1.25 s each, merger 0.25 s, writer 0.5 s), leaving a
   slice for removing the lock and socket. Deadlines are cumulative from the
   signal, so a phase that drains early leaves its time to the phases after it.
-- `OWNER_STOP_BOUND_MS` (1 s) is how long one owner may take to stop: it fits
-  the smallest phase that holds owners with a slice to spare. Every owner that
-  bounds its own stop takes it from here — an authored loop pass after its
-  signal aborts (`stations/loop-host`), managed-work teardown
-  (`stations/managed-work`), the program check an activation starts
-  (`stations/station-hosting`), and an agent program's SIGTERM, SIGKILL and
-  process-group retirement (`conversations/child`).
+- `OWNER_STOP_BOUND_MS` (1 s) is how long one owner may take to stop during
+  shutdown: it fits the smallest phase that holds owners with a slice to
+  spare. Every owner that bounds its own stop takes it from here — an authored
+  loop pass after its signal aborts (`stations/loop-host`), managed-work
+  teardown (`stations/managed-work`), the program check an activation starts
+  (`stations/station-hosting`), an agent program's shutdown SIGTERM, SIGKILL
+  and process-group retirement (`conversations/child`), and every terminal
+  adapter call in flight or started once the sessions drain begins
+  (`sessions/terminal-runtime`).
+
+The short bounds apply only to the shutdown drain. Every stop callback a scope
+runs — `closeAdmission`, `beforeDrain`, and each `own` stop — receives a
+required `StopReason`, `"shutdown"` when the runtime is draining and
+`"ordinary"` for any other close. An owner whose grace matters chooses its
+bounds from that reason and nowhere else: an agent program put to rest,
+archived, switched or refreshed keeps `CHILD_STOP_BOUNDS.ordinary` (SIGKILL
+after 2 s, a 5 s drain, 2 s + 3 s for its process group) so Pi or Claude can
+save its session; the same stop inside the shutdown drain takes
+`CHILD_STOP_BOUNDS.shutdown`, which sums to `OWNER_STOP_BOUND_MS`. The
+terminal runtime keeps its 5 s bound for ordinary adapter calls (spawn,
+archive, alive checks, an ordinary spawn retirement); when its scope closes for
+shutdown it arms one cut at `OWNER_STOP_BOUND_MS`, and every adapter call
+still waiting then — the alive checks the poll drain joins, spawn
+retirements, the final orphan pass — fails as unanswered and is reported, so
+the sessions phase is never held by a 5 s call.
 
 Bootstrap's `createDaemonShutdown` runs `runtime.shutdown` under the whole
 grace as a backstop and exits **0** when every phase drained cleanly — a
-planned stop whose loops ended on their signal is clean. It exits **1** when a
-phase failed or was abandoned, or when a fatal error started the drain, and
-reports the phases by name.
-
-Still outside the budget: the terminal adapter's retirement calls
-(`sessions/terminal-runtime`, 5 s each, pinned by the session-host tests) can
-outlast the sessions phase; the phase deadline abandons them rather than the
-writer waiting.
+planned stop whose loops ended on their signal, or were let go after ignoring
+it, is clean. It exits **1** when a phase failed or was abandoned, or when a
+fatal error started the drain, and reports the phases by name.
 
 ## Cancelling authored work
 
@@ -123,8 +136,12 @@ when the activation begins to retire, before its owners drain. `tend.manage`
 and the verbs that wait (`tend.sessions.await`) already end with the
 activation, so authors pass the signal on only to their own `fetch`, timers
 and subprocesses. A pass that ignores it is let go at `OWNER_STOP_BOUND_MS`
-and reported as `The <station> loop run did not end within … of its
-cancellation.` — the stop is unclean, but bounded.
+and logged as `a loop pass ignored its stop signal and was let go: The
+<station> loop run did not end within … of its cancellation.` Letting it go is
+not a failure: the stop goes on, and the shutdown still exits 0. The
+`foreignPromise` join says which it is — `overrun: "released"` (with the work's
+name and a report) for authored work the daemon may abandon, `overrun:
+"fails"` for owned work whose overrun makes the stop unclean.
 
 ## The synchronous-admission contract
 
