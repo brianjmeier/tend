@@ -1,5 +1,6 @@
 import { testClock } from "../../../packages/protocol/src/test-clock"
 import { STREAM_RECORD_MAX_BYTES } from "../../../packages/protocol/src/stream-objects"
+import { isTransientFailure } from "../../../packages/protocol/src/connection-state"
 
 import { describe, expect, test } from "bun:test"
 
@@ -1092,6 +1093,19 @@ describe("the action dispatcher", () => {
     expect(
       world.client.dispatchAction("pr-babysitters", "babysit-pr", {}),
     ).rejects.toThrow("The action needs its url.")
+  })
+
+  test("a machine away is transient, under its code or as a 500; a plain refusal is not", async () => {
+    const away = 'The machine "dev-brian" is unreachable.'
+    const failureOf = (status: number, error: object) =>
+      createHarness({ daemonRequest: () => ({ status, body: { error } }) })
+        .client.dispatchAction("pr-babysitters", "babysit-pr", {})
+        .then(() => undefined, (failure: unknown) => failure)
+    const coded = await failureOf(400, { code: "machine-unavailable", message: away })
+    expect(isTransientFailure(coded)).toBe(true)
+    expect((coded as Error).message).toBe(away)
+    expect(isTransientFailure(await failureOf(500, { message: away }))).toBe(true)
+    expect(isTransientFailure(await failureOf(400, { message: "The action needs its url." }))).toBe(false)
   })
 })
 

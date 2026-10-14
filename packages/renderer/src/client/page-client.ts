@@ -1,5 +1,6 @@
 import { decodeConversationReadFailure } from "../../../protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../protocol/src/station-refusals"
+import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../protocol/src/connection-state"
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
 import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response"
@@ -257,11 +258,8 @@ export const createPageTendClient = (
       if (state.issue.code === DEVICE_UNPAIRED_CODE) {
         throw new DeviceUnpairedError(state.issue.message)
       }
-      throw new Error(
-        state.issue.code === "daemon-unavailable"
-          ? "Tend is reconnecting."
-          : state.issue.message,
-      )
+      if (state.issue.code === "daemon-unavailable") throw new TransientFailure("Tend is reconnecting.")
+      throw new Error(state.issue.message)
     }
     signal?.throwIfAborted()
     const epoch = generation
@@ -270,6 +268,9 @@ export const createPageTendClient = (
       headers: { "content-type": "application/json", accept: STREAM_OBJECT_ACCEPT },
       body: JSON.stringify(body),
       signal,
+    }).catch((error: unknown) => {
+      signal?.throwIfAborted()
+      throw new TransientFailure(error instanceof Error && error.message !== "" ? error.message : `${name} did not arrive`)
     })
     if (signal?.aborted) {
       await response.body?.cancel().catch(() => {})
@@ -296,6 +297,7 @@ export const createPageTendClient = (
         if (typeof parsed.error?.code === "string") code = parsed.error.code
       } catch {
       }
+      if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(message)
       throw decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)

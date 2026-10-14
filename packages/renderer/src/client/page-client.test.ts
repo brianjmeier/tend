@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test"
 import { TEND_BUILD_ID, TEND_BUILD_VERSION } from "../../../protocol/src/wire-vocabulary"
 import { sameBuild, sameVersion } from "../../../protocol/src/build-version"
 import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
+import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
   REOPEN_HEAL_MS,
@@ -1059,4 +1060,29 @@ test("a station held on another machine rejects with the host named", async () =
   expect(refusal).toBeInstanceOf(StationHeldElsewhere)
   expect((refusal as StationHeldElsewhere).host).toBe("dev-box")
   expect((refusal as StationHeldElsewhere).message).toBe(sentence)
+})
+
+test("a machine away is transient: its coded refusal, a 500 and a fetch that never arrived; a plain refusal is not", async () => {
+  const away = 'The machine "dev-brian" is unreachable.'
+  const answers: Record<string, () => Response> = {
+    "/v1/rpc/sessions.rename": () => new Response(JSON.stringify({ error: { code: "machine-unavailable", message: away } }), { status: 400 }),
+    "/v1/rpc/sessions.move": () => new Response(JSON.stringify({ error: { message: away } }), { status: 500 }),
+    "/v1/rpc/sessions.revive": () => new Response(null, { status: 500 }),
+    "/v1/rpc/sessions.archive": () => new Response(JSON.stringify({ error: { message: "That name is taken." } }), { status: 400 }),
+  }
+  const { fetch } = fakeFetch(call => {
+    if (call.path === "/v1/rpc/sessions.delete") throw new TypeError("Load failed")
+    return answers[call.path]?.() ?? Response.json({})
+  })
+  const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), fetch })
+  const failureOf = (work: Promise<unknown>) => work.then(() => undefined, (error: unknown) => error)
+  const renamed = await failureOf(client.sessions.rename("s", { displayName: "x" }))
+  expect(isTransientFailure(renamed)).toBe(true)
+  expect((renamed as Error).message).toBe(away)
+  expect(isTransientFailure(await failureOf(client.sessions.move("s", "station")))).toBe(true)
+  expect(isTransientFailure(await failureOf(client.sessions.revive("s", "continue")))).toBe(true)
+  expect(isTransientFailure(await failureOf(client.sessions.delete("s")))).toBe(true)
+  const archived = await failureOf(client.sessions.archive("s"))
+  expect(isTransientFailure(archived)).toBe(false)
+  expect((archived as Error).message).toBe("That name is taken.")
 })

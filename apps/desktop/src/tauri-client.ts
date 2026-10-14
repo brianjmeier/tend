@@ -1,6 +1,7 @@
 import type { Timers } from "../../../packages/protocol/src/timers"
 import { decodeConversationReadFailure } from "../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../packages/protocol/src/station-refusals"
+import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../packages/protocol/src/connection-state"
 import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
 import { decodeStreamObjectBytes } from "../../../packages/protocol/src/stream-objects"
 
@@ -140,7 +141,7 @@ const isSafeLocalPosixDirectory = (value: unknown): value is string =>
 const isByte = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 255
 
-class AmbiguousProcedureOutcome extends Error {}
+class AmbiguousProcedureOutcome extends TransientFailure {}
 
 class DefinitiveProcedureRefusal extends Error {}
 
@@ -242,6 +243,7 @@ export const callProcedure = async (
     isRecord(payload.error) &&
     typeof payload.error.message === "string"
   ) {
+    if (payload.error.code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(payload.error.message)
     throw decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
   if (

@@ -1110,7 +1110,7 @@ describe("POST /v1/rpc/<name>", () => {
     expect(writer.current().invocations[userInvocationKey("inv-lock")]).toMatchObject({ outcome: "error", message })
   })
 
-  test("an unreachable machine answers a stamped call with 500 and nothing retained, and a plain call with its sentence", async () => {
+  test("an unreachable machine answers a stamped call with 500 and nothing retained, and a plain call with its sentence under the machine-unavailable code", async () => {
     const { socketPath, writer } = await startTestDaemon({
       "sessions.prompt": async () => {
         throw new MachineUnavailable({ machineId: "brian@dev.internal" })
@@ -1122,7 +1122,7 @@ describe("POST /v1/rpc/<name>", () => {
     expect(writer.current().invocations[userInvocationKey("prompt-1")]).toBeUndefined()
     const plain = await rpc(socketPath, "sessions.prompt", { id: "s", message: "hi" })
     expect(plain.status).toBe(400)
-    expect((await plain.json()).error).toEqual({ message: 'The machine "brian@dev.internal" is unreachable.' })
+    expect((await plain.json()).error).toEqual({ code: "machine-unavailable", message: 'The machine "brian@dev.internal" is unreachable.' })
   })
 
   test("an own prototype-named procedure dispatches as ordinary data", async () => {

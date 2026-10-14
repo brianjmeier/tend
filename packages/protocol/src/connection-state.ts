@@ -67,6 +67,21 @@ export const decodeHeartbeatPolicy = (
 
 export const RECONNECT_GRACE_MS = 5 * 60_000
 
+export const UNREACHABLE_AFTER_MS = 2 * 60_000
+
+export const MACHINE_UNAVAILABLE_CODE = "machine-unavailable"
+
+const TRANSIENT_FAILURE = "TransientFailure"
+
+export class TransientFailure extends Error {
+  override readonly name = TRANSIENT_FAILURE
+}
+
+export const isTransientFailure = (error: unknown): error is TransientFailure =>
+  error instanceof Error && error.name === TRANSIENT_FAILURE
+
+export const isSustainedAway = (awayForMs: number): boolean => awayForMs >= UNREACHABLE_AFTER_MS
+
 export type RearmReason = "wake" | "network-path" | "manual"
 export const REARM_REASONS: readonly RearmReason[] = ["wake", "network-path", "manual"]
 
