@@ -259,7 +259,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			choose: {
 				description: "Pick one of the options the worker's question offers. An option that names a press (push the prepared commit, approve, request changes, mark ready, convert to draft) runs here and the worker is not woken; any other option reaches the worker as your answer.",
 				input: chooseInput, access: "user", delegable: true,
-				run: handed(asHand, (standing, input: InferActionInput<typeof chooseInput>, hand) => standing.actions.choose(input.pr, input.option, hand.kind)),
+				run: handed(asHand, (standing, input: InferActionInput<typeof chooseInput>, hand) => standing.actions.choose(input.pr, input.option, hand.kind, hand.said)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",

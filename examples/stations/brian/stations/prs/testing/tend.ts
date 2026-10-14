@@ -761,7 +761,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       discard: (pr: number) => store.actions.discard(pr),
       talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, caller),
       answer: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.answer(pr, words, caller),
-      choose: (pr: number, option: number, caller: "user" | "agent" = "user") => store.actions.choose(pr, option, caller),
+      choose: (pr: number, option: number, caller: "user" | "agent" = "user", said: (label: string) => string = (label) => label) => store.actions.choose(pr, option, caller, said),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),

@@ -724,17 +724,17 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
 
-  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, caller: CallerKind) => Promise<void>>> = {
-    push: async (pr, option, caller) => {
+  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, caller: CallerKind, said: (label: string) => string) => Promise<void>>> = {
+    push: async (pr, option, caller, said) => {
       if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
       if (pr.gh.isAdr) {
         const session = pr.memory.sessions.fix
         if (session === undefined) throw new Error(`PR #${pr.gh.number} has no fixer to carry out your Push.`)
         await approveAdrPush(pr, "answer", pr.gh.head, session.id, pr.memory.bindings.fix?.assignmentId ?? null)
-        return core.actions.answer(pr.gh.number, { text: option.label, by: caller })
+        return core.actions.answer(pr.gh.number, { text: said(option.label), by: caller })
       }
       if (await pushedByStation(pr, `your answer “${option.label}” went to the fixer`, pr.memory.bindings.fix?.assignmentId ?? null)) return answered(pr.gh.number)
-      return core.actions.answer(pr.gh.number, { text: option.label, by: caller })
+      return core.actions.answer(pr.gh.number, { text: said(option.label), by: caller })
     },
     approve: async (pr) => { await postPrepared(pr, "APPROVE"); await answered(pr.gh.number) },
     "request-changes": async (pr) => { await postPrepared(pr, "REQUEST_CHANGES"); await answered(pr.gh.number) },
@@ -761,12 +761,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
   }
 
-  const choose = async (n: number, option: number, caller: CallerKind) => {
+  /** A pick of one option. `said` words its label as the one who picked
+   *  says it — the PRs lead's pick for Brian is marked as relayed. */
+  const choose = async (n: number, option: number, caller: CallerKind, said: (label: string) => string) => {
     const pr = core.subjectOf(n)
     const picked = pr?.memory.question?.options[option]
     if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
-    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { text: picked.label, by: caller })
-    return OPTION_RUNS[picked.press](pr, picked, caller)
+    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { text: said(picked.label), by: caller })
+    return OPTION_RUNS[picked.press](pr, picked, caller, said)
   }
 
   type HandoffClaim = { effectId: string; intent: EffectIntent; handoff: HandoffPayload | null }

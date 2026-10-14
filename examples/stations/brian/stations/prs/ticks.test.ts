@@ -3,6 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { CLOSER_REVIEW } from "./briefs";
+import { LEAD_NAME } from "./lead";
+import { viaOf } from "./lib/lead";
 import { idOf } from "./testing/ledger"
 import { FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
@@ -2445,6 +2447,19 @@ describe("a question's option armed with a press runs in the station when picked
 		await tend.press.choose(3260, 1);
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Rewrite it", from: "user" }]);
 		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
+	});
+
+	test("a pick the PRs lead makes for Brian reaches the worker in his voice, marked as relayed", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		await tend.press.choose(3260, 1, "user", (label) => `${viaOf(LEAD_NAME)} ${label}`);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: `${viaOf(LEAD_NAME)} Rewrite it`, from: "user" }]);
+	});
+
+	test("the PRs lead's Push for Brian, when the station cannot push, reaches the fixer marked as relayed", async () => {
+		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
+		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
+		await tend.press.choose(3260, 0, "user", (label) => `${viaOf(LEAD_NAME)} ${label}`);
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: `${viaOf(LEAD_NAME)} Push it`, from: "user" }]);
 	});
 
 	test("only a person picks Push, and a question already answered has no choice left to pick", async () => {
