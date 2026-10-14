@@ -2,7 +2,7 @@ import { lstat, unlink } from "node:fs/promises"
 import { Socket } from "node:net"
 import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
-import { DaemonStartupInterrupted, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
+import { DaemonStartupInterrupted, type DaemonRuntime, type DaemonScope, type DrainProgress } from "../runtime/daemon-runtime"
 
 type StopOutcome =
   | { readonly status: "fulfilled" }
@@ -130,6 +130,18 @@ export const bootDaemonWithRollback = async <Value>(options: {
 
 const OWNER_DRAIN_GRACE_MS = 5_000
 
+const spokenList = (words: readonly string[]): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+
+const describeUnsettled = (progress: DrainProgress): string => {
+  const parts: string[] = []
+  if (progress.draining.length === 1) parts.push(`the ${progress.draining[0]} phase never settled`)
+  if (progress.draining.length > 1) parts.push(`the ${spokenList(progress.draining)} phases never settled`)
+  if (progress.waiting.length > 0) parts.push(`${spokenList(progress.waiting)} never began draining`)
+  if (parts.length === 0) return "admitted work never settled"
+  return parts.join("; ")
+}
+
 export type DaemonShutdown = (
   fatal?: { readonly reason: unknown; readonly origin: string },
 ) => Promise<void>
@@ -137,6 +149,7 @@ export type DaemonShutdown = (
 export const createDaemonShutdown = (options: {
   readonly timers: Timers
   readonly stopOwners: () => Promise<void>
+  readonly drainProgress: () => DrainProgress
   readonly removeLock: () => Promise<void>
   readonly removeSocket: () => Promise<void>
   readonly report: (error: unknown) => void
@@ -151,12 +164,14 @@ export const createDaemonShutdown = (options: {
       const owners = await withDeadline<StopOutcome>(observe(options.stopOwners), {
         ms: grace,
         timers: options.timers,
-        expired: () => ({
-          status: "rejected",
-          reason: new Error(
-            `Shutdown abandoned the owner drain after ${grace}ms; admitted work never settled.`,
-          ),
-        }),
+        expired: () => {
+          return {
+            status: "rejected",
+            reason: new Error(
+              `Shutdown abandoned the owner drain after ${grace}ms; ${describeUnsettled(options.drainProgress())}.`,
+            ),
+          }
+        },
       })
       const cleanup = await Promise.all([
         observe(options.removeLock),

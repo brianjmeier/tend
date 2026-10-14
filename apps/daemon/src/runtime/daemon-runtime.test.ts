@@ -21,6 +21,22 @@ describe("daemon runtime ownership", () => {
     expect(events).toEqual(["remote", "server", "hosting", "sessions", "merger", "writer"])
   })
 
+  test("drain progress names the phase an unsettled owner holds open and the phases still behind it", async () => {
+    const runtime = createDaemonRuntime()
+    const hosting = Promise.withResolvers<void>()
+    runtime.own(() => {})
+    runtime.own(() => hosting.promise, "hosting")
+    expect(runtime.drainProgress()).toEqual({ draining: [], waiting: [] })
+
+    const stopping = runtime.dispose()
+    await Bun.sleep(0)
+    expect(runtime.drainProgress()).toEqual({ draining: ["hosting"], waiting: ["sessions", "merger", "writer"] })
+
+    hosting.resolve()
+    await stopping
+    expect(runtime.drainProgress()).toEqual({ draining: [], waiting: [] })
+  })
+
   test("joins boot and retires late acquisition before releasing its writer", async () => {
     const runtime = createDaemonRuntime()
     const acquired = Promise.withResolvers<void>()

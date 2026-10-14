@@ -543,6 +543,7 @@ test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes bef
     },
     report: (error) => reports.push(error),
     exit: (code) => exits.push(code),
+    drainProgress: () => ({ draining: [], waiting: [] }),
   })
 
   const fromTerm = shutdown()
@@ -573,6 +574,7 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   const shutdown = createDaemonShutdown({
     timers: clock.timers,
     stopOwners: () => new Promise<never>(() => {}),
+    drainProgress: () => ({ draining: ["hosting"], waiting: ["sessions", "merger", "writer"] }),
     removeLock: async () => {
       lockCalls += 1
     },
@@ -591,6 +593,7 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   expect(lockCalls).toBe(1)
   expect(socketCalls).toBe(1)
   expect(String(reports[0])).toContain("abandoned the owner drain")
+  expect(String(reports[0])).toContain("the hosting phase never settled; sessions, merger and writer never began draining")
   expect(exits).toEqual([1])
 })
 
@@ -626,6 +629,7 @@ test("a boot-time signal drains every constructed owner before deciding the proc
     removeSocket,
     report: (error) => events.push(`reported:${String(error)}`),
     exit: (code) => exits.push(code),
+    drainProgress: runtime.drainProgress,
   })
 
   boot = bootDaemonWithRollback({ runtime,
@@ -1082,6 +1086,7 @@ test("a fatal cause exits 1 even when the drain and the endpoints settle cleanly
     removeSocket: async () => {},
     report: (error) => reports.push(error),
     exit: (code) => exits.push(code),
+    drainProgress: () => ({ draining: [], waiting: [] }),
   })
   await shutdown({ reason: new Error("injected"), origin: "unhandled rejection" })
   expect(reports).toEqual([])
@@ -1101,6 +1106,7 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
     removeSocket: async () => {},
     report: () => {},
     exit: (code) => exits.push(code),
+    drainProgress: () => ({ draining: [], waiting: [] }),
   })
   const fatal = installFatalHandlers({
     process: emitter as unknown as Pick<NodeJS.Process, "on">,

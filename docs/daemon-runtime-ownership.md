@@ -36,6 +36,7 @@ their lifetime through the `DaemonScope` contract:
 | `scope.accepting` / `scope.activeChildren` | The synchronous admission fact and the count of children still pending or failed. Owners consult `accepting` at every commit point instead of keeping a second "stopped" flag. |
 | `runtime.own(stop, phase)` | A phase-level stop for an owner that builds its own scopes from the runtime and exposes a plain `stop()` — hosting, the remote coordinator, the snapshot merger, the boot-time watchers. It is the intended phase API, not a migration: unlike a scope, a phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
 | `runtime.checkpoint()` | Between boot steps: throws once shutdown has begun so partial startup rolls back through the same drain. |
+| `runtime.drainProgress()` | The phases still draining and the phases not yet begun. Bootstrap's shutdown names them when it abandons the drain at its grace, so an unclean exit says which phase held it. |
 | `runtime.runFork` / `runtime.runPromise` | Services-phase jobs for code that has a runtime but no narrower scope; prefer `scope.runFork`. |
 
 An owner therefore never holds an executor. It receives a `DaemonScope` in its

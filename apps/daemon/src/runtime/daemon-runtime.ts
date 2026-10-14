@@ -1,7 +1,12 @@
 import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
 
-type Phase = "services" | "hosting" | "sessions" | "merger" | "writer"
+export type Phase = "services" | "hosting" | "sessions" | "merger" | "writer"
 const phases: readonly Phase[] = ["services", "hosting", "sessions", "merger", "writer"]
+
+export type DrainProgress = {
+  readonly draining: readonly Phase[]
+  readonly waiting: readonly Phase[]
+}
 
 export type DaemonScope = {
   child(closeAdmission?: () => void, beforeDrain?: () => void | Promise<void>): DaemonScope
@@ -37,6 +42,7 @@ export const createDaemonRuntime = () => {
     scope: sync(Scope.make(ExecutionStrategy.parallel)),
     begin: new Set<() => void>(),
     closing: false,
+    drained: false,
   }]))
   const beginLayer = (phase: Phase) => {
     const layer = layers.get(phase)!
@@ -45,10 +51,11 @@ export const createDaemonRuntime = () => {
     for (const begin of layer.begin) begin()
   }
   for (const phase of [...phases].reverse()) {
+    const layer = layers.get(phase)!
     sync(Scope.addFinalizer(root, Effect.zipRight(
       Effect.sync(() => beginLayer(phase)),
-      Scope.close(layers.get(phase)!.scope, Exit.void),
-    )))
+      Scope.close(layer.scope, Exit.void),
+    ).pipe(Effect.ensuring(Effect.sync(() => { layer.drained = true })))))
   }
   let stopping = false
   let disposed: Promise<void> | undefined
@@ -177,8 +184,13 @@ export const createDaemonRuntime = () => {
     })
     return { fiber, interrupt }
   }
+  const drainProgress = (): DrainProgress => ({
+    draining: phases.filter(phase => layers.get(phase)!.closing && !layers.get(phase)!.drained),
+    waiting: stopping ? phases.filter(phase => !layers.get(phase)!.closing) : [],
+  })
   return {
     own,
+    drainProgress,
     scope: (phase: Phase): DaemonScope => { checkpoint(); return makeScope(layers.get(phase)!) },
     checkpoint,
     runSync: <A, E>(effect: Effect.Effect<A, E>) => { checkpoint(); return sync(effect) },

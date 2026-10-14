@@ -289,6 +289,7 @@ const runtime = createDaemonRuntime()
 const daemonShutdown = createDaemonShutdown({
   timers: realTimers,
   stopOwners: runtime.dispose,
+  drainProgress: runtime.drainProgress,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
   report: (error) => daemonLog.error("Shutdown did not finish cleanly.", error),
