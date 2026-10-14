@@ -41,6 +41,13 @@ export const reportInput = {
 export class ReportRefused extends Error {
 	constructor(readonly why: string) { super(`The report ${why}.`); }
 }
+
+export type RefusedAdmission = { kind: "unknown" | "stale" } | { kind: "refused"; why: string };
+export const admissionRefusal = (admission: RefusedAdmission): { why: string; marksPr: boolean } => {
+	if (admission.kind === "stale") return { why: "names a stale assignment", marksPr: false };
+	if (admission.kind === "refused") return { why: admission.why, marksPr: true };
+	return { why: "needs a known assignment", marksPr: true };
+};
 const required = (value: string | undefined, field: string): string => {
 	if (value === undefined || value === "") throw new ReportRefused(`needs \`${field}\``);
 	return value;

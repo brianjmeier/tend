@@ -28,7 +28,7 @@ import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { askIsDrawn } from "./ask-board";
-import { reportInput, reportOnto, ReportRefused } from "./report";
+import { admissionRefusal, reportInput, reportOnto, ReportRefused } from "./report";
 import { makeStore, type Sender, type Store } from "./store";
 import type { PrsDraw } from "./view";
 import type { ActionEffect } from "tend";
@@ -405,10 +405,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					});
 					const admission = standing.reportAdmission(caller.sessionId, report);
 					if (admission.kind === "unknown" || admission.kind === "stale" || admission.kind === "refused") {
-						const why = admission.kind === "stale" ? "names a stale assignment" : admission.kind === "refused" ? admission.why : "needs a known assignment";
-						await standing.actions.refuse(pr, why);
-						await tend.draw(drawOf(standing));
-						throw new ReportRefused(why);
+						const refusal = admissionRefusal(admission.kind === "refused" ? admission : { kind: admission.kind });
+						if (refusal.marksPr) {
+							await standing.actions.refuse(pr, refusal.why);
+							await tend.draw(drawOf(standing));
+						}
+						throw new ReportRefused(refusal.why);
 					}
 					if (admission.kind === "duplicate") return { accepted: true, pr };
 					await mailbox.file(caller.sessionId, report);

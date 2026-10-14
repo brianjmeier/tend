@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { HELD_SECTION, type Report } from "./memory";
-import { reportInput, reportOf, reportOnto, ReportRefused } from "./report";
+import { admissionRefusal, reportInput, reportOf, reportOnto, ReportRefused } from "./report";
 
 const HEAD = "a".repeat(40);
 
@@ -206,3 +206,11 @@ describe("the reports workers filed", () => {
 removeTemporaryDirectoriesAfterAll(async () => {
   await Promise.all(createdTemporaryDirectories.splice(0).map((directory) => removeTemporaryDirectory(directory, { recursive: true, force: true })))
 })
+
+describe("a report the station refuses", () => {
+	test("a stale report goes back to its worker alone; a malformed or unknown one marks the pull request", () => {
+		expect(admissionRefusal({ kind: "stale" })).toEqual({ why: "names a stale assignment", marksPr: false });
+		expect(admissionRefusal({ kind: "refused", why: "needs `land`" })).toEqual({ why: "needs `land`", marksPr: true });
+		expect(admissionRefusal({ kind: "unknown" })).toEqual({ why: "needs a known assignment", marksPr: true });
+	});
+});
