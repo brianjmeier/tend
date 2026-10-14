@@ -152,7 +152,31 @@ describe("a checker that cannot answer", () => {
     const pending = gate.judge(callOf("one"))
     await Promise.resolve()
     advance(CHECK_DEADLINE_MS)
-    expect(await pending).toMatchObject({ verdict: "unavailable", reason: "The checker did not answer within 2 minutes." })
+    expect(await pending).toMatchObject({ verdict: "unavailable", reason: "The checker did not answer within 45 seconds." })
+  })
+
+  test("the agent hears an unavailable checker within 45 seconds, inside the 60 seconds its tool call waits", async () => {
+    const { gate, advance } = world({ check: () => new Promise(() => {}) })
+    let answer: unknown = null
+    const pending = gate.judge(callOf("one")).then((settled) => { answer = settled })
+    await Promise.resolve()
+    advance(44_999)
+    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
+    expect(answer).toBeNull()
+    advance(1)
+    await pending
+    expect(answer).toMatchObject({ verdict: "unavailable" })
+  })
+
+  test("a call waiting behind a slow check of its session counts that wait toward its own deadline", async () => {
+    const { gate, asked, advance } = world({ check: () => new Promise(() => {}) })
+    const first = gate.judge(callOf("one"))
+    const second = gate.judge(callOf("two"))
+    await Promise.resolve()
+    advance(45_000)
+    expect(await first).toMatchObject({ verdict: "unavailable" })
+    expect(await second).toMatchObject({ verdict: "unavailable", reason: "The checker did not answer within 45 seconds." })
+    expect(asked.map((call) => call.subject)).toEqual(["one"])
   })
 })
 

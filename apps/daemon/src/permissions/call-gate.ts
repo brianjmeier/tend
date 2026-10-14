@@ -2,11 +2,11 @@ import type { AgentPermissions, GatedCall, PermissionCheck, PermissionDecider, P
 import { withDeadline } from "../runtime/deadline"
 import type { Clock } from "../runtime/timers"
 
-export const CHECK_DEADLINE_MS = 120_000
+export const CHECK_DEADLINE_MS = 45_000
 const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
 const MAX_REASON_LENGTH = 2_000
-const DEADLINE_MISSED = "The checker did not answer within 2 minutes."
+const DEADLINE_MISSED = "The checker did not answer within 45 seconds."
 const MALFORMED = "The checker answered neither { allow: true, reason } nor { allow: false, reason }."
 const REPEATED = "This exact call was already refused this turn."
 const ALLOWED_ONCE = "The person allowed this call once."
@@ -121,7 +121,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return { verdict: "unavailable", reason, text: unavailableText(call, reason) }
   }
 
-  const ask = async (call: GatedCall, permissions: AgentPermissions): Promise<GateAnswer> => {
+  const ask = async (call: GatedCall, permissions: AgentPermissions, until: number): Promise<GateAnswer> => {
     const key = keyOf(call)
     const held = passes.get(call.sessionId)
     if (held?.delete(key) === true) {
@@ -129,10 +129,12 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       return { verdict: "allowed", reason: ALLOWED_ONCE }
     }
     if (turnOf(call.sessionId).refused.includes(key)) return refuse(call, permissions, REPEATED, "repeat")
+    const remaining = until - options.clock.now()
+    if (remaining <= 0) return unavailable(call, DEADLINE_MISSED)
     const missed = new Error(DEADLINE_MISSED)
     let answer: unknown
     try {
-      answer = await withDeadline(() => options.check(permissions.checker, call), { ms: CHECK_DEADLINE_MS, timers: options.clock, expired: () => { throw missed } })
+      answer = await withDeadline(() => options.check(permissions.checker, call), { ms: remaining, timers: options.clock, expired: () => { throw missed } })
     } catch (error) {
       return unavailable(call, clamp(error instanceof Error ? error.message : String(error), MAX_REASON_LENGTH))
     }
@@ -151,8 +153,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     judge: (call) => {
       const permissions = options.permissions()
       if (permissions === undefined) return Promise.resolve(unavailable(call, "This daemon names no checker."))
+      const until = options.clock.now() + CHECK_DEADLINE_MS
       const previous = queues.get(call.sessionId) ?? Promise.resolve()
-      const judged = previous.then(() => ask(call, permissions))
+      const judged = previous.then(() => ask(call, permissions, until))
       queues.set(call.sessionId, judged.then(() => undefined, () => undefined))
       return judged
     },

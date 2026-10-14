@@ -28,7 +28,7 @@ MCP, Tend actions — by rules he can tweak.
    nothing about policy. It counts refusals per turn (a repeat of a refused call
    is refused without asking; `warnAfter` adds a warning; `stopAfter` stops the
    turn, reset when a turn begins), keeps unavailable apart from refused (never
-   counted), bounds a check at two minutes, holds Allow once, and keeps a
+   counted), bounds a check at 45 seconds — its wait in the session's queue included, so the agent hears it inside the 60 seconds its tool call waits (amended 2026-10-14) — holds Allow once, and keeps a
    500-entry journal (`permissions.checks`). The session host owns it.
 
 2. **Configuration is the agent policy's**, durable and fanned out like the
