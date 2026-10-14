@@ -5,7 +5,8 @@ import { join } from "node:path";
 
 import type { StationProps } from "tend";
 
-import { githubRunnersOf, tendIoOf, writePrsFile, type PrsTend } from "./io";
+import { githubRunnersOf, tendIoOf, writePrsFile, type Activation, type PrsTend } from "./io";
+import { activationScopeOf } from "./lib/lane-session";
 import { createRateLimitGate } from "./lib/github-budget";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import type { WorkerDelegation } from "./lib/worker-delegation";
@@ -67,6 +68,46 @@ test("a GitHub read stops its retry pause and its command the moment the pass's 
 	await expect(reading).rejects.toThrow("gh was cancelled.");
 	expect(pauses).toEqual([1_000]);
 	expect(asked).toEqual([stop.signal]);
+});
+
+test("a pass's GitHub calls carry the pass's own signal, and an action's carry its own, even while both run", async () => {
+	const pass = new AbortController();
+	const action = new AbortController();
+	const heard: { query: string; signal: AbortSignal | undefined }[] = [];
+	const passFirstCall = Promise.withResolvers<void>();
+	const passMayGoOn = Promise.withResolvers<void>();
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		sleep: async () => {},
+		runnerFor: () => ({ run: async (argv, options) => {
+			const query = argv.find((arg) => arg.startsWith("query="))!.slice("query=".length);
+			heard.push({ query, signal: options?.signal });
+			if (query === "pass one") { passFirstCall.resolve(); await passMayGoOn.promise; }
+			return { exitCode: 0, stdout: '{"data":{}}', stderr: "" };
+		} }),
+	});
+	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
+	const dir = await mkdtemp(join(tmpdir(), "tend-prs-signals-"));
+	try {
+		const { within, current } = activationScopeOf<Activation>("PRs");
+		const io = tendIoOf(settings, {} as WorkerDelegation, {} as Mailbox<Report>, current, { now: () => 0, environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf, workersStationId: "workers", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); } });
+		const activation = (signal: AbortSignal): Activation => ({ tend: {} as PrsTend, ctx: { signal } as StationProps });
+		const passing = within(activation(pass.signal), async () => {
+			await io.github.graphql("pass one", {});
+			await io.github.graphql("pass two", {});
+		});
+		await passFirstCall.promise;
+		await within(activation(action.signal), () => io.github.graphql("action", {}));
+		passMayGoOn.resolve();
+		await passing;
+		expect(heard.map(({ query, signal }) => [query, signal === pass.signal ? "pass" : signal === action.signal ? "action" : "other"])).toEqual([
+			["pass one", "pass"], ["action", "action"], ["pass two", "pass"],
+		]);
+		expect(() => current()).toThrow("outside a pass or an action");
+	} finally {
+		await rmdir(dir);
+	}
 });
 
 test("a merged PR's worker is retired as any finished session is: archived, its conversation and clone kept there", async () => {

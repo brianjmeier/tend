@@ -1,8 +1,24 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 
 import type { ProvidedSession } from "./find-or-create-session";
 import type { Said } from "./lanes/lane";
 import type { Session } from "./lanes/memory";
 import { promptSessionContinuation, sendSessionContinuation } from "./session-continuation";
+
+/** The activation of the pass or action running now: `within` binds one for
+ *  the work and everything it awaits or starts, so two runs at once each read
+ *  their own — a pass its own signal, an action its own. */
+export const activationScopeOf = <A>(store: string): { within: <R>(activation: A, work: () => R) => R; current: () => A } => {
+	const running = new AsyncLocalStorage<A>();
+	return {
+		within: (activation, work) => running.run(activation, work),
+		current: () => {
+			const activation = running.getStore();
+			if (activation === undefined) throw new Error(`The ${store} store was used outside a pass or an action.`);
+			return activation;
+		},
+	};
+};
 
 export const activationOf = <A>(store: string): { current: () => A; set: (activation: A) => void } => {
 	let latest: A | null = null;

@@ -365,8 +365,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   line, too. A drafted review from before `heldFor` reads with none.
 - **io.ts** — `Io` from Tend's seams: `gh` under the shared budget, the
   worker delegation and the sessions API, the mailbox and the ledger. The
-  store is built once, but every activation brings a fresh `ctx`, so the Io
-  reads the latest through `current`, never the one it was built with.
+  store is built once, but every pass and every action brings its own `ctx`,
+  so the Io reads the one running now through `current`: each pass and each
+  action runs `within` its own activation (`lib/lane-session.ts`), and a
+  GitHub call carries the signal of the pass or action that made it — a
+  pass's aborts when the loop stops, an action's with its activation. There
+  is no shared "latest" activation.
 - **squash.ts** — Squash from a PR's ⋯, done by the station itself in its own
   clone (slot `<station>:squash`): fetch, rebase the branch onto its base,
   squash it to one commit titled `<PR title> (#n)` and force-push it, leased
@@ -396,7 +400,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   station drew a `pr-checks` card on each conversation's `pr` board; the
   monitor reads each conversation's board once and removes that shape where
   it stands, then leaves the board alone.
-- **station.ts** — the station: the store's one activation, the loop, the
+- **station.ts** — the station: binds each pass and action to its own activation, the loop, the
   actions (`pressing` acts on the store and draws again), and the reports'
   way in. A report is accepted only for a session some PR remembers, or one
   wearing the `pr` ref every worker gets at spawn (the PR is then adopted
