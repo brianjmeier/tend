@@ -127,3 +127,40 @@ turn with a selection chip, 3 comments, a waiting station prompt),
 6. **Forks/handoffs.** A forked session's carried rows lose a station stamp
    (the record lives on the source session's shelf), so they read as your
    bubbles there. Worth carrying the records with the fork?
+
+## Brian, 2026-10-14 — rulings, as built
+
+1. **His words are his bubble.** Retrospective follow-ups relay his words
+   with their recall (`relaySaid`, revived first when the discussion rests).
+   PRs `choose` words the label through the hand like every Lead relay:
+   `(via PRs lead) <label>` when the lead picks; a subject the lead may not
+   speak for refuses the pick as it refuses his words. Backlog: a lane's
+   `instruction` keeps who said it (`Said`); his words leave the brief — the
+   spec worker hears them after it as his turn, a builder's `delegate`
+   request carries them as `instruction` and Workers prompts them right
+   after the goal. A builder's `unclear` questions (an agent's) still ride
+   the brief. "Push it." stays the station's.
+2. **Station titles.** `Speaker` station is `{stationId, title}`; the daemon
+   resolves the title from the state's station records when it stamps a row
+   (`stationTitlesOf`), so a rename shows on the next read. Records keep the
+   id only. The renderer draws `from.title`.
+3. **Forks carry marks.** Carried prefix rows (`ConversationPrefixRow`) keep
+   the `said` and `turn` stamped where they were said, in the handoff file;
+   `withSaidRows(reading, rows, carried)` keeps them for the first `carried`
+   rows. Covers forks and program switches.
+4. **Keyed by turn.** No program reports an id on its echo that Tend can read
+   (`detail` is opaque; Codex's live cursors differ from its rollout's), so a
+   turn is the n-th time its words reach this history: `spokenTurnKey(nonce
+   of the carried history, words, occurrence)`. `sendPrompt` claims the next
+   occurrence after every row and every unechoed send; a refused send and a
+   withdrawn queue give theirs back; the person's send writes `{by: person}`
+   only over a station's record that never became a row. Records keyed by the
+   words alone (alpha.105) still read as a fallback, since transcripts
+   written today carry them. Limit: a tail read past 50 000 rows drops the
+   head, and counts then start late.
+5. **Backlog activation per run.** `activationScopeOf` like PRs; the shared
+   `activationOf` is gone.
+
+Evidence: `said/rulings-desktop-light.png` (Pull Requests and Safety by
+title, the Lead's `(via PRs lead)` relay as his bubble),
+`said/rulings-desktop-light-open.png`, `said/rulings-desktop-dark-open.png`.
