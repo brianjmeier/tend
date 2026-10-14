@@ -93,9 +93,9 @@ now reads as the station's either way.
    board through the Desk (`useDeskAim().showBoard`, which aims by selector);
    a board the Desk does not hold (a station's board) names the place without
    a link.
-7. **Kit.** `MailTurn`/`MailHeading` renamed `MessageTurn`/`MessageHeading`
+7. **Kit.** `MailTurn`/`MailHeading` renamed `FoldedTurn`/`FoldedHeading`
    (icon, verb, party, gist) — one component family for mail, station, Tend
-   and comments. `data-turn="message"`. No left rule beyond the trace fold
+   and comments. `data-turn="said"`. No left rule beyond the trace fold
    rule, no caption, no countdown; the comment place is a reference chip with
    a pointer glyph.
 
@@ -164,3 +164,33 @@ turn with a selection chip, 3 comments, a waiting station prompt),
 Evidence: `said/rulings-desktop-light.png` (Pull Requests and Safety by
 title, the Lead's `(via PRs lead)` relay as his bubble),
 `said/rulings-desktop-light-open.png`, `said/rulings-desktop-dark-open.png`.
+
+## "Message from you [tend board comments] 8 comments…" on alpha.105 (2026-10-14)
+
+Brian saw a board-comment batch as `Message from you` with the raw header as
+its gist. The reader on main reads every real delivery: the six Pi and nine
+Claude Code turns on the devbox that carry `[tend board comments] N comments`
+(including his 8-comment batch, `sess-7d128ce2-4a44`, 19:11) all read back as
+`board-comments` letters.
+
+The installed build does not carry the reader. Its daemons
+(`Contents/MacOS/tend-daemon`, `Resources/tend-daemon-linux-x64.mjs`, the
+same bundle running on the devbox) still decode letters as
+`["stamp", "body"]` and hold no `board-comments` literal, and
+`sessions.transcript` answers that row with the 0521a3c0b stamp
+(`mail: {letters: [{stamp: {sender: {kind: "user"}}, body: "[tend board
+comments] 8 comments…"}]}`) — exactly the old row's look. The binaries are
+dated 13:43; the release commit `1c38946ef` was authored at 13:25 and
+rebased onto `c51f4ebcc` only when it was pushed at 13:44, so alpha.105 was
+built from the tree before the said work. The next release carries it.
+
+Hardened anyway: the letter's writer (`commentBatchMessage`,
+`commentReplyMessage`) and the mail framing's writer (`mailDeliveryText`)
+now live beside their readers in `packages/protocol`, the `chat-said`
+fixture is written by them, and tests read real-shaped batches through the
+Claude Code and Pi transcript readers. The shared row is `FoldedTurn` /
+`FoldedHeading` (`data-turn="said"`), since comments are not messages, and
+clicking a party that is plain text (a board name) opens the row.
+Evidence: `said/real-shape-desktop-light.png`,
+`said/real-shape-desktop-light-open.png`,
+`said/real-shape-desktop-dark-open.png`, `said/real-shape-narrow-dark-open.png`.
