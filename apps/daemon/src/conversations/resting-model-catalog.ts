@@ -97,7 +97,7 @@ export const startRestingModelCatalogRead = (
     })
     void pending.then(() => rawSettled.resolve(), () => rawSettled.resolve())
     return pending
-  }, { boundMs: JOIN_MS, timers })))
+  }, { boundMs: JOIN_MS, timers, overrun: "fails" })))
   fiber.addObserver(exit => {
     if (!callbackStarted) rawSettled.resolve()
     if (Exit.isSuccess(exit) && Either.isRight(exit.value)) outcome.resolve(exit.value.right)

@@ -6,7 +6,14 @@ import type { Timers } from "./timers"
 
 export type ForeignJoin =
   | "settled"
-  | { readonly boundMs: number; readonly timers: Timers; readonly work?: string }
+  | { readonly boundMs: number; readonly timers: Timers; readonly overrun: "fails" }
+  | {
+    readonly boundMs: number
+    readonly timers: Timers
+    readonly overrun: "released"
+    readonly work: string
+    readonly report: (unjoined: ForeignWorkUnjoinedError) => void
+  }
 
 export class ForeignWorkUnjoinedError extends Error {
   constructor(boundMs: number, work?: string) {
@@ -31,7 +38,9 @@ const joinWithin = (acknowledged: Promise<void>, join: ForeignJoin): Effect.Effe
       const timer = timers.setTimeout(() => {
         if (done) return
         done = true
-        resume(Effect.die(new ForeignWorkUnjoinedError(join.boundMs, join.work)))
+        if (join.overrun === "fails") { resume(Effect.die(new ForeignWorkUnjoinedError(join.boundMs))); return }
+        join.report(new ForeignWorkUnjoinedError(join.boundMs, join.work))
+        resume(Effect.void)
       }, join.boundMs)
       void acknowledged.then(() => {
         if (done) return

@@ -357,11 +357,12 @@ describe("startLoopHost", () => {
     await writer.close()
   })
 
-  test("a pass that ignores its signal is let go at the owner stop bound, and the stop names the loop", async () => {
+  test("a pass that ignores its signal is let go at the owner stop bound and logged by station, and the shutdown stays clean", async () => {
     const { writer, handle, props } = await openLoopWorld()
     const clock = testClock({ startsAt: 0 })
     const stopping = createDaemonRuntime()
-    const host = startLoopHost({ scope: stopping.scope("hosting"),
+    const logged: [string, unknown][] = []
+    startLoopHost({ scope: stopping.scope("hosting"),
       stationId: "c",
       everyMs: 30_000,
       run: () => new Promise<never>(() => {}),
@@ -369,19 +370,21 @@ describe("startLoopHost", () => {
       writer,
       stationProps: props,
       timers: clock.timers,
+      report: (message, detail) => { logged.push([message, detail]) },
     })
-    const stopped = host.stop().then(() => undefined, (error: unknown) => error)
+    let settled = false
+    const drained = stopping.dispose().then(() => { settled = true })
     await clock.whenPending((pending) => pending.includes(OWNER_STOP_BOUND_MS))
     await clock.advance(OWNER_STOP_BOUND_MS - 1)
-    let settled = false
-    void stopped.then(() => { settled = true })
     await Bun.sleep(0)
     expect(settled).toBe(false)
+    expect(logged).toEqual([])
 
     await clock.advance(1)
-    const failure = await stopped
-    expect(String(failure)).toContain(`The c loop run did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.`)
-    await expect(stopping.dispose()).rejects.toThrow("Daemon cleanup did not finish cleanly in the hosting phase.")
+    await drained
+    expect(logged.map(([message, detail]) => `${message} ${String(detail)}`)).toEqual([
+      `[tend] a loop pass ignored its stop signal and was let go: ForeignWorkUnjoinedError: The c loop run did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.`,
+    ])
     await writer.close()
   })
 

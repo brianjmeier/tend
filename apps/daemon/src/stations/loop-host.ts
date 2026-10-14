@@ -87,7 +87,13 @@ export const startLoopHost = (options: LoopHostOptions): LoopHost => {
     }
   })
 
-  const runBound = { boundMs: OWNER_STOP_BOUND_MS, timers, work: `The ${stationId} loop run` }
+  const runBound = {
+    boundMs: OWNER_STOP_BOUND_MS,
+    timers,
+    overrun: "released" as const,
+    work: `The ${stationId} loop run`,
+    report: (unjoined: Error) => reportFailure("[tend] a loop pass ignored its stop signal and was let go:", unjoined),
+  }
   const run = (): Effect.Effect<number, unknown> => foreignPromise(async (signal) => {
     try {
       await options.run(options.handle, { ...options.stationProps(), signal })

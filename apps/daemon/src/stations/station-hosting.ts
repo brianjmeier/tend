@@ -817,7 +817,7 @@ export const startStationHosting = (options: {
               (failure) => narratePrograms(next, failure),
               (error: unknown) => narratePrograms(next, `Tend could not check the station's programs: ${messageOf(error)}`),
             ),
-            { boundMs: PROGRAM_CHECK_JOIN_MS, timers },
+            { boundMs: PROGRAM_CHECK_JOIN_MS, timers, overrun: "fails" },
           ),
         )
       },

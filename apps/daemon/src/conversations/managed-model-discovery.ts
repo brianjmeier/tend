@@ -291,7 +291,7 @@ export const createModelCatalogShelf = (options: {
       }
       return false
     }
-  }, { boundMs: CLOSE_MS, timers })
+  }, { boundMs: CLOSE_MS, timers, overrun: "fails" })
   const refresh = (entry: ShelfEntry, program: AgentProgram, cwd: string) => Effect.gen(function* () {
     while (entry.runner.accepting) {
       const isLearned = yield* learn(entry, program, cwd)
