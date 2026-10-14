@@ -41,6 +41,15 @@ test("two identical sends keep one claim each", () => {
   expect(outgoing.entries()).toHaveLength(0)
 })
 
+test("pending earlier sends stay before later confirmed echoes", () => {
+  const outgoing = new OutgoingMessages(counted())
+  outgoing.add("first", "first", null, [], "queue", false)
+  outgoing.add("second", "second", null, [], "queue", false)
+  expect(outgoing.confirm("second")?.key).toBe("second")
+
+  expect(outgoing.mergeEntries([{ kind: "user", key: "second", text: "second", imageCount: 0, turn: { words: "second", blocks: [], board: null, files: [] }, local: false, entryId: "e2" }]).map(entry => entry.key)).toEqual(["first", "second"])
+})
+
 test("a witness stands alone: the words on the page never override it", () => {
   const outgoing = new OutgoingMessages(counted())
   const short = "x".repeat(4096)

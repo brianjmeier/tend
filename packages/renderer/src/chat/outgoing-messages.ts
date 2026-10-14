@@ -29,6 +29,8 @@ export type OutgoingMessage = {
   prepared?: Parameters<TendChatPort["prompt"]>[1]
 }
 
+type OrderedMessage = OutgoingMessage & { readonly order: number }
+
 const textOf = (message: OutgoingMessage): string => message.prepared?.message ?? message.text
 const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] => message.prepared?.attachments ?? message.attachments
 
@@ -38,15 +40,18 @@ const turnOfMessage = (message: OutgoingMessage): SentTurn =>
 export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string }[]
 
 export class OutgoingMessages {
-  private readonly pending = new Map<string, OutgoingMessage>()
+  private readonly pending = new Map<string, OrderedMessage>()
+  private readonly order = new Map<string, number>()
   private epoch = 0
+  private nextOrder = 0
   private remoteQueue: QueuedMessage[] = []
 
   constructor(private readonly mint: () => string) {}
 
   add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, held = false): OutgoingMessage {
-    const message: OutgoingMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch }
+    const message: OrderedMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch, order: this.nextOrder++ }
     this.pending.set(key, message)
+    this.order.set(key, message.order)
     return message
   }
 
@@ -124,7 +129,7 @@ export class OutgoingMessages {
 
   retrying(message: OutgoingMessage, error: unknown): void {
     if (message.observed) return
-    message.error = reasonOf(error)
+    void error
   }
 
   failed(message: OutgoingMessage, error: unknown): void {
@@ -167,6 +172,27 @@ export class OutgoingMessages {
       turn: turnOfMessage(message),
       local: true, entryId: null, delivery: message.delivery, deliveryError: message.error,
     }))
+  }
+
+  mergeEntries(base: readonly ChatEntry[]): ChatEntry[] {
+    const pending = this.entries()
+      .map(entry => ({ entry, order: this.order.get(entry.key) }))
+      .filter((held): held is { entry: ChatEntry; order: number } => held.order !== undefined)
+      .sort((left, right) => left.order - right.order)
+    let at = 0
+    const merged: ChatEntry[] = []
+    const flushBefore = (order: number): void => {
+      while (at < pending.length && pending[at]!.order < order) merged.push(pending[at++]!.entry)
+    }
+    for (const entry of base) {
+      if (entry.kind === "user") {
+        const order = this.order.get(entry.key)
+        if (order !== undefined) flushBefore(order)
+      }
+      merged.push(entry)
+    }
+    while (at < pending.length) merged.push(pending[at++]!.entry)
+    return merged
   }
 
   observeQueue(snapshot: QueuedSnapshot): void {

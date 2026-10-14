@@ -560,7 +560,7 @@ export const createChatController = (
       ...model,
       draft: draft.value,
       draftVersion: draft.version,
-      entries: [...(previousEpochEntries ?? [...confirmed, ...folded]), ...outgoing.entries()],
+      entries: outgoing.mergeEntries(previousEpochEntries ?? [...confirmed, ...folded]),
       live: liveTail(),
       queued: outgoing.queue(),
     }

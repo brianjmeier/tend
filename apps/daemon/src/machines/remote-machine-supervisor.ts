@@ -343,7 +343,7 @@ export const createRemoteMachineSupervisor = (options: {
   ), closeAdmission)
 
   return {
-    currentClient: () => adoptedClient,
+    currentClient: () => disconnectedSince === undefined ? adoptedClient : undefined,
     linkGeneration: () => linkGeneration,
     connect: () => {
       if (stopped) return Promise.resolve(undefined)

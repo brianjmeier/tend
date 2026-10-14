@@ -993,6 +993,8 @@ export const createRemoteStationCoordinator = (options: {
       readonly supervisor: RemoteMachineSupervisor
     }
   >()
+  const currentHostedClient = (hosted: HostedStation): DaemonChannelClient | undefined =>
+    machines.get(hosted.machine.id)?.supervisor.currentClient()
   const viewSources = new Map<string, string>()
   const sourceIntents = new Map<string, number>()
   const refusedActivations = new Map<string, { readonly machineId: string; readonly fingerprint: string; readonly detail: string }>()
@@ -1318,7 +1320,7 @@ export const createRemoteStationCoordinator = (options: {
       : supervisorFor(declaration.machine)
     const hosted = stations.get(stationId)
     if (!ownership.wasRetired(generation)) {
-      const client = hosted?.client ?? (await managed.supervisor.connect())
+      const client = (hosted === undefined ? undefined : currentHostedClient(hosted)) ?? (await managed.supervisor.connect())
       if (stopped || !current() || client === undefined) return false
       const fingerprint = removalFingerprint(
         stationId,
@@ -1857,8 +1859,10 @@ export const createRemoteStationCoordinator = (options: {
         fingerprint: expectedFingerprint,
         transferDigest: hosted.transferDigest,
       }
+      const client = currentHostedClient(hosted)
+      if (client === undefined) throw new MachineUnavailable({ machineId: hosted.machine.id })
       const receipt = decodeActivation(
-        await hosted.client.rpc("host.activate", {
+        await client.rpc("host.activate", {
           machineId: hosted.machine.id,
           stationId,
           fingerprint: expectedFingerprint,
@@ -1891,7 +1895,7 @@ export const createRemoteStationCoordinator = (options: {
         if (!historicalCompletion) throw noUpdate(stationId)
         if (retainedInvocationId !== undefined) {
           decodeActivation(
-            await hosted.client.rpc("host.activate", {
+            await client.rpc("host.activate", {
               invocationId: retainedInvocationId,
               acknowledgeAnswer: true,
             }, { signal }),
@@ -1911,7 +1915,7 @@ export const createRemoteStationCoordinator = (options: {
       if (confirmedDeclaration !== declaration) throw noUpdate(stationId)
       if (retainedInvocationId !== undefined) {
         decodeActivation(
-          await hosted.client.rpc("host.activate", {
+          await client.rpc("host.activate", {
             invocationId: retainedInvocationId,
             acknowledgeAnswer: true,
           }, { signal }),
@@ -1939,6 +1943,8 @@ export const createRemoteStationCoordinator = (options: {
     publicationReceipt: (stationId, fingerprint, invocationId) => admit(async signal => {
       const hosted = stations.get(stationId), declaration = ownership.get(stationId)
       if (!hosted || !declaration || hosted.syncedFingerprint !== fingerprint) throw noUpdate(stationId)
+      const client = currentHostedClient(hosted)
+      if (client === undefined) throw new MachineUnavailable({ machineId: hosted.machine.id })
       const generation: RemoteActivationGeneration = { stationId, machineId: hosted.machine.id, sourceDirectory: hosted.directory,
         sourceName: hosted.directoryName, fingerprint, transferDigest: hosted.transferDigest }
       const decode = (value: unknown) => {
@@ -1949,12 +1955,12 @@ export const createRemoteStationCoordinator = (options: {
         return { fingerprint, revision: activation.revision, machine: hosted.machine.id, viewStatus: value.viewStatus as "absent" | "built" | "failed" }
       }
       const publication = await options.issuePublication?.(hosted.machine.id, stationId, fingerprint)
-      const receipt = decode(await hosted.client.rpc("host.activate", { machineId: hosted.machine.id, stationId, fingerprint,
+      const receipt = decode(await client.rpc("host.activate", { machineId: hosted.machine.id, stationId, fingerprint,
         transferDigest: hosted.transferDigest, publicationReceipt: true, invocationId, retainAnswer: true,
         ...(publication === undefined ? {} : { publication }) }, { signal }))
       if (stopped || ownership.get(stationId) !== declaration) throw noUpdate(stationId)
       if (!(await ownership.confirm(generation)) || !ownership.isCurrentGeneration(generation)) throw noUpdate(stationId)
-      const acknowledged = decode(await hosted.client.rpc("host.activate", { invocationId, acknowledgeAnswer: true }, { signal }))
+      const acknowledged = decode(await client.rpc("host.activate", { invocationId, acknowledgeAnswer: true }, { signal }))
       if (stopped || ownership.get(stationId) !== declaration || JSON.stringify(acknowledged) !== JSON.stringify(receipt)) throw noUpdate(stationId)
       hosted.activeFingerprint = fingerprint
       machineActivationCommitted(hosted.machine.id)
@@ -1963,7 +1969,7 @@ export const createRemoteStationCoordinator = (options: {
     }, async () => { throw noUpdate(stationId) }),
     clientForStation: (stationId) => {
       const hosted = stations.get(stationId)
-      if (hosted !== undefined) return hosted.client
+      if (hosted !== undefined) return currentHostedClient(hosted)
       const machineId = ownership.get(stationId)?.machine.id
       return machineId === undefined
         ? undefined

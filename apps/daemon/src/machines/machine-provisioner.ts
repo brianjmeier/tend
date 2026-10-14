@@ -132,6 +132,10 @@ export type ManagedPersistentPhonePreparation = Readonly<{
   phoneState: "inert" | "existing"
 }>
 
+type ManagedPersistentSnapshot = Omit<ManagedPersistentPhonePreparation, "phoneState"> & Readonly<{
+  needsRecovery?: true
+}>
+
 export type Convergence = Readonly<{ from: string; to: string }>
 
 export type RemoteDaemonProvisioner = {
@@ -1094,7 +1098,7 @@ export const createRemoteDaemonProvisioner = (options: {
   let stopping: Promise<void> | undefined
   let stopped = false
   let retainedMaintenanceFailure: unknown
-  let managedPersistent: Omit<ManagedPersistentPhonePreparation, "phoneState"> | undefined
+  let managedPersistent: ManagedPersistentSnapshot | undefined
   const lifetimeAbort = new AbortController()
   const stoppedCancellation = new StoppedCancellation()
   const raceLifetimeFirstOutcome = async <T>(
@@ -1171,6 +1175,27 @@ export const createRemoteDaemonProvisioner = (options: {
       machineId: options.connection.id,
       socketPath: options.localSocketPath,
       ...(adoptedSkew === undefined ? {} : { skew: adoptedSkew }),
+    }
+  }
+  const reconnectManagedPersistent = async (prepared: ManagedPersistentSnapshot): Promise<RemoteDaemonChannel | undefined> => {
+    try {
+      await raceLifetime(() => options.connection.ensureMaster(lifetimeAbort.signal))
+      await provePersistentRemoteDaemonAdoption({
+        service: prepared.service,
+        expectedActiveIdentity: prepared.activeIdentity,
+        expectedHealth: {
+          buildId: options.buildId,
+          generation: deriveArtifactGeneration(
+            prepared.activeIdentity.runtimeDigest,
+            prepared.activeIdentity.bundleDigest,
+          ),
+        },
+      }, directRunRemote)
+      if (managedPersistent !== prepared) throw unavailable(options.connection.id)
+      return forwardDaemon(prepared.service.daemon.socket.path)
+    } catch (error) {
+      if (isStoppedCancellation(error)) throw error
+      return undefined
     }
   }
 
@@ -3042,7 +3067,8 @@ export const createRemoteDaemonProvisioner = (options: {
             },
           })
           managedPersistent = { service: launch, activeIdentity: desiredAdoption.activeIdentity,
-            artifactDescriptor: (await readDesiredArtifact()).descriptor }
+            artifactDescriptor: (await readDesiredArtifact()).descriptor,
+            ...(activation.maintenanceFailure === undefined ? {} : { needsRecovery: true as const }) }
           if (activation.maintenanceFailure !== undefined) {
             report(
               `[tend] remote active-generation cleanup failed on "${options.connection.id}":`,
@@ -3357,9 +3383,13 @@ export const createRemoteDaemonProvisioner = (options: {
       const startedAt = now()
       scope.runFork(Effect.uninterruptible(Effect.promise(async () => {
         try {
-          const channel = await convergeDeployment()
+          const prepared = managedPersistent
+          const reconnected = prepared === undefined || prepared.needsRecovery === true
+            ? undefined
+            : await reconnectManagedPersistent(prepared)
+          const channel = reconnected ?? await convergeDeployment()
           await downgrades.noteRemoteBuild(channel.skew?.remoteBuildId ?? options.buildId)
-          log.info(`Deployed the Tend daemon to ${label} in ${now() - startedAt} ms.`)
+          log.info(`${reconnected === undefined ? "Deployed" : "Reconnected"} the Tend daemon to ${label} in ${now() - startedAt} ms.`)
           current.outcome = { channel }
           completion.resolve(channel)
         } catch (error) {

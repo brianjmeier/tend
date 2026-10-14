@@ -316,6 +316,7 @@ function Connected({
   const sessionId = session.id
   const alive = session.alive
   const surfaceActive = active !== false
+  const stationReconnecting = station.frame?.kind === "reconnecting"
   const authoritativeModel = useChatModel(controller)
   const mintId = useMintId()
   const editing = editOwnerFor(controller)
@@ -1097,7 +1098,7 @@ function Connected({
 
   const identity = { sessionId, epoch: model.epoch }
   const activityFacts = { ...identity, ...(model.busy === null ? { status: "running" as const } : { status: "busy" as const, word: model.busy }) }
-  const leaf = busy || (hasWordsOnTheWay && alive) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
+  const leaf = !stationReconnecting && (busy || (hasWordsOnTheWay && alive)) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   const strip = (...nodes: readonly ReactNode[]): ReactNode => <div className={cx("pt-2 @container", phone && "px-4")}>
     {nodes.length === 1 ? nodes[0] : <div data-strip-row="" className="grid items-start gap-x-3 @xl:grid-cols-2">{nodes.map((node, index) => <div key={index} className="min-w-0">{node}</div>)}</div>}
@@ -1197,7 +1198,7 @@ function Connected({
   if (drawer === undefined || drawer.open || seenEntries.current === 0) seenEntries.current = model.entries.length
   const unseen = Math.max(0, model.entries.length - seenEntries.current)
   const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
-  const loading = !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
+  const loading = !stationReconnecting && !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
   const asks: readonly ConversationAskRequest[] = [
     ...model.pendingRequests,
@@ -1345,12 +1346,14 @@ function Connected({
           Drop to attach
         </div>
       ) : null}
-      {lost ? (
+      {lost || stationReconnecting ? (
         <Banner tone="lost" {...(model.connection === "lost" ? { onRetry: () => void client.retry().catch((error: unknown) => toast(reasonOf(error, "Tend could not reconnect"))) } : {})}>
           {model.exit !== null
             ? `The agent exited (${model.exit.code ?? "?"}) ${(model.exit.reason ?? "").slice(-200)}`
             : model.connection === "over"
               ? "This conversation left the board"
+              : stationReconnecting
+                ? "Reconnecting to this machine…"
               : "The connection dropped — reconnecting"}
         </Banner>
       ) : null}

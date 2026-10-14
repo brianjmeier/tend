@@ -6,6 +6,7 @@ import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 let runtime: DaemonRuntime
 let expectedRuntimeFailure: unknown
 beforeRuntime(() => { runtime = createDaemonRuntime(); expectedRuntimeFailure = undefined })
@@ -2802,6 +2803,171 @@ test("a rejected initial ownership write publishes no remote claim and an exact 
   expect(merger.current().stations.map(({ id }) => id)).toEqual(["workers"])
   expect(calls).toEqual(["host.sync", "host.activate"])
   await coordinator.stop()
+})
+
+test("a hosted station stops exposing its stale client after the machine stream parks", async () => {
+  const streamRelease = Promise.withResolvers<void>()
+  let streamStarted = false
+  const client: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name, input) => {
+      if (name === "host.sync") return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: null }
+      return { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+    },
+    view: async () => "",
+    readSnapshots: async () => {
+      streamStarted = true
+      await streamRelease.promise
+      throw new StreamObjectError("resource-limit", "stream parked")
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    gateway: {
+      resolve: async () => ({ id: "brian@dev.internal", label: "dev-brian", deployDaemon: async () => client, wrapAttach: command => command }),
+      stop: async () => {},
+    },
+    merger,
+    collectFiles: async () => [...transferredFiles],
+  })
+
+  await coordinator.syncStation({
+    directoryName: "workers-home",
+    directory: "/stations/workers-home",
+    stationId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "terminal-v1",
+    carries: [],
+    fingerprint: "fp-1",
+  })
+  expect(coordinator.clientForStation("workers")).toBe(client)
+  expect(coordinator.clientForMachine("brian@dev.internal")).toBe(client)
+  for (let turn = 0; !streamStarted && turn < 20; turn += 1) await Bun.sleep(0)
+  expect(streamStarted).toBe(true)
+
+  streamRelease.resolve()
+  for (let turn = 0; coordinator.clientForMachine("brian@dev.internal") !== undefined && turn < 20; turn += 1) await Bun.sleep(0)
+
+  expect(coordinator.clientForMachine("brian@dev.internal")).toBeUndefined()
+  expect(coordinator.clientForStation("workers")).toBeUndefined()
+  await coordinator.stop()
+})
+
+const parkedRetirementWorld = async (reconnect: "client" | "unavailable" = "client") => {
+  const parkedError = new StreamObjectError("resource-limit", "stream parked")
+  const staleClientUsed = new Error("stale client used for retirement")
+  const staleStreamParked = Promise.withResolvers<void>()
+  let staleClientMustNotBeUsed = false
+  let deployments = 0
+  const calls: Array<{ client: string; name: string; input: Record<string, unknown> }> = []
+  const answer = (name: string, input: Record<string, unknown>) => name === "host.sync"
+    ? { fingerprint: input.fingerprint, transferDigest: input.transferDigest, activeFingerprint: input.removed === true ? "fp-1" : null }
+    : { fingerprint: input.fingerprint, transferDigest: input.transferDigest, revision: 1 }
+  const staleClient: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name, input) => {
+      if (staleClientMustNotBeUsed) throw staleClientUsed
+      calls.push({ client: "stale", name, input })
+      return answer(name, input)
+    },
+    view: async () => "",
+    readSnapshots: async ({ onOpen }) => {
+      onOpen({ daemonInstanceId: "daemon-stale", streamId: "stream-stale" })
+      staleStreamParked.resolve()
+      throw parkedError
+    },
+  }
+  const reconnectedClient: DaemonChannelClient = {
+    openConversationStream: async () => { throw new Error("no conversation stream in this fixture") },
+    rpc: async (name, input) => {
+      calls.push({ client: "reconnected", name, input })
+      return answer(name, input)
+    },
+    view: async () => "",
+    readSnapshots: async ({ signal }) => {
+      await new Promise<void>((resolve) =>
+        signal?.addEventListener("abort", () => resolve(), { once: true }),
+      )
+    },
+  }
+  const coordinator = createRemoteStationCoordinator({ clock: testClock({ startsAt: 0 }), log: { info: () => {} }, randomId: testIds(0), runtime, carries: carryOwnerWithoutTrees(),
+    gateway: {
+      resolve: async () => ({
+        id: "brian@dev.internal",
+        label: "dev-brian",
+        deployDaemon: async () => {
+          deployments += 1
+          if (deployments > 1 && reconnect === "unavailable") throw new MachineUnavailable({ machineId: "brian@dev.internal" })
+          return deployments === 1 ? staleClient : reconnectedClient
+        },
+        wrapAttach: (command) => command,
+      }),
+      stop: async () => {},
+    },
+    merger: createSnapshotMerger({ local: empty }),
+    collectFiles: async () => [...transferredFiles],
+  })
+  await coordinator.syncStation({
+    directoryName: "workers-home",
+    directory: "/stations/workers-home",
+    stationId: "workers",
+    title: "Workers",
+    host: "dev-brian",
+    terminalId: "fake", carries: [],
+    fingerprint: "fp-1",
+  })
+  await staleStreamParked.promise
+  staleClientMustNotBeUsed = true
+  for (let turn = 0; coordinator.clientForMachine("brian@dev.internal") !== undefined && turn < 20; turn += 1) await Bun.sleep(0)
+  await expect(coordinator.connectForMachine("brian@dev.internal")).rejects.toBe(parkedError)
+  calls.length = 0
+  return { coordinator, calls, deployments: () => deployments }
+}
+
+test("removing a station after a parked stream retires through a reconnected client", async () => {
+  const world = await parkedRetirementWorld()
+
+  await expect(world.coordinator.removeStation("workers")).resolves.toBe(true)
+
+  expect(world.deployments()).toBe(2)
+  expect(world.calls).toEqual([
+    {
+      client: "reconnected",
+      name: "host.sync",
+      input: {
+        machineId: "brian@dev.internal",
+        stationId: "workers",
+        fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+        transferDigest: digestEncodedStationTransferFiles([]),
+        removed: true,
+      },
+    },
+    {
+      client: "reconnected",
+      name: "host.activate",
+      input: {
+        machineId: "brian@dev.internal",
+        stationId: "workers",
+        fingerprint: expect.stringMatching(/^[0-9a-f]{64}$/),
+        transferDigest: digestEncodedStationTransferFiles([]),
+      },
+    },
+  ])
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  await world.coordinator.stop()
+})
+
+test("releasing a station after a parked stream drops the pin when reconnect is unavailable", async () => {
+  const world = await parkedRetirementWorld("unavailable")
+
+  await expect(world.coordinator.releaseStation("workers")).resolves.toBeUndefined()
+
+  expect(world.deployments()).toBe(2)
+  expect(world.calls).toEqual([])
+  expect(world.coordinator.ownershipClaims()).toEqual([])
+  expect(world.coordinator.machineForStation("workers")).toBeUndefined()
+  await world.coordinator.stop()
 })
 
 test("a rejected replacement ownership write preserves the exact durable generation and projection until retry", async () => {

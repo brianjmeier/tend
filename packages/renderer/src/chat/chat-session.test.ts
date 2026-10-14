@@ -613,7 +613,8 @@ describe("the chat controller", () => {
     w.flush()
     const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: 'The machine "dev-brian" is unreachable.' })
+    expect(userRows(w)[0]).toMatchObject({ delivery: "sending" })
+    expect(userRows(w)[0]!.deliveryError).toBeUndefined()
     await w.until(sending)
     expect(userRows(w)[0]).toMatchObject({ delivery: "accepted", text: "keep my words" })
     expect(userRows(w)[0]!.deliveryError).toBeUndefined()
@@ -633,13 +634,35 @@ describe("the chat controller", () => {
     w.flush()
     const sending = w.controller.prompt("keep my words", null)
     await new Promise(resolve => setTimeout(resolve, 0))
-    expect(userRows(w)[0]).toMatchObject({ delivery: "sending", deliveryError: "lost response" })
+    expect(userRows(w)[0]).toMatchObject({ delivery: "sending" })
+    expect(userRows(w)[0]!.deliveryError).toBeUndefined()
     w.emit({ kind: "progress", revision: 2, event: { kind: "item", item: user("keep my words") } })
     w.flush()
     await w.until(sending)
     expect(userRows(w)).toMatchObject([{ text: "keep my words", local: false }])
     expect(w.prompts).toHaveLength(1)
     w.controller.stop()
+  })
+
+  test("a later echo cannot jump ahead of an earlier retrying send", async () => {
+    const w = world({
+      deliveryRetryDelayMs: 60_000,
+      prompt: async (input) => { if (input.message === "first") throw new Error('The machine "dev-brian" is unreachable.') },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const first = w.controller.prompt("first", null).catch(error => error)
+    await new Promise(resolve => setTimeout(resolve, 0))
+    await w.controller.prompt("second", null)
+    w.emit(snapshotAt(2, [user("second")]))
+    w.flush()
+
+    expect(userRows(w).map(row => row.text)).toEqual(["first", "second"])
+    expect(userRows(w).map(row => row.local)).toEqual([true, false])
+    expect(userRows(w)[0]).toMatchObject({ delivery: "sending" })
+    expect(userRows(w)[0]!.deliveryError).toBeUndefined()
+    w.controller.stop()
+    await first
   })
 
   test("stop() ends a ladder's wait at once", async () => {

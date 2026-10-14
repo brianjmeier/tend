@@ -162,12 +162,12 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
   }
 }
 
-const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
+const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
   const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }) } }
-  const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }) }
+  const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }), ...(options.stationFrame === undefined ? {} : { frame: options.stationFrame }) }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
     { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
@@ -567,7 +567,7 @@ describe("the composer", () => {
     expect(prompt.recall).not.toBe(words.trim())
   })
 
-  test("a failed send says Retrying… with its reason and lands on the transcript's echo, while a newer draft stays editable", async () => {
+  test("a transiently failed send stays calm and lands on the transcript's echo, while a newer draft stays editable", async () => {
     const delivery = Promise.withResolvers<void>()
     let sends = 0
     const { view } = mount({ status: "idle", items: [] }, {
@@ -579,12 +579,12 @@ describe("the composer", () => {
     expect(document.activeElement).toBe(field(view))
     fireEvent.input(field(view), { target: { value: "my next thought" } })
     delivery.reject(new Error('The machine "dev-brian" is unreachable.'))
-    await waitFor(() => expect(view.getByText("Retrying…")).toBeDefined())
-    expect(view.getByText('The machine "dev-brian" is unreachable.')).toBeDefined()
+    await waitFor(() => expect(view.getByText("Sending…")).toBeDefined())
+    expect(view.queryByText('The machine "dev-brian" is unreachable.')).toBeNull()
     expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
     expect(field(view).value).toBe("my next thought")
     act(() => pushProgress("s1", 2, { kind: "item", item: user("first message") }))
-    await waitFor(() => expect(view.queryByText("Retrying…")).toBeNull())
+    await waitFor(() => expect(view.queryByText("Sending…")).toBeNull())
     expect(view.getAllByText("first message")).toHaveLength(1)
     expect(sends).toBe(1)
     expect(field(view).value).toBe("my next thought")
@@ -2240,6 +2240,16 @@ describe("the composer's one live-work indicator", () => {
     pushSnapshot("s1", { status: "idle", revision: 3, items: [user("go"), say("done")] })
     await waitFor(() => expect(view.container.querySelector("[data-tail-loader]")).toBeNull())
     expect((view.container.querySelector("[data-transcript]") as HTMLElement).textContent).not.toMatch(/\bworking\b/)
+  })
+
+  test("a reconnecting station shows reconnecting instead of the running leaf", async () => {
+    const { view } = mount(
+      { status: "running", revision: 1, items: [user("go")] },
+      { stationFrame: { kind: "reconnecting", detail: "dev-brian is reconnecting" } },
+    )
+    await waitFor(() => expect(view.getByText("Reconnecting to this machine…")).toBeDefined())
+    expect(view.container.querySelector("[data-tail-loader]")).toBeNull()
+    expect(view.queryByText("Floating downstream")).toBeNull()
   })
 })
 

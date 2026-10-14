@@ -379,6 +379,22 @@ test("ordinary fresh managed SSH converges once to an inert persistent service w
   expect(fake.calls.filter(call => call.argv[3] === "tend-user-service-install")).toHaveLength(1)
 })
 
+test("an exact managed persistent service reconnects by proving health and reopening the forward", async () => {
+  const { fake, provisioner } = freshManagedFixture()
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+  fake.calls.splice(0)
+  fake.forwards.splice(0)
+
+  await expect(provisioner.deploy()).resolves.toMatchObject({ machineId: fake.connection.id })
+
+  expect(fake.forwards).toHaveLength(1)
+  expect(fake.calls.some(call => call.argv[0] === "uname")).toBe(false)
+  expect(fake.calls.some(call => call.argv.includes("tend-user-home-probe"))).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-preflight")).toBe(false)
+  expect(fake.calls.some(call => call.argv[3] === "tend-active-generation-proof")).toBe(true)
+  expect(fake.calls.some(call => call.argv[0] === "curl")).toBe(true)
+})
+
 test("a deploy asked for while Tend is switching builds is refused before it touches the machine", async () => {
   const { fake } = freshManagedFixture()
   let lease = true
