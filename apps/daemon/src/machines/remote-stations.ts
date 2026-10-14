@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 import { foreignPromise } from "../runtime/foreign-work"
 import type { DaemonChannelClient } from "../transport/daemon-channel-client"
-import { createDaemonChannelClient } from "../transport/daemon-channel-client"
+import { createDaemonChannelClient, type ForwardTransport } from "../transport/daemon-channel-client"
 import type { ViewStore } from "../stations/station-view-store"
 import {
   decodeLinuxArtifactDescriptor,
@@ -728,7 +728,12 @@ export const createSshMachineGateway = (options: {
         )
         throw error
       }
-      const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>) => ({
+      const roundTrip = async (signal: AbortSignal): Promise<void> => {
+        const answered = await connection.runRemote(["true"], { signal })
+        if (answered.exitCode !== 0) throw unavailable(connection.id)
+      }
+      const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>): ForwardTransport => ({
+        roundTrip,
         snapshot: recovery.snapshot,
         report: (generation: number) => {
           void recovery

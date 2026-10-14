@@ -365,9 +365,16 @@ const fingerprintPattern = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/
 const DAEMON_REQUEST_TIMEOUT_MS = 5_000
 const HOST_ACTIVATION_TIMEOUT_MS = 5 * 60_000
 const INDEPENDENT_DEADLINES_TO_PROBE = 3
+const ROUND_TRIP_DEADLINES = 3
 const BULK_DEADLINES_TO_RETIRE = 2
 const IDLE_READ_TIMEOUT_MS = 5 * 60_000
 const CHANNEL_DEADLINE = new Error("the channel request timed out")
+
+export type ForwardTransport = {
+  snapshot(): number
+  report(generation: number): void
+  roundTrip(signal: AbortSignal): Promise<void>
+}
 
 export const createDaemonChannelClient = (options: {
   readonly socketPath: string
@@ -376,10 +383,7 @@ export const createDaemonChannelClient = (options: {
   readonly streamObjectBudget?: StreamObjectBudget
   readonly requestTimeoutMs?: number
   readonly idleReadTimeoutMs?: number
-  readonly transportFailure?: {
-    snapshot(): number
-    report(generation: number): void
-  }
+  readonly transportFailure?: ForwardTransport
   readonly report?: Report
   readonly timers: Timers
   readonly now: () => number
@@ -387,10 +391,7 @@ export const createDaemonChannelClient = (options: {
   readonly bulk?: {
     readonly socketPath: string
     open(): Promise<() => void>
-    readonly transportFailure?: {
-      snapshot(): number
-      report(generation: number): void
-    }
+    readonly transportFailure?: ForwardTransport
   }
 }): DaemonChannelClient => {
   const report = reporterOf(options.report)
@@ -454,6 +455,7 @@ export const createDaemonChannelClient = (options: {
   let successEpoch = 0
   let reportedDeadlineGeneration: number | undefined
   let consecutiveDeadlines: { generation: number; count: number } | undefined
+  let slowDaemonGeneration: number | undefined
 
   const resetDeadlineEvidence = (generation: number | undefined): void => {
     if (generation === undefined || options.transportFailure?.snapshot() !== generation) return
@@ -575,15 +577,12 @@ export const createDaemonChannelClient = (options: {
     }
   }
 
-  const probeForward = async (signal: AbortSignal): Promise<boolean> => {
+  const roundTripBoundMs = requestTimeoutMs * ROUND_TRIP_DEADLINES
+  const transportRoundTrips = async (transport: ForwardTransport, signal: AbortSignal): Promise<boolean> => {
     try {
-      await bounded(signal, async probeSignal => {
-        const response = await fetchUnix("http://tend.local/v1/health", { unix: options.socketPath, signal: probeSignal })
-        await responseText(response, probeSignal, 4 * 1024)
-      })
+      await bounded(signal, roundTripSignal => transport.roundTrip(roundTripSignal), roundTripBoundMs)
       return true
-    } catch (error) {
-      if (error instanceof DaemonStreamCleanupError) report(`[tend] the health probe of "${options.machineId}" could not release its response:`, error)
+    } catch {
       return false
     }
   }
@@ -621,19 +620,26 @@ export const createDaemonChannelClient = (options: {
       await running.promise
       if (deadlineEvidence !== evidence || callerSignal?.aborted || options.transportFailure?.snapshot() !== generation) return
     }
+    const transport = options.transportFailure
+    if (transport === undefined) return
     const completed = Promise.withResolvers<void>()
     const probe: DeadlineProbe = { generation, controller: new AbortController(), promise: completed.promise }
     const epoch = successEpoch
     const signal = callerSignal === undefined ? probe.controller.signal : AbortSignal.any([callerSignal, probe.controller.signal])
     deadlineProbe = probe
     try {
-      const answered = await probeForward(signal)
-      if (signal.aborted || successEpoch !== epoch || options.transportFailure?.snapshot() !== generation) return
-      if (answered) resetDeadlineEvidence(generation)
-      else {
+      const answered = await transportRoundTrips(transport, signal)
+      if (signal.aborted || successEpoch !== epoch || transport.snapshot() !== generation) return
+      if (answered) {
+        if (slowDaemonGeneration !== generation) {
+          slowDaemonGeneration = generation
+          report(`[tend] requests to "${options.machineId}" missed their deadlines while its transport answered a round trip; the remote daemon is slow, so transport generation ${generation} stays.`)
+        }
+        resetDeadlineEvidence(generation)
+      } else {
         deadlineEvidence = undefined
         reportedDeadlineGeneration = generation
-        report(`[tend] the forward of "${options.machineId}" did not answer a health probe after independent request deadlines; retiring transport generation ${generation}.`)
+        report(`[tend] the transport of "${options.machineId}" did not complete a round trip within ${roundTripBoundMs} ms after independent request deadlines; retiring transport generation ${generation}.`)
         reportTransportFailure(generation)
       }
     } finally {

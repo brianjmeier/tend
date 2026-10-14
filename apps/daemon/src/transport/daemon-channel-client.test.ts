@@ -232,7 +232,7 @@ test("forwarded conversation source failure retires the captured transport gener
   const reports: number[] = []
   const { runtime, owner, client } = forwardedConversation(async () => new Response(body, {
     headers: { "content-type": "application/x-ndjson" },
-  }), { transportFailure: { snapshot: () => generation, report: value => { reports.push(value) } } })
+  }), { transportFailure: { roundTrip: async () => {}, snapshot: () => generation, report: value => { reports.push(value) } } })
   const stream = await client.openConversationStream("remote", owner)
   const reader = stream.getReader()
   try {
@@ -258,7 +258,7 @@ test("forwarded conversation root cancellation does not diagnose its shared read
     signal = init.signal ?? undefined
     signal?.addEventListener("abort", () => source.error(new DOMException("read aborted", "AbortError")), { once: true })
     return new Response(body, { headers: { "content-type": "application/x-ndjson" } })
-  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } } })
+  }, { transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: value => { reports.push(value) } } })
   const stream = await client.openConversationStream("remote", owner)
   const reader = stream.getReader()
   const reading = reader.read()
@@ -303,7 +303,7 @@ test("forwarded conversation header acquisition retains the five-second abort bu
     return new Promise<Response>((_resolve, reject) => {
       signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
     })
-  }, { transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, timers: clock.timers })
+  }, { transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: value => { reports.push(value) } }, timers: clock.timers })
   try {
     let settled = false
     const opening = client.openConversationStream("remote", owner).finally(() => { settled = true })
@@ -357,6 +357,7 @@ test("a speakable remote RPC refusal crosses intact while transport and malforme
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
+      roundTrip: async () => {},
       snapshot: () => 7,
       report: (generation) => {
         transportFailures.push(generation)
@@ -417,6 +418,7 @@ test("a slow RPC times out without dropping a concurrent conversation or the nex
     machineId: "brian@dev.internal",
     timers: clock.timers,
     transportFailure: {
+      roundTrip: async () => {},
       snapshot: () => 7,
       report: generation => {
         reports.push(generation)
@@ -469,7 +471,7 @@ test("ordinary RPC and view deadlines do not retire an accepted silent channel",
   const transportFailures: number[] = []
   const client = createDaemonChannelClient({ now: clock.now, timers: clock,
     socketPath: "/tmp/silent-channel.sock", machineId: "brian@dev.internal", requestTimeoutMs: 20,
-    transportFailure: { snapshot: () => 7, report: generation => { transportFailures.push(generation) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: generation => { transportFailures.push(generation) } },
     fetch: async url => new Response(new ReadableStream({
       pull() { if (++readers === 2) accepted.resolve() },
     }, { highWaterMark: 0 }), { headers: { "content-type": String(url).includes("/views/") ? "text/javascript" : "application/json" } }),
@@ -497,7 +499,7 @@ test("a real Unix socket reset still reports transport failure", async () => {
   const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath,
     machineId: "brian@dev.internal",
-    transportFailure: { snapshot: () => 7, report: generation => { reports.push(generation) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: generation => { reports.push(generation) } },
   })
   try {
     await expect(client.rpc("host.sync", {})).rejects.toBeInstanceOf(MachineUnavailable)
@@ -540,6 +542,7 @@ test("caller cancellation aborts an ordinary request before its internal deadlin
     machineId: "brian@dev.internal",
     requestTimeoutMs: 10_000,
     transportFailure: {
+      roundTrip: async () => {},
       snapshot: () => 7,
       report: (generation) => {
         transportFailures.push(generation)
@@ -576,6 +579,7 @@ test("RPC and view body-read failures retire the exact transport generation", as
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
+      roundTrip: async () => {},
       snapshot: () => 7,
       report: (generation) => {
         transportFailures.push(generation)
@@ -607,6 +611,7 @@ test("caller cancellation during an RPC body read does not retire the transport"
     socketPath: "/tmp/remote.sock",
     machineId: "brian@dev.internal",
     transportFailure: {
+      roundTrip: async () => {},
       snapshot: () => 7,
       report: (generation) => {
         transportFailures.push(generation)
@@ -1703,7 +1708,7 @@ test("the board stream's header fetch is bounded without retiring the transport 
   let signal: AbortSignal | undefined
   const client = createDaemonChannelClient({ now: clock.now, timers: clock,
     socketPath: "/tmp/remote.sock", machineId: "brian@dev.internal", requestTimeoutMs: 20,
-    transportFailure: { snapshot: () => 3, report: value => { reports.push(value) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 3, report: value => { reports.push(value) } },
     fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
       signal = init.signal ?? undefined
       signal?.addEventListener("abort", () => reject(signal?.reason), { once: true })
@@ -1727,7 +1732,7 @@ test("the forwarded conversation stream's silence is bounded: the idle bound end
   const reports: number[] = []
   const { runtime, owner, client } = forwardedConversation(async () => new Response(body, { headers: { "content-type": "application/x-ndjson" } }), {
     timers: clock, now: clock.now,
-    transportFailure: { snapshot: () => 7, report: value => { reports.push(value) } }, idleReadTimeoutMs: 20,
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: value => { reports.push(value) } }, idleReadTimeoutMs: 20,
   })
   const stream = await client.openConversationStream("remote", owner)
   const reader = stream.getReader()
@@ -1807,7 +1812,7 @@ test("machine seal read deadline drains the response body without retiring the t
   let cancelled = 0
   const reported: number[] = []
   const client = createDaemonChannelClient({ now: clock.now, timers: clock, socketPath: "/tmp/private-machine.sock", machineId: machineSealRequest.machineId, requestTimeoutMs: 5,
-    transportFailure: { snapshot: () => 17, report: generation => { reported.push(generation) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 17, report: generation => { reported.push(generation) } },
     fetch: async () => new Response(new ReadableStream({ pull() { accepted.resolve() }, cancel() { cancelled++ } }, { highWaterMark: 0 }), { headers: { "content-type": "application/json" } }),
   })
   const reading = client.readMachineSealBinding!(machineSealRequest).catch(error => error)
@@ -1820,27 +1825,35 @@ test("machine seal read deadline drains the response body without retiring the t
 const deadlineFixture = () => {
   const clock = testClock({ startsAt: 0 })
   const reports: number[] = []
+  const logged: string[] = []
   const paths: string[] = []
   const probeSignals: AbortSignal[] = []
   const healthyPaths = new Set<string>()
   const partialPaths = new Set<string>()
   let generation = 7
-  let health: "silent" | "answered" | "failed" | "partial" = "silent"
+  let transport: "silent" | "answered" | "failed" = "silent"
   const client = createDaemonChannelClient({
     socketPath: "/tmp/deadline-recovery.sock", machineId: "brian@dev.internal",
     requestTimeoutMs: 20, timers: clock.timers, now: clock.now,
-    report: () => {},
-    transportFailure: { snapshot: () => generation, report: value => { reports.push(value) } },
+    report: line => { logged.push(line) },
+    transportFailure: {
+      snapshot: () => generation,
+      report: value => { reports.push(value) },
+      roundTrip: async signal => {
+        probeSignals.push(signal)
+        if (transport === "answered") return
+        if (transport === "failed") throw new Error("diagnostic round trip failed")
+        await new Promise<void>((_resolve, reject) => {
+          if (signal.aborted) reject(signal.reason)
+          else signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
     fetch: async (url, init) => {
       const path = new URL(String(url)).pathname
       paths.push(path)
       const signal = init.signal ?? undefined
-      if (path === "/v1/health") {
-        if (signal) probeSignals.push(signal)
-        if (health === "answered") return Response.json({ status: "ready" })
-        if (health === "failed") throw new Error("diagnostic fetch failed")
-        if (health === "partial") return new Response(new ReadableStream())
-      } else if (healthyPaths.has(path)) return Response.json({ ok: true })
+      if (healthyPaths.has(path)) return Response.json({ ok: true })
       if (partialPaths.has(path)) return new Response(new ReadableStream(), { headers: { "content-type": path === "/v1/board/stream" ? "application/x-ndjson" : "application/json" } })
       return new Promise<Response>((_resolve, reject) => {
         if (signal?.aborted) reject(signal.reason)
@@ -1851,7 +1864,7 @@ const deadlineFixture = () => {
   const start = (name: string, signal?: AbortSignal) => client.rpc(name, {}, { signal }).catch(error => error)
   const fail = async (names: string[]) => {
     const pending = names.map(name => start(name))
-    await clock.advance(40)
+    await clock.advance(80)
     const failures = await Promise.all(pending)
     for (const failure of failures) {
       expect(failure).toBeInstanceOf(MachineUnavailable)
@@ -1859,10 +1872,39 @@ const deadlineFixture = () => {
     }
     return failures
   }
-  const probes = () => paths.filter(path => path === "/v1/health").length
-  return { clock, client, reports, paths, probeSignals, healthyPaths, partialPaths, start, fail, probes,
-    health: (value: typeof health) => { health = value }, generation: (value: number) => { generation = value } }
+  const probes = () => probeSignals.length
+  return { clock, client, reports, logged, paths, probeSignals, healthyPaths, partialPaths, start, fail, probes,
+    transport: (value: typeof transport) => { transport = value }, generation: (value: number) => { generation = value } }
 }
+
+test("a remote daemon that misses independent deadlines while its transport round-trips keeps its transport", async () => {
+  const world = deadlineFixture()
+  world.transport("answered")
+  await world.fail(["sessions.archived", "boards.present", "sessions.agentInfo"])
+  expect(world.probes()).toBe(1)
+  expect(world.paths).not.toContain("/v1/health")
+  expect(world.reports).toEqual([])
+  expect(world.logged.filter(line => line.includes("the remote daemon is slow"))).toHaveLength(1)
+  await world.fail(["sessions.archived", "boards.present", "reports.list"])
+  expect(world.probes()).toBe(2)
+  expect(world.reports).toEqual([])
+  expect(world.logged.filter(line => line.includes("the remote daemon is slow"))).toHaveLength(1)
+  expect(world.clock.pending()).toEqual([])
+})
+
+test("the transport round trip gets three request deadlines before it retires the generation", async () => {
+  const world = deadlineFixture()
+  const pending = ["sessions.archived", "boards.present", "tools"].map(name => world.start(name))
+  await world.clock.advance(20)
+  expect(world.probes()).toBe(1)
+  await world.clock.advance(59)
+  expect(world.reports).toEqual([])
+  await world.clock.advance(1)
+  await Promise.all(pending)
+  expect(world.reports).toEqual([7])
+  expect(world.logged.some(line => line.includes("did not complete a round trip within 60 ms"))).toBe(true)
+  expect(world.clock.pending()).toEqual([])
+})
 
 test("independent unary deadlines probe a wedged forward and retire only its captured generation once", async () => {
   const world = deadlineFixture()
@@ -1874,13 +1916,16 @@ test("independent unary deadlines probe a wedged forward and retire only its cap
   expect(world.clock.pending()).toEqual([])
 })
 
-test("partial unary replies do not clear deadline evidence and a partial health reply cannot prove recovery", async () => {
+test("partial unary replies do not clear deadline evidence", async () => {
   const world = deadlineFixture()
-  world.health("partial")
+  const pending: Promise<unknown>[] = []
   for (const name of ["sessions.archived", "boards.present", "tools"]) {
     world.partialPaths.add(`/v1/rpc/${name}`)
-    await world.fail([name])
+    pending.push(world.start(name))
+    await world.clock.advance(20)
   }
+  await world.clock.advance(60)
+  expect((await Promise.all(pending)).every(error => error instanceof MachineUnavailable)).toBe(true)
   expect(world.probes()).toBe(1)
   expect(world.reports).toEqual([7])
   expect(world.clock.pending()).toEqual([])
@@ -1910,7 +1955,7 @@ test("one slow call and repeated deadlines on one endpoint do not probe or retir
 
 test("a healthy forward probe clears suspicion and preserves the original application deadlines", async () => {
   const world = deadlineFixture()
-  world.health("answered")
+  world.transport("answered")
   await world.fail(["sessions.archived", "boards.present", "tools"])
   expect(world.probes()).toBe(1)
   expect(world.reports).toEqual([])
@@ -1946,7 +1991,7 @@ test("concurrent independent deadlines join one bounded forward probe", async ()
   await world.clock.advance(20)
   expect(world.probes()).toBe(1)
   expect(world.reports).toEqual([])
-  await world.clock.advance(20)
+  await world.clock.advance(60)
   const failures = await Promise.all(pending)
   expect(failures.every(error => error instanceof MachineUnavailable && error.reason === "deadline")).toBe(true)
   expect(world.reports).toEqual([7])
@@ -1959,7 +2004,7 @@ test("a stale failed forward probe never retires the replacement generation", as
   await world.clock.advance(20)
   expect(world.probes()).toBe(1)
   world.generation(8)
-  await world.clock.advance(20)
+  await world.clock.advance(60)
   await Promise.all(pending)
   expect(world.reports).toEqual([])
   await world.fail(["sessions.archived", "boards.present", "tools"])
@@ -2003,9 +2048,9 @@ test("expired unary deadline evidence does not trigger a forward probe", async (
 
 test("a rejected forward probe preserves every original RPC deadline", async () => {
   const world = deadlineFixture()
-  world.health("failed")
+  world.transport("failed")
   const failures = await world.fail(["sessions.archived", "boards.present", "tools"])
-  expect(failures.every(error => !String(error).includes("diagnostic fetch failed"))).toBe(true)
+  expect(failures.every(error => !String(error).includes("diagnostic round trip failed"))).toBe(true)
   expect(world.reports).toEqual([7])
   expect(world.clock.pending()).toEqual([])
 })
@@ -2030,27 +2075,27 @@ test("a hosted activation has time to build its station and view beyond a contro
   expect(clock.pending()).toEqual([])
 })
 
-test("a forward probe joins cancellation of its partial response before retiring the transport", async () => {
+test("a round trip joins its own cancellation before retiring the transport", async () => {
   const clock = testClock({ startsAt: 0 })
   const release = Promise.withResolvers<void>()
   const reports: number[] = []
   let releasing = false
   const client = createDaemonChannelClient({
     socketPath: "/tmp/probe-release.sock", machineId: "remote", requestTimeoutMs: 20, timers: clock.timers, now: clock.now, report: () => {},
-    transportFailure: { snapshot: () => 7, report: generation => { reports.push(generation) } },
-    fetch: async (url, init) => {
-      if (String(url).endsWith("/v1/health")) return new Response(new ReadableStream({
-        cancel() { releasing = true; return release.promise },
-      }))
-      return new Promise<Response>((_resolve, reject) => {
-        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
-      })
+    transportFailure: {
+      snapshot: () => 7, report: generation => { reports.push(generation) },
+      roundTrip: signal => new Promise<void>((_resolve, reject) => {
+        signal.addEventListener("abort", () => { releasing = true; void release.promise.then(() => reject(signal.reason)) }, { once: true })
+      }),
     },
+    fetch: async (_url, init) => new Promise<Response>((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+    }),
   })
   const pending = ["tools", "boards.present", "sessions.archived"].map(name => client.rpc(name, {}).catch(error => error))
   let settled = false
   const completed = Promise.all(pending).then(value => { settled = true; return value })
-  await clock.advance(40)
+  await clock.advance(80)
   expect(releasing).toBe(true)
   expect(settled).toBe(false)
   expect(reports).toEqual([])
@@ -2081,15 +2126,22 @@ test("hosted activation remains bounded and honors a caller's shorter deadline",
 
 test("successor deadlines wait for old probe custody and start only one new-generation probe", async () => {
   const clock = testClock({ startsAt: 0 })
-  const oldReply = Promise.withResolvers<Response>()
+  const oldReply = Promise.withResolvers<void>()
   const reports: number[] = []
   let generation = 7
   let probes = 0
   const client = createDaemonChannelClient({
     socketPath: "/tmp/probe-generations.sock", machineId: "remote", requestTimeoutMs: 20, timers: clock.timers, now: clock.now, report: () => {},
-    transportFailure: { snapshot: () => generation, report: value => { reports.push(value) } },
-    fetch: async (url, init) => {
-      if (String(url).endsWith("/v1/health") && ++probes === 1) return oldReply.promise
+    transportFailure: {
+      snapshot: () => generation, report: value => { reports.push(value) },
+      roundTrip: signal => {
+        if (++probes === 1) return oldReply.promise
+        return new Promise<void>((_resolve, reject) => {
+          signal.addEventListener("abort", () => reject(signal.reason), { once: true })
+        })
+      },
+    },
+    fetch: async (_url, init) => {
       return new Promise<Response>((_resolve, reject) => {
         if (init.signal?.aborted) reject(init.signal.reason)
         else init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
@@ -2103,10 +2155,10 @@ test("successor deadlines wait for old probe custody and start only one new-gene
   const next = ["tools", "boards.present", "sessions.archived", "source-publications.references"].map(name => client.rpc(name, {}).catch(error => error))
   await clock.advance(20)
   expect(probes).toBe(1)
-  oldReply.resolve(Response.json({ status: "ready" }))
+  oldReply.resolve()
   await new Promise(resolve => setImmediate(resolve))
   expect(probes).toBe(2)
-  await clock.advance(20)
+  await clock.advance(60)
   await Promise.all([...old, ...next])
   expect(probes).toBe(2)
   expect(reports).toEqual([8])
@@ -2121,11 +2173,11 @@ test("a bulk-lane call opens its own forward and a reset there retires only the 
   let bulkResets = true
   const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
     socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", report: () => {},
-    transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
     bulk: {
       socketPath: "/tmp/interactive.bulk.sock",
       open: async () => { opens += 1; return () => {} },
-      transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
+      transportFailure: { roundTrip: async () => {}, snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
     },
     fetch: async (url, init) => {
       sockets.push({ socket: init.unix, path: new URL(String(url)).pathname })
@@ -2201,11 +2253,11 @@ test("a second consecutive upload deadline retires the bulk generation, an answe
   let answers = false
   const client = createDaemonChannelClient({
     socketPath: "/tmp/interactive.sock", machineId: "brian@dev.internal", timers: clock.timers, now: clock.now, report: () => {},
-    transportFailure: { snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 3, report: generation => { interactiveReports.push(generation) } },
     bulk: {
       socketPath: "/tmp/interactive.bulk.sock",
       open: async () => () => {},
-      transportFailure: { snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
+      transportFailure: { roundTrip: async () => {}, snapshot: () => 11, report: generation => { bulkReports.push(generation) } },
     },
     fetch: async (_url, init) => {
       if (answers) return Response.json({ ok: true })

@@ -1308,7 +1308,14 @@ and foreground callers share the same retirement/start promises. A retirement
 whose process exit cannot be proved remains latched as a terminal custody
 failure; no duplicate report may open a successor around it. Unary response-body
 reset and deadline failures report through the same generation fence, while an
-explicit caller cancellation does not count as transport evidence.
+explicit caller cancellation does not count as transport evidence. Deadlines on
+three requests to at least two endpoints within six request deadlines only
+raise suspicion: the forward is retired when an SSH round trip over the same
+master (`true`, answered by `sshd`, never by the remote daemon) does not finish
+within three request deadlines. A remote daemon that is slow — a thrashing
+machine, a handler doing discovery inline — therefore keeps its transport and
+its calls keep failing as `deadline` until it answers; only a link that cannot
+carry a round trip is redialled.
 Conversation readers retry at 250 ms, 500 ms, 1 s, 2 s, 4 s, 8 s, then 15 s;
 the last transcript remains visible and the lost banner appears only on the
 seventh consecutive failure. A fresh snapshot clears the streak. The remote
