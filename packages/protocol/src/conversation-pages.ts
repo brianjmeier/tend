@@ -27,12 +27,6 @@ export const ATTACHMENT_MANIFEST_HEADER = "[tend attachments]"
 
 export const MAIL_DELIVERY_HEADER = "[tend mail]"
 
-export const deliveredMail = (text: string): string | undefined => {
-  if (!text.startsWith(MAIL_DELIVERY_HEADER)) return undefined
-  const at = text.indexOf("\n")
-  return at < 0 ? "" : text.slice(at + 1).replace(/^\n+/, "")
-}
-
 export type MailHeader = {
   readonly from: string
   readonly via: string | null
@@ -61,9 +55,9 @@ const parsedHeader = (line: string): MailHeader | null => {
   }
 }
 
-export type DeliveredMessage = { readonly header: MailHeader | null; readonly body: string }
+type DeliveredMessage = { readonly header: MailHeader | null; readonly body: string }
 
-export const deliveredMessages = (mail: string): readonly DeliveredMessage[] => {
+const deliveredMessages = (mail: string): readonly DeliveredMessage[] => {
   const messages: { header: MailHeader | null; lines: string[] }[] = []
   let previous = ""
   for (const line of mail.split("\n")) {
@@ -76,6 +70,50 @@ export const deliveredMessages = (mail: string): readonly DeliveredMessage[] => 
   return messages
     .map(({ header, lines }) => ({ header, body: lines.join("\n").replace(/\n+$/, "") }))
     .filter((message) => message.header !== null || message.body.length > 0)
+}
+
+export type MailSender =
+  | { readonly kind: "session"; readonly name: string }
+  | { readonly kind: "station"; readonly stationId: string }
+  | { readonly kind: "user" }
+
+export type MailStamp = {
+  readonly sender: MailSender
+  readonly via: string | null
+  readonly tags: readonly string[]
+  readonly revision: number
+}
+
+export type MailLetter = { readonly stamp: MailStamp | null; readonly body: string }
+
+/** Coordination mail Tend spoke into a conversation, read back from the
+ *  daemon's own framing: one letter per message, each with its stamp. */
+export type DeliveredMail = { readonly letters: readonly MailLetter[] }
+
+const senderOf = (from: string): MailSender => {
+  if (from === "the user") return { kind: "user" }
+  if (from.startsWith("station ")) return { kind: "station", stationId: from.slice("station ".length) }
+  return { kind: "session", name: from.slice("session ".length) }
+}
+
+const letterOf = ({ header, body }: DeliveredMessage): MailLetter => ({
+  stamp: header === null ? null : { sender: senderOf(header.from), via: header.via, tags: header.tags, revision: header.revision },
+  body,
+})
+
+const deliveriesIn = (text: string): readonly string[] => {
+  const lines = text.split("\n")
+  const starts = lines.flatMap((line, index) =>
+    line.startsWith(MAIL_DELIVERY_HEADER) && (index === 0 || lines[index - 1] === "") ? [index] : [])
+  return starts.map((start, at) => lines.slice(start + 1, at + 1 < starts.length ? starts[at + 1] : lines.length).join("\n"))
+}
+
+/** The daemon's reading of a turn it framed as mail; undefined for a turn
+ *  that does not open with Tend's mail line. Mail held and joined into one
+ *  turn reads back as every letter, in order. */
+export const readMail = (text: string): DeliveredMail | undefined => {
+  if (!text.startsWith(MAIL_DELIVERY_HEADER)) return undefined
+  return { letters: deliveriesIn(text).flatMap((mail) => deliveredMessages(mail.replace(/^\n+/, "")).map(letterOf)) }
 }
 
 export type AttachedFile = {

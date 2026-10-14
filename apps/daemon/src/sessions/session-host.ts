@@ -103,7 +103,7 @@ import {
   RESERVED_SETTINGS,
   settingOf,
   withItems,
-  withSentTurns,
+  withSaidRows,
   type ConversationRow,
   type ConversationState,
 } from "../conversations/conversation-state"
@@ -1680,7 +1680,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             conversationCustody.readRestingTranscript(run, programAtHand(stationId, run.program).program?.transport),
             writer.files.sentTurns(input.id),
           ])
-        const rows = withSentTurns(turns, read)
+        const rows = withSaidRows(turns, read)
         if (!scope.accepting) throw new Error("The session host is closed.")
         const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").run
         source = conversationCustody?.transcript(input.id)

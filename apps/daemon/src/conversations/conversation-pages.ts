@@ -16,6 +16,7 @@ import {
   type ConversationPageEntry,
   type ConversationRead,
   type ConversationTimeline,
+  type DeliveredMail,
 } from "../../../../packages/protocol/src/conversation-pages"
 import {
   textOfItem,
@@ -156,6 +157,20 @@ const previewFacts = (
     ...(omittedBytes > 0 || omittedLines > 0 ? { omitted: { bytes: omittedBytes, lines: omittedLines } } : {}),
     ...(whole === "" ? {} : { fingerprint: textFingerprint(whole) }),
     ...(submitted === undefined ? {} : { submittedFingerprint: textFingerprint(submitted) }),
+  }
+}
+
+/** An oversized mail row ships its letters under the same head budget as
+ *  its text: every stamp whole, the bodies cut in order. */
+export const mailPreviewOf = (mail: DeliveredMail, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES): DeliveredMail => {
+  let left = budget
+  return {
+    letters: mail.letters.map((letter) => {
+      const bytes = new TextEncoder().encode(letter.body)
+      const kept = bytes.subarray(0, Math.max(0, left))
+      left -= kept.byteLength
+      return kept.byteLength === bytes.byteLength ? letter : { ...letter, body: new TextDecoder().decode(kept) }
+    }),
   }
 }
 
@@ -351,6 +366,7 @@ export const createConversationPager = (
         item: source.item,
         ...(source.cursor === undefined ? {} : { cursor: source.cursor }),
         ...(source.turn === undefined ? {} : { turn: source.turn }),
+        ...(source.mail === undefined ? {} : { mail: source.mail }),
       }
       if (row.byteLength > CONVERSATION_MESSAGE_PREVIEW_BYTES) {
         metadata.content = {
@@ -358,7 +374,7 @@ export const createConversationPager = (
           byteLength: row.byteLength,
         }
         const shaped = previewOf(source.item)
-        shipped = { ...shipped, item: shaped.item, preview: shaped.preview }
+        shipped = { ...shipped, item: shaped.item, preview: shaped.preview, ...(source.mail === undefined ? {} : { mail: mailPreviewOf(source.mail) }) }
       }
       const cost = byteLen(shipped) + byteLen(metadata) + 64
       if (used + cost > CONVERSATION_PAGE_BYTES - 4096) break

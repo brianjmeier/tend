@@ -170,6 +170,7 @@ export const STATION_VIEW_MODULES: Readonly<
     "LinkedCard",
     "Loader",
     "LOADER_SIZES",
+    "MailHeading",
     "MailTurn",
     "Menu",
     "ContextMenu",

@@ -5,8 +5,10 @@ import {
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
   CONVERSATION_WIDGET_MAX_COUNT,
   CONVERSATION_WIDGETS_MAX_BYTES,
+  readMail,
   recordedTurnKey,
   type ConversationWidget,
+  type DeliveredMail,
   type SentTurn,
 } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationSummary } from "../state/state-document"
@@ -28,24 +30,40 @@ export type ConversationRow = {
   readonly item: ConversationItem
   readonly cursor?: string
   readonly turn?: SentTurn
+  readonly mail?: DeliveredMail
 }
 
 export type HeardEvent = Exclude<ConversationEvent, { kind: "item" }> | ({ readonly kind: "item" } & ConversationRow)
 
 export type SentTurns = ReadonlyMap<string, SentTurn>
 
-export const withSentTurn = (turns: SentTurns, row: ConversationRow): ConversationRow => {
-  if (row.item.role !== "user") return row
-  const turn = turns.get(recordedTurnKey(textOfItem(row.item)))
-  return turn === undefined ? row : { ...row, turn }
+/** Who spoke a user row, as Tend knows it: mail Tend framed carries its
+ *  letters and is never the person's turn; the person's own turn carries
+ *  the parts Tend kept when it was sent. A program never stamps either. */
+export const withSaid = (turns: SentTurns, row: ConversationRow): ConversationRow => {
+  const { mail: _claimed, ...unstamped } = row
+  if (row.item.role !== "user") return unstamped
+  const text = textOfItem(row.item)
+  const mail = readMail(text)
+  if (mail !== undefined) {
+    const { turn: _turn, ...words } = unstamped
+    return { ...words, mail }
+  }
+  const turn = turns.get(recordedTurnKey(text))
+  return turn === undefined ? unstamped : { ...unstamped, turn }
 }
 
-export const withSentTurns = (turns: SentTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
-  rows.map((row) => withSentTurn(turns, row))
+export const withSaidRows = (turns: SentTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
+  rows.map((row) => withSaid(turns, row))
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 
-export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string }
+export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string; readonly mail?: DeliveredMail }
+
+export const withQueuedMail = ({ delivery, message }: ConversationQueued): ConversationQueued => {
+  const mail = readMail(message)
+  return mail === undefined ? { delivery, message } : { delivery, message, mail }
+}
 
 export const RESERVED_SETTINGS = Object.freeze({
   model: "model",

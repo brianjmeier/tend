@@ -943,10 +943,17 @@ sentinel line (`[tend mail]`, `conversation-pages.ts`) and opens each message
 with one header line built from its stamped author and metadata —
 `from session s · via workers/reply · tags workers/answer · message 7`
 (`mailHeaderLine`; tags print prefixed by the station that declared them) —
-never from the body. The transcript reads the same line back
-(`deliveredMessages`) and shows each body separately under the accent
-**Messages** label with one muted `from · via · tag` line beneath it, never in
-the user's right-aligned turn and with no fork pencil. Metadata is stamped in
+never from the body. The daemon alone reads that framing back (`readMail`):
+`withSaid` stamps a user row, and `withQueuedMail` a queue entry, with
+`mail: { letters }` — each letter's sender, via, tags, message number and
+body — and drops any `mail` a program sent. The renderer draws only from that
+stamp: one folded trace row per letter on the agent's side (`MailTurn`:
+sender chip and first line, the whole body when opened, `waiting` while
+queued), never the user's right-aligned turn, no fork pencil, no Queued or
+Steer. Mail is never the person's prompt: it sets no `lastPromptAt`, joins no
+recall history, is never withdrawn into the composer, and held mail drains in
+turns of its own, apart from the person's held words. A `sessions.send` tool
+call draws its heading as the same row's sending side. Metadata is stamped in
 one place, `session-mail.ts`, from the path a send came by (wire, station
 closure, or action and its caller) and the station's declared `mail` tags and
 relations (ADR `2026-10-01-mail-metadata.md`); every send names its

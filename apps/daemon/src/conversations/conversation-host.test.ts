@@ -22,6 +22,7 @@ import { createDurableDocument } from "../state/durable-document"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { CONVERSATION_RETIRED_MAX, isConfiguredAgentSession, mapConversationRun, projectSnapshot, type ConversationSummary, type SessionRecord, type StateDocument } from "../state/state-document"
 import { createMachineFileStore, type MachineFileStore } from "../machines/machine-files"
+import { MAIL_DELIVERY_HEADER } from "../../../../packages/protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES, HANDOFF_ACKNOWLEDGEMENT, HANDOFF_FROM_SOURCE, HANDOFF_REQUEST, compactOnTarget, type AgentChoice, type FallbackRules, type HandoffStrategy, type UsageLimit, type AgentProgram, type ChildTransport, type ConversationAskRequest, type ConversationEvent, type ConversationItem, type ConversationTransport, type TranscriptRootsInput } from "../../../../packages/tend/src/index"
 import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi, piSessionFileOf, piTransport } from "../../../../packages/tend/src/agents"
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
@@ -970,6 +971,21 @@ describe("the conversation host", () => {
     await expect(host.withdraw(id, "from an agent")).rejects.toThrow(/only your own/i)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: from an agent") ? true : undefined, "the mail after the turn")
+    expect(said(host, id)).not.toContain("You said: mine")
+  })
+
+  test("withdraw never hands Tend's mail from the program's own queue to the composer: it stays queued and is delivered after", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Program queue", program: fakeProgram, prompt: "ask me" })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
+    await host.prompt(id, { recall: null, message: "mine", delivery: "steer" })
+    await host.deliverMail(id, framed, "steer")
+    await until(() => host.transcript(id)?.queue.length === 2 ? true : undefined, "the program's queue")
+    expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: null, attachments: [] }] })
+    await until(() => host.transcript(id)?.queue.map(row => row.message).join() === framed ? true : undefined, "the mail still queued")
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("PR #12 is green.") ? true : undefined, "the mail after the turn")
     expect(said(host, id)).not.toContain("You said: mine")
   })
 
@@ -2062,6 +2078,34 @@ describe("the conversation host", () => {
     expect(recordOf(denied.writer, refusedId)?.lastPromptAt).toBeUndefined()
   })
 
+  test("mail spoken into a conversation is not the person's prompt: no prompt stamp, no recall history", async () => {
+    const stampClock = testClock({ startsAt: 1_700_000_000_000 })
+    const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
+    const { id } = await host.spawnInto("workers", { displayName: "Mailed", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue"), "review the PR")
+    expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
+    expect(host.transcript(id)?.sent).toEqual([])
+    const mailRow = host.transcript(id)!.items.find(row => row.item.role === "user")
+    expect(mailRow?.mail).toEqual({ letters: [{ stamp: { sender: { kind: "user" }, via: null, tags: [], revision: 1 }, body: "review the PR" }] })
+    expect(mailRow?.turn).toBeUndefined()
+    await host.rest(id)
+  })
+
+  test("framed mail waiting for a turn to end carries its letters in the queue", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Busy", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
+    const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
+    await host.deliverMail(id, framed, "queue")
+    expect(host.transcript(id)?.queue).toEqual([{
+      delivery: "queue",
+      message: framed,
+      mail: { letters: [{ stamp: { sender: { kind: "station", stationId: "prs" }, via: null, tags: [], revision: 4 }, body: "PR #12 is green." }] },
+    }])
+    await host.rest(id)
+  })
+
   test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Switched reviewer", program: fakeProgram })
@@ -3104,7 +3148,7 @@ describe("the second program through the same host", () => {
     await until(() => said(host, id).includes("You said: steer that falls back") ? true : undefined, "the queued mail")
   })
 
-  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers them together", async () => {
+  test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers each voice as its own turn", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     expect(host.canSteer(id)).toBe(false)
@@ -3124,7 +3168,7 @@ describe("the second program through the same host", () => {
 
     await until(() => said(host, id).includes("third held") && host.transcript(id)?.status === "idle" ? true : undefined, "the held turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item))
-    expect(users.filter(text => text.includes("held"))).toEqual(["first held\n\nsecond held\n\nthird held"])
+    expect(users.filter(text => text.includes("held"))).toEqual(["first held", "second held", "third held"])
     expect(host.transcript(id)?.queue).toEqual([])
   })
 

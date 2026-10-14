@@ -45,7 +45,7 @@ import {
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
-import { BOARD_FILE_NAME, ConversationReadFailure, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
+import { BOARD_FILE_NAME, ConversationReadFailure, readMail, sentTurnKey, sentTurnOf, type ConversationReadFailureCode } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
 import { createInterface } from "node:readline"
 import { Transform, type Readable } from "node:stream"
@@ -99,8 +99,9 @@ import {
   withContinueAction,
   withEffortSetting,
   withRequestAnswered,
-  withSentTurn,
-  withSentTurns,
+  withSaid,
+  withSaidRows,
+  withQueuedMail,
   withStop,
   type ConversationKeptFacts,
   type HeardEvent,
@@ -1648,7 +1649,7 @@ export const createConversationHost = (options: {
       }
       return "incomplete"
     }
-    entry.state = withItems(entry.state, withSentTurns(entry.turns, canonicalRows(entry.prefix, read.rows, envelopeOf(entry))))
+    entry.state = withItems(entry.state, withSaidRows(entry.turns, canonicalRows(entry.prefix, read.rows, envelopeOf(entry))))
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry)
     return "replaced"
@@ -1672,8 +1673,8 @@ export const createConversationHost = (options: {
       : event
 
   const heardOf = (entry: Running, event: ConversationEvent): HeardEvent => {
-    if (event.kind === "queue") return { ...event, queued: [...event.queued, ...heldQueueOf(entry.sessionId)] }
-    if (event.kind === "item") return { kind: "item", ...withSentTurn(entry.turns, event) }
+    if (event.kind === "queue") return { ...event, queued: [...event.queued.map(withQueuedMail), ...heldQueueOf(entry.sessionId)] }
+    if (event.kind === "item") return { kind: "item", ...withSaid(entry.turns, event) }
     if (event.kind === "request" && event.ask.timeoutMs !== undefined) {
       armAskExpiry(entry, event.ask.requestId, event.ask.timeoutMs)
       return { ...event, ask: { ...event.ask, expiresAt: new Date(now() + event.ask.timeoutMs).toISOString() } }
@@ -1797,7 +1798,7 @@ export const createConversationHost = (options: {
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
       if (event.kind === "status") markedRunning.delete(entry)
-      if (event.kind === "queue") entry.programQueue = event.queued
+      if (event.kind === "queue") entry.programQueue = event.queued.map(withQueuedMail)
       if (event.kind === "limit") {
         entry.heardLimit = graverLimit(entry.heardLimit, event.limit)
         entry.isTurnRefused = entry.isTurnRefused === true || event.isTurnRefused === true
@@ -1905,7 +1906,7 @@ export const createConversationHost = (options: {
       state: {
         ...initialConversationState(input.epoch, input.draft, input.transport.deliveries, input.sent),
         status: "idle",
-        items: withSentTurns(turns, input.prefix ?? []),
+        items: withSaidRows(turns, input.prefix ?? []),
       },
       turns,
       transcriptReadGeneration: 0,
@@ -2196,7 +2197,7 @@ export const createConversationHost = (options: {
         await seed(entry)
         writeSummaryReported(entry)
         if (input.prompt !== undefined && input.prompt !== "") {
-          const outcome = await sendPrompt(entry, { kind: "prompt", message: input.prompt, delivery: "start" })
+          const outcome = await sendPrompt(entry, { kind: "prompt", message: input.prompt, delivery: "start" }, "person")
           if (outcome.kind === "refused") speakably(`The conversation refused its first prompt: ${outcome.message}.`)
         }
       }, [() => takeChild(entry), () => removeRecord()])
@@ -2800,12 +2801,13 @@ export const createConversationHost = (options: {
         hold(live, { from: "person", message: input.message, recall: input.recall, ...(input.attachments === undefined ? {} : { attachments: input.attachments }), doesCarry: true, told: UNTOLD })
         return
       }
-      const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true)
+      const outcome = await promptLive(live, { ...input, delivery: plan.delivery }, true, "person")
       if (hasStartedTurn(outcome)) live.lastPrompt = { message: input.message, ...(input.attachments === undefined ? {} : { attachments: input.attachments }) }
     })
   }
 
-  type HeldPrompt = { readonly from: "person" | "mail"; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
+  type Voice = "person" | "mail"
+  type HeldPrompt = { readonly from: Voice; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()
   const acting = new Map<string, number>()
@@ -2819,7 +2821,7 @@ export const createConversationHost = (options: {
   }
 
   const heldQueueOf = (id: string): ConversationQueued[] =>
-    (held.get(id) ?? []).map(prompt => ({ delivery: "queue", message: prompt.message }))
+    (held.get(id) ?? []).map(prompt => withQueuedMail({ delivery: "queue", message: prompt.message }))
 
   const showHeld = (entry: Running): void => {
     entry.state = { ...entry.state, revision: entry.state.revision + 1, queue: [...entry.programQueue, ...heldQueueOf(entry.sessionId)] }
@@ -2861,8 +2863,10 @@ export const createConversationHost = (options: {
         await withGate(id, async () => {
           const standing = held.get(id) ?? []
           if (standing.length === 0 || !canDrain(entry)) return
-          const count = firstTurnOf(standing.map(prompt => ({ message: prompt.message, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits)
-          const taken = standing.slice(0, count)
+          const voiceChanges = standing.findIndex(prompt => prompt.from !== standing[0]!.from)
+          const oneVoice = voiceChanges === -1 ? standing : standing.slice(0, voiceChanges)
+          const count = firstTurnOf(oneVoice.map(prompt => ({ message: prompt.message, attachments: prompt.attachments ?? [] })), entry.transport.promptLimits)
+          const taken = oneVoice.slice(0, count)
           const { words, file } = await joinedOf(id, taken)
           if (!taken.every(prompt => (held.get(id) ?? []).includes(prompt)) || !canDrain(entry)) {
             if (file !== undefined) await machineFiles.discard(file)
@@ -2871,7 +2875,7 @@ export const createConversationHost = (options: {
           held.set(id, (held.get(id) ?? []).filter(prompt => !taken.includes(prompt)))
           showHeld(entry)
           entry.isTurnOver = false
-          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry))
+          const outcome = await promptLive(entry, { ...words, delivery: "start", recall: null }, taken.some(prompt => prompt.doesCarry), taken[0]!.from)
             .catch((error: unknown) => {
               noteOn(id, `The held messages could not be sent: ${messageOf(error)}`)
               return undefined
@@ -2914,7 +2918,11 @@ export const createConversationHost = (options: {
     const taken = message === null ? own : [own[at]!]
     held.set(id, standing.filter(prompt => !taken.includes(prompt)))
     showHeld(entry)
-    const spoken = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
+    const fromProgram = message === null && entry.programQueue.length > 0 ? await withdrawOwn(entry) : []
+    const spoken = fromProgram.filter(words => readMail(words) === undefined)
+    for (const mail of fromProgram.filter(words => readMail(words) !== undefined)) {
+      hold(entry, { from: "mail", message: mail, recall: null, doesCarry: true, told: UNTOLD })
+    }
     return { withdrawn: [
       ...spoken.map(words => ({ message: words, recall: null, attachments: [] })),
       ...taken.map(prompt => ({ message: prompt.message, recall: prompt.recall, attachments: [...(prompt.attachments ?? [])] })),
@@ -2953,6 +2961,7 @@ export const createConversationHost = (options: {
     live: Running,
     input: { readonly message: string; readonly attachments?: readonly UploadedFile[]; readonly delivery: "start" | MessageDelivery; readonly recall: string | null },
     doesCarry: boolean,
+    voice: Voice,
   ): Promise<CommandOutcome> => {
     const id = live.sessionId
     if (live.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
@@ -2974,7 +2983,7 @@ export const createConversationHost = (options: {
         message: handoffMessageOf(live.prefix, input.message, envelope, images),
         ...(handed.length === 0 ? {} : { attachments: handed }),
         delivery: input.delivery,
-      })
+      }, voice)
       if (outcome.kind === "refused") {
         if (outcome.untaken === true) {
           await writeHandoff(live, handoff)
@@ -2992,7 +3001,7 @@ export const createConversationHost = (options: {
       message: input.message,
       ...(attachments === undefined ? {} : { attachments }),
       delivery: input.delivery,
-    })
+    }, voice)
     if (outcome.kind === "refused") speakably(outcome.message)
     return outcome
   }
@@ -3017,7 +3026,7 @@ export const createConversationHost = (options: {
     )
   }
 
-  const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>): Promise<CommandOutcome> => {
+  const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>, voice: Voice): Promise<CommandOutcome> => {
     const echoes = entry.transport.liveHistory === "events"
     const stopped = entry.continuationStop
     const isAlreadyMarked = markedRunning.has(entry)
@@ -3047,7 +3056,7 @@ export const createConversationHost = (options: {
     }
     if (outcome.kind === "accepted") {
       if (hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) consumeStoppedTurnIfCurrent(entry, stopped)
-      void writer.writeIfChanged(document => {
+      if (voice === "person") void writer.writeIfChanged(document => {
         const { document: next, changed } = mapRecord(document, entry.sessionId, session => ({ ...session, lastPromptAt: new Date(now()).toISOString() }))
         return changed ? next : undefined
       }).catch(error => diagnose(`[tend] the prompt stamp could not be recorded for "${entry.sessionId}":`, error))
@@ -3102,7 +3111,7 @@ export const createConversationHost = (options: {
       const entry = admitted()
       const plan = planOf(entry, delivery)
       if (plan.kind === "hold") return heldMail(entry, message)
-      const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true)
+      const outcome = await promptLive(entry, { message, delivery: plan.delivery, recall: null }, true, "mail")
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
       return { spoken: Promise.resolve() }
     }
@@ -3611,7 +3620,7 @@ export const createConversationHost = (options: {
           prefixFile = await writeHandoffFiles(targetDir, carried.rows, carried.whole)
           live.prefix = carried.rows
         }
-        live.state = withItems(live.state, withSentTurns(live.turns, canonicalRows(carried.rows, probe.rows, undefined)))
+        live.state = withItems(live.state, withSaidRows(live.turns, canonicalRows(carried.rows, probe.rows, undefined)))
         const {
           configured: _cleared,
           draft: _earlierDraft,
@@ -3780,7 +3789,7 @@ export const createConversationHost = (options: {
   }
 
   const replyTo = async (id: string, prompt: HandoffPrompt, doesCarry: boolean): Promise<string> => {
-    await untilSettled(id, () => withGate(id, async () => { await promptLive(requireRunning(id), { ...prompt, delivery: "start", recall: null }, doesCarry) }))
+    await untilSettled(id, () => withGate(id, async () => { await promptLive(requireRunning(id), { ...prompt, delivery: "start", recall: null }, doesCarry, "person") }))
     return lastReplyOf(requireRunning(id).state.items)
   }
 
@@ -4126,7 +4135,7 @@ export const createConversationHost = (options: {
     writeSummaryReported(entry)
     if (isSameAccount(target, current)) {
       const prompt = held.failedPrompt
-      if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false) })
+      if (prompt !== undefined) await withGate(id, async () => { await promptLive(entry, { ...prompt, delivery: "start", recall: null }, false, "person") })
       return
     }
     const hasStood = await handOffOnLimit(agentPolicy, entry, {
@@ -4348,7 +4357,7 @@ export const createConversationHost = (options: {
       publishContinuation(live)
       const outcome = native
         ? await live.client.send({ kind: "configure", setting: RESERVED_SETTINGS.continue, value: null })
-        : await sendPrompt(live, { kind: "prompt", message: CONTINUE_INSTRUCTION, delivery: "start" })
+        : await sendPrompt(live, { kind: "prompt", message: CONTINUE_INSTRUCTION, delivery: "start" }, "person")
       if (outcome.kind === "refused") {
         if (canRetryStoppedTurn(live, stopped, outcome)) {
           live.continuationStop = stopped

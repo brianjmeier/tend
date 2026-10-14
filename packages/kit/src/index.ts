@@ -108,7 +108,7 @@ export {
   type SaveOutcome,
   type SavedFile,
 } from "./file-editor-model"
-export { Composer, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, TurnTime, UserTurn, type TraceKind } from "./chat"
+export { Composer, MailHeading, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, TurnTime, UserTurn, type MailDirection, type TraceKind } from "./chat"
 export { CodePreview, ToolOutput } from "./code-preview"
 export { SecretField } from "./secret-field"
 export { StationRefusal, StationSettings } from "./station-settings"

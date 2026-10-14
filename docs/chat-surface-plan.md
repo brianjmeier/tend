@@ -244,7 +244,7 @@ on WireSession: `{program, status: idle|running|waiting|exited, revision,
 epoch, pendingRequests, model?, contextPercent?}` — written on coarse
 transitions only; bodies never ride the board snapshot. Durable coordination
 messages stay on the existing `sessions.send` / `sessions.messages` transport
-and delivered messages appear separately in the transcript under **Messages**.
+and each delivered message appears in the transcript as its own folded row on the agent's side.
 Ordinary human chat continues through the conversation composer and
 `sessions.prompt`. Pending dialogs: `status:"waiting"` + count on the summary
 (cards summon via the existing attention/stamp system); daemon restart drops

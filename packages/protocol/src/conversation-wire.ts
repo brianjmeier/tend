@@ -17,7 +17,7 @@ import type {
   UsageLimit,
 } from "../../tend/src/index"
 import { MESSAGE_DELIVERIES } from "../../tend/src/catalogue"
-import { recordedTurnOf, type ConversationPage, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
+import { recordedTurnOf, type ConversationPage, type DeliveredMail, type MailLetter, type MailSender, type ConversationWidget, type SentBlock, type SentBoard, type SentTurn } from "./conversation-pages"
 import { ASK_KINDS, CONVERSATION_PROGRAM_STATES, isProgramLabel } from "./wire-vocabulary"
 import {
   decodeQuestions,
@@ -40,7 +40,7 @@ export type { ConversationPreview, ConversationTranscriptRow }
 export type ConversationWireStatus = "starting" | "idle" | "running" | "exited"
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
-export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string }
+export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string; readonly mail?: DeliveredMail }
 export type ConversationExit = { readonly code: number | null; readonly reason?: string }
 
 export type ConversationSnapshot = {
@@ -67,7 +67,7 @@ export type ConversationSnapshot = {
 export type ConversationProgressEvent =
   | { readonly kind: "status"; readonly status: "idle" | "running" | "exited"; readonly busy?: string }
   | { readonly kind: "settled"; readonly cursor?: string }
-  | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string; readonly preview?: ConversationPreview; readonly turn?: SentTurn }
+  | { readonly kind: "item"; readonly item: ConversationItem; readonly cursor?: string; readonly preview?: ConversationPreview; readonly turn?: SentTurn; readonly mail?: DeliveredMail }
   | { readonly kind: "delta"; readonly delta: ConversationDelta }
   | { readonly kind: "request"; readonly ask: ConversationAskRequest }
   | { readonly kind: "answered"; readonly requestId: string }
@@ -216,7 +216,47 @@ export const decodeSentTurn = (value: unknown, where: string, refuse: Refuse): S
   }
 }
 
-export const turnOfRow = (row: { readonly item: ConversationItem; readonly turn?: SentTurn }): SentTurn =>
+const decodeMailSender = (value: unknown, where: string, refuse: Refuse): MailSender => {
+  const record = expectRecord(value, where, refuse)
+  const kind = expectOneOf(record.kind, ["session", "station", "user"] as const, `${where}.kind`, refuse)
+  switch (kind) {
+    case "session":
+      expectKeys(record, ["kind", "name"], [], where, refuse)
+      return { kind, name: expectNonEmptyString(record.name, `${where}.name`, refuse) }
+    case "station":
+      expectKeys(record, ["kind", "stationId"], [], where, refuse)
+      return { kind, stationId: expectNonEmptyString(record.stationId, `${where}.stationId`, refuse) }
+    case "user":
+      expectKeys(record, ["kind"], [], where, refuse)
+      return { kind }
+  }
+}
+
+const decodeMailLetter = (value: unknown, where: string, refuse: Refuse): MailLetter => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["stamp", "body"], [], where, refuse)
+  const body = expectString(record.body, `${where}.body`, refuse)
+  if (record.stamp === null) return { stamp: null, body }
+  const stamp = expectRecord(record.stamp, `${where}.stamp`, refuse)
+  expectKeys(stamp, ["sender", "via", "tags", "revision"], [], `${where}.stamp`, refuse)
+  return {
+    stamp: {
+      sender: decodeMailSender(stamp.sender, `${where}.stamp.sender`, refuse),
+      via: expectNullableString(stamp.via, `${where}.stamp.via`, refuse),
+      tags: expectList(stamp.tags, `${where}.stamp.tags`, refuse, (tag, at) => expectString(tag, at, refuse)),
+      revision: expectNonNegativeInteger(stamp.revision, `${where}.stamp.revision`, refuse),
+    },
+    body,
+  }
+}
+
+export const decodeDeliveredMail = (value: unknown, where: string, refuse: Refuse): DeliveredMail => {
+  const record = expectRecord(value, where, refuse)
+  expectKeys(record, ["letters"], [], where, refuse)
+  return { letters: expectList(record.letters, `${where}.letters`, refuse, (letter, at) => decodeMailLetter(letter, at, refuse)) }
+}
+
+export const turnOfRow =(row: { readonly item: ConversationItem; readonly turn?: SentTurn }): SentTurn =>
   row.turn ?? recordedTurnOf(textOfItem(row.item))
 
 export const decodeConversationDelta = (value: unknown, where: string, refuse: Refuse): ConversationDelta => {
@@ -321,8 +361,12 @@ export const decodeQueued = (value: unknown, where: string, refuse: Refuse): Con
   return value.map((entry, index) => {
     const at = `${where}[${index}]`
     const record = expectRecord(entry, at, refuse)
-    expectKeys(record, ["delivery", "message"], [], at, refuse)
-    return { delivery: expectOneOf(record.delivery, MESSAGE_DELIVERIES, `${at}.delivery`, refuse), message: expectString(record.message, `${at}.message`, refuse) }
+    expectKeys(record, ["delivery", "message"], ["mail"], at, refuse)
+    return {
+      delivery: expectOneOf(record.delivery, MESSAGE_DELIVERIES, `${at}.delivery`, refuse),
+      message: expectString(record.message, `${at}.message`, refuse),
+      ...(Object.hasOwn(record, "mail") ? { mail: decodeDeliveredMail(record.mail, `${at}.mail`, refuse) } : {}),
+    }
   })
 }
 
@@ -356,13 +400,14 @@ export const decodeConversationProgress = (value: unknown, where: string, refuse
       expectKeys(record, ["kind"], ["cursor"], where, refuse)
       return { kind, ...spread("cursor", optionalString(record, "cursor", where, refuse)) }
     case "item":
-      expectKeys(record, ["kind", "item"], ["cursor", "preview", "turn"], where, refuse)
+      expectKeys(record, ["kind", "item"], ["cursor", "preview", "turn", "mail"], where, refuse)
       return {
         kind,
         item: decodeConversationItem(record.item, `${where}.item`, refuse),
         ...spread("cursor", optionalString(record, "cursor", where, refuse)),
         ...(Object.hasOwn(record, "preview") ? { preview: decodeConversationPreview(record.preview, `${where}.preview`, refuse) } : {}),
         ...(Object.hasOwn(record, "turn") ? { turn: decodeSentTurn(record.turn, `${where}.turn`, refuse) } : {}),
+        ...(Object.hasOwn(record, "mail") ? { mail: decodeDeliveredMail(record.mail, `${where}.mail`, refuse) } : {}),
       }
     case "delta":
       expectKeys(record, ["kind", "delta"], [], where, refuse)

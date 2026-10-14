@@ -19,7 +19,7 @@ import {
   type DotState,
 } from "./primitives"
 
-export type TraceKind = "think" | "bash" | "read" | "skill" | "mcp" | "edit" | "web" | "board"
+export type TraceKind = "think" | "bash" | "read" | "skill" | "mcp" | "edit" | "web" | "board" | "mail"
 
 const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   think: "brain",
@@ -30,6 +30,7 @@ const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   edit: "pencil",
   web: "external",
   board: "shapes",
+  mail: "inbox",
 }
 
 /** A 24px trace row: chevron · icon · verb · mono arg; folds open with a
@@ -99,19 +100,53 @@ export function Trace({
   )
 }
 
-/** Delivered coordination messages keep their stamped sender and a separate
- *  left-aligned presentation. The public component name remains MailTurn;
- *  the visible channel is Messages. Human discussion uses ordinary chat. */
-export function MailTurn({ children }: { readonly children: ReactNode }) {
+export type MailDirection = "from" | "to"
+
+/** The heading of one message between sessions: the way it went, the
+ *  other party, and the message's first line. */
+export function MailHeading({ direction, party, gist }: { readonly direction: MailDirection; readonly party: ReactNode; readonly gist: string }) {
   return (
-    <div className="my-[10px] flex min-w-0 flex-col gap-1" data-turn="mail">
-      <div className="flex items-center gap-1.5 text-meta text-accent">
-        <Icon name="inbox" size={12} />
-        <span className="font-medium">Messages</span>
-      </div>
-      <div className="min-w-0 max-w-[88%] border-l-2 border-line-strong pl-3 text-prose leading-[1.5] text-muted [overflow-wrap:anywhere] phone:text-touch">
-        {children}
-      </div>
+    <>
+      <span className="shrink-0"><Icon name={direction === "from" ? "inbox" : "send"} size={12} /></span>
+      <span className="shrink-0 whitespace-nowrap font-medium">{direction === "from" ? "Message from" : "Message to"}</span>
+      <span className="flex min-w-0 max-w-[45%] shrink-0 items-center [&>*]:max-w-full" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>{party}</span>
+      <span className="min-w-0 truncate text-faint" data-mail-gist="">{gist}</span>
+    </>
+  )
+}
+
+/** One coordination message another session, a station or the person sent
+ *  this session: a trace row on the agent's side, folded to its heading; the
+ *  whole message only when opened. Never the person's own turn. */
+export function MailTurn({
+  party,
+  gist,
+  word,
+  open,
+  onToggle,
+  children,
+}: {
+  readonly party: ReactNode
+  readonly gist: string
+  readonly word: ReactNode | null
+  readonly open: boolean
+  readonly onToggle: () => void
+  readonly children: ReactNode
+}) {
+  return (
+    <div className="my-1 min-w-0" data-turn="mail">
+      <Trace
+        kind="mail"
+        label="Message from"
+        heading={<MailHeading direction="from" party={party} gist={gist} />}
+        {...(word === null ? {} : { word })}
+        open={open}
+        onToggle={onToggle}
+      >
+        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-mail-body="">
+          {children}
+        </div>
+      </Trace>
     </div>
   )
 }

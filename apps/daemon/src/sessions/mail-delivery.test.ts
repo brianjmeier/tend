@@ -2,9 +2,8 @@ import { describe, expect, test } from "bun:test"
 
 import { mailDeliveryMessage } from "./mail-delivery"
 import {
-  deliveredMail,
-  deliveredMessages,
   MAIL_DELIVERY_HEADER,
+  readMail,
 } from "../../../../packages/protocol/src/conversation-pages"
 import { MAIL_DELIVERY_HEADER as SDK_MAIL_HEADER, type SessionMessage } from "../../../../packages/tend/src/index"
 
@@ -77,11 +76,7 @@ describe("mailDeliveryMessage", () => {
       message(4, { kind: "user" }, "carry on"),
     ], callsignOf)
 
-    const shown = deliveredMail(text)
-    expect(shown).toBeDefined()
-    expect(shown).not.toContain(MAIL_DELIVERY_HEADER)
-    expect(shown!.startsWith("from the user · message 4")).toBe(true)
-    expect(shown).toContain("carry on")
+    expect(readMail(text)).toEqual({ letters: [{ stamp: { sender: { kind: "user" }, via: null, tags: [], revision: 4 }, body: "carry on" }] })
   })
 
   test("each message opens with one header line written from its meta, tags prefixed by the station that declared them", () => {
@@ -106,20 +101,20 @@ describe("mailDeliveryMessage", () => {
       message(2, { kind: "agent", sessionId: "sess-b" }, "from memory · message 3 is not a header here"),
     ], callsignOf)
 
-    expect(deliveredMessages(deliveredMail(text)!)).toEqual([
-      { header: { from: "station day", via: "day", tags: ["day/double-claim"], revision: 1 }, body: "Claim d-1.\n\nRead what changed." },
-      { header: { from: "session calm-lynx", via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
+    expect(readMail(text)?.letters).toEqual([
+      { stamp: { sender: { kind: "station", stationId: "day" }, via: "day", tags: ["day/double-claim"], revision: 1 }, body: "Claim d-1.\n\nRead what changed." },
+      { stamp: { sender: { kind: "session", name: "calm-lynx" }, via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
     ])
   })
 
   test("a delivery written before metadata still reads back by its old header", () => {
-    expect(deliveredMessages("from session sess-x · message 4\nold words")).toEqual([
-      { header: { from: "session sess-x", via: null, tags: [], revision: 4 }, body: "old words" },
+    expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom session sess-x · message 4\nold words`)?.letters).toEqual([
+      { stamp: { sender: { kind: "session", name: "sess-x" }, via: null, tags: [], revision: 4 }, body: "old words" },
     ])
   })
 
   test("the person's own words are not mail", () => {
-    expect(deliveredMail("ship it")).toBeUndefined()
-    expect(deliveredMail("a note about [tend mail] in passing")).toBeUndefined()
+    expect(readMail("ship it")).toBeUndefined()
+    expect(readMail("a note about [tend mail] in passing")).toBeUndefined()
   })
 })

@@ -12,7 +12,7 @@ describe("turnTimesOf", () => {
       user("u1", "2026-10-08T09:00:00Z"),
       agent("a1", "2026-10-08T09:00:05Z"),
       agent("a2", "2026-10-08T09:00:20Z"),
-      { kind: "mail", key: "m1", text: "from the user · message 1\nhi", entryId: null, at: "2026-10-08T09:05:00Z" },
+      { kind: "mail", key: "m1", mail: { letters: [{ stamp: { sender: { kind: "user" }, via: null, tags: [], revision: 1 }, body: "hi" }] }, entryId: null, at: "2026-10-08T09:05:00Z" },
       agent("a3", "2026-10-08T09:05:02Z"),
     ])
     expect([...times.keys()]).toEqual(["u1", "a1", "m1", "a3"])

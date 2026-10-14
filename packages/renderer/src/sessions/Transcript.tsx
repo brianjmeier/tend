@@ -4,16 +4,70 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState, ty
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import { deliveredMessages, type ConversationContentRef, type MailHeader, type SentBlock, type SentTurn } from "../../../protocol/src/conversation-pages"
+import type { ConversationContentRef, MailLetter, MailSender, SentBlock, SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { SessionChip, useChatSessionRefs } from "../chat/chat-session-refs"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailHeading, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
 
-const provenanceOf = (header: MailHeader): string =>
-  [header.from, ...(header.via === null ? [] : [`via ${header.via}`]), ...header.tags].join(" · ")
+const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
+
+function SessionParty({ name }: { readonly name: string }) {
+  const refs = useChatSessionRefs()
+  const session = refs?.find(name)
+  return session === undefined || refs === undefined
+    ? <span className="font-mono text-fact text-ink">{name}</span>
+    : <SessionChip session={session} refs={refs} />
+}
+
+function MailParty({ sender }: { readonly sender: MailSender | null }) {
+  if (sender === null) return <span className="text-ink">Tend</span>
+  switch (sender.kind) {
+    case "session": return <SessionParty name={sender.name} />
+    case "station": return <span className="text-ink">{sender.stationId}</span>
+    case "user": return <span className="text-ink">you</span>
+  }
+}
+
+const provenanceOf = (letter: MailLetter): string | null =>
+  letter.stamp === null ? null : [
+    ...(letter.stamp.via === null ? [] : [`via ${letter.stamp.via}`]),
+    ...letter.stamp.tags,
+    `message ${letter.stamp.revision}`,
+  ].join(" · ")
+
+/** One message another party sent this session, folded to who sent it and
+ *  its first line; waiting while its program has yet to hear it. */
+function MailLetterRow({ letter, waiting }: { readonly letter: MailLetter; readonly waiting: boolean }) {
+  const [open, setOpen] = useState(false)
+  const provenance = provenanceOf(letter)
+  return (
+    <MailTurn party={<MailParty sender={letter.stamp?.sender ?? null} />} gist={gistOf(letter.body)} word={waiting ? "waiting" : null} open={open} onToggle={() => setOpen((held) => !held)}>
+      <Markdown text={letter.body} />
+      {provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-mail-provenance="">{provenance}</p>}
+    </MailTurn>
+  )
+}
+
+const TEND_CALL_PREFIXES = [/^mcp__tend__/, /^tend[/_.]/] as const
+
+/** The Tend procedure a program's tool call names, across the spellings
+ *  each program gives an MCP tool; null for any other tool. */
+const tendProcedureOf = (toolName: string): string | null => {
+  const prefix = TEND_CALL_PREFIXES.find((pattern) => pattern.test(toolName))
+  return prefix === undefined ? null : toolName.replace(prefix, "").replaceAll("_", ".")
+}
+
+const sentMailOf = (tool: ToolCallView): { readonly to: string; readonly body: string } | null => {
+  if (tendProcedureOf(tool.toolName) !== "sessions.send") return null
+  const args = tool.args
+  if (typeof args !== "object" || args === null) return null
+  const { id, body } = args as Record<string, unknown>
+  return typeof id === "string" && typeof body === "string" ? { to: id, body } : null
+}
 
 
 function Output({ children }: { readonly children: string }) {
@@ -130,7 +184,8 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
   }
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"
-  const headingFallback = <>
+  const sent = sentMailOf(tool)
+  const headingFallback = sent !== null ? <MailHeading direction="to" party={<SessionParty name={sent.to} />} gist={gistOf(sent.body)} /> : <>
     <span className="shrink-0"><Icon name="wrench" size={12} /></span>
     <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
     <span className="min-w-0 truncate font-mono text-fact text-faint">{tool.toolCallId}</span>
@@ -312,14 +367,7 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
       )
     case "mail":
       return (
-        <MailTurn>
-          {deliveredMessages(entry.text).map((message, index) => (
-            <div key={index} className="flex min-w-0 flex-col gap-0.5" data-mail-message>
-              <Markdown text={message.body} />
-              {message.header === null ? null : <p className="text-meta text-muted"><ProseLinks text={provenanceOf(message.header)} /></p>}
-            </div>
-          ))}
-        </MailTurn>
+        <>{entry.mail.letters.map((letter, index) => <MailLetterRow key={index} letter={letter} waiting={false} />)}</>
       )
     case "assistant":
       return (
@@ -380,6 +428,7 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 }
 
 export function QueuedRow({ queued, onRetry, onDelete, onSteer }: { readonly queued: QueuedMessage; readonly onSteer?: (text: string) => void } & DeliveryActions) {
+  if (queued.mail !== undefined) return <>{queued.mail.letters.map((letter, index) => <MailLetterRow key={index} letter={letter} waiting />)}</>
   const steers = onSteer !== undefined && queued.queued === "queue" && queued.delivery === undefined
   return (
     <UserTurn queued={queued.queued} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })} {...(steers ? { onSteer: () => onSteer(queued.text) } : {})}>

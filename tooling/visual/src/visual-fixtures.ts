@@ -636,6 +636,51 @@ const queuedChat: TendChatPort = {
   ...chatVerbs,
 }
 
+const MAIL_BRIEF = "THE-5669 is green on CI. Rebase onto main, rerun the gates, and land it.\n\nIf the migration check fails again, hold and tell me which file."
+const mailFrom = (name: string, revision: number, body: string, via: string | null, tags: readonly string[]) => ({
+  stamp: { sender: { kind: "session" as const, name }, via, tags, revision },
+  body,
+})
+const mailChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      const state = snapshotOf({
+        status: "running",
+        items: [
+          userItem("Ask the admin-roles worker where it stands, then land what is green."),
+          ...call("t-send", "mcp__tend__sessions_send", { id: "sess-roles", body: "Where do you stand on THE-5669? Reply with the CI state.", delivery: "queue" }, "Asking the admin-roles worker."),
+          say("Sent. I'll pick it up when it answers."),
+          userItem("mail"),
+          say("It's green. Rebasing now."),
+        ],
+        queue: [{ delivery: "queue", message: "[tend mail]" }],
+        program: solProgram,
+      })
+      const delivered = { letters: [mailFrom(callsignOf("sess-roles", new Set()), 2, MAIL_BRIEF, "workers/reply", ["workers/report"])] }
+      const waiting = { letters: [mailFrom(callsignOf("sess-docs", new Set()), 3, "Docs for the roles page are drafted; nothing blocks the merge.", null, [])] }
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          ...state,
+          items: state.items.map((row) => (textOfFixture(row.item) === "mail" ? { ...row, mail: delivered } : row)),
+          queue: [{ delivery: "queue", message: "[tend mail]", mail: waiting }],
+        },
+      })
+    })
+    return () => {}
+  },
+  ...chatVerbs,
+}
+const textOfFixture = (item: FixtureItem): string => (item.parts[0] as { text?: string } | undefined)?.text ?? ""
+const mailChatStations: readonly TendBoardStation[] = [
+  station("workers", "Workers", [
+    { ...session("sess-lead", "Lead Worker"), conversation: conversationGlance("running") },
+    { ...session("sess-roles", "THE-5669 Let admins change member roles"), conversation: conversationGlance("idle") },
+    { ...session("sess-docs", "Roles page docs"), conversation: conversationGlance("idle") },
+  ]),
+]
+
 const compactedStations: readonly TendBoardStation[] = [
   station("planner", "Planner", [
     {
@@ -2270,6 +2315,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "ends-phone-dark": ready(endsStations("phone"), "dark"),
   "chat-queued": ready(queuedStations),
   "chat-queued-dark": ready(queuedStations, "dark"),
+  "chat-mail": ready(mailChatStations),
+  "chat-mail-dark": ready(mailChatStations, "dark"),
   "chat-compacted": ready(compactedStations),
   "chat-compacted-dark": ready(compactedStations, "dark"),
   machines: ready(machineStations, "light", machinePins),
@@ -2650,6 +2697,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "ends-phone-dark": { chat: settledChat, machineFiles: fixtureMachineFiles, patchBoard: applyWhiteboardPatch },
   "chat-queued": { chat: queuedChat },
   "chat-queued-dark": { chat: queuedChat },
+  "chat-mail": { chat: mailChat },
+  "chat-mail-dark": { chat: mailChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
