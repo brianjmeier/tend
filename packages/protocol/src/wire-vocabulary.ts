@@ -131,7 +131,7 @@ export const isFrameKind = (value: unknown): value is FrameKind =>
 
 export const WIRE_PROTOCOL_VERSION = 1
 
-export const TEND_BUILD_VERSION = "0.0.1-alpha.104"
+export const TEND_BUILD_VERSION = "0.0.1-alpha.105"
 
 declare const TEND_BUILD_METADATA: string | undefined
 
