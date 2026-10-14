@@ -494,7 +494,7 @@ export const createDaemonChannelClient = (options: {
       const deadline = init.signal?.reason === CHANNEL_DEADLINE
       if (deadline && unary) await observeUnaryDeadline(path, transportGeneration, callerSignal)
       noteFault(`request ${messageOf(error)}`, `[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`)
-      if (!deadline && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: "transport", cause: error })
+      if (!deadline && options.transportFailure !== undefined && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: "transport", cause: error })
       throw unavailable(deadline ? "deadline" : "transport", error)
     }
   }

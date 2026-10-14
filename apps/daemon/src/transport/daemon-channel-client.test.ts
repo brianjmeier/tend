@@ -511,7 +511,7 @@ test("a real Unix socket reset still reports transport failure", async () => {
   }
 })
 
-test("a forward with nothing listening says so, and a forward that accepts and resets does not", async () => {
+test("a forward with nothing listening says so while its master redials, and a forward that accepts and resets does not", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-channel-listening-"))
   const socketPath = join(directory, "tend.sock")
   const reports: number[] = []
@@ -523,6 +523,11 @@ test("a forward with nothing listening says so, and a forward that accepts and r
   const handlers = { onOpen: () => {}, onSnapshot: async () => {}, onClosed: () => {} }
   await expect(client.readSnapshots(handlers)).rejects.toBeInstanceOf(ForwardNotListening)
   expect(reports).toEqual([7])
+  const unowned = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath, machineId: "brian@dev.internal" })
+  const nobodyRedials = await unowned.readSnapshots(handlers).catch((error: unknown) => error)
+  expect(nobodyRedials).toBeInstanceOf(MachineUnavailable)
+  expect(nobodyRedials).not.toBeInstanceOf(ForwardNotListening)
 
   const server = createServer(socket => socket.destroy())
   await new Promise<void>((resolve, reject) => {
