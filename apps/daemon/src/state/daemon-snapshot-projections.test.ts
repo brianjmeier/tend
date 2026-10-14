@@ -66,6 +66,24 @@ test("a Mac desktop sees remote stations without publishing them through the Mac
   projections.mergedSnapshots?.stop()
 })
 
+test("HOME's phone snapshot names each peer it is updating, with HOME's label and builds, and forgets it once the update ends", () => {
+  const projections = projectionsFor("local", "on-the-mac")
+  const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
+  devbox.registerStation("on-the-devbox", "on-the-devbox")
+  devbox.beginStream("daemon-dev", "stream-dev").publish({ revision: 8, stations: [wireStation("on-the-devbox")] })
+  expect(projections.phone.current().machineUpdates).toBeUndefined()
+  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
+  expect(projections.phone.current().machineUpdates).toEqual([
+    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null },
+  ])
+  expect(projections.phone.current().stations.map(({ id }) => id)).toEqual(["on-the-mac"])
+  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } })
+  expect(projections.phone.current().machineUpdates?.[0]?.loading).toEqual({ activated: 3, of: 7 })
+  devbox.setState("ready")
+  expect(projections.phone.current().machineUpdates).toBeUndefined()
+  projections.mergedSnapshots!.stop()
+})
+
 test("a devbox publishes its owned stations through its own phone endpoint", () => {
   const projections = projectionsFor("brian@dev.internal", "on-the-devbox")
 

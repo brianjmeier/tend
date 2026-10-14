@@ -1,7 +1,8 @@
 import { decodeDeleteArchivedReceipt, unreachableReceipt } from "../../../protocol/src/archive-delete-wire"
-import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner } from "../../../protocol/src/installation-view"
+import { collectInstallationArchiveClaims, createInstallationArchiveCache, createInstallationView, INSTALLATION_READS_WHILE_UPDATING, installationProcedureTarget, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationOwner } from "../../../protocol/src/installation-view"
 import { isRecord } from "../../../protocol/src/wire-vocabulary"
-import { duplicateSessionMessage, duplicateStationMessage, type WireSnapshot } from "../../../protocol/src/board-snapshot"
+import { duplicateSessionMessage, duplicateStationMessage, type WireMachineUpdate, type WireSnapshot } from "../../../protocol/src/board-snapshot"
+import { machineUpdatingRefusal, type ConnectionState } from "../../../protocol/src/connection-state"
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import type { RemoteSnapshotMachine, RemoteSnapshotStream } from "../../../protocol/src/snapshot-merge"
 import type { TendBoardSnapshot, TendClientPort, TendClientState, TendSettings } from "../../../protocol/src/client"
@@ -58,6 +59,22 @@ export const createInstallationTendClient = (options: {
   let archiveRefresh: Promise<Awaited<ReturnType<typeof collectArchives>>> | undefined
   let archiveAnswer: Awaited<ReturnType<typeof collectArchives>> | undefined
   let prefetchQueued = false
+  let homeUpdates: ReadonlyMap<string, WireMachineUpdate> = new Map()
+  const standingOf = (source: Source): "ready" | "reconnecting" | ConnectionState => {
+    const update = homeUpdates.get(source.machineId)
+    if (update !== undefined) return { kind: "updating", from: update.from, to: update.to, loading: update.loading }
+    return source.client.getState().status === "ready" && source.client.connected() ? "ready" : "reconnecting"
+  }
+  const stand = (source: Source): void => {
+    const update = homeUpdates.get(source.machineId)
+    if (update !== undefined) view.machine(source.machineId, update.label)
+    source.machine.setState(standingOf(source))
+  }
+  const refuseWhileUpdating = (owner: InstallationOwner, name: string): void => {
+    if (owner.kind !== "machine" || INSTALLATION_READS_WHILE_UPDATING.has(name)) return
+    const update = homeUpdates.get(owner.machineId)
+    if (update !== undefined) throw new Error(machineUpdatingRefusal(update.label, update.to))
+  }
   const prefetchArchives = (): void => {
     if (stopped || prefetchQueued) return
     prefetchQueued = true
@@ -111,12 +128,16 @@ export const createInstallationTendClient = (options: {
       source.snapshot = next.snapshot
       // Page stream decoding and the daemon share this plain wire shape.
       source.stream!.publish(next.snapshot as WireSnapshot)
+      if (source.machineId === OWN_MACHINE) {
+        homeUpdates = new Map((next.snapshot.machineUpdates ?? []).filter(update => update.machineId !== OWN_MACHINE).map(update => [update.machineId, update]))
+        for (const peer of sources.values()) if (peer !== source) stand(peer)
+      }
       if (source.machineId === OWN_MACHINE && next.snapshot.composer !== undefined) {
         local = { revision: local.revision + 1, stations: [], composer: { recents: next.snapshot.composer.recents.map(model => ({ ...model })) } }
         for (const listener of localListeners) listener(local)
       }
     }
-    source.machine.setState(next.status === "ready" && source.client.connected() ? "ready" : "reconnecting")
+    stand(source)
     publish()
     prefetchArchives()
     if (next.status === "ready" && source.readyGeneration !== source.generation) {
@@ -230,6 +251,8 @@ export const createInstallationTendClient = (options: {
     const target = installationProcedureTarget(name, input)
     if (target.kind === "invalid") throw new Error(`The procedure "${name}" has no ownership target.`)
     if (target.kind === "all") return aggregate(target.aggregate, name, input, signal)
+    if (target.kind === "station") refuseWhileUpdating(view.stationOwner(target.id), name)
+    if (target.kind === "machine") refuseWhileUpdating({ kind: "machine", machineId: target.id }, name)
     let sessionOwner: InstallationOwner | undefined
     if (target.kind === "session") {
       const live = view.sessionOwner(target.id)
@@ -243,6 +266,7 @@ export const createInstallationTendClient = (options: {
         if (name === "sessions.delete" && archived.unreachable.length > 0) throw new Error(`Tend cannot delete "${target.id}" while a machine is out of reach; its archive could not be read.`)
       }
       sessionOwner = installationSessionOwner(view.sessionOwner(target.id), archivedOwners.get(target.id))
+      refuseWhileUpdating(sessionOwner, name)
     }
     const source = target.kind === "station" ? stationSource(target.id)
       : target.kind === "session" ? resolveOwner(sessionOwner!, "session", target.id)

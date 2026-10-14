@@ -3,6 +3,7 @@ import type { BoardRecord } from "../../boards/src/board-geometry"
 import type { TendBoardCapturesPort } from "./page-capture-wire"
 import type { ConversationRead } from "./conversation-pages"
 import type { ConnectionFailureReason } from "./connection-state"
+import type { WireMachineUpdate } from "./board-snapshot"
 import type { CredentialListing } from "./credentials-wire"
 import type {
   AgentAccountListing,
@@ -257,6 +258,7 @@ export interface TendBoardSnapshot {
   readonly revision: number
   readonly stations: readonly TendBoardStation[]
   readonly machinePins?: readonly TendBoardMachinePin[]
+  readonly machineUpdates?: readonly WireMachineUpdate[]
   readonly composer?: { readonly recents: readonly TendModelRef[] }
 }
 

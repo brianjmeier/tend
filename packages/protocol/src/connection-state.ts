@@ -200,5 +200,8 @@ export const describeConnectionState = (state: ConnectionState, subject: string)
   }
 }
 
+export const machineUpdatingRefusal = (label: string, to: string): string =>
+  `${label} is updating to ${spokenBuild(to)}`
+
 export const isDisconnectedState = (state: ConnectionState): boolean =>
   state.kind !== "connected" && state.kind !== "heartbeat-missed" && state.kind !== "updating"

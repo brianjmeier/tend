@@ -104,6 +104,29 @@ test("an action naming a station no machine serves is refused before any client 
   await client.stop()
 })
 
+test("a peer HOME says is updating keeps its rows under HOME's words, and a press there gets the desktop's refusal without reaching the peer", async () => {
+  const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
+  const home = source(updating), peer = source(snapshot("workers"))
+  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  await client.start()
+  const workers = () => client.getState().snapshot?.stations.find(station => station.id === "workers")
+  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
+  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow(new Error("dev-brian is updating to alpha.86"))
+  await client.chat.transcript("workers-session")
+  peer.publish({ status: "unavailable", settings, snapshot: snapshot("workers"), issue: { code: "daemon-unavailable", message: "restarting" } })
+  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
+  expect(workers()?.sessions.map(session => session.id)).toEqual(["workers-session"])
+  await expect(client.dispatchAction("workers", "run", {})).rejects.toThrow(new Error("dev-brian is updating to alpha.86"))
+  home.publish({ status: "ready", settings, snapshot: { ...updating, revision: 2, machineUpdates: [{ ...updating.machineUpdates[0]!, loading: { activated: 3, of: 7 } }] } })
+  expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · alpha.86 · loading 3 of 7 stations" })
+  peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
+  home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 3 } })
+  expect(workers()?.frame).toBeNull()
+  await client.dispatchAction("workers", "run", {})
+  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["sessions.transcript:{\"id\":\"workers-session\"}", "actions.workers.run:{}"])
+  await client.stop()
+})
+
 test("archive reads merge source claims and restore addresses the peer owner while home is unavailable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }

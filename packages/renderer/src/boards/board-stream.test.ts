@@ -525,6 +525,19 @@ describe("createBoardStreamConsumer", () => {
     expect(world.snapshots[1].machinePins).toEqual([])
   })
 
+  test("HOME's word that a peer is updating rides the snapshot, and a malformed one is a protocol failure", () => {
+    const world = collect()
+    const consumer = createBoardStreamConsumer(world.handlers)
+    opening(consumer)
+    const update = { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } }
+    consumer.receive(snapshotLine({ revision: 1, stations: [wireStation()], machineUpdates: [update] }, 2))
+    expect(world.failures).toEqual([])
+    expect(world.snapshots[0].machineUpdates).toEqual([update])
+    consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()], machineUpdates: [{ ...update, to: 86 }] }, 3))
+    expect(world.snapshots).toHaveLength(1)
+    expect(world.failures[0]).toContain("machineUpdates[0].to")
+  })
+
   test("an older daemon's retired Inbox feed is dropped unread, never a refused snapshot", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)

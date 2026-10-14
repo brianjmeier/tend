@@ -25,13 +25,13 @@ import {
   MachineUnavailable,
 } from "./machine-failures"
 import { MACHINE_UPLOAD_CHUNK_BYTES, uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
-import { spokenBuild } from "../../../../packages/protocol/src/connection-state"
+import { machineUpdatingRefusal } from "../../../../packages/protocol/src/connection-state"
 import type { MachineUpdate } from "./remote-station-types"
 import {
   MAIL_DEFAULT_TIMEOUT_MS,
   MAIL_MAX_TIMEOUT_MS,
 } from "../sessions/session-mail"
-import { INSTALLATION_PROCEDURE_TARGETS, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
+import { INSTALLATION_PROCEDURE_TARGETS, INSTALLATION_READS_WHILE_UPDATING, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
@@ -52,16 +52,9 @@ export class MachineUpdating extends MachineUnavailable {
     this.update = props.update
   }
   override get message(): string {
-    return `${this.update.label} is updating to ${spokenBuild(this.update.to)}`
+    return machineUpdatingRefusal(this.update.label, this.update.to)
   }
 }
-
-const READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
-  "sessions.messages", "sessions.await", "sessions.transcript", "sessions.peers", "sessions.mailAmong", "sessions.agentInfo", "sessions.programs", "sessions.archived",
-  "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",
-  "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
-  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
-])
 
 export type RemoteRoutingPort = {
   activate(
@@ -360,7 +353,7 @@ export const createRemoteProcedureRouter = (options: {
     machineId: string
     client: DaemonChannelClient | undefined
   }, name: string): DaemonChannelClient => {
-    if (!READS_WHILE_UPDATING.has(name)) refuseWhileUpdating(target.machineId)
+    if (!INSTALLATION_READS_WHILE_UPDATING.has(name)) refuseWhileUpdating(target.machineId)
     if (target.client === undefined) {
       throw new MachineUnavailable({ machineId: target.machineId })
     }

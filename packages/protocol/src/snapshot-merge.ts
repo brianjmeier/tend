@@ -6,6 +6,7 @@ import {
   type FrameCondition,
   type WireStation,
   type WireMachinePin,
+  type WireMachineUpdate,
   type WireSession,
   type WireSnapshot,
   cloneStationDefaults,
@@ -63,6 +64,7 @@ export type SnapshotMerger = SnapshotSource & MachinePinSink & {
     frozenMachineId?: string,
   ): void
   stationIsAmbiguous(stationId: string): boolean
+  updatingMachines(): WireMachineUpdate[]
   sessionIsAmbiguous(sessionId: string): boolean
   machineForStation(stationId: string): string | undefined
   machineForSession(sessionId: string): string | undefined
@@ -733,6 +735,11 @@ export const createSnapshotMerger = (options: {
       publishIfChanged()
     },
     stationIsAmbiguous,
+    updatingMachines: () => [...machines.values()].flatMap((machine): WireMachineUpdate[] => {
+      if (machine.connection.kind !== "updating") return []
+      const { from, to, loading } = machine.connection
+      return [{ machineId: machine.id, label: machine.label, from, to, loading: loading === null ? null : { ...loading } }]
+    }),
     sessionIsAmbiguous,
     machineForStation: (stationId) => {
       if (stationCollisions.has(stationId)) return undefined

@@ -82,7 +82,8 @@ export const createDaemonSnapshotProjections = (options: {
             declared: null,
           },
       )
-    return { ...snapshot, revision: authority.revision, machinePins }
+    const machineUpdates = mergedSnapshots?.updatingMachines() ?? []
+    return { ...snapshot, revision: authority.revision, machinePins, ...(machineUpdates.length === 0 ? {} : { machineUpdates }) }
   })
 
   return {
