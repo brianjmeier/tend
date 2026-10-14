@@ -1479,14 +1479,19 @@ describe("the transcript", () => {
     expect(view.getByText("the old reply")).toBeDefined()
   })
 
-  test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session for the words, then delivers them as an ordinary prompt", async () => {
-    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
+  test("a resting session keeps its transcript, its Revive press AND its composer; a send stands at once under one loader and goes as one prompt that wakes it", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false, chat: { prompt: async (_id, { invocationId: _invocationId, ...input }) => { spoken.prompts.push(input); await delivery.promise } } })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
+    expect(view.getByText("one more thing")).toBeDefined()
+    expect(field(view).value).toBe("")
+    expect(view.queryByRole("button", { name: /Revive/ })).toBeNull()
+    expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "queue", recall: "one more thing" }]))
-    expect(spoken.revives).toEqual(["words"])
-    expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
+    expect(spoken.revives).toEqual([])
+    delivery.resolve()
   })
 
   test("a bare Revive press wakes the session to continue its interrupted turn", async () => {
@@ -1504,10 +1509,10 @@ describe("the transcript", () => {
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
-    expect(spoken.revives).toEqual(["words"])
+    expect(spoken.revives).toEqual([])
   })
 
-  test("a resting session never reads as an exit: its transcript port re-seeds the rows and a send revives once", async () => {
+  test("a resting session never reads as an exit: its transcript port re-seeds the rows and a send goes once, as the prompt that wakes it", async () => {
     const { view, spoken, setAlive } = mount({ status: "idle", items: [] }, {
       aliveToggle: true,
       released: true,
@@ -1526,7 +1531,7 @@ describe("the transcript", () => {
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
-    expect(spoken.revives).toEqual(["words"])
+    expect(spoken.revives).toEqual([])
   })
 
   test("a non-null exit on a session the board calls resting shows no exit banner", async () => {
@@ -1544,15 +1549,24 @@ describe("the transcript", () => {
     await waitFor(() => expect(view.getByText(/The agent exited \(1\) boom/)).toBeDefined())
   })
 
-  test("a refused wake hands the words back to the composer and says why", async () => {
-    const { view, spoken } = mount({ status: "idle", items: [] }, { alive: false, revive: async () => { throw new Error("the machine is unreachable") } })
+  test("a wake that keeps failing stays calm under the loader while it retries under one id, and offers Retry only once delivery has durably failed", async () => {
+    const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
+    const { view, advanceSettled } = mount({ status: "idle", items: [] }, { alive: false, chat: { prompt: async (_id, input) => { inputs.push(input); throw new TransientFailure("the machine is unreachable") } } })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
-    await waitFor(() => expect(view.getByText("the machine is unreachable")).toBeDefined())
-    expect(spoken.prompts).toEqual([])
-    expect(field(view).value).toBe("one more thing")
-    expect(view.getByRole("button", { name: "Revive" })).toBeDefined()
+    await waitFor(() => expect(inputs).toHaveLength(1))
+    expect(view.getByText("one more thing")).toBeDefined()
+    expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(1)
+    expect(view.queryByRole("button", { name: "Retry" })).toBeNull()
+    expect(view.queryByText("the machine is unreachable")).toBeNull()
+    await act(() => advanceSettled(UNREACHABLE_AFTER_MS + 30_000))
+    await waitFor(() => expect(view.getByRole("button", { name: "Retry" })).toBeDefined())
+    expect(view.getByText("the machine is unreachable")).toBeDefined()
+    expect(view.container.querySelectorAll("[data-tail-loader]")).toHaveLength(0)
+    expect(new Set(inputs.map(input => input.invocationId)).size).toBe(1)
+    expect(inputs.length).toBeGreaterThan(1)
+    expect(field(view).value).toBe("")
   })
 
   test("editing restores the message immediately, keeps typing usable, and sends one rewind despite repeated presses", async () => {
@@ -1602,6 +1616,39 @@ describe("the transcript", () => {
     expect(spoken.forks).toEqual([])
     expect(view.queryByText("future reply")).toBeNull()
   })
+
+  for (const order of ["the edited history arrives before the edit is answered", "the edit is answered before the edited history arrives"] as const) {
+    test(`an edit and a send in the same tick never show the history after the edit point, and the send stays in view throughout (${order})`, async () => {
+      const answer = Promise.withResolvers<void>()
+      const { view, spoken } = mount({ status: "idle", items: [{ item: user("before"), cursor: "p0" }, say("earlier reply"), { item: user("original"), cursor: "e1" }, say("future reply")] }, { chat: {
+        configure: async () => answer.promise, draft: async () => {},
+      } })
+      await ready(view)
+      const seen: string[] = []
+      const look = () => {
+        seen.push(view.queryByText("future reply") === null ? "edited" : "ORIGINAL")
+        seen.push(view.queryByText("new version") === null ? "LOST" : "sent")
+      }
+      fireEvent.click(view.getAllByRole("button", { name: "Edit message" })[1]!)
+      fireEvent.input(field(view), { target: { value: "new version" } })
+      fireEvent.click(view.getByRole("button", { name: "Send" }))
+      look()
+      const edited = { epoch: 2, revision: 1, status: "idle", draft: "original", items: [{ item: user("before"), cursor: "p0" }, say("earlier reply")] }
+      const historyArrives = () => act(() => { pushLine("s1", { kind: "hello", epoch: 2 }); pushSnapshot("s1", edited) })
+      if (order === "the edited history arrives before the edit is answered") historyArrives()
+      look()
+      answer.resolve()
+      await turn(); look()
+      if (order === "the edit is answered before the edited history arrives") { historyArrives(); look() }
+      await waitFor(() => expect(spoken.prompts).toEqual([{ message: "new version", delivery: "queue", recall: "new version" }]))
+      look()
+      act(() => pushSnapshot("s1", { ...edited, revision: 3, status: "running", draft: "", items: [...edited.items, user("new version")] }))
+      look()
+      expect(seen.filter(mark => mark === "ORIGINAL" || mark === "LOST")).toEqual([])
+      expect(view.getAllByText("new version")).toHaveLength(1)
+      expect(spoken.forks).toEqual([])
+    })
+  }
 
   test("a message edit works without navigation and never creates a fork session", async () => {
     const changes: unknown[] = []

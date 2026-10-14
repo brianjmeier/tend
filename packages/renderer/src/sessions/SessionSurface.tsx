@@ -374,7 +374,8 @@ function Connected({
         project: row => {
           if (edit.accepted && row.model.epoch !== edit.epoch && row.model.synced) return { ...row, model: { ...row.model, draft: edit.text } }
           const point = row.model.entries.findIndex(entry => entry.kind === "user" && entry.entryId === edit.entryId)
-          const prefix = point === -1 ? row.model.entries : row.model.entries.slice(0, point)
+          const prefix = point === -1 ? row.model.entries
+            : [...row.model.entries.slice(0, point), ...row.model.entries.slice(point).filter(entry => entry.kind === "user" && entry.local)]
           const queued: ChatEntry[] = edit.queued.map((send, index) => ({ kind: "user", key: `edit-${edit.entryId}-${index}`, text: send.recall,
             turn: sentTurnOf(send.recall, send.message, send.files), entryId: null, imageCount: send.files.filter(file => file.mimeType.startsWith("image/")).length, local: true, delivery: "sending", omitted: null }))
           return { ...row, model: { ...row.model, entries: [...prefix, ...queued], draft: edit.text, live: null } }
@@ -405,7 +406,8 @@ function Connected({
   const palette = useAgentPalette(model)
   const running = model.status === "running" && alive
   const busy = (model.status === "running" || model.busy !== null) && alive
-  const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" && entry.delivery === "sending"), [model.entries])
+  const hasWordsOnTheWay = useMemo(() => model.entries.some((entry) => entry.kind === "user" &&
+    (entry.delivery === "sending" || (entry.delivery === "accepted" && !alive))), [model.entries, alive])
   const { toasts, toast } = useToasts(model.notices)
   const toastFailure = useCallback((error: unknown, fallback: string) => {
     if (!isTransientFailure(error)) toast(reasonOf(error, fallback))
@@ -730,20 +732,11 @@ function Connected({
       }
       if (controller.getModel().draftVersion !== model.draftVersion) return false
       if (!alive) {
-        setWaking(true)
         setDraft("")
         setAttachments([])
-        void (onPrompt === undefined
-          ? client.sessions.revive(sessionId, "words").then(() => controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
-          : controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
-          .then(prepared.remember)
-          .catch((error: unknown) => {
-            setWaking(false)
-            setDraft((held) => (held === "" ? words : held))
-            setAttachments((held) => [...attachments.filter((file) => !held.some((entry) => entry.id === file.id)), ...held])
-            toastFailure(error, "Tend could not wake this session.")
-          })
-        return
+        textarea.current?.focus()
+        void controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined, { wakes: true }).then(prepared.remember, () => {})
+        return true
       }
       const steers = mode === "send" && (model.status === "running" || (pendingAsks.length > 0 && ask === undefined))
       const sending = controller.submit({
@@ -1104,7 +1097,7 @@ function Connected({
 
   const identity = { sessionId, epoch: model.epoch }
   const activityFacts = { ...identity, ...(model.busy === null ? { status: "running" as const } : { status: "busy" as const, word: model.busy }) }
-  const leaf = !machineAway && (busy || (hasWordsOnTheWay && alive)) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
+  const leaf = !machineAway && (busy || hasWordsOnTheWay) ? <ConversationPart component={parts.Activity} facts={activityFacts} fallback={<DefaultConversationActivity {...activityFacts} />} label="activity" /> : null
 
   const strip = (...nodes: readonly ReactNode[]): ReactNode => <div className={cx("pt-2 @container", phone && "px-4")}>
     {nodes.length === 1 ? nodes[0] : <div data-strip-row="" className="grid items-start gap-x-3 @xl:grid-cols-2">{nodes.map((node, index) => <div key={index} className="min-w-0">{node}</div>)}</div>}
@@ -1478,7 +1471,7 @@ function Connected({
       </ToolPresentationContext.Provider>
       </AnnotationContext.Provider>
       </ContentContext.Provider>
-      {!alive && session.conversation?.released !== true ? (
+      {!alive && !hasWordsOnTheWay && session.conversation?.released !== true ? (
         <div className="mt-auto flex justify-center px-4 pb-1 pt-2">
           <Press kind="primary" size="md" icon="play" disabled={waking} onClick={revive}>
             {waking ? "Reviving…" : "Revive"}

@@ -11,10 +11,10 @@ import { settingOf, textOfItem, turnOfRow, type ConversationChip, type Conversat
 import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ConversationWithdrawn, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
 import { createConversationHistory, type HistoryNavigation, type HistoryRow } from "./conversation-history"
 import { createChatDraft } from "./chat-draft"
-import { OutgoingMessages, witnessOf, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
+import { OutgoingMessages, witnessOf, type Anchor, type Delivery, type OutgoingMessage, type Witness } from "./outgoing-messages"
 import { ladderDelay } from "../../../protocol/src/backoff"
 import { isSustainedAway, isTransientFailure } from "../../../protocol/src/connection-state"
-import type { Timers } from "../../../protocol/src/timers"
+import type { Clock } from "../../../protocol/src/clock"
 import { outputRateOf, providerReplyOf } from "../../../protocol/src/provider-output-rate"
 
 
@@ -398,7 +398,7 @@ export type ChatController = {
     message: string,
     recall: string | null,
     attachments?: TendUploadedFile[],
-    options?: { readonly steer?: boolean },
+    options?: { readonly steer?: boolean; readonly wakes?: boolean },
   ) => Promise<void>
   reload: () => Promise<void>
   fork: (entryId: string) => Promise<ConversationForkAnswer>
@@ -418,7 +418,7 @@ export type ChatController = {
 }
 
 export type ChatControllerOptions = {
-  timers: Timers
+  timers: Clock
   mintId: () => string
   schedule?: (run: () => void) => void
   reconnectDelayMs?: number
@@ -745,6 +745,7 @@ export const createChatController = (
           : foldedUsers.splice(foldedAt, 1)[0]!.key
         if (key !== undefined) entry.key = key
       }
+      outgoing.reanchor(confirmed)
       for (const [text, count] of newlyConfirmed) {
         const ahead = count - countUser(previousFolded, text)
         if (model.synced && status === "running" && !streamBaseline && ahead > 0) {
@@ -1051,11 +1052,27 @@ export const createChatController = (
     }
   }
 
+  const anchorOfSend = (): Anchor => {
+    if (!model.hasSynced) return { kind: "unseen" }
+    const last = (previousEpochEntries ?? [...confirmed, ...folded]).at(-1)
+    return last === undefined ? { kind: "first" } : { kind: "after", key: last.key }
+  }
+
+  let deliveries: Promise<void> | null = null
+  const deliverInTurn = (message: OutgoingMessage): Promise<void> => {
+    const turn = deliveries === null ? deliver(message) : deliveries.then(() => deliver(message))
+    const settled = turn.catch(() => {})
+    deliveries = settled
+    void settled.then(() => { if (deliveries === settled) deliveries = null })
+    return turn
+  }
+
   const sendPrompt = (
     message: string,
     recall: string | null,
     attachments: readonly TendUploadedFile[],
     delivery: MessageDelivery,
+    wakes: boolean,
     consumeDraft?: number,
   ): Promise<void> | null => {
     if (consumeDraft !== undefined && consumeDraft !== draft.version) return null
@@ -1069,11 +1086,13 @@ export const createChatController = (
     const busy = model.busy !== null
     const isHeld = busy || configuring > 0 || awaitingConfigurationEpoch !== null || (consumeDraft !== undefined && !model.synced)
     const isQueued = busy || model.status === "running"
-    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? "queue" : delivery, isQueued, busy)
+    const receipt = outgoing.add(nextKey("u"), message, recall, attachments, busy ? "queue" : delivery, isQueued, {
+      held: busy, anchor: anchorOfSend(), at: new Date(timers.now()).toISOString(), wakes,
+    })
     if (isHeld) whileBusy.push(receipt)
     if (consumeDraft !== undefined) draft.edit("")
     publishNow()
-    return isHeld ? Promise.resolve() : deliver(receipt)
+    return isHeld ? Promise.resolve() : deliverInTurn(receipt)
   }
 
   const withdraw = async (message: string | null): Promise<readonly ConversationWithdrawn[]> => {
@@ -1119,7 +1138,7 @@ export const createChatController = (
         if (queued === undefined) break
         queued.delivery = "sending"
         publishNow()
-        await deliver(queued).catch(() => {})
+        await deliverInTurn(queued).catch(() => {})
       }
     })().finally(() => {
       drainingBusy = false
@@ -1548,7 +1567,7 @@ export const createChatController = (
     },
     draft: holdDraft,
     submit: ({ draftVersion, message, attachments, delivery, recall }) =>
-      sendPrompt(message, recall, attachments ?? [], delivery, draftVersion),
+      sendPrompt(message, recall, attachments ?? [], delivery, false, draftVersion),
     retryDelivery: async (key) => {
       const message = stopped ? undefined : outgoing.retry(key)
       if (message === undefined) return
@@ -1559,7 +1578,7 @@ export const createChatController = (
       if (!stopped && outgoing.deleteFailed(key)) publishNow()
     },
     prompt: async (message, recall, attachments, options) => {
-      await sendPrompt(message, recall, attachments ?? [], model.status === "running" || options?.steer === true ? "steer" : "queue")
+      await sendPrompt(message, recall, attachments ?? [], model.status === "running" || options?.steer === true ? "steer" : "queue", options?.wakes === true)
     },
     reload: async () => {
       const declared = model.program.commands.find(command => command.id === RELOAD_COMMAND)
@@ -1601,7 +1620,7 @@ export const createChatController = (
       }
     },
     followUp: async (message, recall) => {
-      await sendPrompt(message, recall, [], "queue")
+      await sendPrompt(message, recall, [], "queue", false)
     },
     abort: async () => {
       try {
@@ -1613,7 +1632,7 @@ export const createChatController = (
     },
     withdraw,
     steerQueued: async (message) => {
-      for (const taken of await withdraw(message)) await sendPrompt(taken.message, taken.recall, taken.attachments, "steer")
+      for (const taken of await withdraw(message)) await sendPrompt(taken.message, taken.recall, taken.attachments, "steer", false)
     },
     respond: async (requestId, answer) => {
       const askedEpoch = model.epoch

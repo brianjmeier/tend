@@ -189,7 +189,7 @@ const controllerFor = (options: {
       await options.configure?.(change)
     },
   }
-  return createChatController(port, "sess-1", { schedule: (run) => run(), timers: testClock({ startsAt: 0 }).timers, mintId: () => "invocation" })
+  return createChatController(port, "sess-1", { schedule: (run) => run(), timers: testClock({ startsAt: 0 }), mintId: () => "invocation" })
 }
 
 const peers = answer("pi", [

@@ -14,7 +14,7 @@ const harness = (read: TendChatPort["transcript"], schedule: (run: () => void) =
   let emit!: (line: TendChatStreamLine) => void; let failure!: (message: string) => void; let close!: () => void; let subscribes = 0
   const port = { transcript: read, subscribe: (_id, handlers) => { emit = handlers.onLine; failure = handlers.onProtocolFailure!; close = handlers.onClosed; subscribes++; return () => {} }, draft: async () => {}, prompt: async () => {}, fork: async () => { throw new Error("Fork is unavailable in this fixture.") }, abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }) } satisfies TendChatPort
   const clock = testClock({ startsAt: 0 })
-  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock.timers, mintId: () => "invocation" })
+  const controller = createChatController(port, "s", { schedule, reconnectDelayMs: 1, timers: clock, mintId: () => "invocation" })
   return { controller, clock, progress: (revision: number, event: ConversationProgressEvent) => emit({ kind: "progress", revision, event }), emit: (state: unknown) => emit({ kind: "snapshot", state }), failure: (message: string) => failure(message), close: () => close(), subscribes: () => subscribes }
 }
 const append = (text: string) => ({ kind: "delta" as const, delta: { part: 0, op: "append" as const, text } })

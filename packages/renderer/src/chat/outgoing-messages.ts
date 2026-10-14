@@ -13,6 +13,21 @@ const RESTARTED = new Error("The session restarted before delivery was confirmed
 export type Witness = { whole?: string; submitted?: string }
 
 export type Delivery = "sending" | "accepted" | "failed"
+
+/** Where a send stands in the transcript: first in an empty one, after the
+ *  entry that was last when it was pressed, or — pressed before any
+ *  history was seen — after whatever history arrives. */
+export type Anchor =
+  | { readonly kind: "first" }
+  | { readonly kind: "after"; readonly key: string }
+  | { readonly kind: "unseen" }
+
+/** What the sender knew when the person pressed send: whether the send
+ *  waits behind a busy program, where it stands, when it was pressed (ISO,
+ *  the sender's clock), and whether these words wake a resting
+ *  conversation. */
+export type SendFacts = { readonly held: boolean; readonly anchor: Anchor; readonly at: string; readonly wakes: boolean }
+
 export type OutgoingMessage = {
   readonly key: string
   readonly text: string
@@ -27,6 +42,9 @@ export type OutgoingMessage = {
   observed: boolean
   epoch: number
   prepared?: Parameters<TendChatPort["prompt"]>[1]
+  anchor: Anchor
+  readonly at: string
+  wakes: boolean
 }
 
 type OrderedMessage = OutgoingMessage & { readonly order: number }
@@ -48,8 +66,8 @@ export class OutgoingMessages {
 
   constructor(private readonly mint: () => string) {}
 
-  add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, held = false): OutgoingMessage {
-    const message: OrderedMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: held ? "accepted" : "sending", observed: false, epoch: this.epoch, order: this.nextOrder++ }
+  add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, facts: SendFacts): OutgoingMessage {
+    const message: OrderedMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: facts.held ? "accepted" : "sending", observed: false, epoch: this.epoch, order: this.nextOrder++, anchor: facts.anchor, at: facts.at, wakes: facts.wakes }
     this.pending.set(key, message)
     this.order.set(key, message.order)
     return message
@@ -119,10 +137,11 @@ export class OutgoingMessages {
   }
 
   accept(message: OutgoingMessage, attemptEpoch: number): void {
-    if (attemptEpoch !== this.epoch) {
+    if (attemptEpoch !== this.epoch && !message.wakes) {
       this.failed(message, RESTARTED)
       return
     }
+    message.wakes = false
     message.delivery = "accepted"
     delete message.error
   }
@@ -156,7 +175,7 @@ export class OutgoingMessages {
     this.epoch += 1
     this.remoteQueue = []
     for (const message of this.pending.values()) {
-      if (held.has(message.key)) {
+      if (held.has(message.key) || (message.wakes && message.delivery === "sending")) {
         message.epoch = this.epoch
         continue
       }
@@ -170,29 +189,59 @@ export class OutgoingMessages {
       kind: "user", key: message.key, text: textOf(message),
       imageCount: attachmentsOf(message).filter(file => file.mimeType.startsWith("image/")).length,
       turn: turnOfMessage(message),
-      local: true, entryId: null, delivery: message.delivery, deliveryError: message.error,
+      local: true, entryId: null, delivery: message.delivery, deliveryError: message.error, at: message.at,
     }))
   }
 
+  /** The person's sends stand where he pressed send: after the entry that
+   *  was last then and after his own earlier sends, before his own later
+   *  ones. What arrived after the press — the program's reply — follows. */
   mergeEntries(base: readonly ChatEntry[]): ChatEntry[] {
+    const index = new Map(base.map((entry, at) => [entry.key, at]))
+    const own = base.flatMap((entry, at) => {
+      const order = entry.kind === "user" ? this.order.get(entry.key) : undefined
+      return order === undefined ? [] : [{ order, at }]
+    })
     const pending = this.entries()
-      .map(entry => ({ entry, order: this.order.get(entry.key) }))
-      .filter((held): held is { entry: ChatEntry; order: number } => held.order !== undefined)
-      .sort((left, right) => left.order - right.order)
-    let at = 0
+      .map(entry => ({ entry, message: this.pending.get(entry.key)! }))
+      .sort((left, right) => left.message.order - right.message.order)
+    let floor = -1
+    const slots = pending.map(({ entry, message }) => {
+      const anchored = message.anchor.kind === "first" ? -1
+        : message.anchor.kind === "after" ? index.get(message.anchor.key) ?? base.length - 1
+        : base.length - 1
+      const earlier = own.filter(held => held.order < message.order).map(held => held.at)
+      const later = own.filter(held => held.order > message.order).map(held => held.at)
+      floor = Math.max(floor, Math.min(Math.max(anchored, ...earlier), Math.min(base.length, ...later) - 1))
+      return { entry, after: floor }
+    })
     const merged: ChatEntry[] = []
-    const flushBefore = (order: number): void => {
-      while (at < pending.length && pending[at]!.order < order) merged.push(pending[at++]!.entry)
+    let next = 0
+    const flushThrough = (at: number): void => {
+      while (next < slots.length && slots[next]!.after <= at) merged.push(slots[next++]!.entry)
     }
-    for (const entry of base) {
-      if (entry.kind === "user") {
-        const order = this.order.get(entry.key)
-        if (order !== undefined) flushBefore(order)
-      }
+    flushThrough(-1)
+    base.forEach((entry, at) => {
       merged.push(entry)
-    }
-    while (at < pending.length) merged.push(pending[at++]!.entry)
+      flushThrough(at)
+    })
+    flushThrough(Infinity)
     return merged
+  }
+
+  /** A transcript replaced whole — a revive, a reconnect, a settle re-read —
+   *  renames its entries. A send whose anchor is gone, or that was pressed
+   *  before any history was seen, now stands after the replacement's last
+   *  entry, so what arrives next still comes after it. */
+  reanchor(base: readonly ChatEntry[]): void {
+    const last = base.at(-1)
+    if (last === undefined) return
+    const keys = new Set(base.map(entry => entry.key))
+    for (const message of this.pending.values()) {
+      if (message.anchor.kind === "first") continue
+      if (message.anchor.kind === "after" && keys.has(message.anchor.key)) continue
+      message.anchor = { kind: "after", key: last.key }
+    }
   }
 
   observeQueue(snapshot: QueuedSnapshot): void {

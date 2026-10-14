@@ -7432,6 +7432,71 @@ describe("a program switch", () => {
     expect(JSON.stringify(host.transcript(id)?.items)).not.toContain("future words")
   })
 
+
+  test.each(["fake", "pi"] as const)("on %s, an edit and a send in the same tick show only the edited history, then the send, then its reply, and the program hears the send after the edit", async kind => {
+    const { createChatController } = await import("../../../../packages/renderer/src/chat/chat-session")
+    const { createConversationPager } = await import("./conversation-pages")
+    const program = kind === "pi" ? fakeProgram : namedFakeAgent("without-native-fork")
+    const { host, writer } = await world()
+    const { id } = await spawnSettled(host, writer, { displayName: "Editor", program }, "first")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "edit this", recall: "edit this" }, PERSON), "edit this")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "future words", recall: "future words" }, PERSON), "future words")
+    const pager = createConversationPager({ incarnation: "edit-and-send" })
+    const port = {
+      subscribe: (session: string, handlers: { onLine: (line: unknown) => void }) => host.subscribe(session, line => {
+        if (line.type === "snapshot") handlers.onLine({ kind: "snapshot", state: pager.snapshot(session, line.state) })
+        else if (line.type === "hello") handlers.onLine({ kind: "hello", epoch: line.epoch })
+        else if (line.type === "progress") handlers.onLine({ kind: "progress", revision: line.revision, event: pager.progress(line.event) })
+        else handlers.onLine({ kind: "end" })
+      }),
+      transcript: async (session: string, query: never) => {
+        const answer = pager.read(session, host.transcript(session)!, query)
+        return "kind" in answer ? answer : { ...answer, held: true }
+      },
+      prompt: async (session: string, input: { message: string; delivery: "queue"; recall: string | null }) => {
+        await host.prompt(session, { message: input.message, delivery: input.delivery, recall: input.recall }, PERSON)
+      },
+      configure: async (session: string, change: { value: string }) => { await host.relaunch(session, program, { source: program, rewind: change.value }) },
+      draft: async () => {}, abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {},
+      fork: async () => { throw new Error("A message edit never forks a session.") },
+      programs: async () => ({ currentProgram: "", programs: [] }),
+    }
+    let invocations = 0
+    const controller = createChatController(port as never, id, { schedule: run => run(), timers: realClock, mintId: () => `edit-and-send-${++invocations}` })
+    try {
+      await until(() => controller.getModel().hasSynced ? true : undefined, "the first snapshot")
+      const point = controller.getModel().entries.find(entry => entry.kind === "user" && entry.text === "edit this")
+      if (point?.kind !== "user" || point.entryId === null) throw new Error("the edit point has no entry id")
+      const shapes: string[][] = []
+      controller.subscribe(() => {
+        const model = controller.getModel()
+        if (model.epoch === 2 && model.synced) shapes.push(model.entries.map(entry => entry.kind === "user" ? entry.text : entry.kind))
+      })
+      const editing = controller.configure({ setting: "fork", value: point.entryId })
+      const sending = controller.prompt("edited version", "edited version")
+      expect(await editing).toBe(true)
+      await sending
+      const userTexts = () => controller.getModel().entries.flatMap(entry => entry.kind === "user" && !entry.local ? [entry.text] : [])
+      await until(() => controller.getModel().status === "idle" && userTexts().includes("edited version") &&
+        controller.getModel().entries.at(-1)?.kind === "assistant" ? true : undefined, "the reply to the edited version")
+      expect(shapes.length).toBeGreaterThan(0)
+      for (const shape of shapes) {
+        expect(shape).not.toContain("future words")
+        const sent = shape.indexOf("edited version")
+        expect(sent).toBeGreaterThan(-1)
+        expect(shape.slice(0, sent).filter(kind => kind === "assistant")).toHaveLength(1)
+      }
+      expect(userTexts()).toEqual(["first", "edited version"])
+      const heard = host.transcript(id)!.items.flatMap(row => row.item.role === "user" ? [textOfItem(row.item)] : [])
+      expect(heard.at(-1)).toContain("edited version")
+      expect(JSON.stringify(host.transcript(id)!.items)).not.toContain("future words")
+      expect(runOf(writer, id).summary.epoch).toBe(2)
+    } finally {
+      controller.stop()
+      pager.close()
+    }
+  })
+
   test("an invalid edit point refuses before changing the source or standing a target", async () => {
     const launches: ChildSpawn[] = []
     const { host, writer } = await world({ spawnProcess: spawnCapturing(input => launches.push(input)) })

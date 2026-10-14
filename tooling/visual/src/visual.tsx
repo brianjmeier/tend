@@ -40,8 +40,8 @@ if (stateName === "configurable-chat") {
   createRendererRoot(rootElement, browserRendererIO()).render(<ConfigurableChatFixture />)
 } else if (stateName === "design-adoption") {
   createRendererRoot(rootElement, browserRendererIO()).render(<DesignAdoptionFixture />)
-} else if (stateName === "chat-send") {
-  createRendererRoot(rootElement, browserRendererIO()).render(<ChatSendFixture />)
+} else if (stateName === "chat-send" || stateName === "chat-send-resting") {
+  createRendererRoot(rootElement, browserRendererIO()).render(<ChatSendFixture resting={stateName === "chat-send-resting"} />)
 } else if (stateName === "station-code" || stateName === "station-code-dark") {
   document.documentElement.dataset.appearance = stateName === "station-code" ? "light" : "dark"
   createRendererRoot(rootElement, browserRendererIO()).render(<StationCodeFixture />)

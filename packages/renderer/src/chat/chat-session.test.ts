@@ -130,7 +130,7 @@ const world = (options?: {
     programs: options?.programs ?? (async () => ({ currentProgram: "", programs: [] })),
   }
   const controller: ChatController = createChatController(port, "sess-1", {
-    timers: clock.timers,
+    timers: clock,
     mintId: () => `invocation-${++invocations}`,
     schedule: (run) => scheduled.push(run),
     ...(options?.productionReconnect === true ? {} : { reconnectDelayMs: options?.reconnectDelayMs ?? 5 }),
@@ -698,25 +698,94 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
-  test("a later echo cannot jump ahead of an earlier retrying send", async () => {
+  test("a later send waits behind an earlier retrying one, so the program hears them in the order they were pressed", async () => {
+    let reachable = false
     const w = world({
       deliveryRetryDelayMs: 60_000,
-      prompt: async (input) => { if (input.message === "first") throw new TransientFailure('The machine "dev-brian" is unreachable.') },
+      prompt: async () => { if (!reachable) throw new TransientFailure('The machine "dev-brian" is unreachable.') },
     })
     w.emit(snapshotAt(1, []))
     w.flush()
-    const first = w.controller.prompt("first", null).catch(error => error)
+    const first = w.controller.prompt("first", null)
+    const second = w.controller.prompt("second", null)
     await new Promise(resolve => setTimeout(resolve, 0))
-    await w.controller.prompt("second", null)
-    w.emit(snapshotAt(2, [user("second")]))
     w.flush()
 
-    expect(userRows(w).map(row => row.text)).toEqual(["first", "second"])
-    expect(userRows(w).map(row => row.local)).toEqual([true, false])
-    expect(userRows(w)[0]).toMatchObject({ delivery: "sending" })
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first"])
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["first", "sending"], ["second", "sending"]])
     expect(userRows(w)[0]!.deliveryError).toBeUndefined()
+    reachable = true
+    await w.until(Promise.all([first, second]))
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "first", "second"])
+    expect(new Set(w.promptInputs.slice(0, 2).map(input => input.invocationId)).size).toBe(1)
     w.controller.stop()
-    await first
+  })
+
+  test("the program's reply stays after the words it answers even before his words are echoed", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [user("earlier"), say("earlier reply")]))
+    w.flush()
+    await w.controller.prompt("next", null)
+    w.progress(2, { kind: "status", status: "running" })
+    w.progress(3, { kind: "item", item: say("the answer to next") })
+    w.flush()
+    const order = () => w.controller.getModel().entries.map(entry => entry.kind === "user" ? entry.text : entry.kind === "assistant" ? entry.textParts.join("") : entry.kind)
+    expect(order()).toEqual(["earlier", "earlier reply", "next", "the answer to next"])
+    w.emit(snapshotAt(4, [user("earlier"), say("earlier reply"), user("next"), say("the answer to next")]))
+    w.flush()
+    expect(order()).toEqual(["earlier", "earlier reply", "next", "the answer to next"])
+    expect(userRows(w).map(row => row.local)).toEqual([false, false])
+    w.controller.stop()
+  })
+
+  test("a send carries the time it was pressed on the sender's clock", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await w.clock.advance(90_000)
+    const sending = w.controller.prompt("now", null)
+    expect(userRows(w)[0]).toMatchObject({ text: "now", at: new Date(w.clock.now()).toISOString() })
+    await w.until(sending)
+    w.controller.stop()
+  })
+
+  test("words that wake a resting conversation stand at once, cross the revive's new epoch and are accepted there", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: () => delivery.promise })
+    w.emit(snapshotAt(1, [user("before rest"), say("rested")]))
+    w.flush()
+    const sending = w.controller.prompt("wake up", "wake up", undefined, { wakes: true })
+    w.flush()
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["before rest", undefined], ["wake up", "sending"]])
+    w.emit({ kind: "hello", epoch: 2 })
+    w.emit(snapshotAt(1, [user("before rest"), say("rested")], 2))
+    w.flush()
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["before rest", undefined], ["wake up", "sending"]])
+    delivery.resolve()
+    await w.until(sending)
+    w.flush()
+    expect(userRows(w)[1]).toMatchObject({ text: "wake up", delivery: "accepted" })
+    w.progress(2, { kind: "status", status: "running" })
+    w.progress(3, { kind: "item", item: user("wake up") })
+    w.progress(4, { kind: "item", item: say("awake") })
+    w.flush()
+    expect(w.controller.getModel().entries.map(entry => entry.kind === "user" ? `${entry.text}:${entry.local}` : entry.kind)).toEqual(["before rest:false", "assistant", "wake up:false", "assistant"])
+    expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
+    w.controller.stop()
+  })
+
+  test("a later echo cannot jump ahead of an earlier pending send", async () => {
+    const delivery = Promise.withResolvers<void>()
+    const w = world({ prompt: async (input) => { if (input.message === "first") await delivery.promise } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const first = w.controller.prompt("first", null)
+    w.emit(snapshotAt(2, [user("second")]))
+    w.flush()
+    expect(userRows(w).map(row => [row.text, row.local])).toEqual([["first", true], ["second", false]])
+    delivery.resolve()
+    await w.until(first)
+    w.controller.stop()
   })
 
   test("stop() ends a ladder's wait at once", async () => {

@@ -4,7 +4,7 @@ import { createFakeTendClient, type TendBoardSession, type TendChatPort, type Te
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
 import { presentFixtureStation } from "./presentation-fixtures"
 
-function scenario(changed: () => void) {
+function scenario(changed: () => void, resting: boolean) {
   type Handlers = Parameters<TendChatPort["subscribe"]>[1]
   const listeners = new Set<Handlers>()
   const drafts: Array<{ text: string; resolve: () => void }> = []
@@ -14,6 +14,7 @@ function scenario(changed: () => void) {
   let revision = 1
   let epoch = 1
   let savedDraft = ""
+  let alive = !resting
   const program = { settings: [{ id: "model", label: "Model", kind: "choice", value: "fixture/agent", options: [{ value: "fixture/agent", label: "Fixture agent" }] }], commands: [], chips: [] }
   const snapshot = () => ({
     epoch, revision, status: "idle", busy: null, draft: savedDraft, items: [...items], pendingRequests: [], statusLine: null,
@@ -30,13 +31,13 @@ function scenario(changed: () => void) {
       queueMicrotask(() => {
         if (!listeners.has(handlers)) return
         handlers.onLine({ kind: "hello", epoch })
-        handlers.onLine({ kind: "snapshot", state: snapshot() })
+        if (alive) handlers.onLine({ kind: "snapshot", state: snapshot() })
       })
       return () => { listeners.delete(handlers) }
     },
     draft: (_id, text) => new Promise(resolve => { drafts.push({ text, resolve }); changed() }),
     prompt: (_id, input) => new Promise((resolve, reject) => { prompts.push({ text: input.message, input, resolve, reject, confirmed: false, settled: false }); changed() }),
-    transcript: async () => ({ ...snapshot(), held: true }),
+    transcript: async () => ({ ...snapshot(), held: alive }),
     fork: async () => { throw new Error("Fork is unavailable in this fixture.") },
     abort: async () => {}, withdraw: async () => ({ withdrawn: [] }), respond: async () => {}, configure: async () => {}, programs: async () => ({ currentProgram: "", programs: [] }),
   }
@@ -54,7 +55,22 @@ function scenario(changed: () => void) {
     discard: async () => {},
   } })
   return {
-    client, session, station, prompts, drafts, uploads,
+    client, station, prompts, drafts, uploads,
+    session: () => (alive ? session : { ...session, alive: false }),
+    isResting: () => !alive,
+    wake() {
+      epoch += 1
+      alive = true
+      for (const listener of listeners) listener.onLine({ kind: "hello", epoch })
+      broadcast()
+    },
+    reply() {
+      const item = { role: "agent", parts: [{ kind: "text", text: `Reply ${items.length}` }] }
+      items.push({ item, cursor: `entry-${items.length}` })
+      revision += 1
+      for (const listener of listeners) listener.onLine({ kind: "progress", revision, event: { kind: "item", item, cursor: `entry-${items.length - 1}` } } as never)
+      changed()
+    },
     restart() {
       epoch += 1
       for (const listener of listeners) listener.onLine({ kind: "hello", epoch })
@@ -86,9 +102,10 @@ function scenario(changed: () => void) {
   }
 }
 
-export function ChatSendFixture() {
+export function ChatSendFixture({ resting }: { readonly resting: boolean }) {
   const [, refresh] = useState(0)
-  const [held] = useState(() => scenario(() => refresh(count => count + 1)))
+  const [held] = useState(() => scenario(() => refresh(count => count + 1), resting))
+  const session = held.session()
   return (
     <div className="mx-auto flex h-dvh max-w-[900px] flex-col bg-paper text-ink">
       <div className="flex flex-wrap items-center gap-2 border-b border-line p-3 text-meta">
@@ -99,9 +116,11 @@ export function ChatSendFixture() {
         <Press kind="ghost" size="sm" onClick={() => held.respond(false)}>Acknowledge request</Press>
         <Press kind="ghost" size="sm" onClick={() => held.respond(true)}>Lose response</Press>
         <Press kind="ghost" size="sm" onClick={held.restart}>Restart session</Press>
+        <Press kind="ghost" size="sm" disabled={!held.isResting()} onClick={held.wake}>Finish revive</Press>
+        <Press kind="ghost" size="sm" onClick={held.reply}>Agent replies</Press>
       </div>
       <details className="px-3 text-meta"><summary>Delivery evidence</summary><pre className="max-h-32 overflow-auto text-fact" data-send-evidence="">{JSON.stringify({ prompts: held.prompts.map(prompt => prompt.input), uploads: held.uploads })}</pre></details>
-      <SessionSurface client={held.client} session={held.session} station={held.station} sessions={new Map([[held.session.id, held.session]])} />
+      <SessionSurface client={held.client} session={session} station={held.station} sessions={new Map([[session.id, session]])} />
     </div>
   )
 }
