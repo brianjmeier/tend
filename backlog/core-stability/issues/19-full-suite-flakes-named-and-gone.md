@@ -1,7 +1,7 @@
 # CS-19 — Three full-suite flakes are named, reproducible and gone
 
 ID: CS-19
-Status: needs-triage
+Status: ready-for-human
 Type: bug
 Created: 2026-10-12
 Spec: [Core stability](../spec.md)
@@ -33,9 +33,9 @@ are fixed (or quarantined with the cause named) rather than re-run away.
 
 ## Acceptance criteria
 
-- [ ] Each of the three is reproduced on its own with the cause named from the code, then
+- [x] Each of the three is reproduced on its own with the cause named from the code, then
   fixed; any one that cannot be fixed deterministically is quarantined with its own ticket.
-- [ ] Three consecutive full runs on a quiet machine report no failure.
+- [ ] Three consecutive full runs on a quiet machine report no failure. (Owed: see 2026-10-14.)
 - [ ] A flake that appears later is caught by the run that saw it, with the failing output
   kept beside it.
 
@@ -43,3 +43,33 @@ are fixed (or quarantined with the cause named) rather than re-run away.
 
 2026-10-12 — filed from the `feat/station-handoffs` worktree. Left alone there because that
 branch cannot reach any of the three.
+
+2026-10-14 — the three causes, each fixed and passing 10 runs in a row:
+
+- Bootstrap: the first station pass after serving starts the source publication relay; a
+  SIGTERM during that pass made `start()` throw "Publication relay is shutting down.", the
+  drain reported a failure and the daemon exited 1. A relay asked to start while it stops
+  now starts nothing (`fix(machines): a daemon stopped as its first station pass lands
+  exits cleanly`).
+- Mail held behind a turn: not a lost delivery. Pi's user rows arrive with the history read
+  after the settle, the agent's reply arrives live; the test waited for the reply text and
+  counted user rows in the gap. It now waits for the mail's own row (`test(conversations):
+  wait for held mail's own row, not the agent's echo of it`).
+- Chat spent ladder: after the App and sign-in suites run in the same process, a
+  `setImmediate` waits for the next real wake; the test clock stepped through those and
+  crossed 5 s. It steps through zero-delay timers now (`test(chat): step the controller
+  clock through timer turns, not setImmediate`).
+- A fourth of the same shape: four fork tests in `conversation-host.test.ts` forked once the
+  reply text showed, before the host settled, and fork refused with "Wait for the current
+  run to settle" (seen 1 in 12 file runs). They settle through the host's own settled event
+  now (`test(conversations): fork tests wait for the host's own settle before forking`);
+  12 file runs, three at a time, all clean.
+
+Three consecutive full runs on the landing worktree (12884 tests, about 1200 s each): none
+of the flakes above appeared; runs 1 and 2 failed the same 7 tests and run 3 the same 6, all
+deterministic, so the full-run box stays open. `rules-engine-lab.test.ts`
+failed on main because the lab fixture GitHub did not serve the prs review history (fixed in
+the same landing, and it passed in run 3). `install-station-types.test.ts` and
+`tooling/verification/runtime-resources.behavior.test.ts` need installed dependencies in the
+checkout and fail in a worktree whose `node_modules` holds only the Vite cache. Still owed:
+three clean full runs on a checkout with its dependencies installed.
