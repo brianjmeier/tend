@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import { ConversationReadFailure, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -1977,6 +1977,22 @@ describe("queued rows (Brian's ruling)", () => {
     w.progress(5, { kind: "item", item: user("use that same motivation") })
     w.flush()
     expect(userRows(w).map((row) => row.text)).toEqual(["use that same motivation", "from the phone", "use that same motivation"])
+  })
+})
+
+describe("reads past the parallel limit", () => {
+  test("a read beyond the limit waits for a free slot instead of failing", async () => {
+    const pending: ((error: Error) => void)[] = []
+    const w = world({ transcript: () => new Promise((_resolve, reject) => { pending.push(reject) }) })
+    const reference = { id: "c-1", byteLength: 10 }
+    const reads = Array.from({ length: CONVERSATION_MAX_PARALLEL_READS + 1 }, () => w.controller.readContent(reference, 0).then(() => "read", (error: Error) => error.message))
+    await loopTurn()
+    expect(pending).toHaveLength(CONVERSATION_MAX_PARALLEL_READS)
+    pending[0]!(new Error("the first read failed"))
+    await loopTurn()
+    expect(pending).toHaveLength(CONVERSATION_MAX_PARALLEL_READS + 1)
+    for (const reject of pending.slice(1)) reject(new Error("done"))
+    expect(await Promise.all(reads)).not.toContain("Too many conversation reads are in progress")
   })
 })
 

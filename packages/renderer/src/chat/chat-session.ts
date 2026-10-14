@@ -487,6 +487,7 @@ export const createChatController = (
   }
   let readFence = 0
   let activeReads = 0
+  const slotWaiters = new Set<{ readonly wake: () => void; readonly refuse: (reason: unknown) => void }>()
   const reads = new Set<AbortController>()
   const invalidateReads = () => {
     readFence += 1
@@ -1240,9 +1241,31 @@ export const createChatController = (
     }
   }
 
+  const freeSlot = (signal: AbortSignal | undefined): Promise<void> => new Promise((resolve, reject) => {
+    const waiter = {
+      wake: () => {
+        signal?.removeEventListener("abort", abort)
+        slotWaiters.delete(waiter)
+        resolve()
+      },
+      refuse: (reason: unknown) => {
+        signal?.removeEventListener("abort", abort)
+        slotWaiters.delete(waiter)
+        reject(reason)
+      },
+    }
+    const abort = () => waiter.refuse(signal?.reason)
+    slotWaiters.add(waiter)
+    signal?.addEventListener("abort", abort, { once: true })
+    if (signal?.aborted) abort()
+  })
+
   const boundedRead = async (query: ConversationRead, signal?: AbortSignal): Promise<unknown> => {
     if (stopped) throw new Error("The conversation is closed")
-    if (activeReads >= CONVERSATION_MAX_PARALLEL_READS) throw new Error("Too many conversation reads are in progress")
+    while (activeReads >= CONVERSATION_MAX_PARALLEL_READS) {
+      await freeSlot(signal)
+      if (stopped) throw new Error("The conversation is closed")
+    }
     activeReads += 1
     const read = new AbortController()
     const abort = () => read.abort(signal?.reason)
@@ -1258,6 +1281,7 @@ export const createChatController = (
       signal?.removeEventListener("abort", abort)
       reads.delete(read)
       activeReads -= 1
+      slotWaiters.values().next().value?.wake()
     }
   }
 
@@ -1687,6 +1711,7 @@ export const createChatController = (
       if (stopped) return
       draft.flush()
       stopped = true
+      for (const waiter of [...slotWaiters]) waiter.refuse(new Error("The conversation is closed"))
       wakeSettledLadders()
       finishPublication()
       invalidateReads()
