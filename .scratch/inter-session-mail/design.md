@@ -93,3 +93,8 @@ Real components in the visual harness, state `chat-mail` / `chat-mail-dark`
 - **Gist = first non-empty line.** The reference shows no gist at all; you
   asked for one. If long first lines read as noise, the row can drop to
   sender only.
+
+## Brian, 2026-10-14
+Accepted as built: mail and his words go as separate turns; codemode sends stay a codemode row; the
+gist stays (first line); station code (`lib/lead.ts`, `stations/safety/brief.ts`) keeps detecting
+mail by its text for now.
