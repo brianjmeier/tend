@@ -272,11 +272,33 @@ describe("a reviewer that has returned may still revise its draft", () => {
 });
 
 describe("what Brian types reaches the worker", () => {
-	test("Fix without owed work refuses, while Send keeps explicit words for the worker to come", async () => {
+	test("Fix with words on a PR that owes nothing is its own work: the row shows the fixer and its brief carries the words", async () => {
 		const tend = await standing({ prs: [mine()] });
-		expect(() => tend.press.fix(3462, "rebase first, then squash the fixups")).toThrow("nothing owed");
-		await tend.press.talk(3462, "rebase first, then squash the fixups");
+		await tend.press.fix(3462, "rebase first, then squash the fixups");
 		expect((await tend.remembered(3462)).instructions).toEqual(["rebase first, then squash the fixups"]);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working" });
+	});
+
+	test("Send with no worker keeps the words for the fixer to come and starts nothing", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.press.talk(3462, "rebase first, then squash the fixups");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect((await tend.remembered(3462)).instructions).toEqual(["rebase first, then squash the fixups"]);
+		tend.github(3462, { ci: "failing" });
+		await tend.refresh();
+		await tend.press.fix(3462);
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
+	});
+
+	test("Fix with words on his draft starts its fixer", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true })] });
+		await tend.press.fix(3462, "rebase first, then squash the fixups");
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
 	});
 
 	test("Fix with words while a worker is on it sends them to that worker, and starts nothing else", async () => {

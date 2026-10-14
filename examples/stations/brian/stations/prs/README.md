@@ -501,7 +501,10 @@ what would still refuse after one); Mute is not offered where Stop stands.
 ## Actions
 
 `fix` · `review` (with optional words; words to a PR with a worker reach that
-worker, resting or not) · `send` · `answer` · `stop` · `to-workers` (the PR's
+worker, resting or not; Fix with words is work of its own while the press
+stands, so it starts a fixer on a PR that owes nothing else, a draft of his
+included) · `send` (words for the fixer: they start work only where a fix is
+already owed, otherwise they reach the fixer there is or wait for the next) · `answer` · `stop` · `to-workers` (the PR's
 fixer moves to Workers with its conversation, checkout and boards, and is told
 it is a Worker now. The PR is converted to draft — drafts stand outside
 Fixing, so no other fixer starts — the PR forgets the fixer, a fix it held is

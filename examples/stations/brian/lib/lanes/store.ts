@@ -869,6 +869,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }
   })
 
+  const say = (key: K, laneName: L, said: Said): Promise<void> => exclusive(key, async () => {
+    const lane = laneNamed(laneName)
+    const result = await commit<{ kind: "relay"; session: Session } | { kind: "held" }>((current) => {
+      const memory = memoryIn(current, key)
+      const subject = subjectIn(current, key)
+      if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
+      const toWake = doesOwnSessions(lane) ? sessionToWake(subject, laneName, handoff).session : null
+      if (toWake !== null) return { next: withSubjectMemory(current, key, { ...memory, refusal: null }), result: { kind: "relay" as const, session: toWake } }
+      return { next: withSubjectMemory(current, key, { ...memory, instruction: said.text, refusal: null }), result: { kind: "held" as const } }
+    })
+    if (result.kind === "relay") await io.workers.relay(result.session, said)
+  })
+
   const tell = async (key: K, laneName: L, words: string) => {
     const session = memoryOf(key).sessions[laneName]
     if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell.`)
@@ -907,6 +920,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const actions = {
     press,
+    say,
     tell,
     tellContinuation,
     answer,

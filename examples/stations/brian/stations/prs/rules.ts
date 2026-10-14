@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS } from "./facts"
-import { owesFix } from "./obligations"
+import { isAskedToFix, owesFix } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -42,7 +42,7 @@ export const isUnreviewedAtHead: Holds = (pr) => pr.memory.pressed || pr.gh.revi
 export const isMine              = rule("isMine",              "theirs",                isAuthor)
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => !isAuthor(pr, me))
 export const isOpen              = rule("isOpen",              "draft",                 isOpenForReview)
-export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null))
+export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr)))
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
 export const hasNoHeldFix         = wait("hasNoHeldFix",         "fix waits for Push",     (pr) => !(pr.memory.landing?.by === "fix" && pr.memory.landing.land === false && pr.memory.landing.stamp === pr.gh.head))

@@ -92,7 +92,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   sessions, run every lane in order within capacity,
   each lane reading a subject under its switch. A pending press fails on a
   stop and stands behind a wait. `press` is `on` for that one subject: it
-  runs the lane past its switch and shows a refusal on the row; `tell`
+  runs the lane past its switch and shows a refusal on the row; `say`
+  hands words to the worker the lane would wake, or keeps them for the
+  worker to come, and presses nothing; `tell`
   sends words to the worker a lane holds the subject with (Push it · Open
   the pull request), whoever owns the session. Every outcome that carries a
   `landing` is appended to the ledger (`spec.ledger`: the station's name

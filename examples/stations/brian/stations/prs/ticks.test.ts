@@ -330,17 +330,41 @@ describe("a pressed Fix", () => {
 		expect(started(old)).toHaveLength(1);
 	});
 
-	test("Fix with nothing owed refuses even with words; new work needs its own press", async () => {
+	test("Fix with words on a PR that owes nothing starts a fixer briefed with them; without words it still refuses", async () => {
 		const tend = await standing({ prs: [mine(3260)] });
-		expect(() => tend.press.fix(3260, "rebase onto main and squash the fixups")).toThrow("nothing owed");
-		await tend.tick();
-		expect(started(tend)).toEqual([]);
-		expect((await tend.remembered(3260)).instructions).toEqual([]);
-		tend.github(3260, { ci: "failing" });
-		await tend.refresh();
+		expect(() => tend.press.fix(3260)).toThrow("Cannot fix #3260: nothing owed");
 		await tend.press.fix(3260, "rebase onto main and squash the fixups");
 		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([3260]);
 		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto main and squash the fixups");
+		expect(row(tend, 3260)).toMatchObject({ plate: "working" });
+	});
+
+	test("a worded Fix is done once its fixer reports; the next one needs new words", async () => {
+		const tend = await standing({ prs: [mine(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260, "rebase onto main and squash the fixups");
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "already-fixed" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		expect(() => tend.press.fix(3260)).toThrow("nothing owed");
+		await tend.press.fix(3260, "now squash to one commit");
+		await tend.tick();
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }, { session: "sess-1", words: "now squash to one commit", from: "user" }]);
+	});
+
+	test("Fix with words on a draft of his starts a fixer, while Fixing and a wordless Fix still leave drafts alone", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3, { isDraft: true }), mine(4, { isDraft: true })] });
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(() => tend.press.fix(3)).toThrow("draft");
+		await tend.press.fix(4, "split the migration out");
+		await tend.tick();
+		expect(started(tend).map((event) => event.pr)).toEqual([4]);
+		expect(started(tend)[0]!.goal).toContain("@brian says: split the migration out");
 	});
 
 	test("Brian's words ride every brief until the worker reports; a push by the worker clears them", async () => {
