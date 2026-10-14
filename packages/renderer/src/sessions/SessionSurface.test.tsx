@@ -1965,11 +1965,11 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 })
 
 describe("a resting session (h8, ledger 255)", () => {
-  test("a revived interrupted turn names the safe next step without sending another prompt", async () => {
+  test("an interrupted turn says it is picked up again, and the view sends no prompt of its own", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("sleep")] }, {
       interruptedTurn: { kind: "shutdown", epoch: 1, observedAt: surfaceIso(0) },
     })
-    await waitFor(() => expect(view.getByText(/interrupted work did not restart automatically/)).toBeDefined())
+    await waitFor(() => expect(view.getByText(/picks it up again when it is back/)).toBeDefined())
     expect(spoken.prompts).toEqual([])
   })
 

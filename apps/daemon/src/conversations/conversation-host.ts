@@ -2632,6 +2632,7 @@ export const createConversationHost = (options: {
                 ...rest,
                 ...(relocated ? derivedTranscript : priorTranscript),
                 ...(priorAccess === undefined ? {} : { transcriptAccess: { ...priorAccess, epoch } }),
+                ...(run.restedByDaemon === true ? { restedByDaemon: true as const } : {}),
                 summary: restingSummary(current.summary),
               }
             })
@@ -2708,6 +2709,17 @@ export const createConversationHost = (options: {
         broadcast(id, { type: "snapshot", state: entry.state })
         await writeSummary(entry)
       }, [() => takeChild(entry), () => restFailedRevive()])
+      if (run.interruptedTurn !== undefined) await continueInterrupted(entry)
+  }
+
+  const continueInterrupted = async (entry: Running): Promise<void> => {
+    try {
+      const outcome = await promptLive(entry, { message: CONTINUE_INSTRUCTION, delivery: "start", recall: null }, true, "tend")
+      if (hasStartedTurn(outcome)) entry.lastPrompt = { message: CONTINUE_INSTRUCTION }
+    } catch (error) {
+      noteOn(entry.sessionId, `The interrupted turn could not be continued: ${messageOf(error)}`)
+      diagnose(`[tend] the interrupted turn of "${entry.sessionId}" could not be continued:`, messageOf(error))
+    }
   }
 
   const prepareAttachments = async (id: string, attachments: readonly UploadedFile[]): Promise<PreparedAttachment[]> => {
@@ -2806,7 +2818,7 @@ export const createConversationHost = (options: {
     })
   }
 
-  type Voice = "person" | "mail"
+  type Voice = "person" | "mail" | "tend"
   type HeldPrompt = { readonly from: Voice; readonly message: string; readonly recall: string | null; readonly attachments?: readonly UploadedFile[]; readonly doesCarry: boolean; readonly told: Told }
   const held = new Map<string, readonly HeldPrompt[]>()
   const draining = new Set<string>()

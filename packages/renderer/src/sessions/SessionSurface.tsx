@@ -1462,7 +1462,7 @@ function Connected({
           </> : null}
           {!moreLoadedBelow && model.history?.after ? <DividerRow onToggle={() => { if (!model.history?.loading) void loadHistory("newer") }}>Load newer messages</DividerRow> : null}
           {model.interrupted ? <p className="my-3 text-meta" role="status">Live output was interrupted. Waiting for the completed message.</p> : null}
-          {session.conversation?.interruptedTurn !== undefined ? <p className="my-3 text-meta" role="status">The daemon stopped during this turn. The interrupted work did not restart automatically; give the agent a new instruction to continue safely.</p> : null}
+          {session.conversation?.interruptedTurn !== undefined ? <p className="my-3 text-meta" role="status">Tend stopped during this turn. The agent picks it up again when it is back.</p> : null}
           {model.live !== null ? <LiveTailRows live={model.live} /> : null}
           {asksLoose.map(askNode)}
           { }

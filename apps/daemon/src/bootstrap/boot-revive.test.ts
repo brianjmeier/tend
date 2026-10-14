@@ -124,10 +124,17 @@ describe("the boot revive sweep", () => {
   test("a conversation the daemon rested while it was idle stays resting: its next prompt wakes it", async () => {
     const document = documentWith([
       conversation("idle", { restedByDaemon: true }),
-      conversation("stale", { restedByDaemon: true, interrupted: 0 }),
       conversation("cut", { restedByDaemon: true, interrupted: 1 }),
     ])
     expect(interruptedIds(document, "local")).toEqual(["cut"])
+  })
+
+  test("a turn interrupted in an earlier incarnation and never continued comes back", async () => {
+    const document = documentWith([
+      conversation("revived-then-stopped", { restedByDaemon: true, interrupted: 0 }),
+      conversation("rested-by-person", { interrupted: 0 }),
+    ])
+    expect(interruptedIds(document, "local")).toEqual(["revived-then-stopped"])
   })
 
   test("nothing stamped, nothing revived", async () => {

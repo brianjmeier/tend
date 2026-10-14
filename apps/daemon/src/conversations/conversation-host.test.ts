@@ -729,9 +729,8 @@ describe("the conversation host", () => {
       revive: id => rebooted.host.revive(id, { program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
-    expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
-    expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
-    expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
+    await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
+    expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
   })
 
   test("releasing a forced update after failed stop resumes admission", async () => {
@@ -2663,7 +2662,7 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, resting).restedByDaemon).toBeUndefined()
   })
 
-  test("an active turn is recorded as interrupted and comes back at boot, while an idle agent stays released", async () => {
+  test("an active turn is recorded as interrupted and continues at boot, while an idle agent stays released", async () => {
     const { host, writer, directory } = await world()
     const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
@@ -2682,13 +2681,44 @@ describe("the conversation host", () => {
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
-    expect(runOf(rebooted.writer, active).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
     expect(recordOf(rebooted.writer, idle)?.alive).toBe(false)
     expect(runOf(rebooted.writer, idle).restedByDaemon).toBe(true)
-    expect(runOf(rebooted.writer, active).summary.status).toBe("idle")
-    expect((await rebooted.host.readRestingTranscript(runOf(rebooted.writer, active), piTransport())).filter(row => row.item.role === "user")).toHaveLength(1)
-    await rebooted.host.prompt(active, { delivery: "queue", recall: null, message: "continue after checking the work" })
+    await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
     expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
+  })
+
+  test("an interrupted turn whose revive a second stop cut short still continues at the next boot", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const unrunnable: AgentProgramSpawn = { ...fakeProgram, command: () => ({ executable: "/bin/sh", args: ["-c", "exit 127"] }) }
+    const first = await rebootedWorld(directory)
+    await first.host.bootReconcile()
+    const cut = await reviveRestedByDaemon({
+      document: first.writer.current(), machineId: "local",
+      revive: revived => first.host.revive(revived, { program: unrunnable }),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
+      report: () => {},
+    })
+    expect(cut.failed).toEqual([id])
+    await first.host.stop()
+    await first.writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const second = await rebootedWorld(directory)
+    await second.host.bootReconcile()
+    const swept = await reviveRestedByDaemon({
+      document: second.writer.current(), machineId: "local",
+      revive: revived => second.host.revive(revived, { program: fakeProgram }),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
+    })
+    expect(swept).toEqual({ attempted: [id], failed: [] })
+    await until(() => said(second.host, id).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
+    expect(runOf(second.writer, id).interruptedTurn).toBeUndefined()
   })
 
   test("local boot reconciliation leaves a remote machine's live record for its own daemon", async () => {
