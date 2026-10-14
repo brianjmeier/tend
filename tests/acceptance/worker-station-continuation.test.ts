@@ -145,7 +145,7 @@ test("interruption after readiness recovers the saved receipt and continues with
   await rm(join(world.root,"template"),{recursive:true})
   const restored=await expectOk(world,"actions.delivery.create",{requestId:"interrupted",invocationId:"recover-after-restart"})
   expect(restored).toEqual(ready.body)
-  await expectOk(world,"sessions.revive",{id:worker.id})
+  await expectOk(world,"sessions.revive",{id:worker.id,then:"continue"})
   const answers=await drive(world,worker.id,"resume",[
     {name:"actions.delivery.move",input:{invocationId:"resume-move"}},
     {name:"actions.review.spawn",input:{key:"restart-child",brief:"Implement remaining chunk",invocationId:"restart-child"}},

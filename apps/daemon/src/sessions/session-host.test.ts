@@ -359,7 +359,7 @@ test("revoking an archived session's epoch still fences it after restore and rev
   await host.verbsFor("workers").revokeGrant!({ sessionId: session.id, epoch: scope.epoch })
   expect((await grantStore!.list()).find((entry) => entry.id === grant.id)?.state).toBe("revoked")
   await host.userVerbs().restore(session.id)
-  await host.verbsFor("workers").revive(session.id)
+  await host.verbsFor("workers").revive(session.id, { then: "continue" })
   expect(sessionsOf(writer, "workers")[0]?.alive).toBe(true)
 
   let ran = false
@@ -680,7 +680,7 @@ test("session mail policy follows the current owner and is re-evaluated after re
     })),
   }))
   const restingToken = sessionsOf(writer, "planner")[0]!.token
-  await host.userVerbs().revive(session.id)
+  await host.userVerbs().revive(session.id, { then: "continue" })
   const revived = sessionsOf(writer, "planner")[0]!
   expect(revived.token).not.toBe(restingToken)
   expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
@@ -1699,7 +1699,7 @@ describe("revive", () => {
     await host.pollOnce()
     expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
 
-    await verbs.revive(id)
+    await verbs.revive(id, { then: "continue" })
     const after = sessionsOf(writer, "workers")[0]
     expect(after.id).toBe(id)
     expect(after.alive).toBe(true)
@@ -1718,16 +1718,16 @@ describe("revive", () => {
       displayName: "X",
       launch: { executable: "/bin/zsh", args: ["-lc", "work"] },
     })
-    await expect(verbs.revive(id, { expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
+    await expect(verbs.revive(id, { then: "continue", expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
     fake.living.clear()
     await host.pollOnce()
-    await expect(verbs.revive(id, { expectedInputRevision: -1 })).rejects.toThrow("expectedInputRevision must be a nonnegative safe integer.")
-    await expect(verbs.revive(id, { expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
+    await expect(verbs.revive(id, { then: "continue", expectedInputRevision: -1 })).rejects.toThrow("expectedInputRevision must be a nonnegative safe integer.")
+    await expect(verbs.revive(id, { then: "continue", expectedInputRevision: 1 })).rejects.toThrow(`The session "${id}" input revision changed; expected 1, current 0.`)
     expect(sessionsOf(writer, "workers")[0].alive).toBe(false)
     expect(fake.spawns).toHaveLength(1)
-    await verbs.revive(id, { expectedInputRevision: 0 })
+    await verbs.revive(id, { then: "continue", expectedInputRevision: 0 })
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
-    await host.userVerbs().revive(id, { expectedInputRevision: 0 })
+    await host.userVerbs().revive(id, { then: "continue", expectedInputRevision: 0 })
     await runtime.dispose(); await writer.close()
   })
 
@@ -1753,7 +1753,7 @@ describe("revive", () => {
       return originalSpawn(launch)
     }
 
-    await verbs.revive(id)
+    await verbs.revive(id, { then: "continue" })
 
     await starting!.publication
     expect(host.resolveStartingAgent(token)).toBeUndefined()
@@ -1772,7 +1772,7 @@ describe("revive", () => {
       displayName: "X",
       launch: { executable: "sh" },
     })
-    await verbs.revive(id)
+    await verbs.revive(id, { then: "continue" })
     expect(fake.spawns.length).toBe(1)
     expect(fake.kills.length).toBe(0)
     await runtime.dispose(); await writer.close()
@@ -2356,7 +2356,7 @@ describe("the agent's direct self reach", () => {
     ).rejects.toThrow("credential is invalid")
     fake.living.delete(original!.terminalSessionId!)
     await host.pollOnce()
-    await host.verbsFor("workers").revive(id)
+    await host.verbsFor("workers").revive(id, { then: "continue" })
     const revived = sessionsOf(writer, "workers").find(
       (session) => session.id === id,
     )!
@@ -2436,7 +2436,7 @@ describe("archive, restore, rename — amendment 01", () => {
     expect(session.id).toBe(id)
     expect(session.alive).toBe(false)
     expect(session.subtitle).toBe("kept through restore")
-    await host.verbsFor("workers").revive(id)
+    await host.verbsFor("workers").revive(id, { then: "continue" })
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     expect(fake.spawns.length).toBe(2)
     await runtime.dispose(); await writer.close()
@@ -3107,8 +3107,8 @@ describe("the arc-B review pins", () => {
         await gate
       })(), () => originalSpawn(launch))
 
-    const first = host.verbsFor("workers").revive(id)
-    const second = host.verbsFor("workers").revive(id)
+    const first = host.verbsFor("workers").revive(id, { then: "continue" })
+    const second = host.verbsFor("workers").revive(id, { then: "continue" })
     await started
     release()
     const results = await Promise.allSettled([first, second])
@@ -3154,7 +3154,7 @@ describe("the arc-B review pins", () => {
 
     const losing = host.verbsFor("workers").archive(id)
     await started
-    await host.verbsFor("workers").revive(id)
+    await host.verbsFor("workers").revive(id, { then: "continue" })
     const revived = sessionsOf(writer, "workers")[0]
     release()
 
@@ -3224,7 +3224,7 @@ describe("the arc-B review pins", () => {
       spawn: (launch: Launch) => RetirableTerminalSpawn
     }).spawn = (launch) =>
       gatedTerminalSpawn(gated, () => original(launch))
-    const revive = host.verbsFor("workers").revive(id)
+    const revive = host.verbsFor("workers").revive(id, { then: "continue" })
     await Bun.sleep(10)
     await host.userVerbs().archive(id)
     release?.()
@@ -3689,7 +3689,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
         launch: { executable: "sh" },
       })
       await host.pollOnce()
-      const reviving = host.verbsFor("workers").revive(id)
+      const reviving = host.verbsFor("workers").revive(id, { then: "continue" })
       await started
       if (outcome === "hang") {
         expect([...scheduled.values()].map((entry) => entry.delayMs)).toEqual([
@@ -4114,7 +4114,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
     })
     fake.living.clear()
     await host.pollOnce()
-    await host.verbsFor("workers").revive(id)
+    await host.verbsFor("workers").revive(id, { then: "continue" })
     const acceptedTerminalSessionId =
       sessionsOf(writer, "workers")[0]!.terminalSessionId!
 
@@ -4316,7 +4316,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await originalKill(terminalSessionId)
     }
 
-    const reviving = host.verbsFor("workers").revive(id)
+    const reviving = host.verbsFor("workers").revive(id, { then: "continue" })
     await killStarted
     await host.stop()
     releaseKill()
@@ -4385,7 +4385,7 @@ describe("the arc-C review pins — every Terminal cleanup is bounded", () => {
       await host.pollOnce()
       expect(sessionsOf(writer, "workers")[0]?.alive).toBe(false)
 
-      const reviving = host.verbsFor("workers").revive(id)
+      const reviving = host.verbsFor("workers").revive(id, { then: "continue" })
       while (finishRevive === undefined) await Bun.sleep(0)
       ;[...scheduled.values()].find((entry) => entry.delayMs === 5_000)!.callback()
       await expect(reviving).rejects.toThrow(ADAPTER_TIMEOUT)
@@ -5244,7 +5244,7 @@ describe("the user's procedures", () => {
     })
     fake.living.clear()
     await host.pollOnce()
-    await host.userVerbs().revive(id)
+    await host.userVerbs().revive(id, { then: "continue" })
     expect(sessionsOf(writer, "workers")[0].alive).toBe(true)
     await runtime.dispose(); await writer.close()
   })

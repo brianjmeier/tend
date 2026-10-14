@@ -97,7 +97,7 @@ export type SessionVerbs = {
           unlisted?: true
         },
   ): Promise<{ id: string }>
-  revive(id: string, options?: SessionReviveOptions): Promise<void>
+  revive(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   draw(id: string, card: unknown): Promise<void>
   reveal(id: string, what: SessionRevealInput): Promise<void>

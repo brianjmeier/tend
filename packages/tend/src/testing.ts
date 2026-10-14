@@ -23,6 +23,7 @@ import type {
   MessageAuthor,
   MessageDelivery,
   MessageTag,
+  ReviveThen,
   SessionSendAnswer,
   RequestForgetInput,
   RequestListAnswer,
@@ -80,7 +81,10 @@ export type TestConversation = {
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
   aborts: number
-  revives: number
+  /** What followed each revive that woke the lane, in order: a revive
+   *  handing the turn to words sent next reads `words`; mail wakes it with
+   *  `continue`, as the daemon does. */
+  revives: ReviveThen[]
   /** The daemon's input admission counter: every prompt, response,
    *  session-directed send and revive advances it. */
   inputRevision: number
@@ -131,8 +135,9 @@ export type ConversationTestKit = {
     withdraw(input: ConversationWithdrawInput): Promise<ConversationWithdrawAnswer>
     respond(input: { id: string; requestId: string; answer: ConversationAnswer }): Promise<void>
     configure(input: { id: string } & TestConversationConfigure): Promise<void>
-    /** The daemon's revive: `expectedInputRevision` refuses a moved revision. */
-    revive(id: string, options?: { expectedInputRevision?: number }): Promise<void>
+    /** The daemon's revive: `then` is recorded in `revives`;
+     *  `expectedInputRevision` refuses a moved revision. */
+    revive(id: string, options: { then: ReviveThen; expectedInputRevision?: number }): Promise<void>
     archive(id: string): Promise<void>
     delete(id: string): Promise<void>
   }
@@ -183,9 +188,9 @@ export const conversationTestKit = (): ConversationTestKit => {
       speakably(`The session "${id}" input revision changed; expected ${expectedInputRevision}, current ${lane.inputRevision}.`)
     }
   }
-  const reviveLane = (lane: TestConversation): void => {
+  const reviveLane = (lane: TestConversation, then: ReviveThen): void => {
     if (lane.alive) return
-    lane.revives += 1
+    lane.revives.push(then)
     lane.inputRevision += 1
     lane.alive = true
     lane.glance.epoch += 1
@@ -234,7 +239,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       responses: [],
       forks: [],
       aborts: 0,
-      revives: 0,
+      revives: [],
       inputRevision: 0,
       promptRequests: new Map(),
     })
@@ -281,7 +286,7 @@ export const conversationTestKit = (): ConversationTestKit => {
         const lane = get(id)
         lane.sends.push(message)
         if (message.to === undefined) lane.inputRevision += 1
-        reviveLane(lane)
+        reviveLane(lane, "continue")
         return { delivery: message.delivery }
       },
       fork: async ({ id, entryId }) => {
@@ -320,10 +325,10 @@ export const conversationTestKit = (): ConversationTestKit => {
           lane.glance.model = change.value
         }
       },
-      revive: async (id, options = {}) => {
+      revive: async (id, options) => {
         const lane = get(id)
         requireLaneRevision(id, lane, options.expectedInputRevision)
-        reviveLane(lane)
+        reviveLane(lane, options.then)
       },
       archive: async (id) => {
         get(id)

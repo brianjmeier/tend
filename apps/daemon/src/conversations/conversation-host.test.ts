@@ -726,7 +726,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
@@ -1115,15 +1115,15 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Guarded", program: fakeProgram })
     await host.rest(id)
     const resting = recordOf(writer, id)?.inputRevision ?? 0
-    await host.revive(id, { program: fakeProgram, expectedInputRevision: resting })
+    await host.revive(id, { then: "continue", program: fakeProgram, expectedInputRevision: resting })
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 1)
-    await host.revive(id, { expectedInputRevision: resting + 1 })
+    await host.revive(id, { then: "continue", expectedInputRevision: resting + 1 })
     await host.rest(id)
-    await host.revive(id, { program: fakeProgram })
-    await expect(host.revive(id, { expectedInputRevision: resting + 1 })).rejects.toThrow(
+    await host.revive(id, { then: "continue", program: fakeProgram })
+    await expect(host.revive(id, { then: "continue", expectedInputRevision: resting + 1 })).rejects.toThrow(
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     await host.rest(id)
-    await expect(host.revive(id, { program: fakeProgram, expectedInputRevision: resting + 1 })).rejects.toThrow(
+    await expect(host.revive(id, { then: "continue", program: fakeProgram, expectedInputRevision: resting + 1 })).rejects.toThrow(
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 2)
@@ -1133,11 +1133,11 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Refresh", program: fakeProgram })
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, { program: fakeProgram, refresh: true })).rejects.toThrow("requires its current input revision")
-    await expect(host.revive(id, { program: fakeProgram, refresh: true, expectedInputRevision: (before.inputRevision ?? 0) + 1 }))
+    await expect(host.revive(id, { then: "continue", program: fakeProgram, refresh: true })).rejects.toThrow("requires its current input revision")
+    await expect(host.revive(id, { then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: (before.inputRevision ?? 0) + 1 }))
       .rejects.toThrow("input revision changed")
     expect(recordOf(writer, id)?.alive).toBe(true)
-    await host.revive(id, { program: fakeProgram, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    await host.revive(id, { then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     const after = recordOf(writer, id)!
     expect(after.alive).toBe(true)
     expect(after.run?.kind).toBe("conversation")
@@ -1160,7 +1160,7 @@ describe("the conversation host", () => {
       return (condition === "active turn" ? state?.status === "running" : condition === "pending ask" ? state?.pendingRequests.length === 1 : state?.queue.length === 1) ? true : undefined
     }, condition)
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("busy")
+    await expect(host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("busy")
     expect(stopped).toBe(false)
     expect(recordOf(writer, id)).toMatchObject({ alive: true, token: before.token })
     expect(recordOf(writer, id)?.inputRevision ?? 0).toBe(before.inputRevision ?? 0)
@@ -1179,7 +1179,7 @@ describe("the conversation host", () => {
     const before = recordOf(writer, id)!
     faults.writeIfChanged = async () => { throw new Error("summary storage refused") }
     try {
-      await expect(host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("refresh could not finish stopping")
+      await expect(host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("refresh could not finish stopping")
       expect(stopped).toBe(true)
       expect(recordOf(writer, id)?.alive).toBe(false)
       expect(host.transcript(id)).toBeUndefined()
@@ -1206,7 +1206,7 @@ describe("the conversation host", () => {
     const before = recordOf(writer, id)!
     const run = runOf(writer, id)
     const history = host.transcript(id)!.items.map(row => row.item)
-    await host.revive(id, { program: { ...program, files: { "presence.md": "new defaults" }, skills: { own: source.replace("Original", "New") } }, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    await host.revive(id, { then: "continue", program: { ...program, files: { "presence.md": "new defaults" }, skills: { own: source.replace("Original", "New") } }, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     expect(recordOf(writer, id)?.id).toBe(id)
     expect(recordOf(writer, id)?.refs).toEqual(before.refs)
     expect(recordOf(writer, id)?.launch).toEqual(before.launch)
@@ -1251,7 +1251,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Published token", program })
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "user", resources: ["peer-1"], operations: ["actions.workers.readPeer"], epoch: "kept-role" })
     const oldToken = recordOf(writer, id)!.token
-    await host.revive(id, { program, refresh: true, expectedInputRevision: recordOf(writer, id)!.inputRevision ?? 0 })
+    await host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: recordOf(writer, id)!.inputRevision ?? 0 })
     expect(observed).toHaveLength(2)
     expect(observed[1]?.token).not.toBe(oldToken)
     expect(observed[1]).toEqual({ token: recordOf(writer, id)!.token, published: recordOf(writer, id)!.token, alive: true })
@@ -1279,7 +1279,7 @@ describe("the conversation host", () => {
       if (recordOf(writer, id)?.alive === false) { reserved.resolve(); await release.promise }
       return result
     }
-    const refreshing = host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    const refreshing = host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     void refreshing.catch(() => {})
     try {
       await reserved.promise
@@ -1327,7 +1327,7 @@ describe("the conversation host", () => {
       if (reservation && when === "after") { entered.resolve(); await release.promise }
       return result
     }
-    const refreshing = host.revive(id, { program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    const refreshing = host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     void refreshing.catch(() => {})
     try {
       await entered.promise
@@ -1367,7 +1367,7 @@ describe("the conversation host", () => {
     }
     const { id } = await host.spawnInto("workers", { displayName: "Recover refresh", program: flakyProgram })
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, {
+    await expect(host.revive(id, { then: "continue",
       program: flakyProgram,
       refresh: true,
       expectedInputRevision: before.inputRevision ?? 0,
@@ -1375,7 +1375,7 @@ describe("the conversation host", () => {
     const resting = recordOf(writer, id)!
     expect(resting.alive).toBe(false)
     expect(resting.inputRevision).toBe((before.inputRevision ?? 0) + 1)
-    await host.revive(id, { program: flakyProgram })
+    await host.revive(id, { then: "continue", program: flakyProgram })
     expect(recordOf(writer, id)?.alive).toBe(true)
     await host.rest(id)
   })
@@ -1392,7 +1392,7 @@ describe("the conversation host", () => {
     })
     await host.rest(id)
     await Bun.write(path, "changed")
-    await expect(host.revive(id)).rejects.toThrow("changed")
+    await expect(host.revive(id, { then: "continue" })).rejects.toThrow("changed")
     await host.rest(id)
   })
 
@@ -1422,7 +1422,7 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
-    await restarted.host.revive(id, { program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
+    await restarted.host.revive(id, { then: "continue", program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
       ({ ...fakeProgram.command({ newId: testIds(0), stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
     expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
@@ -1690,7 +1690,7 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).sent).toEqual(["typed"])
-    await rebooted.host.revive(id, { program: fakeProgram })
+    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
   })
 
@@ -1711,7 +1711,7 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: fakeProgram })
+    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
     await until(() => turnsOf(rebooted.host.transcript(id)?.items).length === 2 ? true : undefined, "the revived history")
     expect(turnsOf(rebooted.host.transcript(id)?.items)).toEqual([sent, null])
   })
@@ -1731,7 +1731,7 @@ describe("the conversation host", () => {
         return fakeProgram.command(input)
       },
     }
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(runOf(writer, id).skills).toEqual({})
     await host.rest(id)
   })
@@ -1748,7 +1748,7 @@ describe("the conversation host", () => {
         : session),
     })) }))
     const changed = "---\nname: own\ndescription: Program rule.\n---\nChanged program.\n"
-    await host.revive(id, { program: { ...fakeProgram, skills: { own: changed } } })
+    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { own: changed } } })
     expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(own).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { carried: createHash("sha256").update(carried).digest("hex") } })
     await host.rest(id)
@@ -1767,7 +1767,7 @@ describe("the conversation host", () => {
       }),
     })) }))
     const own = "---\nname: shared\ndescription: Program rule.\n---\nDo not overwrite.\n"
-    await expect(host.revive(id, { program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
+    await expect(host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(runOf(writer, id).skills).toBeUndefined()
     expect(await Bun.file(join(runOf(writer, id).stateDir!, "tend-skills", "skills", "shared", "SKILL.md")).text()).toBe(carried)
@@ -1795,7 +1795,7 @@ describe("the conversation host", () => {
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
     const later = "---\nname: later\ndescription: New default.\n---\nAdded later.\n"
-    await host.revive(id, { program: { ...target, skills: { later }, command: input => {
+    await host.revive(id, { then: "continue", program: { ...target, skills: { later }, command: input => {
       if (input.skills !== undefined) throw new Error("The switched run acquired new defaults.")
       return target.command(input)
     } } })
@@ -1829,7 +1829,7 @@ describe("the conversation host", () => {
     expect(await fileOf(spawned.root, "day-assistant")).toBe(assistant)
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.rest(id)
-    await host.revive(id, { program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
+    await host.revive(id, { then: "continue", program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
     expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: spawned })
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.switchProgram(id, second)
@@ -1857,7 +1857,7 @@ describe("the conversation host", () => {
     expect(runOf(writer, id).skills).toBeUndefined()
     let handed: unknown
     const source = "---\nname: later-own\ndescription: Read first.\n---\nLater.\n"
-    await host.revive(id, { program: { ...fakeProgram, skills: { "later-own": source }, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
+    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { "later-own": source }, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
     expect(handed).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["later-own"] })
     expect(runOf(writer, id).skills).toEqual({ "later-own": createHash("sha256").update(source).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
@@ -1879,7 +1879,7 @@ describe("the conversation host", () => {
       }),
     })) }))
     const recordedLaunch = recordOf(writer, id)!.launch
-    await expect(host.revive(id, { program: {
+    await expect(host.revive(id, { then: "continue", program: {
       ...fakeProgram, skills: { own: older }, command: () => { throw new Error("the old default prevented launch") },
     } })).rejects.toThrow(/old default prevented launch/)
     expect(runOf(writer, id).skills).toBeUndefined()
@@ -1888,7 +1888,7 @@ describe("the conversation host", () => {
     expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(older)
     expect(await Bun.file(join(folder, "carried", "SKILL.md")).text()).toBe(carried)
 
-    await host.revive(id, { program: { ...fakeProgram, skills: { own: corrected } } })
+    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { own: corrected } } })
     expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(corrected).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual(recordedLaunch)
     expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(corrected)
@@ -1908,12 +1908,12 @@ describe("the conversation host", () => {
         return { ...session, launch: oldLaunch, run: oldRun }
       }),
     })) }))
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     expect(runOf(writer, id).skills).toEqual({})
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
     const later = "---\nname: later\ndescription: New default.\n---\nAdded after migration.\n"
-    await host.revive(id, { program: { ...fakeProgram, skills: { later }, command: input => {
+    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { later }, command: input => {
       if (input.skills !== undefined) throw new Error("A migrated empty run acquired new defaults.")
       return fakeProgram.command(input)
     } } })
@@ -1968,7 +1968,7 @@ describe("the conversation host", () => {
         renameSync(dirname(file), `${dirname(file)}-aside`)
         symlinkSync(external, dirname(file))
       }
-      await expect(host.revive(id, { program: fakeProgram })).rejects.toThrow(/skill|directory/)
+      await expect(host.revive(id, { then: "continue", program: fakeProgram })).rejects.toThrow(/skill|directory/)
       expect(recordOf(writer, id)).toEqual(before)
     }
   })
@@ -1985,7 +1985,7 @@ describe("the conversation host", () => {
         : session),
     })) }))
     const before = recordOf(writer, id)
-    await expect(host.revive(id, { program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
+    await expect(host.revive(id, { then: "continue", program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
     expect(recordOf(writer, id)).toEqual(before)
   })
 
@@ -2429,7 +2429,7 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.restedByDaemon).toBe(true)
-    await rebooted.host.revive(id, { program: fakeProgram })
+    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
     await until(
       () => (recordOf(rebooted.writer, id)?.alive === true ? true : undefined),
       "the revive",
@@ -2475,10 +2475,10 @@ describe("the conversation host", () => {
     expect(restingRows.some((row) => row.cursor !== undefined)).toBe(true)
     expect(restingRows.find((row) => row.item.role === "user")?.item.parts).toEqual([{ kind: "text", text: "remember this line" }])
 
-    await expect(rebooted.host.revive(id)).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
+    await expect(rebooted.host.revive(id, { then: "continue" })).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
     expect(recordOf(rebooted.writer, id)?.inputRevision ?? 0).toBe(resting.inputRevision ?? 0)
-    await rebooted.host.revive(id, { program: fakeProgram })
+    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
     const revived = recordOf(rebooted.writer, id)
     expect(revived?.alive).toBe(true)
     expect(revived?.inputRevision).toBe((resting.inputRevision ?? 0) + 1)
@@ -2512,13 +2512,13 @@ describe("the conversation host", () => {
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("written by the old daemon")
 
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id)
+    await host.revive(id, { then: "continue" })
     expect(runOf(writer, id).sessionFile).toBe(sessionFile)
     expect(runOf(writer, id).stateDir).toBeUndefined()
     expect(said(host, id)).toContain("written by the old daemon")
     await host.rest(id)
 
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     const migrated = runOf(writer, id)
     expect(migrated.stateDir).toBe(join(conversations, id))
     expect(migrated).not.toHaveProperty("sessionFile")
@@ -2547,10 +2547,10 @@ describe("the conversation host", () => {
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))
     const program = piProgram("pi")
     await host.spawnInto("workers", { displayName: "Transport primer", program })
-    await expect(host.revive(id)).rejects.toThrow(/not installed|not found|requires/)
+    await expect(host.revive(id, { then: "continue" })).rejects.toThrow(/not installed|not found|requires/)
     expect(runOf(writer, id).summary.epoch).toBe(7)
     expect(recordOf(writer, id)?.alive).toBe(false)
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(runOf(writer, id).summary.epoch).toBe(8)
     expect(recordOf(writer, id)?.alive).toBe(true)
     expect(said(host, id)).toContain("saved earlier turn")
@@ -2587,7 +2587,7 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: fakeProgram })
+    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
     expect(summarizeConversation(rebooted.host.transcript(id)!)).toMatchObject({ model: "fancy", thinkingLevel: "low" })
   })
 
@@ -2617,7 +2617,7 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBe(true)
     expect(runOf(rebooted.writer, sleeper).restedByDaemon).toBeUndefined()
 
-    await rebooted.host.revive(survivor, { program: fakeProgram })
+    await rebooted.host.revive(survivor, { then: "continue", program: fakeProgram })
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
     expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
     await rebooted.host.rest(survivor)
@@ -2650,7 +2650,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [], failed: [] })
@@ -2677,7 +2677,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
@@ -2685,6 +2685,25 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, idle).restedByDaemon).toBe(true)
     await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
     expect(runOf(rebooted.writer, active).interruptedTurn).toBeUndefined()
+  })
+
+  test("the person's words wake an interrupted conversation as its next turn, never the continue instruction", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
+    await host.stop()
+    expect(runOf(writer, id).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    await rebooted.host.revive(id, { then: "words", program: fakeProgram })
+    expect(runOf(rebooted.writer, id).interruptedTurn).toMatchObject({ kind: "shutdown" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: "look at the failing test instead", message: "look at the failing test instead" })
+    await until(() => said(rebooted.host, id).includes("You said: look at the failing test instead") ? true : undefined, "his words answered")
+    expect(said(rebooted.host, id)).not.toContain("Continue the interrupted work.")
+    expect(runOf(rebooted.writer, id).interruptedTurn).toBeUndefined()
   })
 
   test("an interrupted turn whose revive a second stop cut short still continues at the next boot", async () => {
@@ -2700,7 +2719,7 @@ describe("the conversation host", () => {
     await first.host.bootReconcile()
     const cut = await reviveRestedByDaemon({
       document: first.writer.current(), machineId: "local",
-      revive: revived => first.host.revive(revived, { program: unrunnable }),
+      revive: revived => first.host.revive(revived, { then: "continue", program: unrunnable }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
       report: () => {},
     })
@@ -2713,7 +2732,7 @@ describe("the conversation host", () => {
     await second.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: second.writer.current(), machineId: "local",
-      revive: revived => second.host.revive(revived, { program: fakeProgram }),
+      revive: revived => second.host.revive(revived, { then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [id], failed: [] })
@@ -2758,7 +2777,7 @@ describe("the conversation host", () => {
       /resting/,
     )
 
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     expect(summarizeConversation(host.transcript(id)!).model).toBe("later")
   })
 
@@ -3135,7 +3154,7 @@ describe("the second program through the same host", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello fake")
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(said(host, id)).toContain("You said: hello fake")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornMode = await until(
@@ -3198,7 +3217,7 @@ describe("the second program through the same host", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: "never heard" })
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "never heard" }])
     await host.rest(id)
-    await host.revive(id, { program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    await host.revive(id, { then: "continue", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the revived conversation")
     expect(host.transcript(id)?.queue).toEqual([])
     expect(said(host, id)).not.toContain("You said: never heard")
@@ -3505,7 +3524,7 @@ describe("an answer's acknowledgement", () => {
     const snapshots = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot")
     expect(snapshots.at(-1)).toMatchObject({ state: { status: "exited", exit: null } })
     expect(runOf(writer, id).summary.epoch).toBe(1)
-    await host.revive(id, { program: immediateAckProgram("fenced") })
+    await host.revive(id, { then: "continue", program: immediateAckProgram("fenced") })
     expect(host.transcript(id)?.epoch).toBe(2)
     second.speak(askFrame("ask-2"))
     await until(() => host.transcript(id)?.pendingRequests.some(ask => ask.requestId === "ask-2") ? true : undefined, "the revived ask")
@@ -3535,7 +3554,7 @@ describe("conversation scope ownership", () => {
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, line => lines.push(line))
     await host.rest(id)
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     expect(lines.filter(line => line.type === "hello")).toEqual([{ type: "hello", epoch: 1 }, { type: "hello", epoch: 2 }])
     expect(cancelled).toHaveLength(greetings)
     if (retirement === "host stop") await host.stop()
@@ -3840,7 +3859,7 @@ describe("the startup window between a transport's probe and the host's first su
     const lines: ConversationStreamLine[] = []
     host.subscribe(id, (line) => lines.push(line))
     const program = floodingProgram("fake-pi", { onProbe: () => floodChild.scheduleFlood() })
-    const rejected = await host.revive(id, { program }).then(() => undefined, (error: unknown) => error)
+    const rejected = await host.revive(id, { then: "continue", program }).then(() => undefined, (error: unknown) => error)
     expect(rejected).toBeInstanceOf(ReplayRefusal)
     expect((rejected as Error).message).toMatch(/8192-byte bound/)
     expect(recordOf(writer, id)?.alive).toBe(false)
@@ -4499,7 +4518,7 @@ describe("configured agent launch storage", () => {
     if (record?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(record.run.configured).toEqual({ model: { provider: "fake", modelId: "fancy" }, thinkingLevel: "low", account: "work" })
     await host.rest(id)
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(launches[1]!.env!.ACCOUNT_HOME).toBe("/accounts/fake-pi/work")
     expect(launches[1]!.env!.SHARED).toBe("authored")
     const worn = { wear: { model: "fancy", effort: "low" }, home: "/accounts/fake-pi/work" }
@@ -4600,7 +4619,7 @@ describe("configured agent launch storage", () => {
         },
       },
     }
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(runOf(writer, id).skills).toEqual({ "legacy-own": createHash("sha256").update(source).digest("hex") })
     expect(await Bun.file(join(stateDir, "tend-skills", "skills", "legacy-own", "SKILL.md")).text()).toBe(source)
     const record = recordOf(writer, id)!
@@ -4622,7 +4641,7 @@ describe("configured agent launch storage", () => {
     const run = runOf(writer, id)
     const history = JSON.stringify(await host.readRestingTranscript(run, piTransport()))
 
-    await expect(host.revive(id)).rejects.toThrow(/configured program unavailable; restore its station\/adapter to resume/)
+    await expect(host.revive(id, { then: "continue" })).rejects.toThrow(/configured program unavailable; restore its station\/adapter to resume/)
     const refused = recordOf(writer, id)!
     expect(refused.alive).toBe(false)
     expect(refused.token).toBe(resting.token)
@@ -4632,10 +4651,10 @@ describe("configured agent launch storage", () => {
     expect(runOf(writer, id).resume).toEqual(run.resume)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toBe(history)
 
-    await expect(host.revive(id, { program: { ...fakeProgram, id: "another-program" } })).rejects.toThrow(/unavailable/)
+    await expect(host.revive(id, { then: "continue", program: { ...fakeProgram, id: "another-program" } })).rejects.toThrow(/unavailable/)
     expect(recordOf(writer, id)!.alive).toBe(false)
 
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(host.transcript(id)?.draft).toBe("half a thought")
     expect(said(host, id)).toContain("You said: remember me")
@@ -4733,7 +4752,7 @@ describe("configured agent launch storage", () => {
       const restored = recordOf(writer, id)!
       expect(restored.alive).toBe(false)
       expect(restored.launch).toEqual({ kind: "configured-agent", skills: {} })
-      await host.revive(id, { program })
+      await host.revive(id, { then: "continue", program })
       expect(launches.at(-1)!.env!.ARCHIVE_KEY).toBe(secret)
       expect(JSON.stringify(writer.current())).not.toContain(secret)
       for (const path of filesUnder(directory)) {
@@ -4805,7 +4824,7 @@ describe("legacy launch storage", () => {
           }
         },
       }
-      await host.revive(id, { program })
+      await host.revive(id, { then: "continue", program })
       expect(seen[0]!.HOME).toBe("/stored/home")
       expect(seen[0]!.TEND_LEGACY_CONFIG).toBe("/stored/config")
       expect(Object.isFrozen(seen[0])).toBe(true)
@@ -4873,7 +4892,7 @@ describe("legacy launch storage", () => {
         return { ...derived, args: [...derived.args, "--provider-secret", secret], env: { PROGRAM_HOME: "/derived/home", LEGACY_SECRET: secret } }
       },
     }
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     const child = launches.at(-1)!
     expect(child.args).toContain(secret)
     expect(child.env!.LEGACY_SECRET).toBe(secret)
@@ -4970,7 +4989,7 @@ describe("legacy launch storage", () => {
       stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
     }))
     await host.spawnInto("workers", { displayName: "Primer", program: source })
-    await host.revive(id)
+    await host.revive(id, { then: "continue" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("imported answer") ? true : undefined, "the verbatim revive")
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target)
@@ -5012,7 +5031,7 @@ describe("legacy launch storage", () => {
         : station),
     }))
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id)
+    await host.revive(id, { then: "continue" })
     const child = launches.at(-1)!
     expect(child.executable).toBe(recorded.executable)
     expect(child.args).toEqual(recorded.args)
@@ -5056,7 +5075,7 @@ describe("forks through the reserved action", () => {
       ...fakeProgram,
       transport: { ...pi, encode: (request, station) => { encoded.push(request.kind); return pi.encode(request, station) } },
     }
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     const beforeItems = JSON.stringify(host.transcript(id)?.items ?? [])
     const beforeRun = JSON.stringify(runOf(writer, id))
     const beforeLaunch = JSON.stringify(recordOf(writer, id)!.launch)
@@ -5198,7 +5217,7 @@ describe("transcript access", () => {
     expect(prior).toBeDefined()
 
     await host.rest(id)
-    await expect(host.revive(id, { program })).rejects.toThrow()
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow()
     const after = runOf(writer, id)
     expect(after.summary.epoch).toBe(prior!.epoch + 1)
     expect(after.transcriptAccess).toEqual({ ...prior!, epoch: after.summary.epoch })
@@ -5235,7 +5254,7 @@ describe("transcript access", () => {
         : station),
     }))
 
-    await expect(host.revive(id, { program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(after.summary.epoch).toBe(prior!.epoch + 1)
@@ -5283,7 +5302,7 @@ describe("transcript access", () => {
     }
     let caught: unknown
     try {
-      await host.revive(id, { program })
+      await host.revive(id, { then: "continue", program })
     } catch (error) {
       caught = error
     } finally {
@@ -5439,7 +5458,7 @@ describe("transcript access", () => {
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
 
-    await host.revive(id)
+    await host.revive(id, { then: "continue" })
     const after = runOf(writer, id)
     expect(rootsCalls).toBe(1)
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
@@ -5492,7 +5511,7 @@ describe("transcript access", () => {
         : station),
     }))
     await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id)
+    await host.revive(id, { then: "continue" })
     expect(runOf(writer, id).transcriptAccess).toBeUndefined()
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
     await host.rest(id)
@@ -5511,7 +5530,7 @@ describe("transcript access", () => {
         return other.command(input)
       },
     }
-    await host.revive(id, { program: mismatched })
+    await host.revive(id, { then: "continue", program: mismatched })
     expect(rootsCalls).toBe(0)
     expect(commandCalls).toBe(0)
     expect(runOf(writer, id).transcriptAccess).toBeUndefined()
@@ -5541,7 +5560,7 @@ describe("transcript access", () => {
     const stale = runOf(writer, id)
     expect(stale.transcriptAccess?.epoch).toBe(stale.summary.epoch - 1)
     const spawns = launches.length
-    await expect(host.revive(id, { program })).rejects.toThrow(/another incarnation/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/another incarnation/)
     expect(launches.length).toBe(spawns)
     expect(runOf(writer, id)).toEqual(stale)
     expect(recordOf(writer, id)!.alive).toBe(false)
@@ -5613,7 +5632,7 @@ describe("transcript access", () => {
           }
         : station),
     }))
-    await expect(host.revive(id, { program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(after.summary.epoch).toBe(prior.summary.epoch + 1)
@@ -5683,7 +5702,7 @@ describe("transcript access", () => {
         },
       },
     }
-    await expect(host.revive(id, { program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
 
     const after = runOf(writer, id)
     const movedFile = piSessionFileOf(after.stateDir!, undefined)
@@ -5827,7 +5846,7 @@ describe("the fourth program through the same host: Codex", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello codex")
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(said(host, id)).toContain("You said: hello codex")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornEffort = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "effort"), "the revived description")
@@ -5860,11 +5879,11 @@ describe("the fourth program through the same host: Codex", () => {
     const aside = `${rollout}-aside`
     renameSync(rollout, aside)
     expect(resume.threadId).toMatch(/^thr_[0-9a-f]+$/)
-    await expect(host.revive(id, { program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
     renameSync(aside, rollout)
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the resumed history")
     expect((runOf(writer, id).resume as { threadId: string }).threadId).toBe(resume.threadId)
     await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" })
@@ -5987,7 +6006,7 @@ describe("the third program through the same host: Claude Code", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello claude")
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(said(host, id)).toContain("You said: hello claude")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornMode = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "permissionMode"), "the revived description")
@@ -6035,7 +6054,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
     const written = summariesWritten(rebooted.writer, (sessionId) => sessionId === id)
-    await rebooted.host.revive(id, { program: launched })
+    await rebooted.host.revive(id, { then: "continue", program: launched })
     written.stop()
     expect(written.seen[0]).toMatchObject({ status: "idle", epoch: 2, model: "Sonnet", thinkingLevel: "high" })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
@@ -6068,7 +6087,7 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Opus" })
 
-    await rebooted.host.revive(id, { program })
+    await rebooted.host.revive(id, { then: "continue", program })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
     expect(modelSetting?.kind === "choice" ? modelSetting.options.length : 0).toBeGreaterThan(0)
     expect(Object.hasOwn(modelSetting!, "value")).toBe(false)
@@ -6092,7 +6111,7 @@ describe("the third program through the same host: Claude Code", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const first = await rebootedWorld(directory)
     await first.host.bootReconcile()
-    await first.host.revive(id, { program })
+    await first.host.revive(id, { then: "continue", program })
     expect(Object.hasOwn(runOf(first.writer, id).summary, "model")).toBe(false)
 
     await first.host.configure(id, { setting: "model", value: "opus" })
@@ -6108,7 +6127,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(second.writer, id).summary).toMatchObject({ status: "exited" })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
 
-    await second.host.revive(id, { program })
+    await second.host.revive(id, { then: "continue", program })
     expect(runOf(second.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(second.writer, id), "model")).toBe(false)
@@ -6131,7 +6150,7 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
-    await rebooted.host.revive(id, { program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
+    await rebooted.host.revive(id, { then: "continue", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
     const settings = rebooted.host.transcript(id)!.program.settings
     expect(settings.find(setting => setting.id === "model")).toMatchObject({ kind: "choice", value: "opus" })
     const revivedEffort = settings.find(setting => setting.id === "effort")
@@ -7022,7 +7041,7 @@ describe("actual child working directory", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Configured", program, cwd: alias })
     await host.rest(id)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     const expected = await realpath(alias)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
     expect(received).toEqual([expected, expected])
@@ -7080,7 +7099,7 @@ describe("actual child working directory", () => {
           }
         : station),
     }))
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     const expected = await realpath(alias)
     expect(recordOf(writer, id)!.launch).toEqual(recordedLaunch)
     expect(received).toEqual([expected])
@@ -7117,7 +7136,7 @@ describe("actual child working directory", () => {
     const commandsBefore = commands
     const rootsBefore = received.length
     const childrenBefore = spawns.calls.length
-    await expect(host.revive(id, { program })).rejects.toThrow(/working directory/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/working directory/)
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7161,7 +7180,7 @@ describe("actual child working directory", () => {
       rootEnvironments.length = 0
       spawns.calls.length = 0
       TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "before-revive"
-      const pending = host.revive(id, { program })
+      const pending = host.revive(id, { then: "continue", program })
       daemonCwd = second
       TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "after-call"
       await pending
@@ -7199,7 +7218,7 @@ describe("actual child working directory", () => {
     daemonCwd = () => {
       throw new Error("the daemon's directory is gone")
     }
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7225,7 +7244,7 @@ describe("actual child working directory", () => {
     daemonCwd = () => {
       throw new Error("the daemon's directory is gone")
     }
-    await expect(host.revive(id, { program })).rejects.toThrow("the daemon's directory is gone")
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow("the daemon's directory is gone")
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7265,7 +7284,7 @@ describe("a program this machine does not have (C2)", () => {
     await host.rest(id)
     const before = JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))
     present = false
-    await expect(host.revive(id, { program })).rejects.toThrow(SENTENCE)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(SENTENCE)
     expect(JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
   })
@@ -7467,7 +7486,7 @@ describe("a program switch", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: b })
+    await rebooted.host.revive(id, { then: "continue", program: b })
     expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { modelId: "fake-2" } } })
     expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
     await rebooted.host.rest(id)
@@ -7785,7 +7804,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: b })
+    await rebooted.host.revive(id, { then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("pending")
     expect(said(rebooted.host, id)).toContain("You said: first attempt")
     await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
@@ -7817,7 +7836,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
       return touched ? next : undefined
     })
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: b })
+    await rebooted.host.revive(id, { then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
     await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" })).rejects.toThrow(/not confirmed/)
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
@@ -7950,7 +7969,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { program: b })
+    await rebooted.host.revive(id, { then: "continue", program: b })
     await until(() => said(rebooted.host, id).includes("second attempt") ? true : undefined, "the revived target history")
     expect(runOf(rebooted.writer, id).resume).toEqual(switched.resume)
     await rebooted.host.rest(id)
@@ -8184,14 +8203,14 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(),
       machineId: "local",
-      revive: (session) => rebooted.host.revive(session, { program: b }),
+      revive: (session) => rebooted.host.revive(session, { then: "continue", program: b }),
       stopped: () => false,
       gapMs: 0,
       clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [], failed: [] })
     expect(runOf(rebooted.writer, id).restedByDaemon).toBe(true)
-    await rebooted.host.revive(id, { program: b })
+    await rebooted.host.revive(id, { then: "continue", program: b })
     const revived = runOf(rebooted.writer, id)
     expect(revived.program).toBe("fake-b")
     expect(revived.handoff?.lifecycle).toBe("pending")
@@ -8466,7 +8485,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     expect(faceOf(writer, id)).toEqual({ program: "fake-b", programLabel: "Fake B" })
     await host.rest(id)
     launched.length = 0
-    await sessions.userVerbs().revive(id)
+    await sessions.userVerbs().revive(id, { then: "continue" })
     expect(launched).toEqual(["fake-b"])
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(faceOf(writer, id)).toEqual({ program: "fake-b", programLabel: "Fake B" })
@@ -8493,7 +8512,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     }])
     expect(Object.hasOwn(runOf(writer, id), "programLabel")).toBe(false)
     await host.rest(id)
-    await host.revive(id, { program: { ...base, id: "fake-b", label: "Renamed B" } })
+    await host.revive(id, { then: "continue", program: { ...base, id: "fake-b", label: "Renamed B" } })
     expect(glance().programLabel).toBe("Renamed B")
     await host.rest(id)
   })
@@ -8577,7 +8596,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
 
     await host.rest(id)
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     await until(() => said(host, id).includes("You said: hello opencode") && said(host, id).includes("Done: ask me now") ? true : undefined, "the replayed transcript")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     expect((runOf(writer, id).resume as { sessionId: string }).sessionId).toBe(resume.sessionId)
@@ -8601,11 +8620,11 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const store = join(directory, "fake-opencode")
     const aside = `${store}-aside`
     renameSync(store, aside)
-    await expect(host.revive(id, { program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
+    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
     renameSync(aside, store)
-    await host.revive(id, { program })
+    await host.revive(id, { then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the replayed history")
     expect(runOf(writer, id).resume).toEqual(resume)
     await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" })
@@ -8712,7 +8731,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(usersOf(host.transcript(forked.id!))).toEqual(["first", "third"])
     expect(usersOf(host.transcript(forked.id!)).some(text => text.includes("Tend portable history"))).toBe(false)
     await host.rest(forked.id!)
-    await host.revive(forked.id!, { program })
+    await host.revive(forked.id!, { then: "continue", program })
     await until(() => host.transcript(forked.id!)?.status === "idle" ? true : undefined, "the revived branch")
     await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "fourth" })
     await settledOnRecord(host, writer, forked.id!, "You said: fourth")
@@ -9306,7 +9325,7 @@ describe("a usage limit", () => {
     test("a resting conversation a fallback moved still goes back after it is revived", async () => {
       const { host, writer, id, target, passReset, clock } = await movedBeforeReset()
       await host.rest(id)
-      await host.revive(id, { program: target })
+      await host.revive(id, { then: "continue", program: target })
       await clock.whenPending(pending => pending.includes(HOUR))
       await passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the revive")
@@ -9576,7 +9595,7 @@ describe("releasing idle conversations", () => {
     const { clock, host, writer } = await releasing(MINUTES)
     const { id } = await host.spawnInto("workers", { displayName: "Revived turn", program: fakeProgram })
     await host.rest(id)
-    await host.revive(id, { program: fakeProgram })
+    await host.revive(id, { then: "continue", program: fakeProgram })
     await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     await clock.advance(IDLE_MS - 60_000)
@@ -9669,7 +9688,7 @@ describe("releasing idle conversations", () => {
       await clock.whenPending(pending => pending.includes(IDLE_MS))
       await clock.advance(IDLE_MS)
       await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
-      await host.revive(id, { program: fakeProgram })
+      await host.revive(id, { then: "continue", program: fakeProgram })
       await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
     } finally {
       unsubscribe()

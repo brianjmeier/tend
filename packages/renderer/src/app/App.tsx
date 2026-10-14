@@ -1085,7 +1085,7 @@ export function TendApp({
     revive: (session) => {
       clearFailure(session.id)
       void client.sessions
-        .revive(session.id)
+        .revive(session.id, "continue")
         .catch((error) => noteFailure(session.id, error))
     },
     move: (session, stationId) => {

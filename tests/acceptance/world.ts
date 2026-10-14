@@ -251,7 +251,7 @@ export const expectOk = async (
 
 export const restartAgent = async (world: World, id: string): Promise<string> => {
   await expectOk(world, "sessions.rest", { id })
-  await expectOk(world, "sessions.revive", { id })
+  await expectOk(world, "sessions.revive", { id, then: "continue" })
   const token = sessionById(world, id).token
   await expectOk(world, "tools", {}, token)
   return token

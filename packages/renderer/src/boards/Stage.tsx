@@ -189,7 +189,7 @@ export function Stage({
             onClick={() => {
               setWaking(true)
               setRefusal(undefined)
-              client.sessions.revive(session.id).catch((error: unknown) => {
+              client.sessions.revive(session.id, "continue").catch((error: unknown) => {
                 setWaking(false)
                 setRefusal(error instanceof Error && error.message.length > 0 ? error.message : "Tend could not wake this session.")
               })

@@ -1,4 +1,4 @@
-type SessionReviver = { revive(id: string): Promise<unknown> };
+type SessionReviver = { revive(id: string, options: { then: "words" }): Promise<unknown> };
 
 type Continuation = { id: string };
 
@@ -17,6 +17,6 @@ export const promptSessionContinuation = async (
 	},
 	input: Continuation & { revive: boolean; message: string; delivery: MessageDelivery; recall: string | null },
 ): Promise<void> => {
-	if (input.revive) await sessions.revive(input.id);
+	if (input.revive) await sessions.revive(input.id, { then: "words" });
 	await sessions.prompt({ id: input.id, message: input.message, delivery: input.delivery, recall: input.recall });
 };

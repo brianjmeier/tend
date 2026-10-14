@@ -22,7 +22,7 @@ const recording = () => {
     sessions: {
       send: async (input: unknown) => { calls.push(["send", input]) },
       prompt: async (input: unknown) => { calls.push(["prompt", input]) },
-      revive: async (id: string) => { calls.push(["revive", id]) },
+      revive: async (id: string, options: { then: "words" }) => { calls.push(["revive", id, options.then]) },
     },
   }
 }
@@ -46,10 +46,10 @@ describe("continueSession", () => {
 })
 
 describe("relaySaid", () => {
-  test("the person's words are his own prompt, kept in his sent history; a resting session is revived to hear them", async () => {
+  test("the person's words are his own prompt, kept in his sent history; a resting session is revived to hear them, not to continue", async () => {
     const resting = recording()
     await relaySaid(resting.sessions, { id: "s-1", isAlive: false }, { text: "keep both", by: "user" })
-    expect(resting.calls).toEqual([["revive", "s-1"], ["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both" }]])
+    expect(resting.calls).toEqual([["revive", "s-1", "words"], ["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both" }]])
 
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "user" })

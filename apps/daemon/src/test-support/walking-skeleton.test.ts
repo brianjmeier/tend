@@ -1127,7 +1127,7 @@ describe("an action over the wire — §7's complete integration", () => {
       method: "POST",
       unix: world.socketPath,
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ id }),
+      body: JSON.stringify({ id, then: "continue" }),
     })
     expect(revive.status).toBe(200)
     const newToken = world.writer.current().stations[0]!.sessions[0]!.token

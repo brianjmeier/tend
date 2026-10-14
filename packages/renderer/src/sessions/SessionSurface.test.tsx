@@ -163,14 +163,14 @@ const chatPort = (snapshot: Snapshot, spoken: { prompts: unknown[]; responses: u
 }
 
 const mount = (snapshot: Snapshot, options: { presentation?: ConversationPresentation; machineFiles?: TendMachineFilesPort; transcript?: TendChatPort["transcript"]; chat?: Partial<TendChatPort>; onPrompt?: (input: Parameters<TendChatPort["prompt"]>[1]) => Promise<void>; alive?: boolean; aliveToggle?: boolean; released?: true; draw?: unknown; agent?: string; stationFrame?: TendBoardStation["frame"]; sessionProgram?: string; byId?: Readonly<Record<string, Snapshot>>; also?: readonly TendBoardSession[]; boards?: Readonly<Record<string, BoardRecord>>; interruptedTurn?: NonNullable<TendBoardSession["conversation"]>["interruptedTurn"]; onOpenSession?: (id: string, how: string) => void; drawer?: { readonly open: boolean; readonly onToggle: () => void; readonly onHide?: () => void }; machine?: string; sshHost?: string; clock?: Clock; head?: ReactNode; composerLead?: ReactNode; revive?: () => Promise<void>; configureStationDefaults?: TendClientPort["configureStationDefaults"] } = {}) => {
-  const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: 0, mails: [] as unknown[] }
+  const spoken = { prompts: [] as unknown[], responses: [] as unknown[], forks: [] as string[], aborts: 0, revives: [] as string[], mails: [] as unknown[] }
   const base = session("s1", options.alive, options.machine)
   const root: TendBoardSession = options.sessionProgram === undefined ? base : { ...base, conversation: { ...base.conversation!, program: options.sessionProgram } }
   const home: TendBoardSession = options.boards === undefined && options.interruptedTurn === undefined && options.released === undefined ? root : { ...root, conversation: { ...root.conversation!, ...(options.boards === undefined ? {} : { boards: options.boards }), ...(options.interruptedTurn === undefined ? {} : { interruptedTurn: options.interruptedTurn }), ...(options.released === undefined ? {} : { released: options.released }) } }
   const station: TendBoardStation = { ...boardStation(options.draw), ...(options.agent === undefined ? {} : { agent: options.agent }), ...(options.stationFrame === undefined ? {} : { frame: options.stationFrame }) }
   const client = createFakeTendClient(
     { status: "ready", settings: { appearance: "light", stationsDirectory: "/tmp" }, snapshot: { revision: 1, stations: [station] } },
-    { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async () => { spoken.revives += 1; await options.revive?.() } } },
+    { ...(options.machineFiles ? { machineFiles: options.machineFiles } : {}), ...(options.configureStationDefaults ? { configureStationDefaults: options.configureStationDefaults } : {}), chat: { ...chatPort(snapshot, spoken, options.byId), ...options.chat, ...(options.transcript ? { transcript: options.transcript } : {}) }, sessions: { ...neverVerbs, send: async (...input) => { spoken.mails.push(input) }, revive: async (_id, then) => { spoken.revives.push(then); await options.revive?.() } } },
   )
   const surfaceProps = {
     presentation: options.presentation,
@@ -1416,14 +1416,22 @@ test("Stop shows its intent immediately while the provider acknowledgement is he
 })
 
 describe("the transcript", () => {
-  test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session, then delivers the words as an ordinary prompt", async () => {
+  test("a resting session keeps its transcript, its Revive press AND its composer; a send wakes the session for the words, then delivers them as an ordinary prompt", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
     await waitFor(() => expect(view.getByRole("button", { name: /Revive/ })).toBeDefined())
     fireEvent.input(field(view), { target: { value: "one more thing" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "one more thing", delivery: "queue", recall: "one more thing" }]))
-    expect(spoken.revives).toBe(1)
+    expect(spoken.revives).toEqual(["words"])
     expect(view.getByRole("button", { name: "Reviving…" })).toBeDefined()
+  })
+
+  test("a bare Revive press wakes the session to continue its interrupted turn", async () => {
+    const { view, spoken } = mount({ status: "idle", items: [user("earlier words")] }, { alive: false })
+    const press = await waitFor(() => view.getByRole("button", { name: /Revive/ }))
+    fireEvent.click(press)
+    await waitFor(() => expect(spoken.revives).toEqual(["continue"]))
+    expect(spoken.prompts).toEqual([])
   })
 
   test("a conversation the daemon released reads as idle: no Revive press, and the next words wake it", async () => {
@@ -1433,7 +1441,7 @@ describe("the transcript", () => {
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
-    expect(spoken.revives).toBe(1)
+    expect(spoken.revives).toEqual(["words"])
   })
 
   test("a resting session never reads as an exit: its transcript port re-seeds the rows and a send revives once", async () => {
@@ -1455,7 +1463,7 @@ describe("the transcript", () => {
     fireEvent.input(field(view), { target: { value: "back to it" } })
     fireEvent.keyDown(field(view), { key: "Enter" })
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "back to it", delivery: "queue", recall: "back to it" }]))
-    expect(spoken.revives).toBe(1)
+    expect(spoken.revives).toEqual(["words"])
   })
 
   test("a non-null exit on a session the board calls resting shows no exit banner", async () => {

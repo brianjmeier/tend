@@ -35,6 +35,7 @@ import type {
   ConversationSettingChange,
   MessageDelivery,
   MessageMeta,
+  ReviveThen,
   SettingField,
 } from "../../tend/src/index"
 import type { ConversationProgressEvent } from "./conversation-wire"
@@ -444,7 +445,7 @@ export interface TendSessionFilesPort {
 }
 
 export interface TendSessionVerbsPort {
-  readonly revive: (id: string) => Promise<void>
+  readonly revive: (id: string, then: ReviveThen) => Promise<void>
   readonly move: (id: string, stationId: string) => Promise<void>
   readonly archive: (id: string) => Promise<void>
   readonly restore: (id: string) => Promise<void>

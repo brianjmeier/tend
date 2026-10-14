@@ -61,7 +61,7 @@ export const synchronizeWorkers = async (
     const expectedName = displayNameFor(ticket)
     const existing = sessionByIdentifier.get(ticket.identifier)
     if (existing !== undefined) {
-      if (!existing.alive) await tend.sessions.revive(existing.id)
+      if (!existing.alive) await tend.sessions.revive(existing.id, { then: "continue" })
       if (existing.displayName !== expectedName || existing.subtitle !== ticket.title) {
         await tend.sessions.rename(existing.id, { displayName: expectedName, subtitle: ticket.title })
       }

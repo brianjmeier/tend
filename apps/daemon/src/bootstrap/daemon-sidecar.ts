@@ -882,7 +882,7 @@ const boot = bootDaemonWithRollback({
         clock: { now: realClock.now, ...realTimers },
         document: writer.current(),
         machineId,
-        revive: (id) => sessions.userVerbs().revive(id),
+        revive: (id) => sessions.userVerbs().revive(id, { then: "continue" }),
       })
     })().catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
     runtime.own(() => bootRevive.then(() => undefined), "services")

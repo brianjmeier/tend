@@ -90,6 +90,7 @@ import type {
   SessionRef,
   SessionRemovalReason,
   SessionReviveOptions,
+  ReviveThen,
   Terminal,
   Skills,
 } from "../../../../packages/tend/src/index"
@@ -148,6 +149,12 @@ type PromptAdmission = { request?: PromptRequestRecord; expectedInputRevision?: 
 
 const sha256Of = (value: unknown): string =>
   createHash("sha256").update(JSON.stringify(value)).digest("hex")
+
+const requireReviveThen = (options: SessionReviveOptions | undefined): void => {
+  if (options?.then !== "continue" && options?.then !== "words") {
+    speakably("A revive says what follows it: then is \"continue\" (pick up an interrupted turn) or \"words\" (a prompt follows).")
+  }
+}
 
 const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
   const { requestId, expectedInputRevision } = input
@@ -296,7 +303,7 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
-  revive(id: string, options?: SessionReviveOptions): Promise<void>
+  revive(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
@@ -395,7 +402,7 @@ export type ConversationCustody = {
       link?: SpawnLink
     },
   ): Promise<{ id: string }>
-  revive(id: string, options?: ProgramAtHand & SessionReviveOptions): Promise<void>
+  revive(id: string, options: ProgramAtHand & SessionReviveOptions): Promise<void>
   rest(id: string): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
@@ -608,7 +615,7 @@ export const createSessionHost = (options: {
     writer,
     machineId,
     port: {
-      revive: (id) => reviveSession(id),
+      revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }),
       deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
     },
   })
@@ -1424,6 +1431,7 @@ export const createSessionHost = (options: {
 
   const conversationPrompt = async (
     input: ConversationPromptInput,
+    wakesWith: ReviveThen,
     withinStationId?: string,
   ): Promise<void> => {
     const clause = "a station prompts only its own sessions"
@@ -1436,7 +1444,7 @@ export const createSessionHost = (options: {
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return
     try {
-      if (isReleased(requireSession(input.id).session)) await reviveSession(input.id, withinStationId)
+      if (isReleased(requireSession(input.id).session)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith })
       await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined
@@ -2288,10 +2296,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const reviveSession = async (
     id: string,
-    withinStationId?: string,
-    lease?: MutationLease,
-    options: SessionReviveOptions = {},
+    withinStationId: string | undefined,
+    lease: MutationLease | undefined,
+    options: SessionReviveOptions,
   ) => {
+    requireReviveThen(options)
     const { expectedInputRevision } = options
     requireRevisionShape(expectedInputRevision)
     if (options.refresh === true && expectedInputRevision === undefined) {
@@ -2314,6 +2323,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (found.session.run?.kind === "conversation") {
       await conversationsOr().revive(id, {
         ...programAtHand(found.stationId, found.session.run.program),
+        then: options.then,
         ...(options.refresh === true ? { refresh: true } : {}),
         ...(expectedInputRevision === undefined ? {} : { expectedInputRevision }),
       })
@@ -3322,7 +3332,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       reveal: (id, what) => revealSession(id, what, stationId, lease),
-      prompt: (input) => conversationPrompt(input, stationId),
+      prompt: (input) => conversationPrompt(input, "continue", stationId),
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
       abort: (id) => conversationAbort(id, stationId),
@@ -3350,7 +3360,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       reveal: (id, what) => revealSession(id, what),
-      prompt: (input) => conversationPrompt(input),
+      prompt: (input) => conversationPrompt(input, "words"),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
       abort: (id) => conversationAbort(id),

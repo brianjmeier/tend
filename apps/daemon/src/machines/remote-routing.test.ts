@@ -2518,7 +2518,7 @@ test("a forwarded spawn or revive waits for the agent to stand, not five seconds
   const { remoteCalls, routed } = world()
 
   await routed.procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Stood remotely", conversation: {} })
-  await routed.procedures["sessions.revive"]!({ id: "session-remote" })
+  await routed.procedures["sessions.revive"]!({ id: "session-remote", then: "continue" })
 
   expect(
     remoteCalls

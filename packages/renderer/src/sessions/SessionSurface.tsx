@@ -728,7 +728,7 @@ function Connected({
         setDraft("")
         setAttachments([])
         void (onPrompt === undefined
-          ? client.sessions.revive(sessionId).then(() => controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
+          ? client.sessions.revive(sessionId, "words").then(() => controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
           : controller.prompt(spoken, recall, files.length > 0 ? [...files] : undefined))
           .then(prepared.remember)
           .catch((error: unknown) => {
@@ -1183,7 +1183,7 @@ function Connected({
   }
   const revive = () => {
     setWaking(true)
-    void client.sessions.revive(sessionId).catch((error: unknown) => {
+    void client.sessions.revive(sessionId, "continue").catch((error: unknown) => {
       setWaking(false)
       toast(reasonOf(error, "Tend could not revive this session."))
     })

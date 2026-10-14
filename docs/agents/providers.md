@@ -257,7 +257,7 @@ and verify the destination role and permissions.
 
 When a provider does not refresh its MCP catalogue after a scope change,
 trusted station code or the person can reconnect its idle program with
-`tend.sessions.revive(id, { refresh: true, expectedInputRevision })`. Read the
+`tend.sessions.revive(id, { then: "continue", refresh: true, expectedInputRevision })`. Read the
 revision from `sessions.transcript` first. The daemon checks it again while
 reserving the restart, refuses active work, queued input and pending questions,
 and publishes the new credential before starting the replacement program.

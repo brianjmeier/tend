@@ -377,18 +377,19 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(world.living).toEqual(new Set([session.terminalSessionId!]))
   })
 
-  test("mail wakes a resting conversation through its custody", async () => {
+  test("mail wakes a resting conversation through its custody, to continue any turn the daemon interrupted", async () => {
     const world = await openWorld()
     const id = await spawn(world)
     world.living.clear()
     await world.host.pollOnce()
     await becomeConversation(world, id, { status: "exited", revision: 0 }, false)
-    const wakes: Array<{ id: string; bodies: string[] }> = []
+    const wakes: Array<{ id: string; then: string; bodies: string[] }> = []
     const spoken: Array<{ id: string; message: string }> = []
     world.host.wireConversations({
-      revive: async (recipientId: string) => {
+      revive: async (recipientId: string, options: { then: string }) => {
         wakes.push({
           id: recipientId,
+          then: options.then,
           bodies: sessionRecord(world, recipientId)!.mail!.messages.map(
             ({ body }) => body,
           ),
@@ -402,7 +403,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ id, delivery: "queue", body: "resume this" }, asUser)
     await world.host.mailDelivery.settled()
 
-    expect(wakes).toEqual([{ id, bodies: ["resume this"] }])
+    expect(wakes).toEqual([{ id, then: "continue", bodies: ["resume this"] }])
     expect(spoken).toHaveLength(1)
     expect(spoken[0]!.id).toBe(id)
     expect(spoken[0]!.message).toContain("resume this")
@@ -1161,7 +1162,7 @@ describe("await", () => {
       { session: { id, until: "alive" } },
       asUser,
     )
-    await world.host.userVerbs().revive(id)
+    await world.host.userVerbs().revive(id, { then: "continue" })
     expect(await alive).toEqual({ kind: "session", state: "alive" })
 
     const gone = world.host.mail.await({ session: { id, until: "gone" } }, asUser)
@@ -1332,7 +1333,7 @@ describe("the mailbox rides its session's life", () => {
     await world.host.userVerbs().restore(id)
     expect(sessionRecord(world, id)!.mail!.messages[0]!.body).toBe("kept")
 
-    await world.host.userVerbs().revive(id)
+    await world.host.userVerbs().revive(id, { then: "continue" })
     expect(sessionRecord(world, id)!.mail!.revision).toBe(1)
     expect(sessionRecord(world, id)!.mail!.messages[0]!.body).toBe("kept")
   })

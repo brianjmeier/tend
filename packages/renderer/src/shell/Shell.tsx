@@ -1434,7 +1434,7 @@ export function Shell({
           move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
           copyId: () => copyId(session.id),
           archive: () => archiveSession(session),
-          revive: () => void client.sessions.revive(session.id).catch(refuse),
+          revive: () => void client.sessions.revive(session.id, "continue").catch(refuse),
           openInWindow: () => openInWindow(session),
         }}
       >
@@ -1799,7 +1799,7 @@ export function Shell({
       move: () => setRowMenu((current) => (current === null ? null : { ...current, move: true })),
       copyId: () => copyId(sessionId),
       archive: () => archiveSession(session),
-      revive: () => void client.sessions.revive(sessionId).catch(refuse),
+      revive: () => void client.sessions.revive(sessionId, "continue").catch(refuse),
       openInWindow: () => openInWindow(session),
     }
   }

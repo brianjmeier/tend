@@ -1208,7 +1208,7 @@ describe("starting agent authorization", () => {
     publishedDiscoveries.push(await spawnedCatalogue.json())
     living.clear()
     await world.sessions.pollOnce()
-    await verbs.revive(id)
+    await verbs.revive(id, { then: "continue" })
     const revivedCatalogue = await agentRpc(socketPath, tokens[1]!, "tools")
     publishedDiscoveries.push(await revivedCatalogue.json())
 

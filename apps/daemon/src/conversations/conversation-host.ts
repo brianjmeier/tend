@@ -923,7 +923,7 @@ export type ConversationHost = {
     stationId: string,
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
-  revive(id: string, options?: ReviveOptions): Promise<void>
+  revive(id: string, options: ReviveOptions): Promise<void>
   rest(id: string): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
@@ -2453,7 +2453,7 @@ export const createConversationHost = (options: {
     }
   }
 
-  const revive = async (id: string, options?: ReviveOptions): Promise<void> => {
+  const revive = async (id: string, options: ReviveOptions): Promise<void> => {
     const inherited = captureInherited()
     const ambientCwd = captureAmbientCwd()
     return withGate(id, async () => {
@@ -2521,7 +2521,7 @@ export const createConversationHost = (options: {
 
   const reviveHeld = async (
     id: string,
-    options: ReviveOptions | undefined,
+    options: ReviveOptions,
     inherited: Readonly<Record<string, string>>,
     ambientCwd: AmbientCwd,
     admittedInputRevision?: number,
@@ -2709,7 +2709,7 @@ export const createConversationHost = (options: {
         broadcast(id, { type: "snapshot", state: entry.state })
         await writeSummary(entry)
       }, [() => takeChild(entry), () => restFailedRevive()])
-      if (run.interruptedTurn !== undefined) await continueInterrupted(entry)
+      if (run.interruptedTurn !== undefined && options.then === "continue") await continueInterrupted(entry)
   }
 
   const continueInterrupted = async (entry: Running): Promise<void> => {
@@ -3459,7 +3459,7 @@ export const createConversationHost = (options: {
               ? `${source?.label ?? record.program}'s own store`
               : `${source?.label ?? record.program}'s own store, under its session ${JSON.stringify(record.resume)}`,
           })
-          const revived = await reviveHeld(id, source === undefined ? undefined : { program: source }, inherited, ambientCwd)
+          const revived = await reviveHeld(id, { then: "continue", ...(source === undefined ? {} : { program: source }) }, inherited, ambientCwd)
             .then(() => undefined, (error: unknown) => messageOf(error))
           entry = running.get(id)
           if (revived !== undefined || entry === undefined) {

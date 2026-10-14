@@ -473,7 +473,7 @@ describe("the user's session procedures", () => {
     ).rejects.toThrow(/surprise/)
     await expect(procedures["sessions.archive"]({})).rejects.toThrow(/id/)
     await expect(
-      procedures["sessions.revive"]({ id: "sess-nope" }),
+      procedures["sessions.revive"]({ id: "sess-nope", then: "continue" }),
     ).rejects.toThrow(/sess-nope/)
     await runtime.dispose(); await writer.close()
   })

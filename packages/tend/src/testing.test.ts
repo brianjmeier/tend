@@ -75,11 +75,11 @@ describe("the conversation test kit", () => {
     const kit = conversationTestKit()
     const { id } = await kit.sessions.spawn({ displayName: "worker", conversation: {} })
     kit.rest(id)
-    await kit.sessions.revive(id)
+    await kit.sessions.revive(id, { then: "continue" })
     kit.rest(id)
-    await expect(kit.sessions.revive(id, { expectedInputRevision: 0 })).rejects.toThrow("input revision changed; expected 0, current 1")
+    await expect(kit.sessions.revive(id, { then: "continue", expectedInputRevision: 0 })).rejects.toThrow("input revision changed; expected 0, current 1")
     expect(kit.get(id).alive).toBe(false)
-    await kit.sessions.revive(id, { expectedInputRevision: 1 })
+    await kit.sessions.revive(id, { then: "continue", expectedInputRevision: 1 })
     expect(kit.props()[0]!.inputRevision).toBe(2)
   })
 
@@ -105,9 +105,9 @@ describe("the conversation test kit", () => {
       kit.sessions.prompt({ id, message: "anyone home?", delivery: "queue", recall: null }),
     ).rejects.toThrow(/resting/)
 
-    await kit.sessions.revive(id)
+    await kit.sessions.revive(id, { then: "continue" })
     expect(kit.get(id).glance.epoch).toBe(2)
-    expect(kit.get(id).revives).toBe(1)
+    expect(kit.get(id).revives).toEqual(["continue"])
   })
 
   test("a prompt records an already-uploaded machine file", async () => {
@@ -197,7 +197,7 @@ describe("the conversation test kit", () => {
     })
     await kit.sessions.rest(id)
     expect(kit.get(id)).toMatchObject({ alive: false })
-    await kit.sessions.revive(id)
+    await kit.sessions.revive(id, { then: "continue" })
     expect(kit.get(id)).toMatchObject({ alive: true })
   })
 })

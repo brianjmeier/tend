@@ -91,7 +91,7 @@ export const planTicket = async (
     )
     const displayName = boundedDisplayName(ticket.identifier, ticket.title)
     if (existing !== undefined) {
-      if (!existing.alive) await tend.sessions.revive(existing.id)
+      if (!existing.alive) await tend.sessions.revive(existing.id, { then: "continue" })
       if (existing.displayName !== displayName) {
         await tend.sessions.rename(existing.id, { displayName })
       }

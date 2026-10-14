@@ -20,8 +20,8 @@ const verbCalls: readonly {
   {
     name: "revive",
     path: "/v1/rpc/sessions.revive",
-    keys: ["id"],
-    invoke: (sessions) => sessions.revive("sess-1"),
+    keys: ["id", "then"],
+    invoke: (sessions) => sessions.revive("sess-1", "words"),
   },
   {
     name: "move",

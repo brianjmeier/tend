@@ -143,7 +143,7 @@ test("exclusive paths and canonical claim identity survive restart and incompati
   expect(impersonatedSubmit.status).not.toBe(200)
   expect((await rpc(world,"actions.coordinator.claimUnit",{unitId:"WF-05.1"})).status).not.toBe(200)
   await world.restart()
-  await expectOk(world,"sessions.revive",{id:first.id})
+  await expectOk(world,"sessions.revive",{id:first.id,then:"continue"})
   const [recovered]=await drive(world,first.id,"recover-claim",[{name:"actions.coordinator.claimUnit",input:{unitId:"WF-01.1"}}])
   expect(recovered.body).toEqual(claim.body)
   const changed=definitions.map(unit=>unit.id==="WF-01.1"?{...unit,brief:"Changed canonical unit scope",paths:["different"]}:unit)

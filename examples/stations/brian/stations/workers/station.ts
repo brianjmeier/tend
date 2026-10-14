@@ -553,7 +553,7 @@ export const createWorkersStation = (
 					sessions: ctx.sessions,
 					compact: (id) => tend.sessions.configure({ id, setting: "compact", value: null }),
 					move: (id) => tend.sessions.move(id, profile.state.stationId("prs")),
-					revive: (id) => tend.sessions.revive(id),
+					revive: (id) => tend.sessions.revive(id, { then: "continue" }),
 					watch: async () => { throw new Error("Only PRs can bind the watch."); },
 					legacy: legacyQueue(profile.state.stationId("prs"), legacyRequestsRoot(environment)),
 				});

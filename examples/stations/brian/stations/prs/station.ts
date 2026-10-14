@@ -196,7 +196,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					sessions: ctx.sessions,
 					move: (sessionId) => tend.sessions.move(sessionId, stationId),
 					compact: (sessionId) => tend.sessions.configure({ id: sessionId, setting: "compact", value: null }),
-					revive: (sessionId) => tend.sessions.revive(sessionId),
+					revive: (sessionId) => tend.sessions.revive(sessionId, { then: "continue" }),
 					watch: async (item) => {
 						await registerBabysitter(roster, item);
 						const at = now();

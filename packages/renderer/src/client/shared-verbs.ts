@@ -516,8 +516,8 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     sessions: {
-      revive: async (id) => {
-        await call("sessions.revive", { id })
+      revive: async (id, then) => {
+        await call("sessions.revive", { id, then })
       },
       move: async (id, stationId) => {
         await call("sessions.move", { id, stationId })

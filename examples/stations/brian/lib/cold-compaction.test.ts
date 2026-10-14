@@ -12,7 +12,7 @@ const FALLBACK: AgentFallback = {
 const recorder = () => {
 	const calls: string[] = [];
 	const sessions: CompactingSessions = {
-		revive: async (id) => { calls.push(`revive ${id}`); },
+		revive: async (id, { then }) => { calls.push(`revive ${id} then ${then}`); },
 		configure: async ({ id }) => { calls.push(`compact ${id}`); },
 	};
 	return { calls, sessions };
@@ -31,7 +31,7 @@ test("a conversation at the policy's floor or over is compacted; a resting one i
 	const { calls, sessions } = recorder();
 	await compactIfWorthIt(sessions, "awake", { alive: true, conversation: { contextPercent: 30 } }, FALLBACK);
 	await compactIfWorthIt(sessions, "resting", { alive: false, conversation: { contextPercent: 64 } }, FALLBACK);
-	expect(calls).toEqual(["compact awake", "revive resting", "compact resting"]);
+	expect(calls).toEqual(["compact awake", "revive resting then continue", "compact resting"]);
 });
 
 test("with no fallback written there is no floor, and cold compaction is off", async () => {

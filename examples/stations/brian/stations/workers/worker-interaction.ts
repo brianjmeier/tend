@@ -51,7 +51,7 @@ export const workerInteractionFor = (ctx: ActionProps, ports: Ports): WorkerInte
     if (ctx.caller.kind !== "user") throw new Error("Only the person replies to a Worker here.")
     workerOnBoard(ctx, input.workerId)
     const attachments = input.attachments ?? []
-    if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId)
+    if (!ctx.sessions.find((session) => session.id === input.workerId)?.alive) await tend.sessions.revive(input.workerId, { then: "words" })
     await tend.sessions.prompt({
       id: input.workerId,
       message: personReplyText(input.text, attachments.length > 0),

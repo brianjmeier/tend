@@ -109,7 +109,7 @@ export const babysitPullRequest = async (
     (session) => numberFrom(session.displayName) === number,
   )
   if (existing !== undefined) {
-    if (!existing.alive) await tend.sessions.revive(existing.id)
+    if (!existing.alive) await tend.sessions.revive(existing.id, { then: "continue" })
     if (existing.displayName !== displayName) {
       await tend.sessions.rename(existing.id, { displayName })
     }

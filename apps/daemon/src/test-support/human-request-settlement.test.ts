@@ -158,7 +158,7 @@ async function openProof(withDestination = false) {
       await sessions.pollOnce()
     },
     revive: async (id: string) => {
-      expect((await rpc("sessions.revive", { id })).status).toBe(200)
+      expect((await rpc("sessions.revive", { id, then: "continue" })).status).toBe(200)
       return session(id).token
     },
     act: (name: string, input: object, token?: string) => rpc(`actions.human-request-settlement.${name}`, input, token),

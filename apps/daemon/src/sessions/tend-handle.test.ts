@@ -683,7 +683,7 @@ describe("session verbs before sessions land", () => {
     await expect(
       tend.sessions.spawn({ displayName: "PR #15", launch: { executable: "sh" } }),
     ).rejects.toThrow(/not built/)
-    await expect(tend.sessions.revive("s")).rejects.toThrow(/not built/)
+    await expect(tend.sessions.revive("s", { then: "continue" })).rejects.toThrow(/not built/)
     await expect(tend.sessions.move("s", "c")).rejects.toThrow(/not built/)
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)
     await expect(tend.sessions.delete("s")).rejects.toThrow(/not built/)

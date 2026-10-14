@@ -555,7 +555,7 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       expect(await resting).toEqual({ kind: "session", state: "resting" })
       await expectOk(world, "sessions.restore", { id })
       const alive = expectOk(world, "sessions.await", { session: { id, until: "alive" }, timeoutMs: 10_000 })
-      await expectOk(world, "sessions.revive", { id })
+      await expectOk(world, "sessions.revive", { id, then: "continue" })
       expect(await alive).toEqual({ kind: "session", state: "alive" })
       await awaitSaid(world, id, "You said: turn 11")
 
@@ -566,12 +566,12 @@ describe.each(programs)("the whole conversation surface on the wire, for $declar
       if (program.restingRead) expect(JSON.stringify(rested.items)).toContain("You said: turn 11")
       else expect(rested.items).toEqual([])
       expect(conversationRecord(world, id)?.alive).toBe(false)
-      await expectOk(world, "sessions.revive", { id })
+      await expectOk(world, "sessions.revive", { id, then: "continue" })
       const revived = await transcriptOf(world, id)
       expect(revived.held).toBe(true)
       expect(revived.epoch).toBe(3)
       expect(JSON.stringify(revived.items)).toContain("You said: turn 11")
-      await expectOk(world, "sessions.revive", { id })
+      await expectOk(world, "sessions.revive", { id, then: "continue" })
 
       await expectOk(world, "sessions.archive", { id })
       expect(conversationRecord(world, id)).toBeUndefined()
@@ -770,7 +770,7 @@ loop: {
       }
 
       await expectOk(world, "sessions.restore", { id })
-      await expectOk(world, "sessions.revive", { id })
+      await expectOk(world, "sessions.revive", { id, then: "continue" })
       const revived = await transcriptOf(world, id)
       expect(revived.held).toBe(true)
       expect(JSON.stringify(revived.items)).toContain(
@@ -816,7 +816,7 @@ loop: {
       expect(restingText).toContain("imported question about the shelf")
       expect(restingText).toContain("imported answer: the shelf holds three books")
 
-      await expectOk(world, "sessions.revive", { id })
+      await expectOk(world, "sessions.revive", { id, then: "continue" })
       const revived = await transcriptOf(world, id)
       expect(revived.held).toBe(true)
       expect(JSON.stringify(revived.items)).toContain("imported answer: the shelf holds three books")

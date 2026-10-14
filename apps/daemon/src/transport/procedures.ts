@@ -61,7 +61,7 @@ import {
   type TendVerbName,
   type UploadedFile,
 } from "../../../../packages/tend/src/index"
-import type { AgentModel, AgentOverride } from "../../../../packages/tend/src/index"
+import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages/tend/src/index"
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
@@ -518,8 +518,9 @@ export const buildProcedures = (options: {
     },
     "sessions.revive": async (input, execution) => {
       requireUser(execution)
-      const body = input as { id: string; expectedInputRevision?: number; refresh?: boolean }
+      const body = input as { id: string; then: ReviveThen; expectedInputRevision?: number; refresh?: boolean }
       await user.revive(body.id, {
+        then: body.then,
         ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision }),
         ...(body.refresh === undefined ? {} : { refresh: body.refresh }),
       })

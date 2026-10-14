@@ -64,7 +64,7 @@ export default defineStation({ id: 'live-pi', title: 'Live Pi verification', mac
     const resting = await expectOk(world, "sessions.transcript", { id })
     assert.equal(resting.held, false)
     assert.equal(resting.status, "exited")
-    await expectOk(world, "sessions.revive", { id })
+    await expectOk(world, "sessions.revive", { id, then: "continue" })
     const revived = await expectOk(world, "sessions.transcript", { id })
     assert.equal(revived.held, true)
     assert.equal(worn(revived, RESERVED_SETTINGS.effort), thinkingLevel)

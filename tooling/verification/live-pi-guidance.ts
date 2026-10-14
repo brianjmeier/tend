@@ -48,7 +48,7 @@ export default defineStation({id:'guidance',title:'Guidance',machine:local({term
       const before = skills((await world.conversations.agentInfo(id)).commands)
       assert.deepEqual(before.map(entry => entry.name).sort(), name === "default" ? ["skill:tend"] : name === "custom" ? ["skill:authored-pairing", "skill:tend"] : ["skill:tend"])
       await world.restart()
-      await world.conversations.revive(id, { program })
+      await world.conversations.revive(id, { then: "continue", program })
       assert.deepEqual(skills((await world.conversations.agentInfo(id)).commands), before)
       summaries[name] = before
       await world.conversations.rest(id)

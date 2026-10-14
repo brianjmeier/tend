@@ -120,7 +120,7 @@ test("the maintenance RPC sends exactly one revive and no prompt or credential",
     requests.push({ path: new URL(url).pathname, method: init.method ?? "", body: JSON.parse(String(init.body)), authorization: headers.get("authorization"), unix: init.unix })
     return Response.json(null)
   })
-  expect(requests).toEqual([{ path: "/v1/rpc/sessions.revive", method: "POST", body: { id: "sess-resting" }, authorization: null, unix: "/private/tmp/review.sock" }])
+  expect(requests).toEqual([{ path: "/v1/rpc/sessions.revive", method: "POST", body: { id: "sess-resting", then: "continue" }, authorization: null, unix: "/private/tmp/review.sock" }])
 })
 
 test("a substituted socket or symlinked backup ancestor refuses before an RPC", async () => {

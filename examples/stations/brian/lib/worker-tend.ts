@@ -43,7 +43,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			refs?: WorkerLaunchRef[];
 		}): Promise<{ id: string }>;
 		draw(id: string, card: Card): Promise<unknown>;
-		revive(id: string): Promise<unknown>;
+		revive(id: string, options: { then: "continue" | "words" }): Promise<unknown>;
 		prompt(input: { id: string; message: string; delivery: "queue" | "steer"; recall: string | null }): Promise<unknown>;
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;

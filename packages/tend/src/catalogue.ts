@@ -358,13 +358,14 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.revive",
     kind: "verb",
     description:
-      "Revive a dead session from its recorded launch. A conversation's revive advances inputRevision; expectedInputRevision checks that counter in the same write, so a revive is refused once anyone else has written to or revived the session. To restart the program of a live idle conversation while keeping its session, history, and pinned instructions, set refresh: true and provide the transcript's expectedInputRevision. Refresh refuses busy, queued, or pending-request conversations.",
+      "Revive a dead session from its recorded launch. then names what follows: continue picks up a turn the daemon interrupted with \"Continue the interrupted work.\"; words leaves the turn to the prompt you send next, so the person's words are the next turn. A conversation's revive advances inputRevision; expectedInputRevision checks that counter in the same write, so a revive is refused once anyone else has written to or revived the session. To restart the program of a live idle conversation while keeping its session, history, and pinned instructions, set refresh: true and provide the transcript's expectedInputRevision. Refresh refuses busy, queued, or pending-request conversations.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id"],
+      required: ["id", "then"],
       properties: {
         id: nonEmptyStringToolSchema,
+        then: { type: "string", enum: ["continue", "words"] },
         expectedInputRevision: { type: "number" },
         refresh: { type: "boolean" },
       },

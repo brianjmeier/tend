@@ -306,7 +306,7 @@ export const reviveRpc = async (
 ): Promise<void> => {
   const response = await unixFetch("http://tend.local/v1/rpc/sessions.revive", {
     unix: socketPath, method: "POST", headers: { "content-type": "application/json" },
-    body: JSON.stringify({ id }), signal: AbortSignal.timeout(deadlineMs),
+    body: JSON.stringify({ id, then: "continue" }), signal: AbortSignal.timeout(deadlineMs),
   })
   const body = await boundedResponse(response)
   if (response.status !== 200) throw new Error(`Revive refused for ${id}: ${body.slice(0, 240)}`)

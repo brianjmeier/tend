@@ -641,13 +641,14 @@ test("the person reads a Worker's bounded transcript pages; another agent is ref
   expect(f.kit.get(f.isolated.id).prompts).toEqual([])
 })
 
-test("the person's reply reaches a Worker as their prompt, a resting one revived for it", async () => {
+test("the person's reply reaches a Worker as their prompt, a resting one revived for his words, never to continue", async () => {
   const f = await fixture()
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
   expect(f.kit.get(f.isolated.id).prompts.at(-1)).toMatchObject({ message: "Let's discuss it.", recall: "Let's discuss it." })
   f.kit.rest(f.shared.id)
   await f.invoke("replyToWorker", { workerId: f.shared.id, text: "One more thing." }, { kind: "user" }, f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })))
-  expect(f.kit.get(f.shared.id).revives).toBe(1)
+  expect(f.kit.get(f.shared.id).revives).toEqual(["words"])
+  expect(f.kit.get(f.shared.id).prompts.at(-1)).toMatchObject({ message: "One more thing.", recall: "One more thing." })
   expect(f.mail).toHaveLength(0)
 })
 
@@ -1203,6 +1204,7 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(await f.invoke("newWorker", { requestId: "draft-r2", workspace: { mode: "conversation" } })).toMatchObject({ slot, sessionId: lane.id })
   await Promise.resolve()
   expect(lane.alive).toBe(true)
+  expect(lane.revives).toEqual(["words", "words"])
   const fresh = await f.invoke("prestart", { requestId: "draft-r3", workspace: { mode: "conversation" } }) as { slot: string }
   expect(fresh.slot).not.toBe(slot)
 })

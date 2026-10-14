@@ -18,7 +18,7 @@ test("Workers fixture preserves session boards across rest/revive", async () => 
     await expectOk(world, "sessions.rest", { id })
     expect(sessionById(world, id).alive).toBe(false)
     expect(JSON.stringify(await expectOk(world, "sessions.transcript", { id }))).toContain("Fixture follow-up")
-    await expectOk(world, "sessions.revive", { id })
+    await expectOk(world, "sessions.revive", { id, then: "continue" })
     expect(sessionById(world, id).alive).toBe(true)
     const board = await expectOk(world, "board.read", { session: id, board: "qa-board" })
     expect(board.boards["qa-board"].shapes[0].text).toBe("Keep the local result visible")

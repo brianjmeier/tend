@@ -341,7 +341,13 @@ export type SessionRevealInput =
   | { readonly file: string; readonly line?: number }
   | { readonly board: string; readonly shape?: string; readonly element?: string }
 
+/** What follows a revive. `continue` speaks "Continue the interrupted work."
+ *  when the daemon had cut the conversation's turn short; `words` leaves the
+ *  turn to the prompt the caller sends next — the person's words win. */
+export type ReviveThen = "continue" | "words"
+
 export type SessionReviveOptions = {
+  then: ReviveThen
   /** Restart a live idle conversation while keeping its session and history.
    *  Requires expectedInputRevision so the user's view cannot refresh newer input. */
   refresh?: boolean
@@ -1036,9 +1042,11 @@ export interface Tend<Region = unknown, Card = unknown> {
     ): Promise<{ id: string }>
     /** Verb: revive a dead session — clears the terminal's remnant of it,
      *  re-runs the recorded launch: same id, same card. Reviving an
-     *  alive session is a successful no-op. `expectedInputRevision` is
-     *  checked in the same durable write that revives it. */
-    revive(id: string, options?: SessionReviveOptions): Promise<void>
+     *  alive session is a successful no-op. `then` says what follows: a
+     *  bare revive passes `continue`; a revive that delivers words next
+     *  passes `words`. `expectedInputRevision` is checked in the same
+     *  durable write that revives it. */
+    revive(id: string, options: SessionReviveOptions): Promise<void>
     /** Verb: move a session to another station — ownership only, and legal
      *  only between stations declaring the same machine and terminal. */
     move(id: string, stationId: string): Promise<void>

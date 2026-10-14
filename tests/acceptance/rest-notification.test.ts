@@ -135,7 +135,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       })
       expect(notificationBodies(firstRest)).toEqual([])
 
-      await expectOk(world, "sessions.revive", { id: lane.sessionId })
+      await expectOk(world, "sessions.revive", { id: lane.sessionId, then: "continue" })
       await waitForAgent(world, "returning", "start", 2)
       await expectOk(world, "actions.workers.inspect", {
         sessionId: lane.sessionId,

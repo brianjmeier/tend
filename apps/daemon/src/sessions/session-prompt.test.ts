@@ -6,7 +6,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import type { ConversationPromptInput } from "../../../../packages/tend/src/index"
+import type { ConversationPromptInput, ReviveThen } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
@@ -18,6 +18,8 @@ afterEach(async () => {
 const ID = "sess-conversation"
 
 type Delivered = { id: string; message: string }
+
+type Revived = { id: string; then: ReviveThen }
 
 type Resting = "awake" | "released" | "rested"
 
@@ -39,7 +41,7 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
     }],
   }))
 
-const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: string[] = []) => {
+const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: Revived[] = []) => {
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
@@ -51,8 +53,8 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
       if (refusal !== undefined) throw new Error(refusal)
       delivered.push({ id, message: input.message })
     },
-    revive: async (id: string) => {
-      revived.push(id)
+    revive: async (id: string, options: { then: ReviveThen }) => {
+      revived.push({ id, then: options.then })
       await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, alive: true } : session)) })) }))
     },
   } as unknown as ConversationCustody)
@@ -64,7 +66,7 @@ const world = async (resting: Resting = "awake") => {
   const directory = await mkdtemp(join(tmpdir(), "tend-prompt-"))
   cleanup.push(() => rm(directory, { recursive: true, force: true }))
   const delivered: Delivered[] = []
-  const revived: string[] = []
+  const revived: Revived[] = []
   const refuse: { next?: string } = {}
   const daemon = await daemonOver(directory, delivered, refuse, revived)
   await seed(daemon.writer, directory, resting)
@@ -135,15 +137,29 @@ test("a malformed request id or expected revision is refused before anything is 
   expect(revision()).toBe(0)
 })
 
-test("a prompt to a conversation the daemon released wakes it first, then reaches it", async () => {
+test("the person's prompt to a conversation the daemon released wakes it for his words, then reaches it", async () => {
   const { host, delivered, revived } = await world("released")
   await prompt(host, { message: "Back to the registry." })
-  expect(revived).toEqual([ID])
+  expect(revived).toEqual([{ id: ID, then: "words" }])
   expect(delivered).toEqual([{ id: ID, message: "Back to the registry." }])
+})
+
+test("a station's prompt to a conversation the daemon released wakes it to continue, then queues the station's words", async () => {
+  const { host, delivered, revived } = await world("released")
+  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null })
+  expect(revived).toEqual([{ id: ID, then: "continue" }])
+  expect(delivered).toEqual([{ id: ID, message: "CI went red." }])
 })
 
 test("a prompt to a conversation a person rested does not wake it: the person's rest stands", async () => {
   const { host, revived } = await world("rested")
   await prompt(host, { message: "Anyone there?" }).catch(() => undefined)
+  expect(revived).toEqual([])
+})
+
+test("a revive that does not say what follows it is refused before anything wakes", async () => {
+  const { host, revived } = await world("released")
+  await expect(host.userVerbs().revive(ID, {} as never)).rejects.toThrow('then is "continue"')
+  await expect(host.verbsFor("workers").revive(ID, undefined as never)).rejects.toThrow('then is "continue"')
   expect(revived).toEqual([])
 })

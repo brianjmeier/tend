@@ -15,7 +15,7 @@ export interface DraftTend {
 	sessions: {
 		delete(id: string): Promise<void>;
 		rest(id: string): Promise<void>;
-		revive(id: string): Promise<unknown>;
+		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
 	};
@@ -52,7 +52,7 @@ export const createWorkerDrafts = ({
 		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
 		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined) return undefined;
-		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id));
+		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id, { then: "words" }));
 		const launch = entry.launch ?? entry.recipe;
 		const choice = acceptedChoiceOf(launch);
 		const preview = draftLaunchPreview(launch?.launchPreview, session?.conversation);
@@ -78,7 +78,7 @@ export const createWorkerDrafts = ({
 	const revive = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {
 		const session = await draftSessionOf(ctx, slot);
 		if (session === undefined || session.alive) return;
-		await tend.sessions.revive(session.id);
+		await tend.sessions.revive(session.id, { then: "words" });
 	};
 
 	const discard = async (tend: DraftTend, ctx: WorkerStation, slot: string): Promise<void> => {

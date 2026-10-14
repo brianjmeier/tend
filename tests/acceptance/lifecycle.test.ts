@@ -364,7 +364,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(run.configured?.model).toEqual({ provider: "openai", modelId: "gpt-5.6-sol" })
 
       expect(
-        await expectOk(world, "sessions.revive", { id: worker.sessionId }),
+        await expectOk(world, "sessions.revive", { id: worker.sessionId, then: "continue" }),
       ).toEqual({})
       await waitForAgent(world, "revived", "start", 2)
       const spawns = events(world).filter((event) => event.kind === "spawn")
