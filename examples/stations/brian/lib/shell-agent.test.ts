@@ -187,3 +187,31 @@ test("Claude Code leaves a Vertex-exporting dev shell without its Vertex environ
 	expect(other.status).toBe(0);
 	expect(other.stdout.trim().split("\n")).toEqual(["1", "project", "region", "project", "region"]);
 }));
+
+test.each([
+	["Pi's model discovery", false],
+	["a Pi session", true],
+] as const)("%s outside any dev shell finds the pi the person's login shell puts on PATH", (_name, withAdapter) => scratch("tend-shell-login-", async (directory) => {
+	const loginBin = join(directory, "npm-global");
+	const adapterBin = join(directory, "adapter");
+	const stateDir = join(directory, "station-state");
+	for (const path of [loginBin, adapterBin, stateDir]) await mkdir(path);
+	const login = join(directory, "bash");
+	await writeFile(login, '#!/bin/sh\n[ "$1" = -lc ] || exit 64\nPATH="$FAKE_LOGIN_PATH:$PATH"\nexport PATH\nshift\nscript=$1\nshift\nexec /bin/sh -c "$script" "$@"\n');
+	await chmod(login, 0o700);
+	await writeFile(join(loginBin, "pi"), "#!/bin/sh\nprintf 'pi %s\\n' \"$1\"\n");
+	await chmod(join(loginBin, "pi"), 0o700);
+	await writeFile(join(adapterBin, "pi"), '#!/bin/sh\nPATH="$TEND_PI_PARENT_PATH"\nexec pi "$@"\n');
+	await chmod(join(adapterBin, "pi"), 0o700);
+	const pi = piIn("nix develop --command");
+	const launch = withAdapter
+		? pi.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir, environment: { HOME: directory } })
+		: pi.modelDiscovery!.command({ environment: { HOME: directory }, files: {} });
+	const parent = "/usr/bin:/bin";
+	const result = spawnSync(launch.executable, launch.args, {
+		cwd: stateDir, encoding: "utf8",
+		env: { HOME: directory, SHELL: login, FAKE_LOGIN_PATH: loginBin, PATH: withAdapter ? `${adapterBin}:${parent}` : parent, TEND_PI_PARENT_PATH: withAdapter ? parent : "" },
+	});
+	expect(result.stderr).toBe("");
+	expect(result.stdout.trim()).toBe("pi --mode");
+}));

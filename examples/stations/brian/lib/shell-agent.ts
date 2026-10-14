@@ -24,6 +24,13 @@ const commandInShell = (launch: {
 	executable: "/bin/sh",
 	args: ["-c", `set -u
 ${enterWhereTheShellStands(command)}
+enter_and_exec() {
+  if [ -n "$enter" ]; then exec $enter "$@"; fi
+  case "\${SHELL-}" in
+    /*/bash|/*/zsh|/*/sh|/*/dash|/*/ksh) if [ -x "$SHELL" ]; then exec "$SHELL" -lc 'exec "$@"' tend-login "$@"; fi ;;
+  esac
+  exec "$@"
+}
 parent=\${TEND_PI_PARENT_PATH-}
 tend_bin=
 if [ -n "$parent" ]; then
@@ -41,10 +48,10 @@ if [ -z "$tend_bin" ]; then
     */*) ;;
     *) resolved=$(command -v "$1" || true); if [ -n "$resolved" ]; then shift; set -- "$resolved" "$@"; fi ;;
   esac
-  exec $enter "$@"
+  enter_and_exec "$@"
 fi
 export TEND_BIN="$tend_bin"
-exec $enter /bin/bash -c '
+enter_and_exec /bin/bash -c '
 runtime_path=
 IFS=: read -r -a entries <<< "$PATH"
 for entry in "\${entries[@]}"; do
