@@ -74,7 +74,7 @@ update channel." rather than claiming to be current.
 
 | Channel | `plugins.updater` | Built by |
 | --- | --- | --- |
-| `dev` | `endpoints: ["http://127.0.0.1:5198/latest.json"]`, `dangerousInsecureTransportProtocol: true` | `bun run release:local` |
+| `dev` | `endpoints: ["http://127.0.0.1:5198/latest.json"]`, `dangerousInsecureTransportProtocol: true` | `bun run install:local` |
 | `release` | `endpoints: ["https://github.com/brianjmeier/tend/releases/download/updates/latest.json"]` | `release.ts build` in CI |
 
 The table lives in `tooling/release/updater.ts` (`UPDATE_CHANNELS`). A build
@@ -85,12 +85,44 @@ repository goes public except that the GitHub channel becomes reachable.
 
 ### Local channel
 
-`bun run release:local` publishes the working tree to the `dev` channel on
-this Mac, in one command:
+`bun run install:local`, run in the main checkout, is the one way to install
+a build of `main` on this Mac. The running Tend picks it up through its
+updater; nothing quits or restarts until you press **Refresh to install**.
 
-1. `bun install --frozen-lockfile`, with the first `bun` on `PATH`, which must
-   be 1.4.2 or newer (`PATH="/opt/homebrew/bin:$PATH"`).
-2. The source digest (`tooling/build/build-id.ts digest`).
+In the terminal it checks, then returns at once:
+
+1. It refuses unless this is an Apple Silicon Mac, the checkout is the main
+   one (not a worktree), it is on `main`, no tracked file has uncommitted
+   changes (untracked files are fine), and after `git fetch origin` `main` is
+   not behind `origin/main`. The first `bun` on `PATH` must be 1.4.2 or newer
+   (`PATH="/opt/homebrew/bin:$PATH"`).
+2. Signing: `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
+   come from the environment when both are set, otherwise from
+   `~/.tauri/tend.key` and `~/.tauri/tend.key.password` (its trailing newline
+   dropped); a missing file is named. They go only into the background
+   process's environment, never into a log, a commit or a message.
+3. Chromium for the tests: `TEND_CHROMIUM` when set, otherwise the newest
+   Playwright Chromium under `~/Library/Caches/ms-playwright/chromium-*`.
+   With none it refuses and says how to install one.
+4. The version: one past the newer of `tauri.conf.json`'s `0.0.1-alpha.N` and
+   the published `.cache/updates/latest.json`, written into
+   `native/tend-shell/tauri.conf.json`, `native/tend-shell/Cargo.toml`,
+   `native/tend-shell/Cargo.lock` (the `tend-native` entry) and
+   `packages/protocol/src/wire-vocabulary.ts`, and committed as
+   `chore(release): <version>`. When `HEAD` already is such a commit for a
+   version newer than the published one (a run that failed), it is reused.
+5. It starts the rest as a detached process, prints the version and the log
+   path, `.cache/install/<version>.log`, and exits. Closing the terminal does
+   not stop it.
+
+In the background, with every line in that log:
+
+1. The LaunchAgent `dev.michiadas.tend.local-updates` serving the main
+   checkout's `.cache/updates/` on `http://127.0.0.1:5198` (files only, no
+   listing, loopback only, survives logout) is installed, or left as it is
+   when it already serves this checkout.
+2. `bun install --frozen-lockfile` and the source digest
+   (`tooling/build/build-id.ts digest`).
 3. The tests, then a gate receipt at `.cache/gate-receipts/<digest>.json`
    (`tooling/test-shards.ts receipt`): by default the shards whose roots
    changed since the commit this worktree's `HEAD` held when the last tested
@@ -99,15 +131,14 @@ this Mac, in one command:
    receipt, when the reflog does not reach back that far, or when a
    root-level file such as `bun.lock` changed), then `test:gate`. A moved
    file counts in both the shard it left and the one it joined. Only a
-   receipt release:local wrote (`selectedBy: "changes"`) or one that ran all
+   receipt install:local wrote (`selectedBy: "changes"`) or one that ran all
    five shards counts as the last tested receipt; a hand-run
    `test-shards.ts receipt <digest> gate` records `selectedBy: "hand"` and
    hides nothing from the next run.
    `--full` runs all five shards and the gate; `--untested` runs nothing and
    writes a receipt marked `untested: true`.
 4. `build-id.ts build --bundles app` with the `dev` channel and
-   `createUpdaterArtifacts`, signed by `TAURI_SIGNING_PRIVATE_KEY` and
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the key in `~/.tauri/tend.key`).
+   `createUpdaterArtifacts`, signed with the signing key found in the terminal step.
 5. Only if the receipt is for the digest the build carries and the tarball
    verifies against the committed key: `Tend-<version>-macos-arm64.app.tar.gz`,
    its `.sig`, and `latest.json` (`notes` = `<version>+<digest>`, followed by
@@ -117,21 +148,16 @@ this Mac, in one command:
    `~/Library/Application Support/dev.michiadas.tend/update-check.sock`, so it
    checks at once instead of within ten minutes. A Tend that is not running
    or already checking finds the build on its next check.
+7. `git push origin main`, so the bump commit lands.
 
-It needs `TEND_CHROMIUM` (unless `--untested`) and both signing variables, and
-names whichever is missing. It refuses a worktree whose `node_modules` is a
-link into another checkout, since `bun install` would change that checkout:
-run `bun install` in the worktree first. It refuses a version that is not newer than the one
-`latest.json` already holds: bump `Cargo.toml`, `tauri.conf.json` and
-`wire-vocabulary.ts` first.
+The log's last line, also posted as a macOS notification, is the outcome:
+what was published and what the running Tend said, or why nothing was. A
+failure before the publish pushes nothing and leaves the bump commit local;
+running `bun run install:local` again reuses it. A failed push after a
+publish says so, and the commit then needs pushing by hand.
 
-`bun run updates:serve --install` installs the LaunchAgent
-`dev.michiadas.tend.local-updates`, which serves the main checkout's
-`.cache/updates/` on `http://127.0.0.1:5198` (files only, no listing, loopback
-only) and survives logout; running it again changes nothing.
-`bun run updates:serve --uninstall` removes it, and `bun run updates:serve`
-alone serves in the foreground. It is a development-machine tool; nothing of
-it ships.
+The LaunchAgent is a development-machine tool; nothing of it ships.
+`bun run tooling/release/local-channel.ts serve --uninstall` removes it.
 
 ### One-time updater setup
 
@@ -162,7 +188,7 @@ it ships.
    confirm `rpm -U` accepts alpha→alpha and alpha→stable.
 
 Local `bun run tauri:build` never signs update artifacts and names no
-channel; only `release.ts build` and `bun run release:local` turn
+channel; only `release.ts build` and `bun run install:local` turn
 `createUpdaterArtifacts` on, so plain local builds keep building without the
 key.
 

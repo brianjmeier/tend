@@ -1,4 +1,6 @@
-import { copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
+import { spawn } from "node:child_process"
+import { closeSync, openSync } from "node:fs"
+import { access, copyFile, lstat, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
@@ -20,6 +22,7 @@ export type LocalChannelHost = Readonly<{
   readText: (path: string) => Promise<string | undefined>
   readBytes: (path: string) => Promise<Buffer>
   isSymbolicLink: (path: string) => Promise<boolean>
+  exists: (path: string) => Promise<boolean>
   list: (directory: string) => Promise<readonly string[]>
   writeAtomically: (path: string, text: string) => Promise<void>
   makeDirectory: (path: string) => Promise<void>
@@ -29,6 +32,7 @@ export type LocalChannelHost = Readonly<{
   sleep: (milliseconds: number) => Promise<void>
   log: (line: string) => void
   poke: (socket: string) => Promise<number | undefined>
+  startDetached: (command: Command, environment: Environment, log: string) => Promise<void>
 }>
 
 export type UpdateCheck = "checking" | "already-checking" | "not-running" | "not-asked"
@@ -55,7 +59,7 @@ export const devBuildConfig = () => ({
 export const testMode = (args: readonly string[]): TestMode => {
   const unknown = args.filter(argument => argument !== "--full" && argument !== "--untested")
   if (unknown.length > 0 || (args.includes("--full") && args.includes("--untested"))) {
-    throw new Error("usage: bun run release:local [--full | --untested]")
+    throw new Error("usage: bun run install:local [--full | --untested]")
   }
   if (args.includes("--full")) return "full"
   if (args.includes("--untested")) return "untested"
@@ -64,7 +68,7 @@ export const testMode = (args: readonly string[]): TestMode => {
 
 const requireVariables = (host: LocalChannelHost, names: readonly string[]): void => {
   const missing = names.filter(name => !host.environment[name])
-  if (missing.length > 0) throw new Error(`release:local needs ${missing.join(", ")} in the environment; see docs/releases.md "Local channel"`)
+  if (missing.length > 0) throw new Error(`The release step needs ${missing.join(", ")} in the environment; run it through bun run install:local`)
 }
 
 export const resolveBun = async (host: LocalChannelHost): Promise<string> => {
@@ -145,7 +149,7 @@ const runStep = async (host: LocalChannelHost, command: Command, environment: En
 }
 
 export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Promise<{ buildId: string; directory: string; check: UpdateCheck }> => {
-  if (host.platform !== "darwin-arm64") throw new Error(`release:local publishes darwin-aarch64 only, and this is ${host.platform}`)
+  if (host.platform !== "darwin-arm64") throw new Error(`install:local publishes darwin-aarch64 only, and this is ${host.platform}`)
   requireVariables(host, mode === "untested" ? SIGNING_VARIABLES : ["TEND_CHROMIUM", ...SIGNING_VARIABLES])
   const bun = await resolveBun(host)
   const environment = childEnvironment(host, bun)
@@ -155,7 +159,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const directory = await updatesDirectory(host)
   const published = await readJson<LocalManifest>(host, join(directory, MANIFEST_NAME))
   if (published !== undefined && compareToChannel(published.version, version) >= 0) {
-    throw new Error(`${published.version} is already published in ${join(directory, MANIFEST_NAME)} and this worktree is ${version}; bump the version in Cargo.toml, tauri.conf.json and wire-vocabulary.ts past ${published.version}`)
+    throw new Error(`${published.version} is already published in ${join(directory, MANIFEST_NAME)} and this worktree is ${version}; bun run install:local bumps past it`)
   }
   const modules = join(host.root, "node_modules")
   if (await host.isSymbolicLink(modules)) {
@@ -168,7 +172,7 @@ export const releaseLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   const output = await runStep(host, [bun, "run", "tooling/build/build-id.ts", "build", ...buildArguments], environment)
   const built = reportedBuildDigest(output)
   if (built === undefined) throw new Error("The build did not report its source digest; nothing was published")
-  if (built !== digest) throw new Error(`The build carries ${built} but the tests ran on ${digest}; the tree changed while release:local ran, so nothing was published`)
+  if (built !== digest) throw new Error(`The build carries ${built} but the tests ran on ${digest}; the tree changed while install:local ran, so nothing was published`)
   const receipt = await readJson<Receipt>(host, receiptPath(host.root, built))
   if (receipt === undefined || receipt.digest !== built || receipt.untested !== (mode === "untested")) {
     throw new Error(`${receiptPath(host.root, built)} is not the receipt this run wrote for ${built}; nothing was published`)
@@ -291,6 +295,127 @@ export const uninstallLocalUpdates = async (host: LocalChannelHost): Promise<str
   return `Stopped serving local updates; removed ${launchAgentPath(host)}`
 }
 
+const ALPHA = /^0\.0\.1-alpha\.(\d+)$/
+const DESKTOP_CONFIG = "native/tend-shell/tauri.conf.json"
+const VERSION_PINS = [
+  { path: DESKTOP_CONFIG, pattern: /^( {2}"version": ")[^"]+(")/m },
+  { path: "native/tend-shell/Cargo.toml", pattern: /^(\[package\]\nname = "tend-native"\nversion = ")[^"]+(")/m },
+  { path: "native/tend-shell/Cargo.lock", pattern: /^(name = "tend-native"\nversion = ")[^"]+(")/m },
+  { path: "packages/protocol/src/wire-vocabulary.ts", pattern: /^(export const TEND_BUILD_VERSION = ")[^"]+(")/m },
+] as const
+const PLAYWRIGHT_CHROMIUMS = [
+  "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing",
+  "chrome-mac/Chromium.app/Contents/MacOS/Chromium",
+] as const
+
+const alphaOf = (version: string, source: string): number => {
+  const match = ALPHA.exec(version)
+  if (match === null) throw new Error(`${source} holds version ${version}, not 0.0.1-alpha.N`)
+  return Number(match[1])
+}
+
+export type ReleaseVersion = Readonly<{ version: string; bump: boolean }>
+
+export const releaseVersion = (current: string, published: string | null, headSubject: string): ReleaseVersion => {
+  const currentAlpha = alphaOf(current, DESKTOP_CONFIG)
+  const publishedAlpha = published === null ? 0 : alphaOf(published, `.cache/updates/${MANIFEST_NAME}`)
+  if (headSubject === `chore(release): ${current}` && currentAlpha > publishedAlpha) return { version: current, bump: false }
+  return { version: `0.0.1-alpha.${Math.max(currentAlpha, publishedAlpha) + 1}`, bump: true }
+}
+
+export const bumpVersion = async (host: LocalChannelHost, version: string): Promise<void> => {
+  const bumped = await Promise.all(VERSION_PINS.map(async ({ path, pattern }) => {
+    const text = await host.readText(join(host.root, path))
+    if (text === undefined || !pattern.test(text)) throw new Error(`${path} has no version pin to bump; nothing was changed`)
+    return { path, text: text.replace(pattern, `$1${version}$2`) }
+  }))
+  for (const { path, text } of bumped) await host.writeAtomically(join(host.root, path), text)
+  await host.capture(["git", "commit", "--quiet", "-m", `chore(release): ${version}`, "--", ...VERSION_PINS.map(pin => pin.path)], host.environment)
+}
+
+export const signingEnvironment = async (host: LocalChannelHost): Promise<Environment> => {
+  const key = host.environment.TAURI_SIGNING_PRIVATE_KEY
+  const password = host.environment.TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+  if (key && password) return { TAURI_SIGNING_PRIVATE_KEY: key, TAURI_SIGNING_PRIVATE_KEY_PASSWORD: password }
+  const read = async (path: string): Promise<string> => {
+    const text = await host.readText(path)
+    if (text === undefined) throw new Error(`${path} is missing; install:local signs the update with it`)
+    return text
+  }
+  return {
+    TAURI_SIGNING_PRIVATE_KEY: await read(join(host.home, ".tauri/tend.key")),
+    TAURI_SIGNING_PRIVATE_KEY_PASSWORD: (await read(join(host.home, ".tauri/tend.key.password"))).replace(/\r?\n$/, ""),
+  }
+}
+
+export const playwrightChromium = async (host: LocalChannelHost): Promise<string | undefined> => {
+  const root = join(host.home, "Library/Caches/ms-playwright")
+  const candidates = (await host.list(root))
+    .map(name => /^chromium-(\d+)$/.exec(name))
+    .filter((match): match is RegExpExecArray => match !== null)
+    .sort((left, right) => Number(right[1]) - Number(left[1]))
+    .flatMap(match => PLAYWRIGHT_CHROMIUMS.map(executable => join(root, match[0], executable)))
+  for (const candidate of candidates) {
+    if (await host.exists(candidate)) return candidate
+  }
+  return undefined
+}
+
+const modeArguments: Record<TestMode, readonly string[]> = { changed: [], full: ["--full"], untested: ["--untested"] }
+
+export const installLocal = async (host: LocalChannelHost, mode: TestMode): Promise<{ version: string; log: string }> => {
+  if (host.platform !== "darwin-arm64") throw new Error(`install:local publishes darwin-aarch64 only, and this is ${host.platform}`)
+  const bun = await resolveBun(host)
+  const git = async (args: readonly string[]): Promise<string> => (await host.capture(["git", ...args], host.environment)).trim()
+  const main = await mainCheckout(host)
+  if (main !== host.root) throw new Error(`install:local runs from the main checkout ${main}, not ${host.root}`)
+  const branch = await git(["rev-parse", "--abbrev-ref", "HEAD"])
+  if (branch !== "main") throw new Error(`install:local installs main, and ${host.root} is on ${branch}`)
+  if (await git(["status", "--porcelain", "--untracked-files=no"]) !== "") throw new Error(`${host.root} has uncommitted changes to tracked files; commit or stash them first`)
+  await git(["fetch", "--quiet", "origin"])
+  const behind = Number(await git(["rev-list", "--count", "HEAD..origin/main"]))
+  if (behind > 0) throw new Error(`main is ${behind} commits behind origin/main; pull first`)
+  const signing = await signingEnvironment(host)
+  const chromium = host.environment.TEND_CHROMIUM || await playwrightChromium(host)
+  if (chromium === undefined && mode !== "untested") {
+    throw new Error(`No Chromium for the tests: set TEND_CHROMIUM or install one under ${join(host.home, "Library/Caches/ms-playwright")} with bunx playwright install chromium`)
+  }
+  const desktop = await readJson<{ version: string }>(host, join(host.root, DESKTOP_CONFIG))
+  if (desktop === undefined) throw new Error(`${host.root} has no ${DESKTOP_CONFIG}`)
+  const published = await readJson<LocalManifest>(host, join(host.root, ".cache/updates", MANIFEST_NAME))
+  const { version, bump } = releaseVersion(desktop.version, published?.version ?? null, await git(["log", "-1", "--format=%s"]))
+  if (bump) await bumpVersion(host, version)
+  const log = join(host.root, ".cache/install", `${version}.log`)
+  const environment: Environment = { ...host.environment, ...signing, ...(chromium === undefined ? {} : { TEND_CHROMIUM: chromium }) }
+  await host.startDetached([bun, join(host.root, "tooling/release/local-channel.ts"), "publish", version, ...modeArguments[mode]], environment, log)
+  return { version, log }
+}
+
+const messageOf = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+const finishInstall = async (host: LocalChannelHost, version: string, mode: TestMode): Promise<{ installed: boolean; line: string }> => {
+  try {
+    host.log(await installLocalUpdates(host))
+    const { buildId, directory, check } = await releaseLocal(host, mode)
+    host.log(`Published ${buildId} to ${directory}`)
+    try {
+      await host.capture(["git", "push", "--quiet", "origin", "main"], host.environment)
+    } catch (error) {
+      return { installed: true, line: `Published ${buildId}. ${CHECK_SENTENCES[check]} Pushing chore(release): ${version} to origin/main failed, so push it by hand: ${messageOf(error)}` }
+    }
+    return { installed: true, line: `Published ${buildId} and pushed chore(release): ${version} to origin/main. ${CHECK_SENTENCES[check]}` }
+  } catch (error) {
+    return { installed: false, line: `${version} was not published: ${messageOf(error)}. The commit chore(release): ${version} stays local; bun run install:local tries it again.` }
+  }
+}
+
+export const publishInstall = async (host: LocalChannelHost, version: string, mode: TestMode): Promise<boolean> => {
+  const { installed, line } = await finishInstall(host, version, mode)
+  host.log(line)
+  await host.probe(["/usr/bin/osascript", "-e", `display notification "${line.replaceAll("\\", "/").replaceAll("\"", "'")}" with title "Tend install"`], host.environment)
+  return installed
+}
+
 const capture = (root: string) => async (command: Command, environment: Environment): Promise<string> => {
   const child = Bun.spawn([...command], { cwd: root, env: environment, stdin: "ignore", stdout: "pipe", stderr: "pipe" })
   const [exitCode, stdout, stderr] = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
@@ -324,6 +449,7 @@ export const processLocalChannelHost = (root: string): LocalChannelHost => ({
   }),
   readBytes: (path) => readFile(path),
   isSymbolicLink: async (path) => (await lstat(path).catch(() => undefined))?.isSymbolicLink() ?? false,
+  exists: async (path) => access(path).then(() => true, () => false),
   list: async (directory) => readdir(directory).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return []
     throw error
@@ -352,24 +478,36 @@ export const processLocalChannelHost = (root: string): LocalChannelHost => ({
       return undefined
     }
   },
+  startDetached: async (command, environment, log) => {
+    await mkdir(dirname(log), { recursive: true })
+    const output = openSync(log, "a")
+    try {
+      const child = spawn(command[0]!, command.slice(1), { cwd: root, env: environment, detached: true, stdio: ["ignore", output, output] })
+      await new Promise<void>((started, failed) => {
+        child.once("spawn", started)
+        child.once("error", failed)
+      })
+      child.unref()
+    } finally {
+      closeSync(output)
+    }
+  },
 })
 
 if (import.meta.main) {
   const [verb, ...args] = process.argv.slice(2)
   const host = processLocalChannelHost(resolve(import.meta.dir, "../.."))
-  if (verb === "release") {
-    const { buildId, directory, check } = await releaseLocal(host, testMode(args))
-    host.log(`Published ${buildId} to ${directory}`)
-    host.log(CHECK_SENTENCES[check])
-  } else if (verb === "serve" && args.length === 1 && args[0] === "--install") {
-    host.log(await installLocalUpdates(host))
+  if (verb === "install") {
+    const { version, log } = await installLocal(host, testMode(args))
+    host.log(`Installing ${version} in the background; follow ${log}`)
+  } else if (verb === "publish" && args[0] !== undefined) {
+    process.exitCode = await publishInstall(host, args[0], testMode(args.slice(1))) ? 0 : 1
   } else if (verb === "serve" && args.length === 1 && args[0] === "--uninstall") {
     host.log(await uninstallLocalUpdates(host))
-  } else if (verb === "serve" && (args.length === 0 || (args.length === 2 && args[0] === "--directory"))) {
-    const directory = args[1] ?? await updatesDirectory(host)
-    const server = serveUpdates(directory, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT)
-    host.log(`Serving ${directory} at ${server.url}`)
+  } else if (verb === "serve" && args.length === 2 && args[0] === "--directory") {
+    const server = serveUpdates(args[1]!, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_PORT)
+    host.log(`Serving ${args[1]} at ${server.url}`)
   } else {
-    throw new Error("usage: bun run tooling/release/local-channel.ts release [--full | --untested] | serve [--install | --uninstall | --directory <path>]")
+    throw new Error("usage: bun run install:local [--full | --untested], or bun run tooling/release/local-channel.ts serve --uninstall")
   }
 }
