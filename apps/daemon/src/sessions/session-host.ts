@@ -1453,6 +1453,12 @@ export const createSessionHost = (options: {
   const isReleased = (session: SessionRecord): boolean =>
     !session.alive && session.run?.kind === "conversation" && session.run.restedByDaemon === true
 
+  /** The person's words wake any resting conversation, so his send is one
+   *  operation: revive, then the prompt, under one invocation. A station's
+   *  prompt wakes only what the daemon released. */
+  const wakesFor = (session: SessionRecord, wakesWith: ReviveThen): boolean =>
+    wakesWith === "words" ? !session.alive : isReleased(session)
+
   const conversationPrompt = async (
     input: ConversationPromptInput,
     wakesWith: ReviveThen,
@@ -1468,7 +1474,7 @@ export const createSessionHost = (options: {
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return
     try {
-      if (isReleased(requireSession(input.id).session)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith })
+      if (wakesFor(requireSession(input.id).session, wakesWith)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith })
       await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined

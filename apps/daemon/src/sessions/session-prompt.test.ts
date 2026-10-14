@@ -166,9 +166,16 @@ test("a station's prompt to a conversation the daemon released wakes it to conti
   expect(delivered).toEqual([{ id: ID, message: "CI went red." }])
 })
 
-test("a prompt to a conversation a person rested does not wake it: the person's rest stands", async () => {
+test("the person's prompt to a conversation he rested wakes it for his words and reaches it, as one send", async () => {
+  const { host, delivered, revived } = await world("rested")
+  await prompt(host, { message: "Anyone there?" })
+  expect(revived).toEqual([{ id: ID, then: "words" }])
+  expect(delivered).toEqual([{ id: ID, message: "Anyone there?" }])
+})
+
+test("a station's prompt to a conversation the person rested does not wake it: his rest stands against a station", async () => {
   const { host, revived } = await world("rested")
-  await prompt(host, { message: "Anyone there?" }).catch(() => undefined)
+  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null }).catch(() => undefined)
   expect(revived).toEqual([])
 })
 
