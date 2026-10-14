@@ -308,6 +308,64 @@ describe("the ndjson child owner", () => {
     expect(shutdown.killEscalationMs).toBeLessThan(shutdown.drainBoundMs)
   })
 
+  test("an ordinary stop the daemon's shutdown overtakes escalates within the shutdown bound from that moment", async () => {
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-child-tightened-escalation-")
+    const child = await spawnChild(commandFor(directory, "--ignore-term", "--outlive-stdin"), { scope: local.scope("sessions"), timers: clock.timers, now: clock.now })
+    children.push(child)
+    const frames = await readyFrames(child)
+    const pid = Number(await Bun.file(join(directory, "pid")).text())
+    child.kill()
+    await frames.next(frame => (frame as { term?: string }).term === "received")
+    await clock.whenPending(pending => pending.includes(CHILD_STOP_BOUNDS.ordinary.killEscalationMs))
+    await clock.advance(100)
+    const shutdown = CHILD_STOP_BOUNDS.shutdown
+    const stopping = local.dispose()
+    await clock.whenPending(pending => pending.includes(shutdown.killEscalationMs))
+    await clock.advance(shutdown.killEscalationMs - 1)
+    expect(alive(pid)).toBe(true)
+    await clock.advance(1)
+    expect((await child.exited).code).not.toBe(0)
+    expect(await gone(pid)).toBe(true)
+    expect(clock.now()).toBeLessThan(CHILD_STOP_BOUNDS.ordinary.killEscalationMs)
+    await driven(clock, stopping)
+  })
+
+  test("a rest's drain the daemon's shutdown overtakes waits only the shutdown drain bound from that moment", async () => {
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
+    const local = createDaemonRuntime()
+    const reports: [string, unknown][] = []
+    const reported = Promise.withResolvers<void>()
+    const exited = Promise.withResolvers<number>()
+    let processChild!: ReturnType<typeof actualChild>
+    const child = await spawnChild(commandFor(fixtureDirectory("tend-child-tightened-drain-")), {
+      scope: local.scope("services"), timers: clock.timers, now: clock.now,
+      report: (message, error) => { reports.push([message, error]); reported.resolve() },
+      spawn: input => {
+        processChild = actualChild(input)
+        return { stdout: processChild.stdout, stderr: processChild.stderr, stdin: processChild.stdin, kill: () => {}, exited: exited.promise }
+      },
+    })
+    const closing = child.close()
+    void closing.catch(() => undefined)
+    await clock.whenPending(pending => pending.includes(CHILD_STOP_BOUNDS.ordinary.drainBoundMs))
+    const stopping = local.dispose()
+    void stopping.catch(() => undefined)
+    const { drainBoundMs } = CHILD_STOP_BOUNDS.shutdown
+    await clock.whenPending(pending => pending.includes(drainBoundMs))
+    await clock.advance(drainBoundMs)
+    await reported.promise
+    expect(reports[0]![0]).toContain("did not exit within the drain bound")
+    expect(reports[0]![1]).toBeInstanceOf(ForeignWorkUnjoinedError)
+    expect((reports[0]![1] as ForeignWorkUnjoinedError).message).toContain(String(drainBoundMs))
+    expect(clock.now()).toBeLessThan(CHILD_STOP_BOUNDS.ordinary.drainBoundMs)
+    processChild.kill()
+    exited.resolve(await processChild.exited)
+    await closing
+    await stopping
+  })
+
   test("the drain waits a bounded, injected time for the exit, says so, and keeps custody of the exit", async () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const local = createDaemonRuntime()

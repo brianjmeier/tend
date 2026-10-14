@@ -2,12 +2,12 @@
 import { Clock, Deferred, Duration, Effect, Exit, FiberId } from "effect"
 import type { DaemonScope, StopReason } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
-import { withDeadline } from "../runtime/deadline"
+import { armDeadline, withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
 import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { Timers } from "../runtime/timers"
 import { createFanout, type ReplayBudget, type ReplayRefusal } from "./fanout"
-import { hostProcessGroupSignals, retireProcessGroup, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
+import { hostProcessGroupSignals, retireProcessGroupWithin, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
 
 export const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const STDERR_TAIL_BYTES = 2_000
@@ -101,7 +101,7 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
   void ended.promise.catch(() => {})
   void closed.promise.catch(() => {})
   const killRequested = Promise.withResolvers<ChildStopBounds>()
-  const retireNow = Deferred.unsafeMake<ProcessGroupBudget>(FiberId.none)
+  const retireNow = Deferred.unsafeMake<ChildStopBounds>(FiberId.none)
   const retired = Promise.withResolvers<"gone" | "survived" | "interrupted">()
   const stderrChunks: string[] = []
   let stderrBytes = 0
@@ -116,6 +116,40 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
     if (previous !== error) failures.set(name, previous === undefined ? error : new AggregateError([previous, error], `The agent program's ${name} failed before cleanup completed.`))
   }
   const readers = new Map<"stdout" | "stderr", { cancel(): Promise<void> }>()
+
+  const tightened = Deferred.unsafeMake<void>(FiberId.none)
+  const onTightened = new Set<() => void>()
+  let isTightened = false
+  const stopListening = options.scope.onShutdown(() => {
+    isTightened = true
+    Deferred.unsafeDone(tightened, Exit.void)
+    for (const tighten of onTightened) tighten()
+    onTightened.clear()
+  })
+  void closed.promise.then(stopListening, stopListening)
+  const boundsNow = (bounds: ChildStopBounds): ChildStopBounds => isTightened ? CHILD_STOP_BOUNDS.shutdown : bounds
+  const graceOf = (bounds: ChildStopBounds, pick: (bounds: ChildStopBounds) => number): Effect.Effect<void> => {
+    const shutdownGrace = Effect.sleep(Duration.millis(pick(CHILD_STOP_BOUNDS.shutdown)))
+    if (bounds === CHILD_STOP_BOUNDS.shutdown) return shutdownGrace
+    return Effect.race(Effect.sleep(Duration.millis(pick(bounds))), Effect.zipRight(Deferred.await(tightened), shutdownGrace))
+  }
+  const drainBoundOf = (bounds: ChildStopBounds): { readonly spent: Promise<number>; release(): void } => {
+    const spent = Promise.withResolvers<number>()
+    const arm = (ms: number) => armDeadline({ ms, timers }, () => spent.resolve(ms))
+    const armed = [arm(bounds.drainBoundMs)]
+    const tighten = () => { armed.push(arm(CHILD_STOP_BOUNDS.shutdown.drainBoundMs)) }
+    if (bounds !== CHILD_STOP_BOUNDS.shutdown) {
+      if (isTightened) tighten()
+      else onTightened.add(tighten)
+    }
+    return {
+      spent: spent.promise,
+      release: () => {
+        onTightened.delete(tighten)
+        for (const deadline of armed) deadline.release()
+      },
+    }
+  }
 
   const signalGroup = (signal: NodeJS.Signals | 0): boolean => {
     if (child?.pid === undefined) return false
@@ -150,19 +184,21 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
     const owned = await acquired.promise
     if (!owned) return
     const bounds = CHILD_STOP_BOUNDS[reason]
-    const outcome = await withDeadline<{ kind: "exited" } | { kind: "failed"; error: unknown } | "bound">(
+    const drainBound = drainBoundOf(bounds)
+    const outcome = await Promise.race([
       death.promise.then(() => ({ kind: "exited" as const }), (error: unknown) => ({ kind: "failed" as const, error })),
-      { ms: bounds.drainBoundMs, timers, expired: () => "bound" },
-    )
-    if (outcome === "bound") report("[tend] the agent program did not exit within the drain bound; draining without it:", new ForeignWorkUnjoinedError(bounds.drainBoundMs))
+      drainBound.spent.then(ms => ({ kind: "bound" as const, ms })),
+    ]).finally(drainBound.release)
+    if (outcome.kind === "bound") report("[tend] the agent program did not exit within the drain bound; draining without it:", new ForeignWorkUnjoinedError(outcome.ms))
     if (owned.pid !== undefined) {
-      Deferred.unsafeDone(retireNow, Exit.succeed(bounds.group))
+      Deferred.unsafeDone(retireNow, Exit.succeed(bounds))
       const fate = await retired.promise
+      const { group } = boundsNow(bounds)
       if (fate === "gone") { if (ledger) { await noted; await ledger.forget().catch((error: unknown) => report("[tend] the process group note could not be removed; the next boot will find its group gone:", error)) } }
-      else if (fate === "survived") report(`[tend] the agent program's process group ${String(owned.pid)} survived SIGKILL; something it started is still running:`, new ForeignWorkUnjoinedError(bounds.group.termGraceMs + bounds.group.killGraceMs))
+      else if (fate === "survived") report(`[tend] the agent program's process group ${String(owned.pid)} survived SIGKILL; something it started is still running:`, new ForeignWorkUnjoinedError(group.termGraceMs + group.killGraceMs))
       else report(`[tend] the agent program's process group ${String(owned.pid)} was not retired; the daemon stopped before its grace ran out, and its note stands for the next boot:`, new Error("The process group retirement was interrupted."))
     }
-    if (outcome !== "bound" && outcome.kind === "failed") throw outcome.error
+    if (outcome.kind === "failed") throw outcome.error
   })
   const writes = scope.child()
   scope.own(async () => {
@@ -172,12 +208,15 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
     if (failures.size) throw new AggregateError([...failures.values()], "The agent program's IO did not close cleanly.")
   })
   scope.runFork(onClock(Effect.flatMap(Effect.promise(() => killRequested.promise),
-    bounds => Effect.zipRight(Effect.sleep(bounds.killEscalationMs), Effect.sync(() => {
+    bounds => Effect.zipRight(graceOf(bounds, ({ killEscalationMs }) => killEscalationMs), Effect.sync(() => {
       if (!exitSettled && !signalGroup("SIGKILL")) { try { child?.kill(9) } catch {  } }
     })))))
-  scope.runFork(onClock(Effect.flatMap(Deferred.await(retireNow), groupBudget => Effect.suspend(() =>
+  scope.runFork(onClock(Effect.flatMap(Deferred.await(retireNow), bounds => Effect.suspend(() =>
     child?.pid === undefined ? Effect.succeed("gone" as const)
-      : retireProcessGroup(child.pid, groupSignals, groupBudget).pipe(Effect.catchAllDefect(error => {
+      : retireProcessGroupWithin(child.pid, groupSignals, {
+        term: graceOf(bounds, ({ group }) => group.termGraceMs),
+        kill: graceOf(bounds, ({ group }) => group.killGraceMs),
+      }).pipe(Effect.catchAllDefect(error => {
         report("[tend] the agent program's process group could not be signalled:", error)
         return Effect.succeed("survived" as const)
       }))))))

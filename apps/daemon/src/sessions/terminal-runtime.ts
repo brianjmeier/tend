@@ -35,12 +35,16 @@ export const createTerminalRuntime = (options: {
   let shutdownCut = false
   let shutdownCutTimer: unknown
   const cutOffs = new Set<() => void>()
-  const scope = options.scope.child((reason) => {
-    if (reason !== "shutdown") return
+  let stopListening = (): void => {}
+  const armShutdownCut = () => {
     shutdownCutTimer = timers.setTimeout(() => {
       shutdownCut = true
       for (const cutOff of cutOffs) cutOff()
     }, SHUTDOWN_CUT_MS)
+  }
+  const scope = options.scope.child((reason) => {
+    if (reason === "shutdown") armShutdownCut()
+    else stopListening = options.scope.onShutdown(armShutdownCut)
   }, options.beforeDrain)
   const operations = scope.child()
   const cutAtShutdown = (cutOff: Error): { readonly cut: Promise<never>; release(): void } => {
@@ -433,6 +437,7 @@ export const createTerminalRuntime = (options: {
           messageOf(owned.lastFailure),
         )
       }
+      stopListening()
       if (shutdownCutTimer !== undefined) timers.clearTimeout(shutdownCutTimer)
     }
   })

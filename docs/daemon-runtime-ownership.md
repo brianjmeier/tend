@@ -33,6 +33,7 @@ their lifetime through the `DaemonScope` contract:
 | `scope.own(stop)` | Register a stop for a resource this scope holds — a server, a watcher, a subprocess. The stop starts synchronously when the scope begins draining and is joined by the drain; a throw or rejection is a cleanup failure the drain reports. |
 | `scope.runFork(effect, closeAdmission?)` | Run background work as a job owned by the scope. Closing the scope interrupts the fiber and joins it; a non-interrupt failure is the job's cleanup failure; a job that finishes on its own detaches immediately. |
 | `scope.close()` | Memoized. Closes admission, runs `closeAdmission`, awaits `beforeDrain`, then starts every owned stop and every child's close at once and resolves when all have finished. Sibling failures are preserved (one error, or an `AggregateError` in acquisition order), never collapsed. |
+| `scope.onShutdown(listener)` | Hears the runtime's shutdown begin, once (at once when it already has), and returns the way to stop listening. It takes no admission, so a stop already under way can register: it is how an ordinary stop overtaken by shutdown switches to its shutdown bounds. |
 | `scope.accepting` / `scope.activeChildren` | The synchronous admission fact and the count of children still pending or failed. Owners consult `accepting` at every commit point instead of keeping a second "stopped" flag. |
 | `runtime.own(stop, phase)` | A phase-level stop for an owner that builds its own scopes from the runtime and exposes a plain `stop()` — hosting, the remote coordinator, the snapshot merger, the boot-time watchers. It is the intended phase API, not a migration: unlike a scope, a phase keeps taking custody after it begins closing, so a late acquisition during boot still drains ahead of its dependencies. |
 | `runtime.checkpoint()` | Between boot steps: throws once shutdown has begun so partial startup rolls back through the same drain. |
@@ -110,10 +111,16 @@ bounds from that reason and nowhere else: an agent program put to rest,
 archived, switched or refreshed keeps `CHILD_STOP_BOUNDS.ordinary` (SIGKILL
 after 2 s, a 5 s drain, 2 s + 3 s for its process group) so Pi or Claude can
 save its session; the same stop inside the shutdown drain takes
-`CHILD_STOP_BOUNDS.shutdown`, which sums to `OWNER_STOP_BOUND_MS`. The
+`CHILD_STOP_BOUNDS.shutdown`, which sums to `OWNER_STOP_BOUND_MS`. A stop
+already under way when shutdown begins — a rest still waiting out its grace —
+switches to the shutdown bounds at that moment (`scope.onShutdown`): each wait
+still running (SIGKILL escalation, the drain, the process group's grace) ends
+at the earlier of its ordinary bound and the shutdown bound counted from the
+shutdown, so no ordinary stop overruns the sessions phase. The
 terminal runtime keeps its 5 s bound for ordinary adapter calls (spawn,
 archive, alive checks, an ordinary spawn retirement); when its scope closes for
-shutdown it arms one cut at `OWNER_STOP_BOUND_MS`, and every adapter call
+shutdown, or when shutdown overtakes an ordinary close, it arms one cut at
+`OWNER_STOP_BOUND_MS`, and every adapter call
 still waiting then — the alive checks the poll drain joins, spawn
 retirements, the final orphan pass — fails as unanswered and is reported, so
 the sessions phase is never held by a 5 s call.

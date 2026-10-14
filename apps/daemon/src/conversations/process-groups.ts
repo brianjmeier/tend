@@ -1,5 +1,5 @@
 
-import { Duration, Effect, Option, Schedule } from "effect"
+import { Duration, Effect, Schedule } from "effect"
 import { readdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { writeOwnerFile } from "../state/owner-file"
@@ -30,23 +30,41 @@ export type ProcessGroupBudget = {
 
 const POLL = Duration.millis(50)
 
+/** How long the group may linger after each signal, as a wait that ends
+ *  when the grace is spent — one the caller may cut short. */
+export type ProcessGroupGrace = {
+  readonly term: Effect.Effect<void>
+  readonly kill: Effect.Effect<void>
+}
+
 export const retireProcessGroup = (
   pgid: number,
   signals: ProcessGroupSignals,
   budget: ProcessGroupBudget,
+): Effect.Effect<"gone" | "survived"> =>
+  retireProcessGroupWithin(pgid, signals, {
+    term: Effect.sleep(Duration.millis(budget.termGraceMs)),
+    kill: Effect.sleep(Duration.millis(budget.killGraceMs)),
+  })
+
+export const retireProcessGroupWithin = (
+  pgid: number,
+  signals: ProcessGroupSignals,
+  grace: ProcessGroupGrace,
 ): Effect.Effect<"gone" | "survived"> => {
   const send = (signal: NodeJS.Signals | 0) => Effect.sync(() => signals.signal(pgid, signal))
-  const linger = (ms: number) => send(0).pipe(
-    Effect.repeat({ until: present => !present, schedule: Schedule.spaced(POLL) }),
-    Effect.as("gone" as const),
-    Effect.timeoutOption(Duration.millis(ms)),
-    Effect.map(Option.getOrElse(() => "survived" as const)),
+  const linger = (spent: Effect.Effect<void>) => Effect.raceFirst(
+    send(0).pipe(
+      Effect.repeat({ until: present => !present, schedule: Schedule.spaced(POLL) }),
+      Effect.as("gone" as const),
+    ),
+    Effect.as(spent, "survived" as const),
   )
   return Effect.gen(function* () {
     if (!(yield* send("SIGTERM"))) return "gone"
-    if ((yield* linger(budget.termGraceMs)) === "gone") return "gone"
+    if ((yield* linger(grace.term)) === "gone") return "gone"
     if (!(yield* send("SIGKILL"))) return "gone"
-    return yield* linger(budget.killGraceMs)
+    return yield* linger(grace.kill)
   })
 }
 

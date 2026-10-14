@@ -17,6 +17,10 @@ export type DaemonScope = {
   own(stop: (reason: StopReason) => void | Promise<void>): void
   runFork<A, E>(effect: Effect.Effect<A, E>, closeAdmission?: (reason: StopReason) => void): Fiber.RuntimeFiber<A, E>
   close(): Promise<void>
+  /** Hears the runtime's shutdown begin, once — at once when it already has.
+   *  A stop under way with the "ordinary" reason uses it to switch to its
+   *  shutdown bounds. Needs no admission; returns the way to stop listening. */
+  onShutdown(listener: () => void): () => void
   readonly activeChildren: number
   readonly accepting: boolean
 }
@@ -93,6 +97,24 @@ export const createDaemonRuntime = () => {
   let disposed: Promise<void> | undefined
   let booting: Promise<unknown> | undefined
   const stopReason = (): StopReason => stopping ? "shutdown" : "ordinary"
+  const shutdownListeners = new Set<() => void>()
+  const onShutdown = (listener: () => void): (() => void) => {
+    if (stopping) {
+      listener()
+      return () => {}
+    }
+    shutdownListeners.add(listener)
+    return () => { shutdownListeners.delete(listener) }
+  }
+  const announceShutdown = (): unknown[] => {
+    const heard = [...shutdownListeners]
+    shutdownListeners.clear()
+    const failures: unknown[] = []
+    for (const listener of heard) {
+      try { listener() } catch (error) { failures.push(error) }
+    }
+    return failures
+  }
 
   const addOwner = (owner: Owner, stop: (reason: StopReason) => void | Promise<void>) => {
     let result: Promise<void> | undefined
@@ -191,6 +213,7 @@ export const createDaemonRuntime = () => {
         return fiber
       },
       close,
+      onShutdown,
       get activeChildren() { return children.size },
       get accepting() { return closing === undefined && !stopping && parentAccepting() },
     }
@@ -221,11 +244,12 @@ export const createDaemonRuntime = () => {
   const drain = (timers: Timers | undefined): Promise<void> => {
     if (disposed !== undefined) return disposed
     stopping = true
+    const tightening = announceShutdown()
     const deadlines = timers === undefined ? undefined : armPhaseDeadlines(timers)
     const within = <A>(phase: Phase, work: Promise<A>): Promise<A | typeof ABANDONED> =>
       deadlines === undefined ? work : Promise.race([work, deadlines.of(phase).expired])
     disposed = (async () => {
-      const failures: unknown[] = []
+      const failures: unknown[] = [...tightening]
       const unclean: Phase[] = []
       try {
         await within("services", booting?.catch(() => undefined) ?? Promise.resolve())

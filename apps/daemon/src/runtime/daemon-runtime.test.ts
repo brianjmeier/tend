@@ -93,6 +93,38 @@ describe("daemon runtime ownership", () => {
     expect(clock.armed()).toBe(0)
   })
 
+  test("an ordinary stop already under way hears the shutdown begin, once, so it can switch to the shutdown bounds", async () => {
+    const runtime = createDaemonRuntime()
+    const heard: string[] = []
+    const held = Promise.withResolvers<void>()
+    const resting = runtime.scope("sessions").child()
+    resting.own((reason) => {
+      heard.push(`stop ${reason}`)
+      resting.onShutdown(() => { heard.push("tightened") })
+      return held.promise
+    })
+    const forgotten = runtime.scope("sessions").onShutdown(() => { heard.push("forgotten") })
+    forgotten()
+    const closing = resting.close()
+    expect(heard).toEqual(["stop ordinary"])
+    const draining = runtime.dispose()
+    expect(heard).toEqual(["stop ordinary", "tightened"])
+    held.resolve()
+    await closing
+    await draining
+    expect(heard).toEqual(["stop ordinary", "tightened"])
+  })
+
+  test("a listener for a shutdown that has already begun hears it at once", async () => {
+    const runtime = createDaemonRuntime()
+    const scope = runtime.scope("sessions")
+    const draining = runtime.dispose()
+    let heard = 0
+    scope.onShutdown(() => { heard += 1 })
+    expect(heard).toBe(1)
+    await draining
+  })
+
   test("a stop hears whether it is part of the shutdown drain or an ordinary close", async () => {
     const runtime = createDaemonRuntime()
     const heard: string[] = []

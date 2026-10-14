@@ -3,6 +3,8 @@ import type { Terminal } from "../../../../packages/tend/src/index"
 import { realTimers } from "../runtime/timers"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createTerminalRuntime, type TerminalSpawn } from "./terminal-runtime"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 
 test("root disposal owns an unaccepted terminal until its real retirement finishes", async () => {
   const runtime = createDaemonRuntime()
@@ -207,4 +209,25 @@ test("repeated terminal ownership cycles release reservations and detach their d
     await runtime.dispose()
     expect(living.size).toBe(100)
   } finally { await runtime.dispose() }
+})
+
+test("an ordinary stop that shutdown overtakes cuts the adapter calls still waiting at the owner stop bound", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const runtime = createDaemonRuntime()
+  const terminalRuntime = createTerminalRuntime({ scope: runtime.scope("sessions"), timers: clock.timers })
+  const unanswered = Promise.withResolvers<boolean>()
+  const call = terminalRuntime.call(() => unanswered.promise)
+  void call.catch(() => undefined)
+  const stopping = terminalRuntime.stop()
+  void stopping.catch(() => undefined)
+  await clock.whenPending(pending => pending.length > 0)
+  expect(clock.pending()).not.toContain(OWNER_STOP_BOUND_MS)
+  const disposing = runtime.dispose()
+  void disposing.catch(() => undefined)
+  await clock.whenPending(pending => pending.includes(OWNER_STOP_BOUND_MS))
+  await clock.advance(OWNER_STOP_BOUND_MS)
+  await expect(call).rejects.toThrow(`within ${OWNER_STOP_BOUND_MS} ms of the daemon's shutdown`)
+  unanswered.resolve(false)
+  await stopping
+  await disposing
 })
