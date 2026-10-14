@@ -88,8 +88,8 @@ function FrameRow({
       )}
       <span className="flex-1 truncate">{FRAME_WORD[frame.kind] ?? frame.kind}</span>
       {busy || recovery === null ? null : (
-        <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" onClick={onRetry}>
-          {recovery}
+        <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" label={recovery} title={recovery} onClick={onRetry}>
+          Retry
         </Press>
       )}
     </div>
