@@ -185,7 +185,7 @@ test.each(["https://other.example/v1", `${LITELLM_CATALOG_ORIGIN}/v2`])("a chang
   } finally { await rm(world.root, { recursive: true, force: true }); }
 });
 
-test("Pi's credential-command source tolerates the current shared mode but refuses world writes, symlinks, owner mismatch and an inode swap", async () => {
+test("Pi's credential-command source tolerates the current shared mode and a carried link, but refuses world writes, owner mismatch and an inode swap", async () => {
   const world = await fixture();
   const directory = world.environment.PI_CODING_AGENT_DIR;
   const file = join(directory, "models.json");
@@ -201,6 +201,8 @@ test("Pi's credential-command source tolerates the current shared mode but refus
     await rm(file);
     await writeFile(join(world.root, "other-models.json"), contents, { mode: 0o600 });
     await symlink(join(world.root, "other-models.json"), file);
+    await expect(readPrivatePiModelsConfig(directory)).resolves.toEqual(JSON.parse(contents.toString("utf8")));
+    await chmod(join(world.root, "other-models.json"), 0o666);
     await expect(readPrivatePiModelsConfig(directory)).rejects.toThrow(/unavailable/);
     await rm(file);
     await writeFile(file, contents, { mode: 0o600 });

@@ -68,7 +68,8 @@ export const readPrivatePiModelsConfig = async (directory: string, beforeOpen?: 
   const canonical = await realpath(requested);
   const parent = await lstat(canonical);
   if (!privatePiSource(parent, "directory") || parent.dev !== namedParent.dev || parent.ino !== namedParent.ino) throw unavailable();
-  const path = join(canonical, "models.json");
+  const linked = join(canonical, "models.json");
+  const path = await realpath(linked);
   const named = await lstat(path);
   if (!privatePiSource(named, "file")) throw unavailable();
   await beforeOpen?.();
@@ -82,7 +83,7 @@ export const readPrivatePiModelsConfig = async (directory: string, beforeOpen?: 
     const stillNamed = await lstat(requested);
     const stillCanonical = await lstat(canonical);
     if (!privatePiSource(stillNamed, "directory") || !privatePiSource(stillCanonical, "directory") ||
-      stillNamed.dev !== namedParent.dev || stillNamed.ino !== namedParent.ino || stillCanonical.dev !== parent.dev || stillCanonical.ino !== parent.ino || await realpath(requested) !== canonical) throw unavailable();
+      stillNamed.dev !== namedParent.dev || stillNamed.ino !== namedParent.ino || stillCanonical.dev !== parent.dev || stillCanonical.ino !== parent.ino || await realpath(requested) !== canonical || await realpath(linked) !== path) throw unavailable();
     return JSON.parse(bytes.toString("utf8")) as unknown;
   } finally { await handle.close(); }
 };
