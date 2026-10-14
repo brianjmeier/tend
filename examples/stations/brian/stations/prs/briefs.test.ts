@@ -10,7 +10,7 @@ import { factsOf } from "./testing/board";
 import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0 });
+const pull = (given: Pull, instruction: string | null = null): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: instruction === null ? null : { text: instruction, by: "user" } }, parent: null, providerWallUntil: 0 });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;

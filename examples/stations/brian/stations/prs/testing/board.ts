@@ -147,7 +147,7 @@ export const memoryOf = (pull: WorldPull, world: World): Memory => {
     ...EMPTY_MEMORY,
     sessions: session === null ? {} : { [remembered.review === undefined && remembered.session?.role !== "review" ? "fix" : "review"]: session },
     question: remembered.fix?.state === "question" ? { text: remembered.fix.question ?? "", options: remembered.fix.options ?? [] } : null,
-    instruction: remembered.instruction ?? null,
+    instruction: remembered.instruction === undefined ? null : { text: remembered.instruction, by: "user" },
     draft: draft === undefined ? null : { kind: "reviewed", head: draft.head ?? head, summary: "", verdict: draft.event, findings: Array.from({ length: draft.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: false, why: draft.why ?? HELD_FOR_YOUR_EYES, heldFor: draft.heldFor ?? FIRST_TIME },
     kept: remembered.kept === undefined ? null : { kind: "reviewed", head, summary: remembered.kept.summary, verdict: remembered.kept.event, findings: Array.from({ length: remembered.kept.findings ?? 0 }, (_, index) => `finding ${index + 1}`), land: true, why: remembered.kept.why, heldFor: [] },
     handled: { ...(remembered.isHandledAtHead ? { review: head } : {}), ...(remembered.selfReviewedAtHead ? { "self-review": head } : {}), ...(remembered.landing === undefined ? {} : { [remembered.landing.by]: head }) },

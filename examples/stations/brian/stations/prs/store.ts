@@ -962,8 +962,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
       const asks = caller === "user" && words !== null
-      if (pr !== undefined && !owesFixOnPress(pr, asks ? presses.ask(pr.memory, "fix", words, null) : presses.press(pr.memory, "fix", words))) throw new Error(`Cannot fix #${n}: nothing owed.`)
-      return core.actions.press(n, "fix", saidOf(words, caller), { asks })
+      const said = saidOf(words, caller)
+      if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
+      return core.actions.press(n, "fix", said, { asks })
     },
     review:    (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)

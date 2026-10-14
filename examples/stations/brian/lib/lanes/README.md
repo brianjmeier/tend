@@ -16,7 +16,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
 - **memory.ts** — what only Tend knows about a subject: one session per lane,
   the stamp each lane handled it at, the `refs` handling left on it (a
   builder's pull request, kept after the builder is gone), a worker's
-  question, the person's words, a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  question, the words for the next brief with who said them (`instruction:
+  Said` — the person, or an agent such as a builder sending the subject back
+  with questions; words written before they named a speaker read as an
+  agent's), a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
   the stamp each workerless lane last `acted` at, when Tend last changed the
   subject on the source (`actedAt`), and the worker's last word on

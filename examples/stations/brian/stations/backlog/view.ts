@@ -144,7 +144,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     headline: situation.headline(subject, me, ledger), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
     landing: memory.landing,
-    question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction,
+    question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction === null ? null : memory.instruction.text,
     sessions: memory.sessions, session: currentSession(memory),
     whyNot: {
       spec: refused(evaluatedSpec),

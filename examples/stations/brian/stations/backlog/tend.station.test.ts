@@ -379,6 +379,31 @@ test("the spec session Brian presses for is spawned wearing its ticket — THE-1
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
 })
 
+test("Brian's words on Spec are not the station's brief: the spec worker is briefed by Backlog, then hears his words as his own turn", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1", instruction: "Prefer the existing queue." })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  const brief = String(f.kit.conversations.find((conversation) => conversation.id === spec.id)?.details.prompt)
+  expect(brief).toContain("Spec ticket THE-1")
+  expect(brief).not.toContain("Prefer the existing queue.")
+  expect(f.kit.get(spec.id).prompts.slice(1)).toEqual([{ delivery: "queue", message: "Prefer the existing queue.", recall: "Prefer the existing queue." }])
+})
+
+test("Brian's words on Start are not the builder's brief: the delegation carries them beside it, for Workers to say as his own turn", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }])
+  await f.loop()
+  await f.invoke("keep", { id: "THE-1" })
+  await f.invoke("start", { id: "THE-1", instruction: "Start on the decoder first." })
+  await f.loop()
+  const [asked] = f.requests.props("backlog").asked
+  const input = asked!.input as { goal: string; instruction?: string }
+  expect(input.goal).toContain("Build ticket THE-1")
+  expect(input.goal).not.toContain("Start on the decoder first.")
+  expect(input.instruction).toBe("Start on the decoder first.")
+})
+
 test("a spec worker that gave up needs Brian only once it has failed four times, as the row says it", async () => {
   const f = await fixture()
   await f.loop()

@@ -41,7 +41,7 @@ const standing = () => {
 }
 
 const delegate = (tend: ReturnType<typeof standing>, ticket = "THE-1") =>
-  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, refs: [{ kind: "ticket", id: ticket, url: `https://linear.app/the/issue/${ticket}` }], assignmentId: "42" })
+  tend.builders.delegate({ ticket, goal: `Build ticket ${ticket}: the thing.\nThe plan is the last spec comment.`, instruction: null, refs: [{ kind: "ticket", id: ticket, url: `https://linear.app/the/issue/${ticket}` }], assignmentId: "42" })
 
 describe("a builder asked of Workers", () => {
   test("the ask stands in Workers' inbox with the brief, the ticket ref pointing at the Backlog's desk, and a clone of the default branch — the ticket branch is the builder's to create; the session stands by the request's handle until Workers names it", async () => {
@@ -113,7 +113,7 @@ describe("a builder asked of Workers", () => {
   test("two asks for one ticket are two requests: a builder asked for again after unclear never answers to the old one", async () => {
     const tend = standing()
     const first = await delegate(tend)
-    const second = await tend.builders.delegate({ ticket: "THE-1", goal: "Build ticket THE-1: again.", refs: [], assignmentId: "43" })
+    const second = await tend.builders.delegate({ ticket: "THE-1", goal: "Build ticket THE-1: again.", instruction: null, refs: [], assignmentId: "43" })
     expect(first.id).not.toBe(second.id)
     expect(tend.inbox().pending("delegate")).toHaveLength(2)
   })

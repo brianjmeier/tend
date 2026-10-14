@@ -494,7 +494,10 @@ instead (`tend.requests`, `lib/delegate-requests`): the Backlog opens a
 `delegate` request for a builder — the brief, the ticket ref pointing at its
 own desk, the branch — and the loop launches it as an ordinary frontline
 Worker with `origin: {kind: "station", stationId: "backlog"}`, answering the
-request with the slot. The builder is this station's: its clone, its
+request with the slot. The goal is the asking station's turn; a request may
+also carry the person's own words for the Worker (`instruction`, kept on the
+roster entry), which the launch prompts right after the goal with their
+recall, so they read as the person's turn. The builder is this station's: its clone, its
 lifecycle, its archive; the Backlog only reads where it stands. A
 repository this profile does not manage is refused with the reason. The loop
 refuses any request of a kind it does not read (it reads `delegate`), so a stray ask never holds this

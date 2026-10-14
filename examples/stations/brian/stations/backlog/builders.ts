@@ -48,10 +48,10 @@ export const buildersOf = (world: BuilderWorld) => {
   const asked = delegations(world.workers, () => new Date(world.now()).toISOString())
   const failures = new Map<string, string>()
   const builders: Builders = {
-    delegate: async ({ ticket, goal, refs, assignmentId }) => {
+    delegate: async ({ ticket, goal, instruction, refs, assignmentId }) => {
       const now = world.now()
       const id = requestIdOf(ticket, now, assignmentId)
-      await asked.open(world.pass(), id, { role: "frontline", goal, refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
+      await asked.open(world.pass(), id, { role: "frontline", goal, ...(instruction === null ? {} : { instruction }), refs: refs.map((ref) => withTarget(ref, world.me)), workspace: { mode: "isolated", repository: world.repository, branch: managedDefaultBranch(world.repository, world.catalog) } })
       return sessionOf(id, id, true, now)
     },
   }

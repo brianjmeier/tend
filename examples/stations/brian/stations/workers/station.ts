@@ -441,6 +441,7 @@ export const createWorkersStation = (
 			const accepted = await workerController.enqueue(tend, ctx, {
 				role: request.input.role,
 				goal: request.input.goal,
+				...opt("instruction", request.input.instruction),
 				origin: { kind: "station", stationId: request.from.kind === "station" ? request.from.stationId : id, goal: request.input.goal.split("\n")[0] ?? request.input.goal },
 				workspace: request.input.workspace.mode === "conversation"
 					? { mode: "conversation" }

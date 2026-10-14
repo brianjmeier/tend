@@ -193,6 +193,7 @@ export const createWorkerLaunches = ({
 			throw new Error("The worker interactive flag must be boolean.");
 		}
 		const goal = validGoal(input.goal);
+		const instruction = input.instruction === undefined ? undefined : validGoal(input.instruction, "worker instruction");
 		const origin = validOrigin(input.origin);
 		const model = modelFor(program, input.model);
 		const laneThinkingLevel =
@@ -267,6 +268,7 @@ export const createWorkerLaunches = ({
 						supervisor,
 						root,
 						goal,
+						...(instruction === undefined ? {} : { instruction }),
 						launch,
 						createdAt: now(),
 						...(retryOf ? { retryOf } : {}),
@@ -421,6 +423,11 @@ export const createWorkerLaunches = ({
 		await quietly(
 			tend.sessions.draw(session.id, workerCard({ role: entry.role, workspace: provisioned.workspace })),
 		);
+		if (entry.instruction !== undefined) {
+			await tend.sessions.prompt({ id: session.id, message: entry.instruction, delivery: "queue", recall: entry.instruction }).catch((error: unknown) => {
+				console.error(`[workers] ${slot}'s instruction did not reach its session ${session.id}: ${messageOf(error)}`);
+			});
+		}
 		for (const handler of landedHandlers) await quietly(handler(tend, ctx, { sessionId: session.id, slot }));
 		return { sessionId: session.id, slot };
 	};

@@ -818,6 +818,31 @@ test("a station request for a conversation-only Worker is admitted with no confi
   expect((await roster.entries()).find((entry) => entry.slot === slot)?.launch?.workspace).toEqual({ mode: "conversation" })
 })
 
+test("a station's request may carry the person's own words for the Worker: its goal is the station's brief, and the words follow as the person's own turn", async () => {
+  environment = { ...environment, XDG_STATE_HOME: temp("tend-state-") }
+  const profile = createWorkersProfile(workersSettingsOf({ machine: "local", repositories: [] }), stationIoFixture().io)
+  const workers = createWorkersStation(profile, io())
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", id: "start-words", input: {
+    role: "frontline", goal: "Build ticket THE-1: the thing.", instruction: "Start on the decoder first.", refs: [], workspace: { mode: "conversation" },
+  } })
+  const kit = conversationTestKit()
+  const launches: (() => { result: Promise<unknown> })[] = []
+  const manage = (start: () => { result: Promise<unknown> }) => {
+    launches.push(start)
+    return Promise.resolve()
+  }
+  const tend = { draw: async () => {}, manage, sessions: { ...kit.sessions, draw: async () => {} }, requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  await workers.loop!.run(tend, { machine: "local", id: "workers", title: "Workers", sessions: [], ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
+  for (const launch of launches) await launch().result
+  const [worker] = kit.props()
+  expect(kit.conversations.find((conversation) => conversation.id === worker!.id)?.details.prompt).toBe("Build ticket THE-1: the thing.")
+  expect(kit.get(worker!.id).prompts).toEqual([
+    { message: "Build ticket THE-1: the thing.", recall: null },
+    { delivery: "queue", message: "Start on the decoder first.", recall: "Start on the decoder first." },
+  ])
+})
+
 test("a delegate request Workers admitted but never answered — the process dropped before the answer reached the daemon — is answered on the next activation's loop with the slot it already started, never a second Worker (WC-13)", async () => {
   const f = await fixture()
   const requests = requestTestKit({ stations: ["backlog", "workers"] })

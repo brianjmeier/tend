@@ -495,7 +495,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
     headline: said.headline, headlineTone: said.tone, headlineGate: said.gate,
     next: mine ? gateSentence(nearest, pr, me) : null, then: mine ? later.map((entry) => gateSentence(entry, pr, me)) : [],
     gates,
-    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction,
+    question: memory.question, draft: memory.draft, held: heldOf(pr, me, route.lane), reviewOnDesk: isDraftReleased(pr, me) ? null : reviewOnDeskOf(memory), isReviewPublic: route.isPublic, session: currentSession(memory), instruction: memory.instruction === null ? null : memory.instruction.text,
     canSendToWorkers: conversationOf(memory.sessions.fix) !== null && departure?.sessionId !== memory.sessions.fix?.id,
     departure: departure === null ? null : { ...departure, left: departure.left === true || memory.sessions.fix?.id !== departure.sessionId },
     whyNot: {

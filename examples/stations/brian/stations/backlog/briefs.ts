@@ -1,5 +1,6 @@
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
+import type { Said } from "./lib/lanes/lane"
 import type { Subject } from "./memory"
 import type { Settings } from "./settings"
 
@@ -21,6 +22,19 @@ const BUILD_LANDING = "Landing here is opening the pull request as a draft: open
 const FILE_THE_REPORT = "Finish by filing `actions.backlog.report` — the report is the completion boundary, never prose alone:"
 const HOLDING_A_WRITE = "The same judgment holds for every write you make on the way: `actions.backlog.comment`, `create`, `split` and `update` land on the ticket at once unless you give `hold` — one specific sentence why — and the write then waits for a person as the ticket's one proposal, posted or discarded on the desk."
 
+const isTheirs = (said: Said | null): boolean => said !== null && said.by === "user"
+
+/** The person's own instruction to the worker, said to it as their own turn
+ *  after the station's brief; null when there is none. */
+export const personsInstruction = (subject: Subject): Said | null => (isTheirs(subject.memory.instruction) ? subject.memory.instruction : null)
+
+/** Words somebody else left for the worker, such as a builder's questions,
+ *  which ride at the end of the station's brief. */
+const othersInstruction = (subject: Subject): string | null => {
+  const said = subject.memory.instruction
+  return said === null || isTheirs(said) ? null : said.text
+}
+
 export const assignmentWords = (assignmentId: string) => `Assignment ID: ${assignmentId}. Include \`assignmentId: "${assignmentId}"\` in every \`actions.backlog.report\`.`
 
 export const specBrief = (subject: Subject, settings: Settings, assignmentId: string) => lines([
@@ -39,7 +53,7 @@ export const specBrief = (subject: Subject, settings: Settings, assignmentId: st
   FILE_THE_REPORT,
   "- kind `spec` with `body`, `land` and `why`: the spec, in markdown; it goes onto the ticket as a comment, and the builder reads that comment as the plan.",
   "- kind `failed` with `reason` when you could not finish.",
-  subject.memory.instruction !== null && `\n${subject.memory.instruction}`,
+  othersInstruction(subject) !== null && `\n${othersInstruction(subject)}`,
 ])
 
 export const branchOf = (subject: Subject, settings: Settings) => `${settings.branch}/${subject.ticket.id.toLowerCase()}`
@@ -84,17 +98,25 @@ const buildBriefOf = (subject: Subject, settings: Settings, body: string, instru
   instruction !== null && `\n${instruction}`,
 ])
 
-export const buildBrief = (subject: Subject, settings: Settings, assignmentId: string): string => {
+/** A builder's brief, the station's turn, and the person's own words for
+ *  the builder, said after it as their own turn (null when there are none). */
+export type Briefing = { goal: string; instruction: string | null }
+
+export const buildBrief = (subject: Subject, settings: Settings, assignmentId: string): Briefing => {
   const { body } = subject.ticket
-  const { instruction } = subject.memory
-  const fits = (brief: string) => jsonBytes(brief) <= BUILD_BRIEF_MAX_BYTES
-  const whole = buildBriefOf(subject, settings, body, instruction, assignmentId)
+  const said = subject.memory.instruction
+  const instruction = said === null ? null : said.text
+  const briefingOf = (bodyText: string, words: string | null): Briefing => isTheirs(said)
+    ? { goal: buildBriefOf(subject, settings, bodyText, null, assignmentId), instruction: words }
+    : { goal: buildBriefOf(subject, settings, bodyText, words, assignmentId), instruction: null }
+  const fits = (briefing: Briefing) => jsonBytes(briefing.goal) + (briefing.instruction === null ? 0 : jsonBytes(briefing.instruction)) <= BUILD_BRIEF_MAX_BYTES
+  const whole = briefingOf(body, instruction)
   if (fits(whole)) return whole
   const bodyCut = (head: string) => `${head}${BODY_CUT}`
-  const bodyHead = longestHead(body, (head) => fits(buildBriefOf(subject, settings, bodyCut(head), instruction, assignmentId)))
-  const withBodyCut = buildBriefOf(subject, settings, bodyCut(bodyHead), instruction, assignmentId)
+  const bodyHead = longestHead(body, (head) => fits(briefingOf(bodyCut(head), instruction)))
+  const withBodyCut = briefingOf(bodyCut(bodyHead), instruction)
   if (fits(withBodyCut) || instruction === null) return withBodyCut
   const instructionCut = (head: string) => `${head}${INSTRUCTION_CUT}`
-  const instructionHead = longestHead(instruction, (head) => fits(buildBriefOf(subject, settings, bodyCut(""), instructionCut(head), assignmentId)))
-  return buildBriefOf(subject, settings, bodyCut(""), instructionCut(instructionHead), assignmentId)
+  const instructionHead = longestHead(instruction, (head) => fits(briefingOf(bodyCut(""), instructionCut(head))))
+  return briefingOf(bodyCut(""), instructionCut(instructionHead))
 }

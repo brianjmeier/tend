@@ -251,6 +251,7 @@ const TEXT_FIELDS = [
 	"createdAt",
 	"retryOf",
 	"requestId",
+	"instruction",
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"completionMailedAt",

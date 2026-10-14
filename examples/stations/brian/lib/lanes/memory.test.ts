@@ -22,6 +22,16 @@ describe("today's file", () => {
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
+  test("an instruction keeps who said it; one written before it named a speaker reads as words nobody marked as the person's", () => {
+    const said = encodeState(5, new Map([[7, presses.press(emptyMemory(), "fix", { text: "rebase first", by: "user" })]]), { fixing: "on", reviewing: "off" }, emptyLedger())
+    expect(decodeState(said, SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "user" })
+    const older = JSON.parse(said) as { memories: Record<string, Record<string, unknown>> }
+    older.memories["7"]!.instruction = "rebase first"
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "agent" })
+    older.memories["7"]!.instruction = { text: "rebase first", by: "someone" }
+    expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane instruction")
+  })
+
   test("missing or malformed execution bindings are refused", () => {
     const modern = JSON.parse(encodeState(5, new Map([[7, emptyMemory()]]), { fixing: "on", reviewing: "off" }, emptyLedger())) as { memories: Record<string, Record<string, unknown>> }
     delete modern.memories["7"]!.bindings
@@ -95,8 +105,8 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("specifier"), stamp: "h1", by: "review" }, "review")
     memory = remember(memory, { kind: "started", session: session("builder", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "cleared", session: session("builder"), clears: "review", instruction: "which database?" }, "fix")
-    expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: "which database?" })
+    memory = remember(memory, { kind: "cleared", session: session("builder"), clears: "review", instruction: { text: "which database?", by: "agent" } }, "fix")
+    expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: { text: "which database?", by: "agent" } })
   })
 
   test("a start the machine refused leaves the failure count alone: the row says why, the press is let go, the first start that goes through clears it, and refusals never give up where failures do", () => {
@@ -143,7 +153,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = remember(emptyMemory(), { kind: "question", session: session("s"), question: { text: "keep both columns?", options }, draft: null }, "fix")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ question: { text: "keep both columns?", options }, draft: null })
-    expect(presses.answer(memory, "Keep both")).toMatchObject({ question: null })
+    expect(presses.answer(memory, { text: "Keep both", by: "user" })).toMatchObject({ question: null, instruction: { text: "Keep both", by: "user" } })
   })
 
   test("a report's outcome marks its session as having had its say, a start clears the mark, and a retirement carries no session to mark", () => {
@@ -157,7 +167,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "review" }, "review")
     expect(presses.press(memory, "fix", null)).toMatchObject({ handled: { review: "h1" }, pressed: true, pressedFor: "fix" })
-    expect(presses.press(memory, "review", "again", "review")).toMatchObject({ handled: {}, instruction: "again" })
+    expect(presses.press(memory, "review", { text: "again", by: "user" }, "review")).toMatchObject({ handled: {}, instruction: { text: "again", by: "user" } })
   })
 
   test("the worker's word on landing stands under its lane and stamp — a landing at the next stamp replaces it, another lane's report that says nothing leaves it, the same lane's newer word at that stamp supersedes it, a handing back and a retirement forget it", () => {
@@ -172,7 +182,7 @@ describe("how a memory moves", () => {
     expect(memory.landing).toMatchObject({ by: "fix", stamp: "h2" })
     expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix" }, "fix").landing).toBeNull()
     expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h3", by: "fix" }, "fix").landing).toMatchObject({ by: "fix", stamp: "h2" })
-    expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: "which database?" }, "review").landing).toBeNull()
+    expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: { text: "which database?", by: "agent" } }, "review").landing).toBeNull()
     expect(remember(memory, { kind: "retired", session: null }, "cleanup").landing).toBeNull()
   })
 

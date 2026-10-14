@@ -3,7 +3,7 @@ import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
-import { branchOf, buildBrief, specBrief } from "./briefs"
+import { branchOf, buildBrief, personsInstruction, specBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
@@ -12,7 +12,7 @@ import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 
 
-export type Builders = { delegate: (input: { ticket: string; goal: string; refs: Ref[]; assignmentId: string }) => Promise<Session> }
+export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: Ref[]; assignmentId: string }) => Promise<Session> }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
@@ -35,7 +35,8 @@ const assignmentIdOf = (execution: Execution): string => {
 
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal: buildBrief(subject, io.settings, assignmentId), refs: [refOf(subject)], assignmentId })
+  const { goal, instruction } = buildBrief(subject, io.settings, assignmentId)
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: [refOf(subject)], assignmentId })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject) }
 }
@@ -48,7 +49,12 @@ export const specLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowed],
-  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
+  work: async (subject, io, handoff, execution) => {
+    const started = await startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] })
+    const instruction = personsInstruction(subject)
+    if (started.kind === "started" && instruction !== null) await io.workers.relay(started.session, instruction)
+    return started
+  },
 }
 
 export const startLane: Lane = {
@@ -101,7 +107,7 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
     case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
-    case "unclear": return { kind: "cleared", session, clears: "spec", instruction: questionsText(report.questions) }
+    case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "agent" } }
     case "spec": {
       const standing = subject.memory.draft
       if (standing !== null) {

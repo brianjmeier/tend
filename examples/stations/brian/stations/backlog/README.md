@@ -66,7 +66,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   branch, `unclear` when the scope is not pinned, `to-prs` + `done` when
   the PR is open, `update {status: "done"}` on merge, the report as the
   completion boundary with its captured assignment ID. No brief carries a
-  name: it says "a person".
+  name: it says "a person". The brief is the station's turn; Brian's own
+  words on a Spec or Start press are not in it — the spec worker hears them
+  after the brief as his own turn (relayed with their recall), and a
+  builder's delegation carries them beside the brief (`instruction`) for
+  Workers to say the same way. Words somebody else left (a builder's
+  `unclear` questions) still ride at the brief's end.
 - **report.ts** — `reportInput` and `reportOf`: `spec{body, land, why} ·
   done{summary, pr?, why} · ready{summary, branch, why} · nothing{reason} ·
   failed{reason} · unclear{questions}`; a missing field is refused by name.
@@ -151,7 +156,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   and the default Brian saved (the contract's until he does); the page's
   clause shape ↔ the contract's, and the source's facets as ⌘K's choices.
 - **builders.ts** — how a builder is asked of Workers: a `delegate` request
-  in Workers' inbox (`lib/delegate-requests`) carrying the brief, the ticket
+  in Workers' inbox (`lib/delegate-requests`) carrying the brief, Brian's own
+  words for the builder when he gave any (`instruction`), the ticket
   ref with the Backlog's desk as its target, and a clone of the repository's
   default branch — a workspace's `branch` is the remote branch it is cloned
   from, and the ticket branch (`<prefix>/<ticket>`) does not exist until the

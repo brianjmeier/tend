@@ -11,6 +11,9 @@ export const DELEGATE = "delegate";
 export type Delegation = {
 	role: "frontline";
 	goal: string;
+	/** The person's own words for the worker, said after the goal as their
+	 *  own turn; the goal is the asking station's. */
+	instruction?: string;
 	refs: WorkerLaunchRef[];
 	workspace: { mode: "isolated"; repository: string; branch: string } | { mode: "conversation" };
 	program?: string;
@@ -29,7 +32,7 @@ const isWorkspace = (value: unknown): value is Delegation["workspace"] =>
 const isAbsentOrWord = (value: unknown): boolean => value === undefined || isWord(value);
 const isDelegation = (value: unknown): value is Delegation =>
 	isRecord(value) && value.role === "frontline" && isWord(value.goal) && Array.isArray(value.refs) && value.refs.every(isRef) && isWorkspace(value.workspace)
-	&& isAbsentOrWord(value.program) && isAbsentOrWord(value.model) && isAbsentOrWord(value.thinkingLevel);
+	&& isAbsentOrWord(value.instruction) && isAbsentOrWord(value.program) && isAbsentOrWord(value.model) && isAbsentOrWord(value.thinkingLevel);
 
 const decodeDelegation = (raw: unknown): Delegation => {
 	if (!isDelegation(raw)) throw new Error("Invalid delegate request.");

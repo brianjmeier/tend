@@ -1,5 +1,6 @@
 
 import { decodeLedger, type Ledger } from "../rules-engine"
+import type { Said } from "./lane"
 
 export type Stamp = string
 export type Key = string | number
@@ -46,7 +47,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   reserved: Partial<Record<L, string>>
   uncertainEffects: Record<string, UncertainEffect<L>>
   question: Question | null
-  instruction: string | null
+  instruction: Said | null
   draft: D | null
   kept: D | null
   handled: Partial<Record<L, Stamp>>
@@ -87,7 +88,7 @@ export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
   | { kind: "retired"; session: null }
   | { kind: "acted"; stamp?: Stamp }
-  | { kind: "cleared"; session: Session; clears: L; instruction: string }
+  | { kind: "cleared"; session: Session; clears: L; instruction: Said }
 
 export const without = <L extends string, V>(record: Partial<Record<L, V>>, lane: L): Partial<Record<L, V>> => {
   const { [lane]: _, ...rest } = record
@@ -156,12 +157,12 @@ export const heard = <D, L extends string, C extends string>(memory: Memory<D, L
 export const refusalOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Refusal => memory.refusal ?? NO_REFUSAL
 
 export const presses = {
-  press:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: string | null, undoes: L | null = null): Memory<D, L, C> =>
+  press:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said | null, undoes: L | null = null): Memory<D, L, C> =>
     ({ ...m, pressed: true, pressedFor: lane, asked: false, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes), handledSources: undoes === null ? m.handledSources : without(m.handledSources, undoes) }),
-  ask:      <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: string, undoes: L | null): Memory<D, L, C> =>
+  ask:      <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: Said, undoes: L | null): Memory<D, L, C> =>
     ({ ...presses.press(m, lane, words, undoes), asked: true }),
   undo:     <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L): Memory<D, L, C> => ({ ...m, handled: without(m.handled, lane), handledSources: without(m.handledSources, lane) }),
-  answer:   <D, L extends string, C extends string>(m: Memory<D, L, C>, text: string): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, asked: false, instruction: text, question: null }),
+  answer:   <D, L extends string, C extends string>(m: Memory<D, L, C>, said: Said): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, asked: false, instruction: said, question: null }),
   mute:     <D, L extends string, C extends string>(m: Memory<D, L, C>, at: Stamp | "*"): Memory<D, L, C> => ({ ...m, mutedAt: at }),
   unmute:   <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, mutedAt: null }),
   discard:  <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, draft: null, kept: null }),
@@ -238,7 +239,19 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
-  return memory
+  return { ...memory, instruction: instructionIn(memory.instruction) }
+}
+
+const isSaid = (value: unknown): value is Said =>
+  typeof value === "object" && value !== null && typeof (value as Said).text === "string" && ((value as Said).by === "user" || (value as Said).by === "agent")
+
+/** An instruction written before it named who said it is plain words; it
+ *  rides the brief as words nobody marked as the person's own. */
+const instructionIn = (value: unknown): Said | null => {
+  if (value === null) return null
+  if (typeof value === "string") return { text: value, by: "agent" }
+  if (isSaid(value)) return value
+  throw new Error("Invalid lane instruction")
 }
 
 export type StateSpec<W extends string, K extends Key> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[] }

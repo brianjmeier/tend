@@ -788,7 +788,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const undoes = how.undoes === true ? laneName : null
       const wake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff)
       const toWake = wake?.session ?? null
-      const pressOf = (standing: Memory<D, L, C>, words: string | null) => how.asks === true && words !== null ? presses.ask(standing, laneName, words, undoes) : presses.press(standing, laneName, words, undoes)
+      const pressOf = (standing: Memory<D, L, C>, words: Said | null) => how.asks === true && words !== null ? presses.ask(standing, laneName, words, undoes) : presses.press(standing, laneName, words, undoes)
       const beginReopened = (nextMemory: Memory<D, L, C>, session: Session | null) => {
         if (subject === undefined || spec.accounting.kind !== "obligations" || how.reopen === undefined) throw new Error("Reopen needs an accounted subject")
         const retired = retireHeldAt(nextMemory, current.engine, how.reopen.route)
@@ -812,7 +812,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           const binding = memory.bindings[laneName]
           const isBoundHere = binding !== undefined && binding.sessionId === toWake.id && binding.phase !== "completed" && currentAssignment(current.engine, binding.assignmentId) !== undefined
           if (!isBoundHere) {
-            const pressedMemory = pressOf(memory, said.text)
+            const pressedMemory = pressOf(memory, said)
             const pressedSubject = withMemory(subject, pressedMemory)
             if (stops(lane.rules, pressedSubject, io.settings.me).length === 0) {
               const selection = spec.accounting.assignment(pressedSubject, laneName, current.engine, "work")
@@ -833,11 +833,10 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         return { next: withSubjectMemory(current, key, nextMemory), result: { kind: "relay" as const, session: toWake } }
       }
       if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return { next: current, result: { kind: "ignored" as const } }
-      const words = said === null ? null : said.text
-      const nextMemory = pressOf(memory, words)
+      const nextMemory = pressOf(memory, said)
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const reasons = stops(lane.rules, withMemory(subject, nextMemory), io.settings.me)
-      if (reasons.length && words === null) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
+      if (reasons.length && said === null) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)
       const admitted = reasons.length === 0
       if (admitted && how.reopen !== undefined) {
         const reopened = beginReopened(nextMemory, null)
@@ -879,7 +878,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const toWake = doesOwnSessions(lane) ? sessionToWake(subject, laneName, handoff).session : null
       if (toWake !== null) return { next: withSubjectMemory(current, key, { ...memory, refusal: null }), result: { kind: "relay" as const, session: toWake } }
-      return { next: withSubjectMemory(current, key, { ...memory, instruction: said.text, refusal: null }), result: { kind: "held" as const } }
+      return { next: withSubjectMemory(current, key, { ...memory, instruction: said, refusal: null }), result: { kind: "held" as const } }
     })
     if (result.kind === "relay") await io.workers.relay(result.session, said)
   })
@@ -914,7 +913,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const answer = async (key: K, said: Said) => {
     const asking = askingOf(memoryOf(key))
-    if (asking === null) { await update(key, (memory) => presses.answer(memory, said.text)); return }
+    if (asking === null) { await update(key, (memory) => presses.answer(memory, said)); return }
     await io.workers.relay(asking.session, said)
     const { reported: _, ...told } = asking.session
     await update(key, (memory) => memory.sessions[asking.lane]?.id === asking.session.id ? { ...memory, question: null, sessions: { ...memory.sessions, [asking.lane]: told } } : memory)

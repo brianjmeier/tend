@@ -52,6 +52,8 @@ export type RosterEntry = {
 	supervisor: string | null;
 	root: string;
 	goal: string;
+	/** The person's own words for the worker, said after the goal as their own turn. */
+	instruction?: string;
 	workspace?: WorkerWorkspace;
 	launch?: WorkerLaunch;
 	launchFailure?: { at: string; message: string };

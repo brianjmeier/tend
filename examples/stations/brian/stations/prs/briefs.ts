@@ -3,6 +3,7 @@ import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { heldSelfReviewOf } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
+import type { Said } from "./lib/lanes/lane"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
 
 export const lines = (parts: Array<string | false | null>) => parts.filter((part): part is string => typeof part === "string").join("\n")
@@ -35,7 +36,7 @@ const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit 
 const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
 const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
-const saidBy = (me: string, instruction: string | null) => instruction !== null && `\n@${me} says: ${instruction}`
+const saidBy = (me: string, instruction: Said | null) => instruction !== null && `\n@${me} says: ${instruction.text}`
 
 const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape. Every report from a new assignment includes its `assignmentId`; keep that ID for Push after ready:"
 

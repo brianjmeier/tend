@@ -127,7 +127,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
       if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null }
-      if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: "Re-spec with questions" }
+      if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: { text: "Re-spec with questions", by: "agent" } }
       return { kind: "handled", session: filed.session, stamp: subject.scope, sourceVersion: report.scope, by: filed.lane }
     },
     accounting,
@@ -991,7 +991,7 @@ describe("lane runtime commits and assignments", () => {
     expect(restarted.read().engine.generations).toMatchObject({ "one:fix": 1, "one:start": 1 })
     expect(restarted.read().engine.assignments.map(({ generation }) => generation)).toEqual([0, 1])
     expect(restarted.memoryOf("one").reserved.fix).toBe(restarted.read().engine.assignments[1]?.id)
-    expect(restarted.memoryOf("one").instruction).toBe("Re-spec with questions")
+    expect(restarted.memoryOf("one").instruction).toEqual({ text: "Re-spec with questions", by: "agent" })
   })
 
   test("explicit reopen retires an old hold while retaining its earlier scoped receipt", async () => {

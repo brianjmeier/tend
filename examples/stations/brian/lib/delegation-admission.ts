@@ -15,6 +15,8 @@ export type WorkspaceChoice =
 export type DelegateWorkerInput = {
 	role: WorkerRole;
 	goal: string;
+	/** The person's own words for the worker, said after the goal as their own turn. */
+	instruction?: string;
 	origin: WorkerOrigin;
 	program?: string;
 	account?: string;
