@@ -117,7 +117,7 @@ export const budgetedRunner = (
 	{ gate, now, sleep }: {
 		gate: RateLimitGate;
 		now: () => number;
-		sleep: (ms: number) => Promise<void>;
+		sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
 	},
 ): ManagedCommandRunner => {
 	return {
@@ -127,7 +127,9 @@ export const budgetedRunner = (
 			const attempts = isGitHubRead(argv) ? RETRY_ATTEMPTS : 1;
 			const askedMs = commandOptions?.timeoutMs ?? DEFAULT_TIMEOUT_MS;
 			const pauseThen = async (attempt: number): Promise<ManagedCommandResult> => {
-				await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0);
+				const signal = commandOptions?.signal;
+				await sleep(RETRY_PAUSES_MS[attempt - 1] ?? 0, signal);
+				if (signal?.aborted) throw new Error(`${argv[0]} was cancelled.`);
 				return attemptAt(attempt + 1);
 			};
 			const attemptAt = async (attempt: number): Promise<ManagedCommandResult> => {

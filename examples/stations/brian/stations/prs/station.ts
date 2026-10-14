@@ -79,7 +79,7 @@ export type { PrsDraw, Row } from "./view";
 export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 	readonly now: () => number;
 	readonly environment: Readonly<Record<string, string | undefined>>;
-	readonly sleep: (ms: number) => Promise<void>;
+	readonly sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>;
 	readonly random: () => number;
 };
 
@@ -96,7 +96,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const { current, set } = activationOf<Activation>("PRs");
 	const monitor = prMonitor(
 		{ patch: (input) => current().tend.board.patch(input), read: (input) => current().tend.board.read(input) },
-		(pr) => runChecked(githubRunnerOf(current().tend), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
+		(pr) => runChecked(githubRunnerOf(current()), ["gh", "pr", "view", String(pr), "--repo", repository, "--json", CHECKS_FIELDS], { source: "prs.checks" }),
 	);
 
 	let store: Store | null = null;
@@ -188,7 +188,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				const opened = await standingOf(tend as PrsTend, ctx);
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
-				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf(tend as PrsTend), {
+				await answerGitHubRequests(tend.requests, ctx.requests, githubRunnerOf({ tend: tend as PrsTend, ctx }), {
 					workers: profile.state.stationId("workers"), repository,
 				});
 				await babysitting.advance({

@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import type { StationProps } from "tend";
 
-import { tendIoOf, writePrsFile, type PrsTend } from "./io";
+import { githubRunnersOf, tendIoOf, writePrsFile, type PrsTend } from "./io";
 import { createRateLimitGate } from "./lib/github-budget";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import type { WorkerDelegation } from "./lib/worker-delegation";
@@ -46,6 +46,27 @@ test("a refused replacement leaves the old entry and removes its private stage",
 		await rmdir(occupied);
 		await rmdir(dir);
 	}
+});
+
+test("a GitHub read stops its retry pause and its command the moment the pass's signal aborts", async () => {
+	const stop = new AbortController();
+	const asked: (AbortSignal | undefined)[] = [];
+	const pauses: number[] = [];
+	const githubRunnerOf = githubRunnersOf({
+		gate: createRateLimitGate({ now: () => 0, random: () => 0 }),
+		now: () => 0,
+		sleep: (ms, signal) => new Promise<void>((resolve) => {
+			pauses.push(ms);
+			signal?.addEventListener("abort", () => resolve(), { once: true });
+		}),
+		runnerFor: () => ({ run: async (_argv, options) => { asked.push(options?.signal); return { exitCode: 1, stdout: "", stderr: "HTTP 502: Bad Gateway" }; } }),
+	});
+	const reading = githubRunnerOf({ tend: {} as PrsTend, ctx: { signal: stop.signal } as StationProps }).run(["gh", "api", "graphql", "-f", "query=query { viewer { login } }"], { source: "prs" });
+	while (pauses.length === 0) await Bun.sleep(0);
+	stop.abort();
+	await expect(reading).rejects.toThrow("gh was cancelled.");
+	expect(pauses).toEqual([1_000]);
+	expect(asked).toEqual([stop.signal]);
 });
 
 test("a merged PR's worker is retired as any finished session is: archived, its conversation and clone kept there", async () => {

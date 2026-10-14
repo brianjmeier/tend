@@ -28,12 +28,17 @@ import type { PrsDraw } from "./view";
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
 export type Activation = { tend: PrsTend; ctx: StationProps };
 
-export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
+export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
 	const runners = new WeakMap<object, ManagedCommandRunner>();
-	return (tend: PrsTend): ManagedCommandRunner => {
+	return ({ tend, ctx }: Activation): ManagedCommandRunner => {
 		const runner = runners.get(tend) ?? budgetedRunner(budget.runnerFor(tend), budget);
 		runners.set(tend, runner);
-		return runner;
+		return {
+			run: (argv, options) => runner.run(argv, {
+				...options,
+				signal: options?.signal === undefined ? ctx.signal : AbortSignal.any([ctx.signal, options.signal]),
+			}),
+		};
 	};
 };
 
@@ -69,7 +74,7 @@ export type PrsWorld = {
 	readonly now: () => number;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly gate: RateLimitGate;
-	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
+	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
 	readonly workersStationId: string;
 	readonly squashCheckout: () => Promise<string>;
@@ -80,8 +85,8 @@ const SQUASH_TIMEOUT_MS = 120_000;
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
-	const gh = (tend: PrsTend, args: string[]) => {
-		return runChecked(world.githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
+	const gh = (activation: Activation, args: string[]) => {
+		return runChecked(world.githubRunnerOf(activation), ["gh", ...args], { source: "prs" });
 	};
 	let squashing: Promise<unknown> = Promise.resolve();
 	return {
@@ -98,7 +103,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			graphql: async (query, variables) => {
 				const args = Object.entries(variables).flatMap(([key, value]) => ["-F", `${key}=${value ?? ""}`]);
 				try {
-					return (JSON.parse(await gh(current().tend, ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
+					return (JSON.parse(await gh(current(), ["api", "graphql", "-f", `query=${query}`, ...args])) as { data?: unknown }).data;
 				} catch (error) {
 					const resting = world.gate.restingUntil();
 					if (resting !== undefined) throw new GitHubRateLimited(resting);
@@ -106,35 +111,35 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				}
 			},
 			head: async (number) => {
-				const result = JSON.parse(await gh(current().tend, ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
+				const result = JSON.parse(await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "headRefOid,isDraft,baseRefName"])) as { headRefOid?: unknown; isDraft?: unknown; baseRefName?: unknown };
 				if (typeof result.headRefOid !== "string" || !/^[a-f0-9]{40}$/.test(result.headRefOid) || typeof result.isDraft !== "boolean" || typeof result.baseRefName !== "string" || result.baseRefName === "") throw new Error(`Pull request #${number} returned no current head, draft status or base.`);
 				return { head: result.headRefOid, isDraft: result.isDraft, baseRef: result.baseRefName };
 			},
 			post: async (number, review, at, verdict) => {
 				const body = [review.summary, ...review.findings.map((finding) => `- ${finding}`)].join("\n\n");
-				await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
+				await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/reviews`, "-f", `body=${body}`, "-f", `event=${verdict}`, "-f", `commit_id=${at}`]);
 			},
-			setDraft: async (number, draft) => { await gh(current().tend, ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
-			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			setDraft: async (number, draft) => { await gh(current(), ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
+			autoMerge: async (number, on) => { await gh(current(), ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
 			updateBranch: async (number) => {
-				try { await gh(current().tend, ["pr", "update-branch", String(number), "--repo", repository, "--rebase"]); }
+				try { await gh(current(), ["pr", "update-branch", String(number), "--repo", repository, "--rebase"]); }
 				catch (error) {
 					if (/conflict/i.test(messageOf(error))) return { kind: "conflict" };
 					throw error;
 				}
 				return { kind: "rebased" };
 			},
-			close: async (number) => { await gh(current().tend, ["pr", "close", String(number), "--repo", repository]); },
-			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
-			requestReview: async (number, reviewers) => { await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
+			close: async (number) => { await gh(current(), ["pr", "close", String(number), "--repo", repository]); },
+			comment: async (number, body) => { await gh(current(), ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
+			requestReview: async (number, reviewers) => { await gh(current(), ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
 		},
 		git: {
-			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
+			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current()), [...argv], { source: "prs.push" }), prepared),
 			squash: (number, target) => {
 				const options = { source: "prs.squash", timeoutMs: SQUASH_TIMEOUT_MS };
 				const runs = {
 					local: (argv: readonly string[]) => runChecked(world.localRunnerOf(current().tend), argv, options),
-					remote: (argv: readonly string[]) => runChecked(world.githubRunnerOf(current().tend), argv, options),
+					remote: (argv: readonly string[]) => runChecked(world.githubRunnerOf(current()), argv, options),
 				};
 				const task = squashing.then(async () => squashBranch(runs, await world.squashCheckout(), number, target));
 				squashing = task.catch(() => {});
