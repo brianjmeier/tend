@@ -2774,6 +2774,38 @@ describe("the conversation host", () => {
     expect(runOf(second.writer, id).interruptedTurn).toBeUndefined()
   })
 
+  test("an interrupted turn woken without words compacts first, then continues the interrupted work", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
+    await host.stop()
+    await writer.close()
+    for (const entry of worlds.splice(0)) await entry.runtime.dispose()
+
+    const next = await rebootedWorld(directory)
+    await next.host.bootReconcile()
+    await next.host.revive(id, { then: "words", program: fakeProgram })
+    expect(said(next.host, id)).not.toContain("Continue the interrupted work.")
+    await next.host.configure(id, { setting: "compact", value: null })
+    await next.host.continueInterruptedTurn(id)
+    await until(() => said(next.host, id).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
+    const items = next.host.transcript(id)?.items ?? []
+    const compaction = items.findIndex((row) => row.item.role === "note" && row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction")
+    const continued = items.findIndex((row) => row.item.role === "user" && JSON.stringify(row.item).includes("Continue the interrupted work."))
+    expect(compaction).toBeGreaterThanOrEqual(0)
+    expect(continued).toBeGreaterThan(compaction)
+    await until(() => runOf(next.writer, id).interruptedTurn === undefined ? true : undefined, "the mark cleared")
+  })
+
+  test("continuing an interrupted turn does nothing for a conversation that carries none", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Quiet", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    await until(() => (rows(host, id) >= 2 ? true : undefined), "the settle")
+    const before = said(host, id)
+    await host.continueInterruptedTurn(id)
+    expect(said(host, id)).toBe(before)
+  })
+
   test("local boot reconciliation leaves a remote machine's live record for its own daemon", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Local", program: fakeProgram })

@@ -442,6 +442,7 @@ export type ConversationCustody = {
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void; source?: AgentProgram; rewind?: string },
   ): Promise<void>
   abort(id: string): Promise<void>
+  continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
   respond(
     id: string,
@@ -1653,7 +1654,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     if (input.setting === "continue") {
       await advanceInputRevision(input.id, withinStationId, "a station configures only its own sessions")
     }
-    await conversationsOr().configure(
+    const configure = () => conversationsOr().configure(
       input.id,
       { setting: input.setting, value: input.value ?? null },
       {
@@ -1668,6 +1669,16 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         },
       },
     )
+    if (input.setting !== RESERVED_SETTINGS.compact || found.session.alive) {
+      await configure()
+      return
+    }
+    await reviveSession(input.id, withinStationId, lease, { then: "words" })
+    try {
+      await configure()
+    } finally {
+      await conversationsOr().continueInterruptedTurn(input.id)
+    }
   }
 
   const conversationTranscript = (

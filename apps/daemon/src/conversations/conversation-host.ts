@@ -962,6 +962,9 @@ export type ConversationHost = {
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   abort(id: string): Promise<void>
+  /** Speaks the continue instruction when the conversation is live and still
+   *  carries the turn the daemon cut short; otherwise does nothing. */
+  continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
   respond(id: string, requestId: string, answer: ConversationAnswer): Promise<void>
   configure(
@@ -2749,6 +2752,13 @@ export const createConversationHost = (options: {
       diagnose(`[tend] the interrupted turn of "${entry.sessionId}" could not be continued:`, messageOf(error))
     }
   }
+
+  const continueInterruptedTurn = (id: string): Promise<void> => withGate(id, async () => {
+    const entry = running.get(id)
+    const run = requireConversation(id).session.run
+    if (entry === undefined || run?.kind !== "conversation" || run.interruptedTurn === undefined) return
+    await continueInterrupted(entry)
+  })
 
   const prepareAttachments = async (id: string, attachments: readonly UploadedFile[]): Promise<PreparedAttachment[]> => {
     if (attachments.length > MAX_ATTACHMENTS_PER_PROMPT) {
@@ -4728,6 +4738,7 @@ export const createConversationHost = (options: {
       return canonicalRows(prefix, native, envelopeFor(source.stateDir, handoff))
     }),
     abort: admitted(abort),
+    continueInterruptedTurn: admittedStart(continueInterruptedTurn),
     withdraw: admitted(withdraw),
     respond: admitted(respond),
     configure: admittedStart(configure),

@@ -45,7 +45,7 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
     }],
   }))
 
-const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: Revived[] = []) => {
+const daemonOver = async (directory: string, delivered: Delivered[], refuse: { next?: string } = {}, revived: Revived[] = [], steps: string[] = []) => {
   const runtime = createDaemonRuntime()
   cleanup.push(() => runtime.dispose())
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
@@ -60,8 +60,17 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
     },
     revive: async (id: string, options: { then: ReviveThen }) => {
       revived.push({ id, then: options.then })
+      steps.push(`revive then ${options.then}`)
       await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station, sessions: station.sessions.map((session) => (session.id === id ? { ...session, alive: true } : session)) })) }))
     },
+    configure: async (_id: string, change: { setting: string }) => {
+      if (writer.current().stations[0]!.sessions[0]!.alive !== true) throw new Error("The session is resting — revive it first.")
+      const refusal = refuse.next
+      refuse.next = undefined
+      if (refusal !== undefined) throw new Error(refusal)
+      steps.push(`configure ${change.setting}`)
+    },
+    continueInterruptedTurn: async () => { steps.push("continue the interrupted turn") },
   } as unknown as ConversationCustody)
   const revision = () => writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
   return { host, writer, revision, dispose: () => runtime.dispose() }
@@ -73,9 +82,10 @@ const world = async (resting: Resting = "awake") => {
   const delivered: Delivered[] = []
   const revived: Revived[] = []
   const refuse: { next?: string } = {}
-  const daemon = await daemonOver(directory, delivered, refuse, revived)
+  const steps: string[] = []
+  const daemon = await daemonOver(directory, delivered, refuse, revived, steps)
   await seed(daemon.writer, directory, resting)
-  return { ...daemon, directory, delivered, revived, refuse }
+  return { ...daemon, directory, delivered, revived, refuse, steps }
 }
 
 const prompt = (host: Awaited<ReturnType<typeof world>>["host"], input: Omit<ConversationPromptInput, "id" | "recall" | "delivery"> & { delivery?: ConversationPromptInput["delivery"] }) =>
@@ -167,6 +177,31 @@ test("a revive that does not say what follows it is refused before anything wake
   await expect(host.userVerbs().revive(ID, {} as never)).rejects.toThrow('then is "continue"')
   await expect(host.verbsFor("workers").revive(ID, undefined as never)).rejects.toThrow('then is "continue"')
   expect(revived).toEqual([])
+})
+
+test("compacting a conversation a person rested wakes it without speaking, compacts it, then carries on any interrupted turn", async () => {
+  const { host, steps } = await world("rested")
+  await host.userVerbs().configure({ id: ID, setting: "compact", value: null })
+  expect(steps).toEqual(["revive then words", "configure compact", "continue the interrupted turn"])
+})
+
+test("a station compacting a conversation the daemon released wakes and compacts it the same way", async () => {
+  const { host, steps } = await world("released")
+  await host.verbsFor("workers").configure({ id: ID, setting: "compact", value: null })
+  expect(steps).toEqual(["revive then words", "configure compact", "continue the interrupted turn"])
+})
+
+test("a compaction the program refuses after the wake still carries on the interrupted turn, and the refusal is the caller's", async () => {
+  const { host, refuse, steps } = await world("rested")
+  refuse.next = "Nothing to compact (session too small)"
+  await expect(host.userVerbs().configure({ id: ID, setting: "compact", value: null })).rejects.toThrow("Nothing to compact")
+  expect(steps).toEqual(["revive then words", "continue the interrupted turn"])
+})
+
+test("compacting an awake conversation neither wakes it nor speaks", async () => {
+  const { host, steps } = await world("awake")
+  await host.userVerbs().configure({ id: ID, setting: "compact", value: null })
+  expect(steps).toEqual(["configure compact"])
 })
 
 test("who speaks a prompt: the person's composer and a station relaying what they typed are the person; a station's own words are the station's", async () => {
