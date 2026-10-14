@@ -305,19 +305,29 @@ test("agent discovery narrows remote actions with the local daemon's exact curre
   merger.stop()
 })
 
-test("an unavailable remote catalogue leaves local discovery usable and reports the omission", async () => {
+test("an unavailable remote catalogue leaves local discovery usable and reports the omission once until it reads again", async () => {
   const reports: unknown[] = []
+  let reachable = false
   const localTools = [{ name: "sessions.archive", description: "Archive this session.", input: { type: "object", properties: {}, required: [] } }]
   const { routed, merger } = world({
     localTools,
-    remoteRpc: async () => { throw new Error("remote unavailable") },
+    remoteRpc: async name => {
+      if (!reachable) throw new Error("remote unavailable")
+      return name === "tools" ? { tools: [] } : { actions: [] }
+    },
     projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
     report: (message, detail) => reports.push([message, detail]),
   })
   const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
+  await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
   expect(reports).toHaveLength(1)
   expect(JSON.stringify(reports)).toContain("brian@dev.internal")
+  reachable = true
+  await routed.procedures.tools!({}, caller)
+  reachable = false
+  await routed.procedures.tools!({}, caller)
+  expect(reports).toHaveLength(2)
   merger.stop()
 })
 

@@ -26,15 +26,23 @@ export class RemoteDaemonNotReady extends MachineUnavailable {
 
 export class ForwardNotListening extends MachineUnavailable {}
 
+export class PublicationAuthorityBusy extends Data.TaggedError("PublicationAuthorityBusy") {
+  readonly message = "Publication authority reconciliation is busy; retry."
+}
+
+export const failureDetail = (error: unknown): unknown => {
+  if (error instanceof PublicationAuthorityBusy) return error.message
+  if (!(error instanceof MachineUnavailable)) return error
+  const reason = error.reason === undefined ? "" : ` (${error.reason})`
+  const cause = error.cause instanceof Error ? ` ${error.cause.message}` : ""
+  return `${error.message}${reason}${cause}`
+}
+
 export const isMachineUnavailable = (
   error: unknown,
   machineId: string,
 ): boolean =>
   error instanceof MachineUnavailable && error.machineId === machineId
-
-export class PublicationAuthorityBusy extends Data.TaggedError("PublicationAuthorityBusy") {
-  readonly message = "Publication authority reconciliation is busy; retry."
-}
 
 export class StoppedCancellation extends Data.TaggedError("StoppedCancellation") {
   readonly message = "Remote provisioning stopped."

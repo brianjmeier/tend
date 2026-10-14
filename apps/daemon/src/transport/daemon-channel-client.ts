@@ -441,12 +441,12 @@ export const createDaemonChannelClient = (options: {
     } catch {
     }
   }
-  let lastLoggedFault: string | undefined
+  const loggedFaults = new Set<string>()
   let lastLoggedRefusal: string | undefined
-  const noteFault = (line: string, error: unknown): void => {
-    if (line === lastLoggedFault) return
-    lastLoggedFault = line
-    report(line, error)
+  const noteFault = (kind: string, line: string): void => {
+    if (loggedFaults.has(kind)) return
+    loggedFaults.add(kind)
+    report(line)
   }
   const noteRefusal = (line: string, error: unknown): void => {
     if (line === lastLoggedRefusal) return
@@ -485,7 +485,7 @@ export const createDaemonChannelClient = (options: {
         ...init,
         unix: options.socketPath,
       })
-      lastLoggedFault = undefined
+      loggedFaults.clear()
       return response
     } catch (error) {
       if (!init.signal?.aborted) {
@@ -493,7 +493,7 @@ export const createDaemonChannelClient = (options: {
       }
       const deadline = init.signal?.reason === CHANNEL_DEADLINE
       if (deadline && unary) await observeUnaryDeadline(path, transportGeneration, callerSignal)
-      noteFault(`[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`, error)
+      noteFault(`request ${messageOf(error)}`, `[tend] machine ${options.machineId} request to ${path} failed: ${messageOf(error)}`)
       if (!deadline && nothingListening(error)) throw new ForwardNotListening({ machineId: options.machineId, reason: "transport", cause: error })
       throw unavailable(deadline ? "deadline" : "transport", error)
     }
@@ -734,7 +734,7 @@ export const createDaemonChannelClient = (options: {
         try {
           release = await bulkLane.open()
         } catch (error) {
-          noteFault(`[tend] machine ${options.machineId} bulk lane could not open: ${messageOf(error)}`, error)
+          noteFault(`bulk ${messageOf(error)}`, `[tend] machine ${options.machineId} bulk lane could not open: ${messageOf(error)}`)
           throw unavailable("transport", error)
         }
         try {

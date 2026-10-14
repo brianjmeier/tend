@@ -3324,6 +3324,7 @@ export const createRemoteDaemonProvisioner = (options: {
 
   const scope = options.scope.child(beginShutdown)
   let stoppingAttempt: Attempt | undefined
+  let deployFailing = false
 
   function beginShutdown(): void {
     if (stopped) return
@@ -3390,10 +3391,12 @@ export const createRemoteDaemonProvisioner = (options: {
           const channel = reconnected ?? await convergeDeployment()
           await downgrades.noteRemoteBuild(channel.skew?.remoteBuildId ?? options.buildId)
           log.info(`${reconnected === undefined ? "Deployed" : "Reconnected"} the Tend daemon to ${label} in ${now() - startedAt} ms.`)
+          deployFailing = false
           current.outcome = { channel }
           completion.resolve(channel)
         } catch (error) {
-          log.info(`The Tend daemon deploy to ${label} stopped after ${now() - startedAt} ms.`)
+          if (!deployFailing) log.info(`The Tend daemon deploy to ${label} stopped after ${now() - startedAt} ms.`)
+          deployFailing = true
           current.outcome = { error }
           completion.reject(error)
         }

@@ -36,7 +36,7 @@ import {
   type SshConnection,
   type SshProcessRunner,
 } from "./machine-ssh"
-import { MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } from "./machine-failures"
+import { failureDetail, MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } from "./machine-failures"
 import { decodeStationActions, listingsFromMachine, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import type { StationActionListing } from "../../../../packages/tend/src/handle"
 import type { SnapshotMerger, RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
@@ -67,7 +67,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
-import { report as defaultReport, type Report } from "../runtime/report"
+import { report as defaultReport, reportOnChange, type Report } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -277,6 +277,28 @@ export type ManagedSshMachinePhonePorts = Readonly<{
 }>
 
 export type MachineDeploys = Readonly<{ deploying(): string | null }>
+
+const describeDeployFailure = (error: unknown): string => {
+  const lines: string[] = []
+  const describe = (value: unknown, depth: number): void => {
+    if (depth > 4 || value === undefined || value === null) return
+    const reason =
+      value instanceof MachineUnavailable && value.reason !== undefined ? ` (${value.reason})` : ""
+    const text =
+      value instanceof Error
+        ? `${value.name}: ${value.message}${reason}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
+        : String(value)
+    lines.push(`${"  ".repeat(depth)}${text}`)
+    if (value instanceof AggregateError) {
+      for (const inner of value.errors) describe(inner, depth + 1)
+    }
+    if (value instanceof Error && value.cause !== undefined) {
+      describe(value.cause, depth + 1)
+    }
+  }
+  describe(error, 0)
+  return lines.join("\n")
+}
 
 type TransportRecovery = NonNullable<SshConnection["transportRecovery"]>
 
@@ -693,8 +715,11 @@ export const createSshMachineGateway = (options: {
       ), () => reply.reject(unavailable(connection.id)))
       return started
     }
+    const phoneState = reportOnChange(defaultReport)
+    const deployState = reportOnChange(defaultReport)
     const phoneRetry = createPhoneReconcileRetry({ timers: options.timers, reconcile: reconcilePhone,
-      report: error => defaultReport(`[tend] phone access for "${connection.id}" remains pending:`, error) })
+      report: error => phoneState.note(`[tend] phone access for "${connection.id}" remains pending:`, failureDetail(error)),
+      settled: phoneState.settled })
     const machine: RemoteMachineHandle = {
       id: connection.id,
       label: host,
@@ -726,29 +751,11 @@ export const createSshMachineGateway = (options: {
         channel = await admission.runForward(() => provisioner.deploy())
         skew = channel.skew
       } catch (error) {
-        const lines: string[] = []
-        const describe = (value: unknown, depth: number): void => {
-          if (depth > 4 || value === undefined || value === null) return
-          const reason =
-            value instanceof MachineUnavailable && value.reason !== undefined ? ` (${value.reason})` : ""
-          const text =
-            value instanceof Error
-              ? `${value.name}: ${value.message}${reason}${value.stack === undefined ? "" : `\n${value.stack.split("\n").slice(1, 6).join("\n")}`}`
-              : String(value)
-          lines.push(`${"  ".repeat(depth)}${text}`)
-          if (value instanceof AggregateError) {
-            for (const inner of value.errors) describe(inner, depth + 1)
-          }
-          if (value instanceof Error && value.cause !== undefined) {
-            describe(value.cause, depth + 1)
-          }
-        }
-        describe(error, 0)
-        defaultReport(
-          `[tend] deploying the daemon to "${connection.id}" failed:\n${lines.join("\n")}`,
-        )
+        const detail = error instanceof MachineUnavailable ? failureDetail(error) : describeDeployFailure(error)
+        deployState.note(`[tend] deploying the daemon to "${connection.id}" failed:`, detail)
         throw error
       }
+      deployState.settled()
       const reportingTo = (recovery: TransportRecovery): ForwardTransport =>
         forwardTransportOver(connection, recovery, defaultReport)
       const bulk = connection.bulk
@@ -775,7 +782,7 @@ export const createSshMachineGateway = (options: {
           const outcome = await grantSync.onReconnect()
           if (outcome.state === "pending") defaultReport(`[tend] device grants for "${connection.id}" remain pending at revision ${outcome.revision}.`)
           else if (phoneReconciliation === undefined) {
-            void phoneRetry.run().catch(error => defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error))
+            phoneRetry.trigger()
           }
         } catch (error) { defaultReport(`[tend] phone authority for "${connection.id}" could not be reconciled:`, error) }
       }
@@ -794,12 +801,12 @@ export const createSshMachineGateway = (options: {
       const managed = machines.get(machineId)
       if (managed === undefined) return
       activatedMachines.add(machineId)
-      void managed.phoneRetry.run().catch(error => defaultReport(`[tend] phone access for "${machineId}" remains pending:`, error))
+      managed.phoneRetry.trigger()
     },
     rearmPhoneAccess: () => {
       if (!phoneWork.accepting) return
       for (const managed of machines.values()) {
-        void managed.phoneRetry.run().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+        managed.phoneRetry.trigger()
       }
     },
     prepare,
@@ -827,7 +834,7 @@ export const createSshMachineGateway = (options: {
       homeGrantLease = lease
       if (lease === undefined) for (const { phoneRetry } of machines.values()) phoneRetry.cancel()
       if (lease !== undefined) for (const managed of machines.values()) {
-        void managed.phoneRetry.run().catch(error => defaultReport("[tend] machine phone authority could not be reconciled:", error))
+        managed.phoneRetry.trigger()
       }
     },
     withHomeGrantLease: async (expected, publish) => {
@@ -2041,7 +2048,7 @@ export const createRemoteStationCoordinator = (options: {
     },
     withPublicationAuthorityGate: async (machineId, run) => {
       if (!scope.accepting) throw new Error("Publication authority reconciliation is shutting down.")
-      if (publicationAuthorityGated || admittedOperations !== 0) throw new Error("Remote station ownership is busy; publication recovery will retry.")
+      if (publicationAuthorityGated || admittedOperations !== 0) throw new PublicationAuthorityBusy()
       publicationAuthorityGated = true
       const references = publicationReferences(machineId)
       return admit(async () => {

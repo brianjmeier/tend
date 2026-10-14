@@ -1,6 +1,7 @@
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import type { StationRequest } from "../../../../packages/tend/src/index"
 import { realClock, type Clock } from "../runtime/timers"
+import { createDaemonLog, daemonLog } from "../runtime/daemon-log"
 import { testIds } from "../test-support/ids"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { UPLOAD_DEADLINE_FLOOR_MS } from "../../../../packages/protocol/src/request-limits"
@@ -612,6 +613,31 @@ test("a phone proof that fails is tried again on its own 5 s later, with no host
     await waitPrivateFixture(() => world.publicCalls() === 2)
     await waitPrivateFixture(() => clock.pending().includes(15_000))
   } finally { await world.close() }
+})
+
+test("phone access that stays pending is written to the log once, without a stack", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const logDirectory = await mkdtemp("/tmp/tend-phone-pending-log-")
+  const logPath = join(logDirectory, "daemon.log")
+  daemonLog.bind(createDaemonLog({ path: logPath, stderrFd: null, now: () => new Date(0) }))
+  const world = await privatePhoneGatewayFixture("existing", clock)
+  try {
+    const machine = await world.gateway.resolve("dev")
+    await machine.deployDaemon(() => {})
+    await world.publicStarted
+    world.refusePublic(new MachineUnavailable({ machineId: "brian@dev.internal", cause: new Error("owned relay unavailable") }))
+    await waitPrivateFixture(() => clock.pending().includes(5_000))
+    await clock.advance(5_000)
+    await waitPrivateFixture(() => world.publicCalls() === 2)
+    await waitPrivateFixture(() => clock.pending().includes(15_000))
+    const pending = (await readFile(logPath, "utf8")).split("\n").filter(line => line.includes("remains pending"))
+    expect(pending).toEqual(['1970-01-01T00:00:00.000Z error [tend] phone access for "brian@dev.internal" remains pending:'])
+    expect(await readFile(logPath, "utf8")).toContain('    The machine "brian@dev.internal" is unreachable. owned relay unavailable\n')
+  } finally {
+    await world.close()
+    daemonLog.bind(createDaemonLog({ now: () => new Date(0) }))
+    await rm(logDirectory, { recursive: true, force: true })
+  }
 })
 
 const heldLookupRunner = () => {

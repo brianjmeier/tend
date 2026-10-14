@@ -539,6 +539,31 @@ test("a forward with nothing listening says so, and a forward that accepts and r
   }
 })
 
+test("a failing link is logged once per kind of failure until a request gets through, without a stack", async () => {
+  const lines: unknown[][] = []
+  let answer: () => Promise<Response> = () => Promise.reject(Object.assign(new TypeError("Was there a typo in the url or port?"), { code: "FailedToOpenSocket" }))
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: "/tmp/owned-link.sock", machineId: "brian@dev.internal",
+    fetch: (() => answer()) as never,
+    report: (...line) => { lines.push(line) },
+  })
+  for (const name of ["boards.present", "sessions.archived", "boards.present"]) {
+    await expect(client.rpc(name, {})).rejects.toBeInstanceOf(MachineUnavailable)
+  }
+  answer = () => Promise.reject(new Error("The connection was closed."))
+  await expect(client.rpc("sessions.agentInfo", {})).rejects.toBeInstanceOf(MachineUnavailable)
+  answer = async () => Response.json({ ok: true })
+  await client.rpc("sessions.agentInfo", {}).catch(() => undefined)
+  answer = () => Promise.reject(new Error("The connection was closed."))
+  await expect(client.rpc("boards.present", {})).rejects.toBeInstanceOf(MachineUnavailable)
+
+  expect(lines).toEqual([
+    ["[tend] machine brian@dev.internal request to /v1/rpc/boards.present failed: Was there a typo in the url or port?"],
+    ["[tend] machine brian@dev.internal request to /v1/rpc/sessions.agentInfo failed: The connection was closed."],
+    ["[tend] machine brian@dev.internal request to /v1/rpc/boards.present failed: The connection was closed."],
+  ])
+})
+
 test("only a parked call may name a deadline past the flat unary one", async () => {
   const clock = testClock({ startsAt: 0 })
   const client = createDaemonChannelClient({ now: clock.now, timers: clock,

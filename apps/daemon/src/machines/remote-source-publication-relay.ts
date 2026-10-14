@@ -1,4 +1,5 @@
 import { lstat } from "node:fs/promises"
+import { failureDetail } from "./machine-failures"
 import { join } from "node:path"
 import { randomBytes, timingSafeEqual } from "node:crypto"
 import { Effect, Either, Queue } from "effect"
@@ -179,7 +180,7 @@ export const createSourcePublicationRelay = (options: {
     const message = messageOf(error)
     if (message === spokenFailure) return
     spokenFailure = message
-    report("[tend] a source publication relay pass failed:", error)
+    report("[tend] a source publication relay pass failed:", failureDetail(error))
   }
   const recovered = () => {
     if (failedPasses === 0) return

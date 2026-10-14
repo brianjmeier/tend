@@ -12,6 +12,7 @@ import type { DaemonChannelClient } from "../transport/daemon-channel-client"
 import { writeFile } from "node:fs/promises"
 import { StationLoadPendingError, StationLoadRefusedError } from "../stations/station-load"
 import { messageOf } from "../../../../packages/protocol/src/errors"
+import { MachineUnavailable } from "./machine-failures"
 
 const roots: string[] = [], runtimes: ReturnType<typeof createDaemonRuntime>[] = [], refusals: string[] = []
 const report = (message: string, error: unknown) => { refusals.push(`${message} ${messageOf(error)}`) }
@@ -287,6 +288,24 @@ test("a failed poll pass is reported to the daemon and latched, and the next pas
   expect(relay.failure()).toBe(failure)
   expect(reports.length).toBeGreaterThan(0)
   expect(reports[0]).toEqual(["[tend] a source publication relay pass failed:", failure])
+})
+
+test("an unreachable peer is reported as one line, without a stack", async () => {
+  const setup = await world(), mac = await setup.open(setup.mac, "local")
+  let passes = 0
+  const reports: [string, unknown][] = []
+  const client: DaemonChannelClient = { registerPublicationOwner, rpc: async () => { passes += 1; throw new MachineUnavailable({ machineId: peer, reason: "deadline" }) },
+    view: async () => "", openConversationStream: async () => { throw new Error("unused") }, readSnapshots: async () => {} }
+  const relay = createSourcePublicationRelay({ idleIntervalMs: 15_000, runtime: mac.runtime, authority: mac.authority,
+    machines: { machineIds: () => [peer], linkGeneration: () => 1, clientForMachine: () => client, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: (_machine, run) => run([]) },
+    loads: { loadPublication: async () => { throw new Error("must not publish") }, publicationAuthorityReferenceDigest: () => generation, withPublicationAuthorityGate: run => run([]) },
+    pollIntervalMs: 1, report: (message, error) => reports.push([message, error]) })
+  relay.start()
+  while (passes < 2) {
+    await Bun.sleep(2)
+  }
+  await relay.stop()
+  expect(reports).toEqual([["[tend] a source publication relay pass failed:", `The machine "${peer}" is unreachable. (deadline)`]])
 })
 
 test("a peer that stays down earns a growing pause, a success returns the pause to the plain interval and a fresh failure starts the ladder over, and a re-arm cuts a pause short", async () => {

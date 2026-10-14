@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 
 import { createDaemonLog, daemonLog } from "./daemon-log"
-import { report, reportFailure, reporterOf } from "./report"
+import { report, reportFailure, reporterOf, reportOnChange } from "./report"
 
 const roots: string[] = []
 afterEach(async () => {
@@ -41,5 +41,24 @@ describe("report", () => {
     const read = await logToFile()
     await Promise.reject(failure).catch(reportFailure("[tend] it did not close cleanly:"))
     expect((await read()).startsWith("2026-09-23T00:00:00.000Z error [tend] it did not close cleanly:\n    Error: late")).toBe(true)
+  })
+})
+
+describe("reportOnChange", () => {
+  test("a state is written once, again when it changes, and again after it settles", () => {
+    const seen: unknown[][] = []
+    const state = reportOnChange((message, detail) => { seen.push([message, detail]) })
+    const unreachable = new Error("unreachable")
+    state.note("[tend] phone access remains pending:", unreachable)
+    state.note("[tend] phone access remains pending:", new Error("unreachable"))
+    state.note("[tend] phone access remains pending:", "the relay refused")
+    state.note("[tend] phone access remains pending:", "the relay refused")
+    state.settled()
+    state.note("[tend] phone access remains pending:", "the relay refused")
+    expect(seen).toEqual([
+      ["[tend] phone access remains pending:", unreachable],
+      ["[tend] phone access remains pending:", "the relay refused"],
+      ["[tend] phone access remains pending:", "the relay refused"],
+    ])
   })
 })

@@ -9,3 +9,24 @@ export const reporterOf = (own: Report | undefined): Report => own ?? report
 
 export const reportFailure = (message: string, to: Report = report) =>
   (error: unknown): void => { to(message, error) }
+
+export type StateReport = {
+  note(message: string, detail?: unknown): void
+  settled(): void
+}
+
+const stateOf = (message: string, detail: unknown): string =>
+  detail instanceof Error ? `${message}\n${detail.name}: ${detail.message}` : `${message}\n${String(detail)}`
+
+export const reportOnChange = (to: Report): StateReport => {
+  let last: string | undefined
+  return {
+    note: (message, detail) => {
+      const state = stateOf(message, detail)
+      if (state === last) return
+      last = state
+      to(message, detail)
+    },
+    settled: () => { last = undefined },
+  }
+}

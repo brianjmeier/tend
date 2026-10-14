@@ -8,6 +8,7 @@ const world = () => {
   const clock = testClock({ startsAt: 0 })
   const started: number[] = []
   const reported: unknown[] = []
+  let settlements = 0
   let current: ReturnType<typeof Promise.withResolvers<Outcome>> | undefined
   const reconcile = (): Promise<Outcome> => {
     if (current !== undefined) return current.promise
@@ -18,7 +19,7 @@ const world = () => {
     held.promise.then(clear, clear)
     return held.promise
   }
-  const retry = createPhoneReconcileRetry({ timers: clock.timers, reconcile, report: error => { reported.push(error) } })
+  const retry = createPhoneReconcileRetry({ timers: clock.timers, reconcile, report: error => { reported.push(error) }, settled: () => { settlements += 1 } })
   const settle = async (outcome: Outcome | Error): Promise<void> => {
     const held = current!
     if (outcome instanceof Error) held.reject(outcome)
@@ -27,7 +28,7 @@ const world = () => {
     await Bun.sleep(0)
   }
   const trigger = (): Promise<Outcome | "failed"> => retry.run().catch(() => "failed" as const)
-  return { clock, started, reported, retry, settle, trigger, inFlight: () => current !== undefined }
+  return { clock, started, reported, settlements: () => settlements, retry, settle, trigger, inFlight: () => current !== undefined }
 }
 
 test("a failing phone reconcile retries after 5 s, 15 s, 1 min, 5 min, then every 5 min", async () => {
@@ -130,4 +131,17 @@ test("stop cancels the waiting retry and a failure still in flight arms none", a
   phone.retry.stop()
   await phone.settle(new Error("relay unreachable"))
   expect(phone.clock.armed()).toBe(0)
+})
+
+test("a triggered reconcile reports its own failure and says when it settles", async () => {
+  const phone = world()
+  phone.retry.trigger()
+  await phone.settle(new Error("relay unreachable"))
+  expect(phone.reported).toEqual([new Error("relay unreachable")])
+  expect(phone.settlements()).toBe(0)
+  await phone.clock.advance(5 * SECOND)
+  await phone.settle("ready")
+  expect(phone.reported).toHaveLength(1)
+  expect(phone.settlements()).toBe(1)
+  phone.retry.stop()
 })

@@ -422,6 +422,35 @@ test("a link that cannot carry the reconnect proof is reported unreachable, neve
   expect(fake.forwards).toHaveLength(1)
 })
 
+test("a run of failed deploys says it stopped once, and again only after a deploy lands", async () => {
+  const { fake } = freshManagedFixture()
+  let linkDown = false
+  const log = recordingLog()
+  const connection: SshConnection = {
+    ...fake.connection,
+    ensureMaster: async (signal) => {
+      if (linkDown) throw new MachineUnavailable({ machineId: fake.connection.id })
+      return fake.connection.ensureMaster(signal)
+    },
+  }
+  const provisioner = createRemoteDaemonProvisioner({ ...options(connection, async () => defaultRuntime), managedFresh: true, log })
+  await provisioner.deploy()
+  linkDown = true
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  linkDown = false
+  await provisioner.deploy()
+  linkDown = true
+  await expect(provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+
+  expect(log.lines.map(({ message }) => message)).toEqual([
+    "Deployed the Tend daemon to dev-brian in 0 ms.",
+    "The Tend daemon deploy to dev-brian stopped after 0 ms.",
+    "Reconnected the Tend daemon to dev-brian in 0 ms.",
+    "The Tend daemon deploy to dev-brian stopped after 0 ms.",
+  ])
+})
+
 test("a deploy asked for while Tend is switching builds is refused before it touches the machine", async () => {
   const { fake } = freshManagedFixture()
   let lease = true

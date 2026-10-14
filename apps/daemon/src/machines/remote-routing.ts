@@ -30,7 +30,7 @@ import {
 } from "../sessions/session-mail"
 import { INSTALLATION_PROCEDURE_TARGETS, createInstallationArchiveCache, installationSessionOwner, mergeInstallationHostListings, mergeInstallationDeleteArchivedAnswers, type InstallationArchiveOwner, type InstallationView } from "../../../../packages/protocol/src/installation-view"
 import type { ActionTool, AdmitRemoteAgentAction } from "../stations/station-hosting"
-import { reporterOf, type Report } from "../runtime/report"
+import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { decodeStationActions, remoteAgentActionTools, STATION_ACTIONS_PROCEDURE } from "./remote-action-listings"
 import type { AttachCommand } from "../../../../packages/tend/src/index"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -323,6 +323,14 @@ export const createRemoteProcedureRouter = (options: {
   const archivedOwners = new Map<string, readonly InstallationArchiveOwner[]>()
   const archives = createInstallationArchiveCache()
   const report = reporterOf(options.report)
+  const discoveryStates = new Map<string, StateReport>()
+  const discoveryState = (machineId: string): StateReport => {
+    const known = discoveryStates.get(machineId)
+    if (known !== undefined) return known
+    const state = reportOnChange(report)
+    discoveryStates.set(machineId, state)
+    return state
+  }
   let collectArchived:
     | ((
         input: unknown,
@@ -838,7 +846,7 @@ export const createRemoteProcedureRouter = (options: {
         const candidates = await Promise.all(options.remote.machineIds().map(async machineId => {
           const client = options.remote.clientForMachine(machineId)
           if (client === undefined) {
-            report("[tend] remote action discovery omitted an unavailable machine.", { machineId })
+            discoveryState(machineId).note("[tend] remote action discovery omitted an unavailable machine.", { machineId })
             return []
           }
           try {
@@ -852,9 +860,10 @@ export const createRemoteProcedureRouter = (options: {
               return owner.kind === "machine" && owner.machineId === machineId
             })
             const stationFor = new Map(listings.map(listing => [listing.operation, listing.station]))
+            discoveryState(machineId).settled()
             return remoteAgentActionTools(catalogue, listings).map(tool => ({ tool, machineId, stationId: stationFor.get(tool.name)! }))
           } catch {
-            if (!execution.signal?.aborted) report("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
+            if (!execution.signal?.aborted) discoveryState(machineId).note("[tend] remote action discovery could not read a machine's catalogue.", { machineId })
             return []
           }
         }))
