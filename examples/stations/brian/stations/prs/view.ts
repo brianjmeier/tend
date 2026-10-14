@@ -2,7 +2,7 @@ import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
-import { myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
+import { commentedBy, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
@@ -104,6 +104,7 @@ const CI: readonly GateRule[] = [
 ]
 const REVIEW: readonly GateRule[] = [
   gate("bad", (gh) => gh.hasChangesRequested, () => "changes requested"),
+  gate("bad", (gh) => gh.commentedReviewsAtHead.length > 0, () => "review comments"),
   gate("bad", (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, threadsReason),
   gate("warn", hasStaleChangeRequest, rereviewWaitReason),
   gate("ok", (gh) => gh.isApproved, () => "approved"),
@@ -137,6 +138,7 @@ const NEXT: Next[] = [
   { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${rebaseTarget(pr)}` },
   { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
   { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byClause(pr.gh.changesRequestedAtHeadBy)}` },
+  { tone: "bad",  gate: "review", holds: (gh) => gh.commentedReviewsAtHead.length > 0,  says: (pr) => `review comments${byClause(commentedBy(pr.gh))}` },
   { tone: "bad",  gate: "review", holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
   { tone: "warn", gate: "review", holds: hasStaleChangeRequest,                        says: (pr) => rereviewWaitReason(pr.gh) },
   { tone: "warn", gate: "review", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },

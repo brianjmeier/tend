@@ -45,6 +45,13 @@ describe("the fix brief", () => {
 		expect(brief.endsWith("\n@brian says: keep the migration in one commit")).toBe(true);
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("says:");
 	});
+
+	test("a review that only commented is named with who left it, as changes to address", () => {
+		const head = "3260".padEnd(40, "0");
+		const brief = fixBrief(pull({ number: 3260, author: ME, head, recordedReviews: [{ id: "c1", head, by: "reviewer-alpha", state: "COMMENTED", body: "What about retries?" }] }), DEV, FLAKY_TICKETS);
+		expect(brief).toContain("- @reviewer-alpha reviewed without approving or requesting changes; treat their comments as requested changes and address them.");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("without approving");
+	});
 });
 
 describe("the review brief", () => {

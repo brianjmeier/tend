@@ -149,6 +149,7 @@ const nodeOf = (side: Side): PullNode => ({
   myVerdicts: { nodes: side.myVerdict === null || side.myReviewAt === null ? [] : [{ commit: { oid: side.myReviewAt }, state: side.myVerdict }] },
   botReviews: { nodes: [] },
   latestReviews: { pageInfo: { hasNextPage: false }, nodes: side.hasChangeRequestAtHead ? [{ id: `change-${side.head}`, author: { login: THEM }, state: "CHANGES_REQUESTED", commit: { oid: side.head }, submittedAt: iso(COMMITTED_AT + 2 * MINUTE_MS) }] : [] },
+  reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: side.hasChangeRequestAtHead ? [{ id: `change-${side.head}`, author: { __typename: "User", login: THEM }, state: "CHANGES_REQUESTED", body: "", commit: { oid: side.head } }] : [] },
   comments: { pageInfo: { hasPreviousPage: false }, nodes: [
     ...(side.claimBy === null ? [] : [{ id: `claim-${side.claimBy}-${side.head}`, author: { login: side.claimBy }, body: `<!-- ${side.claimBy === ME ? "tend" : "prra"}:claim head=${side.head} -->`, createdAt: iso(NOW - 10 * MINUTE_MS) }]),
     ...(side.isRereviewAsked ? [{ id: `ask-${side.head}`, author: { login: side.author }, body: `@${ME} re-review please`, createdAt: iso(MY_REVIEWED_AT + MINUTE_MS) }] : []),

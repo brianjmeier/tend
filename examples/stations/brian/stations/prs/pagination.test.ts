@@ -7,7 +7,7 @@ import type { PullNode } from "./facts"
 
 const comments = Array.from({ length: 143 }, (_, index) => ({ id: `comment-${index}`, at: Date.parse(NOW) - (143 - index) * 1_000 }))
 const requests = Array.from({ length: 137 }, (_, index) => ({ id: `request-${index}`, at: Date.parse(NOW) - (137 - index) * 1_000 }))
-const changes = Array.from({ length: 125 }, (_, index) => ({ id: `review-${index}`, by: "reviewer-alpha" }))
+const changes = Array.from({ length: 125 }, (_, index) => ({ id: `review-${index}`, by: `changer-${index}` }))
 const threads = Array.from({ length: 121 }, (_, index) => ({ id: `thread-${index}`, lastId: `reply-${index}`, by: "reviewer-alpha" }))
 const reviewers = [ME, ...Array.from({ length: 24 }, (_, index) => `reviewer-${index}`)]
 

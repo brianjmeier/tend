@@ -435,6 +435,8 @@ describe("the Next line on Brian's own PR: the first failing gate, named, and it
 		["CI failing", { ci: "failing", failingChecks: ["ADR Approval Gate", "typecheck", "unit"] }, "CI · failing"],
 		["a change request names who asked", { changesRequestedBy: ["reviewer-alpha"] }, "Review · changes requested by @reviewer-alpha"],
 		["a change request from the review bot names it", { reviewBot: "changesRequested" }, "Review · changes requested by @coderabbitai"],
+		["a commented review names who left it, before threads", { recordedReviews: [{ id: "c1", head: headOf(1), by: "reviewer-beta", state: "COMMENTED", body: "" }, { id: "c2", head: headOf(1), by: "reviewer-beta", state: "COMMENTED", body: "" }], threads: [{ by: "reviewer-alpha" }] }, "Review · review comments by @reviewer-beta"],
+		["a bot's commented review without a P1 or P2 badge is not one", { recordedReviews: [{ id: "c1", head: headOf(1), by: "coderabbitai", state: "COMMENTED", body: "P3 Badge nit", isBot: true }] }, "Review · waiting for approval"],
 		["threads awaiting him", { threads: [{ by: "reviewer-alpha" }, { by: "reviewer-beta" }] }, "Review · answer 2 threads"],
 		["not yet approved", {}, "Review · waiting for approval"],
 		["queued", { isApproved: true, isQueued: true }, "Merge · in the merge queue"],

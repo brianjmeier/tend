@@ -57,6 +57,47 @@ test("a standalone PR comment older than my current head is not new fix work", a
   expect(idsOf(tend).assigned).toEqual([])
 })
 
+const commented = (over: { id: string; by: string; isBot?: boolean; body?: string; head?: string }) => ({ head, body: "", state: "COMMENTED" as const, ...over })
+
+test("a review that only comments at my head, from a person other than me, is owed a fix like requested changes and says so on the row", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", recordedReviews: [commented({ id: "review-c1", by: "reviewer-alpha", body: "Have you considered the empty case?" })] }] })
+  await tend.tick()
+  expect(idsOf(tend).outstanding.map((entry) => [entry.id, entry.reason])).toEqual([["comment-review:review-c1", "review comments to address"]])
+  expect(tend.seen()[0]).toMatchObject({ plate: "needsYou", press: "Fix", headline: "review comments by @reviewer-alpha", next: "Review · review comments by @reviewer-alpha" })
+  expect(tend.seen()[0]!.gates?.review).toBe("bad")
+})
+
+test("a bot's commented review is owed only when it carries a P1 or P2 badge", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", recordedReviews: [
+    commented({ id: "bot-p1", by: "chatgpt-codex-connector", isBot: true, body: "![P1 Badge](https://img.shields.io/badge/P1-orange) Guard the empty list" }),
+    commented({ id: "bot-p2", by: "coderabbitai", isBot: true, body: "**P2-medium** the retry never backs off" }),
+    commented({ id: "bot-p3", by: "coderabbitai", isBot: true, body: "![P3 Badge](https://img.shields.io/badge/P3-yellow) a nit" }),
+    commented({ id: "bot-plain", by: "coderabbitai", isBot: true, body: "Actionable comments posted: 0" }),
+  ] }] })
+  await tend.tick()
+  expect(idsOf(tend).outstanding.map((entry) => entry.id)).toEqual(["comment-review:bot-p1", "comment-review:bot-p2"])
+})
+
+test("my own commented review, and one at an older head, owe nothing", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", recordedReviews: [
+    commented({ id: "mine", by: ME }),
+    commented({ id: "older", by: "reviewer-alpha", head: nextHead }),
+  ] }] })
+  await tend.tick()
+  expect(idsOf(tend).outstanding).toEqual([])
+  expect(tend.seen()[0]!.gates?.review).not.toBe("bad")
+})
+
+test("a later commented review by the same reviewer does not hide their earlier change request", async () => {
+  const at = (minutes: number) => new Date(now - minutes * 60_000).toISOString()
+  const change = { id: "alice-change", author: { login: "alice" }, state: "CHANGES_REQUESTED" as const, body: "Please split this.", commit: { oid: head }, submittedAt: at(10) }
+  const comment = { id: "alice-comment", author: { login: "alice" }, state: "COMMENTED" as const, body: "One more thing.", commit: { oid: head }, submittedAt: at(5) }
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead" }] }, { reviewConnections: new Map([[n, { latestReviews: [comment], reviews: [change, comment] }]]) })
+  await tend.tick()
+  expect(idsOf(tend).outstanding.map((entry) => entry.id)).toEqual(["change:alice-change", "comment-review:alice-comment"])
+  expect(tend.seen()[0]).toMatchObject({ headline: "changes requested by @alice", then: expect.arrayContaining(["Review · review comments by @alice"]) })
+})
+
 test("a question after Push stays with the held assignment until the worker can finish", async () => {
   const tend = await tendOf({ prs: [{ number: n, author: ME, remembered: { selfReviewedAtHead: true }, ci: "failing", reviewBot: "reviewedHead" }] })
   await tend.press.fix(n)

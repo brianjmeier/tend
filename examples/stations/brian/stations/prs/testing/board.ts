@@ -1,5 +1,5 @@
 
-import { rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
+import { owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { ATTENTION_ORDER, builtTicketsOf, projectIndexOf, type Attention } from "../lib/inbox"
@@ -75,6 +75,9 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
     changesRequestedAtHeadBy: [...changesRequestedAtHeadBy, ...(pull.changeRequestsAtHead ?? []).map((review) => loginOf(review.by, dev))],
     changeRequestsAtHead: [...(pull.changesRequestedBy ?? []).map((login, index) => ({ id: `${pull.number}-change-${head}-${index}`, by: loginOf(login, dev) })), ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, by: loginOf(review.by, dev) })), ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, by: world.reviewBot ?? "coderabbitai" }] : [])],
     standaloneReviewCommentsAtHead,
+    commentedReviewsAtHead: (pull.recordedReviews ?? [])
+      .filter((review) => owesCommentedReview({ state: review.state, head: review.head, by: loginOf(review.by, dev), byBot: review.isBot === true, body: review.body }, head, author, dev))
+      .map((review) => ({ id: review.id, by: loginOf(review.by, dev) })),
     changesRequestedAtOlderHeadBy,
     reviewAsks,
     heldReplyAsks: heldNoticeAt === undefined ? [] : reviewAsks.filter((ask) => ask.createdAt > heldNoticeAt),

@@ -23,7 +23,7 @@ test("native identities distinguish changes, thread replies and queue removals o
 	const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
 	const first = factsOf(node, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
 	const later = factsOf({ ...node,
-		latestReviews: { ...node.latestReviews, nodes: node.latestReviews.nodes.map((review) => review.state === "CHANGES_REQUESTED" ? { ...review, id: "new-review" } : review) },
+		reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => review.state === "CHANGES_REQUESTED" ? { ...review, id: "new-review" } : review) },
 		reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { ...thread.latest, nodes: thread.latest.nodes.map((comment) => ({ ...comment, id: "new-comment" })) } })) },
 		queueEvents: { ...node.queueEvents, nodes: node.queueEvents.nodes.map((event) => ({ ...event, id: "new-removal" })) },
 	}, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") });
@@ -67,7 +67,9 @@ test("an unidentifiable current review or unresolved thread fails the source rea
   const world = { prs: [{ number: 3667, changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha" }] }] };
   const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
   const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
-  expect(() => factsOf({ ...node, latestReviews: { ...node.latestReviews, nodes: node.latestReviews.nodes.map((review) => ({ ...review, id: "" })) } }, who)).toThrow(/review identity/i);
+  expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => ({ ...review, id: "" })) } }, who)).toThrow(/review identity/i);
+  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, state: "COMMENTED" as const, body: "", commit: { oid: node.headRefOid } };
+  expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: [commented] } }, who)).toThrow(/review identity/i);
   expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [] } })) } }, who)).toThrow(/thread identity/i);
 });
 
@@ -78,5 +80,6 @@ test("an incomplete relevant identity window fails closed rather than forgetting
 	expect(() => factsOf({ ...node, reviewRequestEvents: { ...node.reviewRequestEvents, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review request/i);
 	expect(() => factsOf({ ...node, reviewRequests: { ...node.reviewRequests, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review request/i);
 	expect(() => factsOf({ ...node, latestReviews: { ...node.latestReviews, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review identity/i);
+	expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, pageInfo: { hasPreviousPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*review history/i);
 	expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, pageInfo: { hasNextPage: true } } }, { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") })).toThrow(/incomplete.*thread/i);
 });

@@ -1,5 +1,5 @@
 
-import type { PullNode } from "../facts"
+import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session } from "../memory"
 import { askIsDrawn } from "../ask-board"
@@ -45,6 +45,18 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
   const myReviewedAt = pull.myReviewSubmittedAt ?? committedAt + (pull.myReviewAt === head ? MINUTE_MS : -MINUTE_MS)
   const ci = pull.ci ?? "green"
   const botReviewedAt = pull.reviewBot === "reviewedHead" ? head : pull.reviewBot === "reviewedOlderHead" ? OLDER_HEAD : null
+  const headChanges: LatestReview[] = [
+    ...changeRequestsOf(pull.changesRequestedBy, head, dev, pull.number),
+    ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: iso(committedAt + 2 * MINUTE_MS) })),
+  ]
+  const olderChanges = changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev, pull.number)
+  const laterReviews: LatestReview[] = [
+    ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
+    ...(pull.myReviewAt === undefined ? [] : [{ id: `${pull.number}-my-review-${pull.myReviewAt}`, author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
+    ...(pull.recordedReviews ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: review.state, body: review.body, commit: { oid: review.head }, submittedAt: iso(now) })),
+    ...claimReviewsOf(pull, head, dev, fixtureNow),
+  ]
+  const bots = new Set([bot, ...(pull.recordedReviews ?? []).filter((review) => review.isBot === true).map((review) => review.by)])
   return {
     number: pull.number,
     title: pull.title ?? `PR ${pull.number}`,
@@ -70,15 +82,8 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     myReviews: { nodes: pull.myReviewAt === undefined ? [] : [{ commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }] },
     myVerdicts: { nodes: pull.myVerdictAt === undefined ? [] : [{ commit: { oid: pull.myVerdictAt }, state: myVerdictStateOf(pull) }] },
     botReviews: { nodes: botReviewedAt === null ? [] : [{ commit: { oid: botReviewedAt } }] },
-    latestReviews: { pageInfo: { hasNextPage: false }, nodes: [
-      ...changeRequestsOf(pull.changesRequestedBy, head, dev, pull.number),
-      ...(pull.changeRequestsAtHead ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: iso(committedAt + 2 * MINUTE_MS) })),
-      ...changeRequestsOf(pull.changesRequestedAtOlderHeadBy, OLDER_HEAD, dev, pull.number),
-      ...(pull.reviewBot === "changesRequested" ? [{ id: `${pull.number}-bot-change-${head}`, author: { login: bot }, state: "CHANGES_REQUESTED" as const, commit: { oid: head }, submittedAt: null }] : []),
-      ...(pull.myReviewAt === undefined ? [] : [{ id: `${pull.number}-my-review-${pull.myReviewAt}`, author: { login: dev }, state: "COMMENTED" as const, commit: { oid: pull.myReviewAt }, submittedAt: iso(myReviewedAt) }]),
-      ...(pull.recordedReviews ?? []).map((review) => ({ id: review.id, author: { login: loginOf(review.by, dev) }, state: review.state, body: review.body, commit: { oid: review.head }, submittedAt: iso(now) })),
-      ...claimReviewsOf(pull, head, dev, fixtureNow),
-    ] },
+    latestReviews: { pageInfo: { hasNextPage: false }, nodes: [...headChanges, ...olderChanges, ...laterReviews] },
+    reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [...olderChanges, ...headChanges, ...laterReviews].map(historyOf(bots)) },
     comments: { pageInfo: { hasPreviousPage: false }, nodes: [
       ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
       ...claimCommentsOf(pull, head, dev, fixtureNow),
@@ -97,6 +102,15 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     },
   }
 }
+
+type LatestReview = PullNode["latestReviews"]["nodes"][number]
+const historyOf = (bots: ReadonlySet<string>) => (review: LatestReview): HistoryReview => ({
+  id: review.id,
+  author: review.author === null ? null : { __typename: bots.has(review.author.login) ? "Bot" : "User", login: review.author.login },
+  state: review.state,
+  body: review.body ?? "",
+  commit: review.commit,
+})
 
 const cursorOf = (value: unknown, total: number): number => {
   if (value === null) return 0
@@ -121,6 +135,7 @@ const pageNode = (node: PullNode): PullNode => ({
   reviewRequestEvents: lastPage(node.reviewRequestEvents.nodes, null, 100),
   reviewRequests: firstPage(node.reviewRequests.nodes, null, 20),
   latestReviews: firstPage(node.latestReviews.nodes, null, 100),
+  reviewHistory: lastPage(node.reviewHistory.nodes, null, 100),
   reviewThreads: firstPage(node.reviewThreads.nodes, null, 100),
   labels: firstPage(node.labels.nodes, null, 20),
 })
@@ -131,6 +146,7 @@ const nestedPageOf = (node: PullNode, variables: Record<string, unknown>) => ({
   ...(variables.withEvents === true ? { reviewRequestEvents: lastPage(node.reviewRequestEvents.nodes, variables.eventsBefore, 100) } : {}),
   ...(variables.withRequests === true ? { reviewRequests: firstPage(node.reviewRequests.nodes, variables.requestsAfter, 20) } : {}),
   ...(variables.withReviews === true ? { latestReviews: firstPage(node.latestReviews.nodes, variables.reviewsAfter, 100) } : {}),
+  ...(variables.withHistory === true ? { reviewHistory: lastPage(node.reviewHistory.nodes, variables.historyBefore, 100) } : {}),
   ...(variables.withThreads === true ? { reviewThreads: firstPage(node.reviewThreads.nodes, variables.threadsAfter, 100) } : {}),
   ...(variables.withLabels === true ? { labels: firstPage(node.labels.nodes, variables.labelsAfter, 20) } : {}),
 })
@@ -341,6 +357,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         ...node.latestReviews,
         nodes: selectsFullHistory ? fixture.reviews : fixture.latestReviews,
       },
+      reviewHistory: { ...node.reviewHistory, nodes: fixture.reviews.map(historyOf(new Set())) },
     }
   }
   const io: Io = {

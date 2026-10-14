@@ -140,7 +140,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   retrospective to read a week later.
   - **fix** (Fixing): caught up · mine · open, or a watched draft one position
     behind a main-based parent that has merged and whose base is now main · unclaimed · owes a fix (a conflict, red
-    CI, a change request at this head, a queue drop, a thread awaiting the author — a
+    CI, a change request at this head, a review at this head that only commented
+    — from a person other than me, or from a bot with a P1/P2 badge — a queue
+    drop, a thread awaiting the author — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at
     this head by any lane but self-review (or CI turned red, main moved into a conflict, or new blocking
@@ -154,6 +156,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     A promoted draft is rebased onto main; only a pushed report triggers the
     station's undraft. Other drafts stay outside Fixing.
     What a fix owes is named by GitHub's own identities (`change:<review>`,
+    `comment-review:<review>`,
     `thread:<thread>:<last comment>`, `ci:<head>`, `conflict:<base head>`,
     `promotion:<occurrence>`, `drop:<event>`, in `policy.ts`); a fix report
     discharges the ones its assignment captured, in the work ledger that

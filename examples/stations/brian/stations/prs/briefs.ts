@@ -1,6 +1,6 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
-import { isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
+import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
 
@@ -102,6 +102,7 @@ export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets, revie
     pr.gh.dequeued !== null && ejectedBrief(pr, pr.gh.dequeued, flaky),
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
+    pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,
     threadsOwed > 0 && `- ${threadsOwed} review threads await your reply.`,
     `- Reply in every review thread you address; do not resolve human threads (resolve bot threads you fully addressed).`,
     review !== null && reviewForAuthor(pr, review),

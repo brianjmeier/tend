@@ -45,6 +45,7 @@ const owedKey = (gh: GitHubFacts) => JSON.stringify([
   gh.hasConflicts, gh.baseHead, gh.isCiFailing, gh.isCiGreen,
   gh.changeRequestsAtHead.map((review) => review.id),
   gh.standaloneReviewCommentsAtHead.map((comment) => comment.id),
+  gh.commentedReviewsAtHead.map((review) => review.id),
   gh.threads.map((thread) => [thread.id, thread.lastId, thread.isResolved, thread.lastBy]),
   gh.reviewAsks.map((ask) => ask.id), gh.heldReplyAsks.map((ask) => ask.id),
   gh.dequeued?.id ?? null, gh.isDraft, gh.baseRef, gh.promoteFrom, gh.promoteOccurrence,
@@ -96,7 +97,7 @@ export const withParents = (facts: GitHubFacts[], memories: Map<number, Memory>,
 }
 
 type Page = { rateLimit?: { cost: number; remaining: number; limit: number; resetAt: string }; repository: { pullRequests: { pageInfo: { hasNextPage: boolean; endCursor: string }; nodes: PullNode[] } } }
-type NestedNode = Pick<PullNode, "number" | "headRefOid"> & Partial<Pick<PullNode, "comments" | "reviewRequestEvents" | "reviewRequests" | "latestReviews" | "reviewThreads" | "labels">>
+type NestedNode = Pick<PullNode, "number" | "headRefOid"> & Partial<Pick<PullNode, "comments" | "reviewRequestEvents" | "reviewRequests" | "latestReviews" | "reviewHistory" | "reviewThreads" | "labels">>
 type NestedPage = { rateLimit?: Page["rateLimit"]; repository: { pullRequest: NestedNode | null } }
 const pageCursor = (hasMore: boolean, cursor: string | null | undefined, number: number, name: string): string | null => {
   if (!hasMore) return null
@@ -314,17 +315,18 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const eventsBefore = pageCursor(current.reviewRequestEvents.pageInfo.hasPreviousPage, current.reviewRequestEvents.pageInfo.startCursor, node.number, "review requests")
         const requestsAfter = pageCursor(current.reviewRequests.pageInfo.hasNextPage, current.reviewRequests.pageInfo.endCursor, node.number, "requested reviewers")
         const reviewsAfter = pageCursor(current.latestReviews.pageInfo.hasNextPage, current.latestReviews.pageInfo.endCursor, node.number, "reviews")
+        const historyBefore = pageCursor(current.reviewHistory.pageInfo.hasPreviousPage, current.reviewHistory.pageInfo.startCursor, node.number, "review history")
         const threadsAfter = pageCursor(current.reviewThreads.pageInfo.hasNextPage, current.reviewThreads.pageInfo.endCursor, node.number, "threads")
         const labelsAfter = pageCursor(current.labels.pageInfo.hasNextPage, current.labels.pageInfo.endCursor, node.number, "labels")
-        if ([commentsBefore, eventsBefore, requestsAfter, reviewsAfter, threadsAfter, labelsAfter].every((cursor) => cursor === null)) return current
-        const cursorKey = JSON.stringify([commentsBefore, eventsBefore, requestsAfter, reviewsAfter, threadsAfter, labelsAfter])
+        if ([commentsBefore, eventsBefore, requestsAfter, reviewsAfter, historyBefore, threadsAfter, labelsAfter].every((cursor) => cursor === null)) return current
+        const cursorKey = JSON.stringify([commentsBefore, eventsBefore, requestsAfter, reviewsAfter, historyBefore, threadsAfter, labelsAfter])
         if (seenCursors.has(cursorKey)) throw new Error(`PR #${node.number} has a cyclic nested cursor`)
         seenCursors.add(cursorKey)
         const page = (await io.github.graphql(NESTED_QUERY, {
           owner: io.settings.owner, name: io.settings.repo, number: node.number,
-          commentsBefore, eventsBefore, requestsAfter, reviewsAfter, threadsAfter, labelsAfter,
+          commentsBefore, eventsBefore, requestsAfter, reviewsAfter, historyBefore, threadsAfter, labelsAfter,
           withComments: commentsBefore !== null, withEvents: eventsBefore !== null, withRequests: requestsAfter !== null,
-          withReviews: reviewsAfter !== null, withThreads: threadsAfter !== null, withLabels: labelsAfter !== null,
+          withReviews: reviewsAfter !== null, withHistory: historyBefore !== null, withThreads: threadsAfter !== null, withLabels: labelsAfter !== null,
         })) as NestedPage
         account(page)
         const continued = page.repository.pullRequest
@@ -335,6 +337,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           reviewRequestEvents: eventsBefore === null ? current.reviewRequestEvents : olderPage(current.reviewRequestEvents, continued.reviewRequestEvents, eventsBefore, node.number, "review requests"),
           reviewRequests: requestsAfter === null ? current.reviewRequests : newerPage(current.reviewRequests, continued.reviewRequests, requestsAfter, node.number, "requested reviewers"),
           latestReviews: reviewsAfter === null ? current.latestReviews : newerPage(current.latestReviews, continued.latestReviews, reviewsAfter, node.number, "reviews"),
+          reviewHistory: historyBefore === null ? current.reviewHistory : olderPage(current.reviewHistory, continued.reviewHistory, historyBefore, node.number, "review history"),
           reviewThreads: threadsAfter === null ? current.reviewThreads : newerPage(current.reviewThreads, continued.reviewThreads, threadsAfter, node.number, "threads"),
           labels: labelsAfter === null ? current.labels : newerPage(current.labels, continued.labels, labelsAfter, node.number, "labels"),
         }
