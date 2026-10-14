@@ -10,7 +10,7 @@ import { factsOf } from "./testing/board";
 import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: instruction === null ? null : { text: instruction, by: "user" } }, parent: null, providerWallUntil: 0 });
+const pull = (given: Pull, instruction: string | null = null, by: "user" | "agent" = "user"): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: instruction === null ? null : { text: instruction, by } }, parent: null, providerWallUntil: 0 });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
@@ -40,9 +40,9 @@ describe("the fix brief", () => {
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
 	});
 
-	test("the person's words ride at the end under their login", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV, FLAKY_TICKETS);
-		expect(brief.endsWith("\n@brian says: keep the migration in one commit")).toBe(true);
+	test("the person's own words are not the station's brief; words left for him by the station ride at the end under his login", () => {
+		expect(fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV, FLAKY_TICKETS)).not.toContain("keep the migration in one commit");
+		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", "agent"), DEV, FLAKY_TICKETS).endsWith("\n@brian says: Rebase #3260 onto origin/main")).toBe(true);
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("says:");
 	});
 
@@ -67,11 +67,11 @@ describe("the review brief", () => {
 		expect(brief).not.toContain("needsBrian");
 	});
 
-	test("the verdict is approve or request changes, never comment, and the person's words ride at the end under their login", () => {
+	test("the verdict is approve or request changes, never comment, and the person's own words are not the station's brief", () => {
 		const brief = reviewBrief(pull({ number: 7, requestedReviewers: [ME], isAdr: true }, "the deadline field is the risky part"), DEV);
 		expect(brief).toContain("`verdict` (APPROVE | REQUEST_CHANGES)");
 		expect(brief).not.toContain("COMMENT");
-		expect(brief.endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
+		expect(brief).not.toContain("the deadline field is the risky part");
 	});
 
 	test("a re-review after the head moved carries the judgment and the review's landing again, deciding afresh", () => {
@@ -107,8 +107,8 @@ describe("the self-review brief", () => {
 		expect(brief).toContain("The last self-review, at head aaaaaaa, asked for these changes; check each one at this head:\n- the parser needs its guard\n- the retry has no ceiling");
 	});
 
-	test("the person's words ride at the end under their login", () => {
-		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV, null).endsWith("\n@brian says: the deadline field is the risky part")).toBe(true);
+	test("the person's own words are not the station's brief", () => {
+		expect(selfReviewBrief(pull({ number: 7, author: ME }, "the deadline field is the risky part"), DEV, null)).not.toContain("the deadline field is the risky part");
 	});
 });
 

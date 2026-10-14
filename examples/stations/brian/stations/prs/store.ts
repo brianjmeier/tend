@@ -754,7 +754,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       const binding = pr.memory.bindings.fix
       const assignment = binding === undefined ? undefined : core.read().engine.assignments.find((entry) => entry.id === binding.assignmentId && entry.status === "assigned")
       if (binding === undefined || assignment === undefined) throw new Error(`#${pr.gh.number}'s fixer has no current assignment to carry the guided pick.`)
-      const outcome = await startWorker(withoutFixer, "fix", io, guidedBrief(pr, question.text, option, option.guidance), fresh(), { kind: "assignment", assignment }, launch)
+      const outcome = await startWorker(withoutFixer, "fix", io, guidedBrief(pr, question.text, option, option.guidance), null, fresh(), { kind: "assignment", assignment }, launch)
       if (outcome.kind !== "started") throw new Error(`The cheaper session for #${pr.gh.number} did not start.`)
       await changeGuided((runs) => { runs.set(pr.gh.number, { fixer, cheapId: outcome.session.id, label: option.label }) })
       await core.update(pr.gh.number, (memory) => bindExecution({ ...remember(memory, outcome, "fix"), question: null }, "fix", assignment, outcome.session, binding.phase))
@@ -923,7 +923,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const fixConflict = (pr: PullRequest, words: string, caller: CallerKind) => {
     if (caller === "agent" && pr.gh.isAdr) throw new Error(`#${pr.gh.number} conflicts on rebase; only a person may start a fixer on an ADR, so none started.`)
-    return core.actions.press(pr.gh.number, "fix", saidOf(words, caller), { asks: true })
+    return core.actions.press(pr.gh.number, "fix", { text: words, by: "agent" }, { asks: true })
   }
 
   const movedTo = (n: number, head: Head) => core.amend(n, (item) => ({ ...item, gh: { ...item.gh, head } }))

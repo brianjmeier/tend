@@ -3,7 +3,7 @@ import { startWorker, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
 import type { Execution } from "./lib/lanes/bridge"
 import type { Filed } from "./lib/lanes/store"
 import type { Ask } from "./lib/asks"
-import { branchOf, buildBrief, personsInstruction, specBrief } from "./briefs"
+import { branchOf, buildBrief, specBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
 import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
@@ -49,12 +49,7 @@ export const specLane: Lane = {
   switch: "speccing",
   needsWorker: true,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowed],
-  work: async (subject, io, handoff, execution) => {
-    const started = await startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] })
-    const instruction = personsInstruction(subject)
-    if (started.kind === "started" && instruction !== null) await io.workers.relay(started.session, instruction)
-    return started
-  },
+  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
 
 export const startLane: Lane = {

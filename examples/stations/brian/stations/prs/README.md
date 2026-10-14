@@ -93,8 +93,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   `held-reply` lane (no worker), itself marked. New commits under a held
   review re-review the diff since (`rereviewBrief`, the one Post gives a
   moved head), and a second hold's comment says it read the new commits;
-  no brief carries a name — it says "a person", and Brian's
-  words ride at the end as `@<settings.me> says:`. A hold also names
+  no brief carries a name — it says "a person". The brief is the station's
+  turn: Brian's own words (and words the PRs lead relays for him, marked
+  `(via PRs lead)`) follow it as his own turn, relayed with their recall;
+  words the station phrased for him (a conflicting Rebase or Squash) ride at
+  the brief's end as `@<settings.me> says:`. A hold also names
   `heldFor` — which of the judgment's seven reasons it is for, by the names in
   `HELD_FOR` (`reaches-someone` · `bigger-than-ask` · `disagree` ·
   `evidence-thin` · `ci-pending` · `first-time` · `question-open`) — and is drawn before it is

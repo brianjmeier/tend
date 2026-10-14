@@ -1,7 +1,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { REBASED_HEAD, SQUASHED_HEAD, tendOf, type Tend } from "./testing/tend";
+import { firstBriefing, REBASED_HEAD, SQUASHED_HEAD, tendOf, type Tend } from "./testing/tend";
 import { ME, type World, type WorldPull } from "./testing/world";
 
 const LAUNCH_HEAD = "3e080d219a76334fc613d9568604422b8d9dc939";
@@ -27,6 +27,11 @@ const reviewedBefore = (state: "resting" | "archived", over: Partial<WorldPull> 
 const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
 const posted = (tend: Tend) => tend.happened.filter((event) => event.kind === "posted");
+const hearsAfterBrief = (tend: Tend, words: string) => {
+	const { started: brief, next } = firstBriefing(tend);
+	expect(brief.goal).not.toContain(words);
+	expect(next).toEqual({ kind: "spoken", session: brief.session, words, from: "user" });
+};
 const row = (tend: Tend, number: number) => {
 	const seen = tend.seen().find((candidate) => candidate.number === number);
 	if (seen === undefined) throw new Error(`#${number} is not on the page.`);
@@ -100,11 +105,11 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		expect((await tend.remembered(3462)).session).toBe("sess-old");
 	});
 
-	test("Brian's words on a fresh Review ride the brief", async () => {
+	test("Brian's words on a fresh Review follow its brief as his own turn", async () => {
 		const tend = await standing({ prs: [theirs({ head: REVIEWED_HEAD })] });
 		await tend.press.review(3462, "the migration is the risky part");
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: the migration is the risky part");
+		hearsAfterBrief(tend, "the migration is the risky part");
 	});
 
 	test("Review with words starts a reviewer even when GitHub did not ask Brian", async () => {
@@ -112,7 +117,7 @@ describe("Review on a PR a session of ours already reviewed", () => {
 		await tend.press.review(3462, "review this anyway");
 		await tend.tick();
 		expect(started(tend)).toMatchObject([{ pr: 3462, session: "sess-1" }]);
-		expect(started(tend)[0]!.goal).toContain("@brian says: review this anyway");
+		hearsAfterBrief(tend, "review this anyway");
 		expect(row(tend, 3462)).toMatchObject({ plate: "working", headline: "reviewing" });
 	});
 
@@ -272,12 +277,12 @@ describe("a reviewer that has returned may still revise its draft", () => {
 });
 
 describe("what Brian types reaches the worker", () => {
-	test("Fix with words on a PR that owes nothing is its own work: the row shows the fixer and its brief carries the words", async () => {
+	test("Fix with words on a PR that owes nothing is its own work: the row shows the fixer, and the words follow its brief as his own turn", async () => {
 		const tend = await standing({ prs: [mine()] });
 		await tend.press.fix(3462, "rebase first, then squash the fixups");
 		expect((await tend.remembered(3462)).instructions).toEqual(["rebase first, then squash the fixups"]);
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
+		hearsAfterBrief(tend, "rebase first, then squash the fixups");
 		expect(row(tend, 3462)).toMatchObject({ plate: "working" });
 	});
 
@@ -291,14 +296,14 @@ describe("what Brian types reaches the worker", () => {
 		await tend.refresh();
 		await tend.press.fix(3462);
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
+		hearsAfterBrief(tend, "rebase first, then squash the fixups");
 	});
 
 	test("Fix with words on his draft starts its fixer", async () => {
 		const tend = await standing({ prs: [mine({ isDraft: true })] });
 		await tend.press.fix(3462, "rebase first, then squash the fixups");
 		await tend.tick();
-		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
+		hearsAfterBrief(tend, "rebase first, then squash the fixups");
 	});
 
 	test("Send twice on a PR that owes nothing starts nothing", async () => {
@@ -370,7 +375,7 @@ describe("what Brian types reaches the worker", () => {
 		expect(started(tend)).toEqual([]);
 		expect((await tend.remembered(3462)).instructions).toEqual(["what did you leave in the worktree?"]);
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: what did you leave in the worktree?");
+		hearsAfterBrief(tend, "what did you leave in the worktree?");
 	});
 });
 
@@ -383,7 +388,7 @@ describe("a Review that cannot start yet still keeps Brian's words", () => {
 		expect((await tend.remembered(3462)).instructions).toEqual(["is the schema change backward compatible?"]);
 		tend.github(3462, { isDraft: false });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: is the schema change backward compatible?");
+		hearsAfterBrief(tend, "is the schema change backward compatible?");
 	});
 });
 
@@ -413,7 +418,7 @@ describe("Fix on a child whose parent still owes a fix", () => {
 		expect(row(tend, 2)).toMatchObject({ plate: "working", headline: "Pending fix · waiting for its parent" });
 		tend.github(1, { ci: "green" });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto b/1 once it is green");
+		hearsAfterBrief(tend, "rebase onto b/1 once it is green");
 	});
 
 	test("Stop while queued lets the press go: nothing starts when the parent is done", async () => {

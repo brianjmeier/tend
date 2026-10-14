@@ -6,7 +6,7 @@ import { CLOSER_REVIEW } from "./briefs";
 import { LEAD_NAME } from "./lead";
 import { viaOf } from "./lib/lead";
 import { idOf } from "./testing/ledger"
-import { FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
+import { firstBriefing, FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
@@ -27,6 +27,11 @@ const PREPARED = "d".repeat(40);
 
 const started = (tend: Tend) => tend.happened.filter((event) => event.kind === "started");
 const spoken = (tend: Tend) => tend.happened.filter((event) => event.kind === "spoken");
+const hearsAfterBrief = (tend: Tend, words: string) => {
+	const { started: brief, next } = firstBriefing(tend);
+	expect(brief.goal).not.toContain(words);
+	expect(next).toEqual({ kind: "spoken", session: brief.session, words, from: "user" });
+};
 const stopped = (tend: Tend) => tend.happened.filter((event) => event.kind === "stopped").map((event) => event.session);
 const aborted = (tend: Tend) => tend.happened.filter((event) => event.kind === "aborted").map((event) => event.session);
 const compacted = (tend: Tend) => tend.happened.filter((event) => event.kind === "compacted").map((event) => event.session);
@@ -333,13 +338,13 @@ describe("a pressed Fix", () => {
 		expect(started(old)).toHaveLength(1);
 	});
 
-	test("Fix with words on a PR that owes nothing starts a fixer briefed with them; without words it still refuses", async () => {
+	test("Fix with words on a PR that owes nothing starts a fixer that hears them after its brief; without words it still refuses", async () => {
 		const tend = await standing({ prs: [mine(3260)] });
 		expect(() => tend.press.fix(3260)).toThrow("Cannot fix #3260: nothing owed");
 		await tend.press.fix(3260, "rebase onto main and squash the fixups");
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([3260]);
-		expect(started(tend)[0]!.goal).toContain("@brian says: rebase onto main and squash the fixups");
+		hearsAfterBrief(tend, "rebase onto main and squash the fixups");
 		expect(row(tend, 3260)).toMatchObject({ plate: "working" });
 	});
 
@@ -351,12 +356,22 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toEqual([]);
+		const first = { kind: "spoken", session: "sess-1", words: "rebase onto main and squash the fixups", from: "user" } as const;
+		expect(spoken(tend)).toEqual([first]);
 		expect(() => tend.press.fix(3260)).toThrow("nothing owed");
 		await tend.press.fix(3260, "now squash to one commit");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }, { session: "sess-1", words: "now squash to one commit", from: "user" }]);
+		expect(spoken(tend)[1]!.words).not.toContain("rebase onto main and squash the fixups");
+		expect(spoken(tend)).toMatchObject([first, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }, { session: "sess-1", words: "now squash to one commit", from: "user" }]);
+	});
+
+	test("words the PRs lead relays for Brian on Fix follow the brief as his turn, still marked as relayed", async () => {
+		const tend = await standing({ prs: [mine(3260)] });
+		await tend.press.fix(3260, `${viaOf(LEAD_NAME)} rebase onto main and squash the fixups`);
+		await tend.tick();
+		hearsAfterBrief(tend, `${viaOf(LEAD_NAME)} rebase onto main and squash the fixups`);
+		expect(firstBriefing(tend).started.goal).not.toContain("squash the fixups");
 	});
 
 	test("Fix with words on a draft of his starts a fixer, while Fixing and a wordless Fix still leave drafts alone", async () => {
@@ -367,19 +382,21 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(4, "split the migration out");
 		await tend.tick();
 		expect(started(tend).map((event) => event.pr)).toEqual([4]);
-		expect(started(tend)[0]!.goal).toContain("@brian says: split the migration out");
+		hearsAfterBrief(tend, "split the migration out");
 	});
 
-	test("Brian's words ride every brief until the worker reports; a push by the worker clears them", async () => {
+	test("Brian's words follow every brief as his own turn until the worker reports; a push by the worker clears them", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
+		hearsAfterBrief(tend, "keep the migration in one commit");
 		tend.worker("sess-1", "resting");
 		await tend.tick();
 		await tend.press.fix(3260);
 		await tend.tick();
-		expect(spoken(tend)[0]!.words).toContain("@brian says: keep the migration in one commit");
+		const his = { kind: "spoken", session: "sess-1", words: "keep the migration in one commit", from: "user" } as const;
+		expect(spoken(tend)[1]!.words).not.toContain("keep the migration in one commit");
+		expect(spoken(tend)).toMatchObject([his, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }, his]);
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
@@ -391,7 +408,7 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(3260, "keep the migration in one commit");
 		tend.github(3260, { head: PUSHED });
 		await tend.tick();
-		expect(started(tend)[0]!.goal).toContain("@brian says: keep the migration in one commit");
+		hearsAfterBrief(tend, "keep the migration in one commit");
 	});
 
 	test("the brief carries the landing judgment, switch on or pressed alike: the worker decides whether its fix lands or holds, never a setting", async () => {

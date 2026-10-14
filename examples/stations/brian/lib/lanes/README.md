@@ -74,8 +74,11 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `afterAct`: `read` — the act quickens the next read, which the tick makes
   before the lanes look, so they see the act now (Backlog — Linear prices
   nothing) — or `wait` for the cadence (prs — GitHub's hour is priced).
-  `startWorker(subject, lane, io, { brief, stamp, branch, … })` wakes the lane's own session, else the one
-  the store's `handoff` hands over, else delegates a new one; its draft and
+  `startWorker(subject, lane, io, { brief, instruction, stamp, branch, … })` wakes the lane's own session, else the one
+  the store's `handoff` hands over, else delegates a new one, briefs it, and
+  then relays the person's own words in `instruction` as their own turn
+  (`personsWords`); words anyone else left are the brief's to carry
+  (`othersWords`). Its draft and
   lane types are the subject's (`DraftOf`, `LaneOf`), so the lane it is asked
   for is checked against the subject's lanes and no caller spells them. `LaneIo`
   carries `ledger.append` beside the file, the roster and the workers.

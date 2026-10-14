@@ -6,7 +6,7 @@ import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, shor
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { Settings } from "./lib/prs-settings"
-import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo } from "./lib/lanes/lane"
+import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import { openSelfReviewOf } from "./obligations"
@@ -61,7 +61,7 @@ export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 const assignmentBrief = (brief: string, execution: Execution): string =>
   execution.kind === "assignment" ? `${brief}\nFile this work's reports with \`assignmentId: "${execution.assignment.id}"\`. Do not use a later assignment's ID for this work.` : brief
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(brief, execution), stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"
@@ -189,7 +189,7 @@ export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lan
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
 
 export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
-  const start = () => startWorker(pr, route.lane, io, brief, handoff, execution, route.launch(io.settings))
+  const start = () => startWorker(pr, route.lane, io, brief, pr.memory.instruction, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
 
@@ -221,7 +221,7 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
-  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, io.settings.flakyTickets), handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, io.settings.flakyTickets), pr.memory.instruction, handoff, execution),
 }
 
 export const reviewLane: Lane = {

@@ -822,3 +822,9 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
 }
 
 export type Tend = Awaited<ReturnType<typeof tendOf>>
+
+export const firstBriefing = (tend: Tend): { started: Extract<Happened, { kind: "started" }>; next: Happened | undefined } => {
+  const at = tend.happened.findIndex((event) => event.kind === "started")
+  if (at < 0) throw new Error("No worker started.")
+  return { started: tend.happened[at] as Extract<Happened, { kind: "started" }>, next: tend.happened[at + 1] }
+}

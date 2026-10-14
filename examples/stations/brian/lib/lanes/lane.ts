@@ -6,6 +6,8 @@ import type { Execution } from "./bridge"
 export type CallerKind = "user" | "agent"
 export type Said = { text: string; by: CallerKind }
 export const saidOf = (text: string | null, by: CallerKind): Said | null => (text === null ? null : { text, by })
+export const personsWords = (said: Said | null): Said | null => (said !== null && said.by === "user" ? said : null)
+export const othersWords = (said: Said | null): string | null => (said === null || said.by === "user" ? null : said.text)
 
 export type Workers = {
   findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string; checkout?: string }) => Promise<{ session: Session; isNew: boolean }>
@@ -81,7 +83,9 @@ export type DraftOf<S> = S extends Remembered<infer D, string> ? D : never
 export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
 export type CriterionOf<S> = S extends Remembered<unknown, string, infer C> ? C : never
 
-export type Start<S, L extends string> = { brief: string; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string; checkout?: string }; compactAfterIdleMs?: number }
+/** `instruction` is the words left for this work: the person's are said after
+ *  the brief as their own turn, and anyone else's ride the brief. */
+export type Start<S, L extends string> = { brief: string; instruction: Said | null; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string; checkout?: string }; compactAfterIdleMs?: number }
 
 const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: number | undefined) => {
   const isCold = afterIdleMs !== undefined && io.now() - session.lastActiveAt >= afterIdleMs
@@ -89,13 +93,15 @@ const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: nu
   try { await io.workers.compact(session) } catch { return }
 }
 
-export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {
+export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>, L extends string = LaneOf<S>, C extends string = CriterionOf<S>, R = unknown>(subject: S, lane: NoInfer<L>, io: LaneIo<R>, { brief, instruction, stamp, branch, handoff = fresh(), refs = [], launch = {}, compactAfterIdleMs }: Start<S, NoInfer<L>>): Promise<Outcome<D, L, C>> => {
   const wake = sessionToWake(subject, lane, handoff)
   const { session, isNew } = await io.workers.findOrCreate(wake.session, { goal: brief, branch, refs, ...launch })
   if (!isNew) {
     await compactIfCold(io, session, compactAfterIdleMs)
     await io.workers.send(session, brief, ["brief"])
   }
+  const theirs = personsWords(instruction)
+  if (theirs !== null) await io.workers.relay(session, theirs)
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }
 }
