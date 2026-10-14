@@ -8,6 +8,8 @@ export interface PiMcpServerConfig {
   readonly args: readonly string[]
   readonly exposure: "codemode"
   readonly description: string
+  /** Seconds Pi waits on one request before it gives up; Pi's own default is 60. */
+  readonly timeout: number
 }
 
 export interface PiExtensionApi {
@@ -98,6 +100,7 @@ const credentialOf = (environment: Readonly<Record<string, string | undefined>>)
 }
 
 export const TEND_TOOL_NAME = "tend"
+const TEND_REQUEST_TIMEOUT_S = 120
 export const LAST_REPLY_STATUS_KEY = "tend:last-reply"
 
 /** The session-scoped catalogue, exposed through Pi's native MCP client. */
@@ -105,6 +108,7 @@ export const tendMcpServerFor = (tendExecutable: string): PiMcpServerConfig => (
   command: tendExecutable,
   args: ["mcp"],
   exposure: "codemode",
+  timeout: TEND_REQUEST_TIMEOUT_S,
   description: 'Use codemode to gather, transform, and publish through Tend\'s session-scoped MCP tools. Start with text(await describeNamespace("tend")); find operations with searchTools(query, { namespace: "tend" }), inspect describeTool(name), and call tools[name](args), not tools.tend. Combine independent reads; sequence dependent writes and check every result.',
 })
 

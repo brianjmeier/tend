@@ -7,6 +7,7 @@ import {
   type PiExtensionApi,
 } from "./pi-extension"
 import { LAST_REPLY_STATUS_KEY as PROTOCOL_LAST_REPLY_STATUS_KEY } from "../../../../packages/protocol/src/provider-output-rate"
+import { CHECK_DEADLINE_MS } from "../permissions/call-gate"
 
 type MessageHandler = (event: { message: unknown }, context: { ui: { setStatus(key: string, text: string | undefined): void } }) => void
 type Handlers = {
@@ -74,6 +75,11 @@ describe("Pi Tend adapter", () => {
     await state.handlers.session_start?.()
     expect(state.servers).toEqual([{ name: "tend", config: tendMcpServerFor("/fixture/tend") }])
     expect(tendMcpServerFor("/x/tend")).toMatchObject({ command: "/x/tend", args: ["mcp"], exposure: "codemode" })
+  })
+
+  test("Pi waits on a Tend call past the gate's check and a 45-second wait together, so the agent hears Tend's own answer", () => {
+    const longestWaitMs = 45_000
+    expect(tendMcpServerFor("/x/tend").timeout * 1000).toBeGreaterThan(CHECK_DEADLINE_MS + longestWaitMs)
   })
 
   test("the server summary teaches discovery before the deferred tools or skill are read", async () => {
