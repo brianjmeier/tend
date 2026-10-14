@@ -950,18 +950,20 @@ const heldDeskOf = (drawn: PrsDraw, staged: string, refuse: string | null = null
 	function FakeBoards({ address, boardId, focus }: { readonly address: { readonly session: string } | { readonly station: string }; readonly boardId?: string; readonly focus: BoardFocus | null }) {
 		return <div data-board={"session" in address ? address.session : address.station} data-board-id={boardId} data-focus={focus === null ? undefined : JSON.stringify(focus)} />;
 	}
-	const view = render(
-		<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: drawn } as unknown as TendViewRuntime["station"] }}>
+	const tree = (shown: PrsDraw) => (
+		<TendViewProvider runtime={{ ...runtime, station: { ...runtime.station, draw: shown } as unknown as TendViewRuntime["station"] }}>
 			<TimersContext.Provider value={clock.timers}>
-				<Desk {...deskProps(staged)} draw={drawn} dispatch={dispatch} {...(lent === "boards" ? { Boards: FakeBoards as unknown as DeskArgs["Boards"] } : {})} />
+				<Desk {...deskProps(staged)} draw={shown} dispatch={dispatch} {...(lent === "boards" ? { Boards: FakeBoards as unknown as DeskArgs["Boards"] } : {})} />
 			</TimersContext.Provider>
-		</TendViewProvider>,
+		</TendViewProvider>
 	);
+	const view = render(tree(drawn));
 	const rail = () => view.container.querySelector("[data-decision]") as HTMLElement;
 	const choice = (name: RegExp) => within(rail()).getByRole("radio", { name });
 	const advance = (ms: number) => act(() => clock.advance(ms));
 	const calls = () => pressed.filter((call) => call.action !== "refresh");
-	return { view, rail, choice, advance, calls };
+	const redraw = (next: PrsDraw) => view.rerender(tree(next));
+	return { view, rail, choice, advance, calls, redraw };
 };
 
 const reviewer = { id: lane.id, state: "resting", role: "review" } as const;
@@ -1047,6 +1049,34 @@ describe("a held review's desk: the reviewer's board beside the call, the conver
 		advance(2_000);
 		view.unmount();
 		await waitFor(() => expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]));
+		advance(60_000);
+		await Promise.resolve();
+		expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]);
+	});
+
+	test("a new draft arriving under the same question mid-countdown sends the clicked post at once, and no countdown stands over the new draft", async () => {
+		const asked = { ...heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), repository: "acme/redrafted" };
+		const { rail, choice, advance, calls, redraw } = heldDeskOf(asked, "3676");
+		fireEvent.click(choice(/Post the review/));
+		advance(1_000);
+		const redrafted = { ...heldReview({ event: "REQUEST_CHANGES", findings: 1, heldFor: ["reaches-someone"], why: "a finding came in" }), repository: "acme/redrafted" };
+		redraw(redrafted);
+		await waitFor(() => expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]));
+		expect(rail().querySelector("[data-decision-question]")?.textContent).toBe("Post this review, or discard it?");
+		expect(rail().querySelector("[data-undo]")).toBeNull();
+		advance(60_000);
+		await Promise.resolve();
+		expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]);
+	});
+
+	test("the call changing its question mid-countdown remounts the rail and sends the clicked post at once, once", async () => {
+		const { rail, choice, advance, calls, redraw } = heldDeskOf({ ...heldReview({ event: "APPROVE", heldFor: ["reaches-someone"], why: "the approval unblocks a deploy" }), repository: "acme/requestioned" }, "3676");
+		const question = rail().querySelector("[data-decision-question]")?.textContent;
+		fireEvent.click(choice(/Post the review/));
+		advance(1_000);
+		redraw({ ...heldReview({ event: "APPROVE", heldFor: ["ci-pending"], why: "the approval unblocks a deploy" }), repository: "acme/requestioned" });
+		await waitFor(() => expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]));
+		expect(rail().querySelector("[data-decision-question]")?.textContent).not.toBe(question);
 		advance(60_000);
 		await Promise.resolve();
 		expect(calls()).toEqual([{ action: "post", input: { pr: 3676 } }]);

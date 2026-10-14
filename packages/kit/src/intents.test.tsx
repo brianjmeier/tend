@@ -172,6 +172,22 @@ describe("a held press", () => {
     await Promise.resolve()
     expect(daemon.calls).toEqual(["stop"])
   })
+
+  test("the row moving past what was asked sends the press at once, and the window then sends nothing more", async () => {
+    const intents = createIntents<Item>(keyOf)
+    const clock = manualClock()
+    const daemon = sent()
+    intents.observe([running])
+    intents.hold("stop:a", "stop", { id: "a" }, stopping("a"), daemon.dispatch, clock.timers, 5_000)
+    clock.advance(1_000)
+    intents.observe([{ ...running, state: "idle" }])
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["stop"])
+    expect(intents.state("stop:a").holding).toBeNull()
+    clock.advance(60_000)
+    await Promise.resolve()
+    expect(daemon.calls).toEqual(["stop"])
+  })
 })
 
 describe("useIntents", () => {

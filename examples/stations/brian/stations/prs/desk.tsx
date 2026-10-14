@@ -269,10 +269,10 @@ export function PrDesk({ draw, dispatch, staged, stage, Conversation, Boards, re
 					<PlainSide row={row} rows={draw.rows} repository={draw.repository} controls={controls} stage={stage} words={words} onWords={setWords} onExplain={explain} explanation={shownExplanation} explaining={explaining} explainError={explainError} />
 				) : (
 					<>
-						<div className="px-[18px] pt-4"><HeldHeader row={called} controls={controls} /></div>
+						<div className="px-[18px] pt-4"><HeldHeader row={row} controls={controls} /></div>
 						<DecisionRail key={`${row.number}:${decision.question}`} row={called} decision={decision} controls={controls} seeOnBoard={seeOnBoard === null ? null : () => seeOnBoard(decision.section)} />
-						<div className="px-[18px] pb-4"><Work row={called} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
-						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={called.gates} land={<AutoMergeSwitch row={called} controls={controls} />} /></div> : null}
+						<div className="px-[18px] pb-4"><Work row={row} onExplain={explain} explanation={shownExplanation} busy={explaining} error={explainError} /></div>
+						{isMineHeldFix ? <div data-held-below className="px-[18px] pb-4"><Gates gates={row.gates} land={<AutoMergeSwitch row={row} controls={controls} />} /></div> : null}
 					</>
 				)}
 				foot={decision === null && !row.pending ? <div className="flex-none px-[18px] pb-4"><FirstMessage row={row} controls={controls} words={words} onWords={setWords} /></div> : null}

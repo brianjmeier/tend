@@ -53,9 +53,12 @@ export const createIntents = <Row>(keyOf: (row: Row) => string) => {
     subject === null ? undefined : rows.find((row) => keyOf(row) === subject)
   const settle = (): boolean => {
     const kept = standing.filter((entry) => !entry.projection.isSettled(rowOf(entry.projection.subject), entry.isAnswered))
-    const hasSettled = kept.length !== standing.length
+    const settled = standing.filter((entry) => !kept.includes(entry))
     standing = kept
-    return hasSettled
+    for (const entry of settled) {
+      if (held.get(entry.control)?.entry === entry) send(entry.control)
+    }
+    return settled.length > 0
   }
   const replace = (from: Standing<Row>, to: Standing<Row> | null) => {
     standing = standing.flatMap((entry) => (entry !== from ? [entry] : to === null ? [] : [to]))
