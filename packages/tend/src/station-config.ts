@@ -103,9 +103,10 @@ export type ActionSection<Region, Card> = {
   /** A required string input field matched exactly against grant resources.
    *  Without this field, the exact resource is `@action` for every invocation. */
   grantResource?: string
-  /** What the checker reads about who may call this action and when, in
-   *  plain words. Absent = the checker judges it by its own rules alone. */
-  policy?: string
+  /** What the checker reads about this action when a session wearing the
+   *  `callerRef` ref kind calls it, in plain words. Every other caller's call
+   *  carries no policy. Absent = the checker judges it by its own rules alone. */
+  policy?: ActionPolicy
   /** A boolean input field every call must set to `true`: the confirmation
    *  the station's page asks of the person before it dispatches, asked of an
    *  agent's call the same way. Tend refuses a call without it — the
@@ -185,6 +186,8 @@ export type ActionEffect = "outside" | "deletes"
 
 /** The reaches `access` names. */
 export type ActionAccess = "all" | "station" | "context" | "user"
+
+export type ActionPolicy = { readonly callerRef: string; readonly words: string }
 /** Who invoked an action, from the verified wire credential, never input. */
 export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string }
 /** An action's reads: the loop's props, plus the caller it is running for. */

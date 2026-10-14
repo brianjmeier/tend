@@ -81,6 +81,33 @@ describe("the rules decide first", () => {
 	});
 });
 
+describe("Workers actions the Lead Worker also holds", () => {
+	const ALLOWING = JSON.stringify({ tend: { tend: { allow: ["actions.*"] } } });
+	const workersCall = (caller: GatedCall["caller"], tool: string, policy: string | null) => callOf({
+		sessionId: caller.displayName, caller, door: "tend", kind: "tend", tool, subject: `${tool} {}`, input: {}, policy,
+	});
+	const worker = { stationId: "workers", displayName: "amber-otter", refs: [] };
+	const leadWorker = { stationId: "workers", displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }] };
+
+	test("a Worker's delegate, inspect and archive are decided by the rules, with no reviewer prompt", async () => {
+		const { judge, spawned } = world({ [RULES]: ALLOWING });
+		for (const tool of ["actions.workers.delegate", "actions.workers.inspect", "actions.workers.archive"]) {
+			expect(await judge(workersCall(worker, tool, null), [said("user", "build the thing")])).toEqual({ allow: true, reason: "Matched actions.*" });
+		}
+		expect(spawned).toEqual([]);
+	});
+
+	test("the Lead Worker's delegate still goes to the reviewer under the Lead's policy", async () => {
+		const { judge, spawned, station, tend, ctx } = world({ [RULES]: ALLOWING });
+		const pending = judge(workersCall(leadWorker, "actions.workers.delegate", "When the Lead Worker calls this, it acts with Brian's own hand."), [said("user", "look at the flaky one")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(spawned).toHaveLength(1);
+		expect(spawned[0]).toContain("Station policy: When the Lead Worker calls this, it acts with Brian's own hand.");
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He asked for it." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		expect(await pending).toEqual({ allow: true, reason: "He asked for it." });
+	});
+});
+
 describe("a lead's call", () => {
 	const leadCall = callOf({
 		sessionId: "lead-1", caller: { stationId: "prs", displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }] },
@@ -95,7 +122,7 @@ describe("a lead's call", () => {
 		expect(spawned).toEqual([]);
 	});
 
-	test("a pattern that allows Tend calls cannot vouch for a call its own station states a policy for; a deny still refuses it, and another station's caller follows the rules", async () => {
+	test("a pattern that allows Tend calls cannot vouch for a call that carries a policy; a deny still refuses it", async () => {
 		const allowing = JSON.stringify({ tend: { tend: { allow: ["actions.*"] } } });
 		const { judge, spawned, station, tend, ctx } = world({ [RULES]: allowing });
 		const pending = judge(leadCall, [said("user", "look at the flaky one")]);
@@ -103,7 +130,6 @@ describe("a lead's call", () => {
 		expect(spawned).toHaveLength(1);
 		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: false, reason: "He did not name it." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
 		expect(await pending).toEqual({ allow: false, reason: "He did not name it." });
-		expect(await judge({ ...leadCall, caller: { ...leadCall.caller, stationId: "workers" } })).toEqual({ allow: true, reason: "Matched actions.*" });
 		const denying = world({ [RULES]: JSON.stringify({ tend: { tend: { deny: ["actions.prs.review*"] } } }) });
 		expect(await denying.judge(leadCall, [said("user", "review 3846")])).toEqual({ allow: false, reason: "Matched actions.prs.review*" });
 	});

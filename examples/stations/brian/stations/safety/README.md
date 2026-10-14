@@ -16,9 +16,11 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
      and new lines.
    - A substitution or a file redirection is never allowed by a pattern alone.
    - A path is judged where `..` lands it.
-2. **A lead's own word** — a call whose station states a policy, and whose
-   input names a number Brian typed anywhere in the conversation, is allowed.
-   A pattern never allows such a call; a deny still refuses it.
+2. **A lead's own word** — a call that carries a policy (a station's policy
+   rides only a call from the session wearing its ref: a lead on its own
+   presses), and whose input names a number Brian typed anywhere in the
+   conversation, is allowed. A pattern never allows such a call; a deny still
+   refuses it. Every other caller's call carries no policy and follows step 1.
 3. **The reviewer** — everything else goes to "Safety reviewer", an unlisted
    conversation.
    - Its agent comes from the agent policy, like a Worker's (Settings › Agents ›

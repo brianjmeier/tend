@@ -94,7 +94,7 @@ import type {
   Terminal,
   Skills,
 } from "../../../../packages/tend/src/index"
-import type { SessionMailPolicy } from "../../../../packages/tend/src/station-config"
+import type { ActionPolicy, SessionMailPolicy } from "../../../../packages/tend/src/station-config"
 import { validSkills } from "../../../../packages/tend/src/skills"
 import { catalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import { decodeTendToolInput, modelValueOf, type AgentModel, REQUEST_ID_PATTERN } from "../../../../packages/tend/src/index"
@@ -524,7 +524,7 @@ export type SessionHost = {
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
-  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
+  admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
   readonly gate: CallGate
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
@@ -1039,7 +1039,10 @@ export const createSessionHost = (options: {
     return { caller: { stationId: station.id, displayName: session.displayName, refs: [...(session.refs ?? [])] }, cwd: session.launch.cwd ?? null }
   }
 
-  const gatedTendCall = (use: GrantUse & { input: unknown; policy: string | null }): GatedCall | null => {
+  const policyWordsFor = (policy: ActionPolicy | null, refs: readonly SessionRef[]): string | null =>
+    policy !== null && refs.some((ref) => ref.kind === policy.callerRef) ? policy.words : null
+
+  const gatedTendCall = (use: GrantUse & { input: unknown; policy: ActionPolicy | null }): GatedCall | null => {
     if (!gate.covers(TEND_DOOR)) return null
     const session = gatedSessionOf(use.sessionId)
     if (session === null) speakably("PERMISSION_CHECKER_UNAVAILABLE\nThe session is not on this daemon, so the call was refused.")
@@ -1051,7 +1054,7 @@ export const createSessionHost = (options: {
       tool: use.operation,
       subject: `${use.operation} ${JSON.stringify(use.input)}`,
       input: use.input,
-      policy: use.policy,
+      policy: policyWordsFor(use.policy, session.caller.refs),
     }
   }
 
@@ -1069,7 +1072,7 @@ export const createSessionHost = (options: {
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
   }
 
-  const checkTendCall = async (use: GrantUse & { input: unknown; policy: string | null }): Promise<CheckedCall | null> => {
+  const checkTendCall = async (use: GrantUse & { input: unknown; policy: ActionPolicy | null }): Promise<CheckedCall | null> => {
     const call = gatedTendCall(use)
     if (call === null) return null
     const answer = await gate.judge(call)
@@ -1105,7 +1108,7 @@ export const createSessionHost = (options: {
   }
 
   const admitGrantedCall = async <T>(
-    use: GrantUse & { input: unknown; for: "user" | "session"; policy: string | null; via?: CallVia },
+    use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia },
     run: (checked: CheckedCall | null) => Promise<T>,
   ): Promise<T> => {
     await ensureAgentCapabilities(use.sessionId, use.issuer)

@@ -401,7 +401,7 @@ export type RemoteStationDelegate = {
 
 type GrantedUse = {
   readonly sessionId: string; readonly issuer: string; readonly for: "user" | "session"
-  readonly operation: string; readonly resource: string; readonly input: unknown; readonly policy: string | null
+  readonly operation: string; readonly resource: string; readonly input: unknown; readonly policy: import("../../../../packages/tend/src/station-config").ActionPolicy | null
   readonly via?: import("../../../../packages/tend/src/handle").CallVia
 }
 
@@ -440,7 +440,7 @@ export type SessionWiring = {
   ): { sessionId: string; stationId: string } | undefined
   admitGrantedCall?<T>(use: {
     sessionId: string; issuer: string; for: "user" | "session";
-    operation: string; resource: string; input: unknown; policy: string | null; via?: import("../../../../packages/tend/src/handle").CallVia
+    operation: string; resource: string; input: unknown; policy: import("../../../../packages/tend/src/station-config").ActionPolicy | null; via?: import("../../../../packages/tend/src/handle").CallVia
   }, run: (checked: import("../../../../packages/tend/src/permissions").CheckedCall | null) => Promise<T>): Promise<T>
   checkGrantedCall?(use: GrantedUse): Promise<string | null>
   readStationCalls?(stationId: string, input: import("../../../../packages/tend/src/handle").GrantCallsInput): Promise<{ calls: import("../../../../packages/tend/src/handle").StationCallSummary[]; next: string | null }>

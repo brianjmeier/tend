@@ -46,7 +46,7 @@ export const namesSubject = (word: string, names: readonly string[]): boolean =>
 export const viaOf = (name: string): string => `(via ${name})`;
 
 export const leadPolicyOf = (name: string): string =>
-	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone. Calls from anyone else follow the ordinary rules.`;
+	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone.`;
 
 const handFor = (subject: Subject, name: string): Hand => {
 	if (subject.reserved === null) return { kind: "user", said: (text) => `${viaOf(name)} ${text}` };
@@ -98,7 +98,7 @@ export const createLead = (spec: LeadSpec) => {
 		isLead,
 		leadOf,
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
-			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: leadPolicyOf(spec.name) } : action])),
+			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
 		grants: (sessionId: string) => [
 			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...(spec.extraActions ?? [])]), resources: ["@action"] },

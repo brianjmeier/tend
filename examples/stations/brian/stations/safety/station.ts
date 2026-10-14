@@ -81,17 +81,16 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		return { allow: false, reason: "The Safety reviewer answers checks and runs nothing else." };
 	};
 
-	const isOwnPolicyCall = (call: GatedCall): boolean =>
-		call.kind === "tend" && call.policy !== null && call.tool.split(".")[1] === call.caller.stationId;
+	const carriesPolicy = (call: GatedCall): boolean => call.kind === "tend" && call.policy !== null;
 
 	const check = async (tend: SafetyTend, request: CheckRequest, ctx: StationProps): Promise<CallVerdict> => {
 		const { call } = request;
 		if (isReviewerSession(call.sessionId, ctx)) return reviewerOwn(call);
 		const verdict = classify(decodeRules(await rulesFile()), call, settings.home);
-		if (verdict.tier === "allow" && !isOwnPolicyCall(call)) return { allow: true, reason: verdict.reason };
+		if (verdict.tier === "allow" && !carriesPolicy(call)) return { allow: true, reason: verdict.reason };
 		if (verdict.tier === "deny") return { allow: false, reason: verdict.reason };
 		const page = await request.transcript({});
-		if (call.kind === "tend" && call.policy !== null) {
+		if (carriesPolicy(call)) {
 			const named = prNamed(call.input, wordsOf(page.items));
 			if (named !== null) return { allow: true, reason: `Brian named #${String(named)} in this conversation.` };
 		}

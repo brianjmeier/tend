@@ -1,5 +1,5 @@
 import { testIds } from "../test-support/ids"
-import type { AgentProgram } from "../../../../packages/tend/src/index"
+import type { AgentProgram, GatedCall } from "../../../../packages/tend/src/index"
 const TEST_IDS = testIds(0)
 import { keptBoard, keptTurn } from "../state/session-files"
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
@@ -1024,7 +1024,7 @@ describe("the call gate on Tend calls", () => {
     world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), ...(runChecker === undefined ? {} : { runChecker }) }))
     const lead = await world.host.verbsFor("workers").spawn({ displayName: "PRs lead", refs: [{ kind: "prs-lead", id: "lead" }], launch: { executable: "sh", cwd: "/work/tend" } })
     await world.host.verbsFor("workers").mintGrant!({ sessionId: lead.id, for: "user", resources: ["@action"], operations: ["actions.prs.review"], epoch: "lead" })
-    const use = { issuer: "workers", sessionId: lead.id, for: "user" as const, policy: "Only on a PR Brian asked about.",
+    const use = { issuer: "workers", sessionId: lead.id, for: "user" as const, policy: { callerRef: "prs-lead", words: "Only on a PR Brian asked about." },
       operation: "actions.prs.review", resource: "@action", input: { pr: 3846 } }
     return { ...world, lead, use }
   }
@@ -1042,6 +1042,16 @@ describe("the call gate on Tend calls", () => {
       policy: "Only on a PR Brian asked about.",
     } }])
     expect(host.gate.checks({ sessionId: lead.id })).toMatchObject([{ verdict: "refused", by: "checker", tool: "actions.prs.review" }])
+  })
+
+  test("a caller that does not wear the policy's ref is judged without the policy", async () => {
+    const heard: GatedCall[] = []
+    const { host, use } = await gatedWorld(async (_checker, call) => { heard.push(call); return { allow: true, reason: "Matched actions.*" } })
+    const worker = await host.verbsFor("workers").spawn({ displayName: "Worker", refs: [{ kind: "worker", id: "w1" }], launch: { executable: "sh", cwd: "/work/tend" } })
+    await host.verbsFor("workers").mintGrant!({ sessionId: worker.id, for: "user", resources: ["@action"], operations: ["actions.prs.review"], epoch: "worker" })
+    await host.admitGrantedCall({ ...use, sessionId: worker.id }, async () => {})
+    await host.admitGrantedCall(use, async () => {})
+    expect(heard.map((call) => [call.caller.displayName, call.policy])).toEqual([["Worker", null], ["PRs lead", "Only on a PR Brian asked about."]])
   })
 
   test("an allowed call runs knowing the checker's reason", async () => {

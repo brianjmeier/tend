@@ -5,6 +5,7 @@ import type {
   CarriedTreeDeclaration,
   ActionAccess,
   ActionMailSection,
+  ActionPolicy,
   ActionSection,
   ArrivalSection,
   LoopSection,
@@ -65,6 +66,7 @@ const ACTION_KEYS = Object.keys({
   run: true,
 } satisfies Record<keyof ActionSection<unknown, unknown>, true>)
 const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof ActionMailSection, true>)
+const ACTION_POLICY_KEYS = Object.keys({ callerRef: true, words: true } satisfies Record<keyof ActionPolicy, true>)
 const STATION_MAIL_KEYS = Object.keys({ relations: true } satisfies Record<keyof StationMailSection, true>)
 const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
 const SESSION_LIFECYCLE_KEYS = Object.keys({
@@ -185,8 +187,13 @@ const expectActionSection = (name: string, action: unknown): void => {
       speakably(`${where} grantResource must name a required string input field.`)
     }
   }
-  if (action.policy !== undefined && (typeof action.policy !== "string" || action.policy.trim() === "")) {
-    speakably(`${where} policy must be non-empty words.`)
+  if (action.policy !== undefined) {
+    const policy: unknown = action.policy
+    const isWords = (value: unknown): boolean => typeof value === "string" && value.trim() !== ""
+    if (!isNonNullObject(policy) || !isWords(policy.callerRef) || !isWords(policy.words)) {
+      speakably(`${where} policy must be { callerRef, words }: the ref kind a calling session wears and non-empty words.`)
+    }
+    refuseUnknownKeys(policy, ACTION_POLICY_KEYS, `${where} policy`)
   }
   if (action.mail !== undefined) {
     if (!isNonNullObject(action.mail) || !Array.isArray(action.mail.tags)) {

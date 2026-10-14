@@ -841,11 +841,13 @@ describe("defineStation", () => {
     } } as never)).toThrow('checker does not know the key "key"')
   })
 
-  test("an action may tell the checker who may call it, in plain words", () => {
+  test("an action may tell the checker, in plain words, what it asks of a caller wearing one ref", () => {
     const action = { description: "d", input: {}, run: () => ({}) }
-    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: "Only on a PR Brian asked about." } } })).not.toThrow()
-    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: " " } } }))
-      .toThrow("policy must be non-empty words")
+    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: { callerRef: "prs-lead", words: "Only on a PR Brian asked about." } } } })).not.toThrow()
+    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: { callerRef: "prs-lead", words: " " } } } }))
+      .toThrow("policy must be { callerRef, words }")
+    expect(() => defineStation({ ...minimalConfig(), actions: { push: { ...action, policy: "Only on a PR Brian asked about." as never } } }))
+      .toThrow("policy must be { callerRef, words }")
   })
 
   test("an action name with a dot cannot ride the route namespace", () => {

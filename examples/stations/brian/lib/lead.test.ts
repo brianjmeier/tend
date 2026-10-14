@@ -157,11 +157,11 @@ describe("Brian's word", () => {
 });
 
 describe("what a lead's presses tell the checker", () => {
-	test("each press the lead holds says it acts with Brian's hand only on what he asked about in the lead conversation; other actions say nothing", () => {
+	test("each press the lead holds says, to calls from the lead alone, it acts with Brian's hand only on what he asked about in the lead conversation; other actions say nothing", () => {
 		const action = { description: "d", input: {}, run: () => ({}) };
 		const policed = lead.policed({ poke: action, tidy: action, look: action });
-		expect(policed.poke!.policy).toBe(leadPolicyOf("Desk lead"));
-		expect(policed.tidy!.policy).toContain("in any of his messages to the Desk lead, not only the newest");
+		expect(policed.poke!.policy).toEqual({ callerRef: lead.spec.ref, words: leadPolicyOf("Desk lead") });
+		expect(policed.tidy!.policy?.words).toContain("in any of his messages to the Desk lead, not only the newest");
 		expect(policed.look).not.toHaveProperty("policy");
 	});
 });

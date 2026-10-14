@@ -47,8 +47,12 @@ MCP, Tend actions — by rules he can tweak.
 
 4. **Doors** — how each program's calls reach the gate:
    - Tend calls: `admitGrantedCall`, before the grant, for every granted tool
-     and action. An action's `policy` words ride the call; the admitted action
-     learns the checker's reason as `ctx.checked`.
+     and action. An action's `policy` is `{ callerRef, words }`: its words ride
+     only a call from a session wearing a `callerRef` ref, and every other
+     caller's call carries `policy: null` (amended 2026-10-14: a Workers action
+     the Lead Worker holds sent every Worker's call to the reviewer under the
+     Lead's words). The admitted action learns the checker's reason as
+     `ctx.checked`.
    - Claude Code: gated, it runs with `--dangerously-skip-permissions` and a
      PreToolUse hook (`--settings`) that runs `tend hook claude-code || exit 2`.
      The hook asks the agent-only `permissions.judge` procedure; anything that
@@ -86,7 +90,8 @@ and a `tend` key Pi ignores holds the other kinds. Then:
 
 - a lead's call on a number Brian typed anywhere in its conversation is
   allowed;
-- a pattern never vouches for a call its own station states a policy for;
+- a pattern never vouches for a call that carries a policy — only a lead's
+  call on its own presses does; every other caller follows the rules file;
 - everything else goes to "Safety reviewer", an unlisted conversation whose
   agent resolves through the agent policy like any Worker's. It answers
   through `actions.safety.verdict`.
