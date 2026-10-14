@@ -1,7 +1,12 @@
 import { expect, test } from "bun:test"
+import { createHash } from "node:crypto"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
-import { machineGrantDigest, type MachineGrantProjection } from "./machine-device-grants"
+import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
 
 const projection = (revision: number): MachineGrantProjection => ({
   version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision, grants: [],
@@ -134,4 +139,72 @@ test("a change queued during the final projection read cannot settle behind its 
   expect(await first).toEqual({ state: "converged", revision: 6 })
   expect(changed).toBe(first)
   expect(calls).toEqual([5, 6])
+})
+
+const installationId = "a".repeat(26)
+const jwk = { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) }
+const homeDevice = (id: string) => ({ id, name: id, pairedAt: "2026-10-14T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk } })
+
+const homeWithPeers = async (peerIds: readonly string[]) => {
+  const runtime = createDaemonRuntime()
+  const directories: string[] = []
+  let home = { grantRevision: 1, devices: [homeDevice("device-a"), homeDevice("device-b")] }
+  const peers = await Promise.all(peerIds.map(async (machineId, index) => {
+    const stateDirectory = await mkdtemp(join(tmpdir(), "tend-grant-peer-"))
+    directories.push(stateDirectory)
+    const token = String(index + 1).repeat(64)
+    let online = true
+    let commits = 0
+    const acknowledged: number[] = []
+    const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory, machineId, installationId,
+      capabilityDigest: createHash("sha256").update(token).digest("hex"), onCommitted: () => { commits += 1 } })
+    const sync = createHomeMachineGrantSync({
+      projection: async () => machineGrantProjectionOf(home, machineId, installationId),
+      send: async value => { if (!online) throw new Error(`${machineId} is out of reach`); return owner.apply(value, token) },
+      status: async () => { if (!online) throw new Error(`${machineId} is out of reach`); return owner.status(token) },
+      onConverged: async value => { acknowledged.push(value.revision) },
+    })
+    return { owner, sync, acknowledged, commits: () => commits, letsIn: () => owner.current().grants.map(grant => grant.id),
+      offline: () => { online = false }, online: () => { online = true } }
+  }))
+  return { peers,
+    revokeAtHome: (deviceId: string) => { home = { grantRevision: home.grantRevision + 1, devices: home.devices.filter(device => device.id !== deviceId) } },
+    close: async () => { await runtime.dispose(); await Promise.all(directories.map(directory => rm(directory, { recursive: true, force: true }))) },
+  }
+}
+
+test("a HOME revocation reaches every peer it can reach, an unreachable peer stays pending until it acknowledges, and a retry commits nothing twice", async () => {
+  const world = await homeWithPeers(["brian@dev.internal", "brian@gpu.internal", "brian@lab.internal"])
+  const [dev, gpu, lab] = world.peers as [typeof world.peers[0], typeof world.peers[0], typeof world.peers[0]]
+  try {
+    for (const peer of world.peers) expect(await peer.sync.synchronize()).toEqual({ state: "converged", revision: 1 })
+    world.revokeAtHome("device-a")
+    lab.offline()
+    expect(await dev.sync.synchronize()).toEqual({ state: "converged", revision: 2 })
+    expect(await gpu.sync.synchronize()).toEqual({ state: "converged", revision: 2 })
+    expect(await lab.sync.synchronize()).toEqual({ state: "pending", revision: 2 })
+    expect(dev.letsIn()).toEqual(["device-b"])
+    expect(gpu.letsIn()).toEqual(["device-b"])
+    expect(lab.acknowledged).toEqual([1])
+    lab.online()
+    expect(await lab.sync.onReconnect()).toEqual({ state: "converged", revision: 2 })
+    expect(lab.letsIn()).toEqual(["device-b"])
+    expect(lab.acknowledged).toEqual([1, 2])
+    const committed = dev.commits()
+    expect(await dev.sync.synchronize()).toEqual({ state: "converged", revision: 2 })
+    expect(dev.commits()).toBe(committed)
+  } finally { await world.close() }
+})
+
+test("a peer that removed a phone while HOME was off still acknowledges HOME's projection, and the phone stays out", async () => {
+  const world = await homeWithPeers(["brian@dev.internal"])
+  const [dev] = world.peers as [typeof world.peers[0]]
+  try {
+    expect(await dev.sync.synchronize()).toEqual({ state: "converged", revision: 1 })
+    await dev.owner.revoke("device-a")
+    world.revokeAtHome("device-z")
+    expect(await dev.sync.synchronize()).toEqual({ state: "converged", revision: 2 })
+    expect(dev.acknowledged).toEqual([1, 2])
+    expect(dev.letsIn()).toEqual(["device-b"])
+  } finally { await world.close() }
 })
