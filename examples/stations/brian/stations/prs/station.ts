@@ -355,7 +355,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				}),
 			},
 			resetLead: {
-				description: "Start the PRs lead afresh: the conversation standing is archived, and a new one opens in the lead's clone with nothing said yet.",
+				description: "Start the PRs lead afresh: its conversation starts over with nothing said yet, keeping its board, clone and grants; with none standing, a new one opens in the lead's clone.",
 				input: {}, access: "user", delegable: true,
 				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 					await storeOf();

@@ -852,7 +852,7 @@ export const createWorkersStation = (
 				run: (tend: Handle, _input: Record<string, never>, ctx: ActionProps) => lead.open(tend, ctx.sessions, leadClone(tend)),
 			},
 			resetLead: {
-				description: "Start the Lead Worker afresh: the conversation standing is archived, and a new one opens in the lead's clone with nothing said yet.",
+				description: "Start the Lead Worker afresh: its conversation starts over with nothing said yet, keeping its board, clone and grants; with none standing, a new one opens in the lead's clone.",
 				input: {},
 				access: "user",
 				delegable: true,

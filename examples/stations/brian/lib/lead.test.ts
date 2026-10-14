@@ -29,9 +29,10 @@ describe("a lead is one conversation its station owns", () => {
 		]);
 	});
 
-	const sessionsFake = (spawned: unknown[], archived: string[] = []) => ({
+	const sessionsFake = (spawned: unknown[], archived: string[] = [], restarted: string[] = []) => ({
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `lead-new-${spawned.length}` }; },
 		archive: async (id: string) => { archived.push(id); },
+		restart: async (id: string) => { restarted.push(id); },
 		await: async () => ({ kind: "timeout" as const }),
 		restore: async () => { throw new Error("is not in the archive"); },
 	});
@@ -61,13 +62,19 @@ describe("a lead is one conversation its station owns", () => {
 		expect(minted).toHaveLength(2);
 	});
 
-	test("reset archives the standing lead and starts a fresh one", async () => {
+	test("reset starts the standing lead over in its own session, so its board stays; with none standing it opens a fresh one", async () => {
 		const spawned: unknown[] = [];
 		const archived: string[] = [];
-		const tend = { sessions: sessionsFake(spawned, archived), grants: grantsFake([]) } as never;
-		expect(await lead.reset(tend, [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }], clone)).toEqual({ sessionId: "lead-new-1" });
-		expect(archived).toEqual(["lead-1"]);
+		const restarted: string[] = [];
+		const minted: unknown[] = [];
+		const tend = { sessions: sessionsFake(spawned, archived, restarted), grants: grantsFake(minted) } as never;
+		expect(await lead.reset(tend, [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }], clone)).toEqual({ sessionId: "lead-1" });
+		expect(restarted).toEqual(["lead-1"]);
+		expect(archived).toEqual([]);
+		expect(spawned).toEqual([]);
+		expect(await lead.reset(tend, [{ id: "worker" }], clone)).toEqual({ sessionId: "lead-new-1" });
 		expect(spawned).toHaveLength(1);
+		expect(restarted).toEqual(["lead-1"]);
 	});
 
 	test("its skill names itself, says when to load it, and carries the station's reads and presses", () => {
@@ -84,6 +91,12 @@ describe("Brian's word", () => {
 		expect(wordsOf([said("user", "push 412"), said("agent", "Pushing 412."), mail("CI went green on 418")])).toEqual(["push 412"]);
 		expect(wordsOf([said("user", "post 3462"), said("user", "and then 418")])).toEqual(["post 3462", "and then 418"]);
 		expect(wordsOf([said("agent", "hello")])).toEqual([]);
+	});
+
+	test("once the conversation started over, only what he said since counts", () => {
+		const startedOver = { item: { role: "note" as const, parts: [{ kind: "note" as const, text: "Started over", note: "restart" as const }] } };
+		expect(wordsOf([said("user", "push 412"), startedOver, said("user", "post 3462")])).toEqual(["post 3462"]);
+		expect(wordsOf([said("user", "push 412"), startedOver])).toEqual([]);
 	});
 
 	test("a name counts only whole, in any case, with or without its @ or #", () => {

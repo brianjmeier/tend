@@ -26,8 +26,17 @@ export const BOARD_HELPERS = [
 const textOf = (row: ConversationTranscriptRow): string =>
 	row.item.parts.flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
 
+const isStartedOver = (row: ConversationTranscriptRow): boolean =>
+	row.item.parts.some((part) => part.kind === "note" && part.note === "restart");
+
+const sinceStartedOver = (items: readonly ConversationTranscriptRow[]): readonly ConversationTranscriptRow[] => {
+	let start = items.length;
+	while (start > 0 && !isStartedOver(items[start - 1]!)) start -= 1;
+	return items.slice(start);
+};
+
 export const wordsOf = (items: readonly ConversationTranscriptRow[]): readonly string[] =>
-	items.filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL));
+	sinceStartedOver(items).filter((row) => row.item.role === "user").map(textOf).filter((text) => !text.startsWith(MAIL));
 
 const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -125,8 +134,9 @@ export const createLead = (spec: LeadSpec) => {
 			return { sessionId: provided.id };
 		},
 		reset: async (tend: LeadTend, onBoard: readonly Worn[], cloneOf: () => Promise<string>): Promise<{ sessionId: string }> => {
-			for (const session of onBoard.filter(isLead)) await tend.sessions.archive(session.id);
-			const { id } = await spawn(tend, cloneOf);
+			const standing = onBoard.find(isLead);
+			const id = standing === undefined ? (await spawn(tend, cloneOf)).id : standing.id;
+			if (standing !== undefined) await tend.sessions.restart(standing.id);
 			await authorize(tend, id);
 			return { sessionId: id };
 		},
