@@ -53,7 +53,7 @@ const listedPull = (pull: any): any => ({ ...pull,
 });
 type GitHubFault = { kind: "lose-review-response" } | { kind: "withhold-review"; number: string; reviewId: string };
 const visiblePull = (pull: any, fault: GitHubFault | undefined): any => fault?.kind === "withhold-review" && String(pull.number) === fault.number
-  ? { ...pull, myReviews: { nodes: [] }, myVerdicts: { nodes: [] }, latestReviews: { ...pull.latestReviews, nodes: pull.latestReviews.nodes.filter((review: { id: string }) => review.id !== fault.reviewId) } }
+  ? { ...pull, myReviews: { nodes: [] }, myVerdicts: { nodes: [] }, latestReviews: { ...pull.latestReviews, nodes: pull.latestReviews.nodes.filter((review: { id: string }) => review.id !== fault.reviewId) }, reviewHistory: { ...pull.reviewHistory, nodes: pull.reviewHistory.nodes.filter((review: { id: string }) => review.id !== fault.reviewId) } }
   : pull;
 const checkRollupOf = (pull: any): unknown[] | null => {
   const rollup = pull.commits.nodes[0]?.commit?.statusCheckRollup;
