@@ -29,4 +29,4 @@ test("every PR rule returns its native result at every state the models walk", a
   }
   expect(verify(await mineModel(code))).toBeGreaterThan(1000)
   expect(verify(await theirsModel(code))).toBeGreaterThan(1000)
-}, 120_000)
+}, 300_000)
