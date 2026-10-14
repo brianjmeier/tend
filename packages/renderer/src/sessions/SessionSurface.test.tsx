@@ -2009,11 +2009,11 @@ describe("the sheet's chat drawer (page 3 M5, ledger 257)", () => {
 })
 
 describe("a resting session (h8, ledger 255)", () => {
-  test("an interrupted turn says it is picked up again, and the view sends no prompt of its own", async () => {
+  test("an interrupted turn says the agent picks it up when back or answers the person first, and the view sends no prompt of its own", async () => {
     const { view, spoken } = mount({ status: "idle", items: [user("sleep")] }, {
       interruptedTurn: { kind: "shutdown", epoch: 1, observedAt: surfaceIso(0) },
     })
-    await waitFor(() => expect(view.getByText(/picks it up again when it is back/)).toBeDefined())
+    await waitFor(() => expect(view.getByText("Tend stopped during this turn. The agent picks it up when it is back, or answers you first if you write.")).toBeDefined())
     expect(spoken.prompts).toEqual([])
   })
 
