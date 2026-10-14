@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render, waitFor } from "../../test-support/ren
 import { TendApp } from "./App"
 import { reloadBoardPreferences } from "../boards/board-preferences"
 import { createFakeTendClient, type TendBoardStation, type TendClientState } from "../../../protocol/src/client"
+import { TimersContext } from "../../../kit/src/clock"
+import { TransientFailure } from "../../../protocol/src/connection-state"
+import { testClock } from "../../../protocol/src/test-clock"
 
 afterEach(() => { cleanup(); window.localStorage.clear(); reloadBoardPreferences() })
 const station = (id: string): TendBoardStation => ({
@@ -180,6 +183,30 @@ test("an authored reload asks Tend to run what is on disk now and resolves once 
   await waitFor(() => expect(calls).toEqual(["alpha","beta"]))
   await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
   expect(calls).toEqual(["alpha","beta"])
+})
+
+test("a reload refused while its machine is away is asked again until it lands, and never toasts", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const calls: string[] = []
+  const client = createFakeTendClient(ready([panel(["alpha"]), station("alpha")]), {
+    fetchViewBundle: async () => source,
+    reloadStation: async (id) => {
+      calls.push(id)
+      if (calls.length < 3) throw new TransientFailure('The machine "dev-brian" is unreachable.')
+      return { fingerprint: `${id}-next`, revision: 2 }
+    },
+  })
+  window.localStorage.setItem("tend.board", JSON.stringify({workspace:{active:"control",tree:{kind:"tile",tabs:["control"],active:"control"}}}))
+  reloadBoardPreferences()
+  const view = render(<TimersContext.Provider value={clock}><TendApp client={client} /></TimersContext.Provider>)
+  fireEvent.click(await view.findByRole("button", { name: "Apply configuration" }))
+  await waitFor(() => expect(calls).toHaveLength(1))
+  await act(() => clock.advance(1_000))
+  await waitFor(() => expect(calls).toHaveLength(2))
+  await act(() => clock.advance(2_000))
+  await waitFor(() => expect(view.container.querySelector("[data-result]")?.textContent).toBe("Applied"))
+  expect(calls).toEqual(["alpha", "alpha", "alpha"])
+  expect(view.container.textContent).not.toContain("unreachable")
 })
 
 test("an empty authored reload is a no-op", async () => {

@@ -25,6 +25,7 @@ import { useTimers } from "../../../kit/src/clock"
 import { publishStationViewRuntime } from "./tend-view-runtime"
 import { openIsolatedViewChannel, viewPayloadFits } from "./isolated-view-bridge"
 import { useReportViewFailure, VIEW_FAILURE_WORD, type ViewFailureKind } from "./view-failures"
+import { isMachineAway } from "../shell/machine-reach"
 import { appearanceMarkOf, useAppearanceMark } from "../boards/diagram-appearance"
 
 type ViewComponent = ComponentType<RegionProps>
@@ -279,7 +280,7 @@ export const regionPropsOf = (
   frame:
     station.frame === null
       ? null
-      : { kind: station.frame.kind, detail: station.frame.detail },
+      : { kind: station.frame.kind === "machine-unreachable" ? "station-unavailable" : station.frame.kind, detail: station.frame.detail },
   dispatch,
   stage,
 })
@@ -552,7 +553,7 @@ function OrdinaryRegionView({
         : [retryRender, useDefault]
 
   if (failure !== null && failure.href === href) {
-    if (settled === href || framed) return <DefaultStationView />
+    if (settled === href || framed || isMachineAway(station)) return <DefaultStationView />
     return (
       <ViewFailure
         stationId={station.id}

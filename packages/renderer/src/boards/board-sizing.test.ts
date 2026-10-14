@@ -51,6 +51,12 @@ describe("the signals", () => {
     expect(isUnreachable(aStation([], unreachable))).toBe(true)
   })
 
+  test("reads a machine past the window the same way, so its column stays a stub", () => {
+    const sustained = aStation([aSession("a", false)], { kind: "machine-unreachable", detail: 'The machine "dev-brian" is unreachable.' })
+    expect(isUnreachable(sustained)).toBe(true)
+    expect(columnWidthOf(sustained)).toBe("stub")
+  })
+
   test("reads no other frame that way", () => {
     for (const kind of [
       "provisioning",

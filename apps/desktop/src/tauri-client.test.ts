@@ -207,7 +207,8 @@ const createHarness = (options: HarnessOptions = {}) => {
     return undefined
   }
 
-  const client = createTauriTendClient(invoke, { timers: testClock({ startsAt: 0 }).timers,
+  let minted = 0
+  const client = createTauriTendClient(invoke, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => `inv-${++minted}`,
     createChannel,
     createAttachmentChannel: () => {
       const channel: NativeAttachmentChannel = { onmessage: () => undefined }
@@ -1051,7 +1052,7 @@ describe("the view bundle read", () => {
     const world = createHarness()
     const invoke: NativeInvoke = () =>
       Promise.reject(new Error("connection refused"))
-    const client = createTauriTendClient(invoke, { timers: testClock({ startsAt: 0 }).timers })
+    const client = createTauriTendClient(invoke, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
     void world
 
     expect(client.fetchViewBundle("/v1/views/a/b")).rejects.toThrow(
@@ -1079,6 +1080,7 @@ describe("the action dispatcher", () => {
     expect(request.path).toBe("/v1/rpc/actions.pr-babysitters.babysit-pr")
     expect(JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body)))).toEqual({
       url: "https://example.test/pr/15",
+      invocationId: "inv-1",
     })
   })
 
@@ -1095,11 +1097,11 @@ describe("the action dispatcher", () => {
     ).rejects.toThrow("The action needs its url.")
   })
 
-  test("a machine away is transient, under its code or as a 500; a plain refusal is not", async () => {
+  test("a read finds a machine away transient, under its code or as a 500; a plain refusal is not", async () => {
     const away = 'The machine "dev-brian" is unreachable.'
     const failureOf = (status: number, error: object) =>
       createHarness({ daemonRequest: () => ({ status, body: { error } }) })
-        .client.dispatchAction("pr-babysitters", "babysit-pr", {})
+        .client.stationHistory("pr-babysitters")
         .then(() => undefined, (failure: unknown) => failure)
     const coded = await failureOf(400, { code: "machine-unavailable", message: away })
     expect(isTransientFailure(coded)).toBe(true)
@@ -1121,7 +1123,7 @@ describe("the mail routes", () => {
     expect(request.path).toBe("/v1/rpc/sessions.send")
     expect(
       JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
-    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue" })
+    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue", invocationId: "inv-1" })
   })
 
   test("messages rides the read with its cursor and decodes the page", async () => {

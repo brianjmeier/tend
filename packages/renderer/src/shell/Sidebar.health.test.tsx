@@ -17,7 +17,7 @@ for (const kind of ["arrival-failing", "reload-failing"] as const) {
     }
     const section: SidebarSectionModel = {
       stationId: "custom", title: "Custom", icon: "leaf", count: 0, needsYou: 0, hidden: 0,
-      add: false, frame: { kind, detail: "The arrival was refused." },
+      add: false, frame: { kind, detail: "The arrival was refused." }, reach: null,
       open: true, expanded: false, rows: [],
     }
     const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
@@ -46,7 +46,7 @@ for (const [kind, word] of [
     }
     const section: SidebarSectionModel = {
       stationId: "pantry", title: "Pantry", icon: "leaf", count: 0, needsYou: 0, hidden: 0,
-      add: false, frame: { kind, detail: "../setup → setup, 2,950 files" },
+      add: false, frame: { kind, detail: "../setup → setup, 2,950 files" }, reach: null,
       open: true, expanded: false, rows: [],
     }
     const view = render(<Sidebar sections={[section]} activeTab={null} machines={1} openMenu={null} handlers={handlers} />)
@@ -54,3 +54,26 @@ for (const [kind, word] of [
     expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
   })
 }
+
+test("a machine away reads once, named by the machine, with Retry only past the window", () => {
+  const calls: string[] = []
+  const noop = () => {}
+  const handlers: SidebarHandlers = {
+    onCollapse: noop, onJump: noop, onHome: noop, onArchive: noop, onSettings: noop,
+    onMachines: noop, onAddStation: noop, onRow: noop, onKeepRow: noop, onRowMenu: noop, onRowPointerDown: noop,
+    onRowLongPress: noop, onToggleSection: noop, onExpandSection: noop, onAdd: noop,
+    onOpenPage: noop, onSectionMore: noop, onSectionMenu: noop, onRetryFrame: (id) => calls.push(id),
+  }
+  const section = (stationId: string, reach: SidebarSectionModel["reach"]): SidebarSectionModel => ({
+    stationId, title: stationId, icon: "leaf", machine: "dev-brian", count: 0, needsYou: 0, hidden: 0,
+    add: false, frame: null, reach, open: true, expanded: false, rows: [],
+  })
+  const calm = render(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "reconnecting", detail: "Reconnecting to dev-brian." } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />)
+  expect(calm.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianReconnecting"])
+  expect(calm.queryByRole("button", { name: "Retry connection" })).toBeNull()
+  cleanup()
+  const sustained = render(<Sidebar sections={[section("prs", { machine: "dev-brian", frame: { kind: "machine-unreachable", detail: 'The machine "dev-brian" is unreachable.' } }), section("backlog", null)]} activeTab={null} machines={2} openMenu={null} handlers={handlers} />)
+  expect(sustained.getAllByRole("status").map(status => status.textContent)).toEqual(["dev-brianUnreachable"])
+  fireEvent.click(sustained.getByRole("button", { name: "Retry connection" }))
+  expect(calls).toEqual(["prs"])
+})

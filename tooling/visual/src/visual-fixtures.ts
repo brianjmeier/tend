@@ -1686,6 +1686,8 @@ const s2AwayStations: readonly TendBoardStation[] = s2Stations.map((entry) =>
   s2Pins.some((pin) => pin.stationId === entry.id && pin.pinned === "dev-brian")
     ? { ...entry, frame: { kind: "reconnecting", reason: "deadline", detail: DEV_BRIAN_AWAY } }
     : entry)
+const s2UnreachableStations: readonly TendBoardStation[] = s2AwayStations.map((entry) =>
+  entry.frame?.kind === "reconnecting" ? { ...entry, frame: { kind: "machine-unreachable", detail: 'The machine "brian_theoai_ai@dev-brian" is unreachable.' } } : entry)
 const devBrianAway = (): Promise<never> => Promise.reject(new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.'))
 
 const FIXTURE_NOW = Date.now()
@@ -2463,6 +2465,7 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "prs-desk-3473": ready([{ ...s2Stations[1]!, draw: s2MarketDeskBoard }], "light", s2Pins),
   shell: ready(s2Stations, "light", s2Pins),
   "machine-away": ready(s2AwayStations, "light", s2Pins),
+  "machine-unreachable": ready(s2UnreachableStations, "light", s2Pins),
   "shell-dark": ready(s2Stations, "dark", s2Pins),
   "html-comments": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "light", s2Pins),
   "html-comments-dark": ready(htmlCommentsStations(HTML_COMMENTS_SEEDED), "dark", s2Pins),
@@ -2798,6 +2801,7 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "prs-ready-dark": { fetchViewBundle: fetchFixtureView },
   "prs-lanes-dark": { fetchViewBundle: fetchFixtureView },
   shell: { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
+  "machine-unreachable": { chat: { ...s2Chat("w-extract"), prompt: devBrianAway, agentInfo: devBrianAway }, machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   "machine-away": { chat: { ...s2Chat("w-extract"), prompt: devBrianAway, agentInfo: devBrianAway }, machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },
   archived: { sessions: archivedSessionVerbs },
   "archived-dark": { sessions: archivedSessionVerbs },

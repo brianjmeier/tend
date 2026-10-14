@@ -1233,6 +1233,22 @@ describe("RegionView", () => {
     expect(view.getByText("No sessions")).toBeDefined()
   })
 
+  for (const frame of [
+    { kind: "reconnecting", detail: "Reconnecting to dev-brian." },
+    { kind: "machine-unreachable", detail: 'The machine "dev-brian" is unreachable.' },
+  ] as const) {
+    test(`a fetch that fails while the station's machine is away (${frame.kind}) leaves the default interior, with no failure of its own`, async () => {
+      const world = recordingClient(() => Promise.reject(new Error("the view bundle answered 503")))
+      const view = renderRegion(aStation("away", "fp1", { frame }), world.client)
+
+      await waitFor(() => expect(world.fetched).toEqual(["/v1/views/away/fp1"]))
+      await act(async () => {})
+      await act(async () => {})
+      expect(view.getByText("No sessions")).toBeDefined()
+      expect(view.container.querySelector("[data-view-failure]")).toBeNull()
+    })
+  }
+
   test("a failed bundle fetch retries once when a newer snapshot carries the same href", async () => {
     let attempt = 0
     const world = recordingClient(() => {

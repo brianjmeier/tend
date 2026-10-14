@@ -65,12 +65,12 @@ const mainWindowVisibility = createTauriMainWindowVisibilityPort()
 createRendererRoot(rootElement, browserRendererIO()).render(
   detachedSubject?.kind === "boards" ? (
     <DetachedBoardWindow
-      client={createTauriTendClient(undefined, { timers: realTimers })}
+      client={createTauriTendClient(undefined, { timers: realTimers, mintInvocationId: () => crypto.randomUUID() })}
       windowId={detachedSubject.id}
     />
   ) : (
     <TendApp
-      client={createTauriTendClient(undefined, { timers: realTimers })}
+      client={createTauriTendClient(undefined, { timers: realTimers, mintInvocationId: () => crypto.randomUUID() })}
       nativeAppearance={createTauriNativeAppearancePort()}
       mainWindowVisibility={mainWindowVisibility}
       directorySuggestions={createTauriDirectorySuggestionsPort()}

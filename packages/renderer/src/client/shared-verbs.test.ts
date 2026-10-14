@@ -1,8 +1,44 @@
 import { describe, expect, test } from "bun:test"
 
-import { wireVerbs } from "./shared-verbs"
+import { wireVerbs as wireVerbsWith, type ProcedureCall } from "./shared-verbs"
+import { createRideOut } from "../../../protocol/src/ride-out"
+import { TransientFailure } from "../../../protocol/src/connection-state"
+import { testClock } from "../../../protocol/src/test-clock"
 import type { TendStation } from "../../../protocol/src/client"
 import { WORKERS_SETTINGS } from "../../../../examples/stations/brian/stations/workers/settings"
+
+const wireVerbs = (call: ProcedureCall) =>
+  wireVerbsWith(call, createRideOut({ timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv-1" }))
+
+describe("an action a person takes carries one invocation id and rides a machine's absence out", () => {
+  test("a station press refused transiently is pressed again under the same id until the machine answers", async () => {
+    const clock = testClock({ startsAt: 0 })
+    let minted = 0
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbsWith(async (name, body) => {
+      calls.push({ name, body })
+      if (calls.length < 3) throw new TransientFailure('The machine "dev-brian" is unreachable.')
+      return { pressed: true }
+    }, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
+    const pressed = ports.pressAction("prs", "refresh", {}, "PRs")
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await expect(pressed).resolves.toEqual({ pressed: true })
+    expect(calls).toEqual(Array.from({ length: 3 }, () => ({ name: "stations.press", body: { stationId: "prs", action: "refresh", input: {}, page: "PRs", invocationId: "inv-1" } })))
+  })
+
+  test("reads stay plain calls without an invocation id", async () => {
+    const calls: Array<{ name: string; body: object }> = []
+    const ports = wireVerbs(async (name, body) => {
+      calls.push({ name, body })
+      return { sessions: [] }
+    })
+    await ports.sessions.archived().catch(() => undefined)
+    expect(calls).toEqual([{ name: "sessions.archived", body: {} }])
+  })
+})
 
 describe("the closed-board archive port", () => {
   test("reads summaries and restores through the ordinary board patch", async () => {
@@ -119,6 +155,25 @@ describe("the machine file upload", () => {
   const answerUpload = (name: string): unknown =>
     name === "machines.upload.begin" ? { upload: "u-1" } : name === "machines.upload.complete" ? hostedNotes : null
 
+  test("an upload the machine refuses transiently starts over until the machine answers", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const names: string[] = []
+    let refusals = 1
+    const ports = wireVerbsWith(async (name) => {
+      names.push(name)
+      if (name === "machines.upload.append" && refusals > 0) {
+        refusals -= 1
+        throw new TransientFailure('The machine "dev@host" is unreachable.')
+      }
+      return answerUpload(name)
+    }, createRideOut({ timers: clock.timers, mintInvocationId: () => "inv-1" }))
+    const uploading = ports.machineFiles.upload("dev@host", { name: "notes.txt", mimeType: "text/plain", content: new Blob(["notes"]), note: null })
+    await clock.whenPending(pending => pending.length > 0)
+    await clock.next()
+    await expect(uploading).resolves.toEqual(hostedNotes)
+    expect(names).toEqual(["machines.upload.begin", "machines.upload.append", "machines.upload.begin", "machines.upload.append", "machines.upload.complete"])
+  })
+
   test("uploads bytes to the named machine and decodes its opaque handle", async () => {
     const calls: Array<{ name: string; body: object }> = []
     const ports = wireVerbs(async (name, body) => {
@@ -178,7 +233,7 @@ describe("the machine file upload", () => {
 
     await ports.machineFiles.discard(uploaded)
 
-    expect(calls).toEqual([{ name: "machines.discard", body: uploaded }])
+    expect(calls).toEqual([{ name: "machines.discard", body: { ...uploaded, invocationId: "inv-1" } }])
   })
 })
 
@@ -498,7 +553,7 @@ describe("the requests read (SDK-08)", () => {
       return {}
     })
     await ports.refuseRequest("workers", "req-1", "No machine is free this week.")
-    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", stationId: "workers", refusal: "No machine is free this week." } }])
+    expect(calls).toEqual([{ name: "requests.settle", body: { id: "req-1", stationId: "workers", refusal: "No machine is free this week.", invocationId: "inv-1" } }])
     await expect(wireVerbs(async () => { throw new Error('Request "req-1" is already refused; a request is answered once.') }).refuseRequest("workers", "req-1", "Later."))
       .rejects.toThrow('Request "req-1" is already refused; a request is answered once.')
   })

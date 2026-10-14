@@ -259,7 +259,7 @@ for (const code of [DEVICE_UNPAIRED_CODE, SESSION_EXPIRED_CODE]) {
         const before = calls.filter(call => call.path === path).length
         world.cookie = false
         if (operation === "board") await clock.next()
-        else if (operation === "rpc") await client.sessions.archive("s-1")
+        else if (operation === "rpc") await client.rpc("sessions.archive", { id: "s-1" })
         else if (operation === "chat") client.chat.subscribe("s-1", { onLine() {}, onClosed() {} })
         else if (operation === "view") await client.fetchViewBundle("/v1/views/prs/abc")
         else if (operation === "attachment") await client.attachment.attach({ attachmentId: "term", rows: 24, cols: 80, onEvent() {} })
@@ -311,7 +311,7 @@ test("concurrent protected refusals share one fresh key proof", async () => {
   try {
     await client.start(); await until(() => client.connected())
     world.cookie = false; world.holdProof = held.promise
-    const reads = Promise.all([client.sessions.archive("s-1"), client.heartbeat(), client.fetchViewBundle("/v1/views/prs/abc")])
+    const reads = Promise.all([client.rpc("sessions.archive", { id: "s-1" }), client.heartbeat(), client.fetchViewBundle("/v1/views/prs/abc")])
     await until(() => world.proofs === 2)
     await settle()
     expect(world.nonceCalls).toBe(2)
@@ -331,7 +331,7 @@ for (const operation of ["rpc", "view", "attachment", "heartbeat", "chat"] as co
     try {
       await client.start(); await until(() => client.connected())
       world.cookie = false; world.holdProof = held.promise
-      if (operation === "rpc") pending = client.sessions.archive("s-1")
+      if (operation === "rpc") pending = client.rpc("sessions.archive", { id: "s-1" })
       else if (operation === "view") pending = client.fetchViewBundle("/v1/views/prs/abc")
       else if (operation === "attachment") pending = client.attachment.attach({ attachmentId: "term", rows: 24, cols: 80, onEvent() {} })
       else if (operation === "heartbeat") pending = client.heartbeat()
@@ -511,7 +511,7 @@ describe("the session", () => {
     const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), session, fetch })
 
     await client.start()
-    await client.sessions.archive("s-1")
+    await client.rpc("sessions.archive", { id: "s-1" })
     await client.fetchViewBundle("/v1/views/prs/abc")
     client.chat.subscribe("s-1", { onLine: () => {}, onClosed: () => {} })
     await client.gateway.status()
@@ -536,7 +536,7 @@ describe("the session", () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), fetch })
     await client.start()
-    await client.sessions.archive("s-1")
+    await client.rpc("sessions.archive", { id: "s-1" })
     expect(calls.map((call) => call.path)).toEqual(["/v1/board/stream", "/v1/rpc/sessions.archive"])
     expect(calls[1]?.headers.authorization).toBeUndefined()
   })
@@ -553,7 +553,7 @@ describe("the session", () => {
     const session = sessionPort()
     const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), session, fetch })
     await client.start()
-    await client.sessions.archive("s-1")
+    await client.rpc("sessions.archive", { id: "s-1" })
     expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(2)
     expect(session.opened).toBe(2)
     expect(client.getState().status).toBe("ready")
@@ -594,7 +594,7 @@ describe("the session", () => {
   test("the rpc's own headers still ride beside it", async () => {
     const { fetch, calls } = fakeFetch(answerEverything)
     const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), session: sessionPort(), fetch })
-    await client.sessions.send("s-1", "hello", "queue")
+    await client.rpc("sessions.send", { id: "s-1", body: "hello", delivery: "queue" })
     expect(calls[0]?.headers["content-type"]).toBe("application/json")
     expect(calls[0]?.body).toBe(JSON.stringify({ id: "s-1", body: "hello", delivery: "queue" }))
   })
@@ -675,7 +675,7 @@ describe("a 401 from the network arm", () => {
         machinePins: [],
       })
     }
-    await expect(client.sessions.archive("stale-session")).rejects.toThrow(
+    await expect(client.rpc("sessions.archive", { id: "stale-session" })).rejects.toThrow(
       "Tend is reconnecting.",
     )
     expect(
@@ -744,7 +744,7 @@ describe("a 401 from the network arm", () => {
   test("on an rpc rejects as DeviceUnpairedError", async () => {
     const { fetch } = fakeFetch(unpaired)
     const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), fetch })
-    await expect(client.sessions.archive("s-1")).rejects.toBeInstanceOf(
+    await expect(client.rpc("sessions.archive", { id: "s-1" })).rejects.toBeInstanceOf(
       DeviceUnpairedError,
     )
   })
@@ -812,7 +812,7 @@ describe("a proof older than the daemon accepts (LD-10a)", () => {
     await clock.next()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     const streams = calls.filter((call) => call.path === "/v1/board/stream").length
-    await expect(client.sessions.send("s-1", "hello", "queue")).rejects.toThrow(OUTDATED_SENTENCE)
+    await expect(client.rpc("sessions.send", { id: "s-1", body: "hello", delivery: "queue" })).rejects.toThrow(OUTDATED_SENTENCE)
     await expect(client.fetchViewBundle("/v1/views/prs/abc")).rejects.toThrow()
     expect(client.getState()).toMatchObject({ status: "unavailable", issue: { code: SESSION_PROOF_OUTDATED_CODE } })
     expect(rungs(clock)).toEqual([])
@@ -941,7 +941,7 @@ describe("stream generations", () => {
       expect(retrying.issue.code).toBe("daemon-unavailable")
       expect(retrying.snapshot?.revision).toBe(1)
     }
-    await expect(client.sessions.archive("stale-session")).rejects.toThrow(
+    await expect(client.rpc("sessions.archive", { id: "stale-session" })).rejects.toThrow(
       "Tend is reconnecting.",
     )
     expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(0)
@@ -1076,13 +1076,13 @@ test("a machine away is transient: its coded refusal, a 500 and a fetch that nev
   })
   const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), fetch })
   const failureOf = (work: Promise<unknown>) => work.then(() => undefined, (error: unknown) => error)
-  const renamed = await failureOf(client.sessions.rename("s", { displayName: "x" }))
+  const renamed = await failureOf(client.rpc("sessions.rename", { id: "s", displayName: "x" }))
   expect(isTransientFailure(renamed)).toBe(true)
   expect((renamed as Error).message).toBe(away)
-  expect(isTransientFailure(await failureOf(client.sessions.move("s", "station")))).toBe(true)
-  expect(isTransientFailure(await failureOf(client.sessions.revive("s", "continue")))).toBe(true)
-  expect(isTransientFailure(await failureOf(client.sessions.delete("s")))).toBe(true)
-  const archived = await failureOf(client.sessions.archive("s"))
+  expect(isTransientFailure(await failureOf(client.rpc("sessions.move", { id: "s", stationId: "station" })))).toBe(true)
+  expect(isTransientFailure(await failureOf(client.rpc("sessions.revive", { id: "s", then: "continue" })))).toBe(true)
+  expect(isTransientFailure(await failureOf(client.rpc("sessions.delete", { id: "s" })))).toBe(true)
+  const archived = await failureOf(client.rpc("sessions.archive", { id: "s" }))
   expect(isTransientFailure(archived)).toBe(false)
   expect((archived as Error).message).toBe("That name is taken.")
 })

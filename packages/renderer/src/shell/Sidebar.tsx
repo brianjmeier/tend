@@ -19,7 +19,7 @@ import {
 import type { TendBoardStation } from "../../../protocol/src/client"
 import { FRAME_WORD, frameBusy, frameRecoveryLabel } from "./StationPage"
 import { Opening } from "./Opening"
-import { holdsTab, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
+import { holdsTab, type MachineReachModel, type SidebarRowModel, type SidebarSectionModel } from "./sidebar-model"
 import { RAIL_WIDTH } from "./window-chrome"
 
 export type SidebarHandlers = {
@@ -91,6 +91,41 @@ function FrameRow({
         <Press kind="ghost" size={phone ? "touch" : "sm"} icon="refresh" label={recovery} title={recovery} onClick={onRetry}>
           Retry
         </Press>
+      )}
+    </div>
+  )
+}
+
+function ReachRow({
+  reach,
+  phone,
+  onRetry,
+}: {
+  readonly reach: MachineReachModel
+  readonly phone: boolean
+  readonly onRetry: () => void
+}) {
+  const busy = frameBusy(reach.frame.kind)
+  return (
+    <div
+      className={cx("flex items-center gap-[6px] rounded-press text-muted", phone ? "h-11 px-4 text-[15px]" : "h-7 pl-[10px] pr-1 text-ui")}
+      title={reach.frame.detail}
+      role="status"
+      data-machine-reach={reach.machine ?? ""}
+    >
+      {busy ? (
+        <span aria-hidden="true" className="inline-flex flex-none text-amber" data-busy="">
+          <Loader size="sm" quiet />
+        </span>
+      ) : (
+        <StateDot state="broken" size={6} />
+      )}
+      {reach.machine === null ? null : <span className="min-w-0 truncate font-mono text-fact text-faint">{reach.machine}</span>}
+      <span className="flex-none">{FRAME_WORD[reach.frame.kind] ?? reach.frame.kind}</span>
+      {busy ? null : (
+        <span className="ml-auto flex-none">
+          <IconButton name="refresh" label="Retry connection" size={phone ? 20 : 14} {...(phone ? { box: 44 } : {})} onClick={onRetry} />
+        </span>
       )}
     </div>
   )
@@ -296,6 +331,9 @@ export function Sidebar({
                 ? {}
                 : { onPointerEnter: props.onPointerEnter, onPointerMove: props.onPointerMove, "data-carry-key": props["data-carry-key"] })}
             >
+              {section.reach === null ? null : (
+                <ReachRow reach={section.reach} phone={phone} onRetry={() => h.onRetryFrame(section.stationId)} />
+              )}
               <SidebarSection
                 label={section.title}
                 icon={section.icon}

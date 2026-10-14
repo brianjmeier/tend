@@ -51,6 +51,7 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   building: "Building",
   reconnecting: "Reconnecting",
   "station-unavailable": "Unreachable",
+  "machine-unreachable": "Unreachable",
   "duplicate-id": "Duplicate",
   "loop-failing": "Failing",
   "program-missing": "Missing program",

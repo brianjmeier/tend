@@ -13,6 +13,7 @@ import type { ViewFailureReport } from "../stations/view-failures"
 import { ageOf, childrenIndexOf } from "../sessions/subagents"
 import { applyCardOrder } from "./card-order"
 import { deskTab, pageTab, sessionDeskTab } from "./tab-id"
+import { isMachineAway } from "./machine-reach"
 
 export const SIDEBAR_ROW_BUDGET = 6
 export const PHONE_SIDEBAR_ROW_BUDGET = 4
@@ -37,6 +38,11 @@ export type SidebarGroupModel = {
   readonly rows: readonly SidebarRowModel[]
 }
 
+export type MachineReachModel = {
+  readonly machine: string | null
+  readonly frame: NonNullable<TendBoardStation["frame"]>
+}
+
 export type SidebarSectionModel = {
   readonly stationId: string
   readonly title: string
@@ -49,6 +55,7 @@ export type SidebarSectionModel = {
   readonly hidden: number
   readonly add: boolean
   readonly frame: TendBoardStation["frame"]
+  readonly reach: MachineReachModel | null
   readonly cue?: { readonly state: "broken"; readonly word: string; readonly sentence: string }
   readonly open: boolean
   readonly expanded: boolean
@@ -158,7 +165,18 @@ export const sidebarSections = ({
       .filter((landing) => landing.tab === tab)
       .map((landing) => landing.home.nestedRowOf(landing.session, drawnElsewhere, arrivalsOf))
   const sections = homes.map((home) => sectionOf(home, { folded, expanded, activeTab, budget, machinePins, viewFailures, arrivalsOf, drawnElsewhere, ownedOf }))
-  return applyCardOrder(sections, (section) => section.stationId, order)
+  return oneReachPerMachine(applyCardOrder(sections, (section) => section.stationId, order))
+}
+
+const oneReachPerMachine = (sections: readonly SidebarSectionModel[]): readonly SidebarSectionModel[] => {
+  const told = new Set<string | null>()
+  return sections.map((section) => {
+    if (section.frame === null || !isMachineAway(section)) return section
+    const machine = section.machine ?? null
+    const first = !told.has(machine)
+    told.add(machine)
+    return { ...section, frame: null, reach: first ? { machine, frame: section.frame } : null }
+  })
 }
 
 
@@ -462,6 +480,7 @@ const sectionOf = (
       hidden: isOpen ? ordered.length - shown.length : 0,
       add: primaryActionOf(station) !== undefined,
       frame: station.frame,
+      reach: null,
       ...cueOf(station, viewFailures.get(station.id)),
       open: isOpen,
       expanded: isExpanded,

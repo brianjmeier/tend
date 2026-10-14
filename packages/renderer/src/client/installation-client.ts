@@ -6,6 +6,7 @@ import type { RemoteSnapshotMachine, RemoteSnapshotStream } from "../../../proto
 import type { TendBoardSnapshot, TendClientPort, TendClientState, TendSettings } from "../../../protocol/src/client"
 import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE, type PageTendClient } from "./page-client"
 import { wireVerbs, type ProcedureCall } from "./shared-verbs"
+import type { RideOut } from "../../../protocol/src/ride-out"
 
 export type InstallationMachineClient = {
   readonly machineId: string
@@ -35,6 +36,7 @@ type Source = InstallationMachineClient & {
  * source speaks only for the snapshot served by its own daemon gateway. */
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
+  readonly rideOut: RideOut
   readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle"> | null
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
@@ -248,7 +250,7 @@ export const createInstallationTendClient = (options: {
     }
     return source.client.rpc(name, input, signal)
   }
-  const ports = wireVerbs(call)
+  const ports = wireVerbs(call, options.rideOut)
   const fetchBundle = async (href: string): Promise<string> => {
     const id = new RegExp(STATION_VIEW_ROUTE_PATTERN).exec(href)?.[1]
     if (id === undefined) throw new Error("The view bundle's address is not the daemon's.")

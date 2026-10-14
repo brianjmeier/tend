@@ -1,27 +1,35 @@
 import { useMemo, useSyncExternalStore } from "react"
 
-import type { TendBoardFrame, TendBoardStation } from "../../../protocol/src/client"
+import type { TendBoardFrame, TendBoardMachinePin, TendBoardStation } from "../../../protocol/src/client"
 import type { Clock } from "../../../protocol/src/clock"
 import { isSustainedAway, UNREACHABLE_AFTER_MS } from "../../../protocol/src/connection-state"
 
-export const RECONNECTING_SENTENCE = "Reconnecting. What you send waits and lands when the machine answers."
+export const reconnectingSentence = (machine: string | null): string =>
+  machine === null ? "Reconnecting." : `Reconnecting to ${machine}.`
+
+export type MachineOf = (stationId: string) => string | null
 
 export type MachineReach = {
-  readonly resolve: (stations: readonly TendBoardStation[], machineOf: (stationId: string) => string) => readonly TendBoardStation[]
+  readonly resolve: (stations: readonly TendBoardStation[], machineOf: MachineOf) => readonly TendBoardStation[]
   readonly subscribe: (listener: () => void) => () => void
   readonly version: () => number
 }
 
+const UNPINNED = ""
+
 const isCalmed = (frame: TendBoardFrame | null): frame is TendBoardFrame =>
   frame?.kind === "reconnecting" && frame.reason !== "auth-required"
 
-const reachedFrame = (frame: TendBoardFrame, awayForMs: number): TendBoardFrame =>
+const reachedFrame = (frame: TendBoardFrame, awayForMs: number, machine: string | null): TendBoardFrame =>
   isSustainedAway(awayForMs)
-    ? { kind: "station-unavailable", detail: frame.detail }
-    : { ...frame, detail: RECONNECTING_SENTENCE }
+    ? { kind: "machine-unreachable", detail: frame.detail }
+    : { ...frame, detail: reconnectingSentence(machine) }
 
-export const isMachineAway = (station: TendBoardStation): boolean =>
-  station.frame?.kind === "reconnecting" || station.frame?.kind === "station-unavailable"
+export const isMachineAway = (station: Pick<TendBoardStation, "frame">): boolean =>
+  station.frame?.kind === "reconnecting" || station.frame?.kind === "machine-unreachable"
+
+export const machineOfPins = (pins: readonly TendBoardMachinePin[] | undefined): MachineOf =>
+  (stationId) => pins?.find(pin => pin.stationId === stationId)?.pinned ?? null
 
 export const createMachineReach = (clock: Clock): MachineReach => {
   let awaySince = new Map<string, number>()
@@ -47,11 +55,14 @@ export const createMachineReach = (clock: Clock): MachineReach => {
   return {
     resolve: (stations, machineOf) => {
       const now = clock.now()
-      const away = stations.filter(station => isCalmed(station.frame)).map(station => machineOf(station.id))
-      awaySince = new Map(away.map(machine => [machine, awaySince.get(machine) ?? now]))
+      const keyOf = (stationId: string): string => machineOf(stationId) ?? UNPINNED
+      const away = new Set(stations.filter(station => isCalmed(station.frame)).map(station => keyOf(station.id)))
+      awaySince = new Map([...away].map(machine => [machine, awaySince.get(machine) ?? now]))
+      const known = [...awaySince].filter(([machine]) => machine !== UNPINNED).map(([, since]) => since)
+      if (awaySince.has(UNPINNED) && known.length > 0) awaySince.set(UNPINNED, Math.min(awaySince.get(UNPINNED)!, ...known))
       arm(now)
       return stations.map(station => isCalmed(station.frame)
-        ? { ...station, frame: reachedFrame(station.frame, now - awaySince.get(machineOf(station.id))!) }
+        ? { ...station, frame: reachedFrame(station.frame, now - awaySince.get(keyOf(station.id))!, machineOf(station.id)) }
         : station)
     },
     subscribe: (listener) => {
@@ -69,7 +80,7 @@ export const createMachineReach = (clock: Clock): MachineReach => {
 export const useReachedStations = (
   reach: MachineReach,
   stations: readonly TendBoardStation[] | undefined,
-  machineOf: (stationId: string) => string,
+  machineOf: MachineOf,
 ): readonly TendBoardStation[] | undefined => {
   const crossed = useSyncExternalStore(reach.subscribe, reach.version, reach.version)
   return useMemo(

@@ -45,7 +45,9 @@ import {
   type WorkspaceTree,
 } from "../boards/workspace-layout"
 import { Shell, type ShellHandle, type ShellProps } from "../shell/Shell"
-import { createMachineReach, useReachedStations } from "../shell/machine-reach"
+import { createMachineReach, machineOfPins, useReachedStations } from "../shell/machine-reach"
+import { createRideOut } from "../../../protocol/src/ride-out"
+import { useMintId } from "../platform/ids"
 import { pageTab, sessionDeskTab } from "../shell/tab-id"
 import {
   columnWidthOf,
@@ -335,8 +337,10 @@ export function TendApp({
     readBoardPreferences,
   )
   const reach = useMemo(() => createMachineReach(timers), [timers])
+  const mintId = useMintId()
+  const rideOut = useMemo(() => createRideOut({ timers, mintInvocationId: mintId }), [timers, mintId])
   const pinnedMachines = state.snapshot?.machinePins
-  const machineOf = useCallback((stationId: string) => pinnedMachines?.find(pin => pin.stationId === stationId)?.pinned ?? stationId, [pinnedMachines])
+  const machineOf = useMemo(() => machineOfPins(pinnedMachines), [pinnedMachines])
   const reachedStations = useReachedStations(reach, state.snapshot?.stations, machineOf)
   const presentedStations = usePresentedStations(reachedStations, client.fetchViewBundle)
   const { stations: shownStations, archiving } = useLeaving(presentedStations)
@@ -591,10 +595,10 @@ export function TendApp({
     void Promise.all(
       reloadBatch.targets.map(async ({ stationId }) => {
         try {
-          const receipt = await client.reloadStation(
+          const receipt = await rideOut(() => client.reloadStation(
             stationId,
             publication.signal,
-          )
+          ))
           if (current) {
             await waitForReloadPresentation(stationId, receipt)
           }
@@ -627,7 +631,7 @@ export function TendApp({
       publication.abort()
       reloadBatch.settled?.(new Error("The app closed before the station reload completed."))
     }
-  }, [client, reloadBatch, waitForReloadPresentation])
+  }, [client, reloadBatch, rideOut, waitForReloadPresentation])
 
   const requestReload = useCallback((stationIds: readonly string[]): Promise<void> => {
     if (stationIds.length === 0) return Promise.resolve()
@@ -717,7 +721,7 @@ export function TendApp({
           if (["duplicate-id", "reload-failing"].includes(station.frame?.kind ?? "")) {
             return finish(new Error(`Station ${stationId} failed to load its pending configuration.`))
           }
-          if (["station-unavailable", "provisioning", "building", "reconnecting"].includes(station.frame?.kind ?? "")) {
+          if (["station-unavailable", "machine-unreachable", "provisioning", "building", "reconnecting"].includes(station.frame?.kind ?? "")) {
             if (!isOutstanding) return finish(new Error(`Station ${stationId} is unavailable while applying configuration.`))
           }
         }

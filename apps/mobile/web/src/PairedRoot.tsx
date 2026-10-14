@@ -18,6 +18,7 @@ import type { SealedDestination } from "../../bootstrap/connection-model.js"
 import type { TendClientPort } from "../../../../packages/protocol/src/client"
 import { realTimers, type Timers } from "../../../../packages/protocol/src/timers"
 import { sameVersion } from "../../../../packages/protocol/src/build-version"
+import { createRideOut } from "../../../../packages/protocol/src/ride-out"
 
 export interface PairedRootPorts {
   readonly isolatedViews: PageTendClientOptions["isolatedViews"]
@@ -127,6 +128,7 @@ export const createPairedInstallationClient = (ports: PairedRootPorts, device: S
       return refreshing
   }
   return createInstallationTendClient({ machines, isolatedViews: ports.isolatedViews,
+    rideOut: createRideOut({ timers: ports.timers, mintInvocationId: ports.leaseId }),
     onReady: refresh, onHeartbeat: refresh,
   })
 }

@@ -13,6 +13,7 @@ import {
 import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
+import type { RideOut } from "../../../protocol/src/ride-out"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
@@ -432,12 +433,14 @@ export interface ProcedurePorts {
   readonly agents: TendClientPort["agents"]
 }
 
-export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
+export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts => {
+  const act = (name: string, body: object): Promise<unknown> =>
+    rideOut((invocationId) => call(name, { ...body, invocationId }))
   const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
     decodeGatewayStatus(await call(name, body))
   return {
     releaseStation: async (stationId) => {
-      await call("host.release", { stationId })
+      await act("host.release", { stationId })
     },
     listStations: async () => decodeStations(await call("stations.list", {})),
     customizeStation: async (name) => {
@@ -456,7 +459,7 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     stationHistory: async (stationId) => decodeStationHistory(await call("stations.history", { stationId })),
     listRequests: async (stationId) => decodeRequestList(await call("requests.list", { stationId })),
     refuseRequest: async (stationId, id, refusal) => {
-      await call("requests.settle", { id, stationId, refusal })
+      await act("requests.settle", { id, stationId, refusal })
     },
     configureStationDefaults: async (stationId, change) => {
       await call("stations.configureDefaults", { stationId, ...change })
@@ -517,22 +520,22 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     sessions: {
       revive: async (id, then) => {
-        await call("sessions.revive", { id, then })
+        await act("sessions.revive", { id, then })
       },
       restart: async (id) => {
         await call("sessions.restart", { id })
       },
       move: async (id, stationId) => {
-        await call("sessions.move", { id, stationId })
+        await act("sessions.move", { id, stationId })
       },
       archive: async (id) => {
-        await call("sessions.archive", { id })
+        await act("sessions.archive", { id })
       },
       restore: async (id) => {
-        await call("sessions.restore", { id })
+        await act("sessions.restore", { id })
       },
       delete: async (id) => {
-        await call("sessions.delete", { id })
+        await act("sessions.delete", { id })
       },
       deleteArchived: async () =>
         decodeDeleteArchivedResult(await call("sessions.deleteArchived", {})),
@@ -546,10 +549,10 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
           decodeSessionFileReading(await call("sessions.files.read", { id, path, known }), "sessions.files.read", refuseFilesAnswer),
       },
       rename: async (id, identity) => {
-        await call("sessions.rename", { id, ...identity })
+        await act("sessions.rename", { id, ...identity })
       },
       send: async (id, body, delivery) => {
-        await call("sessions.send", { id, body, delivery })
+        await act("sessions.send", { id, body, delivery })
       },
       messages: async (id, afterRevision) =>
         decodeMailboxPage(await call("sessions.messages", { id, afterRevision })),
@@ -564,16 +567,16 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
       },
     },
     machineFiles: {
-      upload: (machine, input) =>
+      upload: (machine, input) => rideOut(() =>
         uploadMachineFile({
           begin: async (start) => decodeUploadToken(await call("machines.upload.begin", start)),
           append: async ({ bytes, ...piece }) => {
             await call("machines.upload.append", { ...piece, data: encodeBase64(bytes) })
           },
           complete: async (end) => decodeUploadedFile(await call("machines.upload.complete", end)),
-        }, machine, input),
+        }, machine, input)),
       discard: async (file) => {
-        await call("machines.discard", file)
+        await act("machines.discard", file)
       },
     },
     chatVerbs: {
@@ -607,10 +610,10 @@ export const wireVerbs = (call: ProcedureCall): ProcedurePorts => {
     },
     dispatchAction: async (stationId, action, input, start) =>
       (start === undefined
-        ? await call(`actions.${stationId}.${action}`, input)
-        : await call("stations.start", { stationId, action, input, ...start })) as object,
+        ? await act(`actions.${stationId}.${action}`, input)
+        : await act("stations.start", { stationId, action, input, ...start })) as object,
     pressAction: async (stationId, action, input, page) =>
-      (await call("stations.press", { stationId, action, input, page })) as object,
+      (await act("stations.press", { stationId, action, input, page })) as object,
     stationPrograms: async (stationId, signal): Promise<ConversationProgramsAnswer> =>
       decodeConversationProgramsAnswer(await call("stations.programs", { stationId }, signal), "stations.programs", (message) => {
         throw new Error(`The daemon answered stations.programs with a malformed list: ${message}.`)

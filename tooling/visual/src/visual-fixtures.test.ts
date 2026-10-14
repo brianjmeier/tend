@@ -91,7 +91,7 @@ describe("the states themselves", () => {
     expect(stations.length).toBeGreaterThan(0)
     for (const station of stations) {
       expect(station.frame).not.toBeNull()
-      expect(FRAME_KINDS).toContain(station.frame!.kind)
+      expect(FRAME_KINDS as readonly string[]).toContain(station.frame!.kind)
       expect(station.frame!.detail.length).toBeGreaterThan(0)
     }
   })

@@ -68,6 +68,39 @@ test("sidebar rows carry subtitles only from verified session targets", () => {
   expect(sidebarSections({ ...sidebarInputs, stations: [desk], machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!.rows[0]!.subtitle).toBeUndefined()
 })
 
+describe("a machine away reads once in the sidebar", () => {
+  const pin = (stationId: string, pinned: string) => [stationId, { stationId, pinned, declared: pinned }] as const
+  const reconnecting = { kind: "reconnecting", detail: "Reconnecting to dev-brian." } as const
+
+  test("only the first station of the machine carries its state; its other stations carry none", () => {
+    const sections = sidebarSections({
+      ...sidebarInputs,
+      stations: [
+        station("prs", "PRs", [], { frame: reconnecting }),
+        station("home", "Home", []),
+        station("backlog", "Backlog", [], { frame: reconnecting }),
+      ],
+      machinePins: new Map([pin("prs", "dev-brian"), pin("home", "local"), pin("backlog", "dev-brian")]),
+    })
+    expect(sections.map(section => [section.stationId, section.reach?.machine ?? null, section.frame?.kind ?? null])).toEqual([
+      ["prs", "dev-brian", null],
+      ["home", null, null],
+      ["backlog", null, null],
+    ])
+    expect(sections[0]!.reach?.frame).toEqual(reconnecting)
+  })
+
+  test("a station's own frame still stands on its own row", () => {
+    const sections = sidebarSections({
+      ...sidebarInputs,
+      stations: [station("prs", "PRs", [], { frame: { kind: "reload-failing", detail: "The build failed." } })],
+      machinePins: new Map([pin("prs", "dev-brian")]),
+    })
+    expect(sections[0]!.frame?.kind).toBe("reload-failing")
+    expect(sections[0]!.reach).toBeNull()
+  })
+})
+
 test("an unlisted session is off the sidebar and its count until it is shown", () => {
   const draft = session("s2", "New worker", { unlisted: true, conversation: glance("waiting", 1) })
   const section = sidebarSections({ ...sidebarInputs, stations: listedStations([station("c", "C", [session("s1", "Listed"), draft])]), machinePins: new Map(), folded: new Set(), expanded: new Set() })[0]!

@@ -19,7 +19,7 @@ for (const phone of [false, true]) {
    onSectionMenu: noop, onRetryFrame: noop,
   }
   const section: SidebarSectionModel = { stationId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
-   hidden: 0, add: false, frame: null, open: true, expanded: false,
+   hidden: 0, add: false, frame: null, reach: null, open: true, expanded: false,
    rows: [{ tab: "d:custom/p", name: "Parent", state: "working", children: [
     { tab: "d:custom/c", name: "Child", state: "working", children: [
      { tab: "d:custom/g", name: "Grandchild", state: "working" },
@@ -65,7 +65,7 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
     onSectionMenu: noop, onRetryFrame: noop,
   }
   const backlog: SidebarSectionModel = { stationId: "backlog", title: "Backlog", icon: "leaf", count: 2, needsYou: 2,
-    hidden: 0, add: false, frame: null, open: true, expanded: false,
+    hidden: 0, add: false, frame: null, reach: null, open: true, expanded: false,
     rows: [
       { tab: "d:backlog/TEN-12", name: "TEN-12 · Deadline notifications", state: "needs", children: [
         { tab: "d:workers/session:b1", name: "Builder", state: "needs", sessionId: "b1", subtitle: "Asks you" },
@@ -74,7 +74,7 @@ test("the Backlog header counts what needs Brian under it, and a landed Workers 
     ],
   }
   const workers: SidebarSectionModel = { stationId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
-    hidden: 0, add: true, frame: null, open: true, expanded: false,
+    hidden: 0, add: true, frame: null, reach: null, open: true, expanded: false,
     rows: [{ tab: "d:workers/session:b2", name: "Other builder", state: "working", sessionId: "b2" }],
   }
   const view = render(<Sidebar sections={[backlog, workers]} activeTab={null} machines={1} openMenu={null} phone={false} handlers={handlers} />)
@@ -100,7 +100,7 @@ test("an owned station's idle child has no dot beside its connector and folds wi
     onSectionMenu: noop, onRetryFrame: noop,
   }
   const workers: SidebarSectionModel = { stationId: "workers", title: "Workers", icon: "users", count: 1, needsYou: 0,
-    hidden: 0, add: false, frame: null, open: true, expanded: false,
+    hidden: 0, add: false, frame: null, reach: null, open: true, expanded: false,
     rows: [{ tab: "d:workers/session:w-extract", name: "Extract", state: "working", sessionId: "w-extract", children: [
       { tab: "review", name: "working · Review", state: "working" },
       { tab: "build", name: "idle · Build", state: "idle" },
@@ -131,7 +131,7 @@ test("a folded row keeps the path to the open worker, and opening a row scrolls 
     onSectionMenu: noop, onRetryFrame: noop,
   }
   const section: SidebarSectionModel = { stationId: "custom", title: "Custom", icon: "leaf", count: 1, needsYou: 0,
-    hidden: 0, add: false, frame: null, open: true, expanded: false,
+    hidden: 0, add: false, frame: null, reach: null, open: true, expanded: false,
     rows: [{ tab: "d:custom/p", name: "Parent", state: "working", children: [
       { tab: "d:custom/a", name: "Open child", state: "working" },
       { tab: "d:custom/b", name: "Other child", state: "working" },

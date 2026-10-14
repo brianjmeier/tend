@@ -1,7 +1,9 @@
 import "../../test-support/test-dom"
 
 import { afterEach, describe, expect, test } from "bun:test"
-import { act, cleanup, fireEvent, render, renderHook, waitFor, within } from "../../test-support/render"
+import { act, cleanup, fireEvent, render, renderHook, renderWithClock, waitFor, within } from "../../test-support/render"
+import { TransientFailure } from "../../../protocol/src/connection-state"
+import { testClock } from "../../../protocol/src/test-clock"
 import { useMemo } from "react"
 
 import {
@@ -72,6 +74,41 @@ describe("the archive surface", () => {
     await waitFor(() => expect(result.current.surface.phase).toBe("ready"))
     expect(result.current.surface.phase === "ready" ? result.current.surface.rows[0] : undefined).toMatchObject({ kind: "session", subtitle: "Saved detail" })
   })
+  test("a whole listing refused while a machine is away keeps loading and reads again until it answers", async () => {
+    let reads = 0
+    const { view, advance } = renderWithClock(
+      <ArchiveHarness
+        sessionPort={sessions({
+          archiveListing: async () => {
+            reads++
+            if (reads === 1) throw new TransientFailure('The machine "dev-brian" is unreachable.')
+            return { sessions: [archived("s1", "Loop backoff")], unreachable: [] }
+          },
+        })}
+      />,
+      testClock({ startsAt: 0 }),
+    )
+    await waitFor(() => expect(reads).toBe(1))
+    await act(async () => {})
+    expect(view.queryByText(/unreachable/)).toBeNull()
+    await advance(1_000)
+    await waitFor(() => expect(view.getByText("Loop backoff")).toBeDefined())
+    expect(reads).toBe(2)
+  })
+
+  test("a whole listing still refused past the window says so", async () => {
+    const { view, advance } = renderWithClock(
+      <ArchiveHarness
+        sessionPort={sessions({
+          archiveListing: async () => { throw new TransientFailure('The machine "dev-brian" is unreachable.') },
+        })}
+      />,
+      testClock({ startsAt: 0 }),
+    )
+    for (let step = 0; step < 16 && view.queryByText(/unreachable/) === null; step += 1) await advance(15_000)
+    expect(view.getByText(/The machine "dev-brian" is unreachable\./)).toBeDefined()
+  })
+
   test("deletes one session and reads the archive again", async () => {
     const shelf = [archived("s1", "Loop backoff")]
     const deleted: string[] = []

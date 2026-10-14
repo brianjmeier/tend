@@ -19,6 +19,7 @@ import {
   type BoardStreamHandlers,
 } from "../../../packages/renderer/src/boards/board-stream"
 import { wireVerbs } from "../../../packages/renderer/src/client/shared-verbs"
+import { createRideOut } from "../../../packages/protocol/src/ride-out"
 import type {
   TendAttachmentEvent,
   TendAttachmentPort,
@@ -98,6 +99,7 @@ export interface NativeAttachmentChannel {
 
 export interface TauriTendClientOptions {
   readonly timers: Timers
+  readonly mintInvocationId: () => string
   readonly createChannel?: () => NativeBoardChannel
   readonly createAttachmentChannel?: () => NativeAttachmentChannel
   readonly now?: () => number
@@ -953,7 +955,7 @@ export const createTauriTendClient = (
 
   const ports = wireVerbs((name, body, signal) =>
     callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
-  )
+  createRideOut({ timers: options.timers, mintInvocationId: options.mintInvocationId }))
   return {
     getState: () => state,
     subscribe: (listener) => {
@@ -965,7 +967,7 @@ export const createTauriTendClient = (
     start,
     retry,
     reloadStation: async (stationId, signal) => {
-      const invocationId = crypto.randomUUID()
+      const invocationId = options.mintInvocationId()
       let retryNumber = 0
       const acknowledgeAnswer = (): void => {
         void callProcedure(invoke, "host.reload", {

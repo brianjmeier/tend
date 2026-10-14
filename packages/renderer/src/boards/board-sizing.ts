@@ -1,11 +1,12 @@
 
 import type { TendBoardStation } from "../../../protocol/src/client"
+import { isMachineAway } from "../shell/machine-reach"
 
 export const liveSessionsOf = (station: TendBoardStation): number =>
   station.sessions.filter((session) => session.alive).length
 
 export const isUnreachable = (station: TendBoardStation): boolean =>
-  station.frame?.kind === "reconnecting"
+  isMachineAway(station)
 
 export const isStubStation = (station: TendBoardStation): boolean =>
   isUnreachable(station) && liveSessionsOf(station) === 0

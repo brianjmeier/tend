@@ -167,8 +167,10 @@ export interface TendStationAction {
   readonly takesInput: boolean
 }
 
+export type TendFrameKind = FrameKind | "machine-unreachable"
+
 export interface TendBoardFrame {
-  readonly kind: FrameKind
+  readonly kind: TendFrameKind
   readonly detail: string
   readonly reason?: ConnectionFailureReason
 }

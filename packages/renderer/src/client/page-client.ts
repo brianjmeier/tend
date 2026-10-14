@@ -24,6 +24,7 @@ import type {
   TendSettings,
 } from "../../../protocol/src/client"
 import { wireVerbs, type ProcedureCall } from "./shared-verbs"
+import { createRideOut } from "../../../protocol/src/ride-out"
 import { wirePath } from "../shell/wire-path"
 import { createPageAttachments } from "./page-attachments"
 import { REOPEN_LADDER_MS } from "../../../protocol/src/backoff"
@@ -303,7 +304,7 @@ export const createPageTendClient = (
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }
 
-  const ports = wireVerbs(rpc)
+  const ports = wireVerbs(rpc, createRideOut({ timers, mintInvocationId: options.leaseId }))
 
   const attachmentRequest = async (path: string, body: object, signal?: AbortSignal, renewed = false): Promise<Response> => {
     const epoch = generation
