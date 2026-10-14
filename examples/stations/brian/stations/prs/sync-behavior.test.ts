@@ -13,7 +13,7 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { createPrsStation } from "./station"
 import { makeStore } from "./store"
 import type { PrsDraw } from "./view"
-import { EMPTY_MEMORY } from "./memory"
+import { EMPTY_MEMORY, HELD_SECTION, PR_BOARD } from "./memory"
 import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
 import { nodeOf, tendOf } from "./testing/tend"
@@ -245,6 +245,42 @@ test("the station's report action refuses a person, and a worker no pull request
     await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "user" })))).rejects.toThrow("Only a worker files a report.")
     await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "agent", sessionId: "sess-9" })))).rejects.toThrow("No pull request remembers session sess-9")
     expect(await Bun.file(join(dirname(settings.statePath), "prs.reports.json")).exists()).toBe(false)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("the station's report action files a worker's report, and the next pass shows it on the row; a person's report is still refused", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-report-")))
+  try {
+    const now = Date.parse(NOW)
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    const world: World = { prs: [{ number: 1, author: ME, ci: "failing" }] }
+    const fixed = await tendOf(world)
+    await fixed.press.fix(1)
+    await fixed.tick()
+    const assignmentId = fixed.explain(1).lanes.fix.assigned[0]!.assignmentIds[0]!
+    const kit = conversationTestKit()
+    const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+    const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+      if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    } }) } }
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    world.me = settings.me
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, fixed.stateFile(), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const draws: PrsDraw[] = []
+    const tend = { sessions: kit.sessions, requests: requests.handle("prs"), board: { read: async ({ session }: { session: string }) => ({ boards: session === "sess-1" ? { [PR_BOARD]: { shapes: [{ id: "ask", kind: "text", group: HELD_SECTION.ask }] } } : {} }) }, draw: async (draw: PrsDraw) => { draws.push(draw) } } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" } } as unknown as StationProps & ActionProps
+    const question = { kind: "question", question: "Rename the export or keep it?", head: headOf(1), options: [], assignmentId } as never
+    await station.loop!.run(tend, ctx)
+    await expect(Promise.resolve(station.actions!.report!.run(tend, question, ctx))).rejects.toThrow("Only a worker files a report.")
+    expect(await station.actions!.report!.run(tend, question, { ...ctx, caller: { kind: "agent", sessionId: "sess-1" } })).toEqual({ accepted: true, pr: 1 })
+    await station.loop!.run(tend, ctx)
+    expect(draws.at(-1)!.rows.find((row) => row.number === 1)).toMatchObject({ plate: "needsYou", headline: "asks you · Rename the export or keep it?" })
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

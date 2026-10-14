@@ -2,13 +2,11 @@ import { expect, test } from "bun:test"
 
 import { idOf } from "./testing/ledger"
 import { tendOf } from "./testing/tend"
-import type { Report } from "./memory"
 import { headOf, ME } from "./testing/world"
 
 const n = 3691
 const head = headOf(n)
 const posted = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.happened.filter((event) => event.kind === "posted")
-const reviewed = (assignmentId: string, phase: "initial" | "continuation", land: boolean): Extract<Report, { kind: "reviewed" }> => ({ kind: "reviewed", assignmentId, phase, head, summary: "the reviewed diff", verdict: "APPROVE", findings: [], land, heldFor: land ? [] : ["first-time"], why: "reviewed at the captured head" })
 
 const heldReviewer = async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: n, requestedReviewers: [ME], ci: "green" }] })
@@ -74,7 +72,6 @@ test("moved-head Post captures B, whose initial reviewed report may land without
   await tend.press.post(n)
   const newer = tend.explain(n).lanes.review.assigned.find((entry) => entry.assignmentIds.some((id) => id !== held))?.assignmentIds[0]
   expect(newer).toBeDefined()
-  expect(tend.reportAdmission("sess-1", { ...reviewed(newer!, "initial", true), head: nextHead })).toMatchObject({ kind: "accepted" })
   await tend.reports.review("sess-1", { pr: n, assignmentId: newer!, head: nextHead })
   tend.worker("sess-1", "resting")
   await tend.tick()
@@ -85,7 +82,6 @@ test("moved-head Post captures B, whose initial reviewed report may land without
 
 test("a held reviewer can revise the same draft without publishing it", async () => {
   const { tend, assignment } = await heldReviewer()
-  expect(tend.reportAdmission("sess-1", reviewed(assignment, "continuation", false))).toMatchObject({ kind: "accepted" })
   await tend.reports.review("sess-1", { pr: n, assignmentId: assignment, phase: "continuation", hold: true, why: "the updated finding needs a decision" })
   tend.worker("sess-1", "resting")
   await tend.tick()

@@ -648,7 +648,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   }
 
   const drawOf = (standing: Store): PrsDraw => ({ rows: standing.rows(), projects: standing.projectsOf(standing.rows()), readings: monitor.readingsOf(standing.listed()), switches: standing.read().switches, repository: world.repository ?? "acme/repo", readAge: nowMs - standing.read().refreshedAt, restingUntil: standing.restingUntil(), unreadable: null })
-  const stationTend: ReportTend = { board: boards.board, draw: async () => {} }
+  const painted: PrsDraw[] = []
+  const stationTend: ReportTend = { board: boards.board, draw: async (draw) => { painted.push(draw) } }
   const reportsAction = reportAction<ReportTend, ReportCalled>({ storeOf: async () => store, drawOf, file: async (session, settled) => { hold(session, settled) } })
 
   const file = async (session: string, report: ReportInput, assigned?: string | null) => {
@@ -674,6 +675,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     githubQueries,
     ledger,
     now: () => nowMs,
+    stateFile: () => files.get(statePath)!,
     tick: async () => {
       nowMs += 4 * MINUTE_MS
       await stationTick()
@@ -689,6 +691,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     monitorFailures: () => monitorFailures,
     readings: () => monitor.readingsOf(store.listed()),
     draw: (): PrsDraw => drawOf(store),
+    painted: (): Seen[] => seenRows(painted.at(-1)?.rows ?? []),
     checksReads: () => checksReads,
     wait: (minutes: number) => { nowMs += minutes * MINUTE_MS },
     whileGitHubAnswers: (meanwhile: () => Promise<void>) => { whileAnswering = meanwhile },
@@ -768,7 +771,6 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       squash: (pr: number, caller: "user" | "agent" = "user") => store.actions.squash(pr, caller),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
-    reportAdmission: (session: string, report: Report) => store.reportAdmission(session, report),
     reports: {
       question: async (session: string, report: { pr: number; question: string; head?: string; options?: readonly OptionInput[]; assignmentId?: string | null; summary?: string; verdict?: "APPROVE" | "REQUEST_CHANGES"; findings?: string[] }) => { await file(session, { kind: "question", question: report.question, head: report.head ?? currentHead(report.pr), options: report.options === undefined ? [] : [...report.options], ...(report.summary === undefined ? {} : { summary: report.summary }), ...(report.verdict === undefined ? {} : { verdict: report.verdict }), ...(report.findings === undefined ? {} : { findings: report.findings }) }, report.assignmentId) },
       review: async (session: string, report: ReviewReport) => {
