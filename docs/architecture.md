@@ -1345,9 +1345,14 @@ the supervisor keeps those words against any reconnect a call meets; a failed
 deployment or a lost stream drops it for the failure's own state. The merger
 keeps the machine's last snapshot under the updating frame, and routing
 refuses every action and change on it with `dev-brian is updating to
-alpha.86`; the reads in `READS_WHILE_UPDATING` (messages, transcripts, boards,
-requests, station source and history, listings) still pass, and
-`sessions.attach` does not, because an attached terminal takes typing.
+alpha.86`; the reads in `INSTALLATION_READS_WHILE_UPDATING` (messages,
+transcripts, boards, requests, station source and history, listings) still
+pass, and `sessions.attach` does not, because an attached terminal takes
+typing. The phone reaches a peer directly, so it never judges an update by its
+own link: HOME's phone snapshot carries `machineUpdates`, one entry per peer
+HOME is updating, and the phone's installation client freezes that peer's rows
+under the same frame and refuses the same procedures with the same sentence
+before the peer is asked.
 `rearm()` cuts the pause between attempts and starts
 the ladder and the count over: the coordinator re-arms every machine when the
 shell calls `connections.rearm` (reason `wake`, `network-path` or `manual`;
@@ -1822,6 +1827,17 @@ trust and shows the QR. Settings › Phone holds the two knobs that matter:
 **Relay**, one editable URL (`gateway.relay`, default `DEFAULT_RELAY_URL`, the
 Worker), and **New key** (`gateway.rekey`), which mints a fresh seal key and
 means every paired phone scans again — the confirm sentence says so.
+
+**Who lets a phone into a machine.** Only HOME grants: it sends each machine
+the complete revision of paired public keys over the managed channel
+(`home-machine-grant-sync.ts`), the machine saves it and answers that exact
+revision and digest (`machine-device-grants.ts`), and an unreachable machine
+stays pending at HOME until it acknowledges. A machine can only remove:
+`devices.revoke` on its own daemon shuts the phone out of that machine at once,
+HOME on or off, and the removal is permanent there — a later HOME revision that
+still lists the id never verifies it again, and a phone let back in is paired
+again at HOME under a fresh id
+([D051](decisions.md#d051--a-machine-may-remove-a-phone-on-its-own-only-home-grants)).
 
 **The seal (`apps/daemon/src/phone/seal.ts` ↔
 `native/tend-shell/src/connection/seal.rs`).** One wire, two

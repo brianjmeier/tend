@@ -28,7 +28,7 @@ station activation, synchronizes the home's public device grants, proves the
 machine's own route key hashes to the route the Mac recorded, and publishes the
 pinned route only after the exact durable grant acknowledgment. Revocation
 remains pending for an unreachable machine until it acknowledges the replacement
-revision. [D049](decisions.md#d049--one-door-the-sealed-channel-through-a-route-relay)
+revision. [D050](decisions.md#d050--one-door-the-sealed-channel-through-a-route-relay)
 replaces D037's maintenance bootstrap: machines re-enroll through the ordinary
 SSH activation.
 

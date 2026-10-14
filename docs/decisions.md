@@ -2018,7 +2018,7 @@ fragments. The packaged iPad Simulator app accepts the wrapper, reaches that
 route's reconnect document during an outage, and returns to the same route on
 a cold launch without another URL.
 
-## D049 — One door: the sealed channel through a route relay
+## D050 — One door: the sealed channel through a route relay
 
 **Status:** Accepted on 2026-10-10 by Brian's rulings 1–7 in the plan.
 
@@ -2272,3 +2272,42 @@ program stop waits 2 s before SIGKILL and a shutdown one escalates within the
 owner bound (`child.test.ts`); a shutdown cuts waiting terminal adapter calls
 at the owner bound (`session-host.test.ts`); a PRs GitHub read's retry pause
 and command end when the pass's signal aborts (`prs/io.test.ts`).
+
+### D051 — A machine may remove a phone on its own; only HOME grants
+
+**Status:** Accepted on 2026-10-14 by Brian's ruling on MRA unit 3.
+
+**Decision:** A machine's device grants have two writers with opposite powers.
+HOME writes the projection: the complete revision of paired public keys it
+sends over the managed channel, which is the only way a phone is ever granted.
+The machine's own user writes removals: `devices.revoke` on the machine's
+daemon takes the id out of that machine's verifier at once, with HOME on or
+off, and keeps it out for good. The removal is monotonic on that machine — it
+lives beside HOME's projection in `machine-device-revocations-v1.json`, and no
+later HOME revision that still lists the id lets it verify there again. A
+phone that should come back is paired again at HOME and arrives under a fresh
+id. The machine still acknowledges HOME's exact revision and digest, so HOME's
+grant sync converges whatever the machine has removed. The machine gateway
+refuses a revoke of its own; the grant owner is the only machine-side writer.
+
+**Why:** Revocation must work where the phone is used, including on a peer
+while the Mac is asleep or gone; waiting on HOME leaves a lost phone inside a
+devbox for as long as HOME is off. Letting the machine only remove keeps the
+installation the one pairing authority — a compromised or confused machine can
+shut a phone out of itself but can never let one in. Keeping the removal beside
+HOME's projection, rather than editing it, keeps HOME's acknowledgment exact,
+so an unreachable peer is still the only thing HOME reports pending.
+
+**Behavioral proof required:**
+`apps/daemon/src/machines/machine-device-grants.test.ts` — "a device revoked at
+the machine with HOME off is refused there at once, and HOME's later projection
+that still lists it does not bring it back", "a machine's own revoke survives a
+restart", and "the machine only removes: it cannot revoke a device it does not
+verify, and granting still needs HOME's capability".
+`apps/daemon/src/phone/machine-grant-verifier.test.ts` — "a phone revoked at
+the machine with HOME off loses its session at once and cannot open another".
+`apps/daemon/src/machines/home-machine-grant-sync.test.ts` — "a HOME revocation
+reaches every peer it can reach, an unreachable peer stays pending until it
+acknowledges, and a retry commits nothing twice" and "a peer that removed a
+phone while HOME was off still acknowledges HOME's projection, and the phone
+stays out".
