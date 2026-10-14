@@ -787,18 +787,15 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     ).rejects.toThrow("remote user service proof was refused")
   })
 
-  test.each([
-    ["backoff", "activating", "auto-restart"],
-    ["failed transition", "failed", "failed"],
-  ] as const)("restart-backoff proof accepts an exact %s unit with no process", async (_label, active, sub) => {
+  test("restart-backoff proof accepts an exact unit waiting to restart with no process", async () => {
     const plan = createRemoteUserServicePlan({
       remoteUid: "1000",
       remoteHome: "/srv/tend-user",
       machineId: "brian@dev.internal",
     })
     const snapshot = serviceProofSnapshot(plan, {
-      ActiveState: active,
-      SubState: sub,
+      ActiveState: "activating",
+      SubState: "auto-restart",
       MainPID: "0",
     })
 
@@ -811,6 +808,34 @@ state /home/brian/.local/share/dev.michiadas.tend/state
     ).resolves.toBeUndefined()
     await expect(
       proveRemoteUserServiceQuiescent(plan, async () => ({
+        exitCode: 0,
+        stdout: snapshot,
+        stderr: "",
+      })),
+    ).rejects.toThrow("remote user service proof was refused")
+  })
+
+  test("a unit whose daemon exited 1 while systemd stopped it is quiescent, not restarting", async () => {
+    const plan = createRemoteUserServicePlan({
+      remoteUid: "1000",
+      remoteHome: "/srv/tend-user",
+      machineId: "brian@dev.internal",
+    })
+    const snapshot = serviceProofSnapshot(plan, {
+      ActiveState: "failed",
+      SubState: "failed",
+      MainPID: "0",
+    })
+
+    await expect(
+      proveRemoteUserServiceQuiescent(plan, async () => ({
+        exitCode: 0,
+        stdout: snapshot,
+        stderr: "",
+      })),
+    ).resolves.toBeUndefined()
+    await expect(
+      proveRemoteUserServiceRestartBackoff(plan, async () => ({
         exitCode: 0,
         stdout: snapshot,
         stderr: "",

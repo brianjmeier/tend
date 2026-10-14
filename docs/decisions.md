@@ -1899,10 +1899,15 @@ retry; and a healthy desired service with retained predecessor custody commits
 that predecessor before forwarding. A running unhealthy candidate may roll
 back only after its exact unit, stable PID, process receipt, desired active
 bytes, and sole predecessor are all proved. The ordinary systemd
-`activating/auto-restart` and transient `failed/failed` restart states are
-admitted only with no main process, exact desired active bytes, and sole
-predecessor custody; under the lock Tend re-proves the exact unit bytes, stops
-it, proves stable `inactive/dead` quiescence, and restores. A
+`activating/auto-restart` restart state is admitted only with no main
+process, exact desired active bytes, and sole predecessor custody; under the
+lock Tend re-proves the exact unit bytes, stops it, proves quiescence, and
+restores. Quiescence is `inactive/dead` or `failed/failed` with no main
+process: a daemon that exits non-zero while systemd stops it leaves the unit
+`failed`, `systemctl stop` does not clear that, and `systemctl start` runs
+from it (the unit sets `StartLimitIntervalSec=0`), so a failed unit is a
+stopped unit and a deploy proceeds from it instead of refusing every retry
+(2026-10-14 incident). A
 unit prerequisite failure is terminal for that attempt and can never fall
 through into a lifecycle-state recovery branch. When a later build finds a healthy
 older active with retained custody, that exact health is the prior cutover's

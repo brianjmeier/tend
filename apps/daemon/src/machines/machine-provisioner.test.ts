@@ -722,21 +722,25 @@ const persistentUpgradeFixture = (
     `active-generation-v1\n` +
     `runtime ${current.runtime.sha256} ${current.runtime.bytes}\n` +
     `daemon ${current.daemonBundle.sha256} ${current.daemonBundle.bytes}\n`
-  const serviceProof = (mainPid: string, stopped = false) =>
+  const serviceProof = (mainPid: string, state: "running" | "stopped" | "failed") =>
     [
       "UnitFileState=enabled",
       "LoadState=loaded",
       "FragmentPath=/home/brian/.config/systemd/user/dev.michiadas.tend.daemon.service",
       "DropInPaths=",
       "NeedDaemonReload=no",
-      `ActiveState=${stopped ? "inactive" : "active"}`,
-      `SubState=${stopped ? "dead" : "running"}`,
+      ...(state === "stopped"
+        ? ["ActiveState=inactive", "SubState=dead"]
+        : state === "failed"
+          ? ["ActiveState=failed", "SubState=failed"]
+          : ["ActiveState=active", "SubState=running"]),
       `MainPID=${mainPid}`,
     ]
       .map((line) => `${line}\n`)
       .join("")
   let active: "old" | "candidate" = "old"
-  let service: "old" | "candidate" | "stopped" = "old"
+  let service: "old" | "candidate" | "stopped" | "failed" = "old"
+  let stoppedExit: "clean" | "failure" = "clean"
   let rolledBack = false
   let startIntent: string | undefined
   let previousPath = "/tmp/tend-daemon-1000/active.previous-0123456789abcdef"
@@ -776,11 +780,12 @@ const persistentUpgradeFixture = (
           "--property=UnitFileState,LoadState,FragmentPath,DropInPaths,NeedDaemonReload,ActiveState,SubState,MainPID",
         )
       ) {
-        if (service === "stopped") return result(0, serviceProof("0", true))
+        if (service === "stopped" || service === "failed") return result(0, serviceProof("0", service))
         return result(
           0,
           serviceProof(
             service === "candidate" ? "4343" : rolledBack ? "5252" : "4242",
+            "running",
           ),
         )
       }
@@ -806,6 +811,7 @@ const persistentUpgradeFixture = (
         )
       }
       if (argv[0] === "curl") {
+        if (service === "stopped" || service === "failed") return result(7)
         if (service === "candidate" && candidateHealth === "failed") {
           return result(7)
         }
@@ -860,7 +866,7 @@ const persistentUpgradeFixture = (
         argv.includes("stop") &&
         argv.includes("dev.michiadas.tend.daemon.service")
       ) {
-        service = "stopped"
+        service = service === "failed" || stoppedExit === "failure" ? "failed" : "stopped"
         lifecycle.push("stop")
         return result(0)
       }
@@ -921,8 +927,42 @@ const persistentUpgradeFixture = (
     failNextIntentClear: () => { clearIntentFails = true },
     hasStartIntent: () => startIntent !== undefined,
     keepRemoteStateIn: (directory: string) => { remoteState = localStateCommands(directory) },
+    predecessorExitsFailingWhenStopped: () => { stoppedExit = "failure" },
+    predecessorAlreadyFailed: () => { service = "failed" },
+    serviceState: () => service,
   }
 }
+
+test("a predecessor that exits 1 while systemd stops it does not wedge the upgrade", async () => {
+  const fixture = persistentUpgradeFixture("ready")
+  fixture.predecessorExitsFailingWhenStopped()
+
+  await expect(fixture.provisioner.deploy()).resolves.toBeDefined()
+
+  expect(fixture.lifecycle).toEqual([
+    "forward",
+    "stop",
+    "publish",
+    "intent",
+    "start",
+    "prove",
+    "clean",
+    "clear-intent",
+    "forward",
+  ])
+  expect(fixture.serviceState()).toBe("candidate")
+})
+
+test("a unit left failed by the previous daemon's exit 1 is a stopped unit: the next deploy starts and upgrades it", async () => {
+  const fixture = persistentUpgradeFixture("ready")
+  fixture.predecessorAlreadyFailed()
+
+  await expect(fixture.provisioner.deploy()).resolves.toBeDefined()
+
+  expect(fixture.lifecycle).toContain("publish")
+  expect(fixture.lifecycle.filter((step) => step === "start").length).toBeGreaterThanOrEqual(1)
+  expect(fixture.serviceState()).toBe("candidate")
+})
 
 test("persistent authority upgrades an older exact service before forwarding its socket", async () => {
   const { fake, lifecycle, provisioner } = persistentUpgradeFixture("ready")
@@ -1514,7 +1554,7 @@ const interruptedPersistentUpgradeFixture = (
         return result(0, "restored-v1\n")
       }
       if (argv.includes("systemctl") && argv.includes("stop")) {
-        service = "stopped"
+        service = service === "failed" ? "failed" : "stopped"
         events.push("stop")
         return result(0)
       }

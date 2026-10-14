@@ -659,7 +659,7 @@ export const proveRemoteUserServiceQuiescent = async (
   proveRemoteUserServiceWithoutProcess(
     plan,
     runRemote,
-    new Set(["inactive/dead"]),
+    new Set(["inactive/dead", "failed/failed"]),
   )
 
 export const proveRemoteUserServiceRestartBackoff = async (
@@ -669,7 +669,7 @@ export const proveRemoteUserServiceRestartBackoff = async (
   proveRemoteUserServiceWithoutProcess(
     plan,
     runRemote,
-    new Set(["activating/auto-restart", "failed/failed"]),
+    new Set(["activating/auto-restart"]),
   )
 
 type RemoteUserServicePlanInput = Readonly<{
