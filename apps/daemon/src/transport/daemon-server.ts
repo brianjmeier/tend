@@ -94,6 +94,7 @@ type ProcedureAuthorization =
       readonly kind: "forwarded-agent"
       readonly sessionId: string
       readonly stationId: string
+      readonly callsign: string
       readonly credentialEpoch?: string
     }
 
@@ -104,6 +105,7 @@ export type ProcedureCaller =
       readonly kind: "agent"
       readonly sessionId: string
       readonly stationId: string
+      readonly callsign: string
       readonly token: string
       readonly credentialEpoch?: string
     }
@@ -111,6 +113,7 @@ export type ProcedureCaller =
       readonly kind: "agent"
       readonly sessionId: string
       readonly stationId: string
+      readonly callsign: string
       readonly forwarded: true
       readonly credentialEpoch?: string
     }
@@ -263,7 +266,7 @@ export const startDaemonServer = async (options: {
   refuseConversationStream?: (sessionId: string) => boolean
   resolveAgent?: (
     token: string,
-  ) => { sessionId: string; stationId: string } | undefined
+  ) => { sessionId: string; stationId: string; callsign: string } | undefined
   resolveStartingAgent?: (
     token: string,
   ) =>
@@ -375,6 +378,7 @@ export const startDaemonServer = async (options: {
         kind: "agent",
         sessionId: authorization.sessionId,
         stationId: authorization.stationId,
+        callsign: authorization.callsign,
         forwarded: true,
         ...(authorization.credentialEpoch === undefined
           ? {}

@@ -2,6 +2,7 @@ export { testClock, SECOND, MINUTE, HOUR, DAY, WEEK, type TestClock } from "../.
 
 
 import type {
+  ActionCaller,
   StationRequest,
   ConversationConfigureInput,
   ConversationForkAnswer,
@@ -48,6 +49,10 @@ import {
   settleRequest,
   type RequestWorld,
 } from "./request-rules"
+
+/** An agent's call as the daemon stamps it, named by the callsign a test session is given. */
+export const agentCaller = (sessionId: string): Extract<ActionCaller, { kind: "agent" }> =>
+  ({ kind: "agent", sessionId, callsign: `called-${sessionId}` })
 
 const speakably: (message: string) => never = (message) => {
   throw new Error(message)

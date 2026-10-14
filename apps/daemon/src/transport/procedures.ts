@@ -311,7 +311,7 @@ export const makeActionProcedureResolver = (
     stationId: string,
     actionName: string,
     input: unknown,
-    agent?: string | { readonly sessionId: string; readonly stationId: string },
+    agent?: string | { readonly sessionId: string; readonly stationId: string; readonly callsign: string },
   ) => Promise<unknown>,
 ): ((name: string) => Procedure | undefined) => {
   return (name) => {
@@ -328,6 +328,7 @@ export const makeActionProcedureResolver = (
             ? {
                 sessionId: execution.caller.sessionId,
                 stationId: execution.caller.stationId,
+                callsign: execution.caller.callsign,
               }
             : execution.caller.token,
       ).catch(infrastructureIfPending)

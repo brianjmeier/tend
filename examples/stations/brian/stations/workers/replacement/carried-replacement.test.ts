@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { ActionProps, CarriedLoadInput, CarriedLoadReceipt, Tend } from "tend";
-import { requestTestKit } from "tend/testing";
+import { requestTestKit, agentCaller } from "tend/testing";
 
 import { asksRecord } from "../lib/asks-record";
 import { answerCarryConflicts, carriedProposal, carriedSlotLink, carryConflictsRecord, type CarryConflict } from "./carried-replacement";
@@ -81,7 +81,7 @@ test("a Worker stages the merged subtree from the slot behind one confirm ask, a
 		},
 	} as unknown as Tend<unknown, unknown>;
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }), asks, askIdFor: () => "ask:carry", environment, conflicts });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 	const carried = { slot: "setup", path: "pi" };
 	const message = { subject: "Keep the lessons the devbox learned", body: "Merged the Mac's rewrite with the devbox's lesson." };
 
@@ -124,7 +124,7 @@ test("a slot the setup's run: step never linked is refused with where the link b
 	const conflicts = carryConflictsRecord({ path: join(root, "carry-conflicts.json") });
 	await conflicts.hold({ requestId: "r", stationId: "pantry", slot: "setup", files: [LESSONS_CONFLICT], at: STAMP() });
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(root, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(root, "asks.json"), now: STAMP }), askIdFor: () => "ask:1", environment, conflicts });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 	await expect(actions.stationSource.run({} as Tend<unknown, unknown>, { stationId: "pantry", carried: { slot: "setup", path: "pi" } } as never, worker))
 		.rejects.toThrow(`${carriedSlotLink(environment, "pantry", "setup")} is missing: the setup's .tend-carry run: step links it`);
 });
@@ -142,7 +142,7 @@ const tendLoading = (loads: CarriedLoadInput[]) => ({
 	},
 }) as unknown as Tend<unknown, unknown>;
 
-const machineWorker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
+const machineWorker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 
 test("a carried file the machine no longer holds as a file is expected on the owner with the mode the owner carried it with, executable included", async () => {
 	const { root, environment, slot } = machineWithSlot();

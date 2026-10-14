@@ -189,7 +189,7 @@ export type ActionAccess = "all" | "station" | "context" | "user"
 
 export type ActionPolicy = { readonly callerRef: string; readonly words: string }
 /** Who invoked an action, from the verified wire credential, never input. */
-export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string }
+export type ActionCaller = { kind: "user" } | { kind: "agent"; sessionId: string; callsign: string }
 /** An action's reads: the loop's props, plus the caller it is running for. */
 export type ActionAgentChoice =
   | { readonly kind: "available"; readonly choice: AgentChoice; readonly preview: AgentLaunchPreview }

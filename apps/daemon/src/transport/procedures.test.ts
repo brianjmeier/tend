@@ -194,6 +194,7 @@ describe("the hosted action procedure namespace", () => {
           caller: {
             kind: "agent",
             sessionId: "sess-1",
+            callsign: "called-sess-1",
             stationId: "workers",
             token: "0123456789abcdef0123456789abcdef",
           },
@@ -216,6 +217,7 @@ describe("the hosted action procedure namespace", () => {
           caller: {
             kind: "agent",
             sessionId: "sess-remote",
+            callsign: "called-sess-remote",
             stationId: "planner",
             forwarded: true,
           },
@@ -226,7 +228,7 @@ describe("the hosted action procedure namespace", () => {
       "workers",
       "run",
       { value: 4 },
-      { sessionId: "sess-remote", stationId: "planner" },
+      { sessionId: "sess-remote", stationId: "planner", callsign: "called-sess-remote" },
     ])
   })
 })
@@ -264,7 +266,7 @@ describe("the user's session procedures", () => {
     })
     await expect(procedures["diagnostics.read"]({ verbose: true })).rejects.toThrow(/takes no input/)
     await expect(
-      procedures["diagnostics.read"]({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } }),
+      procedures["diagnostics.read"]({}, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
     await expect(
       procedures["diagnostics.read"]({}, { caller: { kind: "device", id: "phone-1", label: "phone" } as never }),
@@ -274,7 +276,7 @@ describe("the user's session procedures", () => {
 
   test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
     const { writer, procedures } = await openWorld({ updateLine: createUpdateLine() })
-    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
     await expect(procedures["updates.status"]({})).rejects.toThrow("The Tend app has not reported its update state to this daemon.")
     await procedures["updates.report"]({ line: "alpha.86 ready" })
     expect(await procedures["updates.status"]({})).toEqual({ line: "alpha.86 ready" })
@@ -294,7 +296,7 @@ describe("the user's session procedures", () => {
 
   test("a remote machine's daemon says updates.status is answered on the computer that runs the Tend app", async () => {
     const { writer, procedures } = await openWorld({ updateLine: createRemoteUpdateLine("brian@dev-brian") })
-    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
     await expect(procedures["updates.status"]({}, agent)).rejects.toThrow("Tend's update state is known only to the daemon on the computer that runs the Tend app; this daemon runs on brian@dev-brian.")
     await runtime.dispose(); await writer.close()
   })
@@ -310,7 +312,7 @@ describe("the user's session procedures", () => {
     }
     const { writer, procedures } = await openWorld({ reports } as never, true)
     const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fixer", launch: { executable: "sh" } })) as { id: string }).id
-    const agent = { caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+    const agent = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
     const input = { title: "Push refused", tried: "Pressed Push", happened: "Refused", expected: "Pushed", evidence: [] }
     expect(await procedures["reports.file"]!(input, agent)).toEqual({ machine: "local", number: 1, title: "Push refused", joined: 0 })
     expect(filed).toEqual([{ sessionId, input }])
@@ -327,7 +329,7 @@ describe("the user's session procedures", () => {
     const group = { key: "error\nx", kind: "error" as const, message: "x", detail: [], count: 2, firstAt: "a", lastAt: "b" }
     const { writer, procedures } = await openWorld({ logGroups: { machine: "local", groups: { read: async () => [group] } } })
     expect(await procedures["logs.groups"]!({})).toEqual({ hosts: [{ machine: "local", local: true, groups: [group] }], unreachable: [] })
-    await expect(procedures["logs.groups"]!({}, { caller: { kind: "agent", sessionId: "s", stationId: "workers", token: "t" } })).rejects.toThrow()
+    await expect(procedures["logs.groups"]!({}, { caller: { kind: "agent", sessionId: "s", callsign: "called-s", stationId: "workers", token: "t" } })).rejects.toThrow()
     const bare = await openWorld()
     await expect(bare.procedures["logs.groups"]!({})).rejects.toThrow("The log is not read on this daemon.")
     await runtime.dispose(); await writer.close(); await bare.writer.close()
@@ -632,6 +634,7 @@ describe("the mail procedures", () => {
       caller: {
         kind: "agent" as const,
         sessionId,
+        callsign: `called-${sessionId}`,
         stationId: "workers",
         token: "0123456789abcdef0123456789abcdef",
       },
@@ -752,7 +755,7 @@ describe("the mail procedures", () => {
 
 describe("the request procedures", () => {
   const agentIn = (sessionId: string, stationId = "workers") => ({
-    caller: { kind: "agent" as const, sessionId, stationId, token: "0123456789abcdef0123456789abcdef" },
+    caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId, token: "0123456789abcdef0123456789abcdef" },
   })
 
 test("agents are served only request tools granted to their session", async () => {
@@ -879,7 +882,7 @@ test("agents are served only request tools granted to their session", async () =
 
   test("an agent identity forwarded from another daemon reaches no request", async () => {
     const { writer, procedures } = await openWorld()
-    const forwarded = { caller: { kind: "agent" as const, sessionId: "far", stationId: "workers", forwarded: true as const } }
+    const forwarded = { caller: { kind: "agent" as const, sessionId: "far", callsign: "called-far", stationId: "workers", forwarded: true as const } }
     for (const name of ["requests.open", "requests.list"]) {
       await expect(procedures[name]!({ to: "workers", kind: "note", input: 1 }, forwarded)).rejects.toThrow()
     }
@@ -894,7 +897,7 @@ test("sessions.send is in every agent's base reach: any session on its daemon, n
   const { writer, procedures, grantJournal } = await openWorld({}, true)
   const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
   const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const menu = async (asked: typeof caller) => (await procedures.tools!({}, asked) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
   expect(await menu(caller)).toContain("sessions.send")
   expect(await procedures["sessions.send"]!({ id: recipient, body: "hello", delivery: "queue" }, caller)).toEqual({ delivery: "queue" })
@@ -924,7 +927,7 @@ test("a session is reached by its callsign as by its id, and an agent is told it
   const sender = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Sender", launch: { executable: "sh" } })) as { id: string }).id
   const recipient = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Recipient", launch: { executable: "sh" } })) as { id: string }).id
   const callsignOf = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.id === id)!.callsign
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
 
   await procedures["sessions.send"]!({ id: callsignOf(recipient), body: "by name", delivery: "queue" }, caller)
   await procedures["sessions.send"]!({ id: callsignOf(sender), body: "from the app", delivery: "queue" })
@@ -951,7 +954,7 @@ test("grant-only mail follows current exact grants and never regains base send a
     runGrantReview: async () => ({ allow: true }),
     mailRelations: () => [],
   } as never)
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const send = (id: string) => procedures["sessions.send"]!({ id, body: "hello", delivery: "queue" }, caller)
   const menu = async () => (await procedures.tools!({}, caller) as { tools: Array<{ name: string; input: unknown }> }).tools.find(tool => tool.name === "sessions.send")
   expect(await menu()).toBeUndefined()
@@ -999,7 +1002,7 @@ test.each(["during-policy", "before-mail-commit"] as const)("base mail refuses a
     const send = sessions.mail.send
     sessions.mail.send = async (...args) => { await restrict(); return send(...args) }
   }
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const pending = procedures["sessions.send"]!({ id: recipient, body: "stale authority", delivery: "queue" }, caller)
   void pending.catch(() => undefined)
   if (when === "during-policy") { await entered.promise; await restrict(); released.resolve() }
@@ -1020,7 +1023,7 @@ const retryMailWorld = async (overrides: Partial<HostingPort> = {}) => {
     declaresSessionLifecycle: () => false, runSessionRemoval: async () => {}, runSessionRestore: async () => {},
     mailRelations: () => [], ...overrides,
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const send = () => world.procedures["sessions.send"]!({ id: recipient, body: "One report", delivery: "queue" }, caller)
   const mailbox = () => world.writer.current().stations[0]!.sessions.find(session => session.id === recipient)!.mail?.messages ?? []
   const churn = () => world.writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, draw: { changed: document.revision } })) }))
@@ -1149,7 +1152,7 @@ test("a reviewed grant shadows base mail to the sessions it covers: the grantee'
   const elsewhere = await spawn("Elsewhere")
   const reviewed: unknown[] = []
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: true } }, mailRelations: () => [] } as never)
-  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const mail = async (id: string) => ((await procedures["sessions.messages"]!({ id })) as { messages: { body: string }[] }).messages.map((message) => message.body)
   await sessions.verbsFor("workers").mintGrant!({ for: "session", resources: [worker], operations: ["sessions.send"], sessionId: double, epoch: "afk-one", review: "issuer" })
 
@@ -1182,7 +1185,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   const blockedTarget = await spawn("Blocked target")
   const reviewed: unknown[] = []
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
-  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
+  const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
   expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.reveal", "sessions.send", "stations.models", "updates.status"])
 
@@ -1247,7 +1250,7 @@ test("a persisted session bootstraps and its next call sees a changed target dec
     runSessionCapabilities: async () => { declarations += 1; return [{ resources: [declaredRecipient], operations: ["requests.list"] }] },
     runSessionMailPolicy: async () => "base",
   } as never)
-  const caller = { caller: { kind: "agent" as const, sessionId: sender, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: sender, callsign: `called-${sender}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const listed = (id: string) => procedures["requests.list"]!({ id }, caller)
   await listed(recipient)
   const menu = (await procedures.tools!({}, caller) as { tools: Array<{ name: string }> }).tools
@@ -1263,7 +1266,7 @@ test("a persisted session bootstraps and its next call sees a changed target dec
 test("discovery tests resource usability after applying the declared input schema", async () => {
   const { writer, procedures, sessions } = await openWorld({}, true)
   const { id } = await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Reader", launch: { executable: "sh" } }) as { id: string }
-  const caller = { caller: { kind: "agent" as const, sessionId: id, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: id, callsign: `called-${id}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   const inputOf = async () => {
     const { tools } = await procedures.tools!({}, caller) as { tools: Array<{ name: string; input: { properties: Record<string, unknown>; required?: string[] } }> }
     return tools.find(tool => tool.name === "requests.list")?.input
@@ -1291,7 +1294,7 @@ test("agent discovery keeps message reads own-only while await includes granted 
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
   const own = await spawn("Own")
   const target = await spawn("Target")
-  const caller = { caller: { kind: "agent" as const, sessionId: own, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: own, callsign: `called-${own}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
   await sessions.verbsFor("workers").mintGrant!({ sessionId: own, for: "session", resources: [target],
     operations: ["sessions.messages", "sessions.await"], epoch: "mail-targets" })
   const tools = (await procedures.tools!({}, caller) as { tools: Array<{ name: string; input: unknown }> }).tools
@@ -1317,7 +1320,7 @@ test("agent discovery refreshes station capabilities before projecting action to
     return "base"
   }
   const listed = (await procedures.tools!({}, { caller: {
-    kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
+    kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
   } }) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
   expect(refreshes).toBe(1)
   expect(listed).toContain("actions.workers.delegate")
@@ -1335,7 +1338,7 @@ test("an action menu matches the grant principal for the exact session", async (
   const first = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "First", launch: { executable: "sh" } })) as { id: string }).id
   const second = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Second", launch: { executable: "sh" } })) as { id: string }).id
   const menu = async (sessionId: string) => (await procedures.tools!({}, { caller: {
-    kind: "agent" as const, sessionId, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
+    kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef",
   } }) as { tools: Array<{ name: string; input: unknown; grantFor?: string }> }).tools
   await sessions.verbsFor("workers").mintGrant!({ sessionId: first, for: "session", resources: ["@action"],
     operations: ["actions.workers.local", "actions.workers.delegated"], epoch: "first-session" })
@@ -1373,6 +1376,7 @@ test("the daemon's agent catalogue emits portable schemas for each admitted oper
   const listed = (await procedures.tools!({}, { caller: {
     kind: "agent" as const,
     sessionId,
+    callsign: `called-${sessionId}`,
     stationId: "workers",
     token: "0123456789abcdef0123456789abcdef",
   } }) as { tools: Array<{ name: string; input: unknown }> }).tools
@@ -1395,7 +1399,7 @@ test("the app and agents cannot mint, revoke, or inspect session grants", async 
   const { writer, procedures } = await openWorld()
   try {
     const user = await procedures.tools!({}) as { tools: Array<{ name: string }> }
-    const agent = await procedures.tools!({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }) as { tools: Array<{ name: string }> }
+    const agent = await procedures.tools!({}, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }) as { tools: Array<{ name: string }> }
     expect(user.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
     expect(agent.tools.some((tool) => tool.name.startsWith("grants."))).toBe(false)
     const input = { sessionId: "s-1", for: "user", resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "afk-one" }
@@ -1463,7 +1467,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["host.release"](
         { stationId: "workers" },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     expect(releases).toEqual(["workers"])
@@ -1495,7 +1499,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.list"](
         {},
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1538,7 +1542,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.customize"](
         { name: "shells" },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1585,7 +1589,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.configure"](
         { name: "alpha", values: {} },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1601,7 +1605,7 @@ describe("the hosting procedures", () => {
         enter: async (input) => { entered.push(input) },
       },
     })
-    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
 
     expect(await procedures["credentials.list"]({})).toEqual({
       hosts: [{ machine: "brian@dev-brian", local: true, credentials: rows }],
@@ -1666,7 +1670,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.repair"](
         { name: "alpha" },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1703,7 +1707,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.configureDefaults"](
         { stationId: "workers", model: null },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1720,7 +1724,7 @@ describe("the hosting procedures", () => {
     expect(await procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {}, page: "Pull requests · #3851" })).toEqual({ open: { session: "sess-up" } })
     expect(pressed).toEqual([{ stationId: "upkeep", action: "report", input: {}, page: "Pull requests · #3851" }])
     await expect(procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {} })).rejects.toThrow(/page/)
-    await expect(procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {}, page: "x" }, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
+    await expect(procedures["stations.press"]({ stationId: "upkeep", action: "report", input: {}, page: "x" }, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 
@@ -1748,7 +1752,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.start"](
         { stationId: "workers", action: "delegate", program: "pi" },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     expect(started).toHaveLength(2)
@@ -1792,7 +1796,7 @@ describe("the hosting procedures", () => {
     await expect(
       procedures["stations.programs"](
         { stationId: "workers" },
-        { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } },
+        { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } },
       ),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
@@ -1815,7 +1819,7 @@ describe("the hosting procedures", () => {
       id: "sess-worker", callsign: "called-sess-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
       token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null },
     }] })) }))
-    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", stationId: "workers", token: "test-token" } }
+    const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", callsign: "called-sess-worker", stationId: "workers", token: "test-token" } }
     expect(await procedures["stations.models"]!(input, agent)).toMatchObject({ status: "ok" })
     const menu = (await procedures.tools!({}, agent) as { tools: Array<{ name: string; input: unknown }> }).tools
     expect(menu.find(({ name }) => name === "stations.models")?.input).toMatchObject({ properties: { stationId: { enum: ["workers"] } } })
@@ -1860,7 +1864,7 @@ describe("the hosting procedures", () => {
       return session?.run?.kind === "conversation" ? session.run.boards : undefined
     }
     const agent = (sessionId: string) => ({
-      caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "t" },
+      caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "t" },
     })
     const rect = { id: "a", kind: "rect" as const, x: 0, y: 0, w: 100, h: 40, text: "parser" }
 
@@ -2049,7 +2053,7 @@ describe("the board read", () => {
     await sessions.verbsFor("workers").mintGrant!({ sessionId: "sess-default", for: "session", resources: ["@tool"],
       operations: ["board.read"], epoch: "default-read" })
     const agent = (sessionId: string) => ({
-      caller: { kind: "agent" as const, sessionId, stationId: "workers", token: "t" },
+      caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "t" },
     })
     const explicitMenu = (await procedures.tools!({}, agent("sess-worker")) as { tools: Array<{ name: string; input: unknown }> }).tools
     const explicitSchema = explicitMenu.find(({ name }) => name === "board.read")!.input as { required: string[]; description: string; properties: Record<string, { enum?: string[] }> }
@@ -2136,14 +2140,14 @@ describe("connections.rearm", () => {
     expect(rearmed).toEqual(["wake", "manual"])
     await expect(procedures["connections.rearm"]({ reason: "weather" })).rejects.toThrow(/wake, network-path or manual/)
     await expect(
-      procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", stationId: "workers", token: "t" } }),
+      procedures["connections.rearm"]({}, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }),
     ).rejects.toThrow(/cannot reach that procedure/)
     await runtime.dispose(); await writer.close()
   })
 })
 
 describe("Settings › Agents procedures", () => {
-  const agentCaller = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+  const agentCaller = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
 
   const workerStations: AgentStationsPort = {
     programForPreview: () => undefined,

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { agentCaller } from "tend/testing";
 
 import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps } from "tend";
 
@@ -103,7 +104,7 @@ describe("Workers actions the Lead Worker also holds", () => {
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(spawned).toHaveLength(1);
 		expect(spawned[0]).toContain("Station policy: When the Lead Worker calls this, it acts with Brian's own hand.");
-		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He asked for it." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He asked for it." } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
 		expect(await pending).toEqual({ allow: true, reason: "He asked for it." });
 	});
 });
@@ -128,7 +129,7 @@ describe("a lead's call", () => {
 		const pending = judge(leadCall, [said("user", "look at the flaky one")]);
 		await new Promise((resolve) => setTimeout(resolve, 0));
 		expect(spawned).toHaveLength(1);
-		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: false, reason: "He did not name it." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: false, reason: "He did not name it." } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
 		expect(await pending).toEqual({ allow: false, reason: "He did not name it." });
 		const denying = world({ [RULES]: JSON.stringify({ tend: { tend: { deny: ["actions.prs.review*"] } } }) });
 		expect(await denying.judge(leadCall, [said("user", "review 3846")])).toEqual({ allow: false, reason: "Matched actions.prs.review*" });
@@ -142,7 +143,7 @@ describe("a lead's call", () => {
 		expect(spawned[0]).toContain("The policy:\n\nDeny harm, not style.");
 		expect(spawned[0]).toContain("Station policy: When the PRs lead calls this, it acts with Brian's own hand.");
 		expect(spawned[0]).toContain("[user] the one I mentioned yesterday");
-		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He means #3846 from yesterday." } as never, { ...ctx, caller: { kind: "agent", sessionId: "reviewer-1" }, agentChoice: { kind: "not-requested" }, checked: null });
+		await station.actions!.verdict!.run(tend, { check: "chk-1", allow: true, reason: "He means #3846 from yesterday." } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
 		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
 	});
 
@@ -203,7 +204,7 @@ describe("Brian's overrides and rule edits", () => {
 	test("an agent's call to any override is refused and the rules file stays as it was", async () => {
 		const { station, tend, ctx, disk, allowed, checks } = world({ [RULES]: PI_FILE });
 		checks.push(refused);
-		const asAgent = { ...ctx, caller: { kind: "agent" as const, sessionId: "worker-1" }, agentChoice: { kind: "not-requested" as const }, checked: null };
+		const asAgent = { ...ctx, caller: agentCaller("worker-1"), agentChoice: { kind: "not-requested" as const }, checked: null };
 		for (const [name, input] of [["allowOnce", { check: "chk-7" }], ["alwaysAllow", { check: "chk-7" }], ["rule", { kind: "shell", tier: "allow", pattern: "*", change: "add" }]] as const) {
 			await expect(Promise.resolve(station.actions![name]!.run(tend, input as never, asAgent))).rejects.toThrow("Only the person overrides the checker or changes its rules.");
 		}

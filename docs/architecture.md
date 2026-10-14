@@ -490,8 +490,11 @@ read twice" promise:
 
 **An action knows its caller.** `run`'s `ctx` is `ActionProps` — the
 ordinary station props plus `caller`, an `ActionCaller` of `{kind: "user"}`
-or `{kind: "agent", sessionId}` resolved in `station-hosting.ts` from the
-credential the wire verified, never from input. `access: "user"` keeps an
+or `{kind: "agent", sessionId, callsign}` resolved in `station-hosting.ts`
+from the credential the wire verified, never from input. The daemon stamps
+the session's callsign on every agent call, and a call forwarded between
+daemons carries it, so a station names the speaker even when it holds no
+session of it. `access: "user"` keeps an
 action with the user; absent or `"station"` serves it to that station's
 agents; `"all"` deliberately publishes it to agents in other stations on
 the same daemon. A user-only action is omitted from every agent's served

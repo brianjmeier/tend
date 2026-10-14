@@ -31,10 +31,11 @@ const FIXER = `
   close: { description: "Close it.", input: { confirmed: { type: "boolean", optional: true } }, access: "all", confirm: "confirmed", run() { return {} } },
   mine: { description: "Its own agents only.", input: {}, run() { return {} } },`
 
-const sessionToken = async (world: World, stationId: string, sessionId: string): Promise<string> =>
+const persistedSession = async (world: World, stationId: string, sessionId: string): Promise<{ token: string; callsign: string }> =>
   until("the reading daemon to persist the session credential", async () => {
     const document = JSON.parse(await readFile(join(world.stateDirectory, STATE_DOCUMENT_FILENAME), "utf8").catch(() => "null"))
-    return document?.stations?.find((station: any) => station.id === stationId)?.sessions?.find((record: any) => record.id === sessionId)?.token as string | undefined
+    const record = document?.stations?.find((station: any) => station.id === stationId)?.sessions?.find((each: any) => each.id === sessionId)
+    return typeof record?.token === "string" ? { token: record.token, callsign: record.callsign } : undefined
   })
 
 if (process.env.TEND_ACCEPTANCE !== "1") {
@@ -70,15 +71,17 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       expect(await expectOk(world, "actions.lister.pick")).toEqual(fixer.map((each) => ({ ...each, runsOn: { host: PEER.host } })))
 
       const session = await expectOk(world, "sessions.spawn", { stationId: "lister", displayName: "Assistant", launch: { executable: "/bin/sleep", args: ["60"] } })
-      const token = await sessionToken(world, "lister", session.id)
+      const { token, callsign } = await persistedSession(world, "lister", session.id)
       expect((await rpc(world, "actions.fixer.fix", {}, token)).body).toMatchObject({ error: { message: "The Tend session credential has no current grant for that procedure." } })
       await expectOk(world, "actions.lister.grant", { sessionId: session.id })
-      expect(await expectOk(world, "actions.fixer.fix", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id } })
+      expect(await expectOk(world, "actions.fixer.fix", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id, callsign } })
       expect((await rpc(world, "actions.fixer.fixMore", {}, token)).body.error.message).toBe("The Tend session credential has no current grant for that procedure.")
       expect((await rpc(world, "actions.fixer.mine", {}, token)).body.error.message).toBe("The Tend session credential cannot reach that procedure.")
 
-      const forwarded = encodeForwardedAgent({ sessionId: session.id, stationId: "lister" })
-      expect(await peerRpc(peerSocket, "actions.fixer.fix", {}, forwarded)).toEqual({ status: 200, body: { caller: { kind: "agent", sessionId: session.id } } })
+      const forwarded = encodeForwardedAgent({ sessionId: session.id, stationId: "lister", callsign: "far-otter" })
+      expect(await peerRpc(peerSocket, "actions.fixer.fix", {}, forwarded)).toEqual({ status: 200, body: { caller: { kind: "agent", sessionId: session.id, callsign: "far-otter" } } })
+      const unnamed = `Tend-Forwarded ${Buffer.from(JSON.stringify({ sessionId: session.id, stationId: "lister" })).toString("base64url")}`
+      expect((await peerRpc(peerSocket, "actions.fixer.fix", {}, unnamed)).status).toBe(400)
       expect((await peerRpc(peerSocket, "actions.fixer.mine", {}, forwarded)).body.error.message).toBe("The Tend session credential cannot reach that procedure.")
       expect((await peerRpc(peerSocket, "actions.fixer.close", {}, forwarded)).body.error.message).toContain("asks for confirmation")
       expect((await peerRpc(peerSocket, "stations.actions", {}, forwarded)).status).toBe(400)

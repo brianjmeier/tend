@@ -6,7 +6,7 @@ import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit, requestTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
@@ -164,7 +164,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
 test("an agent can collaborate with Backlog: file a ticket, start speccing it, and arm Starting for the green spec", async () => {
   const f = await fixture()
   await f.loop()
-  expect(await f.invoke("collaborate", { title: "Teach Workers to file follow-ups", body: "Worker-found work should enter Backlog.", notes: "Spec the smallest user-visible loop.", priority: "high" }, { kind: "agent", sessionId: f.worker.id })).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: true })
+  expect(await f.invoke("collaborate", { title: "Teach Workers to file follow-ups", body: "Worker-found work should enter Backlog.", notes: "Spec the smallest user-visible loop.", priority: "high" }, agentCaller(f.worker.id))).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: true })
   expect(f.happened).toContainEqual({ kind: "created", id: "THE-100", draft: { title: "Teach Workers to file follow-ups", body: "Worker-found work should enter Backlog.", priority: "high" } })
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "on" })
   await f.loop()
@@ -177,27 +177,27 @@ test("an agent can collaborate with Backlog: file a ticket, start speccing it, a
 test("a Backlog collaboration can leave Starting off when the caller asks for a person to review the spec first", async () => {
   const f = await fixture()
   await f.loop()
-  expect(await f.invoke("collaborate", { title: "Hold this for review", startWhenSpecced: false }, { kind: "agent", sessionId: f.worker.id })).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: false })
+  expect(await f.invoke("collaborate", { title: "Hold this for review", startWhenSpecced: false }, agentCaller(f.worker.id))).toEqual({ id: "THE-100", speccing: true, startWhenSpecced: false })
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
 })
 
 test("only the active assignment's worker can file a report; omitted and stale modern IDs are refused", async () => {
   const f = await fixture()
-  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("No current Backlog assignment")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }, agentCaller(f.worker.id))).rejects.toThrow("No current Backlog assignment")
   await f.loop()
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   const valid = { kind: "spec", body: "## What…", land: true, why: "the ticket names the file" }
-  await expect(f.invoke("report", { kind: "done", summary: "A PR", why: "built", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("cannot file done from the spec assignment")
-  await expect(f.invoke("report", { kind: "unclear", questions: ["what scope?"], assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("cannot file unclear from the spec assignment")
-  await expect(f.invoke("report", valid, { kind: "agent", sessionId: spec.id })).rejects.toThrow("unknown")
-  await expect(f.invoke("report", { ...valid, assignmentId: "999" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("unknown")
-  expect(await f.invoke("report", { ...valid, assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })).toEqual({ accepted: true })
+  await expect(f.invoke("report", { kind: "done", summary: "A PR", why: "built", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).rejects.toThrow("cannot file done from the spec assignment")
+  await expect(f.invoke("report", { kind: "unclear", questions: ["what scope?"], assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).rejects.toThrow("cannot file unclear from the spec assignment")
+  await expect(f.invoke("report", valid, agentCaller(spec.id))).rejects.toThrow("unknown")
+  await expect(f.invoke("report", { ...valid, assignmentId: "999" }, agentCaller(spec.id))).rejects.toThrow("unknown")
+  expect(await f.invoke("report", { ...valid, assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))).toEqual({ accepted: true })
   await expect(f.invoke("report", valid)).rejects.toThrow("Only a worker files a report.")
-  await expect(f.invoke("report", { kind: "done" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `summary`")
-  await expect(f.invoke("report", { kind: "spec", body: "## What…" }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `land`")
-  await expect(f.invoke("report", { kind: "unclear", questions: [] }, { kind: "agent", sessionId: spec.id })).rejects.toThrow("needs `questions`")
+  await expect(f.invoke("report", { kind: "done" }, agentCaller(spec.id))).rejects.toThrow("needs `summary`")
+  await expect(f.invoke("report", { kind: "spec", body: "## What…" }, agentCaller(spec.id))).rejects.toThrow("needs `land`")
+  await expect(f.invoke("report", { kind: "unclear", questions: [] }, agentCaller(spec.id))).rejects.toThrow("needs `questions`")
 })
 
 test("the same read-only explanation reaches a person and an authorized agent", async () => {
@@ -205,7 +205,7 @@ test("the same read-only explanation reaches a person and an authorized agent", 
   await f.loop()
   const drawCount = f.draws.length
   const asPerson = await f.invoke("explain", { id: "THE-1" })
-  const asAgent = await f.invoke("explain", { id: "THE-1" }, { kind: "agent", sessionId: f.worker.id })
+  const asAgent = await f.invoke("explain", { id: "THE-1" }, agentCaller(f.worker.id))
   expect(f.station.actions?.explain?.access).toBe("all")
   expect(asPerson).toEqual(asAgent)
   expect(asPerson).toMatchObject({ start: { decision: { kind: "refused", reason: "blocked" } }, spec: { outstanding: [{ id: "spec:THE-1" }] } })
@@ -218,7 +218,7 @@ test("the public Verify outcome action recovers a posted spec with its native co
   await f.loop()
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
   f.loseNextCommentReceipt()
-  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Recovery spec" }, { kind: "agent", sessionId })).rejects.toThrow("response was lost")
+  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Recovery spec" }, agentCaller(sessionId))).rejects.toThrow("response was lost")
   f.pass(2)
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ canVerifyOutcome: true, actionError: "The spec comment may be on Linear." })
@@ -318,7 +318,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket names the file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   let listed = [ticket({ id: "THE-1", title: "Emit Deadline events" })]
   const again = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(f.state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, { environment: { XDG_STATE_HOME: f.state }, now: () => NOW,
@@ -347,7 +347,7 @@ test("a worker's report waits on disk until the tick that takes it: a station bu
 test("a session's ask on a ticket goes onto it as a comment in the session's name; the next comment answers it and reaches the session as mail; the row waits on the ticket meanwhile, with no dot", async () => {
   const f = await fixture()
   await f.loop()
-  const asked = (await f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "Emit only, or emit and deliver?", about: { kind: "ticket", id: "THE-1" } }, { kind: "agent", sessionId: f.worker.id })) as { id: string; words: string }
+  const asked = (await f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "Emit only, or emit and deliver?", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string; words: string }
   expect(asked.words).toContain("Posted on THE-1")
   expect(f.happened).toEqual([{ kind: "commented", ticket: "THE-1", body: "Question from worker:spc · Spec THE-1: Emit only, or emit and deliver?" }])
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", wait: "Asked on THE-1", ask: null })
@@ -360,7 +360,7 @@ test("a session's ask on a ticket goes onto it as a comment in the session's nam
 test("a session's ask to Brian stands on the ticket's row as Asks you, with the row's answer; his answer settles it and reaches the session as mail", async () => {
   const f = await fixture()
   await f.loop()
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, { kind: "agent", sessionId: f.worker.id })) as { id: string }
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split into two PRs?", kind: "confirm", about: { kind: "ticket", id: "THE-1" } }, agentCaller(f.worker.id))) as { id: string }
   await f.invoke("refresh", {})
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Asks you · Split into two PRs?", press: "answer", ask: { id: asked.id, from: f.worker.id, question: "Split into two PRs?", kind: "confirm", options: [] } })
   await f.invoke("answer", { sessionId: f.worker.id, requestId: asked.id, confirmed: true })
@@ -410,11 +410,11 @@ test("a spec worker that gave up needs Brian only once it has failed four times,
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "failed", reason: "no access to the repo", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "failed", reason: "no access to the repo", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
   await f.loop()
   expect(f.lastDraw().rows[0]).toMatchObject({ headline: "Speccing", state: "working" })
   for (let failures = 2; failures <= 4; failures += 1) {
-    await f.invoke("report", { kind: "failed", reason: "still no access", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
+    await f.invoke("report", { kind: "failed", reason: "still no access", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
     await f.loop()
   }
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Failed 4 times", state: "needs" })
@@ -426,7 +426,7 @@ test("Spec stands is an action of the station: a ticket changed since its spec i
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   f.pass(2)
   await f.loop()
@@ -452,7 +452,7 @@ test("the draw carries what the desk reads off the ticket: its description and c
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
   f.pass(5)
-  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, { kind: "agent", sessionId: spec.id })
+  await f.invoke("report", { kind: "spec", body: "## The spec\nOne file.", land: true, why: "the ticket is one file", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
   f.kit.rest(spec.id)
   await f.loop()
   const posted = { body: "## The spec\nOne file.", at: new Date(NOW + 5 * 60_000).toISOString() }
@@ -674,7 +674,7 @@ test("the conversation's one write, once Brian agreed, files the ticket and post
   await f.loop()
   await f.invoke("setSwitch", { name: "speccing", mode: "on" })
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
-  const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, { kind: "agent", sessionId })
+  const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, agentCaller(sessionId))
   expect(written).toMatchObject({ id: "THE-100", specced: true })
   expect(visibleHappened(f)).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
   expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }] })
@@ -692,7 +692,7 @@ test("the conversation never starts the ticket: its brief ends at the spec writt
   const prompt = conversationOf(f, sessionId).details.prompt as string
   expect(prompt).not.toContain("Start")
   expect(prompt).toContain("posted on the ticket")
-  const written = await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId }) as { words: string }
+  const written = await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, agentCaller(sessionId)) as { words: string }
   expect(written.words).not.toContain("Start")
   expect(written.words).toContain("posted on THE-1")
 })
@@ -701,7 +701,7 @@ test("a ticket specced in a conversation is started by the Starting switch like 
   const f = await fixture()
   await f.loop()
   const one = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
-  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec one" }, { kind: "agent", sessionId: one.sessionId })
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec one" }, agentCaller(one.sessionId))
   f.pass(1)
   await f.loop()
   f.pass(1)
@@ -728,7 +728,7 @@ test("each ticket Backlog publishes says how far its spec stands — none, Specc
   const worker = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-3"))!
   expect(await ticketOf("THE-1")).toMatchObject({ spec: "speccing", specSessionId: sessionId })
   expect(await ticketOf("THE-3")).toMatchObject({ spec: "speccing", specSessionId: worker.id })
-  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, agentCaller(sessionId))
   f.pass(1)
   await f.loop()
   expect(await ticketOf("THE-1")).toMatchObject({ spec: "specced", specSessionId: sessionId })
@@ -744,8 +744,8 @@ test("on a filed ticket the write posts the spec on it and specs it; naming both
   const f = await fixture()
   await f.loop()
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
-  await expect(f.invoke("writeSpec", { id: "THE-1", title: "Another", spec: "## Spec" }, { kind: "agent", sessionId })).rejects.toThrow("not both")
-  expect(await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })).toMatchObject({ id: "THE-1", specced: true })
+  await expect(f.invoke("writeSpec", { id: "THE-1", title: "Another", spec: "## Spec" }, agentCaller(sessionId))).rejects.toThrow("not both")
+  expect(await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, agentCaller(sessionId))).toMatchObject({ id: "THE-1", specced: true })
   expect(visibleHappened(f)).toEqual([{ kind: "commented", ticket: "THE-1", body: "## Spec" }])
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", isSpecced: true })
 })
@@ -753,7 +753,7 @@ test("on a filed ticket the write posts the spec on it and specs it; naming both
 test("only a spec conversation writes a spec this way: a lane's worker files its report, and Brian posts through his presses", async () => {
   const f = await fixture()
   await f.loop()
-  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId: f.worker.id })).rejects.toThrow("Only a spec conversation writes a spec this way")
+  await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, agentCaller(f.worker.id))).rejects.toThrow("Only a spec conversation writes a spec this way")
   await expect(f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" })).rejects.toThrow("Only a spec conversation writes a spec this way")
   expect(f.happened).toEqual([])
 })
@@ -763,8 +763,8 @@ test("a spec conversation changes the ticket's body and project when the person 
   await f.loop()
   const { sessionId } = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
   expect(conversationOf(f, sessionId).details.prompt).toContain("`actions.backlog.update` and `{id, patch}`")
-  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, { kind: "agent", sessionId })
-  expect(await f.invoke("update", { id: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } }, { kind: "agent", sessionId })).toMatchObject({ waits: false })
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec" }, agentCaller(sessionId))
+  expect(await f.invoke("update", { id: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } }, agentCaller(sessionId))).toMatchObject({ waits: false })
   expect(f.happened).toContainEqual({ kind: "updated", ticket: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } })
 })
 

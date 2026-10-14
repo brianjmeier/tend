@@ -7950,7 +7950,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
     expect(started.at(-1)).toEqual({ token: newToken, isAccepted: true })
     expect(sessions.resolveAgent(oldToken)).toBeUndefined()
     const identity = sessions.resolveAgent(newToken)
-    expect(identity).toEqual({ sessionId: id, stationId: "workers" })
+    expect(identity).toEqual({ sessionId: id, stationId: "workers", callsign: recordOf(writer, id)!.callsign })
     expect(await procedures.tools!({}, { caller: { kind: "agent", token: newToken, ...identity! } })).toMatchObject({ tools: expect.arrayContaining([expect.objectContaining({
       name: "actions.workers.readPeer",
       input: expect.objectContaining({ properties: expect.objectContaining({ peer: expect.objectContaining({ enum: ["peer-1"] }) }) }),

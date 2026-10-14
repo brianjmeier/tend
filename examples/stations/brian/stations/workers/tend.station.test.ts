@@ -8,7 +8,7 @@ import { join } from "node:path"
 import { stateRoot } from "./lib/private-state"
 import { itemsPath, publishItems } from "./lib/published-items"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit, requestTestKit, type RequestTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit, type RequestTestKit, agentCaller } from "tend/testing"
 
 import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
 import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams } from "./station"
@@ -126,16 +126,16 @@ test("a monitor's returned identity names the persisted monitor", async () => {
   const base = work()
   const profile: WorkflowProfile = { ...base, execution: { ...base.execution, newId: () => "monitor-owned-id" } }
   const f = await fixture(profile)
-  const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, when: "change", once: false, then: { kind: "mail" } }, { kind: "agent", sessionId: f.isolated.id })
+  const added = await f.invoke("addMonitor", { name: "ready", source: 'return { status: "ok", summary: "Ready" }', timeoutSeconds: 5, when: "change", once: false, then: { kind: "mail" } }, agentCaller(f.isolated.id))
   expect(added).toMatchObject({ monitorId: "monitor-owned-id", name: "ready", first: { status: "ok", summary: "Ready" } })
-  expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
+  expect(await f.invoke("listMonitors", {}, agentCaller(f.isolated.id))).toMatchObject({ monitors: [{ id: "monitor-owned-id", name: "ready" }] })
   await requestPass(f, requestTestKit({ stations: ["workers"] }))
-  expect(await f.invoke("listMonitors", {}, { kind: "agent", sessionId: f.isolated.id })).toMatchObject({ monitors: [{ id: "monitor-owned-id", runs: 2, last: { status: "ok", summary: "Ready" } }] })
+  expect(await f.invoke("listMonitors", {}, agentCaller(f.isolated.id))).toMatchObject({ monitors: [{ id: "monitor-owned-id", runs: 2, last: { status: "ok", summary: "Ready" } }] })
 })
 
 test("a monitor that acts runs its action as its Worker through tend.actions.invoke on the loop's first alert, not while it is added", async () => {
   const f = await fixture()
-  const caller = { kind: "agent" as const, sessionId: f.isolated.id }
+  const caller = agentCaller(f.isolated.id)
   const then = { kind: "act", action: "actions.workers.message", input: '{"workerId":"shr","text":"Upstream is done."}' }
   const added = await f.invoke("addMonitor", { name: "upstream", source: 'return { status: "alert", summary: "Done" }', timeoutSeconds: 5, when: "turns-alert", once: true, then }, caller)
   expect(added).toMatchObject({ first: { status: "alert" }, wouldAct: true })
@@ -148,7 +148,7 @@ test("a monitor that acts runs its action as its Worker through tend.actions.inv
 
 test("a monitor refuses an unspecified deadline or notification policy without persisting it", async () => {
   const f = await fixture()
-  const caller = { kind: "agent" as const, sessionId: f.isolated.id }
+  const caller = agentCaller(f.isolated.id)
   const source = 'return { status: "ok", summary: "Ready" }'
   await expect(f.invoke("addMonitor", { name: "no-deadline", source, when: "never", once: false, then: { kind: "mail" } }, caller)).rejects.toThrow("timeoutSeconds")
   await expect(f.invoke("addMonitor", { name: "no-notify", source, timeoutSeconds: 5, once: false, then: { kind: "mail" } }, caller)).rejects.toThrow("when")
@@ -309,7 +309,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
     id: "workers", title: "Workers", machine: "local", sessions: [parent] as never,
     requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller, checked: null, agentChoice: start === undefined ? agentChoiceFor(station.machine.agent!.id) : agentChoiceFor(start.program), ...(start === undefined ? {} : { start }),
   })
-  const invoke = (program: string, model: string, ctx = props({ kind: "agent", sessionId: parentId })) =>
+  const invoke = (program: string, model: string, ctx = props(agentCaller(parentId))) =>
     station.actions!.delegate!.run(tend, { role: "background", goal: `Work on ${program}`, program, model } as never, ctx)
   const waitForLaunch = async (slot: string) => {
     await Promise.all([...managed])
@@ -337,29 +337,29 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   await expect(invoke("unknown", "openai/gpt-6-sol")).rejects.toThrow('Workers does not offer the program "unknown"')
   await expect(station.actions!.delegate!.run(tend, {
     role: "background", goal: "Review findings", program: "unknown",
-  } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "unknown"')
+  } as never, props(agentCaller(parentId)))).rejects.toThrow('Workers does not offer the program "unknown"')
   const claudeCatalog = { id: "sess-claude-catalog", displayName: "Claude catalog", alive: true,
     conversation: { program: "claude-code", status: "idle", revision: 1, epoch: 1, pendingRequests: 0 } }
   await expect(station.actions!.delegate!.run(tend, {
     role: "background", goal: "Review findings", program: "claude-code", model: "opus",
-  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+  } as never, { ...props(agentCaller(parentId)), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unknown or disallowed configured model")
   await expect(station.actions!.delegate!.run(tend, {
     role: "background", goal: "Review findings", program: "claude-code", model: "sonnet", thinkingLevel: "",
-  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+  } as never, { ...props(agentCaller(parentId)), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unsupported thinking level")
   const policyChoice: ActionProps["agentChoice"] = { kind: "available", choice: { program: "claude-code", model: { modelId: "claude-opus-5-5" }, effort: "medium" }, preview: {
     program: { id: "claude-code", label: "Claude Code" }, model: { kind: "named", value: "claude-opus-5-5", name: "Opus 5.5" }, effort: { kind: "named", name: "medium" },
   } }
   await expect(station.actions!.delegate!.run(tend, {
     role: "background", goal: "Review findings", program: "claude-code", model: "claude-opus-5-5",
-  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }))
+  } as never, { ...props(agentCaller(parentId)), sessions: [parent, claudeCatalog] as never }))
     .rejects.toThrow("Unknown or disallowed configured model")
   const noAgent: WorkflowProfile = { ...profile, execution: createWorkflowExecution(shippedZellijAuthoring({ host: "local", agent: null, agents: [], environmentDirectory: null, runner: null }), profile.execution) }
   const unavailable = createWorkersStation(noAgent, io())
   await expect(unavailable.actions!.delegate!.run(tend, {
     role: "background", goal: "Unavailable program", program: "claude-code",
-  } as never, props({ kind: "agent", sessionId: parentId }))).rejects.toThrow('Workers does not offer the program "claude-code"')
+  } as never, props(agentCaller(parentId)))).rejects.toThrow('Workers does not offer the program "claude-code"')
   expect(await roster.entries()).toEqual(before)
   const drafted = await station.actions!.prestart!.run(tend, { requestId: "policy-draft", workspace: { mode: "conversation" } } as never,
     { ...props({ kind: "user" }), sessions: [parent, claudeCatalog] as never, agentChoice: policyChoice })
@@ -371,7 +371,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   flipCatalogAfterFirstRead = true
   const handed = await station.actions!.delegate!.run(tend, {
     role: "background", goal: "Review findings", program: "claude-code", model: "sonnet",
-  } as never, { ...props({ kind: "agent", sessionId: parentId }), sessions: [parent, claudeCatalog] as never }) as { slot: string }
+  } as never, { ...props(agentCaller(parentId)), sessions: [parent, claudeCatalog] as never }) as { slot: string }
   expect((await waitForLaunch(handed.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet" })
   expect(catalogReads).toBe(1)
   flipCatalogAfterFirstRead = false
@@ -381,7 +381,7 @@ test("a Pi Worker delegates children through the authored action onto offered pr
   expect(guided.machine.agents?.map((program) => program.id)).toContain("claude-code")
   const guidedChild = await guided.actions!.delegate!.run(tend, {
     role: "background", goal: "Use the guided program", program: "claude-code", model: "sonnet",
-  } as never, props({ kind: "agent", sessionId: parentId })) as { slot: string }
+  } as never, props(agentCaller(parentId))) as { slot: string }
   expect((await waitForLaunch(guidedChild.slot)).recipe).toMatchObject({ program: "claude-code", model: "sonnet" })
 
   const selected = await station.actions!.delegate!.run(tend, { role: "frontline", goal: "User start wins", program: "codex" } as never,
@@ -420,7 +420,7 @@ test("a database request refuses an unspecified mode before reaching Pantry", as
     await boundary.open(input)
     throw new Error("A database request reached Pantry without a chosen mode.")
   } }
-  await expect(f.invoke("database", {}, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Choose shared or isolated")
+  await expect(f.invoke("database", {}, agentCaller(f.isolated.id))).rejects.toThrow("Choose shared or isolated")
   expect(requests.props("pantry").requests).toEqual([])
 })
 
@@ -429,7 +429,7 @@ const asksPantry = async (f: Awaited<ReturnType<typeof fixture>>, requests: Requ
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated" }, { kind: "agent", sessionId }).then(() => "returned", (error: Error) => error.message)
+  const outcome = f.invoke("database", { mode: "isolated" }, agentCaller(sessionId)).then(() => "returned", (error: Error) => error.message)
   expect(await Promise.race([outcome, asked.then(() => "asked")])).toBe("asked")
   expect(requests.props("pantry").requests.filter((request) => request.kind === "lease")).toMatchObject([{ input: { source: join(checkout, "supabase"), mode: "isolated" } }])
   await requests.handle("pantry").settle({ id: leaseRequestId("isolated", sessionId), refusal: "Pantry runs its 15 databases." })
@@ -490,7 +490,7 @@ test("a Worker whose shared checkout cannot share its database is stood in its o
   let arrived: () => void = () => {}
   const asked = new Promise<void>((resolve) => { arrived = resolve })
   f.tend.requests = { ...boundary, open: async (input) => { const opened = await boundary.open(input); if (input.kind === "lease") arrived(); return opened } }
-  const outcome = f.invoke("database", { mode: "isolated" }, { kind: "agent", sessionId: f.unrostered.id })
+  const outcome = f.invoke("database", { mode: "isolated" }, agentCaller(f.unrostered.id))
   await asked
   const stood = (await f.roster.entries()).find((candidate) => candidate.sessionId === f.unrostered.id)!
   expect(stood.workspace).toEqual({ mode: "isolated", cwd: "/clones/own", repository: "monorepo", branch: "feat/x" })
@@ -548,7 +548,7 @@ test("Workers' own card wears the persisted restore warning after reactivation a
   await configureClone(writes, f.isolated.id, f.clone, monorepo, "a", { apiUrl: "http://a", dbUrl: "postgresql://a", anonKey: "a", serviceRoleKey: "a" }, "isolated", f.stationIo.clock.now, f.stationIo.newId)
   chmodSync(join(f.clone, ".env"), 0o400)
   f.tend.requests = requests.handle("workers")
-  await f.invoke("releaseDatabase", {}, { kind: "agent", sessionId: f.isolated.id })
+  await f.invoke("releaseDatabase", {}, agentCaller(f.isolated.id))
   await requestPass(f, requests)
   await requestPass(f, requests)
   const failed = (await writes.list())[0]!
@@ -611,7 +611,7 @@ test("a row's answer rides sessions.respond in the daemon's one shape (R10): an 
 test("a granted double can answer a visible select dialog but never a permission or secret", async () => {
   const f = await fixture()
   expect(f.station.actions?.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" })
-  const caller = { kind: "agent" as const, sessionId: "double-session" }
+  const caller = agentCaller("double-session")
   const withAsk = (requestId: string, kind: "select" | "permission" | "secret") => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine,
     ...(session.id === f.isolated.id ? { conversation: { ...session.conversation!, ask: { requestId, kind } } } : {}),
   }))
@@ -624,7 +624,7 @@ test("a granted double can answer a visible select dialog but never a permission
 
 const leadOf = async (f: Awaited<ReturnType<typeof fixture>>) => {
   const lead = await f.kit.sessions.spawn({ displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }], conversation: {} })
-  return { id: lead.id, caller: { kind: "agent" as const, sessionId: lead.id } }
+  return { id: lead.id, caller: agentCaller(lead.id) }
 }
 const relayed = (text: string) => `(via Lead Worker) ${text}`
 
@@ -635,8 +635,8 @@ test("the person reads a Worker's bounded transcript pages; another agent is ref
   expect(f.transcriptReads).toEqual([{ id: f.isolated.id }, { id: f.isolated.id, read: "older", cursor: "page-one" }])
   await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id, read: "older" })).rejects.toThrow("needs its cursor")
   await expect(f.invoke("readWorkerTranscript", { workerId: "outside" })).rejects.toThrow("not on Workers' board")
-  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person reads")
-  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Hi." }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person replies")
+  await expect(f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, agentCaller(f.shared.id))).rejects.toThrow("Only the person reads")
+  await expect(f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Hi." }, agentCaller(f.shared.id))).rejects.toThrow("Only the person replies")
   expect(f.transcriptReads).toHaveLength(2)
   expect(f.kit.get(f.isolated.id).prompts).toEqual([])
 })
@@ -678,7 +678,7 @@ test("the Lead Worker's words reach a Worker Brian named as his own prompt, mark
 test("the Lead Worker answers a Worker's question as the person, on Brian's word", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] }, { kind: "agent", sessionId: f.isolated.id })) as { id: string }
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Which small fix next?", kind: "select", options: ["A", "B"] }, agentCaller(f.isolated.id))) as { id: string }
   expect(await f.invoke("readWorkerTranscript", { workerId: f.isolated.id }, lead.caller)).toMatchObject({ ask: { id: asked.id, question: "Which small fix next?" } })
   f.heard.set(lead.id, `called-${f.isolated.id}: go with A`)
   await f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "A" } }, lead.caller)
@@ -690,7 +690,7 @@ test("the Lead Worker organizes without a name in Brian's message: it renames a 
   const lead = await leadOf(f)
   await f.invoke("rename", { workerId: "iso", name: "Registry fix" }, lead.caller)
   expect(f.kit.props().find((session) => session.id === f.isolated.id)?.displayName).toBe("Registry fix")
-  await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, { kind: "agent", sessionId: f.shared.id })).rejects.toThrow("Only the person renames")
+  await expect(f.invoke("rename", { workerId: "iso", name: "Nope" }, agentCaller(f.shared.id))).rejects.toThrow("Only the person renames")
 })
 
 test("the Lead Worker starts a Worker through the normal delegate path as the person", async () => {
@@ -714,7 +714,7 @@ test("the Lead Worker's overview is every Worker by callsign, never the lead its
 test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answer settles it, mails the Worker, and pi's dialog is untouched", async () => {
   const f = await fixture()
   expect(f.station.actions?.ask?.access).toBe("all")
-  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, { kind: "agent", sessionId: f.isolated.id })) as { id: string; words: string }
+  const asked = (await f.invoke("ask", { to: { kind: "you" }, question: "Split the migration into two PRs?", kind: "confirm" }, agentCaller(f.isolated.id))) as { id: string; words: string }
   expect(asked.words).toContain("End your turn")
   const drawn = f.draws.at(-1)!
   expect(drawn.asks).toMatchObject([{ id: asked.id, from: { kind: "session", id: f.isolated.id }, to: { kind: "you" }, kind: "confirm", answer: null }])
@@ -723,7 +723,7 @@ test("a Worker asks Brian (lib/asks): the ask stands on its row; the row's answe
   expect(f.kit.get(f.isolated.id).responses).toEqual([])
   expect(f.draws.at(-1)!.asks).toEqual([])
   await expect(f.invoke("answer", { sessionId: f.isolated.id, requestId: asked.id, answer: { kind: "choice", value: "No" } })).rejects.toThrow("already answered: Yes")
-  await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("Workers delivers no ask to a ticket")
+  await expect(f.invoke("ask", { to: { kind: "ticket", id: "THE-1" }, question: "?" }, agentCaller(f.isolated.id))).rejects.toThrow("Workers delivers no ask to a ticket")
 })
 
 
@@ -732,15 +732,15 @@ test("a Worker says it is done: only its own session may say so, the roster keep
   const f = await fixture()
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, work().state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." })).rejects.toThrow("Worker")
-  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow("pull request")
-  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, { kind: "agent", sessionId: f.unrostered.id })).rejects.toThrow("not a Worker")
-  const said = (await f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 42 }, { kind: "agent", sessionId: f.isolated.id })) as { message: string }
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 0 }, agentCaller(f.isolated.id))).rejects.toThrow("pull request")
+  await expect(f.invoke("done", { summary: "Pushed the fix; PR is up." }, agentCaller(f.unrostered.id))).rejects.toThrow("not a Worker")
+  const said = (await f.invoke("done", { summary: "Pushed the fix; PR is up.", pr: 42 }, agentCaller(f.isolated.id))) as { message: string }
   expect(said.message).toContain("End your turn")
   const entry = (await roster.entries()).find((candidate) => candidate.slot === "iso")!
   expect(entry.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
   const drawn = f.draws.at(-1)!
   expect(drawn.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Pushed the fix; PR is up.", pr: 42 })
-  await f.invoke("done", { summary: "Nothing to push after all." }, { kind: "agent", sessionId: f.isolated.id })
+  await f.invoke("done", { summary: "Nothing to push after all." }, agentCaller(f.isolated.id))
   expect((await roster.entries()).find((candidate) => candidate.slot === "iso")!.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   expect(f.draws.at(-1)!.workers.find((worker) => worker.slot === "iso")?.done).toMatchObject({ summary: "Nothing to push after all.", pr: null })
   const drawsBeforeClose = f.draws.length
@@ -759,7 +759,7 @@ test("a background Worker is refused done: its word goes to its supervisor as ma
     ],
     result: undefined,
   }))
-  await expect(f.invoke("done", { summary: "Fixed.", pr: 7 }, { kind: "agent", sessionId: lane.id })).rejects.toThrow(BACKGROUND_DONE_REFUSAL)
+  await expect(f.invoke("done", { summary: "Fixed.", pr: 7 }, agentCaller(lane.id))).rejects.toThrow(BACKGROUND_DONE_REFUSAL)
   expect((await f.roster.entries()).find((entry) => entry.slot === "lane")!.done).toBeUndefined()
 })
 
@@ -866,7 +866,7 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.station.actions?.["to-prs"]?.description).toContain("PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself.")
   expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready once its self-review approves, never you")
   await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
-  await expect(f.invoke("to-prs", { pr: 212 }, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow()
+  await expect(f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
 
@@ -935,7 +935,7 @@ test("message: the retired action refuses for one alpha, saying what replaced it
   expect(f.station.actions?.message?.description).toBe(MESSAGE_GONE)
   const sub = await f.kit.sessions.spawn({ displayName: "worker:sub · Review it", conversation: {} })
   for (const input of [{ to: sub.id, body: "Findings.", delivery: "queue" }, { to: sub.id, body: "Stop.", delivery: "steer" }, {}]) {
-    await expect(f.invoke("message", input, { kind: "agent", sessionId: f.isolated.id })).rejects.toThrow(MESSAGE_GONE)
+    await expect(f.invoke("message", input, agentCaller(f.isolated.id))).rejects.toThrow(MESSAGE_GONE)
   }
   await expect(f.invoke("message", { to: sub.id, body: "From Brian.", delivery: "queue" })).rejects.toThrow(MESSAGE_GONE)
   expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery }")
@@ -1136,7 +1136,7 @@ test("a discarded draft leaves no Worker and no session behind", async () => {
 test("a Worker inspects itself to learn who it reports to; the person cannot inspect a self", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
-  const answer = await f.invoke("inspect", { self: true }, { kind: "agent", sessionId: f.isolated.id }) as { workers: { slot: string; supervisor: string | null }[] }
+  const answer = await f.invoke("inspect", { self: true }, agentCaller(f.isolated.id)) as { workers: { slot: string; supervisor: string | null }[] }
   expect(answer.workers).toEqual([expect.objectContaining({ slot: "iso", supervisor: null })])
   await expect(f.invoke("inspect", { self: true })).rejects.toThrow("Only a Worker can inspect itself.")
 })
@@ -1209,7 +1209,7 @@ test("inspect with {} or a root answers the roster or that tree in brief — a l
 
   const one = await f.invoke("inspect", { workerId: "gone7" }) as { workers: { workerId: string; goal: string; state: string; result: unknown }[] }
   expect(one.workers).toEqual([expect.objectContaining({ workerId: "gone7", goal: brief(7), state: "archived", result: expect.objectContaining({ summary: report }) })])
-  const self = await f.invoke("inspect", { self: true }, { kind: "agent", sessionId: f.isolated.id }) as { workers: { slot: string; goal: string; mail: unknown }[] }
+  const self = await f.invoke("inspect", { self: true }, agentCaller(f.isolated.id)) as { workers: { slot: string; goal: string; mail: unknown }[] }
   expect(self.workers).toEqual([expect.objectContaining({ slot: "iso", goal: "iso", mail: expect.anything() })])
 })
 

@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { agentCaller } from "tend/testing";
 import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -61,8 +62,8 @@ test("stationSource copies the owner's source into a draft; replaceStation refus
 	} as unknown as Tend<unknown, unknown>;
 	let askNumber = 0;
 	const actions = replacementActions<unknown, unknown>({ record, asks, askIdFor: () => `ask:${++askNumber}`, environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
-	const other: ActionProps = { ...worker, caller: { kind: "agent", sessionId: "sess-2" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
+	const other: ActionProps = { ...worker, caller: agentCaller("sess-2") };
 	const you: ActionProps = { ...worker, caller: { kind: "user" } };
 
 	await expect(actions.stationSource.run(tend, { stationId: "workers" } as never, you)).rejects.toThrow("Only a Worker changes a station");
@@ -134,7 +135,7 @@ test("stationSource answers what last changed the station beside the digest, so 
 		},
 	}) as unknown as Tend<unknown, unknown>;
 	const actions = replacementActions<unknown, unknown>({ record: replacementsRecord({ path: join(state, "replacements.json"), now: STAMP }), asks: asksRecord({ path: join(state, "asks.json"), now: STAMP }), askIdFor: () => "ask:source", environment, conflicts: carryConflictsRecord({ path: join(state, "carry-conflicts.json") }) });
-	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId: "sess-1" }, checked: null, agentChoice: { kind: "not-requested" } };
+	const worker: ActionProps = { machine: "brian@dev", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller("sess-1"), checked: null, agentChoice: { kind: "not-requested" } };
 
 	expect(await actions.stationSource.run(tendWith(latestChange), { stationId: "workers" } as never, worker)).toMatchObject({ sourceDigest: DAEMON_DIGEST_OF_OWNER, latestChange });
 	expect(await actions.stationSource.run(tendWith(undefined), { stationId: "workers" } as never, worker)).not.toHaveProperty("latestChange");

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { agentCaller } from "tend/testing";
 
 import { delegatedBy, mayFile, mayShape, refuse, type FilingWorker } from "./folder-access";
 import { handOf } from "../lib/caller";
@@ -11,7 +12,7 @@ const WORKERS: readonly FilingWorker[] = [
 ];
 
 const user = { kind: "user" } as const;
-const agent = (sessionId: string) => ({ kind: "agent", sessionId }) as const;
+const agent = (sessionId: string) => agentCaller(sessionId);
 
 describe("who may file a Worker", () => {
 	test("the person files anyone", () => {
@@ -80,7 +81,7 @@ const ownSessions = [{ id: "own-worker" }]
 const shelfWorkers = [{ slot: "w-1", sessionId: "own-worker", supervisor: null }, { slot: "w-2", sessionId: "other", supervisor: null }]
 
 test("Workers' folders: a granted agent files and shapes as the person would; the station's own Worker keeps its own rule", () => {
-  expect(mayShape({ caller: handOf({ kind: "agent", sessionId: "day-assistant" }, ownSessions), workers: shelfWorkers })).toEqual({ ok: true })
-  expect(mayFile({ caller: handOf({ kind: "agent", sessionId: "day-assistant" }, ownSessions), slot: "w-2", workers: shelfWorkers })).toEqual({ ok: true })
-  expect(mayFile({ caller: handOf({ kind: "agent", sessionId: "own-worker" }, ownSessions), slot: "w-2", workers: shelfWorkers }).ok).toBe(false)
+  expect(mayShape({ caller: handOf(agentCaller("day-assistant"), ownSessions), workers: shelfWorkers })).toEqual({ ok: true })
+  expect(mayFile({ caller: handOf(agentCaller("day-assistant"), ownSessions), slot: "w-2", workers: shelfWorkers })).toEqual({ ok: true })
+  expect(mayFile({ caller: handOf(agentCaller("own-worker"), ownSessions), slot: "w-2", workers: shelfWorkers }).ok).toBe(false)
 })

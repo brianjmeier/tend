@@ -410,6 +410,7 @@ export const createRemoteProcedureRouter = (options: {
               forwardedAgent: {
                 sessionId: execution.caller.sessionId,
                 stationId: execution.caller.stationId,
+                callsign: execution.caller.callsign,
                 ...(execution.caller.credentialEpoch === undefined
                   ? {}
                   : { credentialEpoch: execution.caller.credentialEpoch }),

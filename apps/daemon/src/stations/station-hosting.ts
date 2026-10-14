@@ -414,8 +414,8 @@ type PreparedCall =
 
 type CallerRoute =
   | { readonly kind: "person" }
-  | { readonly kind: "agent" | "forwarded"; readonly sessionId: string; readonly stationId: string }
-  | { readonly kind: "on-behalf"; readonly sessionId: string; readonly stationId: string; readonly holderId: string }
+  | { readonly kind: "agent" | "forwarded"; readonly sessionId: string; readonly stationId: string; readonly callsign: string }
+  | { readonly kind: "on-behalf"; readonly sessionId: string; readonly stationId: string; readonly callsign: string; readonly holderId: string }
 
 type ReloadTarget = {
   readonly stationId: string
@@ -437,7 +437,7 @@ export type SessionWiring = {
   ): PreparedAdapterRegistry
   resolveAgent?(
     token: string,
-  ): { sessionId: string; stationId: string } | undefined
+  ): { sessionId: string; stationId: string; callsign: string } | undefined
   admitGrantedCall?<T>(use: {
     sessionId: string; issuer: string; for: "user" | "session";
     operation: string; resource: string; input: unknown; policy: import("../../../../packages/tend/src/station-config").ActionPolicy | null; via?: import("../../../../packages/tend/src/handle").CallVia
@@ -501,7 +501,7 @@ export type StationHost = {
     stationId: string,
     actionName: string,
     input: unknown,
-    agent?: string | { readonly sessionId: string; readonly stationId: string },
+    agent?: string | { readonly sessionId: string; readonly stationId: string; readonly callsign: string },
     start?: SessionStart,
     from?: { readonly page: string },
   ): Promise<unknown>
@@ -1151,7 +1151,7 @@ export const startStationHosting = (options: {
     stationId: string,
     actionName: string,
     input: unknown,
-    agent?: string | { readonly sessionId: string; readonly stationId: string },
+    agent?: string | { readonly sessionId: string; readonly stationId: string; readonly callsign: string },
     start?: SessionStart,
     from?: { readonly page: string },
   ): Promise<unknown> => {
@@ -1163,7 +1163,7 @@ export const startStationHosting = (options: {
         "The Tend session credential cannot reach that procedure.",
       )
     }
-    return invokeAs(stationId, actionName, input, { kind: "agent", sessionId: identity.sessionId, stationId: identity.stationId }, start, from)
+    return invokeAs(stationId, actionName, input, { kind: "agent", ...identity }, start, from)
   }
 
   const onBehalfOf = (holderId: string, use: ActionInvokeInput): { readonly station: string; readonly action: string; readonly route: CallerRoute } => {
@@ -1174,13 +1174,14 @@ export const startStationHosting = (options: {
     const document = writer.current()
     const held = new Set(document.stations.find((station) => station.id === holderId)?.sessions.map((session) => session.id) ?? [])
     const standing = document.stations.find((station) => station.sessions.some((session) => session.id === use.as))
-    const isHeld = standing !== undefined &&
+    const acting = standing?.sessions.find((session) => session.id === use.as)
+    const isHeld = standing !== undefined && acting !== undefined &&
       (standing.id === holderId || (standing.ownerSessionId !== undefined && held.has(standing.ownerSessionId)))
     if (!isHeld) throw new Error(`The station "${holderId}" does not hold the session "${use.as}" now; it acts only for a session it holds.`)
     if (activationOf(target.station) === undefined) {
       throw new Error(`The station "${target.station}" is not hosted on this daemon; a station acts for a session only on its own daemon.`)
     }
-    return { station: target.station, action: target.action, route: { kind: "on-behalf", sessionId: use.as, stationId: standing.id, holderId } }
+    return { station: target.station, action: target.action, route: { kind: "on-behalf", sessionId: use.as, stationId: standing.id, callsign: acting.callsign, holderId } }
   }
 
   const invokeOnBehalf = async (holderId: string, use: ActionInvokeInput): Promise<unknown> => {
@@ -1210,7 +1211,7 @@ export const startStationHosting = (options: {
     start: SessionStart | undefined,
     from: { readonly page: string } | undefined,
   ): PreparedCall => {
-    const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId }
+    const caller: ActionCaller = route.kind === "person" ? { kind: "user" } : { kind: "agent", sessionId: route.sessionId, callsign: route.callsign }
     const agentStationId = route.kind === "person" ? undefined : route.stationId
     if (stopped) {
       throw new Error(`The station "${stationId}" is not running.`)

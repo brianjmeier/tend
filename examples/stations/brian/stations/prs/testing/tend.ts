@@ -1,4 +1,5 @@
 
+import { agentCaller } from "tend/testing"
 import type { HistoryReview, PullNode } from "../facts"
 import type { Io } from "../lanes"
 import { currentSession, EMPTY_MEMORY, HELD_SECTION, PR_BOARD, type Memory as StoredMemory, type Report, type Session } from "../memory"
@@ -664,7 +665,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     let phase = report.phase
     if (phase === undefined && binding?.phase === "drafted" && report.kind === "reviewed") phase = "continuation"
     if (phase === undefined && released?.by === "fix" && (report.kind === "pushed" || report.kind === "ready" || report.kind === "question" || report.kind === "failed")) phase = "continuation"
-    await reportsAction.run(stationTend, { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) }, { caller: { kind: "agent", sessionId: session } })
+    await reportsAction.run(stationTend, { ...report, ...(assignmentId === undefined ? {} : { assignmentId }), ...(phase === undefined ? {} : { phase }) }, { caller: agentCaller(session) })
   }
   const currentHead = (number: number) => pull(number).head ?? headOf(number)
   const subjectOf = (session: string): number => {

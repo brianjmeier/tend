@@ -471,7 +471,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
 
     await world.host.verbsFor("workers").send(
       { id, delivery: "queue", body: "Worker delegation failed before it started." },
-      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id }, tags: ["launch-failure"] },
+      { kind: "action", action: "delegate", caller: { kind: "agent", sessionId: id, callsign: `called-${id}` }, tags: ["launch-failure"] },
     )
     await world.host.mailDelivery.settled()
 
@@ -889,7 +889,7 @@ describe("metadata is stamped from the send's path, never its input", () => {
   const userAction = (tags: readonly string[]) =>
     ({ kind: "action", action: "reply", caller: { kind: "user" }, tags }) as const
   const agentAction = (sessionId: string, tags: readonly string[]) =>
-    ({ kind: "action", action: "reply", caller: { kind: "agent", sessionId }, tags }) as const
+    ({ kind: "action", action: "reply", caller: { kind: "agent", sessionId, callsign: `called-${sessionId}` }, tags }) as const
 
   test("the person and an agent over the wire name no tags of their own", async () => {
     const world = await openWorld()

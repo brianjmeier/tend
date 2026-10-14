@@ -1,3 +1,4 @@
+import { agentCaller } from "tend/testing";
 import { stationIoFixture } from "../../testing/station-io";
 
 import { afterEach, expect, test } from "bun:test"
@@ -42,7 +43,7 @@ const world = () => {
     return comment
   }
   const verbs = askActions<unknown, unknown>({ newId: stationIoFixture().io.newId, record, adapters: { ticket: ticketAdapter(post) }, now: clock })
-  const ctx = (sessionId: string): ActionProps => ({ machine: "local", id: "backlog", title: "Backlog", sessions: [{ id: sessionId, callsign: `called-${sessionId}`, machine: "local", displayName: `Spec ${sessionId}`, alive: true, refs: [{ kind: "ticket", id: "THE-1" }] }], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: { kind: "agent", sessionId }, checked: null, agentChoice: { kind: "not-requested" } })
+  const ctx = (sessionId: string): ActionProps => ({ machine: "local", id: "backlog", title: "Backlog", sessions: [{ id: sessionId, callsign: `called-${sessionId}`, machine: "local", displayName: `Spec ${sessionId}`, alive: true, refs: [{ kind: "ticket", id: "THE-1" }] }], requests: [], asked: [], fallback: null, signal: new AbortController().signal, caller: agentCaller(sessionId), checked: null, agentChoice: { kind: "not-requested" } })
   const askAs = (sessionId: string, input: object) => Promise.resolve(verbs.ask.run(tend, input as never, ctx(sessionId))) as Promise<{ id: string; words: string }>
   const answerAs = (input: object) => Promise.resolve(verbs.answer.run(tend, input as never, { ...ctx("sess-spec"), caller: { kind: "user" } }))
   const read = async (tickets: Ticket[]) => {

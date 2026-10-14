@@ -307,7 +307,7 @@ const spawnAgent = async (
   world: World,
   displayName: string,
   stationId = "workers",
-): Promise<{ id: string; token: string }> => {
+): Promise<{ id: string; token: string; callsign: string }> => {
   const response = await fetch("http://tend.local/v1/rpc/sessions.spawn", {
     method: "POST",
     unix: world.socketPath,
@@ -320,10 +320,10 @@ const spawnAgent = async (
   })
   expect(response.status).toBe(200)
   const { id } = (await response.json()) as { id: string }
-  const token = world.writer.current().stations
+  const { token, callsign } = world.writer.current().stations
     .flatMap((station) => station.sessions)
-    .find((session) => session.id === id)!.token
-  return { id, token }
+    .find((session) => session.id === id)!
+  return { id, token, callsign }
 }
 
 const decodeUntil = async (
@@ -1360,7 +1360,7 @@ describe("an action over the wire — §7's complete integration", () => {
       `,
     )
     await world.host.tick()
-    const { id, token } = await spawnAgent(world, "Agent")
+    const { id, token, callsign } = await spawnAgent(world, "Agent")
     const call = (name: string, credential?: string) =>
       fetch(`http://tend.local/v1/rpc/${name}`, {
         method: "POST",
@@ -1394,7 +1394,7 @@ describe("an action over the wire — §7's complete integration", () => {
       },
     })
     expect(await (await call("actions.workers.work", token)).json()).toEqual({
-      caller: { kind: "agent", sessionId: id },
+      caller: { kind: "agent", sessionId: id, callsign },
     })
     const allowed = await call("actions.workers.shut-down")
     expect(allowed.status).toBe(200)

@@ -171,7 +171,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			const callsigns = ctx.sessions.filter((session) => workers.has(session.id)).map((session) => session.callsign);
 			const subject = () => prSubject({ number: input.pr, isAdr: standing.listed().some((listed) => listed.gh.number === input.pr && listed.gh.isAdr), callsigns });
 			const hand = await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, ctx.checked, subject, own(ctx));
-			return act(standing, input, hand, hand.kind === "user" ? { by: "user" } : speakerOf(ctx.caller, ctx.sessions));
+			return act(standing, input, hand, hand.kind === "user" ? { by: "user" } : speakerOf(ctx.caller));
 		});
 	const reporting = reportAction<Tend<PrsDraw, WorkerCard>, ActionProps>({ storeOf: () => storeOf(), drawOf, file: (session, report) => mailbox.file(session, report) });
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : hand.said(words));

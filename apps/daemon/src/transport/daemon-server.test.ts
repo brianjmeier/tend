@@ -343,6 +343,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
   const authorization = encodeForwardedAgent({
     sessionId: "sess-origin",
     stationId: "planner",
+    callsign: "far-otter",
   })
   const forwarded = (name: string) =>
     call(socketPath, `/v1/rpc/${name}`, {
@@ -361,6 +362,7 @@ test("a daemon-forwarded agent is admitted only to actions", async () => {
     {
       kind: "agent",
       sessionId: "sess-origin",
+      callsign: "far-otter",
       stationId: "planner",
       forwarded: true,
     },
@@ -377,6 +379,7 @@ const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
   const token = "0123456789abcdef0123456789abcdef"
   const starting = { sessionId: "sess-starting", stationId: "workers" }
   let durable: typeof starting | undefined
+  const durableIdentity = () => durable === undefined ? undefined : { ...durable, callsign: `called-${durable.sessionId}` }
   let pending = true
   let observePendingLookup!: () => void
   const pendingLookup = new Promise<void>((resolve) => {
@@ -387,7 +390,7 @@ const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
     publish = resolve
   })
   const daemon = await startTestDaemon(procedures, undefined, {
-    resolveAgent: (candidate) => (candidate === token ? durable : undefined),
+    resolveAgent: (candidate) => (candidate === token ? durableIdentity() : undefined),
     resolveStartingAgent: (candidate) => {
       if (candidate !== token || !pending) return undefined
       observePendingLookup()
@@ -398,7 +401,7 @@ const pendingAgentWorld = async (procedures: Record<string, Procedure>) => {
     ...daemon,
     token,
     pendingLookup,
-    resolveAgent: (candidate: string) => candidate === token ? durable : undefined,
+    resolveAgent: (candidate: string) => candidate === token ? durableIdentity() : undefined,
     publishDurable(identity: typeof starting) {
       durable = identity
     },
@@ -1335,7 +1338,7 @@ describe("starting agent authorization", () => {
     await world.pendingLookup
     world.publishDurable({ sessionId: "sess-starting", stationId: "workers" })
     await Bun.sleep(0)
-    expect(world.resolveAgent(world.token)).toEqual({ sessionId: "sess-starting", stationId: "workers" })
+    expect(world.resolveAgent(world.token)).toEqual({ sessionId: "sess-starting", stationId: "workers", callsign: "called-sess-starting" })
     expect(answered).toBe(false)
     expect(runs).toBe(0)
     world.settle({ sessionId: "sess-starting", stationId: "reviewers" })
@@ -1551,6 +1554,7 @@ describe("starting agent authorization", () => {
     expect(world.sessions.resolveAgent(token)).toEqual({
       sessionId: spawned.id,
       stationId: "workers",
+      callsign: world.writer.current().stations[0]!.sessions[0]!.callsign,
     })
     expect(
       world.writer.current().stations[0]!.sessions[0]!.card.agent,
@@ -1583,7 +1587,7 @@ describe("invocation ids", () => {
       },
       resolveAgent: (candidate) =>
         candidate === token
-          ? { sessionId: "sess-agent", stationId: "workers" }
+          ? { sessionId: "sess-agent", stationId: "workers", callsign: "called-sess-agent" }
           : undefined,
     })
     running.push({ server, writer })
@@ -1657,7 +1661,7 @@ describe("invocation ids", () => {
         if (candidate !== token) return undefined
         events.push("identity read")
         queueMicrotask(() => events.push("queued ownership change"))
-        return { sessionId: "sess-agent", stationId: "workers" }
+        return { sessionId: "sess-agent", stationId: "workers", callsign: "called-sess-agent" }
       },
       resolveProcedure: (name) =>
         name === "actions.workers.work"
@@ -1978,7 +1982,7 @@ describe("invocation ids", () => {
         },
         resolveAgent: (candidate) =>
           candidate === token
-            ? { sessionId: "sess-agent", stationId: "workers" }
+            ? { sessionId: "sess-agent", stationId: "workers", callsign: "called-sess-agent" }
             : undefined,
       })
       running.push({ server, writer })
@@ -3289,7 +3293,7 @@ test("diagnostic carrier preserves stale-token retained replay and acknowledgeme
   let active = true
   let executions = 0
   const { socketPath, server } = await startTestDaemon({ "sessions.archive": async () => ({ execution: ++executions }) }, undefined, {
-    resolveAgent: candidate => active && candidate === token ? { sessionId: "s", stationId: "c" } : undefined,
+    resolveAgent: candidate => active && candidate === token ? { sessionId: "s", stationId: "c", callsign: "called-s" } : undefined,
   })
   const send = (body: Record<string, unknown>, diagnostics: Record<string, string>) => call(socketPath, "/v1/rpc/sessions.archive", {
     method: "POST", headers: { authorization: `Bearer ${token}`, ...diagnostics }, body: JSON.stringify(body),

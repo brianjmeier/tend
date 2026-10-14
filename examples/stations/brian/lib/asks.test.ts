@@ -1,3 +1,4 @@
+import { agentCaller } from "tend/testing";
 import { stationIoFixture } from "../testing/station-io";
 
 import { afterEach, describe, expect, test } from "bun:test";
@@ -164,7 +165,7 @@ describe("the verbs", () => {
 		const answer = (input: AnswerInput) => answerAs({ kind: "user" }, input);
 		return { record: record1, mail, responded, posted, actions, askAs, answer, answerAs };
 	};
-	const builder = { kind: "agent" as const, sessionId: "sess-builder" };
+	const builder = agentCaller("sess-builder");
 
 	test("a builder asks Brian: the ask is recorded from its session, about what it is on, and its row answers it; the builder hears the answer as mail and the record says when", async () => {
 		const w = world();
@@ -187,12 +188,12 @@ describe("the verbs", () => {
 		const w = world();
 		expect(w.actions.answer).toMatchObject({ access: "user", delegable: true, grantResource: "sessionId" });
 		const asked = await w.askAs(builder, { to: { kind: "you" }, question: "Which small change next?" });
-		await w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Take the narrow fix." } });
+		await w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: asked.id, answer: { kind: "text", text: "Take the narrow fix." } });
 		expect(w.record.find(asked.id)?.answer?.by).toEqual({ kind: "session", id: "sess-spec" });
 		expect(w.mail.sent[0]?.body).toContain(`Your ask ${asked.id}`);
 		expect(w.mail.sent[0]?.body).not.toContain("sess-spec");
 		const confirm = await w.askAs(builder, { to: { kind: "you" }, question: "Merge this?", kind: "confirm" });
-		await expect(w.answerAs({ kind: "agent", sessionId: "sess-spec" }, { sessionId: "sess-builder", requestId: confirm.id, answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("person must answer a confirmation");
+		await expect(w.answerAs(agentCaller("sess-spec"), { sessionId: "sess-builder", requestId: confirm.id, answer: { kind: "choice", value: "Yes" } })).rejects.toThrow("person must answer a confirmation");
 	});
 
 	test("one answer verb: a request the record knows is answered on the record; any other is the program's dialog, answered through the common answer object", async () => {
@@ -262,7 +263,7 @@ describe("the verbs", () => {
 
 	test("an ask on a ticket is posted through the station's ticket adapter in the asker's name before it is recorded; a station with none refuses by name", async () => {
 		const w = world();
-		const asked = await w.askAs({ kind: "agent", sessionId: "sess-spec" }, { to: { kind: "ticket", id: "THE-1" }, question: "Is the export CSV or JSON?", about: { kind: "ticket", id: "THE-1" } });
+		const asked = await w.askAs(agentCaller("sess-spec"), { to: { kind: "ticket", id: "THE-1" }, question: "Is the export CSV or JSON?", about: { kind: "ticket", id: "THE-1" } });
 		expect(w.posted).toEqual([{ id: "THE-1", text: "Question from Spec THE-1: Is the export CSV or JSON?" }]);
 		expect(asked.words).toContain("Posted on THE-1");
 		expect(w.record.find(asked.id)).toMatchObject({ to: { kind: "ticket", id: "THE-1" }, about: { kind: "ticket", id: "THE-1" }, kind: "text" });

@@ -5,7 +5,7 @@ import { mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, LogGroup, Report, ReportFiling, Tend } from "tend"
-import { conversationTestKit, requestTestKit } from "tend/testing"
+import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
 
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
@@ -88,7 +88,7 @@ const fixture = () => {
     if (action === undefined) throw new Error(`No action ${name}`)
     return Promise.resolve(action.run(tend, input as never, ctx(caller, from)))
   }
-  const as = (sessionId: string): ActionProps["caller"] => ({ kind: "agent", sessionId, stationId: "upkeep" } as ActionProps["caller"])
+  const as = (sessionId: string): ActionProps["caller"] => agentCaller(sessionId)
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const uplifter = () => kit.props().find((session) => session.displayName.startsWith("R-"))!
   const lastDraw = () => draws.at(-1)!

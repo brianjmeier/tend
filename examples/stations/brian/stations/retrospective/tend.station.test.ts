@@ -5,7 +5,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import type { ActionProps, Tend } from "tend"
-import { conversationTestKit, requestTestKit } from "tend/testing"
+import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createRetrospectiveStation, type RetrospectiveDraw } from "./station"
 import { appendLedger, ledgerPath } from "./lib/ledger"
@@ -149,10 +149,10 @@ test("the worker's report is filed and drawn — the findings, the edits, the fa
   await f.invoke("run", {})
   const worker = f.worker()
   await expect(f.invoke("report", report)).rejects.toThrow("Only the retrospective worker files a report.")
-  await expect(f.invoke("report", { findings: [{ ...finding, since: "" }], edits: [], facts: [] }, { kind: "agent", sessionId: worker.id })).rejects.toThrow("Finding 1 needs `since`.")
-  await expect(f.invoke("report", { findings: [], edits: [] }, { kind: "agent", sessionId: worker.id })).rejects.toThrow("The report needs `facts`")
-  await expect(f.invoke("report", report, { kind: "agent", sessionId: "sess-nobody" })).rejects.toThrow("No retrospective run belongs to this session.")
-  expect(await f.invoke("report", report, { kind: "agent", sessionId: worker.id })).toEqual({ accepted: true })
+  await expect(f.invoke("report", { findings: [{ ...finding, since: "" }], edits: [], facts: [] }, agentCaller(worker.id))).rejects.toThrow("Finding 1 needs `since`.")
+  await expect(f.invoke("report", { findings: [], edits: [] }, agentCaller(worker.id))).rejects.toThrow("The report needs `facts`")
+  await expect(f.invoke("report", report, agentCaller("sess-nobody"))).rejects.toThrow("No retrospective run belongs to this session.")
+  expect(await f.invoke("report", report, agentCaller(worker.id))).toEqual({ accepted: true })
   const [run] = f.lastDraw().runs
   expect(run).toMatchObject({ session: worker.id, state: "reported" })
   expect(run!.findings).toEqual([{ ...finding, id: `${run!.id}:f0`, url: "https://github.com/acme/repo/pull/5190", discussion: null }])
@@ -165,7 +165,7 @@ test("a finding's subject carries the url the ledger gave it in the window — a
   await f.invoke("run", {})
   const worker = f.worker()
   const withoutUrl = { ...finding, question: 5, subject: "THE-4277", what: "The spec named a file the ticket did not", severity: "low" } as const
-  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, { kind: "agent", sessionId: worker.id })
+  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, agentCaller(worker.id))
   expect(f.lastDraw().runs[0]!.findings.map((one) => [one.subject, one.url])).toEqual([["#5190", "https://github.com/acme/repo/pull/5190"], ["THE-4277", undefined]])
 })
 
@@ -174,7 +174,7 @@ test("the first words on a finding brief one frontline session — named `Discus
   await f.invoke("run", {})
   const worker = f.worker()
   const withoutUrl = { ...finding, question: 5, subject: "THE-4277", what: "The spec named a file the ticket did not", severity: "low" } as const
-  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, { kind: "agent", sessionId: worker.id })
+  await f.invoke("report", { ...report, findings: [finding, withoutUrl] }, agentCaller(worker.id))
   const [run] = f.lastDraw().runs
   const first = `${run!.id}:f0`
   await expect(f.invoke("discuss", { finding: first, message: "  " })).rejects.toThrow("Say something: the first message starts the discussion.")
@@ -205,7 +205,7 @@ test("the first words on a finding brief one frontline session — named `Discus
   expect(f.discussion("THE-4277").displayName).toBe("Discuss · Q5 · THE-4277")
   expect(f.kit.props().filter((one) => one.displayName.startsWith("Discuss"))).toHaveLength(2)
   expect(f.lastDraw().runs[0]!.findings.map((one) => one.discussion?.id)).toEqual([session.id, f.discussion("THE-4277").id])
-  await expect(f.invoke("report", report, { kind: "agent", sessionId: session.id })).rejects.toThrow("No retrospective run belongs to this session.")
+  await expect(f.invoke("report", report, agentCaller(session.id))).rejects.toThrow("No retrospective run belongs to this session.")
   f.kit.rest(session.id)
   await f.loop()
   expect(f.lastDraw().runs[0]!.findings[0]!.discussion).toEqual({ id: session.id, state: "returned" })
@@ -227,7 +227,7 @@ test("Discard drops one proposed edit and keeps the report; a run or an edit tha
   const f = await fixture()
   await f.invoke("run", {})
   const worker = f.worker()
-  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  await f.invoke("report", report, agentCaller(worker.id))
   const [run] = f.lastDraw().runs
   expect(await f.invoke("discard", { run: run!.id, edit: 1 })).toEqual({ discarded: true })
   expect(f.lastDraw().runs[0]!.edits.map((one) => one.isDiscarded)).toEqual([false, true])
@@ -243,7 +243,7 @@ test("the runs are a file of their own under the state root: a fresh station ove
   const f = await fixture()
   await f.invoke("run", {})
   const worker = f.worker()
-  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  await f.invoke("report", report, agentCaller(worker.id))
   await f.invoke("discard", { run: f.lastDraw().runs[0]!.id, edit: 0 })
   await f.invoke("run", {})
   const again = f.make()
@@ -256,7 +256,7 @@ test("a run written before discussions and subjects were kept reads back with ne
   const f = await fixture()
   await f.invoke("run", {})
   const worker = f.worker()
-  await f.invoke("report", report, { kind: "agent", sessionId: worker.id })
+  await f.invoke("report", report, agentCaller(worker.id))
   const path = join(f.state, "tend", "retrospective", "retrospective.json")
   const file = JSON.parse(readFileSync(path, "utf8")) as { runs: Record<string, unknown>[] }
   writeFileSync(path, JSON.stringify({ ...file, runs: file.runs.map(({ discussions: _d, subjects: _s, ...run }) => run) }))

@@ -5259,14 +5259,15 @@ export default defineStation({
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "session", resources: ["@action"],
       operations: ["actions.workers.who"], epoch: "who-one" })
     expect(await host.invokeAction("workers", "who", {}, token)).toEqual({
-      caller: { kind: "agent", sessionId: id },
+      caller: { kind: "agent", sessionId: id, callsign },
     })
     expect(
       await host.invokeAction("workers", "who", {}, {
         sessionId: id,
         stationId: "workers",
+        callsign: "far-otter",
       }),
-    ).toEqual({ caller: { kind: "agent", sessionId: id } })
+    ).toEqual({ caller: { kind: "agent", sessionId: id, callsign: "far-otter" } })
     await expect(
       host.invokeAction("workers", "shut-down", {}, token),
     ).rejects.toThrow(
@@ -5276,6 +5277,7 @@ export default defineStation({
       host.invokeAction("workers", "shut-down", {}, {
         sessionId: id,
         stationId: "workers",
+        callsign: "far-otter",
       }),
     ).rejects.toThrow(
       'The action "shut-down" is the user\'s; the Tend session credential cannot reach it.',
@@ -5347,9 +5349,9 @@ export default defineStation({
       displayName: "Agent",
       launch: { executable: "sh" },
     })
-    const token = stationsOf(writer)
+    const { token, callsign } = stationsOf(writer)
       .find(({ id: stationId }) => stationId === "workers")!
-      .sessions[0]!.token
+      .sessions[0]!
 
     expect(
       host
@@ -5362,17 +5364,18 @@ export default defineStation({
       operations: ["actions.prs.watch"], epoch: "watch-prs" })
     expect(await host.invokeAction("prs", "watch", { pr: 3129 }, token)).toEqual({
       stationId: "prs",
-      caller: { kind: "agent", sessionId: id },
+      caller: { kind: "agent", sessionId: id, callsign },
       pr: 3129,
     })
     expect(
       await host.invokeAction("prs", "watch", { pr: 3130 }, {
         sessionId: id,
         stationId: "workers",
+        callsign: "far-otter",
       }),
     ).toEqual({
       stationId: "prs",
-      caller: { kind: "agent", sessionId: id },
+      caller: { kind: "agent", sessionId: id, callsign: "far-otter" },
       pr: 3130,
     })
     await expect(
@@ -5382,6 +5385,7 @@ export default defineStation({
       host.invokeAction("prs", "report", {}, {
         sessionId: id,
         stationId: "workers",
+        callsign: "far-otter",
       }),
     ).rejects.toThrow("cannot reach that procedure")
   })
@@ -5400,7 +5404,7 @@ export default defineStation({
     await host.tick()
     const session = await sessions.userVerbs().spawnInto("workers", { displayName: "Existing", launch: { executable: "sh" } })
     const token = writer.current().stations.find((station) => station.id === "workers")!.sessions.find((entry) => entry.id === session.id)!.token
-    expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id } })
+    expect(await host.invokeAction("workers", "review", {}, token)).toEqual({ caller: { kind: "agent", sessionId: session.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === session.id)!.callsign } })
     expect(await grantJournal!.list()).toMatchObject([{ operation: "actions.workers.review", resource: "@action", outcome: "succeeded" }])
   })
 
@@ -5468,7 +5472,7 @@ export default defineStation({
     expect(discovered).toMatchObject({ grantFor: "user", grantResource: "workerId" })
     await expect(host.invokeAction("workers", "answer", { workerId: worker.id }, token)).rejects.toThrow("no current grant")
     const grant = await sessions.verbsFor("day").mintGrant!({ sessionId: double.id, for: "user", resources: [worker.id], operations: ["actions.workers.answer", "actions.workers.refuse"], epoch: "afk-one" })
-    expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id } })
+    expect(await host.invokeAction("workers", "answer", { workerId: worker.id }, token)).toEqual({ workerId: worker.id, caller: { kind: "agent", sessionId: double.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === double.id)!.callsign } })
     expect(await grantJournal!.list()).toMatchObject([{ grantId: grant.id, sessionId: double.id, operation: "actions.workers.answer", resource: worker.id, outcome: "succeeded" }])
     await expect(host.invokeAction("workers", "refuse", { workerId: worker.id }, token)).rejects.toThrow("The answer was held.")
     expect(await grantJournal!.list()).toMatchObject([{ outcome: "succeeded" }, { operation: "actions.workers.refuse", outcome: "unknown" }])
@@ -5596,8 +5600,8 @@ export default defineStation({
       } })
     `)
     await host.tick()
-    const far = { sessionId: "s-far", stationId: "day" }
-    expect(await host.invokeAction("workers", "mute", {}, far)).toEqual({ caller: { kind: "agent", sessionId: "s-far" } })
+    const far = { sessionId: "s-far", stationId: "day", callsign: "far-otter" }
+    expect(await host.invokeAction("workers", "mute", {}, far)).toEqual({ caller: { kind: "agent", sessionId: "s-far", callsign: "far-otter" } })
     await expect(host.invokeAction("workers", "close", {}, far)).rejects.toThrow("asks for confirmation")
     await expect(host.invokeAction("workers", "own", {}, far)).rejects.toThrow("The Tend session credential cannot reach that procedure.")
     await expect(host.invokeAction("workers", "mine", {}, far)).rejects.toThrow("cannot reach")
@@ -5703,9 +5707,9 @@ export default defineStation({
     }
 
     test("an action runs as the held session when its station's grants admit it, and is journaled on its behalf", async () => {
-      const { spawn, act, host, agentCalls } = await openActing()
+      const { spawn, act, host, agentCalls, writer } = await openActing()
       const granted = await spawn("holder", "Granted")
-      expect(await act(granted.id, "actions.target.note")).toEqual({ text: "hi", caller: { kind: "agent", sessionId: granted.id } })
+      expect(await act(granted.id, "actions.target.note")).toEqual({ text: "hi", caller: { kind: "agent", sessionId: granted.id, callsign: writer.current().stations.flatMap((station) => station.sessions).find((entry) => entry.id === granted.id)!.callsign } })
       expect(await agentCalls()).toMatchObject([
         { sessionId: granted.id, operation: "actions.target.note", outcome: "succeeded", via: { kind: "on-behalf", stationId: "holder" } },
       ])
@@ -7733,8 +7737,8 @@ export default defineStation({
     expect(world.host.actionTools({ kind: "agent", stationId: "owner" }).map(({ name }) => name))
       .toEqual(["actions.owner.activate", "actions.owner.release"])
     await world.sessions.userVerbs().move(world.session, "wf-review")
-    expect(await world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, stationId: "wf-review" })).toEqual({ shared: true })
-    await expect(world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, stationId: "owner" }))
+    expect(await world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, stationId: "wf-review", callsign: "far-otter" })).toEqual({ shared: true })
+    await expect(world.host.invokeAction("wf-review", "shared", {}, { sessionId: world.session, stationId: "owner", callsign: "far-otter" }))
       .rejects.toThrow("cannot reach that procedure")
 
     await expect(world.host.invokeAction("wf-review", "spawn", {})).rejects.toThrow("A session-owned station spawns no sessions; delegate from its owner.")

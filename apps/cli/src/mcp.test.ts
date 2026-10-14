@@ -62,7 +62,7 @@ const station = (id: string, sessions: StateDocument["stations"][number]["sessio
 })
 
 const planSession = (token: string) => ({
-  id: "sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+  id: "sess-plan", callsign: "called-sess-plan", displayName: "Plan", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
   token, launch: { executable: "sh" }, card: { station: null, agent: null },
   run: { kind: "conversation", program: "pi", sessionFile: "/state/sess-plan.jsonl", summary: { status: "idle", revision: 0, epoch: 1, pendingRequests: 0 } },
 }) as StateDocument["stations"][number]["sessions"][number]
@@ -567,7 +567,7 @@ describe("tend mcp", () => {
           : session),
       })),
     }))
-    expect(sessions.resolveAgent(switchedToken)).toEqual(identity)
+    expect(sessions.resolveAgent(switchedToken)).toEqual({ ...identity, callsign: "called-sess-plan" })
     for (let attempt = 0; attempt < 100 && served.requests.filter((request) => request.path === "/v1/rpc/tools").length === toolReadsBeforeCommit; attempt += 1) await Bun.sleep(5)
     expect(served.requests.filter((request) => request.path === "/v1/rpc/tools").length).toBeGreaterThan(toolReadsBeforeCommit)
     expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
@@ -595,7 +595,7 @@ describe("tend mcp", () => {
     sessions.conversationStartingAgentLifecycle.settle(failedToken)
 
     expect(sessions.resolveAgent(failedToken)).toBeUndefined()
-    expect(sessions.resolveAgent(TOKEN)).toEqual({ sessionId: "sess-plan", stationId: "workers" })
+    expect(sessions.resolveAgent(TOKEN)).toEqual({ sessionId: "sess-plan", stationId: "workers", callsign: "called-sess-plan" })
     const rejected = await client.request("tools/list", { ...modernMeta })
     expect(rejected.error?.message).toBe("The Tend session credential is invalid.")
     const old = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })

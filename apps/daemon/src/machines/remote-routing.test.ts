@@ -293,7 +293,7 @@ test("agent discovery narrows remote actions with the local daemon's exact curre
       ])
     },
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   const answer = await routed.procedures.tools!({}, caller)
   expect(answer).toEqual({ tools: [
     { name: "actions.workers.granted", description: "granted", input: { ...input, properties: { ...input.properties, recordId: { ...input.properties.recordId, enum: ["record-a"] } } } },
@@ -314,7 +314,7 @@ test("an unavailable remote catalogue leaves local discovery usable and reports 
     projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
     report: (message, detail) => reports.push([message, detail]),
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
   expect(reports).toHaveLength(1)
   expect(JSON.stringify(reports)).toContain("brian@dev.internal")
@@ -331,7 +331,7 @@ test("a disconnected remote without a client cannot remove local tools", async (
     projectAgentActions: async () => { throw new Error("no remote actions should be projected") },
     report: (message, detail) => reports.push([message, detail]),
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: localTools })
   expect(reports).toHaveLength(1)
   expect(JSON.stringify(reports)).toContain("offline-machine")
@@ -352,7 +352,7 @@ test("a recovered remote's merged snapshot change makes its granted actions disc
   })
   const machine = merger.machine("brian@dev.internal", "dev-brian")
   machine.setState({ kind: "reconnecting", attempt: 1 })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
   let changes = 0
   const unsubscribe = merger.subscribe(() => { changes += 1 })
@@ -381,7 +381,7 @@ test("remote discovery joins both metadata reads on failure and carries only can
     projectAgentActions: async tools => [...tools],
     report: () => {},
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
   const reading = routed.procedures.tools!({}, caller).finally(() => { answered = true })
   try {
     await entered.promise
@@ -414,7 +414,7 @@ test("cancelled remote discovery joins both reads and refuses instead of answeri
     projectAgentActions: async () => { throw new Error("cancelled discovery must not project scopes") },
     report: () => { throw new Error("cancellation is not a remote outage") },
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" }, signal: controller.signal }
   const reading = routed.procedures.tools!({}, caller).finally(() => { answered = true })
   const outcome = reading.then(() => undefined, error => error)
   try {
@@ -442,7 +442,7 @@ test("remote discovery omits ambiguous ownership and rechecks ownership after sc
       return [...tools]
     },
   })
-  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", stationId: "local", token: "local-secret" } }
+  const caller = { caller: { kind: "agent" as const, sessionId: "session-local", callsign: "called-session-local", stationId: "local", token: "local-secret" } }
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
   expect(projected).toBe(1)
   await expect(routed.procedures.tools!({}, caller)).resolves.toEqual({ tools: [] })
@@ -742,7 +742,7 @@ test("board.patch follows the session it names; an agent's own is always local",
   await routed.procedures["board.patch"]!({ session: "session-local", board: "plan", ops }, user)
   await routed.procedures["board.patch"]!(
     { board: "plan", ops },
-    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", callsign: "called-session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.patch", input: { session: "session-remote", board: "plan", ops } },
@@ -770,7 +770,7 @@ test("a board's comments follow the session that holds the board, like a patch; 
   }
   await routed.procedures["board.comments.reply"]!(
     { board: "plan", comment: "bc-1", body: "done" },
-    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", callsign: "called-session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual(
     names.map((name) => ({ name, input: { session: "session-remote", board: "plan" } })),
@@ -842,7 +842,7 @@ test("a remote station's requests are read where the station is held; the rest s
   expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.list", { stationId: "workers" }]])
   await routed.procedures["requests.list"]!({ stationId: "planner" }, execution)
   await routed.procedures["requests.list"]!({ id: "req-1" }, execution)
-  await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
+  await routed.procedures["requests.list"]!({}, { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ input }) => input)).toEqual([{ stationId: "planner" }, { id: "req-1" }, {}])
   expect(remoteCalls).toHaveLength(1)
 })
@@ -855,7 +855,7 @@ test("the person's Refuse on a remote station's row is answered where the statio
   expect(remoteCalls.map(({ name, input }) => [name, input])).toEqual([["requests.settle", { id: "file-l-1", stationId: "workers", refusal: "Later." }]])
   await routed.procedures["requests.settle"]!({ id: "file-l-2", stationId: "planner", refusal: "Later." }, execution)
   await routed.procedures["requests.settle"]!({ id: "file-l-3", refusal: "Later." }, execution)
-  await routed.procedures["requests.settle"]!({ id: "file-l-4", stationId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "tok-s-1" } })
+  await routed.procedures["requests.settle"]!({ id: "file-l-4", stationId: "workers", result: {} }, { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "tok-s-1" } })
   expect(localCalls.map(({ name, input }) => [name, input])).toEqual([
     ["requests.settle", { id: "file-l-2", stationId: "planner", refusal: "Later." }],
     ["requests.settle", { id: "file-l-3", refusal: "Later." }],
@@ -888,11 +888,11 @@ test("DAY-07: an agent's call to a remote station's action is admitted at this d
     admitted.push(call)
     return call.action === "refused" ? Promise.reject(new Error("The Tend session credential has no current grant for that procedure.")) : forward()
   } })
-  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "day", token: "t" } }
+  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "day", token: "t" } }
   await routed.resolveProcedure("actions.workers.run")!({ value: 1 }, agent)
   await expect(routed.resolveProcedure("actions.workers.refused")!({}, agent)).rejects.toThrow("no current grant")
   await routed.resolveProcedure("actions.workers.run")!({ value: 2 }, { caller: { kind: "user" as const } })
-  await routed.resolveProcedure("actions.workers.run")!({ value: 3 }, { caller: { kind: "agent" as const, sessionId: "s-far", stationId: "day", forwarded: true as const } })
+  await routed.resolveProcedure("actions.workers.run")!({ value: 3 }, { caller: { kind: "agent" as const, sessionId: "s-far", callsign: "called-s-far", stationId: "day", forwarded: true as const } })
   expect(admitted).toEqual([
     { sessionId: "s-1", stationId: "day", station: "workers", action: "run", input: { value: 1 } },
     { sessionId: "s-1", stationId: "day", station: "workers", action: "refused", input: {} },
@@ -933,7 +933,7 @@ test("remote verbs and actions cross the tunnel with the retained invocation id"
   ])
 })
 
-test("a forwarded remote action keeps the originating agent identity", async () => {
+test("a forwarded remote action keeps the originating agent identity and callsign", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-remote-action-caller-"))
   const machineId = "brian@dev.internal"
   const hostingSocket = join(root, "hosting.sock")
@@ -960,6 +960,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
                   caller: {
                     kind: "agent",
                     sessionId: caller.sessionId,
+                    callsign: caller.callsign,
                     stationId: caller.stationId,
                   },
                 }
@@ -1020,7 +1021,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
     resolveProcedure: routed.resolveProcedure,
     resolveAgent: (candidate) =>
       candidate === token
-        ? { sessionId: "session-local", stationId: "local" }
+        ? { sessionId: "session-local", stationId: "local", callsign: "amber-otter" }
         : undefined,
   })
   const unixFetch = fetch as typeof fetch & {
@@ -1049,6 +1050,7 @@ test("a forwarded remote action keeps the originating agent identity", async () 
       caller: {
         kind: "agent",
         sessionId: "session-local",
+        callsign: "amber-otter",
         stationId: "local",
       },
     })
@@ -2680,7 +2682,7 @@ test("board.read follows the session it names, like the patch; an agent's own is
   await routed.procedures["board.read"]!({ session: "session-local", board: "plan", since: 2 }, user)
   await routed.procedures["board.read"]!(
     {},
-    { caller: { kind: "agent", sessionId: "session-remote", stationId: "workers", token: "t" } },
+    { caller: { kind: "agent", sessionId: "session-remote", callsign: "called-session-remote", stationId: "workers", token: "t" } },
   )
   expect(remoteCalls.filter(({ name }) => name !== "sessions.archived")).toEqual([
     { name: "board.read", input: { session: "session-remote" } },
@@ -2708,6 +2710,7 @@ test("boards.archived follows the conversation it reads; an agent's own is local
       caller: {
         kind: "agent",
         sessionId: "session-remote",
+        callsign: "called-session-remote",
         stationId: "workers",
         token: "t",
       },
@@ -2805,7 +2808,7 @@ test("credentials.list names a host it cannot reach beside the hosts it can (h8)
 
 test("credentials.list from an agent stays local, where the user-only procedure refuses it", async () => {
   const { routed, remoteCalls } = world()
-  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", stationId: "workers", token: "t" } }
+  const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }
 
   await routed.procedures["credentials.list"]!({}, agent)
 

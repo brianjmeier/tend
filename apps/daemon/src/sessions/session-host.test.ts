@@ -1178,6 +1178,7 @@ describe("spawn", () => {
     expect(host.resolveAgent(token)).toEqual({
       sessionId: id,
       stationId: "workers",
+      callsign: sessionsOf(writer, "workers")[0]!.callsign,
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
     await runtime.dispose(); await writer.close()
@@ -1771,6 +1772,7 @@ describe("revive", () => {
     expect(host.resolveAgent(token)).toEqual({
       sessionId: id,
       stationId: "workers",
+      callsign: sessionsOf(writer, "workers")[0]!.callsign,
     })
     expect(sessionsOf(writer, "workers")[0]!.token).toBe(token)
     await runtime.dispose(); await writer.close()

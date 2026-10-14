@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { agentCaller } from "tend/testing";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,7 +56,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 
 const props = (sessionId: string | null): ActionProps => ({
 	machine: "local", id: "workers", title: "Workers", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal, checked: null, agentChoice: { kind: "not-requested" },
-	caller: sessionId === null ? { kind: "user" } : { kind: "agent", sessionId },
+	caller: sessionId === null ? { kind: "user" } : agentCaller(sessionId),
 });
 
 const worker = (slot: string, sessionId: string | undefined, over: Partial<RosterEntry> = {}): RosterEntry => ({

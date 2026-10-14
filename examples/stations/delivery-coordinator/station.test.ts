@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { local, type ActionProps, type Tend } from "tend"
 import { pi } from "tend/agents"
-import { conversationTestKit } from "tend/testing"
+import { conversationTestKit, agentCaller } from "tend/testing"
 import { acceptanceTerminal } from "../../../tests/acceptance/terminal"
 import { coordinatorStation } from "./station"
 import guidance from "./guidance"
@@ -23,7 +23,7 @@ const fixture=async(files:DeliveryFiles=deliveryFiles)=>{
   const station=coordinatorStation({newId: () => `child-${++nextId}`, clock: { now: () => 0, ...testClock({ startsAt: 0 }).timers }, id:"coordinator",stateDirectory:root,units,machine:local({terminal:acceptanceTerminal({home:root}),agent:pi()})},files)
   const tend={sessions:{...kit.sessions,transcript:async({id}:{id:string})=>kit.get(id).glance}} as unknown as Tend
   const invoke=async(name:string,input:unknown={},sessionId?:string)=>{
-    const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal,caller:sessionId?{kind:"agent",sessionId}:{kind:"user"}, checked: null, agentChoice: { kind: "available", choice: { program: station.machine.agent!.id }, preview: { program: { id: station.machine.agent!.id, label: station.machine.agent!.label ?? station.machine.agent!.id }, model: { kind: "unknown" }, effort: { kind: "unknown" } } } }
+    const ctx:ActionProps={ machine: "local",id:"coordinator",title:"Coordinator",sessions:kit.props(), requests: [], asked: [], fallback: null, signal: new AbortController().signal,caller:sessionId?agentCaller(sessionId):{kind:"user"}, checked: null, agentChoice: { kind: "available", choice: { program: station.machine.agent!.id }, preview: { program: { id: station.machine.agent!.id, label: station.machine.agent!.label ?? station.machine.agent!.id }, model: { kind: "unknown" }, effort: { kind: "unknown" } } } }
     return station.actions![name]!.run(tend,input as never,ctx)
   }
   const worker=()=>kit.sessions.spawn({displayName:"Existing worker",conversation:{}})

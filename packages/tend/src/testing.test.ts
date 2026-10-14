@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test"
 
-import { conversationTestKit, fakeAgent, fakeAgentTransport, requestTestKit } from "./testing"
+import type { ActionCaller } from "./station-config"
+import { agentCaller, conversationTestKit, fakeAgent, fakeAgentTransport, requestTestKit } from "./testing"
+
+test("an agent's call always names its callsign; a caller without one does not type", () => {
+  // @ts-expect-error
+  const unnamed: ActionCaller = { kind: "agent", sessionId: "sess-1" }
+  expect(unnamed.kind).toBe("agent")
+  expect(agentCaller("sess-1")).toEqual({ kind: "agent", sessionId: "sess-1", callsign: "called-sess-1" })
+})
 
 describe("the conversation test kit", () => {
   test("a spawn is recorded whole and the props answer the glance", async () => {

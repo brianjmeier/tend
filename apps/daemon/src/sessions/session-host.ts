@@ -357,12 +357,16 @@ export type UserSessionVerbs = {
   stationAgents(input: { stationId: string }): StationAgents
 }
 
-export type AgentIdentity = {
+export type AgentSession = {
   sessionId: string
   stationId: string
 }
 
-export type StartingAgentIdentity = AgentIdentity & {
+export type AgentIdentity = AgentSession & {
+  callsign: string
+}
+
+export type StartingAgentIdentity = AgentSession & {
   readonly publication: Promise<void>
 }
 
@@ -675,7 +679,7 @@ export const createSessionHost = (options: {
 
   const beginStartingAgent = (
     token: string,
-    identity: AgentIdentity,
+    identity: AgentSession,
   ): void => {
     assertProcessAdmissionOpen()
     let resolvePublication!: () => void
@@ -2074,7 +2078,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const startAgentTerminalSpawn = async (options: {
     token: string
-    identity: AgentIdentity
+    identity: AgentSession
     terminal: Terminal
     launch: Launch
     releaseCleanupCapacity: () => void
@@ -3356,7 +3360,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         (candidate) => candidate.token === token,
       )
       if (session !== undefined) {
-        return { sessionId: session.id, stationId: station.id }
+        return { sessionId: session.id, stationId: station.id, callsign: session.callsign }
       }
     }
     return undefined

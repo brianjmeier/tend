@@ -407,7 +407,7 @@ test("an agent-facing authored action can replace itself, return its receipt, an
   const owner = await setup.open({}, undefined, true), original = await owner.loads.load(user, setup.input)
   const { id: agentSession } = await owner.sessions!.verbsFor("loaded").spawn({ displayName: "Worker", launch: { executable: "sh" } })
   await writeFile(join(setup.source, "tend.station.ts"), controller("loaded", "replacement"))
-  const answer = await owner.hosting.invokeAction("loaded", "version", { directory: setup.source, digest: original.sourceDigest }, { sessionId: agentSession, stationId: "loaded" }) as {
+  const answer = await owner.hosting.invokeAction("loaded", "version", { directory: setup.source, digest: original.sourceDigest }, { sessionId: agentSession, stationId: "loaded", callsign: "far-otter" }) as {
     receipt: StationLoadReceipt; revoked: boolean
   }
   expect(answer.revoked).toBe(false)
@@ -660,14 +660,14 @@ test("an agent-facing authored action and user RPC share load receipts; direct a
   await writeFile(join(author, "tend.station.ts"), controller("author", "loaded", true).replace('async run(){return "loaded"}', `async run(tend){return tend.stations.load(${JSON.stringify(setup.input)})}`))
   const owner = await setup.open({}, undefined, true)
   const { id: agentSession } = await owner.sessions!.verbsFor("author").spawn({ displayName: "Worker", launch: { executable: "sh" } })
-  const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author" })
+  const receipt = await owner.hosting.invokeAction("author", "version", {}, { sessionId: agentSession, stationId: "author", callsign: "far-otter" })
   const socketPath = join(setup.root, "rpc.sock")
   const sessions = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath })
   const procedures = buildProcedures({ sessions, sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }), loadStation: input => owner.loads.load(user, input),
     drawStation: (id, draw) => owner.hosting.drawStation(id, draw), actionTools: audience => owner.hosting.actionTools(audience),
     releaseMachinePin: async () => {}, reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
-    resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", stationId: "author" } : undefined })
+    resolveAgent: token => token === "a".repeat(32) ? { sessionId: "agent-session", stationId: "author", callsign: "called-agent-session" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (token?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(setup.input) })
@@ -713,7 +713,7 @@ test.each(["create", "replace"] as const)("an RPC retry with the same invocation
     reloadStation: async () => ({ fingerprint: "unused", revision: 0 }) })
   const token = "a".repeat(32)
   const server = await startDaemonServer({ randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: owner.runtime.scope("services"), writer: owner.writer, socketPath, procedures,
-    resolveAgent: supplied => supplied === token ? { sessionId: "agent-session", stationId: "loaded" } : undefined })
+    resolveAgent: supplied => supplied === token ? { sessionId: "agent-session", stationId: "loaded", callsign: "called-agent-session" } : undefined })
   owner.runtime.own(() => server.stop())
   const call = (authorization?: string) => fetch("http://tend.local/v1/rpc/stations.load", { unix: socketPath, method: "POST",
     headers: { "content-type": "application/json", ...(authorization ? { authorization: `Bearer ${authorization}` } : {}) }, body: JSON.stringify({ ...input, invocationId: "retry" }) })

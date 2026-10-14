@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from 'bun:test'
+import { agentCaller } from "tend/testing"
 import { mkdtempSync, realpathSync, writeFileSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -43,7 +44,7 @@ nativeTest('the files backend rejects forged authority and uses only the agent c
   symlinkSync('a.ts',join(root,'link.ts'))
   expect(() => backend.read({...input,path:'link.ts'},ctx)).toThrow()
   await expect(backend.reveal(tend, {root:'project',path:'a.ts'},ctx)).rejects.toThrow('agent')
-  const agent: ActionProps = {...ctx,caller:{kind:'agent',sessionId:'s'}}
+  const agent: ActionProps = {...ctx,caller:agentCaller('s')}
   const one = await backend.reveal(tend, {root:'project',path:'a.ts'},agent)
   const two = await backend.reveal(tend, {root:'project',path:'a.ts'},agent)
   expect(one.sessionId).toBe('s'); expect(two.at > one.at).toBe(true)
@@ -60,7 +61,7 @@ nativeTest('the files backend authorizes files against the hosting machine it is
   expect(() => backend.read(input, hosted)).toThrow(`machine (${peer})`)
   expect(() => backend.read(remoteFile, {...hosted, sessions:[{...hosted.sessions[0]!, machine:'local'}]})).toThrow(`machine (${peer})`)
   expect(() => backend.read(remoteFile, {...hosted, machine: undefined} as unknown as ActionProps)).toThrow('execution machine is unavailable')
-  const cue = await backend.reveal(tend, {root:'project',path:'a.ts',note:'Look here'}, {...hosted, caller:{kind:'agent',sessionId:'s'}})
+  const cue = await backend.reveal(tend, {root:'project',path:'a.ts',note:'Look here'}, {...hosted, caller:agentCaller('s')})
   expect(cue.sessionId).toBe('s')
   expect(draws.at(-1)?.reveal.s).toMatchObject({root:'project',path:'a.ts',note:'Look here',by:'agent',at:cue.at})
 })

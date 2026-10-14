@@ -3,7 +3,7 @@ import { test, expect } from "bun:test"
 import { mkdtemp, rm, writeFile, readFile, stat, mkdir } from "node:fs/promises"
 import { local, type Tend, type ActionProps } from "tend"
 import { pi } from "tend/agents"
-import { conversationTestKit } from "tend/testing"
+import { conversationTestKit, agentCaller } from "tend/testing"
 import { acceptanceTerminal } from "../../../tests/acceptance/terminal"
 import { deliveryStation, type DeliveryOptions } from "./station"
 import { deliveryFiles, type DeliveryFiles } from "./state"
@@ -131,7 +131,7 @@ test("Pause guards creation and movement while an accepted activation receipt re
     await inside
     await fixture.run('pause',tend)
     await expect(fixture.run('create',tend,{requestId:'blocked'})).rejects.toThrow('paused')
-    await expect(fixture.run('move',tend,{}, {...props,caller:{kind:'agent',sessionId:'worker'}})).rejects.toThrow('paused')
+    await expect(fixture.run('move',tend,{}, {...props,caller:agentCaller('worker')})).rejects.toThrow('paused')
     expect(loads).toBe(1)
     expect(moves).toBe(0)
     await fixture.run('resume',tend)
@@ -362,7 +362,7 @@ for (const failure of ["Configuration receipt reconciliation failed", "Configura
   } finally {await rm(fixture.root,{recursive:true,force:true})}
 })
 
-const worker: ActionProps = {...props, caller:{kind:"agent",sessionId:"worker"}}
+const worker: ActionProps = {...props, caller:agentCaller("worker")}
 
 test("move continues the worker into an already-active destination named by id without a creation receipt", async () => {
   const fixture = await setup(true)

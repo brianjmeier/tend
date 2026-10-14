@@ -1,8 +1,8 @@
 import { stationIoFixture } from "../../testing/station-io"
 
 import { expect, test } from "bun:test"
-import { conversationTestKit, requestTestKit } from "tend/testing"
-import { mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises"
+import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import type { ActionProps, StationProps, Tend } from "tend"
@@ -16,7 +16,8 @@ import type { PrsDraw } from "./view"
 import { EMPTY_MEMORY, HELD_SECTION, PR_BOARD } from "./memory"
 import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
-import { nodeOf, tendOf } from "./testing/tend"
+import { FLAKY_TICKETS, nodeOf, tendOf } from "./testing/tend"
+import { fixBrief } from "./briefs"
 import type { PrExplanation } from "./store"
 import { DEV, headOf, ME, NOW, type World } from "./testing/world"
 import type { Io } from "./lanes"
@@ -243,7 +244,7 @@ test("the station's report action refuses a person, and a worker no pull request
     const called = (caller: ActionProps["caller"]) => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], fallback: null, caller, agentChoice: { kind: "not-requested" } }) as unknown as ActionProps
     const nothing = { kind: "nothing", reason: "already green" } as never
     await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "user" })))).rejects.toThrow("Only a worker files a report.")
-    await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called({ kind: "agent", sessionId: "sess-9" })))).rejects.toThrow("No pull request remembers session sess-9")
+    await expect(Promise.resolve(station.actions!.report!.run(tend, nothing, called(agentCaller("sess-9"))))).rejects.toThrow("No pull request remembers session sess-9")
     expect(await Bun.file(join(dirname(settings.statePath), "prs.reports.json")).exists()).toBe(false)
   } finally {
     await rm(scratch, { recursive: true, force: true })
@@ -278,9 +279,39 @@ test("the station's report action files a worker's report, and the next pass sho
     const question = { kind: "question", question: "Rename the export or keep it?", head: headOf(1), options: [], assignmentId } as never
     await station.loop!.run(tend, ctx)
     await expect(Promise.resolve(station.actions!.report!.run(tend, question, ctx))).rejects.toThrow("Only a worker files a report.")
-    expect(await station.actions!.report!.run(tend, question, { ...ctx, caller: { kind: "agent", sessionId: "sess-1" } })).toEqual({ accepted: true, pr: 1 })
+    expect(await station.actions!.report!.run(tend, question, { ...ctx, caller: agentCaller("sess-1") })).toEqual({ accepted: true, pr: 1 })
     await station.loop!.run(tend, ctx)
     expect(draws.at(-1)!.rows.find((row) => row.number === 1)).toMatchObject({ plate: "needsYou", headline: "asks you · Rename the export or keep it?" })
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("a Worker's words on Fix ride the brief under the callsign the daemon stamped on its call, though PRs holds no session of it", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-fix-words-")))
+  try {
+    const now = Date.parse(NOW)
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    const world: World = { prs: [{ number: 1, author: ME, ci: "failing" }] }
+    const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+    const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+      if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+      return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+    } }) } }
+    const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+    world.me = settings.me
+    await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+    await writeFile(settings.statePath, JSON.stringify({ version: 5, switches: { fixing: "off", reviewing: "off" }, memories: {}, engine: emptyLedger() }), { mode: 0o600 })
+    const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+    const tend = { sessions: conversationTestKit().sessions, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }) }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], ...requests.props("prs"), fallback: null, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as unknown as StationProps & ActionProps
+    await station.loop!.run(tend, ctx)
+    await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
+    const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
+    expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
+    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0 }, settings.me, FLAKY_TICKETS)
+    expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }
