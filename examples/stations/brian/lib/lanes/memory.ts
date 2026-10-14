@@ -66,13 +66,14 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   actionError: string | null
   pressed: boolean
   pressedFor: L | null
+  asked: boolean
   mode: Mode
 }
 
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
@@ -123,7 +124,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "retired") return retired(memory)
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, sessions, draft: null, question: null, instruction: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
+  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
   switch (outcome.kind) {
     case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
@@ -131,7 +132,7 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
       const retryable = outcome.error?.retryable !== false
       const why = failedWhyOfOutcome(outcome)
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction }
     }
     case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
@@ -156,9 +157,11 @@ export const refusalOf = <D, L extends string, C extends string>(memory: Memory<
 
 export const presses = {
   press:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: string | null, undoes: L | null = null): Memory<D, L, C> =>
-    ({ ...m, pressed: true, pressedFor: lane, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes), handledSources: undoes === null ? m.handledSources : without(m.handledSources, undoes) }),
+    ({ ...m, pressed: true, pressedFor: lane, asked: false, instruction: words ?? m.instruction, question: null, handled: undoes === null ? m.handled : without(m.handled, undoes), handledSources: undoes === null ? m.handledSources : without(m.handledSources, undoes) }),
+  ask:      <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, words: string, undoes: L | null): Memory<D, L, C> =>
+    ({ ...presses.press(m, lane, words, undoes), asked: true }),
   undo:     <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L): Memory<D, L, C> => ({ ...m, handled: without(m.handled, lane), handledSources: without(m.handledSources, lane) }),
-  answer:   <D, L extends string, C extends string>(m: Memory<D, L, C>, text: string): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, instruction: text, question: null }),
+  answer:   <D, L extends string, C extends string>(m: Memory<D, L, C>, text: string): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, asked: false, instruction: text, question: null }),
   mute:     <D, L extends string, C extends string>(m: Memory<D, L, C>, at: Stamp | "*"): Memory<D, L, C> => ({ ...m, mutedAt: at }),
   unmute:   <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, mutedAt: null }),
   discard:  <D, L extends string, C extends string>(m: Memory<D, L, C>): Memory<D, L, C> => ({ ...m, draft: null, kept: null }),
@@ -166,7 +169,7 @@ export const presses = {
   postDone: <D, L extends string, C extends string>(m: Memory<D, L, C>, stamp: Stamp, by: L): Memory<D, L, C> => ({ ...m, draft: null, handled: { ...m.handled, [by]: stamp } }),
   stopped:  <D, L extends string, C extends string>(m: Memory<D, L, C>, lanes: readonly L[], keeps = false): Memory<D, L, C> =>
     ({ ...m, pressed: false, pending: null, actionError: null, refusal: null, sessions: lanes.filter((lane) => isRunning(m.sessions[lane])).reduce((sessions, lane) => (keeps ? { ...sessions, [lane]: { ...sessions[lane]!, reported: true } } : without(sessions, lane)), m.sessions) }),
-  adopt:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, sessions: { ...m.sessions, [lane]: session } }),
+  adopt:    <D, L extends string, C extends string>(m: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> => ({ ...m, pressed: true, pressedFor: null, asked: false, sessions: { ...m.sessions, [lane]: session } }),
 } as const
 
 export const isRunning = (session: Session | null | undefined) => session?.running === true

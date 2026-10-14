@@ -924,8 +924,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `Could not mark #${n} ready after the handoff to PRs: ${messageOf(error)}.` }) }
   }
 
-  const owesFixOnPress = (pr: PullRequest, words: string | null) => {
-    const evaluated = standingOf({ ...pr, memory: presses.press(pr.memory, "fix", words) }, "fix", io.settings.me, core.read().engine, fixLane.rules)
+  const owesFixOnPress = (pr: PullRequest, pressed: PullRequest["memory"]) => {
+    const evaluated = standingOf({ ...pr, memory: pressed }, "fix", io.settings.me, core.read().engine, fixLane.rules)
     return evaluated.outstanding.length > 0 || evaluated.assigned.length > 0
   }
 
@@ -938,8 +938,9 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      if (pr !== undefined && !owesFixOnPress(pr, words)) throw new Error(`Cannot fix #${n}: nothing owed.`)
-      return core.actions.press(n, "fix", saidOf(words, caller))
+      const asks = caller === "user" && words !== null
+      if (pr !== undefined && !owesFixOnPress(pr, asks ? presses.ask(pr.memory, "fix", words, null) : presses.press(pr.memory, "fix", words))) throw new Error(`Cannot fix #${n}: nothing owed.`)
+      return core.actions.press(n, "fix", saidOf(words, caller), { asks })
     },
     review:    (n: number, words: string | null, caller: CallerKind) => {
       const pr = core.subjectOf(n)
@@ -948,7 +949,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     send:      (n: number, words: string, caller: CallerKind) => {
       const pr = core.subjectOf(n)
       const said = { text: words, by: caller }
-      return pr !== undefined && owesFixOnPress(pr, null) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)
+      return pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)
     },
     answer:    (n: number, text: string, caller: CallerKind) => core.actions.answer(n, { text, by: caller }),
     mute:      (n: number) => {

@@ -301,6 +301,39 @@ describe("what Brian types reaches the worker", () => {
 		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("@brian says: rebase first, then squash the fixups") }]);
 	});
 
+	test("Send twice on a PR that owes nothing starts nothing", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.press.talk(3462, "first");
+		await tend.press.talk(3462, "second");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("Fix without words after Send still refuses on a PR that owes nothing, and on his draft", async () => {
+		const tend = await standing({ prs: [mine(), mine({ number: 3463, isDraft: true })] });
+		await tend.press.talk(3462, "keep the words");
+		await tend.press.talk(3463, "keep the words");
+		expect(() => tend.press.fix(3462)).toThrow("nothing owed");
+		expect(() => tend.press.fix(3463)).toThrow();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("Send on his draft that owes a fix starts no fixer", async () => {
+		const tend = await standing({ prs: [mine({ isDraft: true, ci: "failing" })] });
+		await tend.press.talk(3462, "look at the flake");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("an agent's worded Fix is not his press: it refuses where nothing is owed and starts no fixer on a draft", async () => {
+		const tend = await standing({ prs: [mine(), mine({ number: 3463, isDraft: true, ci: "failing" })] });
+		expect(() => tend.press.fix(3462, "rebase first", "agent")).toThrow("nothing owed");
+		await tend.press.fix(3463, "look at the flake", "agent");
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+	});
+
 	test("Fix with words while a worker is on it sends them to that worker, and starts nothing else", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);

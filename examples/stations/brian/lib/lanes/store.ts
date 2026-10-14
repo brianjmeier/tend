@@ -559,6 +559,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         ...standing,
         pressed: previous.pressed,
         pressedFor: previous.pressedFor,
+        asked: previous.asked,
         instruction: previous.instruction,
         question: previous.question,
         handled: { ...previous.handled, ...standing.handled },
@@ -777,7 +778,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     return lane
   }
 
-  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
+  const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
     const lane = laneNamed(laneName)
     const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
       const memory = memoryIn(current, key)
@@ -787,6 +788,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const undoes = how.undoes === true ? laneName : null
       const wake = subject === undefined || !doesOwnSessions(lane) ? null : sessionToWake(subject, laneName, handoff)
       const toWake = wake?.session ?? null
+      const pressOf = (standing: Memory<D, L, C>, words: string | null) => how.asks === true && words !== null ? presses.ask(standing, laneName, words, undoes) : presses.press(standing, laneName, words, undoes)
       const beginReopened = (nextMemory: Memory<D, L, C>, session: Session | null) => {
         if (subject === undefined || spec.accounting.kind !== "obligations" || how.reopen === undefined) throw new Error("Reopen needs an accounted subject")
         const retired = retireHeldAt(nextMemory, current.engine, how.reopen.route)
@@ -810,7 +812,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
           const binding = memory.bindings[laneName]
           const isBoundHere = binding !== undefined && binding.sessionId === toWake.id && binding.phase !== "completed" && currentAssignment(current.engine, binding.assignmentId) !== undefined
           if (!isBoundHere) {
-            const pressedMemory = presses.press(memory, laneName, said.text, undoes)
+            const pressedMemory = pressOf(memory, said.text)
             const pressedSubject = withMemory(subject, pressedMemory)
             if (stops(lane.rules, pressedSubject, io.settings.me).length === 0) {
               const selection = spec.accounting.assignment(pressedSubject, laneName, current.engine, "work")
@@ -832,7 +834,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       }
       if ((isBusy(memory) && !isStopping(memory)) || memory.pending) return { next: current, result: { kind: "ignored" as const } }
       const words = said === null ? null : said.text
-      const nextMemory = presses.press(memory, laneName, words, undoes)
+      const nextMemory = pressOf(memory, words)
       if (subject === undefined) throw new Error(`${source.label(key)} is no longer on the board.`)
       const reasons = stops(lane.rules, withMemory(subject, nextMemory), io.settings.me)
       if (reasons.length && words === null) throw new Error(`Cannot ${lane.name} ${source.label(key)}: ${reasonsOf(reasons)}. Refresh and try again.`)

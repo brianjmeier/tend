@@ -9,7 +9,7 @@ export const manualReview = <F extends Facts>(lane: LaneName): Readonly<Obligati
   name: "pressed", when: (f) => f.pr.memory.pressed && f.pr.memory.pressedFor === lane, owed: () => [{ id: minted("manual-review:"), reason: "you asked for another review" }],
 })
 
-export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.instruction !== null
+export const isAskedToFix = (pr: PullRequest) => pr.memory.pressed && pr.memory.pressedFor === "fix" && pr.memory.asked
 
 const promotionOf = (gh: GitHubFacts) => {
   if (!gh.promoteOccurrence) throw new Error(`PR #${gh.number} has no promotion occurrence`)
