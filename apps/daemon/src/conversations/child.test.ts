@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
+import { clockOf, drainedExit, KILL_ESCALATION_MS, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
 import { ReplayRefusal } from "./fanout"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
@@ -278,8 +278,8 @@ describe("the ndjson child owner", () => {
     expect(await Bun.file(join(directory, "term")).text()).toBe("received")
     await clock.whenPending(pending => pending.length > 0)
     expect(alive(pid)).toBe(true)
-    expect(clock.pending()).toEqual([2_000])
-    await clock.advance(2_000)
+    expect(clock.pending()).toEqual([KILL_ESCALATION_MS])
+    await clock.advance(KILL_ESCALATION_MS)
     const exit = await child.exited
     expect(exit.code).not.toBe(0)
     expect(await gone(pid)).toBe(true)

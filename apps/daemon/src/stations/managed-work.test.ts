@@ -6,6 +6,7 @@ import {
   MANAGED_WORK_START_ERROR,
   MANAGED_WORK_TEARDOWN_DIAGNOSTIC,
   MANAGED_WORK_TEARDOWN_ERROR,
+  MANAGED_WORK_TEARDOWN_TIMEOUT_MS,
 } from "./managed-work"
 
 import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
@@ -309,7 +310,7 @@ test("root disposal joins a hung teardown only until the clock bound", async () 
   const retired = retirementError()
   const scope = createScope({
     scope: runtime.scope("hosting"), retirementError: retired,
-    timers: { setTimeout: (callback, delayMs) => { expect(delayMs).toBe(5_000); fire = callback; return callback }, clearTimeout: () => { cleared++ } },
+    timers: { setTimeout: (callback, delayMs) => { expect(delayMs).toBe(MANAGED_WORK_TEARDOWN_TIMEOUT_MS); fire = callback; return callback }, clearTimeout: () => { cleared++ } },
     diagnose: () => {},
   })
   const managed = scope.manage(() => ({

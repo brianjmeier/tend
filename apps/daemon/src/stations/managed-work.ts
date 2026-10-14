@@ -4,12 +4,13 @@ import { foreignCallback } from "../runtime/foreign-work"
 import type { Timers } from "../runtime/timers"
 import type { ManagedWork } from "../../../../packages/tend/src/index"
 import { report as defaultReport } from "../runtime/report"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 
-export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = 5_000
+export const MANAGED_WORK_TEARDOWN_TIMEOUT_MS = OWNER_STOP_BOUND_MS
 export const MANAGED_WORK_START_ERROR =
   "tend.manage start must synchronously return managed work with a result Promise and teardown function."
 export const MANAGED_WORK_TEARDOWN_ERROR =
-  "Managed work teardown failed or did not finish within 5 seconds."
+  `Managed work teardown failed or did not finish within ${MANAGED_WORK_TEARDOWN_TIMEOUT_MS} ms.`
 export const MANAGED_WORK_TEARDOWN_DIAGNOSTIC =
   "[tend] managed work teardown failed or exceeded its bound."
 

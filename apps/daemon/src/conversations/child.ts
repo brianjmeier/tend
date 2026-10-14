@@ -4,15 +4,17 @@ import type { DaemonScope } from "../runtime/daemon-runtime"
 import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
 import { withDeadline } from "../runtime/deadline"
 import { reporterOf, type Report } from "../runtime/report"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { Timers } from "../runtime/timers"
 import { createFanout, type ReplayBudget, type ReplayRefusal } from "./fanout"
 import { hostProcessGroupSignals, retireProcessGroup, type ProcessGroupBudget, type ProcessGroupLedger, type ProcessGroupSignals } from "./process-groups"
 
 export const MAX_STREAM_LINE_BYTES = 32 * 1024 * 1024
 const STDERR_TAIL_BYTES = 2_000
-const KILL_ESCALATION_MS = 2_000
-export const DRAIN_BOUND_MS = KILL_ESCALATION_MS + 3_000
-const GROUP_KILL_GRACE_MS = 3_000
+export const KILL_ESCALATION_MS = OWNER_STOP_BOUND_MS * 0.4
+export const DRAIN_BOUND_MS = OWNER_STOP_BOUND_MS * 0.6
+const GROUP_TERM_GRACE_MS = OWNER_STOP_BOUND_MS * 0.2
+const GROUP_KILL_GRACE_MS = OWNER_STOP_BOUND_MS * 0.2
 
 export class ProgramRefusal extends Error {}
 
@@ -81,7 +83,7 @@ export const spawnChild = async (spawn: ChildSpawn, options: ChildOptions): Prom
   const groupSignals = options.processGroup?.signals ?? hostProcessGroupSignals
   const ledger = options.processGroup?.ledger
   let noted: Promise<void> = Promise.resolve()
-  const groupBudget = options.processGroup?.budget ?? { termGraceMs: KILL_ESCALATION_MS, killGraceMs: GROUP_KILL_GRACE_MS }
+  const groupBudget = options.processGroup?.budget ?? { termGraceMs: GROUP_TERM_GRACE_MS, killGraceMs: GROUP_KILL_GRACE_MS }
   const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const acquired = Promise.withResolvers<ChildProcess | undefined>()
   const death = Promise.withResolvers<ChildExit>()

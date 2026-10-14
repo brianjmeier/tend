@@ -30,6 +30,7 @@ import {
   isDaemonStartupInterrupted,
 } from "./daemon-sidecar-lifecycle"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
+import { PHASE_BUDGET_MS, SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { daemonLogPathFor } from "../runtime/daemon-log"
 import { STATE_DOCUMENT_FILENAME } from "../state/state-writer"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -528,6 +529,7 @@ test("SIGTERM and SIGINT share one shutdown that joins both cleanup outcomes bef
   let lockCalls = 0
   let socketCalls = 0
   const shutdown = createDaemonShutdown({
+    graceMs: SHUTDOWN_GRACE_MS,
     timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {
       stopCalls += 1
@@ -583,7 +585,7 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
     },
     report: (error) => reports.push(error),
     exit: (code) => exits.push(code),
-    ownerGraceMs: 20,
+    graceMs: 20,
   })
 
   const stopping = shutdown()
@@ -595,6 +597,58 @@ test("an owner drain that never settles is abandoned at the grace, and the endpo
   expect(String(reports[0])).toContain("abandoned the owner drain")
   expect(String(reports[0])).toContain("the hosting phase never settled; sessions, merger and writer never began draining")
   expect(exits).toEqual([1])
+})
+
+const shutdownOver = (runtime: DaemonRuntime, clock: ReturnType<typeof testClock>) => {
+  const reports: unknown[] = []
+  const exits: number[] = []
+  const shutdown = createDaemonShutdown({
+    timers: clock.timers,
+    graceMs: SHUTDOWN_GRACE_MS,
+    stopOwners: () => runtime.shutdown(clock.timers),
+    drainProgress: runtime.drainProgress,
+    removeLock: async () => {},
+    removeSocket: async () => {},
+    report: (error) => reports.push(error),
+    exit: (code) => exits.push(code),
+  })
+  return { shutdown, reports, exits }
+}
+
+test("a planned stop whose owners end within their phases exits 0", async () => {
+  const stopped = createDaemonRuntime()
+  const clock = testClock({ startsAt: 0 })
+  const events: string[] = []
+  const loop = Promise.withResolvers<void>()
+  stopped.own(() => { loop.resolve(); return loop.promise.then(() => { events.push("hosting") }) }, "hosting")
+  stopped.own(() => { events.push("writer") }, "writer")
+  const { shutdown, reports, exits } = shutdownOver(stopped, clock)
+
+  await shutdown()
+
+  expect(events).toEqual(["hosting", "writer"])
+  expect(reports).toEqual([])
+  expect(exits).toEqual([0])
+})
+
+test("a phase that never settles exits 1 naming that phase, and the writer still drains so durable writes land", async () => {
+  const stopped = createDaemonRuntime()
+  const clock = testClock({ startsAt: 0 })
+  const landed: string[] = []
+  stopped.own(() => new Promise<never>(() => {}), "hosting")
+  stopped.own(() => { landed.push("the last durable write") }, "writer")
+  const { shutdown, reports, exits } = shutdownOver(stopped, clock)
+
+  const stopping = shutdown()
+  await Bun.sleep(0)
+  await clock.advance(PHASE_BUDGET_MS.services + PHASE_BUDGET_MS.hosting)
+  await stopping
+
+  expect(landed).toEqual(["the last durable write"])
+  expect(exits).toEqual([1])
+  expect(reports).toHaveLength(1)
+  expect(String(reports[0])).toContain("in the hosting phase")
+  expect(((reports[0] as AggregateError).errors[0] as Error).message).toContain("The hosting phase did not drain by its deadline")
 })
 
 test("a boot-time signal drains every constructed owner before deciding the process outcome", async () => {
@@ -616,6 +670,7 @@ test("a boot-time signal drains every constructed owner before deciding the proc
 
   let boot!: ReturnType<typeof bootDaemonWithRollback<string>>
   const shutdown = createDaemonShutdown({
+    graceMs: SHUTDOWN_GRACE_MS,
     timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {
       void runtime.dispose()
@@ -1080,6 +1135,7 @@ test("a fatal cause exits 1 even when the drain and the endpoints settle cleanly
   const exits: number[] = []
   const reports: unknown[] = []
   const shutdown = createDaemonShutdown({
+    graceMs: SHUTDOWN_GRACE_MS,
     timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => {},
     removeLock: async () => {},
@@ -1100,6 +1156,7 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
   const exits: number[] = []
   let drained = 0
   const shutdown = createDaemonShutdown({
+    graceMs: SHUTDOWN_GRACE_MS,
     timers: testClock({ startsAt: 0 }).timers,
     stopOwners: async () => { drained += 1 },
     removeLock: async () => {},

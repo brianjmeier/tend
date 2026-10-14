@@ -1,4 +1,6 @@
 import { Cause, Effect, ExecutionStrategy, Exit, Fiber, Runtime, Scope } from "effect"
+import { PHASE_BUDGET_MS } from "./shutdown-budget"
+import type { Timers } from "./timers"
 
 export type Phase = "services" | "hosting" | "sessions" | "merger" | "writer"
 const phases: readonly Phase[] = ["services", "hosting", "sessions", "merger", "writer"]
@@ -24,6 +26,34 @@ const scopeFailure = (cause: Cause.Cause<unknown>): unknown => {
   return errors.length === 1 ? errors[0] : new AggregateError(errors, "Daemon scope cleanup did not finish cleanly.")
 }
 
+export const spokenList = (words: readonly string[]): string =>
+  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
+
+export class PhaseAbandoned extends Error {
+  constructor(phase: Phase, deadlineMs: number) {
+    super(`The ${phase} phase did not drain by its deadline, ${deadlineMs} ms into shutdown; the phases after it drained without it.`)
+    this.name = "PhaseAbandoned"
+  }
+}
+
+const ABANDONED = Symbol("abandoned")
+
+const armPhaseDeadlines = (timers: Timers) => {
+  let offset = 0
+  const armed = phases.map((phase) => {
+    offset += PHASE_BUDGET_MS[phase]
+    const deadlineMs = offset
+    const expired = Promise.withResolvers<typeof ABANDONED>()
+    const timer = timers.setTimeout(() => expired.resolve(ABANDONED), deadlineMs)
+    return [phase, { deadlineMs, expired: expired.promise, timer }] as const
+  })
+  const byPhase = new Map(armed)
+  return {
+    of: (phase: Phase) => byPhase.get(phase)!,
+    clear: () => { for (const [, { timer }] of armed) timers.clearTimeout(timer) },
+  }
+}
+
 export class DaemonStartupInterrupted extends Error {
   constructor() {
     super("Daemon startup was interrupted by shutdown.")
@@ -37,7 +67,6 @@ export const createDaemonRuntime = () => {
   const fork = Runtime.runFork(runtime)
   const runPromise = Runtime.runPromise(runtime)
   const runPromiseExit = Runtime.runPromiseExit(runtime)
-  const root = sync(Scope.make())
   const layers = new Map(phases.map((phase) => [phase, {
     scope: sync(Scope.make(ExecutionStrategy.parallel)),
     begin: new Set<() => void>(),
@@ -50,12 +79,13 @@ export const createDaemonRuntime = () => {
     layer.closing = true
     for (const begin of layer.begin) begin()
   }
-  for (const phase of [...phases].reverse()) {
+  const drainLayer = (phase: Phase): Promise<unknown[]> => {
     const layer = layers.get(phase)!
-    sync(Scope.addFinalizer(root, Effect.zipRight(
-      Effect.sync(() => beginLayer(phase)),
-      Scope.close(layer.scope, Exit.void),
-    ).pipe(Effect.ensuring(Effect.sync(() => { layer.drained = true })))))
+    beginLayer(phase)
+    return runPromiseExit(Scope.close(layer.scope, Exit.void)).then((exit) => {
+      layer.drained = true
+      return Exit.isFailure(exit) ? [...Cause.failures(exit.cause), ...Cause.defects(exit.cause)] : []
+    })
   }
   let stopping = false
   let disposed: Promise<void> | undefined
@@ -184,6 +214,32 @@ export const createDaemonRuntime = () => {
     })
     return { fiber, interrupt }
   }
+  const drain = (timers: Timers | undefined): Promise<void> => {
+    if (disposed !== undefined) return disposed
+    stopping = true
+    const deadlines = timers === undefined ? undefined : armPhaseDeadlines(timers)
+    const within = <A>(phase: Phase, work: Promise<A>): Promise<A | typeof ABANDONED> =>
+      deadlines === undefined ? work : Promise.race([work, deadlines.of(phase).expired])
+    disposed = (async () => {
+      const failures: unknown[] = []
+      const unclean: Phase[] = []
+      try {
+        await within("services", booting?.catch(() => undefined) ?? Promise.resolve())
+        for (const phase of phases) {
+          const outcome = await within(phase, drainLayer(phase))
+          if (outcome === ABANDONED) failures.push(new PhaseAbandoned(phase, deadlines!.of(phase).deadlineMs))
+          else failures.push(...outcome)
+          if (outcome === ABANDONED || outcome.length > 0) unclean.push(phase)
+        }
+      } finally { deadlines?.clear() }
+      if (failures.length > 0) {
+        throw new AggregateError(failures,
+          `Daemon cleanup did not finish cleanly in the ${spokenList(unclean)} phase${unclean.length === 1 ? "" : "s"}.`)
+      }
+    })()
+    beginLayer("services")
+    return disposed
+  }
   const drainProgress = (): DrainProgress => ({
     draining: phases.filter(phase => layers.get(phase)!.closing && !layers.get(phase)!.drained),
     waiting: stopping ? phases.filter(phase => !layers.get(phase)!.closing) : [],
@@ -209,20 +265,8 @@ export const createDaemonRuntime = () => {
       void running.catch(() => undefined)
       return running
     },
-    dispose: (): Promise<void> => {
-      if (disposed !== undefined) return disposed
-      stopping = true
-      disposed = (async () => {
-        await booting?.catch(() => undefined)
-        const exit = await runPromiseExit(Scope.close(root, Exit.void))
-        if (Exit.isFailure(exit)) {
-          throw new AggregateError([...Cause.failures(exit.cause), ...Cause.defects(exit.cause)],
-            "Daemon cleanup did not finish cleanly.")
-        }
-      })()
-      beginLayer("services")
-      return disposed
-    },
+    dispose: (): Promise<void> => drain(undefined),
+    shutdown: (timers: Timers): Promise<void> => drain(timers),
   }
 }
 

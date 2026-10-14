@@ -2,7 +2,7 @@ import { lstat, unlink } from "node:fs/promises"
 import { Socket } from "node:net"
 import { withDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
-import { DaemonStartupInterrupted, type DaemonRuntime, type DaemonScope, type DrainProgress } from "../runtime/daemon-runtime"
+import { DaemonStartupInterrupted, spokenList, type DaemonRuntime, type DaemonScope, type DrainProgress } from "../runtime/daemon-runtime"
 
 type StopOutcome =
   | { readonly status: "fulfilled" }
@@ -128,11 +128,6 @@ export const bootDaemonWithRollback = async <Value>(options: {
   }
 }
 
-const OWNER_DRAIN_GRACE_MS = 5_000
-
-const spokenList = (words: readonly string[]): string =>
-  words.length < 2 ? words.join("") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`
-
 const describeUnsettled = (progress: DrainProgress): string => {
   const parts: string[] = []
   if (progress.draining.length === 1) parts.push(`the ${progress.draining[0]} phase never settled`)
@@ -154,13 +149,13 @@ export const createDaemonShutdown = (options: {
   readonly removeSocket: () => Promise<void>
   readonly report: (error: unknown) => void
   readonly exit: (code: number) => void
-  readonly ownerGraceMs?: number
+  readonly graceMs: number
 }): DaemonShutdown => {
   let shutdown: Promise<void> | undefined
   return (fatal) => {
     if (shutdown !== undefined) return shutdown
     const running = (async () => {
-      const grace = options.ownerGraceMs ?? OWNER_DRAIN_GRACE_MS
+      const grace = options.graceMs
       const owners = await withDeadline<StopOutcome>(observe(options.stopOwners), {
         ms: grace,
         timers: options.timers,

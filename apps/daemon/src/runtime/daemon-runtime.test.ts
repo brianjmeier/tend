@@ -1,6 +1,8 @@
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
-import { createDaemonRuntime } from "./daemon-runtime"
+import { createDaemonRuntime, PhaseAbandoned } from "./daemon-runtime"
+import { PHASE_BUDGET_MS, SHUTDOWN_GRACE_MS } from "./shutdown-budget"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 describe("daemon runtime ownership", () => {
   test("closes independent admission immediately and joins dependency layers in order", async () => {
@@ -35,6 +37,60 @@ describe("daemon runtime ownership", () => {
     hosting.resolve()
     await stopping
     expect(runtime.drainProgress()).toEqual({ draining: [], waiting: [] })
+  })
+
+  test("a shutdown abandons a phase that overruns its deadline and still drains every phase after it, the writer last", async () => {
+    const runtime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 0 })
+    const events: string[] = []
+    runtime.own(() => { events.push("services") })
+    runtime.own(() => new Promise<never>(() => {}), "hosting")
+    runtime.own(() => { events.push("sessions") }, "sessions")
+    runtime.own(() => { events.push("writer") }, "writer")
+
+    const stopping = runtime.shutdown(clock.timers)
+    const outcome = stopping.then(() => undefined, (error: unknown) => error)
+    await Bun.sleep(0)
+    await clock.advance(PHASE_BUDGET_MS.services + PHASE_BUDGET_MS.hosting - 1)
+    expect(events).toEqual(["services"])
+
+    await clock.advance(1)
+    const error = await outcome as AggregateError
+    expect(events).toEqual(["services", "sessions", "writer"])
+    expect(error.message).toBe("Daemon cleanup did not finish cleanly in the hosting phase.")
+    expect(error.errors).toHaveLength(1)
+    expect(error.errors[0]).toBeInstanceOf(PhaseAbandoned)
+    expect((error.errors[0] as Error).message).toContain("The hosting phase did not drain by its deadline")
+    expect(runtime.drainProgress()).toEqual({ draining: ["hosting"], waiting: [] })
+  })
+
+  test("a phase that drains early leaves its unused time to the phases after it", async () => {
+    const runtime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 0 })
+    const writer = Promise.withResolvers<void>()
+    let written = false
+    runtime.own(() => writer.promise.then(() => { written = true }), "writer")
+
+    const stopping = runtime.shutdown(clock.timers)
+    await Bun.sleep(0)
+    await clock.advance(SHUTDOWN_GRACE_MS - PHASE_BUDGET_MS.services)
+    writer.resolve()
+    await stopping
+    expect(written).toBe(true)
+  })
+
+  test("a shutdown whose phases fail names each failing phase and keeps every failure", async () => {
+    const runtime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 0 })
+    const servicesFailure = new Error("services")
+    const writerFailure = new Error("writer")
+    runtime.own(() => { throw servicesFailure })
+    runtime.own(() => { throw writerFailure }, "writer")
+
+    const error = await runtime.shutdown(clock.timers).then(() => undefined, (failure: unknown) => failure) as AggregateError
+    expect(error.message).toBe("Daemon cleanup did not finish cleanly in the services and writer phases.")
+    expect(error.errors).toEqual([servicesFailure, writerFailure])
+    expect(clock.armed()).toBe(0)
   })
 
   test("joins boot and retires late acquisition before releasing its writer", async () => {

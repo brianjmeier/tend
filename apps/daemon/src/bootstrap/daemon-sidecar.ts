@@ -6,6 +6,7 @@ import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../conversations/launch-files"
 import { noteRecentModel, type ModelRef } from "../sessions/composer-recents"
@@ -288,7 +289,8 @@ const socketEndpoint = createPublishedEndpointOwner(socketPath)
 const runtime = createDaemonRuntime()
 const daemonShutdown = createDaemonShutdown({
   timers: realTimers,
-  stopOwners: runtime.dispose,
+  graceMs: SHUTDOWN_GRACE_MS,
+  stopOwners: () => runtime.shutdown(realTimers),
   drainProgress: runtime.drainProgress,
   removeLock: lockEndpoint.removeIfOwned,
   removeSocket: socketEndpoint.removeIfOwned,
