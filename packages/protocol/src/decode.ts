@@ -13,6 +13,7 @@ import {
   SESSION_REF_REQUIRED_KEYS,
   SESSION_REF_TARGET_KEYS,
   type AgentWait,
+  type MemoryHold,
   type ConversationAsk,
   type WireRequestCounts,
   type ConversationAskOption,
@@ -156,6 +157,13 @@ export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): 
   const until = expectNullableString(wait.until, `${where}.until`, refuse)
   if (until !== null && Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
   return { until }
+}
+
+export const decodeMemoryHold = (value: unknown, where: string, refuse: Refuse): MemoryHold => {
+  const hold = expectExactRecord(value, ["since"], where, refuse)
+  const since = expectNullableString(hold.since, `${where}.since`, refuse)
+  if (since === null || Number.isNaN(Date.parse(since))) refuse(`${where}.since must be a time`)
+  return { since: since as string }
 }
 
 export const decodeFallbackProbe = (value: unknown, where: string, refuse: Refuse): FallbackProbe => {

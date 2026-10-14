@@ -101,6 +101,10 @@ import { openReports, reportSessionOf } from "../reports/reports"
 import { createLogGroups } from "../diagnostics/log-groups"
 import { realLogFile } from "../diagnostics/log-file"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
+import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
+import { createMachineMemory } from "../machines/machine-memory"
+import { realMemoryProbe } from "../machines/memory-probe"
+import { report as daemonReport } from "../runtime/report"
 import { decodeTendToolInput, type StationSourceInput } from "../../../../packages/tend/src/index"
 import { decodeHeartbeatPolicy } from "../../../../packages/protocol/src/connection-state"
 import { restoreStateDocument } from "../state/state-document-version"
@@ -429,8 +433,16 @@ const boot = bootDaemonWithRollback({
     })
     await machineFiles.start()
     stamp("machine files started")
+    const machineMemory = createMachineMemory({
+      machine: machineId,
+      scope: runtime.scope("services"),
+      probe: realMemoryProbe(process.platform),
+      clock: realClock,
+      writer,
+      report: daemonReport,
+    })
     runtime.checkpoint()
-    const conversations = createConversationHost({ randomId: () => crypto.randomUUID(), environment: () => process.env, scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: machineMemory.admission, randomId: () => crypto.randomUUID(), environment: () => process.env, scope: runtime.scope("services"),
       turnBegan: (sessionId) => sessions.gate.turnBegan(sessionId),
       gated: (door) => sessions.gate.covers(door),
       judgeCall: (sessionId, door, call) => sessions.judgeMappedCall(sessionId, door, call),
@@ -537,6 +549,10 @@ const boot = bootDaemonWithRollback({
       readStationHistory: (_stationId, input) => readStationHistory(input),
       readUpdateStatus: async () => updateLine.status(),
       readLogGroups: async () => decodeLogGroupListing(await (await proceduresServed.promise)["logs.groups"]!({})),
+      memory: {
+        machines: async () => decodeMemoryListing(await (await proceduresServed.promise)["memory.machines"]!({})),
+        admission: machineMemory.admission,
+      },
       reports: {
         file: (stationId, input) => reports.fileByStation(stationId, input),
         list: async () => decodeReportListing(await (await proceduresServed.promise)["reports.list"]!({})),
@@ -746,6 +762,7 @@ const boot = bootDaemonWithRollback({
       updateLine,
       reports,
       logGroups: { machine: machineId, groups: logGroups },
+      memory: machineMemory,
     })
     const localActionResolver = makeActionProcedureResolver(
       hosting.invokeAction,
@@ -882,7 +899,7 @@ const boot = bootDaemonWithRollback({
         clock: { now: realClock.now, ...realTimers },
         document: writer.current(),
         machineId,
-        revive: (id) => sessions.userVerbs().revive(id, { then: "continue" }),
+        revive: (id) => sessions.userVerbs().reviveForTend(id, { then: "continue" }),
       })
     })().catch((error: unknown) => daemonLog.error("The boot revive sweep failed.", error))
     runtime.own(() => bootRevive.then(() => undefined), "services")

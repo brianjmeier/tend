@@ -69,6 +69,7 @@ import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/s
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
 import type { LogGroups } from "../diagnostics/log-groups"
+import type { MachineMemoryOwner } from "../machines/machine-memory"
 import type { ReportInput } from "../../../../packages/tend/src/index"
 
 type ReviewedReach =
@@ -423,6 +424,7 @@ export const buildProcedures = (options: {
   updateLine?: UpdateLine
   reports?: Reports
   logGroups?: { machine: string; groups: LogGroups }
+  memory?: MachineMemoryOwner
   gateway?: PhoneGateway
   composer?: { note(model: AgentModel): Promise<void> }
   diagnostics?: {
@@ -458,6 +460,10 @@ export const buildProcedures = (options: {
     if (execution?.caller?.kind === "device") {
       speakably(`${subject} is the desktop's alone.`)
     }
+  }
+  const requireMemory = (): MachineMemoryOwner => {
+    if (options.memory === undefined) speakably("This daemon does not read its machine's memory.")
+    return options.memory
   }
   const requireAgents = (): AgentSettings => {
     if (!options.agents) throw new Error("Agent settings are unavailable on this daemon.")
@@ -723,6 +729,11 @@ export const buildProcedures = (options: {
       requireUser(execution)
       if (options.logGroups === undefined) speakably("The log is not read on this daemon.")
       return { hosts: [{ machine: options.logGroups.machine, local: true, groups: await options.logGroups.groups.read() }], unreachable: [] }
+    },
+    "memory.machines": async (_input, execution) => {
+      requireUser(execution)
+      const memory = requireMemory()
+      return { hosts: [{ machine: memory.machine, local: true, memory: await memory.admission.facts() }], unreachable: [] }
     },
     "reports.list": async (_input, execution) => {
       requireUser(execution)
@@ -1182,6 +1193,19 @@ export const buildProcedures = (options: {
         ...(body.permissions === undefined ? {} : { permissions: nullOr(body.permissions, (permissions) => decodeAgentPermissions(permissions, "permissions", refuseProcedure)) }),
       })
       return { hosts: [{ machine: agents.machine, local: true }], unreachable: [] }
+    },
+    "memory.configure": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "memory.configure", ["machine", "floorBytes"])
+      const machine = expectString(body.machine, "memory.configure machine")
+      const memory = requireMemory()
+      if (machine !== memory.machine) speakably(`This daemon keeps the memory floor of ${memory.machine}, not ${machine}.`)
+      const floorBytes = body.floorBytes === null ? null : body.floorBytes
+      if (floorBytes !== null && (typeof floorBytes !== "number" || !Number.isSafeInteger(floorBytes) || floorBytes < 0)) {
+        speakably("memory.configure takes floorBytes: a whole number of bytes, or null for a quarter of the machine.")
+      }
+      await memory.configure(floorBytes)
+      return { hosts: [{ machine: memory.machine, local: true }], unreachable: [] }
     },
     "accounts.list": async (input, execution) => {
       requireUser(execution)

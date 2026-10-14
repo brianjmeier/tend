@@ -596,7 +596,7 @@ loop: {
     })) })
   },
 },`)
-      const { id } = await world.conversations.spawnInto("glances", {
+      const { id } = await world.conversations.spawnInto("glances", { by: "person",
         displayName: "Glanced",
         program: piProgram,
         prompt: { message: "hello glance", voice: PERSON },
@@ -638,7 +638,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", {
+      const { id } = await world.conversations.spawnInto("chats", { by: "person",
         displayName: "Streamed",
         program: piProgram,
       })
@@ -754,7 +754,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", {
+      const { id } = await world.conversations.spawnInto("chats", { by: "person",
         displayName: "Shelved",
         program: piProgram,
         prompt: { message: "remember the shelf", voice: PERSON },
@@ -785,7 +785,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", {
+      const { id } = await world.conversations.spawnInto("chats", { by: "person",
         displayName: "Imported",
         program: piProgram,
       })
@@ -896,7 +896,7 @@ loop: {
     async () => {
       const world = await openWorld()
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", {
+      const { id } = await world.conversations.spawnInto("chats", { by: "person",
         displayName: "Walled",
         program: piProgram,
       })
@@ -960,7 +960,7 @@ describe("the update hold over the real socket", () => {
       const world = await openWorld({ startServer: options => startDaemonServer({ ...options, clock, updates: updateHoldsOf(conversationsOf) }) })
       booted.world = world
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { displayName: "Held", program: piProgram, prompt: { message: "sleep", voice: PERSON } })
+      const { id } = await world.conversations.spawnInto("chats", { by: "person", displayName: "Held", program: piProgram, prompt: { message: "sleep", voice: PERSON } })
       await until("the running turn", () => world.conversations.activeForUpdate() === 1 ? true : undefined)
 
       const hold = holdWhenIdle(world.socketPath)

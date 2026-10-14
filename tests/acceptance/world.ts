@@ -14,6 +14,7 @@ import {
   createConversationHost,
   type ConversationHost,
 } from "../../apps/daemon/src/conversations/conversation-host"
+import { plentyOfMemory } from "../../apps/daemon/src/test-support/memory"
 import { startDaemonServer, type DaemonServer } from "../../apps/daemon/src/transport/daemon-server"
 import { buildProcedures, makeActionProcedureResolver } from "../../apps/daemon/src/transport/procedures"
 import { createDaemonChannelClient } from "../../apps/daemon/src/transport/daemon-channel-client"
@@ -104,7 +105,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       directory: join(world.stateDirectory, "files"),
       availableBytes: async () => 1024 ** 4,
     })
-    const conversations = createConversationHost({ turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
+    const conversations = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: () => crypto.randomUUID(), environment: () => process.env, timers: realTimers, clock: realClock, boot: bootIdentity(Date.now(), uptime()), scope: runtime.scope("services"),
       writer,
       socketPath: world.socketPath,
       conversationsDirectory: join(world.stateDirectory, "conversations"),

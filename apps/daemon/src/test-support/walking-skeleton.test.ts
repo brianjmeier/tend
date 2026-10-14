@@ -692,6 +692,7 @@ describe("an action over the wire — §7's complete integration", () => {
       "updates.status",
       "reports.list",
       "logs.groups",
+      "memory.machines",
       "actions.workers.plan",
     ])
     expect(answer.tools.at(-1)).toEqual({

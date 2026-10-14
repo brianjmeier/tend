@@ -28,7 +28,7 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
@@ -322,6 +322,20 @@ export type StateDocument = {
   requests: RequestRecord[]
   composer?: ComposerRecord
   agents?: AgentPolicyRecord
+  memory?: MemoryRecord
+}
+
+/** This machine's memory floor, when the person set one: a start waits
+ *  rather than leave less than this free. Absent, the floor is derived. */
+export type MemoryRecord = { floorBytes: number }
+
+export const decodeMemoryRecord = (value: unknown, where: string): MemoryRecord => {
+  if (!isRecord(value)) refuse(`${where} must be an object`)
+  expectExactKeys(value, ["floorBytes"], where)
+  if (typeof value.floorBytes !== "number" || !Number.isSafeInteger(value.floorBytes) || value.floorBytes < 0) {
+    refuse(`${where}.floorBytes must be a whole number of bytes`)
+  }
+  return { floorBytes: value.floorBytes }
 }
 
 export const COMPOSER_RECENTS_MAX = 5
@@ -793,6 +807,9 @@ const decodeConversationSummary = (
   }
   if (Object.hasOwn(record, "waitingForAgent")) {
     summary.waitingForAgent = decodeAgentWait(record.waitingForAgent, `${where}.waitingForAgent`, refuse)
+  }
+  if (Object.hasOwn(record, "waitingForMemory")) {
+    summary.waitingForMemory = decodeMemoryHold(record.waitingForMemory, `${where}.waitingForMemory`, refuse)
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(`${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`)
@@ -1454,7 +1471,7 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
   expectKeys(
     record,
     ["revision", "stations", "archived", "invocations", "retainedInvocations", "requests"],
-    ["composer", "agents"],
+    ["composer", "agents", "memory"],
     "the state document",
   )
   if (
@@ -1525,6 +1542,9 @@ export const decodeStateDocument = (value: unknown): StateDocument => {
       : {}),
     ...(Object.hasOwn(record, "agents")
       ? { agents: decodeAgentPolicy(record.agents, "agents") }
+      : {}),
+    ...(Object.hasOwn(record, "memory")
+      ? { memory: decodeMemoryRecord(record.memory, "memory") }
       : {}),
   }
 }

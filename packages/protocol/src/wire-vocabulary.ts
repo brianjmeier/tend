@@ -215,9 +215,14 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "question",
   "ask",
   "waitingForAgent",
+  "waitingForMemory",
 ] as const)
 
 export type AgentWait = { readonly until: string | null }
+
+/** A conversation whose program waits to start until its machine has the
+ *  memory: since when it has waited. */
+export type MemoryHold = { readonly since: string }
 
 export type ConversationInterruption = {
   readonly kind: "shutdown" | "lost-host"

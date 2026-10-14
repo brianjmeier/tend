@@ -562,6 +562,7 @@ export const startStationHosting = (options: {
   reports?: import("../sessions/tend-handle").StationReports
   logLine?: DaemonLog["line"]
   readLogGroups?: () => Promise<import("../../../../packages/tend/src/index").LogGroupListing>
+  memory?: import("./station-activation").StationMemoryPort
   changes?: StationChangeLog
   machineId?: string
   timers: Timers
@@ -776,6 +777,7 @@ export const startStationHosting = (options: {
       readUpdateStatus: options.readUpdateStatus,
       reports: options.reports,
       readLogGroups: options.readLogGroups,
+      ...(options.memory === undefined ? {} : { memory: options.memory }),
       hostStation: isOwned ? undefined : (input, lease) => hostOwned(config.id, input, lease),
       releaseStation: isOwned ? undefined : (input, lease) => releaseOwned(config.id, input, lease),
       listStationActions: isOwned ? undefined : () => listStationActions(),

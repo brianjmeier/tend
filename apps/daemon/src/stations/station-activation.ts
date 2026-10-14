@@ -4,6 +4,17 @@ import { makeTendHandle, retiredActivationError, type SessionStart } from "../se
 import { STATION_CLOSURE, type StationMailRun } from "../sessions/session-mail"
 import type { StationChangeAuthor, Tend } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
+import type { MemoryAdmission } from "../machines/memory-admission"
+import type { MemoryListing } from "../../../../packages/tend/src/index"
+
+/** What a station activation reads and asks of its machine's memory; its
+ *  asks leave the line when the activation retires. */
+export type StationMemoryPort = {
+  readonly machines: () => Promise<MemoryListing>
+  readonly admission: MemoryAdmission
+}
+
+let activations = 0
 
 export type StationActivationLifetime = {
   readonly handle: Tend
@@ -27,6 +38,7 @@ export const prepareStationActivation = (options: {
   readUpdateStatus?: Parameters<typeof makeTendHandle>[0]["readUpdateStatus"]
   reports?: Parameters<typeof makeTendHandle>[0]["reports"]
   readLogGroups?: Parameters<typeof makeTendHandle>[0]["readLogGroups"]
+  memory?: StationMemoryPort
   hostStation?: Parameters<typeof makeTendHandle>[0]["hostStation"]
   releaseStation?: Parameters<typeof makeTendHandle>[0]["releaseStation"]
   listStationActions?: Parameters<typeof makeTendHandle>[0]["listStationActions"]
@@ -43,6 +55,14 @@ export const prepareStationActivation = (options: {
   const retiring = new AbortController()
   const scope = options.scope.child(() => retiring.abort(retiredActivationError(options.stationId)))
   const managedWork = createManagedWorkScope({ scope, retirementError: retiredActivationError(options.stationId) })
+  const memoryOwner = `${options.stationId}#${String(++activations)}`
+  const memory = options.memory
+  if (memory !== undefined) scope.own(() => { memory.admission.retire(memoryOwner) })
+  const stationMemory: Tend["memory"] | undefined = memory === undefined ? undefined : {
+    machines: () => memory.machines(),
+    ask: (input) => memory.admission.ask({ key: input.key, bytes: input.bytes, owner: memoryOwner, by: "automatic" }),
+    withdraw: async (input) => { memory.admission.withdraw(memoryOwner, input.key) },
+  }
   const handleFor = (actor: StationChangeAuthor | undefined, running: StationMailRun, start?: SessionStart): Tend => makeTendHandle({
     stationId: options.stationId,
     writer: options.writer,
@@ -53,6 +73,7 @@ export const prepareStationActivation = (options: {
     readUpdateStatus: options.readUpdateStatus,
     reports: options.reports,
     readLogGroups: options.readLogGroups,
+    ...(stationMemory === undefined ? {} : { memory: stationMemory }),
     hostStation: options.hostStation,
     releaseStation: options.releaseStation,
     listStationActions: options.listStationActions,

@@ -1,5 +1,6 @@
 import { decodeReportListing } from "../../../../packages/protocol/src/reports-wire"
 import { decodeLogGroupListing } from "../../../../packages/protocol/src/log-groups-wire"
+import { decodeMemoryListing } from "../../../../packages/protocol/src/memory-wire"
 
 
 import { forwardedPresence } from "../sessions/board-presence"
@@ -56,7 +57,7 @@ const READS_WHILE_UPDATING: ReadonlySet<string> = new Set([
   "sessions.messages", "sessions.await", "sessions.transcript", "sessions.agentInfo", "sessions.programs", "sessions.archived",
   "board.read", "board.comments.list", "boards.archived", "boards.present", "boards.absent",
   "requests.list", "stations.programs", "stations.models", "stations.source", "stations.history",
-  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "tools",
+  "credentials.list", "accounts.list", "accounts.signIn.status", "agents.policy", "memory.machines", "tools",
 ])
 
 export type RemoteRoutingPort = {
@@ -929,6 +930,7 @@ export const createRemoteProcedureRouter = (options: {
   acrossMachines("accounts.list", decodeAgentAccountListing)
   acrossMachines("reports.list", decodeReportListing)
   acrossMachines("logs.groups", decodeLogGroupListing)
+  acrossMachines("memory.machines", decodeMemoryListing)
 
   const localReload = options.local["host.reload"]
   if (localReload !== undefined) {

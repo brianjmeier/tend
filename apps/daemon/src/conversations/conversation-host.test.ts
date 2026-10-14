@@ -1,4 +1,6 @@
 import { uploadTestFile } from "../test-support/machine-file-uploads"
+import { plentyOfMemory } from "../test-support/memory"
+import { createMemoryAdmission, GIB, WAITING_RECHECK_MS } from "../machines/memory-admission"
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
@@ -381,6 +383,7 @@ const world = async (fileOptions: {
   report?: Report
   cwd?: () => string
   policy?: ConversationPolicy
+  memory?: Parameters<typeof createConversationHost>[0]["memory"]
   gate?: { gated: (door: string) => boolean; judgeCall: Parameters<typeof createConversationHost>[0]["judgeCall"] }
 } = {}): Promise<{
   host: ConversationHost
@@ -418,7 +421,7 @@ const world = async (fileOptions: {
   const owner = runtime.scope("services")
   const faults: WriterFaults = {}
   const turns: string[] = []
-  const host = createConversationHost({ randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
+  const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
     gated: fileOptions.gate?.gated ?? (() => false),
@@ -457,7 +460,7 @@ const rebootedWorld = async (
     machineId: "local",
     directory: join(directory, "files"),
   })
-  const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
+  const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
     turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
@@ -515,8 +518,8 @@ const settledTurn = async (host: ConversationHost, writer: StateWriter, id: stri
   } finally { unsubscribe() }
 }
 
-const spawnSettled = async (host: ConversationHost, writer: StateWriter, input: Omit<Parameters<ConversationHost["spawnInto"]>[1], "prompt">, prompt: string): Promise<{ id: string }> => {
-  const { id } = await host.spawnInto("workers", input)
+const spawnSettled = async (host: ConversationHost, writer: StateWriter, input: Omit<Parameters<ConversationHost["spawnInto"]>[1], "prompt" | "by">, prompt: string): Promise<{ id: string }> => {
+  const { id } = await host.spawnInto("workers", { by: "person", ...input })
   await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: prompt }, PERSON), `You said: ${prompt}`)
   return { id }
 }
@@ -537,7 +540,7 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
 const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
-  const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: { message: "hello continuation", voice: PERSON } })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Continue", program, prompt: { message: "hello continuation", voice: PERSON } })
   const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
   await until(() => said(host, id).includes("You said: hello continuation") && host.transcript(id)?.status === "idle" ? true : undefined, "normal completion")
   expect(offered()).toBe(false)
@@ -579,7 +582,7 @@ test("a refused fallback continuation remains available without changing the dra
     return transport.encode(request, encodeCtx)
   } } }
   const { host } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Retry Continue", program: refusing, prompt: { message: "sleep", voice: PERSON } })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Retry Continue", program: refusing, prompt: { message: "sleep", voice: PERSON } })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
   await host.draft(id, "Retain this draft")
   await host.abort(id)
@@ -592,7 +595,7 @@ test("a refused fallback continuation remains available without changing the dra
 test("a late stop acknowledgement cannot offer Continue for a newer turn", async () => {
   const child = controlledPiChild("abort")
   const { host } = await world({ spawnProcess: () => child.process as never })
-  const { id } = await host.spawnInto("workers", { displayName: "Late stop", program: fakeProgram })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Late stop", program: fakeProgram })
   const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue")
   child.speak({ type: "agent_start" })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the first turn")
@@ -613,7 +616,7 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
 
 test("every prompt that starts a turn on a settled conversation tells the host a turn began", async () => {
   const { host, turns } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Turns", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
   await until(() => said(host, id).includes("You said: hello") && host.transcript(id)?.status === "idle" ? true : undefined, "the first turn")
   await host.prompt(id, { delivery: "queue", message: "again", recall: "again" }, PERSON)
   await until(() => said(host, id).includes("You said: again") && host.transcript(id)?.status === "idle" ? true : undefined, "the second turn")
@@ -623,7 +626,7 @@ test("every prompt that starts a turn on a settled conversation tells the host a
 test("a turn the program starts on its own tells the host a turn began too", async () => {
   const child = controlledPiChild()
   const { host, turns } = await world({ spawnProcess: () => child.process as never })
-  const { id } = await host.spawnInto("workers", { displayName: "Own turn", program: fakeProgram })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Own turn", program: fakeProgram })
   child.speak({ type: "agent_start" })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the program's own turn")
   expect(turns).toEqual([id])
@@ -632,7 +635,7 @@ test("a turn the program starts on its own tells the host a turn began too", asy
 test("a new prompt consumes Continue as soon as it is accepted, before start events arrive", async () => {
   const child = controlledPiChild()
   const { host } = await world({ spawnProcess: () => child.process as never })
-  const { id } = await host.spawnInto("workers", { displayName: "New words", program: fakeProgram })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "New words", program: fakeProgram })
   child.speak({ type: "agent_start" })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
   await host.abort(id)
@@ -670,25 +673,25 @@ afterEach(async () => {
 describe("the conversation host", () => {
   test("a new conversation's identity comes from its injected id source", async () => {
     const { host } = await world({ randomId: testIds(700) })
-    const { id } = await host.spawnInto("workers", { displayName: "Controlled identity", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Controlled identity", program: fakeProgram })
     expect(id).toBe("sess-000002bd-0000")
     expect(host.transcript(id)?.status).toBe("idle")
   })
 
   test("planned update admits an alive idle conversation and fences new provider work until released", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
     expect(host.transcript(id)?.status).toBe("idle")
     const release = await host.prepareUpdate(new AbortController().signal, 0)
     await expect(host.prompt(id, { delivery: "queue", recall: null, message: "new turn" }, PERSON)).rejects.toThrow(/waiting to install an update/)
-    await expect(host.spawnInto("workers", { displayName: "New", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "New", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
     expect(release.close()).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "new turn" }, PERSON)
   })
 
   test("planned update waits for an active turn and releases the fence on refusal", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     await expect(host.prepareUpdate(new AbortController().signal, 0)).rejects.toThrow(/active conversation has not settled/)
     await host.prompt(id, { recall: null, message: "queued after refusal", delivery: "queue" }, PERSON)
@@ -702,7 +705,7 @@ describe("the conversation host", () => {
 
   test("a committed update keeps admission closed until daemon shutdown", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
     const hold = await host.prepareUpdate(new AbortController().signal, 0)
     host.commitUpdate(hold.lease)
     expect(hold.close()).toBe(true)
@@ -712,13 +715,13 @@ describe("the conversation host", () => {
 
   test("a forced update fences new starts during a turn and records only that turn as interrupted", async () => {
     const { host, writer, directory } = await world()
-    const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
-    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    const { id: idle } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
+    const { id: active } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
 
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
     await expect(host.prompt(idle, { delivery: "queue", recall: null, message: "must not start" }, PERSON)).rejects.toThrow(/waiting to install an update/)
-    await expect(host.spawnInto("workers", { displayName: "Must not start", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Must not start", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
     expect(host.transcript(active)?.status).toBe("running")
     await host.stop()
     expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
@@ -731,7 +734,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     await until(() => said(rebooted.host, active).includes("You said: Continue the interrupted work.") ? true : undefined, "the interrupted turn continued")
@@ -740,7 +743,7 @@ describe("the conversation host", () => {
 
   test("releasing a forced update after failed stop resumes admission", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
     await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     expect(hold.close()).toBe(false)
@@ -750,7 +753,7 @@ describe("the conversation host", () => {
 
   test("a committed forced update keeps admission closed so its close drains the daemon", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
     host.commitUpdate(hold.lease)
     expect(hold.close()).toBe(true)
@@ -761,7 +764,7 @@ describe("the conversation host", () => {
 
   test("an update that waits for idle takes no lease while a turn runs and takes it the moment the turn ends", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     expect(host.activeForUpdate()).toBe(1)
     expect(host.holdIfIdle()).toBeUndefined()
@@ -782,7 +785,7 @@ describe("the conversation host", () => {
   test("an ask the program times out wears its deadline and closes when the deadline passes", async () => {
     const clock = testClock({ startsAt: 0 })
     const { host } = await world({ hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Asked", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Asked", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     expect(request).toMatchObject({ timeoutMs: 30_000, expiresAt: new Date(clock.now() + 30_000).toISOString() })
     await clock.advance(29_999)
@@ -805,7 +808,7 @@ describe("the conversation host", () => {
 
   test("a caller that leaves during the wait releases prompt admission", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     const caller = new AbortController()
     const waiting = host.prepareUpdate(caller.signal, 5_000)
@@ -817,34 +820,34 @@ describe("the conversation host", () => {
 
   test("spawn records an optional subtitle and leaves omission absent", async () => {
     const { host, writer } = await world()
-    const named = await host.spawnInto("workers", { displayName: "Named", subtitle: "Quieter line", program: fakeProgram })
-    const plain = await host.spawnInto("workers", { displayName: "Plain", program: fakeProgram })
+    const named = await host.spawnInto("workers", { by: "person", displayName: "Named", subtitle: "Quieter line", program: fakeProgram })
+    const plain = await host.spawnInto("workers", { by: "person", displayName: "Plain", program: fakeProgram })
     expect(recordOf(writer, named.id)).toMatchObject({ displayName: "Named", subtitle: "Quieter line" })
     expect(recordOf(writer, plain.id)).not.toHaveProperty("subtitle")
-    await expect(host.spawnInto("workers", { displayName: "Bad", subtitle: null as never, program: fakeProgram })).rejects.toThrow(/subtitle/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Bad", subtitle: null as never, program: fakeProgram })).rejects.toThrow(/subtitle/)
   })
 
   test("a conversation spawned on a subject records its refs; omission is absent", async () => {
     const { host, writer } = await world()
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
-    const named = await host.spawnInto("workers", { displayName: "Builder", refs: [onTicket], program: fakeProgram })
-    const plain = await host.spawnInto("workers", { displayName: "Plain", program: fakeProgram })
+    const named = await host.spawnInto("workers", { by: "person", displayName: "Builder", refs: [onTicket], program: fakeProgram })
+    const plain = await host.spawnInto("workers", { by: "person", displayName: "Plain", program: fakeProgram })
     expect(recordOf(writer, named.id)).toMatchObject({ refs: [onTicket] })
     expect(recordOf(writer, plain.id)).not.toHaveProperty("refs")
-    await expect(host.spawnInto("workers", { displayName: "Bad", refs: "TEN-12" as never, program: fakeProgram })).rejects.toThrow(/refs/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Bad", refs: "TEN-12" as never, program: fakeProgram })).rejects.toThrow(/refs/)
   })
 
   test("a program without a transport cannot host a conversation, and says so before anything is written", async () => {
     const { host, writer, directory } = await world()
     const { transport: _none, ...bare } = fakeProgram
-    await expect(host.spawnInto("workers", { displayName: "Wordless", program: bare as never })).rejects.toThrow(/ChildTransport/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Wordless", program: bare as never })).rejects.toThrow(/ChildTransport/)
     expect(writer.current().stations[0]?.sessions).toEqual([])
     expect(existsSync(join(directory, "conversations"))).toBe(false)
   })
 
   test("shutdown has one joined drain and refuses writes to a resting conversation", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Closed owner", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Closed owner", program: fakeProgram })
     await host.rest(id)
     const first = host.stop(), second = host.stop()
     await Promise.all([first, second])
@@ -856,7 +859,7 @@ describe("the conversation host", () => {
 
   test("follow-up mode queues during a held turn and starts normally once idle", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Atomic queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Atomic queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: null, message: "queued answer", delivery: "queue" }, PERSON)
     expect(said(host, id)).not.toContain("You said: queued answer")
@@ -869,7 +872,7 @@ describe("the conversation host", () => {
 
   test("pi's prompt declaration is no row, live or reconciled; a loadout change is one note", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Retooled", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Retooled", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "first turn")
     await host.prompt(id, { delivery: "queue", recall: null, message: "retool and go" }, PERSON)
     const notes = await until(() => {
@@ -883,7 +886,7 @@ describe("the conversation host", () => {
 
   test("a picture rides a follow-up queued during a held turn (CH-08)", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Picture queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: null, message: "queued with a picture", delivery: "queue", attachments: [picture] }, PERSON)
@@ -898,7 +901,7 @@ describe("the conversation host", () => {
 
   test("the turn's end delivers every queued message together as one turn, files and all", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: null, message: "first", delivery: "queue" }, PERSON)
@@ -913,7 +916,7 @@ describe("the conversation host", () => {
 
   test("queued words too long together to go inline become one attachment before the turn is sent", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Long together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Long together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const first = "a".repeat(10_000), second = "b".repeat(10_000)
     await host.prompt(id, { recall: null, message: first, delivery: "queue" }, PERSON)
@@ -931,7 +934,7 @@ describe("the conversation host", () => {
 
   test("queued messages carrying more files than one prompt takes go in as few turns as fit, in order, none dropped", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Split", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Split", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const three = async (tag: string) => Promise.all([1, 2, 3].map(n => uploadTestFile(files, { machine: "local", name: `${tag}-${String(n)}.txt`, mimeType: "text/plain", sizeBytes: 2, data: "aGk=", note: null })))
     for (const tag of ["first", "second", "third"]) await host.prompt(id, { recall: null, message: tag, delivery: "queue", attachments: await three(tag) }, PERSON)
@@ -946,7 +949,7 @@ describe("the conversation host", () => {
 
   test("withdraw takes every queued message back, in order, with its typed words and files, and none of it is said", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Withdrawn", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await host.prompt(id, { recall: "steer typed", message: "steer spoken", delivery: "steer" }, PERSON)
@@ -966,7 +969,7 @@ describe("the conversation host", () => {
 
   test("withdraw takes back only the person's own messages; an agent's mail stays queued and is delivered after", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Mail stays", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Mail stays", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
     await host.deliverMail(id, "from an agent", "queue")
@@ -980,7 +983,7 @@ describe("the conversation host", () => {
 
   test("withdraw never hands Tend's mail from the program's own queue to the composer: it stays queued and is delivered after", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Program queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Program queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
     await host.prompt(id, { recall: null, message: "mine", delivery: "steer" }, PERSON)
@@ -995,7 +998,7 @@ describe("the conversation host", () => {
 
   test("withdraw of one queued message takes that one alone and leaves the rest to run", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "One back", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "One back", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: null, message: "stays", delivery: "queue" }, PERSON)
     await host.prompt(id, { recall: "typed", message: "goes back", delivery: "queue" }, PERSON)
@@ -1009,7 +1012,7 @@ describe("the conversation host", () => {
 
   test("withdraw answers at once while a prompt waits on the conversation's gate", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Gated", program: longCompactProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Gated", program: longCompactProgram })
     const compact = host.configure(id, { setting: "compact", value: null })
     void compact.catch(() => {})
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "compaction")
@@ -1026,9 +1029,9 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
-    await expect(host.spawnInto("workers", {
+    await expect(host.spawnInto("workers", { by: "person",
       displayName: "Uncertain source",
       program: { ...fakeProgram, files: { "source.md": "preserved" }, command: input => {
         source = input.files!["source.md"]!
@@ -1054,7 +1057,7 @@ describe("the conversation host", () => {
   test("source reconciliation removes only abandoned source directories and preserves active sources", async () => {
     const { host, writer, directory } = await world()
     let active = ""
-    const { id } = await host.spawnInto("workers", { displayName: "Retained source", program: {
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Retained source", program: {
       ...fakeProgram, files: { "guide.md": "keep" }, command: input => { active = input.files!["guide.md"]!; return fakeProgram.command(input) },
     } })
     const orphan = join(directory, "conversations", "sess-orphan.launch-files")
@@ -1079,7 +1082,7 @@ describe("the conversation host", () => {
   test("a spawned conversation notes its process group beside its launch files; rest ends the group and forgets the note", async () => {
     const { host, directory } = await world()
     const conversations = join(directory, "conversations")
-    const { id } = await host.spawnInto("workers", { displayName: "Noted group", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Noted group", program: fakeProgram })
     const notes = readdirSync(conversations).filter(name => name.endsWith(".process-group"))
     expect(notes).toHaveLength(1)
     expect(notes[0]!.startsWith(`${id}-1-`)).toBe(true)
@@ -1107,7 +1110,7 @@ describe("the conversation host", () => {
 
   test("a refused program command leaves no prepared sources, no state directory and no session", async () => {
     const { host, writer, directory } = await world()
-    await expect(host.spawnInto("workers", {
+    await expect(host.spawnInto("workers", { by: "person",
       displayName: "Refused program",
       program: { id: "refused", effort: { kind: "none" }, files: { "source.md": "authored" }, transport: piTransport(), command: () => { throw new Error("command refused") } },
     })).rejects.toThrow("command refused")
@@ -1117,18 +1120,18 @@ describe("the conversation host", () => {
 
   test("a revive expecting an input revision is admitted only while that revision stands, so a revive by anyone else in between refuses it", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Guarded", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Guarded", program: fakeProgram })
     await host.rest(id)
     const resting = recordOf(writer, id)?.inputRevision ?? 0
-    await host.revive(id, { then: "continue", program: fakeProgram, expectedInputRevision: resting })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram, expectedInputRevision: resting })
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 1)
-    await host.revive(id, { then: "continue", expectedInputRevision: resting + 1 })
+    await host.revive(id, { by: "person", then: "continue", expectedInputRevision: resting + 1 })
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: fakeProgram })
-    await expect(host.revive(id, { then: "continue", expectedInputRevision: resting + 1 })).rejects.toThrow(
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
+    await expect(host.revive(id, { by: "person", then: "continue", expectedInputRevision: resting + 1 })).rejects.toThrow(
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     await host.rest(id)
-    await expect(host.revive(id, { then: "continue", program: fakeProgram, expectedInputRevision: resting + 1 })).rejects.toThrow(
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram, expectedInputRevision: resting + 1 })).rejects.toThrow(
       `The session "${id}" input revision changed; expected ${resting + 1}, current ${resting + 2}.`)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(recordOf(writer, id)?.inputRevision).toBe(resting + 2)
@@ -1136,13 +1139,13 @@ describe("the conversation host", () => {
 
   test("an explicit refresh replaces only a settled live incarnation behind its input revision", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Refresh", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Refresh", program: fakeProgram })
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, { then: "continue", program: fakeProgram, refresh: true })).rejects.toThrow("requires its current input revision")
-    await expect(host.revive(id, { then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: (before.inputRevision ?? 0) + 1 }))
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram, refresh: true })).rejects.toThrow("requires its current input revision")
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: (before.inputRevision ?? 0) + 1 }))
       .rejects.toThrow("input revision changed")
     expect(recordOf(writer, id)?.alive).toBe(true)
-    await host.revive(id, { then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     const after = recordOf(writer, id)!
     expect(after.alive).toBe(true)
     expect(after.run?.kind).toBe("conversation")
@@ -1156,7 +1159,7 @@ describe("the conversation host", () => {
     let stopped = false
     const { host, writer } = await world({ spawnProcess: () => ({ ...child.process, kill: () => { stopped = true; child.process.kill() } }) })
     const program = controlledProgram("refresh-admission")
-    const { id } = await host.spawnInto("workers", { displayName: "Busy refresh", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Busy refresh", program })
     if (condition === "active turn") child.speak({ type: "agent_start" })
     if (condition === "pending ask") child.speak({ type: "extension_ui_request", id: "ask-refresh", method: "confirm", title: "Continue?", message: "Keep this ask." })
     if (condition === "queued work") child.speak({ type: "queue_update", steeringMessages: [], followUpMessages: ["keep queued work"] })
@@ -1165,7 +1168,7 @@ describe("the conversation host", () => {
       return (condition === "active turn" ? state?.status === "running" : condition === "pending ask" ? state?.pendingRequests.length === 1 : state?.queue.length === 1) ? true : undefined
     }, condition)
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("busy")
+    await expect(host.revive(id, { by: "person", then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("busy")
     expect(stopped).toBe(false)
     expect(recordOf(writer, id)).toMatchObject({ alive: true, token: before.token })
     expect(recordOf(writer, id)?.inputRevision ?? 0).toBe(before.inputRevision ?? 0)
@@ -1180,11 +1183,11 @@ describe("the conversation host", () => {
     let stopped = false
     const { host, writer, faults } = await world({ spawnProcess: () => ({ ...child.process, kill: () => { stopped = true; child.process.kill() } }) })
     const program = controlledProgram("refresh-summary-failure")
-    const { id } = await host.spawnInto("workers", { displayName: "Failed summary", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Failed summary", program })
     const before = recordOf(writer, id)!
     faults.writeIfChanged = async () => { throw new Error("summary storage refused") }
     try {
-      await expect(host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("refresh could not finish stopping")
+      await expect(host.revive(id, { by: "person", then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })).rejects.toThrow("refresh could not finish stopping")
       expect(stopped).toBe(true)
       expect(recordOf(writer, id)?.alive).toBe(false)
       expect(host.transcript(id)).toBeUndefined()
@@ -1211,7 +1214,7 @@ describe("the conversation host", () => {
     const before = recordOf(writer, id)!
     const run = runOf(writer, id)
     const history = host.transcript(id)!.items.map(row => row.item)
-    await host.revive(id, { then: "continue", program: { ...program, files: { "presence.md": "new defaults" }, skills: { own: source.replace("Original", "New") } }, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    await host.revive(id, { by: "person", then: "continue", program: { ...program, files: { "presence.md": "new defaults" }, skills: { own: source.replace("Original", "New") } }, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     expect(recordOf(writer, id)?.id).toBe(id)
     expect(recordOf(writer, id)?.refs).toEqual(before.refs)
     expect(recordOf(writer, id)?.launch).toEqual(before.launch)
@@ -1253,10 +1256,10 @@ describe("the conversation host", () => {
       return procedures.tools!({}, { caller: { kind: "agent", token, ...identity } })
     }
     const program = controlledProgram("refresh-credential")
-    const { id } = await host.spawnInto("workers", { displayName: "Published token", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Published token", program })
     await sessions.verbsFor("workers").mintGrant!({ sessionId: id, for: "user", resources: ["peer-1"], operations: ["actions.workers.readPeer"], epoch: "kept-role" })
     const oldToken = recordOf(writer, id)!.token
-    await host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: recordOf(writer, id)!.inputRevision ?? 0 })
+    await host.revive(id, { by: "person", then: "continue", program, refresh: true, expectedInputRevision: recordOf(writer, id)!.inputRevision ?? 0 })
     expect(observed).toHaveLength(2)
     expect(observed[1]?.token).not.toBe(oldToken)
     expect(observed[1]).toEqual({ token: recordOf(writer, id)!.token, published: recordOf(writer, id)!.token, alive: true })
@@ -1274,7 +1277,7 @@ describe("the conversation host", () => {
     let starts = 0
     const { host, writer, faults } = await world({ spawnProcess: () => children[starts++]!.process })
     const program = controlledProgram("refresh-queued-prompt")
-    const { id } = await host.spawnInto("workers", { displayName: "Queued after reserve", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Queued after reserve", program })
     const before = recordOf(writer, id)!
     const reserved = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -1284,7 +1287,7 @@ describe("the conversation host", () => {
       if (recordOf(writer, id)?.alive === false) { reserved.resolve(); await release.promise }
       return result
     }
-    const refreshing = host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    const refreshing = host.revive(id, { by: "person", then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     void refreshing.catch(() => {})
     try {
       await reserved.promise
@@ -1315,7 +1318,7 @@ describe("the conversation host", () => {
       runSessionRestore: async () => {},
       mailRelations: () => [],
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Mail racing refresh", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Mail racing refresh", program })
     const before = recordOf(writer, id)!
     const entered = Promise.withResolvers<void>()
     const release = Promise.withResolvers<void>()
@@ -1332,7 +1335,7 @@ describe("the conversation host", () => {
       if (reservation && when === "after") { entered.resolve(); await release.promise }
       return result
     }
-    const refreshing = host.revive(id, { then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
+    const refreshing = host.revive(id, { by: "person", then: "continue", program, refresh: true, expectedInputRevision: before.inputRevision ?? 0 })
     void refreshing.catch(() => {})
     try {
       await entered.promise
@@ -1370,9 +1373,9 @@ describe("the conversation host", () => {
         return fakeProgram.command(input)
       },
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Recover refresh", program: flakyProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Recover refresh", program: flakyProgram })
     const before = recordOf(writer, id)!
-    await expect(host.revive(id, { then: "continue",
+    await expect(host.revive(id, { by: "person", then: "continue",
       program: flakyProgram,
       refresh: true,
       expectedInputRevision: before.inputRevision ?? 0,
@@ -1380,7 +1383,7 @@ describe("the conversation host", () => {
     const resting = recordOf(writer, id)!
     expect(resting.alive).toBe(false)
     expect(resting.inputRevision).toBe((before.inputRevision ?? 0) + 1)
-    await host.revive(id, { then: "continue", program: flakyProgram })
+    await host.revive(id, { by: "person", then: "continue", program: flakyProgram })
     expect(recordOf(writer, id)?.alive).toBe(true)
     await host.rest(id)
   })
@@ -1388,7 +1391,7 @@ describe("the conversation host", () => {
   test("missing or changed prepared source refuses revive instead of silently losing instructions", async () => {
     const { host } = await world()
     let path = ""
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Source custody",
       program: { ...fakeProgram, files: { "source.md": "original" }, command: input => {
         path = input.files!["source.md"]!
@@ -1397,7 +1400,7 @@ describe("the conversation host", () => {
     })
     await host.rest(id)
     await Bun.write(path, "changed")
-    await expect(host.revive(id, { then: "continue" })).rejects.toThrow("changed")
+    await expect(host.revive(id, { by: "person", then: "continue" })).rejects.toThrow("changed")
     await host.rest(id)
   })
 
@@ -1405,7 +1408,7 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     const sources = { "instructions.md": "the original instructions" }
     let supplied: string | undefined
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Configured program",
       program: {
         ...fakeProgram,
@@ -1427,7 +1430,7 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const restarted = await rebootedWorld(directory)
     await restarted.host.bootReconcile()
-    await restarted.host.revive(id, { then: "continue", program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
+    await restarted.host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, files: sources, command: ({ stateDir, files, resume }) =>
       ({ ...fakeProgram.command({ newId: testIds(0), stateDir, resume }), env: { PROGRAM_SOURCE: files!["instructions.md"]!, SELECTED: "program" } }) } })
     expect(await Bun.file(supplied!).text()).toBe("the original instructions")
     expect(recordOf(restarted.writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "spawn" } })
@@ -1438,7 +1441,7 @@ describe("the conversation host", () => {
 
   test("a staged file can be the whole prompt and is stable before the program reads it", async () => {
     const { host, directory, files } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "File reader",
       program: fakeProgram,
     })
@@ -1472,7 +1475,7 @@ describe("the conversation host", () => {
 
   test("an uploaded file's note reaches the agent after that file's path, and the person's words stay alone", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Board reader", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Board reader", program: fakeProgram })
     const dropped = await uploadTestFile(files, { machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: null })
     const board = await uploadTestFile(files, { machine: "local", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: "The Board state snapshot. Read the complete file before acting on the Board." })
 
@@ -1507,7 +1510,7 @@ describe("the conversation host", () => {
 
   test("an empty prompt needs an attachment", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Empty prompt",
       program: fakeProgram,
     })
@@ -1519,7 +1522,7 @@ describe("the conversation host", () => {
 
   test("a Board state file that is gone is left off the prompt, which still sends; any other gone file still refuses", async () => {
     const { host, files } = await world({})
-    const { id } = await host.spawnInto("workers", { displayName: "Lost board", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Lost board", program: fakeProgram })
     const upload = (name: string) =>
       uploadTestFile(files, { machine: "local", name, mimeType: "text/plain", sizeBytes: 5, data: "aGVsbG8=", note: null })
     const board = await upload("tend-board-state.txt")
@@ -1528,7 +1531,7 @@ describe("the conversation host", () => {
     await files.discard(other)
 
     await host.prompt(id, { delivery: "queue", recall: null, message: "What changed?", attachments: [board] }, PERSON)
-    const { id: elsewhere } = await host.spawnInto("workers", { displayName: "Lost notes", program: fakeProgram })
+    const { id: elsewhere } = await host.spawnInto("workers", { by: "person", displayName: "Lost notes", program: fakeProgram })
     await expect(host.prompt(elsewhere, { delivery: "queue", recall: null, message: "Read this.", attachments: [other] }, PERSON)).rejects.toThrow("no longer available")
   })
 
@@ -1538,7 +1541,7 @@ describe("the conversation host", () => {
       now: () => now,
       temporaryLeaseMs: 100,
     })
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Claimed attachment",
       program: fakeProgram,
     })
@@ -1563,7 +1566,7 @@ describe("the conversation host", () => {
 
   test("spawn stands a child in a state directory of its own, records the run, and settles to idle", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "First conversation",
       program: fakeProgram,
       prompt: { message: "hello there", voice: PERSON },
@@ -1596,7 +1599,7 @@ describe("the conversation host", () => {
   test("a conversation still standing up reads as its empty self, and a prompt waits for it instead of being refused as resting", async () => {
     const { host, writer, directory } = await world()
     const release = join(directory, "start-release")
-    const spawning = host.spawnInto("workers", { displayName: "Early", program: piProgram("fake-pi-held-start", "--start-release", release) })
+    const spawning = host.spawnInto("workers", { by: "person", displayName: "Early", program: piProgram("fake-pi-held-start", "--start-release", release) })
     const id = await until(() => writer.current().stations.flatMap((station) => station.sessions).find((session) => session.displayName === "Early")?.id, "the record")
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
@@ -1611,7 +1614,7 @@ describe("the conversation host", () => {
 
   test("a codemode script's nested tool calls paint inside its one row, live and on the record", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Scripted", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Scripted", program: fakeProgram })
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
     await host.prompt(id, { delivery: "queue", recall: null, message: "run a codemode script" }, PERSON)
@@ -1626,7 +1629,7 @@ describe("the conversation host", () => {
 
   test("every settle re-reads the program's facts: the context percentage on the glance and the wire moves turn by turn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Growing station",
       program: fakeProgram,
       prompt: { message: "first", voice: PERSON },
@@ -1645,7 +1648,7 @@ describe("the conversation host", () => {
     const documents: StateDocument[] = []
     const unsubscribe = writer.subscribe(document => documents.push(document))
     try {
-      const spawning = host.spawnInto("workers", { displayName: "Prompted", program: fakeProgram, prompt: { message: "first words", voice: PERSON } })
+      const spawning = host.spawnInto("workers", { by: "person", displayName: "Prompted", program: fakeProgram, prompt: { message: "first words", voice: PERSON } })
       const id = await until(() => writer.current().stations.flatMap(station => station.sessions).find(session => session.displayName === "Prompted")?.id, "the record")
       await until(() => child.written.some(frame => frame.type === "prompt") ? true : undefined, "the held first prompt")
       expect(host.transcript(id)?.status).toBe("running")
@@ -1663,7 +1666,7 @@ describe("the conversation host", () => {
 
   test("a resting read without the program at hand shapes the record through a transport this daemon has seen, and reads empty before one", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Resting", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Resting", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.stop()
     await writer.close()
@@ -1674,14 +1677,14 @@ describe("the conversation host", () => {
     const run = runOf(rebooted.writer, id)
     expect(await rebooted.host.readRestingTranscript(run, undefined)).toEqual([])
     expect(JSON.stringify(await rebooted.host.readRestingTranscript(run, piTransport()))).toContain("You said: remember me")
-    await rebooted.host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
+    await rebooted.host.spawnInto("workers", { by: "person", displayName: "Primer", program: fakeProgram })
     expect(JSON.stringify(await rebooted.host.readRestingTranscript(run, undefined))).toContain("You said: remember me")
     expect(await rebooted.host.readRestingTranscript({ ...run, program: "never-seen" }, undefined)).toEqual([])
   })
 
   test("a prompt's recall joins the sent list on the record and the snapshot, and survives a restart and a revive", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Recall", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Recall", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed\n\n[tend selection]\nshape 1", recall: "typed" }, PERSON), "You said: typed")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }, PERSON), "You said: automation")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed", recall: "typed" }, PERSON), "You said: typed")
@@ -1695,13 +1698,13 @@ describe("the conversation host", () => {
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).sent).toEqual(["typed"])
-    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(rebooted.host.transcript(id)?.sent).toEqual(["typed"])
   })
 
   test("a turn the person sent reads back from its stored parts on its row, live and after a restart; an automation prompt carries none", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Turns", program: fakeProgram })
     const typed = "what does\n\n[tend note]\nmean?"
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: `${typed}\n\n[tend selection]\nshape 1`, recall: typed }, PERSON), "You said: what does")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }, PERSON), "You said: automation")
@@ -1716,14 +1719,14 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     await until(() => turnsOf(rebooted.host.transcript(id)?.items).length === 2 ? true : undefined, "the revived history")
     expect(turnsOf(rebooted.host.transcript(id)?.items)).toEqual([sent, null])
   })
 
   test("a newly empty run stays empty at revive even when its program gains defaults", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Empty", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Empty", program: fakeProgram })
     expect(runOf(writer, id).skills).toEqual({})
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
@@ -1736,7 +1739,7 @@ describe("the conversation host", () => {
         return fakeProgram.command(input)
       },
     }
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(runOf(writer, id).skills).toEqual({})
     await host.rest(id)
   })
@@ -1745,7 +1748,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const own = "---\nname: own\ndescription: Program rule.\n---\nOriginal program.\n"
     const carried = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal conversation.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Older names", program: { ...fakeProgram, skills: { own } }, skills: { carried } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Older names", program: { ...fakeProgram, skills: { own } }, skills: { carried } })
     await host.rest(id)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
       ...station, sessions: station.sessions.map(session => session.id === id && isConfiguredAgentSession(session)
@@ -1753,7 +1756,7 @@ describe("the conversation host", () => {
         : session),
     })) }))
     const changed = "---\nname: own\ndescription: Program rule.\n---\nChanged program.\n"
-    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { own: changed } } })
+    await host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { own: changed } } })
     expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(own).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { carried: createHash("sha256").update(carried).digest("hex") } })
     await host.rest(id)
@@ -1762,7 +1765,7 @@ describe("the conversation host", () => {
   test("a first legacy revive refuses a new program default that takes a carried name before writing it", async () => {
     const { host, writer } = await world()
     const carried = "---\nname: shared\ndescription: Conversation rule.\n---\nKeep this.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Old carry", program: fakeProgram, skills: { shared: carried } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Old carry", program: fakeProgram, skills: { shared: carried } })
     await host.rest(id)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
       ...station, sessions: station.sessions.map(session => {
@@ -1772,7 +1775,7 @@ describe("the conversation host", () => {
       }),
     })) }))
     const own = "---\nname: shared\ndescription: Program rule.\n---\nDo not overwrite.\n"
-    await expect(host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
+    await expect(host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { shared: own } } })).rejects.toThrow(/program's own/)
     expect(recordOf(writer, id)?.alive).toBe(false)
     expect(runOf(writer, id).skills).toBeUndefined()
     expect(await Bun.file(join(runOf(writer, id).stateDir!, "tend-skills", "skills", "shared", "SKILL.md")).text()).toBe(carried)
@@ -1782,7 +1785,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const carried = "---\nname: shared\ndescription: Conversation rule.\n---\nKeep this.\n"
     const other = "---\nname: shared\ndescription: Program rule.\n---\nA different skill.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Keep", program: fakeProgram, skills: { shared: carried } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Keep", program: fakeProgram, skills: { shared: carried } })
     const before = runOf(writer, id)
     await expect(host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b", skills: { shared: other } })).rejects.toThrow(/program's own/)
     expect(runOf(writer, id)).toEqual(before)
@@ -1793,14 +1796,14 @@ describe("the conversation host", () => {
 
   test("a switched run records empty defaults rather than adopting later ones", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Switch empty", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Switch empty", program: fakeProgram })
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target)
     expect(runOf(writer, id).skills).toEqual({})
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
     const later = "---\nname: later\ndescription: New default.\n---\nAdded later.\n"
-    await host.revive(id, { then: "continue", program: { ...target, skills: { later }, command: input => {
+    await host.revive(id, { by: "person", then: "continue", program: { ...target, skills: { later }, command: input => {
       if (input.skills !== undefined) throw new Error("The switched run acquired new defaults.")
       return target.command(input)
     } } })
@@ -1825,7 +1828,7 @@ describe("the conversation host", () => {
     const digest = (source: string) => createHash("sha256").update(source).digest("hex")
     const firstSource = skill("first-own", "The first program's.")
     const secondSource = skill("second-own", "The second program's.")
-    const { id } = await host.spawnInto("workers", { displayName: "Assistant", program: first, skills: { "day-assistant": assistant } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Assistant", program: first, skills: { "day-assistant": assistant } })
     const fileOf = (root: string, name: string) => Bun.file(join(root, "skills", name, "SKILL.md")).text()
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: { "day-assistant": digest(assistant) } })
     expect(runOf(writer, id).skills).toEqual({ "first-own": digest(firstSource) })
@@ -1834,7 +1837,7 @@ describe("the conversation host", () => {
     expect(await fileOf(spawned.root, "day-assistant")).toBe(assistant)
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
+    await host.revive(id, { by: "person", then: "continue", program: watching({ ...first, skills: { "first-own": skill("first-own", "Edited since.") } }) })
     expect(handed.at(-1)).toEqual({ program: fakeProgram.id, skills: spawned })
     expect(await fileOf(spawned.root, "first-own")).toBe(skill("first-own", "The first program's."))
     await host.switchProgram(id, second)
@@ -1849,7 +1852,7 @@ describe("the conversation host", () => {
 
   test("a run pinned before programs carried skills takes its program's at its first revive", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Older", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Older", program: fakeProgram })
     await host.rest(id)
     await writer.write((document) => ({ ...document, stations: document.stations.map(station => ({
       ...station, sessions: station.sessions.map(session => {
@@ -1862,7 +1865,7 @@ describe("the conversation host", () => {
     expect(runOf(writer, id).skills).toBeUndefined()
     let handed: unknown
     const source = "---\nname: later-own\ndescription: Read first.\n---\nLater.\n"
-    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { "later-own": source }, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
+    await host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { "later-own": source }, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
     expect(handed).toEqual({ root: join(runOf(writer, id).stateDir!, "tend-skills"), names: ["later-own"] })
     expect(runOf(writer, id).skills).toEqual({ "later-own": createHash("sha256").update(source).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
@@ -1874,7 +1877,7 @@ describe("the conversation host", () => {
     const carried = "---\nname: carried\ndescription: Conversation rule.\n---\nPinned conversation.\n"
     const older = "---\nname: own\ndescription: Program rule.\n---\nFirst attempt.\n"
     const corrected = "---\nname: own\ndescription: Program rule.\n---\nCorrected default.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Legacy retry", program: fakeProgram, skills: { carried } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Legacy retry", program: fakeProgram, skills: { carried } })
     await host.rest(id)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
       ...station, sessions: station.sessions.map(session => {
@@ -1884,7 +1887,7 @@ describe("the conversation host", () => {
       }),
     })) }))
     const recordedLaunch = recordOf(writer, id)!.launch
-    await expect(host.revive(id, { then: "continue", program: {
+    await expect(host.revive(id, { by: "person", then: "continue", program: {
       ...fakeProgram, skills: { own: older }, command: () => { throw new Error("the old default prevented launch") },
     } })).rejects.toThrow(/old default prevented launch/)
     expect(runOf(writer, id).skills).toBeUndefined()
@@ -1893,7 +1896,7 @@ describe("the conversation host", () => {
     expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(older)
     expect(await Bun.file(join(folder, "carried", "SKILL.md")).text()).toBe(carried)
 
-    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { own: corrected } } })
+    await host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { own: corrected } } })
     expect(runOf(writer, id).skills).toEqual({ own: createHash("sha256").update(corrected).digest("hex") })
     expect(recordOf(writer, id)?.launch).toEqual(recordedLaunch)
     expect(await Bun.file(join(folder, "own", "SKILL.md")).text()).toBe(corrected)
@@ -1903,7 +1906,7 @@ describe("the conversation host", () => {
 
   test("a first legacy revive pins empty even when later program declarations gain skills", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Old empty", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Old empty", program: fakeProgram })
     await host.rest(id)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
       ...station, sessions: station.sessions.map(session => {
@@ -1913,12 +1916,12 @@ describe("the conversation host", () => {
         return { ...session, launch: oldLaunch, run: oldRun }
       }),
     })) }))
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(runOf(writer, id).skills).toEqual({})
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
     const later = "---\nname: later\ndescription: New default.\n---\nAdded after migration.\n"
-    await host.revive(id, { then: "continue", program: { ...fakeProgram, skills: { later }, command: input => {
+    await host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, skills: { later }, command: input => {
       if (input.skills !== undefined) throw new Error("A migrated empty run acquired new defaults.")
       return fakeProgram.command(input)
     } } })
@@ -1929,7 +1932,7 @@ describe("the conversation host", () => {
   test("a conversation's skill may not take its program's name", async () => {
     const { host } = await world()
     const source = "---\nname: shared\ndescription: Read first.\n---\nMine.\n"
-    await expect(host.spawnInto("workers", { displayName: "Clash", program: { ...fakeProgram, skills: { shared: source } }, skills: { shared: source } }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Clash", program: { ...fakeProgram, skills: { shared: source } }, skills: { shared: source } }))
       .rejects.toThrow(/the program's own/)
   })
 
@@ -1941,7 +1944,7 @@ describe("the conversation host", () => {
       if (input.skills === undefined || !input.skills.names.includes("own") || !input.skills.names.includes("notes")) throw new Error("Missing instructions.")
       return fakeProgram.command(input)
     } }
-    const { id } = await host.spawnInto("workers", { displayName: "Skill-dependent", program, skills: { notes: carried } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Skill-dependent", program, skills: { notes: carried } })
     const before = recordOf(writer, id)
     const choices = await host.programs(id, [program])
     expect(choices.programs[0]?.available).toBe(true)
@@ -1953,7 +1956,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const source = "---\nname: own\ndescription: Program rule.\n---\nKeep this unchanged.\n"
     for (const condition of ["changed", "missing", "symlink", "hardlink", "exposed-directory", "linked-directory"] as const) {
-      const { id } = await host.spawnInto("workers", { displayName: condition, program: { ...fakeProgram, skills: { own: source } } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: condition, program: { ...fakeProgram, skills: { own: source } } })
       await host.rest(id)
       const before = recordOf(writer, id)!
       const file = join(runOf(writer, id).stateDir!, "tend-skills", "skills", "own", "SKILL.md")
@@ -1973,7 +1976,7 @@ describe("the conversation host", () => {
         renameSync(dirname(file), `${dirname(file)}-aside`)
         symlinkSync(external, dirname(file))
       }
-      await expect(host.revive(id, { then: "continue", program: fakeProgram })).rejects.toThrow(/skill|directory/)
+      await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/skill|directory/)
       expect(recordOf(writer, id)).toEqual(before)
     }
   })
@@ -1981,7 +1984,7 @@ describe("the conversation host", () => {
   test("a recorded skill directory outside the conversation store is never read on revive", async () => {
     const { host, writer } = await world()
     const source = "---\nname: own\ndescription: Program rule.\n---\nOriginal.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Bounded", program: { ...fakeProgram, skills: { own: source } } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Bounded", program: { ...fakeProgram, skills: { own: source } } })
     await host.rest(id)
     const external = fixtureDirectory("tend-skill-untrusted-")
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({
@@ -1990,14 +1993,14 @@ describe("the conversation host", () => {
         : session),
     })) }))
     const before = recordOf(writer, id)
-    await expect(host.revive(id, { then: "continue", program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
+    await expect(host.revive(id, { by: "person", then: "continue", program: fakeProgram })).rejects.toThrow(/outside Tend's conversation store/)
     expect(recordOf(writer, id)).toEqual(before)
   })
 
   test("fork and switch refuse an altered carried source without changing the source run", async () => {
     const { host, writer } = await world()
     const source = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { carried: source } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Source", program: fakeProgram, skills: { carried: source } })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }, PERSON), "You said: fork here")
     const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
     const before = runOf(writer, id)
@@ -2015,7 +2018,7 @@ describe("the conversation host", () => {
       const name = `own-${index}`
       return [name, `---\nname: ${name}\ndescription: Program rule.\n---\nRule.\n`]
     }))
-    await expect(host.spawnInto("workers", {
+    await expect(host.spawnInto("workers", { by: "person",
       displayName: "Too many", program: { ...fakeProgram, skills },
       skills: { carried: "---\nname: carried\ndescription: Conversation rule.\n---\nRule.\n" },
     })).rejects.toThrow(/at most 32/)
@@ -2025,7 +2028,7 @@ describe("the conversation host", () => {
   test("a fork carries the source's skills into its own state", async () => {
     const { host, writer } = await world()
     const source = "---\nname: notes\ndescription: Read first.\n---\nKeep notes.\n"
-    const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { notes: source } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Source", program: fakeProgram, skills: { notes: source } })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }, PERSON), "You said: fork here")
     const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
     const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
@@ -2039,7 +2042,7 @@ describe("the conversation host", () => {
   test("a conversation that names no skills hands its program none", async () => {
     const { host, writer } = await world()
     let handed: unknown = "unset"
-    const { id } = await host.spawnInto("workers", { displayName: "Plain", program: { ...fakeProgram, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Plain", program: { ...fakeProgram, command: (input) => { handed = input.skills; return fakeProgram.command(input) } } })
     expect(handed).toBeUndefined()
     expect(recordOf(writer, id)?.launch).toEqual({ kind: "configured-agent", skills: {} })
     await host.rest(id)
@@ -2047,7 +2050,7 @@ describe("the conversation host", () => {
 
   test("the sent list belongs to the session: a program switch keeps it", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Switcher", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Switcher", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }, PERSON), "You said: typed before")
     await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
     expect(runOf(writer, id).program).toBe("fake-b")
@@ -2058,7 +2061,7 @@ describe("the conversation host", () => {
 
   test("an accepted prompt reads running before its program says a word, and settles with the turn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Silent start", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Silent start", program: fakeProgram })
     await host.prompt(id, { delivery: "queue", message: "stall-silently", recall: null }, PERSON)
     expect(host.transcript(id)?.status).toBe("running")
     await host.abort(id)
@@ -2070,14 +2073,14 @@ describe("the conversation host", () => {
   test("an accepted prompt is stamped with the clock's instant; a refused prompt is not", async () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const accepted = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
-    const { id } = await accepted.host.spawnInto("workers", { displayName: "Stamped", program: fakeProgram })
+    const { id } = await accepted.host.spawnInto("workers", { by: "person", displayName: "Stamped", program: fakeProgram })
     await accepted.host.prompt(id, { delivery: "queue", message: "stamp me", recall: null }, PERSON)
     await until(() => recordOf(accepted.writer, id)?.lastPromptAt === new Date(stampClock.now()).toISOString() ? true : undefined, "the prompt stamp")
 
     const refuseClock = testClock({ startsAt: 1_700_000_000_000 })
     const refusing = handDrivenPiChild(command => command === "prompt")
     const denied = await world({ spawnProcess: () => refusing.process as never, hostTimers: refuseClock.timers, hostClock: refuseClock })
-    const { id: refusedId } = await denied.host.spawnInto("workers", { displayName: "Refused", program: fakeProgram })
+    const { id: refusedId } = await denied.host.spawnInto("workers", { by: "person", displayName: "Refused", program: fakeProgram })
     await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "do not stamp", recall: null }, PERSON)).rejects.toThrow(/refused the command/)
     expect(recordOf(denied.writer, refusedId)?.lastPromptAt).toBeUndefined()
   })
@@ -2085,7 +2088,7 @@ describe("the conversation host", () => {
   test("mail spoken into a conversation is not the person's prompt: no prompt stamp, no recall history", async () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
-    const { id } = await host.spawnInto("workers", { displayName: "Mailed", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Mailed", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue"), "review the PR")
     expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
     expect(host.transcript(id)?.sent).toEqual([])
@@ -2097,7 +2100,7 @@ describe("the conversation host", () => {
 
   test("framed mail waiting for a turn to end carries its letters in the queue", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Busy", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Busy", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station workers · message 4\nPR #12 is green.`
@@ -2114,7 +2117,7 @@ describe("the conversation host", () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
     const brief = "Fix PR #12 at head 4f3a.\nUse the pr-fix-agent skill."
-    const { id } = await host.spawnInto("workers", { displayName: "Fixer", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Fixer", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
     await until(() => said(host, id).includes("You said: Fix PR #12") && host.transcript(id)?.status === "idle" ? true : undefined, "the brief's turn")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
     const rows = host.transcript(id)!.items.filter(row => row.item.role === "user")
@@ -2132,7 +2135,7 @@ describe("the conversation host", () => {
 
   test("the same words from a station and from the person are each their own turn, live and read again", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Pusher", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Pusher", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: "Push it." }, PERSON), "Push it.")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "Push it.")
@@ -2146,7 +2149,7 @@ describe("the conversation host", () => {
   test("a fork carries who said each row it copies", async () => {
     const { host, writer } = await world()
     const brief = "Fix PR #12 at head 4f3a."
-    const { id } = await host.spawnInto("workers", { displayName: "Brancher", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Brancher", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("workers") } })
     await until(() => said(host, id).includes("You said: Fix PR #12") && host.transcript(id)?.status === "idle" ? true : undefined, "the brief's turn")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: "second attempt", message: "second attempt" }, PERSON), "You said: second attempt")
     const point = host.transcript(id)!.items.find(row => row.item.role === "user" && JSON.stringify(row.item).includes("second attempt"))!
@@ -2160,7 +2163,7 @@ describe("the conversation host", () => {
 
   test("a station's prompt waiting for the turn to end is the station's, and withdraw leaves it queued", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Station waits", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Station waits", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
     await host.prompt(id, { recall: null, message: "Rebase onto main.", delivery: "queue" }, spokenByStation("prs"))
@@ -2174,7 +2177,7 @@ describe("the conversation host", () => {
 
   test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Switched reviewer", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Switched reviewer", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }, PERSON), "You said: typed before")
     await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
     await settledTurn(host, writer, id, () => host.deliverMail(id, "review the PR", "queue"), "review the PR")
@@ -2298,7 +2301,7 @@ describe("the conversation host", () => {
 
   test("a dialog is waiting on the board; the answer takes it back", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Asker",
       program: fakeProgram,
       prompt: { message: "ask me something", voice: PERSON },
@@ -2334,7 +2337,7 @@ describe("the conversation host", () => {
 
   test("a setStatus line rides the summary as the agent's hand (S9)", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Narrator",
       program: fakeProgram,
       prompt: { message: "narrate your work", voice: PERSON },
@@ -2352,7 +2355,7 @@ describe("the conversation host", () => {
 
   test("a spawn's link lands in the record's own commit, and leaves with a child that never stood", async () => {
     const { host, writer } = await world()
-    const { id: planner } = await host.spawnInto("workers", {
+    const { id: planner } = await host.spawnInto("workers", { by: "person",
       displayName: "Planner",
       program: fakeProgram,
     })
@@ -2381,7 +2384,7 @@ describe("the conversation host", () => {
       return run.boards?.plan
     }
     const before = writer.current().revision
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Worker",
       program: fakeProgram,
       link: { session: planner, board: "plan", shape: "w" },
@@ -2395,7 +2398,7 @@ describe("the conversation host", () => {
     expect("link" in (boardOf()?.shapes[0] ?? {})).toBe(false)
 
     await expect(
-      host.spawnInto("workers", {
+      host.spawnInto("workers", { by: "person",
         displayName: "Stillborn",
         program: { id: "nope", effort: { kind: "none" }, transport: piTransport(), command: () => ({ executable: "/nonexistent/tend-no-such-agent", args: [] }) },
         link: { session: planner, board: "plan", shape: "w" },
@@ -2409,7 +2412,7 @@ describe("the conversation host", () => {
 
   test("permanent archived deletion removes the state directory and uploaded attachments", async () => {
     const { host, writer, files } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Erase fully",
       program: fakeProgram,
     })
@@ -2470,7 +2473,7 @@ describe("the conversation host", () => {
       children.push(child)
       return child
     } })
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Upgraded",
       program: fakeProgram,
       prompt: { message: "still here?", voice: PERSON },
@@ -2496,7 +2499,7 @@ describe("the conversation host", () => {
     if (resting?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(resting.run.summary.status).toBe("exited")
     expect(resting.run.restedByDaemon).toBe(true)
-    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     await until(
       () => (recordOf(rebooted.writer, id)?.alive === true ? true : undefined),
       "the revive",
@@ -2509,7 +2512,7 @@ describe("the conversation host", () => {
 
   test("a daemon restart rests every conversation; revive resumes it whole", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Survivor",
       program: fakeProgram,
       prompt: { message: "remember this line", voice: PERSON },
@@ -2542,10 +2545,10 @@ describe("the conversation host", () => {
     expect(restingRows.some((row) => row.cursor !== undefined)).toBe(true)
     expect(restingRows.find((row) => row.item.role === "user")?.item.parts).toEqual([{ kind: "text", text: "remember this line" }])
 
-    await expect(rebooted.host.revive(id, { then: "continue" })).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
+    await expect(rebooted.host.revive(id, { by: "person", then: "continue" })).rejects.toThrow(/unavailable; restore its station\/adapter to resume/)
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
     expect(recordOf(rebooted.writer, id)?.inputRevision ?? 0).toBe(resting.inputRevision ?? 0)
-    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     const revived = recordOf(rebooted.writer, id)
     expect(revived?.alive).toBe(true)
     expect(revived?.inputRevision).toBe((resting.inputRevision ?? 0) + 1)
@@ -2578,14 +2581,14 @@ describe("the conversation host", () => {
 
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("written by the old daemon")
 
-    await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id, { then: "continue" })
+    await host.spawnInto("workers", { by: "person", displayName: "Primer", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue" })
     expect(runOf(writer, id).sessionFile).toBe(sessionFile)
     expect(runOf(writer, id).stateDir).toBeUndefined()
     expect(said(host, id)).toContain("written by the old daemon")
     await host.rest(id)
 
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     const migrated = runOf(writer, id)
     expect(migrated.stateDir).toBe(join(conversations, id))
     expect(migrated).not.toHaveProperty("sessionFile")
@@ -2613,11 +2616,11 @@ describe("the conversation host", () => {
     }
     await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [old] } : station) }))
     const program = piProgram("pi")
-    await host.spawnInto("workers", { displayName: "Transport primer", program })
-    await expect(host.revive(id, { then: "continue" })).rejects.toThrow(/not installed|not found|requires/)
+    await host.spawnInto("workers", { by: "person", displayName: "Transport primer", program })
+    await expect(host.revive(id, { by: "person", then: "continue" })).rejects.toThrow(/not installed|not found|requires/)
     expect(runOf(writer, id).summary.epoch).toBe(7)
     expect(recordOf(writer, id)?.alive).toBe(false)
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(runOf(writer, id).summary.epoch).toBe(8)
     expect(recordOf(writer, id)?.alive).toBe(true)
     expect(said(host, id)).toContain("saved earlier turn")
@@ -2629,7 +2632,7 @@ describe("the conversation host", () => {
 
   test("a spawn wears its model and thinking level, and every revive re-wears them", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Dressed",
       program: fakeProgram,
       prompt: { message: "hello", voice: PERSON },
@@ -2654,18 +2657,18 @@ describe("the conversation host", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(summarizeConversation(rebooted.host.transcript(id)!)).toMatchObject({ model: "fancy", thinkingLevel: "low" })
   })
 
   test("the daemon's mark: stamped when the daemon rests a child, left off an already-resting record, cleared by the attempt to revive", async () => {
     const { host, writer, directory } = await world()
-    const { id: survivor } = await host.spawnInto("workers", {
+    const { id: survivor } = await host.spawnInto("workers", { by: "person",
       displayName: "Survivor",
       program: fakeProgram,
       prompt: { message: "hello", voice: PERSON },
     })
-    const { id: sleeper } = await host.spawnInto("workers", {
+    const { id: sleeper } = await host.spawnInto("workers", { by: "person",
       displayName: "Sleeper",
       program: fakeProgram,
       prompt: { message: "hello", voice: PERSON },
@@ -2684,7 +2687,7 @@ describe("the conversation host", () => {
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBe(true)
     expect(runOf(rebooted.writer, sleeper).restedByDaemon).toBeUndefined()
 
-    await rebooted.host.revive(survivor, { then: "continue", program: fakeProgram })
+    await rebooted.host.revive(survivor, { by: "person", then: "continue", program: fakeProgram })
     expect(runOf(rebooted.writer, survivor).restedByDaemon).toBeUndefined()
     expect(recordOf(rebooted.writer, survivor)?.alive).toBe(true)
     await rebooted.host.rest(survivor)
@@ -2700,9 +2703,9 @@ describe("the conversation host", () => {
         conditions: [], sessions: [],
       }],
     }))
-    const { id: worker } = await host.spawnInto("workers", { displayName: "Worker", program: fakeProgram })
-    const { id: reviewer } = await host.spawnInto("prs", { displayName: "Reviewer", program: fakeProgram })
-    const { id: resting } = await host.spawnInto("prs", { displayName: "Resting", program: fakeProgram })
+    const { id: worker } = await host.spawnInto("workers", { by: "person", displayName: "Worker", program: fakeProgram })
+    const { id: reviewer } = await host.spawnInto("prs", { by: "person", displayName: "Reviewer", program: fakeProgram })
+    const { id: resting } = await host.spawnInto("prs", { by: "person", displayName: "Resting", program: fakeProgram })
     await host.rest(resting)
     await host.stop()
     expect(runOf(writer, worker).restedByDaemon).toBe(true)
@@ -2717,7 +2720,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [], failed: [] })
@@ -2731,8 +2734,8 @@ describe("the conversation host", () => {
 
   test("an active turn is recorded as interrupted and continues at boot, while an idle agent stays released", async () => {
     const { host, writer, directory } = await world()
-    const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
-    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    const { id: idle } = await host.spawnInto("workers", { by: "person", displayName: "Idle", program: fakeProgram })
+    const { id: active } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
@@ -2744,7 +2747,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     await reviveRestedByDaemon({
       document: rebooted.writer.current(), machineId: "local",
-      revive: id => rebooted.host.revive(id, { then: "continue", program: fakeProgram }),
+      revive: id => rebooted.host.revive(id, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(runOf(rebooted.writer, idle).interruptedTurn).toBeUndefined()
@@ -2756,7 +2759,7 @@ describe("the conversation host", () => {
 
   test("the person's words wake an interrupted conversation as its next turn, never the continue instruction", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     expect(runOf(writer, id).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
@@ -2765,7 +2768,7 @@ describe("the conversation host", () => {
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "words", program: fakeProgram })
+    await rebooted.host.revive(id, { by: "person", then: "words", program: fakeProgram })
     expect(runOf(rebooted.writer, id).interruptedTurn).toMatchObject({ kind: "shutdown" })
     await rebooted.host.prompt(id, { delivery: "queue", recall: "look at the failing test instead", message: "look at the failing test instead" }, PERSON)
     await until(() => said(rebooted.host, id).includes("You said: look at the failing test instead") ? true : undefined, "his words answered")
@@ -2775,7 +2778,7 @@ describe("the conversation host", () => {
 
   test("an interrupted turn whose revive a second stop cut short still continues at the next boot", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     await writer.close()
@@ -2786,7 +2789,7 @@ describe("the conversation host", () => {
     await first.host.bootReconcile()
     const cut = await reviveRestedByDaemon({
       document: first.writer.current(), machineId: "local",
-      revive: revived => first.host.revive(revived, { then: "continue", program: unrunnable }),
+      revive: revived => first.host.revive(revived, { by: "person", then: "continue", program: unrunnable }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
       report: () => {},
     })
@@ -2799,7 +2802,7 @@ describe("the conversation host", () => {
     await second.host.bootReconcile()
     const swept = await reviveRestedByDaemon({
       document: second.writer.current(), machineId: "local",
-      revive: revived => second.host.revive(revived, { then: "continue", program: fakeProgram }),
+      revive: revived => second.host.revive(revived, { by: "person", then: "continue", program: fakeProgram }),
       stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [id], failed: [] })
@@ -2809,7 +2812,7 @@ describe("the conversation host", () => {
 
   test("an interrupted turn woken without words compacts first, then continues the interrupted work", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     await writer.close()
@@ -2817,7 +2820,7 @@ describe("the conversation host", () => {
 
     const next = await rebootedWorld(directory)
     await next.host.bootReconcile()
-    await next.host.revive(id, { then: "words", program: fakeProgram })
+    await next.host.revive(id, { by: "person", then: "words", program: fakeProgram })
     expect(said(next.host, id)).not.toContain("Continue the interrupted work.")
     await next.host.configure(id, { setting: "compact", value: null })
     await next.host.continueInterruptedTurn(id)
@@ -2832,7 +2835,7 @@ describe("the conversation host", () => {
 
   test("continuing an interrupted turn does nothing for a conversation that carries none", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Quiet", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Quiet", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
     await until(() => (rows(host, id) >= 2 ? true : undefined), "the settle")
     const before = said(host, id)
     await host.continueInterruptedTurn(id)
@@ -2841,7 +2844,7 @@ describe("the conversation host", () => {
 
   test("local boot reconciliation leaves a remote machine's live record for its own daemon", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Local", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Local", program: fakeProgram })
     const local = recordOf(writer, id)!
     await writer.write(document => ({
       ...document,
@@ -2858,7 +2861,7 @@ describe("the conversation host", () => {
 
   test("configuring a resting conversation dresses the next revive", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Redressed",
       program: fakeProgram,
       prompt: { message: "hello", voice: PERSON },
@@ -2876,14 +2879,14 @@ describe("the conversation host", () => {
       /resting/,
     )
 
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(summarizeConversation(host.transcript(id)!).model).toBe("later")
   })
 
   test("compaction is the program's own busy word until the program finishes it", async () => {
     const { host, writer } = await world()
     const release = join(fixtureDirectory("tend-compact-release-"), "release")
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Long station",
       program: heldCompactProgram(release),
       prompt: { message: "hello", voice: PERSON },
@@ -2956,7 +2959,7 @@ describe("the conversation host", () => {
 
   test("daemon stop cancels compaction instead of waiting for its model timeout", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Long station",
       program: longCompactProgram,
       prompt: { message: "hello", voice: PERSON },
@@ -2978,7 +2981,7 @@ describe("the conversation host", () => {
   test("a spawn whose model the agent refuses did not happen", async () => {
     const { host, writer } = await world()
     await expect(
-      host.spawnInto("workers", {
+      host.spawnInto("workers", { by: "person",
         displayName: "Refused",
         program: fakeProgram,
         prompt: { message: "hello", voice: PERSON },
@@ -2992,7 +2995,7 @@ describe("the conversation host", () => {
 
   test("a child dying on its own rests the record with its exit note", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Doomed",
       program: fakeProgram,
     })
@@ -3011,7 +3014,7 @@ describe("the conversation host", () => {
 
   test("subscribers get hello, snapshot, then Tend's events as progress; the settle re-snapshots", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Watched",
       program: fakeProgram,
     })
@@ -3048,7 +3051,7 @@ describe("the conversation host", () => {
       command: () => ({ executable: PRESENT, args: [] }),
     }
     const lines: ConversationStreamLine[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Painting", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Painting", program })
     host.subscribe(id, (line) => lines.push(line))
     await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" }, PERSON)
 
@@ -3090,7 +3093,7 @@ describe("the conversation host", () => {
       command: () => ({ executable: PRESENT, args: [] }),
     }
     const lines: ConversationStreamLine[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Exiting", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Exiting", program })
     host.subscribe(id, (line) => lines.push(line))
     await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" }, PERSON)
     const progress = (): Array<Extract<ConversationStreamLine, { type: "progress" }>> =>
@@ -3112,7 +3115,7 @@ describe("the conversation host", () => {
 
   test("mail lands as a turn when the agent has settled, and through the program's own queue mid-turn", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Mailbox", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Mailbox", program: fakeProgram })
     await host.deliverMail(id, "a settled word", "queue")
     await until(() => said(host, id).includes("You said: a settled word") ? true : undefined, "mail as a turn")
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
@@ -3125,7 +3128,7 @@ describe("the conversation host", () => {
 
   test("mail asked to steer lands in the running turn through the program's own steer", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Steered", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Steered", program: fakeProgram })
     expect(host.canSteer(id)).toBe(true)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
@@ -3144,7 +3147,7 @@ describe("the conversation host", () => {
         return child
       },
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Brancher", program: fakeProgram, prompt: { message: "first attempt", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Brancher", program: fakeProgram, prompt: { message: "first attempt", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "idle" && said(host, id).includes("You said: first attempt") ? true : undefined, "the first settle")
     const point = await until(
       () => said(host, id).includes("You said: first attempt")
@@ -3190,7 +3193,7 @@ describe("the conversation host", () => {
 
   test("a pi from before get_entries describes itself and then refuses the history probe: it does not speak the transport, and never stands", async () => {
     const { host, writer } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Old", program: piProgram("fake-pi-old", "--old") }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("history" refused: unknown command: get_entries\)\.$/)
     expect(writer.current().stations.flatMap(station => station.sessions)).toEqual([])
   })
@@ -3206,7 +3209,7 @@ describe("the second program through the same host", () => {
 
   test("spawns, prompts, asks, is answered, is configured, and its exit carries its last words", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Fake agent", program, prompt: { message: "hello fake", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Fake agent", program, prompt: { message: "hello fake", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello fake") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the fake settle")
     expect(runOf(writer, id).stateDir).toBe(join(directory, "conversations", id))
     expect(await Bun.file(join(directory, "conversations", id, "fake-agent.jsonl")).exists()).toBe(true)
@@ -3253,7 +3256,7 @@ describe("the second program through the same host", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello fake")
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(said(host, id)).toContain("You said: hello fake")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornMode = await until(
@@ -3273,7 +3276,7 @@ describe("the second program through the same host", () => {
 
   test("a steer asked of a program that cannot steer is held until its turn ends", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Unsteerable", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Unsteerable", program })
     expect(host.canSteer(id)).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
@@ -3286,7 +3289,7 @@ describe("the second program through the same host", () => {
 
   test("a program that takes nothing mid-turn has Tend hold prompts and mail, in order, and the turn's end delivers each voice as its own turn", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     expect(host.canSteer(id)).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
@@ -3310,13 +3313,13 @@ describe("the second program through the same host", () => {
 
   test("prompts held for a turn that never ends go when the conversation rests", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Rested", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Rested", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the endless turn")
     await host.prompt(id, { delivery: "queue", recall: null, message: "never heard" }, PERSON)
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "never heard" }])
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
+    await host.revive(id, { by: "person", then: "continue", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the revived conversation")
     expect(host.transcript(id)?.queue).toEqual([])
     expect(said(host, id)).not.toContain("You said: never heard")
@@ -3353,7 +3356,7 @@ describe("the second program through the same host", () => {
 
   test("a program that refuses the probe never stands, and one that never acknowledges is refused at the probe", async () => {
     const { host, writer } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Old", program: fakeAgent({ executable: process.execPath, args: ["--old"] }) }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Old", program: fakeAgent({ executable: process.execPath, args: ["--old"] }) }))
       .rejects.toThrow(/does not speak the transport Tend requires \("describe" refused: This fake agent predates who\.\)/)
     expect(writer.current().stations[0]?.sessions).toEqual([])
   })
@@ -3362,7 +3365,7 @@ describe("the second program through the same host", () => {
 describe("program availability through the host", () => {
   test("reads every peer against the record's launch, with no child and no write", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Chooser", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Chooser", program: fakeProgram })
     await host.rest(id)
     const bin = join(directory, "provider-bin")
     mkdirSync(bin, { recursive: true })
@@ -3398,7 +3401,7 @@ describe("program availability through the host", () => {
 
   test("a present peer's status command runs through the bounded runner with its own launch environment and no Tend credential; its answer is the row's state (C8)", async () => {
     const { host, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Signed", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Signed", program: fakeProgram })
     await host.rest(id)
     const bin = join(directory, "status-bin")
     mkdirSync(bin, { recursive: true })
@@ -3470,7 +3473,7 @@ describe("program availability through the host", () => {
 
   test("a record whose program left the catalog names it without inventing a row", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Orphan", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Orphan", program: fakeProgram })
     await host.rest(id)
     const answer = await host.programs(id, [
       { id: "other", label: "Other", effort: { kind: "none" }, transport: fakeProgram.transport, command: () => ({ executable: "sh", args: [] }) },
@@ -3482,7 +3485,7 @@ describe("program availability through the host", () => {
   test("an adapter shim never stands for a present program; the inherited upstream decides", async () => {
     const upstream = fixtureDirectory("tend-provider-upstream-")
     const { host, directory } = await world({ adapterBin: true, inheritedPath: `${dirname(process.execPath)}:${upstream}` })
-    const { id } = await host.spawnInto("workers", { displayName: "Shim", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Shim", program: fakeProgram })
     await host.rest(id)
     const shim = join(directory, "adapter-bin")
     mkdirSync(shim, { recursive: true })
@@ -3507,7 +3510,7 @@ describe("program availability through the host", () => {
 
   test("a relative derived PATH is refused by the production policy before presence is judged", async () => {
     const { host } = await world({ adapterBin: true })
-    const { id } = await host.spawnInto("workers", { displayName: "Relative", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Relative", program: fakeProgram })
     await host.rest(id)
     const peer: AgentProgram = {
       id: "relative",
@@ -3547,7 +3550,7 @@ describe("an ask the permission gate answers", () => {
       gated: (door) => door === "gated-pi",
       judgeCall: async (_sessionId, door, call) => { judged.push({ door, call }); return { verdict: "refused", reason: "Not asked.", text: "PERMISSION_DENIED\nCall: bash make clean-all\nReason: Not asked.", stopsTurn: false } },
     } })
-    const { id } = await host.spawnInto("workers", { displayName: "Gated", program: gatedProgram("gated-pi") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Gated", program: gatedProgram("gated-pi") })
     child.speak(askFrame("ask-gated"))
     await until(() => child.written.some((frame) => frame.type === "extension_ui_response") && child.written.some((frame) => JSON.stringify(frame).includes("PERMISSION_DENIED")) ? true : undefined, "the gate's answer and words")
     expect(judged).toEqual([{ door: "gated-pi", call: { kind: "shell", tool: "bash", subject: "make clean-all" } }])
@@ -3558,7 +3561,7 @@ describe("an ask the permission gate answers", () => {
   test("the same ask from a program the policy leaves open stays the person's", async () => {
     const child = controlledPiChild()
     const { host } = await world({ spawnProcess: () => child.process, gate: { gated: () => false, judgeCall: async () => { throw new Error("never asked") } } })
-    const { id } = await host.spawnInto("workers", { displayName: "Open", program: gatedProgram("open-pi") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Open", program: gatedProgram("open-pi") })
     child.speak(askFrame("ask-open"))
     await until(() => host.transcript(id)?.pendingRequests.some((ask) => ask.requestId === "ask-open") ? true : undefined, "the person's ask")
   })
@@ -3567,7 +3570,7 @@ describe("an ask the permission gate answers", () => {
 describe("an answer's acknowledgement", () => {
   const spawnAsk = async (id: string, child: ReturnType<typeof controlledPiChild>, requestId: string) => {
     const { host, writer } = await world({ spawnProcess: () => child.process })
-    const { id: sessionId } = await host.spawnInto("workers", { displayName: id, program: controlledProgram(id) })
+    const { id: sessionId } = await host.spawnInto("workers", { by: "person", displayName: id, program: controlledProgram(id) })
     child.speak(askFrame(requestId))
     await until(() => host.transcript(sessionId)?.pendingRequests.some(ask => ask.requestId === requestId) ? true : undefined, "the pending ask")
     return { host, writer, sessionId }
@@ -3611,7 +3614,7 @@ describe("an answer's acknowledgement", () => {
     const second = controlledPiChild()
     let spawned = 0
     const { host, writer } = await world({ spawnProcess: () => (spawned += 1) === 1 ? first.process : second.process })
-    const { id } = await host.spawnInto("workers", { displayName: "Fenced", program: immediateAckProgram("fenced") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Fenced", program: immediateAckProgram("fenced") })
     first.speak(askFrame("ask-1"))
     await until(() => host.transcript(id)?.pendingRequests.some(ask => ask.requestId === "ask-1") ? true : undefined, "the pending ask")
     const lines: ConversationStreamLine[] = []
@@ -3623,7 +3626,7 @@ describe("an answer's acknowledgement", () => {
     const snapshots = lines.filter((line): line is Extract<ConversationStreamLine, { type: "snapshot" }> => line.type === "snapshot")
     expect(snapshots.at(-1)).toMatchObject({ state: { status: "exited", exit: null } })
     expect(runOf(writer, id).summary.epoch).toBe(1)
-    await host.revive(id, { then: "continue", program: immediateAckProgram("fenced") })
+    await host.revive(id, { by: "person", then: "continue", program: immediateAckProgram("fenced") })
     expect(host.transcript(id)?.epoch).toBe(2)
     second.speak(askFrame("ask-2"))
     await until(() => host.transcript(id)?.pendingRequests.some(ask => ask.requestId === "ask-2") ? true : undefined, "the revived ask")
@@ -3642,7 +3645,7 @@ describe("conversation scope ownership", () => {
   test.each(["host stop", "root close"] as const)("subscription churn retires cancelled listeners while standing listeners follow revive epochs through %s", async retirement => {
     const { host, runtime, owner } = await world()
     expect(owner.activeChildren).toBeGreaterThan(0)
-    const { id } = await host.spawnInto("workers", { displayName: "Subscriptions", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Subscriptions", program: fakeProgram })
     const cancelled: string[] = []
     for (let iteration = 0; iteration < 20; iteration += 1) {
       const unsubscribe = host.subscribe(id, line => cancelled.push(line.type))
@@ -3653,7 +3656,7 @@ describe("conversation scope ownership", () => {
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, line => lines.push(line))
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(lines.filter(line => line.type === "hello")).toEqual([{ type: "hello", epoch: 1 }, { type: "hello", epoch: 2 }])
     expect(cancelled).toHaveLength(greetings)
     if (retirement === "host stop") await host.stop()
@@ -3665,7 +3668,7 @@ describe("conversation scope ownership", () => {
   test("root shutdown joins an unadopted probe and rolls back its published record", async () => {
     const { host, writer, runtime, directory } = await world()
     const control = fixtureDirectory("tend-conversation-pending-")
-    const pending = host.spawnInto("workers", { displayName: "Pending probe", program: program(control, "--hold-probe") })
+    const pending = host.spawnInto("workers", { by: "person", displayName: "Pending probe", program: program(control, "--hold-probe") })
     void pending.catch(() => {})
     const pid = Number(await waitFile(join(control, "pid")))
     await waitFile(join(control, "held"))
@@ -3687,8 +3690,8 @@ describe("conversation scope ownership", () => {
       return children.length === 1 ? { stdin: child.stdin, stdout: child.stdout, stderr: child.stderr,
         kill: signal => child.kill(signal), exited: child.exited.then(() => { throw failure }) } : child
     } })
-    const first = await host.spawnInto("workers", { displayName: "Uncertain custody", program: fakeProgram })
-    await host.spawnInto("workers", { displayName: "Other child", program: fakeProgram })
+    const first = await host.spawnInto("workers", { by: "person", displayName: "Uncertain custody", program: fakeProgram })
+    await host.spawnInto("workers", { by: "person", displayName: "Other child", program: fakeProgram })
     const flatten = (error: unknown): unknown[] => error instanceof AggregateError ? error.errors.flatMap(flatten) : [error]
     expect(flatten(await host.stop().catch(error => error))).toEqual([failure])
     expect(flatten(await runtime.dispose().catch(error => error))).toEqual([failure])
@@ -3705,11 +3708,11 @@ describe("conversation scope ownership", () => {
   test("per-session FIFO leaves other sessions and abort outside the held control gate", async () => {
     const { host, writer } = await world()
     const control = fixtureDirectory("tend-conversation-fifo-")
-    const { id } = await host.spawnInto("workers", { displayName: "Held control", program: program(control, "--hold-compact") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Held control", program: program(control, "--hold-compact") })
     const compact = host.configure(id, { setting: "compact", value: null })
     await waitFile(join(control, "held"))
     const first = host.draft(id, "first"), second = host.draft(id, "second")
-    const other = await host.spawnInto("workers", { displayName: "Independent", program: fakeProgram })
+    const other = await host.spawnInto("workers", { by: "person", displayName: "Independent", program: fakeProgram })
     expect(other.id).not.toBe(id)
     await host.abort(id)
     await Promise.all([compact, first, second])
@@ -3737,7 +3740,7 @@ describe("conversation scope ownership", () => {
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
-    const { id } = await host.spawnInto("workers", { displayName: "Queued configuration", program: agent })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Queued configuration", program: agent })
     let revoked = false
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
@@ -3782,7 +3785,7 @@ describe("conversation scope ownership", () => {
     await writer.write(document => ({ ...document, stations: [...document.stations, {
       ...document.stations[0]!, id: "destination", title: "Destination", sessions: [],
     }] }))
-    const { id } = await host.spawnInto("workers", { displayName: "Admitted configuration", program: agent })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Admitted configuration", program: agent })
     let revoked = false
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "workers", writer,
       sessionVerbs: lease => sessions.verbsFor("workers", lease), revoked: () => revoked })
@@ -3801,7 +3804,7 @@ describe("conversation scope ownership", () => {
 
   test("shutdown refuses queued controls and joins the active compaction before resting", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Closing control", program: longCompactProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Closing control", program: longCompactProgram })
     const compact = host.configure(id, { setting: "compact", value: null })
     void compact.catch(() => {})
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "compaction")
@@ -3819,7 +3822,7 @@ describe("conversation scope ownership", () => {
   test("a compaction refresh cannot erase the next turn while its facts are in flight", async () => {
     const { host } = await world()
     const control = fixtureDirectory("tend-compaction-race-")
-    const { id } = await host.spawnInto("workers", { displayName: "Compaction race", program: program(control, "--compaction-race") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Compaction race", program: program(control, "--compaction-race") })
     await host.prompt(id, { delivery: "queue", recall: null, message: "compact then send" }, PERSON)
     await until(() => said(host, id).includes("new turn after compaction") ? true : undefined, "new prompt")
     await Bun.write(join(control, "release"), "release")
@@ -3832,7 +3835,7 @@ describe("conversation scope ownership", () => {
   test("a late reconciliation cannot replace the newer whole transcript", async () => {
     const { host } = await world()
     const control = fixtureDirectory("tend-conversation-reconcile-")
-    const { id } = await host.spawnInto("workers", { displayName: "Reconcile order", program: program(control, "--ordered-reconcile") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Reconcile order", program: program(control, "--ordered-reconcile") })
     await host.prompt(id, { delivery: "queue", recall: null, message: "double-settle" }, PERSON)
     await waitFile(join(control, "held"))
     await until(() => said(host, id).includes("read-4") ? true : undefined, "newer reconcile")
@@ -3927,7 +3930,7 @@ describe("the startup window between a transport's probe and the host's first su
       onLaunch: (stateDir) => { spawnedId = stateDir.slice(stateDir.lastIndexOf("/") + 1) },
       onProbe: () => child.scheduleFlood(),
     })
-    const rejected = await host.spawnInto("workers", { displayName: "Overflowing", program }).then(() => undefined, (error: unknown) => error)
+    const rejected = await host.spawnInto("workers", { by: "person", displayName: "Overflowing", program }).then(() => undefined, (error: unknown) => error)
     expect(rejected).toBeInstanceOf(ReplayRefusal)
     expect((rejected as Error).message).toMatch(/256-byte bound/)
     const id = spawnedId!
@@ -3950,7 +3953,7 @@ describe("the startup window between a transport's probe and the host's first su
         return Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe", detached: true })
       },
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Resting", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Resting", program: fakeProgram })
     await host.draft(id, "an unfinished thought")
     await host.rest(id)
     const stateDir = runOf(writer, id).stateDir!
@@ -3958,7 +3961,7 @@ describe("the startup window between a transport's probe and the host's first su
     const lines: ConversationStreamLine[] = []
     host.subscribe(id, (line) => lines.push(line))
     const program = floodingProgram("fake-pi", { onProbe: () => floodChild.scheduleFlood() })
-    const rejected = await host.revive(id, { then: "continue", program }).then(() => undefined, (error: unknown) => error)
+    const rejected = await host.revive(id, { by: "person", then: "continue", program }).then(() => undefined, (error: unknown) => error)
     expect(rejected).toBeInstanceOf(ReplayRefusal)
     expect((rejected as Error).message).toMatch(/8192-byte bound/)
     expect(recordOf(writer, id)?.alive).toBe(false)
@@ -3976,7 +3979,7 @@ describe("the startup window between a transport's probe and the host's first su
     const child = floodingChild()
     const { host, writer, runtime, directory } = await world({ replayBudget: { maxBytes: 256 }, spawnProcess: () => child.process })
     const program = floodingProgram("flood", { onProbe: () => child.scheduleFlood(), onFloodEnd: () => child.failExit() })
-    const rejected = await host.spawnInto("workers", { displayName: "Doomed cleanup", program }).then(() => undefined, (error: unknown) => error)
+    const rejected = await host.spawnInto("workers", { by: "person", displayName: "Doomed cleanup", program }).then(() => undefined, (error: unknown) => error)
     expect(rejected).toBeInstanceOf(AggregateError)
     const failures = (rejected as AggregateError).errors
     expect(failures.some((error) => error instanceof ReplayRefusal)).toBe(true)
@@ -4108,7 +4111,7 @@ describe("a live history read under one overall deadline", () => {
 
   const lane = async (child: ReturnType<typeof historyChild>, clock: HostClock, report?: Report) => {
     const { host, runtime, owner, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock, ...(report === undefined ? {} : { report }) })
-    const { id } = await host.spawnInto("workers", { displayName: "History", program: historyProgram() })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "History", program: historyProgram() })
     return { host, runtime, owner, writer, id }
   }
 
@@ -4291,7 +4294,7 @@ describe("a live history read under one overall deadline", () => {
         return Bun.spawn([input.executable, ...input.args], { cwd: input.cwd, env: input.env, stdin: "pipe", stdout: "pipe", stderr: "pipe" })
       },
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Past the bound", program: historyProgram() })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Past the bound", program: historyProgram() })
     return { host, runtime, owner, writer, id }
   }
 
@@ -4432,7 +4435,7 @@ describe("a live history read under one overall deadline", () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const child = historyChild({ items: [] }, false)
     const { host, writer } = await world({ spawnProcess: () => child.process, hostTimers: clock.timers, hostClock: clock })
-    const attempt = host.spawnInto("workers", { displayName: "History", program: historyProgram() })
+    const attempt = host.spawnInto("workers", { by: "person", displayName: "History", program: historyProgram() })
     void attempt.catch(() => {})
     await until(() => child.history.length >= 1 ? true : undefined, "the seed history request")
     await clock.advance(30_000)
@@ -4443,7 +4446,7 @@ describe("a live history read under one overall deadline", () => {
 
 test.each(["success", "fail", "abort"])("extension-triggered compaction publishes its %s lifecycle without a compact RPC", async (outcome) => {
   const { host } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Extension compaction", program: fakeProgram, prompt: { message: "prior context", voice: PERSON } })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Extension compaction", program: fakeProgram, prompt: { message: "prior context", voice: PERSON } })
   await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
   await host.prompt(id, { delivery: "queue", recall: null, message: `extension compact:${outcome}` }, PERSON)
   await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "extension compaction start")
@@ -4499,7 +4502,7 @@ describe("configured agent launch storage", () => {
         },
       }
       const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
-      const { id } = await host.spawnInto("workers", { displayName: "Secret keeper", program, env: { SELECTED: "authored" } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Secret keeper", program, env: { SELECTED: "authored" } })
 
       expect(launches[0]!.env!.PROVIDER_API_KEY).toBe(secret)
       expect(launches[0]!.args).toContain(secret)
@@ -4529,7 +4532,7 @@ describe("configured agent launch storage", () => {
           return fakeProgram.command(input)
         },
       }
-      const pending = host.spawnInto("workers", { displayName: "Snapshot", program })
+      const pending = host.spawnInto("workers", { by: "person", displayName: "Snapshot", program })
       TEST_ENVIRONMENT.TEND_SNAPSHOT = "mutated-after-call"
       const { id } = await pending
       expect(launches[0]!.env!.TEND_SNAPSHOT).toBe("captured")
@@ -4553,7 +4556,7 @@ describe("configured agent launch storage", () => {
           return { ...derived, env: { ...derived.env, PROVIDER_CONFIG: `${input.environment!.HOME}/.config/provider` } }
         },
       }
-      const { id } = await host.spawnInto("workers", { displayName: "Caller home", program, env: { HOME: "/caller/home" } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Caller home", program, env: { HOME: "/caller/home" } })
       expect(launches[0]!.env!.PROVIDER_CONFIG).toBe("/caller/home/.config/provider")
       expect(launches[0]!.env!.HOME).toBe("/caller/home")
       await host.rest(id)
@@ -4573,7 +4576,7 @@ describe("configured agent launch storage", () => {
         env: { PATH: "/program/bin", HOME: "/program/home", TEND_SOCKET: "/spoofed.sock", TEND_SESSION_TOKEN: "spoofed-token" },
       }),
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Precedence", program, env: { PATH: dirname(process.execPath), HOME: "/authored/home" } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Precedence", program, env: { PATH: dirname(process.execPath), HOME: "/authored/home" } })
     const env = launches[0]!.env!
     expect(env.PATH).toBe(`${join(directory, "adapter-bin")}:${dirname(process.execPath)}`)
     expect(env.TEND_PI_PARENT_PATH).toBe(dirname(process.execPath))
@@ -4603,7 +4606,7 @@ describe("configured agent launch storage", () => {
         return fakeProgram.command(input)
       },
     }
-    const { id } = await host.spawnInto("workers", {
+    const { id } = await host.spawnInto("workers", { by: "person",
       displayName: "Work account",
       program,
       account: "work",
@@ -4617,7 +4620,7 @@ describe("configured agent launch storage", () => {
     if (record?.run?.kind !== "conversation") throw new Error("unreachable")
     expect(record.run.configured).toEqual({ model: { provider: "fake", modelId: "fancy" }, thinkingLevel: "low", account: "work" })
     await host.rest(id)
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(launches[1]!.env!.ACCOUNT_HOME).toBe("/accounts/fake-pi/work")
     expect(launches[1]!.env!.SHARED).toBe("authored")
     const worn = { wear: { model: "fancy", effort: "low" }, home: "/accounts/fake-pi/work" }
@@ -4642,7 +4645,7 @@ describe("configured agent launch storage", () => {
       strategies: () => [],
     }
     const { host, writer } = await world({ policy })
-    const { id } = await host.spawnInto("workers", { displayName: "Launch effort", program, thinkingLevel: "low" })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Launch effort", program, thinkingLevel: "low" })
     await until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the launch settle")
     expect(commands).toEqual([{ effort: "low" }])
     const record = recordOf(writer, id)
@@ -4659,7 +4662,7 @@ describe("configured agent launch storage", () => {
   test("configuring effort on a program that names no effort refuses in its own words", async () => {
     const { host } = await world()
     const program: AgentProgram = { ...fakeProgram, effort: { kind: "none" } }
-    const { id } = await host.spawnInto("workers", { displayName: "No effort", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "No effort", program })
     await expect(host.configure(id, { setting: "effort", value: "high" })).rejects.toThrow(/has no effort setting/)
     await host.rest(id)
   })
@@ -4667,7 +4670,7 @@ describe("configured agent launch storage", () => {
   test("a daemon without accounts refuses a named account before anything launches", async () => {
     const launches: ChildSpawn[] = []
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
-    await expect(host.spawnInto("workers", { displayName: "Nowhere", program: fakeProgram, account: "work" })).rejects.toThrow(/keeps no agent accounts/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Nowhere", program: fakeProgram, account: "work" })).rejects.toThrow(/keeps no agent accounts/)
     expect(launches).toEqual([])
     expect(writer.current().stations[0]?.sessions).toEqual([])
   })
@@ -4718,7 +4721,7 @@ describe("configured agent launch storage", () => {
         },
       },
     }
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(runOf(writer, id).skills).toEqual({ "legacy-own": createHash("sha256").update(source).digest("hex") })
     expect(await Bun.file(join(stateDir, "tend-skills", "skills", "legacy-own", "SKILL.md")).text()).toBe(source)
     const record = recordOf(writer, id)!
@@ -4731,7 +4734,7 @@ describe("configured agent launch storage", () => {
 
   test("a missing or mismatched adapter refuses before any mutation, and a restored adapter retries the same record", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Resumable", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Resumable", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.draft(id, "half a thought")
     await host.rest(id)
@@ -4740,7 +4743,7 @@ describe("configured agent launch storage", () => {
     const run = runOf(writer, id)
     const history = JSON.stringify(await host.readRestingTranscript(run, piTransport()))
 
-    await expect(host.revive(id, { then: "continue" })).rejects.toThrow(/configured program unavailable; restore its station\/adapter to resume/)
+    await expect(host.revive(id, { by: "person", then: "continue" })).rejects.toThrow(/configured program unavailable; restore its station\/adapter to resume/)
     const refused = recordOf(writer, id)!
     expect(refused.alive).toBe(false)
     expect(refused.token).toBe(resting.token)
@@ -4750,10 +4753,10 @@ describe("configured agent launch storage", () => {
     expect(runOf(writer, id).resume).toEqual(run.resume)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toBe(history)
 
-    await expect(host.revive(id, { then: "continue", program: { ...fakeProgram, id: "another-program" } })).rejects.toThrow(/unavailable/)
+    await expect(host.revive(id, { by: "person", then: "continue", program: { ...fakeProgram, id: "another-program" } })).rejects.toThrow(/unavailable/)
     expect(recordOf(writer, id)!.alive).toBe(false)
 
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     expect(recordOf(writer, id)!.alive).toBe(true)
     expect(host.transcript(id)?.draft).toBe("half a thought")
     expect(said(host, id)).toContain("You said: remember me")
@@ -4773,7 +4776,7 @@ describe("configured agent launch storage", () => {
         return { ...derived, args: [...derived.args, `--selected=${input.environment!.SELECTED!}`] }
       },
     }
-    const pending = host.spawnInto("workers", { displayName: "Frozen env", program, env: enved })
+    const pending = host.spawnInto("workers", { by: "person", displayName: "Frozen env", program, env: enved })
     enved.SELECTED = "mutated-by-caller"
     const { id } = await pending
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, env: { SELECTED: "authored" } })
@@ -4795,13 +4798,13 @@ describe("configured agent launch storage", () => {
         spawnProcess: spawnCapturing((input) => launches.push(input)),
       })
       const bin = join(directory, "adapter-bin")
-      const explicit = await host.spawnInto("workers", { displayName: "Explicit path", program: fakeProgram })
+      const explicit = await host.spawnInto("workers", { by: "person", displayName: "Explicit path", program: fakeProgram })
       expect(launches[0]!.env!.PATH).toBe(`${bin}:${bunDirectory}:/explicit/bin`)
       expect(launches[0]!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/explicit/bin`)
       expect(launches[0]!.env!.TEND_SOCKET).toBe(join(directory, "daemon.sock"))
       expect(launches[0]!.env!.TEND_SESSION_TOKEN).toBe(recordOf(writer, explicit.id)!.token)
       const derived: AgentProgram = { ...fakeProgram, command: (input) => ({ ...fakeProgram.command(input), env: { PATH: `${bunDirectory}:/derived/bin` } }) }
-      const { id } = await host.spawnInto("workers", { displayName: "Derived path", program: derived })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Derived path", program: derived })
       expect(launches.at(-1)!.env!.PATH).toBe(`${bin}:${bunDirectory}:/derived/bin`)
       expect(launches.at(-1)!.env!.TEND_PI_PARENT_PATH).toBe(`${bunDirectory}:/derived/bin`)
       await host.rest(id)
@@ -4828,7 +4831,7 @@ describe("configured agent launch storage", () => {
         },
       }
       const { host, writer, directory } = await world({ report, spawnProcess: spawnCapturing((input) => launches.push(input)) })
-      const { id } = await host.spawnInto("workers", { displayName: "Archive canary", program })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Archive canary", program })
       await host.rest(id)
       await writer.write((document) => {
         const station = document.stations.find((candidate) => candidate.id === "workers")!
@@ -4851,7 +4854,7 @@ describe("configured agent launch storage", () => {
       const restored = recordOf(writer, id)!
       expect(restored.alive).toBe(false)
       expect(restored.launch).toEqual({ kind: "configured-agent", skills: {} })
-      await host.revive(id, { then: "continue", program })
+      await host.revive(id, { by: "person", then: "continue", program })
       expect(launches.at(-1)!.env!.ARCHIVE_KEY).toBe(secret)
       expect(JSON.stringify(writer.current())).not.toContain(secret)
       for (const path of filesUnder(directory)) {
@@ -4923,7 +4926,7 @@ describe("legacy launch storage", () => {
           }
         },
       }
-      await host.revive(id, { then: "continue", program })
+      await host.revive(id, { by: "person", then: "continue", program })
       expect(seen[0]!.HOME).toBe("/stored/home")
       expect(seen[0]!.TEND_LEGACY_CONFIG).toBe("/stored/config")
       expect(Object.isFrozen(seen[0])).toBe(true)
@@ -4991,7 +4994,7 @@ describe("legacy launch storage", () => {
         return { ...derived, args: [...derived.args, "--provider-secret", secret], env: { PROGRAM_HOME: "/derived/home", LEGACY_SECRET: secret } }
       },
     }
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     const child = launches.at(-1)!
     expect(child.args).toContain(secret)
     expect(child.env!.LEGACY_SECRET).toBe(secret)
@@ -5087,8 +5090,8 @@ describe("legacy launch storage", () => {
       ...document,
       stations: document.stations.map((station) => station.id === "workers" ? { ...station, sessions: [record] } : station),
     }))
-    await host.spawnInto("workers", { displayName: "Primer", program: source })
-    await host.revive(id, { then: "continue" })
+    await host.spawnInto("workers", { by: "person", displayName: "Primer", program: source })
+    await host.revive(id, { by: "person", then: "continue" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("imported answer") ? true : undefined, "the verbatim revive")
     const target = { ...fakeAgent({ executable: process.execPath }), id: "fake-b" }
     await host.switchProgram(id, target)
@@ -5129,8 +5132,8 @@ describe("legacy launch storage", () => {
           }
         : station),
     }))
-    await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id, { then: "continue" })
+    await host.spawnInto("workers", { by: "person", displayName: "Primer", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue" })
     const child = launches.at(-1)!
     expect(child.executable).toBe(recorded.executable)
     expect(child.args).toEqual(recorded.args)
@@ -5174,7 +5177,7 @@ describe("forks through the reserved action", () => {
       ...fakeProgram,
       transport: { ...pi, encode: (request, station) => { encoded.push(request.kind); return pi.encode(request, station) } },
     }
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     const beforeItems = JSON.stringify(host.transcript(id)?.items ?? [])
     const beforeRun = JSON.stringify(runOf(writer, id))
     const beforeLaunch = JSON.stringify(recordOf(writer, id)!.launch)
@@ -5265,7 +5268,7 @@ describe("transcript access", () => {
     const { host, writer, directory } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "External", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "External", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const captured = runOf(writer, id).transcriptAccess
     expect(captured?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5289,7 +5292,7 @@ describe("transcript access", () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Epoch", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Epoch", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     const run = runOf(writer, id)
@@ -5310,13 +5313,13 @@ describe("transcript access", () => {
         return { executable: "/bin/sh", args: ["-c", "exit 3"] }
       },
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Revive", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Revive", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id).transcriptAccess
     expect(prior).toBeDefined()
 
     await host.rest(id)
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow()
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow()
     const after = runOf(writer, id)
     expect(after.summary.epoch).toBe(prior!.epoch + 1)
     expect(after.transcriptAccess).toEqual({ ...prior!, epoch: after.summary.epoch })
@@ -5331,7 +5334,7 @@ describe("transcript access", () => {
     const rootB = fixtureDirectory("tend-external-b-")
     let current = rootA
     const program = shiftingExternalFakeProgram("fake-agent-shift", () => current)
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id).transcriptAccess
     expect(prior?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5353,7 +5356,7 @@ describe("transcript access", () => {
         : station),
     }))
 
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(after.summary.epoch).toBe(prior!.epoch + 1)
@@ -5371,7 +5374,7 @@ describe("transcript access", () => {
     const rootB = fixtureDirectory("tend-external-b-")
     let current = rootA
     const program = shiftingExternalFakeProgram("fake-agent-shift-2", () => current)
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     current = rootB
@@ -5401,7 +5404,7 @@ describe("transcript access", () => {
     }
     let caught: unknown
     try {
-      await host.revive(id, { then: "continue", program })
+      await host.revive(id, { by: "person", then: "continue", program })
     } catch (error) {
       caught = error
     } finally {
@@ -5448,7 +5451,7 @@ describe("transcript access", () => {
     ]
     for (const roots of declarations) {
       const program: AgentProgramSpawn = { ...fakeAgent(), transcriptRoots: roots }
-      await expect(host.spawnInto("workers", { displayName: "Refused", program })).rejects.toThrow()
+      await expect(host.spawnInto("workers", { by: "person", displayName: "Refused", program })).rejects.toThrow()
     }
     expect(writer.current().stations.flatMap((station) => station.sessions)).toEqual([])
     const conversations = join(directory, "conversations")
@@ -5473,7 +5476,7 @@ describe("transcript access", () => {
       },
     }
     try {
-      await host.spawnInto("workers", { displayName: "Environment", program, env: { HOME: "/custom/home" } })
+      await host.spawnInto("workers", { by: "person", displayName: "Environment", program, env: { HOME: "/custom/home" } })
       const input = seen[0]!
       expect(input.environment.HOME).toBe("/custom/home")
       expect(input.environment.TEND_ROOTS_PROBE).toBeUndefined()
@@ -5489,7 +5492,7 @@ describe("transcript access", () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Sentinel", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Sentinel", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the settle")
     const run = runOf(writer, id)
     const stateDir = run.stateDir!
@@ -5514,7 +5517,7 @@ describe("transcript access", () => {
         return base.transcriptRoots!(input)
       },
     }
-    const primer = await host.spawnInto("workers", { displayName: "Primer", program, prompt: { message: "remember me", voice: PERSON } })
+    const primer = await host.spawnInto("workers", { by: "person", displayName: "Primer", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, primer.id).includes("You said: remember me") ? true : undefined, "the primer settle")
     expect(rootsCalls).toBe(1)
     await host.rest(primer.id)
@@ -5557,7 +5560,7 @@ describe("transcript access", () => {
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
 
-    await host.revive(id, { then: "continue" })
+    await host.revive(id, { by: "person", then: "continue" })
     const after = runOf(writer, id)
     expect(rootsCalls).toBe(1)
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
@@ -5609,8 +5612,8 @@ describe("transcript access", () => {
           }
         : station),
     }))
-    await host.spawnInto("workers", { displayName: "Primer", program: fakeProgram })
-    await host.revive(id, { then: "continue" })
+    await host.spawnInto("workers", { by: "person", displayName: "Primer", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue" })
     expect(runOf(writer, id).transcriptAccess).toBeUndefined()
     expect(recordOf(writer, id)!.launch).toEqual(recorded)
     await host.rest(id)
@@ -5629,7 +5632,7 @@ describe("transcript access", () => {
         return other.command(input)
       },
     }
-    await host.revive(id, { then: "continue", program: mismatched })
+    await host.revive(id, { by: "person", then: "continue", program: mismatched })
     expect(rootsCalls).toBe(0)
     expect(commandCalls).toBe(0)
     expect(runOf(writer, id).transcriptAccess).toBeUndefined()
@@ -5642,7 +5645,7 @@ describe("transcript access", () => {
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Stale", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stale", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     await writer.write((document: StateDocument) => ({
@@ -5659,7 +5662,7 @@ describe("transcript access", () => {
     const stale = runOf(writer, id)
     expect(stale.transcriptAccess?.epoch).toBe(stale.summary.epoch - 1)
     const spawns = launches.length
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/another incarnation/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/another incarnation/)
     expect(launches.length).toBe(spawns)
     expect(runOf(writer, id)).toEqual(stale)
     expect(recordOf(writer, id)!.alive).toBe(false)
@@ -5712,7 +5715,7 @@ describe("transcript access", () => {
         },
       },
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5731,7 +5734,7 @@ describe("transcript access", () => {
           }
         : station),
     }))
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/refused its configuration/)
     const after = runOf(writer, id)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(after.summary.epoch).toBe(prior.summary.epoch + 1)
@@ -5756,7 +5759,7 @@ describe("transcript access", () => {
 
   test("a failed revive that relocated a legacy transcript keeps the moved history readable under the resting epoch", async () => {
     const { host, writer, directory, owner } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Relocated", program: fakeProgram, prompt: { message: "migration sentinel", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Relocated", program: fakeProgram, prompt: { message: "migration sentinel", voice: PERSON } })
     await until(() => said(host, id).includes("You said: migration sentinel") ? true : undefined, "the original settle")
     await host.rest(id)
     const original = runOf(writer, id)
@@ -5801,7 +5804,7 @@ describe("transcript access", () => {
         },
       },
     }
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/refused its configuration/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/refused its configuration/)
 
     const after = runOf(writer, id)
     const movedFile = piSessionFileOf(after.stateDir!, undefined)
@@ -5853,7 +5856,7 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("Continue resumes one manually stopped turn without a prompt, preserves the draft, and disappears after completion", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Continue", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
     expect(offered()).toBe(false)
@@ -5885,7 +5888,7 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("spawns on the program's own home from the captured environment, names its thread and rollout as its resume, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Codex", program, prompt: { message: "hello codex", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Codex", program, prompt: { message: "hello codex", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello codex")
     const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ threadId: expect.stringMatching(/^thr_/), rollout: expect.stringMatching(/^sessions\/\d{4}\/\d{2}\/\d{2}\/rollout-.*\.jsonl$/) })
@@ -5945,7 +5948,7 @@ describe("the fourth program through the same host: Codex", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello codex")
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(said(host, id)).toContain("You said: hello codex")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornEffort = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "effort"), "the revived description")
@@ -5957,19 +5960,19 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("a build that refuses initialize never stands", async () => {
     const { host } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Old", program: codex({ executable: FAKE_CODEX, args: ["--old"] }) }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Old", program: codex({ executable: FAKE_CODEX, args: ["--old"] }) }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: initialize\)\.$/)
   })
 
   test("a build that answers the handshake and the models but lacks thread/start never stands: it does not speak the transport", async () => {
     const { host } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Threadless", program: codex({ executable: FAKE_CODEX, args: ["--threadless"] }) }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Threadless", program: codex({ executable: FAKE_CODEX, args: ["--threadless"] }) }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: Method not found: thread\/start\)\.$/)
   })
 
   test("a thread the program cannot resume refuses the revive in its words and keeps the thread for a retry", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Lost thread", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Lost thread", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the resume")
     const run = runOf(writer, id)
@@ -5978,11 +5981,11 @@ describe("the fourth program through the same host: Codex", () => {
     const aside = `${rollout}-aside`
     renameSync(rollout, aside)
     expect(resume.threadId).toMatch(/^thr_[0-9a-f]+$/)
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(new RegExp(`^Codex could not resume its thread \\(Thread not found: ${resume.threadId}\\); the conversation was not revived and its thread is kept for the next try\\.$`))
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
     renameSync(aside, rollout)
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the resumed history")
     expect((runOf(writer, id).resume as { threadId: string }).threadId).toBe(resume.threadId)
     await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" }, PERSON)
@@ -5991,7 +5994,7 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("a session runs on the program's own home from the captured environment, and a grouped question is answered leaf by leaf", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Codex home", program, prompt: { message: "hello home", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Codex home", program, prompt: { message: "hello home", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello home")
     const run = runOf(writer, id)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {} })
@@ -6047,7 +6050,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("spawns on the captured home, is re-read from its own file at every settle, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string; cwd: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/), cwd: expect.any(String) })
@@ -6105,7 +6108,7 @@ describe("the third program through the same host: Claude Code", () => {
 
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), program.transport))).toContain("You said: hello claude")
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(said(host, id)).toContain("You said: hello claude")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornMode = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "permissionMode"), "the revived description")
@@ -6117,7 +6120,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a build that refuses initialize never stands", async () => {
     const { host } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Old", program: claudeCode({ executable: FAKE_CLAUDE, args: ["--old"] }) }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Old", program: claudeCode({ executable: FAKE_CLAUDE, args: ["--old"] }) }))
       .rejects.toThrow(/does not speak the transport/)
   })
 
@@ -6136,11 +6139,11 @@ describe("the third program through the same host: Claude Code", () => {
   test("the glance wears the launch's effort from the first describe, and after a restart and a revive the facts the record last kept from the moment the child stands — until its first describe, when a launch naming no model shows none until the init (Brian, 2026-09-23)", async () => {
     const { host, writer, directory } = await world()
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
-    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: launched, prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude at high", program: launched, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     expect(glanceOf(writer, id)).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
-    const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: { message: "hello plain", voice: PERSON } })
+    const bare = await host.spawnInto("workers", { by: "person", displayName: "Claude plain", program, prompt: { message: "hello plain", voice: PERSON } })
     await settledOnRecord(host, writer, bare.id, "You said: hello plain")
     expect(Object.hasOwn(runOf(writer, bare.id).summary, "thinkingLevel")).toBe(false)
     await host.rest(bare.id)
@@ -6153,7 +6156,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
     const written = summariesWritten(rebooted.writer, (sessionId) => sessionId === id)
-    await rebooted.host.revive(id, { then: "continue", program: launched })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: launched })
     written.stop()
     expect(written.seen[0]).toMatchObject({ status: "idle", epoch: 2, model: "Sonnet", thinkingLevel: "high" })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
@@ -6175,7 +6178,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a kept model does not outlive the launch that produced it: a record run on opus, revived by a launch naming no model, shows no model until the init names what runs (Brian, 2026-09-23: never a wrong one)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude on opus", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }), prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude on opus", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }), prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Opus" })
     expect(runOf(writer, id).configured).toBeUndefined()
@@ -6186,7 +6189,7 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Opus" })
 
-    await rebooted.host.revive(id, { then: "continue", program })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program })
     const modelSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
     expect(modelSetting?.kind === "choice" ? modelSetting.options.length : 0).toBeGreaterThan(0)
     expect(Object.hasOwn(modelSetting!, "value")).toBe(false)
@@ -6202,7 +6205,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a model picked after a revive, before any turn, is never shown as the one the record kept: through a restart and the revive that re-applies the worn model, the glance shows none until the init names it (Brian, 2026-09-23)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet" })
     await host.stop()
@@ -6210,7 +6213,7 @@ describe("the third program through the same host: Claude Code", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const first = await rebootedWorld(directory)
     await first.host.bootReconcile()
-    await first.host.revive(id, { then: "continue", program })
+    await first.host.revive(id, { by: "person", then: "continue", program })
     expect(Object.hasOwn(runOf(first.writer, id).summary, "model")).toBe(false)
 
     await first.host.configure(id, { setting: "model", value: "opus" })
@@ -6226,7 +6229,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(second.writer, id).summary).toMatchObject({ status: "exited" })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
 
-    await second.host.revive(id, { then: "continue", program })
+    await second.host.revive(id, { by: "person", then: "continue", program })
     expect(runOf(second.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(second.writer, id), "model")).toBe(false)
@@ -6239,7 +6242,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a revive whose launch names a model wears it over the kept one from the first describe, and a launch without an effort offers its levels with no value chosen — the kept effort leaves with the child's own word (Brian, 2026-09-23: nothing is guessed)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     await host.stop()
@@ -6249,7 +6252,7 @@ describe("the third program through the same host: Claude Code", () => {
     await rebooted.host.bootReconcile()
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "exited", model: "Sonnet", thinkingLevel: "high" })
 
-    await rebooted.host.revive(id, { then: "continue", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }) })
     const settings = rebooted.host.transcript(id)!.program.settings
     expect(settings.find(setting => setting.id === "model")).toMatchObject({ kind: "choice", value: "opus" })
     const revivedEffort = settings.find(setting => setting.id === "effort")
@@ -6270,7 +6273,7 @@ describe("the third program through the same host: Claude Code", () => {
   test("a branch of the same program opens on the model and effort the source's glance read — on its record from its first write — and keeps only what its own launch names once it describes itself (Brian, 2026-09-23: on the snapshot from first paint, never a wrong one)", async () => {
     const { host, writer } = await world()
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
-    const { id } = await host.spawnInto("workers", { displayName: "Source", program: launched, prompt: { message: "first words", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Source", program: launched, prompt: { message: "first words", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: first words")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     const point = await until(
@@ -6300,7 +6303,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a legacy record without a captured grant still reads its private-home locator", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Legacy", program, prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Legacy", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     const run = runOf(writer, id)
     const resume = run.resume as { sessionId: string; cwd: string }
@@ -6314,7 +6317,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a transcript that outgrows the settle re-read's budget is said on the card once, in Tend's voice, until a read succeeds again", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     await until(() => runOf(writer, id).resume, "the program's resume on the record")
     const file = transcriptFileOf(writer, id)
@@ -6462,7 +6465,7 @@ describe("Claude live transcript custody", () => {
       },
     })
     const snapshots: string[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6494,7 +6497,7 @@ describe("Claude live transcript custody", () => {
     const reports: string[] = []
     const report: Report = (message: string) => { reports.push(message) }
     const { host, writer } = await world({ report, transcriptFileOps: absent })
-    const { id } = await host.spawnInto("workers", { displayName: "Elsewhere", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Elsewhere", program })
     await until(() => (runOf(writer, id).summary.status === "idle" ? true : undefined), "the seed")
     const seeded = looks
     await host.prompt(id, { delivery: "queue", recall: null, message: "hello" }, PERSON)
@@ -6507,7 +6510,7 @@ describe("Claude live transcript custody", () => {
   test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
     const gate = gatedTranscript([SEED])
     const { host, runtime, owner } = await world({ transcriptFileOps: gate.ops })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     const before = said(host, id)
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6539,7 +6542,7 @@ describe("Claude live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6583,7 +6586,7 @@ describe("Claude live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => {
         const summary = runOf(writer, id).summary
         return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6619,7 +6622,7 @@ describe("Claude live transcript custody", () => {
     const { host, runtime } = await world({ report, transcriptFileOps: gate.ops })
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
       await until(() => (gate.adopted() ? true : undefined), "the adopted read")
@@ -6647,7 +6650,7 @@ describe("Claude live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6669,7 +6672,7 @@ describe("Claude live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6807,7 +6810,7 @@ describe("live transcript custody", () => {
       },
     })
     const snapshots: string[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6832,7 +6835,7 @@ describe("live transcript custody", () => {
   test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
     const gate = gatedTranscript([SEED])
     const { host, runtime, owner } = await world({ transcriptFileOps: gate.ops })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     const before = said(host, id)
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6864,7 +6867,7 @@ describe("live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6908,7 +6911,7 @@ describe("live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => {
         const summary = runOf(writer, id).summary
         return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6944,7 +6947,7 @@ describe("live transcript custody", () => {
     const { host, runtime } = await world({ report, transcriptFileOps: gate.ops })
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
       await until(() => (gate.adopted() ? true : undefined), "the adopted read")
@@ -6972,7 +6975,7 @@ describe("live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6994,7 +6997,7 @@ describe("live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -7052,7 +7055,7 @@ describe("actual child working directory", () => {
     const received: string[] = []
     const { host, writer } = await world({ spawnProcess: spawns.spawn })
     const program = cwdProbeProgram("cwd-omitted", received)
-    const { id } = await host.spawnInto("workers", { displayName: "Omitted", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Omitted", program })
     const expected = await realpath(process.cwd())
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
@@ -7068,7 +7071,7 @@ describe("actual child working directory", () => {
     const received: string[] = []
     const { host, writer } = await world({ spawnProcess: spawns.spawn })
     const program = cwdProbeProgram("cwd-alias", received)
-    const { id } = await host.spawnInto("workers", { displayName: "Alias", program, cwd: alias })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Alias", program, cwd: alias })
     const expected = await realpath(alias)
     expect(expected).not.toBe(alias)
     expect(received).toEqual([expected])
@@ -7085,7 +7088,7 @@ describe("actual child working directory", () => {
     const cwd = () => parent
     const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd })
     const program = cwdProbeProgram("cwd-relative", received)
-    const { id } = await host.spawnInto("workers", { displayName: "Relative", program, cwd: "sub" })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Relative", program, cwd: "sub" })
     const expected = await realpath(join(parent, "sub"))
     expect(received).toEqual([expected])
     expect(reportedCwd(spawns.reports[0]!)).toBe(expected)
@@ -7103,7 +7106,7 @@ describe("actual child working directory", () => {
     let daemonCwd = first
     const { host } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd })
     const program = cwdProbeProgram("cwd-snapshot", received)
-    const pending = host.spawnInto("workers", { displayName: "Snapshot", program, cwd: "leaf" })
+    const pending = host.spawnInto("workers", { by: "person", displayName: "Snapshot", program, cwd: "leaf" })
     daemonCwd = second
     await pending
     const expected = await realpath(join(first, "leaf"))
@@ -7121,8 +7124,8 @@ describe("actual child working directory", () => {
     const missing = join(fixtureDirectory("tend-cwd-gone-"), "not-here")
     const plainFile = join(fixtureDirectory("tend-cwd-file-"), "a-file")
     writeFileSync(plainFile, "not a directory")
-    await expect(host.spawnInto("workers", { displayName: "Missing", program, cwd: missing })).rejects.toThrow(/working directory/)
-    await expect(host.spawnInto("workers", { displayName: "File", program, cwd: plainFile })).rejects.toThrow(/working directory/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Missing", program, cwd: missing })).rejects.toThrow(/working directory/)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "File", program, cwd: plainFile })).rejects.toThrow(/working directory/)
     expect(commands).toBe(0)
     expect(received).toEqual([])
     expect(spawns.calls).toEqual([])
@@ -7137,10 +7140,10 @@ describe("actual child working directory", () => {
     const received: string[] = []
     const { host, writer } = await world({ spawnProcess: spawns.spawn })
     const program = cwdProbeProgram("cwd-configured-revive", received)
-    const { id } = await host.spawnInto("workers", { displayName: "Configured", program, cwd: alias })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Configured", program, cwd: alias })
     await host.rest(id)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     const expected = await realpath(alias)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {}, cwd: alias })
     expect(received).toEqual([expected, expected])
@@ -7198,7 +7201,7 @@ describe("actual child working directory", () => {
           }
         : station),
     }))
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     const expected = await realpath(alias)
     expect(recordOf(writer, id)!.launch).toEqual(recordedLaunch)
     expect(received).toEqual([expected])
@@ -7215,7 +7218,7 @@ describe("actual child working directory", () => {
     let commands = 0
     const { host, writer } = await world({ spawnProcess: spawns.spawn })
     const program = cwdProbeProgram("cwd-failed-revive", received, () => { commands += 1 })
-    const { id } = await host.spawnInto("workers", { displayName: "Failed", program, cwd: alias })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Failed", program, cwd: alias })
     await host.rest(id)
     const missing = join(fixtureDirectory("tend-cwd-gone-"), "not-here")
     await writer.write((document: StateDocument) => ({
@@ -7235,7 +7238,7 @@ describe("actual child working directory", () => {
     const commandsBefore = commands
     const rootsBefore = received.length
     const childrenBefore = spawns.calls.length
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/working directory/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/working directory/)
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7272,14 +7275,14 @@ describe("actual child working directory", () => {
     const previous = TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT
     try {
       const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd })
-      const { id } = await host.spawnInto("workers", { displayName: "Revive snapshot", program, cwd: "leaf" })
+      const { id } = await host.spawnInto("workers", { by: "person", displayName: "Revive snapshot", program, cwd: "leaf" })
       await host.rest(id)
       commandEnvironments.length = 0
       rootCwds.length = 0
       rootEnvironments.length = 0
       spawns.calls.length = 0
       TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "before-revive"
-      const pending = host.revive(id, { then: "continue", program })
+      const pending = host.revive(id, { by: "person", then: "continue", program })
       daemonCwd = second
       TEST_ENVIRONMENT.TEND_REVIVE_SNAPSHOT = "after-call"
       await pending
@@ -7308,7 +7311,7 @@ describe("actual child working directory", () => {
     let daemonCwd = () => process.cwd()
     const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd() })
     const program = cwdProbeProgram("cwd-alive", received, () => { commands += 1 })
-    const { id } = await host.spawnInto("workers", { displayName: "Alive", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Alive", program })
     const beforeRun = runOf(writer, id)
     const beforeLaunch = recordOf(writer, id)!.launch
     const commandsBefore = commands
@@ -7317,7 +7320,7 @@ describe("actual child working directory", () => {
     daemonCwd = () => {
       throw new Error("the daemon's directory is gone")
     }
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7333,7 +7336,7 @@ describe("actual child working directory", () => {
     let daemonCwd = () => process.cwd()
     const { host, writer } = await world({ spawnProcess: spawns.spawn, cwd: () => daemonCwd() })
     const program = cwdProbeProgram("cwd-rest-throw", received, () => { commands += 1 })
-    const { id } = await host.spawnInto("workers", { displayName: "Resting", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Resting", program })
     await host.rest(id)
     const beforeRun = runOf(writer, id)
     const beforeLaunch = recordOf(writer, id)!.launch
@@ -7343,7 +7346,7 @@ describe("actual child working directory", () => {
     daemonCwd = () => {
       throw new Error("the daemon's directory is gone")
     }
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow("the daemon's directory is gone")
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow("the daemon's directory is gone")
     expect(commands).toBe(commandsBefore)
     expect(received.length).toBe(rootsBefore)
     expect(spawns.calls.length).toBe(childrenBefore)
@@ -7368,7 +7371,7 @@ describe("a program this machine does not have (C2)", () => {
   test("a spawn refuses on that session with the install sentence: no record, no state directory, no launch files, no child", async () => {
     let spawns = 0
     const { host, writer, directory } = await world({ spawnProcess: () => { spawns += 1; throw new Error("no child should be spawned") } })
-    await expect(host.spawnInto("workers", { displayName: "Missing", program: absent() })).rejects.toThrow(SENTENCE)
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Missing", program: absent() })).rejects.toThrow(SENTENCE)
     expect(writer.current().stations[0]!.sessions).toEqual([])
     expect(conversationDirs(directory)).toEqual([])
     expect(spawns).toBe(0)
@@ -7379,11 +7382,11 @@ describe("a program this machine does not have (C2)", () => {
     let present = true
     const base = fakeAgent({ executable: process.execPath })
     const program: AgentProgramSpawn = { ...base, id: "fake-flaky", label: "Absent", install: "install absent from its site", command: (input) => (present ? base.command(input) : { executable: ABSENT, args: [] }) }
-    const { id } = await host.spawnInto("workers", { displayName: "Resting", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Resting", program })
     await host.rest(id)
     const before = JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))
     present = false
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(SENTENCE)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(SENTENCE)
     expect(JSON.stringify(writer.current().stations[0]!.sessions.find(session => session.id === id))).toBe(before)
     expect(host.transcript(id)).toBeUndefined()
   })
@@ -7650,7 +7653,7 @@ describe("a program switch", () => {
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: b })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     expect(runOf(rebooted.writer, id)).toMatchObject({ program: "fake-b", configured: { model: { modelId: "fake-2" } } })
     expect(rebooted.host.transcript(id)?.program.settings.find(setting => setting.id === "model")).toMatchObject({ value: "fake-2" })
     await rebooted.host.rest(id)
@@ -8002,7 +8005,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
-    const { id } = await host.spawnInto("workers", { displayName: "Busy", program: a, prompt: { message: "ask me now", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Busy", program: a, prompt: { message: "ask me now", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "waiting" ? true : undefined, "the waiting")
     await expect(host.switchProgram(id, b)).rejects.toThrow(/settle/)
     expect(runOf(writer, id).program).toBe("fake-a")
@@ -8045,7 +8048,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: b })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("pending")
     expect(said(rebooted.host, id)).toContain("You said: first attempt")
     await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
@@ -8077,7 +8080,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
       return touched ? next : undefined
     })
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: b })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
     await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON)).rejects.toThrow(/not confirmed/)
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
@@ -8210,7 +8213,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     for (const entry of worlds.splice(0)) await entry.runtime.dispose()
     const rebooted = await rebootedWorld(directory)
     await rebooted.host.bootReconcile()
-    await rebooted.host.revive(id, { then: "continue", program: b })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     await until(() => said(rebooted.host, id).includes("second attempt") ? true : undefined, "the revived target history")
     expect(runOf(rebooted.writer, id).resume).toEqual(switched.resume)
     await rebooted.host.rest(id)
@@ -8307,7 +8310,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const a = picturedFakeAgent("fake-a")
     const { program: b, received } = receivingFakeAgent("fake-b")
     const upload = (name: string) => uploadTestFile(files, { machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
-    const { id } = await host.spawnInto("workers", { displayName: "Pictured", program: a })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Pictured", program: a })
     const earlier = [await upload("one.png"), await upload("two.png"), await upload("three.png")]
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: earlier }, PERSON), "You said: look at these")
     const later = [await upload("four.png"), await upload("five.png")]
@@ -8349,7 +8352,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer, directory } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
-    const { id } = await host.spawnInto("workers", { displayName: "Long", program: a })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Long", program: a })
     await host.rest(id)
     seedFakeHistory(runOf(writer, id).stateDir!, 5_000, 1_800)
     await host.switchProgram(id, b, { source: a })
@@ -8387,7 +8390,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
-    const { id } = await host.spawnInto("workers", { displayName: "Past the bound", program: a })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Past the bound", program: a })
     await host.rest(id)
     const sourceDir = runOf(writer, id).stateDir!
     seedFakeHistory(sourceDir, TRANSCRIPT_MAX_ROWS + 10, 4)
@@ -8444,14 +8447,14 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const swept = await reviveRestedByDaemon({
       document: rebooted.writer.current(),
       machineId: "local",
-      revive: (session) => rebooted.host.revive(session, { then: "continue", program: b }),
+      revive: (session) => rebooted.host.revive(session, { by: "person", then: "continue", program: b }),
       stopped: () => false,
       gapMs: 0,
       clock: testClock({ startsAt: 0 }),
     })
     expect(swept).toEqual({ attempted: [], failed: [] })
     expect(runOf(rebooted.writer, id).restedByDaemon).toBe(true)
-    await rebooted.host.revive(id, { then: "continue", program: b })
+    await rebooted.host.revive(id, { by: "person", then: "continue", program: b })
     const revived = runOf(rebooted.writer, id)
     expect(revived.program).toBe("fake-b")
     expect(revived.handoff?.lifecycle).toBe("pending")
@@ -8578,7 +8581,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer, files } = await world()
     const a = picturedFakeAgent("fake-a")
     const { program: branchProgram, received } = receivingFakeAgent("fake-a")
-    const { id } = await host.spawnInto("workers", { displayName: "Pictured branch", program: a })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Pictured branch", program: a })
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look", attachments: [picture] }, PERSON), "You said: look")
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
@@ -8599,7 +8602,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
   test("a fork of a history with images and past 8 MiB opens the new lane with the stand-ins and the note", async () => {
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
-    const { id } = await host.spawnInto("workers", { displayName: "Long branch", program: a })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Long branch", program: a })
     await host.rest(id)
     const sourceDir = runOf(writer, id).stateDir!
     seedFakeHistory(sourceDir, 5_000, 1_800, 1_000)
@@ -8646,7 +8649,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
   test("mail that arrives while a compaction runs waits for it, then is spoken", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Mail gate", program: slowCompactProgram, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Mail gate", program: slowCompactProgram, prompt: { message: "hello", voice: PERSON } })
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the initial settle")
     const compact = host.configure(id, { setting: "compact", value: null })
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "the busy word")
@@ -8753,7 +8756,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     }])
     expect(Object.hasOwn(runOf(writer, id), "programLabel")).toBe(false)
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: { ...base, id: "fake-b", label: "Renamed B" } })
+    await host.revive(id, { by: "person", then: "continue", program: { ...base, id: "fake-b", label: "Renamed B" } })
     expect(glance().programLabel).toBe("Renamed B")
     await host.rest(id)
   })
@@ -8808,7 +8811,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("opens its session in the handshake, puts Tend's own prompt on the transcript, asks, is answered, is configured, rests empty and revives whole from the program's replay", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode", program, prompt: { message: "hello opencode", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "OpenCode", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^ses_/) })
@@ -8837,7 +8840,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
 
     await host.rest(id)
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     await until(() => said(host, id).includes("You said: hello opencode") && said(host, id).includes("Done: ask me now") ? true : undefined, "the replayed transcript")
     expect(runOf(writer, id).summary.epoch).toBe(2)
     expect((runOf(writer, id).resume as { sessionId: string }).sessionId).toBe(resume.sessionId)
@@ -8851,21 +8854,21 @@ describe("the fourth program through the same host: OpenCode, read from its even
 
   test("a build that refuses initialize never stands, and a session the program cannot load refuses the revive and keeps the session for a retry", async () => {
     const { host, writer, directory } = await world()
-    await expect(host.spawnInto("workers", { displayName: "Old", program: programIn(directory, ["--old"]) }))
+    await expect(host.spawnInto("workers", { by: "person", displayName: "Old", program: programIn(directory, ["--old"]) }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: .*initialize\)\.$/)
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "Lost", program, prompt: { message: "hello", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Lost", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
     const store = join(directory, "fake-opencode")
     const aside = `${store}-aside`
     renameSync(store, aside)
-    await expect(host.revive(id, { then: "continue", program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
+    await expect(host.revive(id, { by: "person", then: "continue", program })).rejects.toThrow(/^OpenCode could not load its session \(.+\); the conversation was not revived and its session is kept for the next try\.$/)
     expect(recordOf(writer, id)!.alive).toBe(false)
     expect(runOf(writer, id).resume).toEqual(resume)
     renameSync(aside, store)
-    await host.revive(id, { then: "continue", program })
+    await host.revive(id, { by: "person", then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the replayed history")
     expect(runOf(writer, id).resume).toEqual(resume)
     await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" }, PERSON)
@@ -8875,7 +8878,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("a resting conversation read from its events alone revives its source to read the history before switching", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode switch", program, prompt: { message: "hello opencode", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "OpenCode switch", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     await host.rest(id)
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
@@ -8897,7 +8900,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("a resting switch whose source program is not at hand carries what Tend holds and says, in the revive's own words, what could not be loaded", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode unrevivable", program, prompt: { message: "hello opencode", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "OpenCode unrevivable", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
@@ -8917,7 +8920,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const { host, writer, directory } = await world()
     const program = programIn(directory)
     const earlier = { ...fakeAgent({ executable: process.execPath }), id: "fake-a" }
-    const { id } = await host.spawnInto("workers", { displayName: "Into OpenCode", program: earlier, prompt: { message: "before opencode", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Into OpenCode", program: earlier, prompt: { message: "before opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: before opencode")
     await host.switchProgram(id, program, { source: earlier })
     await host.prompt(id, { delivery: "queue", recall: null, message: "on opencode" }, PERSON)
@@ -8952,7 +8955,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
       (state?.items ?? [])
         .filter(row => row.item.role === "user")
         .map(row => row.item.parts.map(part => part.kind === "text" ? part.text : "").join(""))
-    const { id } = await host.spawnInto("workers", { displayName: "Fork source", program, prompt: { message: "first", voice: PERSON } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Fork source", program, prompt: { message: "first", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: first")
     await host.prompt(id, { delivery: "queue", recall: null, message: "second" }, PERSON)
     await settledOnRecord(host, writer, id, "You said: second")
@@ -8972,7 +8975,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(usersOf(host.transcript(forked.id!))).toEqual(["first", "third"])
     expect(usersOf(host.transcript(forked.id!)).some(text => text.includes("Tend portable history"))).toBe(false)
     await host.rest(forked.id!)
-    await host.revive(forked.id!, { then: "continue", program })
+    await host.revive(forked.id!, { by: "person", then: "continue", program })
     await until(() => host.transcript(forked.id!)?.status === "idle" ? true : undefined, "the revived branch")
     await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "fourth" }, PERSON)
     await settledOnRecord(host, writer, forked.id!, "You said: fourth")
@@ -9566,7 +9569,7 @@ describe("a usage limit", () => {
     test("a resting conversation a fallback moved still goes back after it is revived", async () => {
       const { host, writer, id, target, passReset, clock } = await movedBeforeReset()
       await host.rest(id)
-      await host.revive(id, { then: "continue", program: target })
+      await host.revive(id, { by: "person", then: "continue", program: target })
       await clock.whenPending(pending => pending.includes(HOUR))
       await passReset()
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the move back after the revive")
@@ -9834,9 +9837,9 @@ describe("releasing idle conversations", () => {
 
   test("a revived conversation given a later prompted turn is not released at the first timer's deadline but afterIdleMinutes after the later settle", async () => {
     const { clock, host, writer } = await releasing(MINUTES)
-    const { id } = await host.spawnInto("workers", { displayName: "Revived turn", program: fakeProgram })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Revived turn", program: fakeProgram })
     await host.rest(id)
-    await host.revive(id, { then: "continue", program: fakeProgram })
+    await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
     await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     await clock.advance(IDLE_MS - 60_000)
@@ -9852,7 +9855,7 @@ describe("releasing idle conversations", () => {
     const child = controlledPiChild()
     const { host, writer } = await world({ hostTimers: clock.timers, hostClock: clock, spawnProcess: () => child.process as never })
     await writer.write(document => ({ ...document, agents: { ...document.agents, release: { afterIdleMinutes: MINUTES } } }))
-    const { id } = await host.spawnInto("workers", { displayName: "Background", program: backgroundProgram("fake-pi-background") })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Background", program: backgroundProgram("fake-pi-background") })
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     child.speak({ type: "background_test", tasks: 1 })
     await until(() => host.transcript(id)?.backgroundTasks === 1 ? true : undefined, "the open task")
@@ -9929,7 +9932,7 @@ describe("releasing idle conversations", () => {
       await clock.whenPending(pending => pending.includes(IDLE_MS))
       await clock.advance(IDLE_MS)
       await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the release")
-      await host.revive(id, { then: "continue", program: fakeProgram })
+      await host.revive(id, { by: "person", then: "continue", program: fakeProgram })
       await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
     } finally {
       unsubscribe()
@@ -9958,7 +9961,7 @@ describe("mail held behind a turn is never lost", () => {
       runSessionRestore: async () => {},
       mailRelations: () => [],
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Supervisor", program })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Supervisor", program })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
     await sessions.mail.send({ id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
@@ -10017,5 +10020,65 @@ describe("mail held behind a turn is never lost", () => {
     await sessions.mailDelivery.settled()
     expect(recordOf(writer, id)?.mail?.spoken).toBe(1)
     await host.rest(id)
+  })
+})
+
+describe("a conversation waits for its machine's memory", () => {
+  const scarceMemory = () => {
+    const runtime = createDaemonRuntime()
+    const clock = testClock({ startsAt: 1_000_000_000_000 })
+    let availableBytes = 4.5 * GIB
+    const memory = createMemoryAdmission({
+      scope: runtime.scope("services"),
+      probe: { read: async () => ({ totalBytes: 32 * GIB, availableBytes }) },
+      clock,
+      floorSetting: () => 4 * GIB,
+      report: () => {},
+    })
+    return {
+      memory,
+      frees: async () => { availableBytes = 16 * GIB; await clock.advance(WAITING_RECHECK_MS) },
+      dispose: () => runtime.dispose(),
+    }
+  }
+
+  test("a new conversation is on the board at once, waiting, and starts when memory frees", async () => {
+    const machine = scarceMemory()
+    const { host, writer } = await world({ memory: machine.memory })
+    const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Waits", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+    await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the conversation waiting for memory")
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    expect(said(host, id)).not.toContain("You said: hello")
+    await machine.frees()
+    await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first turn after memory freed")
+    expect(runOf(writer, id).summary.waitingForMemory).toBeUndefined()
+    await machine.dispose()
+  })
+
+  test("words sent while it waits are heard once it starts", async () => {
+    const machine = scarceMemory()
+    const { host, writer } = await world({ memory: machine.memory })
+    const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Mail", program: fakeProgram })
+    await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the conversation waiting for memory")
+    const mail = host.deliverMail(id, "the brief", "queue")
+    await machine.frees()
+    await mail
+    await until(() => said(host, id).includes("You said: the brief") ? true : undefined, "the mail after memory freed")
+    await machine.dispose()
+  })
+
+  test("a revive answers at once while it waits, and the conversation comes back when memory frees", async () => {
+    const machine = scarceMemory()
+    let memory: Parameters<typeof createConversationHost>[0]["memory"] = plentyOfMemory
+    const { host, writer } = await world({ memory: { wait: (start) => memory.wait(start) } })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Rests", program: fakeProgram })
+    await host.rest(id)
+    memory = machine.memory
+    await host.revive(id, { by: "automatic", program: fakeProgram, then: "continue" })
+    await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the revive waiting for memory")
+    expect(recordOf(writer, id)?.alive).toBe(true)
+    await machine.frees()
+    await until(() => runOf(writer, id).summary.waitingForMemory === undefined && host.transcript(id)?.status === "idle" ? true : undefined, "the revived conversation")
+    await machine.dispose()
   })
 })

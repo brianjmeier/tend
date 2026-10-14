@@ -23,6 +23,7 @@ import type {
 } from "../../protocol/src/conversation-pages"
 import type {
   AgentWait,
+  MemoryHold,
   ConversationAnswer,
   ConversationAsk,
   ConversationProgramState,
@@ -806,6 +807,32 @@ export type LogGroupListing = {
 
 export type ReportReceipt = { machine: string; number: number; title: string; joined: number }
 
+/** One machine's memory as its own daemon reads it. A start waits rather
+ *  than leave less than `floorBytes` available; `floor` says whether the
+ *  person set that floor on this machine or it is the derived quarter. */
+export type MachineMemory = {
+  totalBytes: number
+  availableBytes: number
+  floorBytes: number
+  floor: "set" | "derived"
+  /** Starts in line for memory on this machine right now. */
+  waiting: number
+}
+
+export type MemoryListing = {
+  hosts: readonly { machine: string; local: boolean; memory: MachineMemory }[]
+  unreachable: readonly { machineId: string; detail: string }[]
+}
+
+/** A station's ask to start work it calls heavy, on the machine that hosts
+ *  it: `key` names the start (the same key asks again), `bytes` is what it
+ *  will hold once running. */
+export type MemoryAskInput = { key: string; bytes: number }
+
+/** `admitted`: start it now. `waiting`: not yet — `ahead` starts go first;
+ *  ask again with the same key. */
+export type MemoryAskAnswer = { state: "admitted" } | { state: "waiting"; ahead: number }
+
 export type ReportListing = {
   hosts: readonly { machine: string; local: boolean; reports: readonly Report[] }[]
   unreachable: readonly { machineId: string; detail: string }[]
@@ -958,6 +985,23 @@ export interface Tend<Region = unknown, Card = unknown> {
     file(input: ReportInput): Promise<ReportReceipt>
     /** Read: every report this daemon and each machine it reaches hold. */
     list(): Promise<ReportListing>
+  }
+
+  memory: {
+    /** Read: the memory of this machine and each machine it reaches —
+     *  available, the floor a start may not cross, and how many starts
+     *  wait for it. */
+    machines(): Promise<MemoryListing>
+    /** Trusted station code only — no wire verb, no agent tool. Ask this
+     *  machine's memory line to start work the station calls heavy (a
+     *  database). Never waits: answers `admitted` or `waiting`. A start
+     *  admitted is counted against the machine until the machine shows it;
+     *  a waiting ask leaves the line with `withdraw` or when the station
+     *  stops. */
+    ask(input: MemoryAskInput): Promise<MemoryAskAnswer>
+    /** Trusted station code only. Leave the memory line: the start is no
+     *  longer wanted. A key not in line answers quietly. */
+    withdraw(input: { key: string }): Promise<void>
   }
 
   logs: {
@@ -1384,6 +1428,8 @@ export type ConversationGlance = {
    *  the fallback ladder is free: it waits for one to come back. `until` is
    *  when the earliest of them resets, or null when only a probe can tell. */
   waitingForAgent?: AgentWait
+  /** Present while the program waits to start for its machine's memory. */
+  waitingForMemory?: MemoryHold
 }
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */

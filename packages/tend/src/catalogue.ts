@@ -28,6 +28,8 @@ type TendHandleOnlyPath =
   | "stations.release"
   | "stations.actions"
   | "stations.calls"
+  | "memory.ask"
+  | "memory.withdraw"
   | "actions.invoke"
   | "actions.check"
   | "credentials.read"
@@ -59,6 +61,7 @@ export type TendReadName =
   | "updates.status"
   | "reports.list"
   | "logs.groups"
+  | "memory.machines"
 
 /** The public verb paths: every call path that is not a read. */
 export type TendVerbName<Handle = Tend> = Exclude<
@@ -1178,6 +1181,12 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "logs.groups",
     kind: "read",
     description: "Read the trouble in this daemon's log and each reachable machine's — error lines, actions that threw, git exiting 128, stalled answers — folded into groups of the same message with a count: {hosts: [{machine, local, groups}], unreachable}.",
+    input: { type: "object", additionalProperties: false, required: [], properties: {} },
+  },
+  {
+    name: "memory.machines",
+    kind: "read",
+    description: "Read the memory of this machine and each machine it reaches: {hosts: [{machine, local, memory: {totalBytes, availableBytes, floorBytes, floor, waiting}}], unreachable}. An agent or a database waits to start while starting it would leave less than floorBytes available.",
     input: { type: "object", additionalProperties: false, required: [], properties: {} },
   },
 ] as const satisfies readonly TendToolDefinition[]

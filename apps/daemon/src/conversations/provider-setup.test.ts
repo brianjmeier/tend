@@ -1,4 +1,5 @@
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { plentyOfMemory } from "../test-support/memory"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 
@@ -37,7 +38,7 @@ const world = async (): Promise<{ host: ConversationHost; directory: string }> =
     stations: [{ id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }],
   }))
   const files = createMachineFileStore({ timers: testClock({ startsAt: 0 }).timers, now: testClock({ startsAt: 0 }).now, randomId: testIds(0), availableBytes: async () => 1024 ** 4, scope: runtime.scope("services"), machineId: "local", directory: join(directory, "state", "files") })
-  const host = createConversationHost({ turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
@@ -140,7 +141,7 @@ for (const [from, to] of RING) {
     const { homes, env } = seededHomes(directory)
     const before = treeOf(homes)
 
-    const { id } = await host.spawnInto("workers", { displayName: "Everywhere", program: shipped[from](), env, cwd: directory })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Everywhere", program: shipped[from](), env, cwd: directory })
     await promptSettled(host, id, `hello ${from}`)
     await host.switchProgram(id, shipped[to]())
     await promptSettled(host, id, `hello ${to}`)

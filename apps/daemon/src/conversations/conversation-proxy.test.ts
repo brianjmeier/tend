@@ -1,4 +1,5 @@
 import { testIds } from "../test-support/ids"
+import { plentyOfMemory } from "../test-support/memory"
 const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rmSync as removeTemporaryDirectory } from "node:fs"
@@ -74,7 +75,7 @@ const hostingWorld = async (): Promise<{
   }))
   const socketPath = join(directory, "hosting.sock")
   cleanups.push({ label: "hosting runtime", run: () => runtime.dispose() })
-  const host = createConversationHost({ turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
+  const host = createConversationHost({ memory: plentyOfMemory, turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), randomId: TEST_IDS, environment: () => ({ PATH: `${dirname(process.execPath)}:/usr/bin:/bin` }),
     scope: runtime.scope("services"),
     writer,
     timers: realTimers,
@@ -108,7 +109,7 @@ const hostingWorld = async (): Promise<{
       args: [FAKE_PI, "--mode", "rpc", "--session", piSessionFileOf(stateDir, resume)],
     }),
   }
-  const { id } = await host.spawnInto("workers", {
+  const { id } = await host.spawnInto("workers", { by: "person",
     displayName: "Hosted far away",
     program,
     prompt: { message: "hello from the other machine", voice: PERSON },
@@ -187,7 +188,7 @@ describe("the conversation stream relay (S10)", () => {
     try {
       await readUntil(() => nextBytes.includes('"type":"snapshot"'))
       await hosting.host.rest(hosting.sessionId)
-      await hosting.host.revive(hosting.sessionId, { then: "continue", program: hosting.program })
+      await hosting.host.revive(hosting.sessionId, { by: "person", then: "continue", program: hosting.program })
       await readUntil(() => nextBytes.includes('"type":"hello","epoch":2'))
       const run = hosting.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === hosting.sessionId)?.run
       if (run?.kind !== "conversation") throw new Error("unreachable")

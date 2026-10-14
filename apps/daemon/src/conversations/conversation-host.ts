@@ -171,6 +171,7 @@ import {
 } from "./transcript-access"
 import { report as defaultReport, type Report } from "../runtime/report"
 import { foreignCallback } from "../runtime/foreign-work"
+import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "../machines/memory-admission"
 import type { Clock, Timers } from "../runtime/timers"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
@@ -258,7 +259,7 @@ const lastUserPromptOf = (rows: readonly ConversationRow[]): HandoffPrompt | und
 }
 
 const restingSummary = (summary: ConversationSummary): ConversationSummary => {
-  const { statusLine: _statusLine, question: _question, ask: _ask, waitingForAgent: _waiting, ...rest } = summary
+  const { statusLine: _statusLine, question: _question, ask: _ask, waitingForAgent: _waiting, waitingForMemory: _memory, ...rest } = summary
   return { ...rest, status: "exited", pendingRequests: 0 }
 }
 
@@ -782,6 +783,8 @@ export type ConversationSpawnInput = {
   account?: string
   kept?: ConversationKeptFacts
   lifecycleOwner?: SessionLifecycleOwner
+  /** Whose start this is, for the memory line: the person's go first. */
+  by: StartedBy
   guard?: () => void
   link?: SpawnLink
   parent?: string
@@ -928,7 +931,7 @@ export type ConversationPolicy = {
   programOf(stationId: string, programId: string): AgentProgram | undefined
   strategies(): readonly HandoffStrategy[]
 }
-export type ReviveOptions = ProgramAtHand & SessionReviveOptions
+export type ReviveOptions = ProgramAtHand & SessionReviveOptions & { by: StartedBy }
 export type RelaunchOptions = {
   guard?: (record: SessionRecord, ownerStationId: string) => void
   source?: AgentProgram
@@ -1123,6 +1126,8 @@ export const createConversationHost = (options: {
   turnBegan: (sessionId: string) => void
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
+  /** The machine's memory line: every program start waits in it. */
+  memory: Pick<MemoryAdmission, "wait">
 }): ConversationHost => {
   const { writer, socketPath, conversationsDirectory } = options
   const launchOf = (program: AgentProgram, input: AgentLaunchInput) => program.command({ ...input, gated: options.gated(program.id) })
@@ -1255,6 +1260,44 @@ export const createConversationHost = (options: {
     const failed = (error: unknown) => { diagnose(label, messageOf(error)) }
     try { Promise.resolve(work()).catch(failed).finally(() => finished.resolve()) }
     catch (error) { failed(error); finished.resolve() }
+  }
+
+  const memoryWaiting = new Set<string>()
+
+  const markWaitingForMemory = (id: string, epoch: number): Promise<void> =>
+    writer.writeIfChanged((document) => {
+      const since = new Date(now()).toISOString()
+      const { document: next, changed } = mapRecord(document, id, (session) =>
+        session.run?.kind !== "conversation" || session.run.summary.epoch !== epoch
+          ? session
+          : mapConversationRun(session, (run) => ({ ...run, summary: { ...run.summary, waitingForMemory: { since } } })))
+      return changed ? next : undefined
+    }).then(() => undefined)
+
+  const startWhenMemoryAllows = async (id: string, epoch: number, by: StartedBy, inLine: () => void): Promise<void> => {
+    let marked: Promise<void> | undefined
+    try {
+      await options.memory.wait({
+        key: id,
+        bytes: CONVERSATION_START_BYTES,
+        by,
+        onWaiting: () => {
+          memoryWaiting.add(id)
+          marked = markWaitingForMemory(id, epoch)
+          inLine()
+        },
+      })
+    } finally {
+      memoryWaiting.delete(id)
+    }
+    await marked
+  }
+
+  const answeredInLine = async <Value>(what: string, started: Promise<Value>, inLine: Promise<void>, early: Value): Promise<Value> => {
+    const first = await Promise.race([started.then((value) => ({ value })), inLine.then(() => undefined)])
+    if (first !== undefined) return first.value
+    started.then(() => undefined, (error: unknown) => { diagnose(`[tend] ${what} did not start after waiting for memory:`, messageOf(error)) })
+    return early
   }
 
   const withActivityStamp = (before: SessionRecord, after: SessionRecord): SessionRecord => {
@@ -2108,7 +2151,8 @@ export const createConversationHost = (options: {
     const id = `sess-${randomId().slice(0, 13)}`
     const token = mintToken()
     const stateDir = stateDirOf(id)
-    return withGate(id, async () => {
+    const inLine = Promise.withResolvers<void>()
+    const started = withGate(id, async () => {
       const prepared = await prepareLaunchFiles(conversationsDirectory, id, input.program.files)
       try {
       await mkdir(stateDir, { mode: 0o700 })
@@ -2227,6 +2271,7 @@ export const createConversationHost = (options: {
       }
       let entry: Running
       try {
+        await startWhenMemoryAllows(id, 1, input.by, inLine.resolve)
         entry = await standUpChild({
           sessionId: id,
           epoch: 1,
@@ -2279,6 +2324,7 @@ export const createConversationHost = (options: {
         nascent.delete(id)
       }
     })
+    return answeredInLine(`the conversation "${id}"`, started, inLine.promise, { id })
   }
 
   const wearConfigured = async (
@@ -2519,7 +2565,8 @@ export const createConversationHost = (options: {
   const revive = async (id: string, options: ReviveOptions): Promise<void> => {
     const inherited = captureInherited()
     const ambientCwd = captureAmbientCwd()
-    return withGate(id, async () => {
+    const inLine = Promise.withResolvers<void>()
+    const started = withGate(id, async () => {
       if (options?.refresh === true) {
         refreshing.add(id)
         if (options.expectedInputRevision === undefined) {
@@ -2575,11 +2622,12 @@ export const createConversationHost = (options: {
         if (stopFailures.length > 0) {
           throw new AggregateError(stopFailures, `The conversation "${id}" is resting, but refresh could not finish stopping its prior child.`)
         }
-        await reviveHeld(id, { ...options, expectedInputRevision: reservedRevision }, inherited, ambientCwd, reservedRevision)
+        await reviveHeld(id, { ...options, expectedInputRevision: reservedRevision }, inherited, ambientCwd, inLine.resolve, reservedRevision)
         return
       }
-      return reviveHeld(id, options, inherited, ambientCwd)
+      return reviveHeld(id, options, inherited, ambientCwd, inLine.resolve)
     })
+    return answeredInLine(`the conversation "${id}"`, started, inLine.promise, undefined)
   }
 
   const reviveHeld = async (
@@ -2587,6 +2635,7 @@ export const createConversationHost = (options: {
     options: ReviveOptions,
     inherited: Readonly<Record<string, string>>,
     ambientCwd: AmbientCwd,
+    inLine: () => void,
     admittedInputRevision?: number,
   ): Promise<void> => {
       if (!scope.accepting) speakably("The daemon is stopping.")
@@ -2708,6 +2757,7 @@ export const createConversationHost = (options: {
         : policy?.programOf(found.stationId, run.program)
       let entry: Running
       try {
+        await startWhenMemoryAllows(id, epoch, options.by, inLine)
         entry = await standUpChild({
           sessionId: id,
           epoch,
@@ -3264,7 +3314,7 @@ export const createConversationHost = (options: {
       if (hasStartedTurn(outcome)) entry.lastPrompt = { message }
       return { spoken: Promise.resolve() }
     }
-    if (gateHeld.has(id) && refreshing.has(id)) return withGate(id, work)
+    if (gateHeld.has(id) && (refreshing.has(id) || memoryWaiting.has(id))) return withGate(id, work)
     if (gateHeld.has(id)) {
       assertOpen()
       return Promise.resolve(heldSpoken(admitted(), message, voice))
@@ -3448,6 +3498,7 @@ export const createConversationHost = (options: {
         ? sourceImages.slice(0, userImages(items.slice(0, selectedIndex)))
         : sourceImages
       const created = await spawnInto(found.stationId, {
+        by: "person",
         displayName: `${found.session.displayName} (fork)`,
         program,
         draft: text,
@@ -3601,7 +3652,7 @@ export const createConversationHost = (options: {
               ? `${source?.label ?? record.program}'s own store`
               : `${source?.label ?? record.program}'s own store, under its session ${JSON.stringify(record.resume)}`,
           })
-          const revived = await reviveHeld(id, { then: restarts ? "words" : "continue", ...(source === undefined ? {} : { program: source }) }, inherited, ambientCwd)
+          const revived = await reviveHeld(id, { then: restarts ? "words" : "continue", by: "automatic", ...(source === undefined ? {} : { program: source }) }, inherited, ambientCwd, () => {})
             .then(() => undefined, (error: unknown) => messageOf(error))
           entry = running.get(id)
           if (revived !== undefined || entry === undefined) {

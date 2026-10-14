@@ -120,6 +120,9 @@ import { reporterOf, type Report } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { StartedBy } from "../machines/memory-admission"
+
+const startedBy = (withinStationId: string | undefined): StartedBy => withinStationId === undefined ? "person" : "automatic"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -319,6 +322,9 @@ export type UserSessionVerbs = {
     input: { displayName: string; conversation: ConversationSpawnDetails },
   ): Promise<{ id: string }>
   revive(id: string, options: SessionReviveOptions): Promise<void>
+  /** A revive Tend makes on its own (the boot revive): it waits for memory
+   *  behind the person's own starts. */
+  reviveForTend(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
   restore(id: string): Promise<void>
@@ -414,11 +420,12 @@ export type ConversationCustody = {
       env?: Record<string, string>
       skills?: Skills
       lifecycleOwner?: { stationId: string }
+      by: StartedBy
       guard?: () => void
       link?: SpawnLink
     },
   ): Promise<{ id: string }>
-  revive(id: string, options: ProgramAtHand & SessionReviveOptions): Promise<void>
+  revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
   rest(id: string): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
@@ -639,7 +646,7 @@ export const createSessionHost = (options: {
     writer,
     machineId,
     port: {
-      revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }),
+      revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
       deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
     },
   })
@@ -1474,7 +1481,7 @@ export const createSessionHost = (options: {
     const admitted = await advanceInputRevision(input.id, withinStationId, clause, admission)
     if (!admitted) return
     try {
-      if (wakesFor(requireSession(input.id).session, wakesWith)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith })
+      if (wakesFor(requireSession(input.id).session, wakesWith)) await reviveSession(input.id, withinStationId, undefined, { then: wakesWith }, startedBy(withinStationId))
       await conversationsOr().prompt(input.id, {
         message: input.message,
         ...(input.attachments === undefined
@@ -1709,7 +1716,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       await configure()
       return
     }
-    await reviveSession(input.id, withinStationId, lease, { then: "words" })
+    await reviveSession(input.id, withinStationId, lease, { then: "words" }, startedBy(withinStationId))
     try {
       await configure()
     } finally {
@@ -2249,6 +2256,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           : undefined
       lease?.assertLive()
       return conversationsOr().spawnInto(stationId, {
+        by: voice === PERSON ? "person" : "automatic",
         displayName: input.displayName,
         ...(input.subtitle === undefined ? {} : { subtitle: input.subtitle }),
         ...(input.refs === undefined ? {} : { refs: input.refs }),
@@ -2378,6 +2386,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     withinStationId: string | undefined,
     lease: MutationLease | undefined,
     options: SessionReviveOptions,
+    by: StartedBy,
   ) => {
     requireReviveThen(options)
     const { expectedInputRevision } = options
@@ -2401,6 +2410,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     refuseHeldForRemoval(id, "it can be revived")
     if (found.session.run?.kind === "conversation") {
       await conversationsOr().revive(id, {
+        by,
         ...programAtHand(found.stationId, found.session.run.program),
         then: options.then,
         ...(options.refresh === true ? { refresh: true } : {}),
@@ -3397,7 +3407,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       permissionChecks: (input) => stationPermissionChecks(stationId, input),
       allowOnce: (input) => stationAllowOnce(stationId, input),
       spawn: (input) => spawnInto(stationId, input, spokenByStation(stationId), lease),
-      revive: (id, options) => reviveSession(id, stationId, lease, options),
+      revive: (id, options) => reviveSession(id, stationId, lease, options, "automatic"),
       move: (id, targetStationId) =>
         moveSession(id, targetStationId, stationId, lease),
       archive: (id) => archiveSession(id, stationId, lease),
@@ -3429,7 +3439,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       allowOnce,
       spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
       spawnBriefedByTend: (stationId, input) => spawnInto(stationId, input, BY_TEND),
-      revive: (id, options) => reviveSession(id, undefined, undefined, options),
+      revive: (id, options) => reviveSession(id, undefined, undefined, options, "person"),
+      reviveForTend: (id, options) => reviveSession(id, undefined, undefined, options, "automatic"),
       move: (id, stationId) => moveSession(id, stationId),
       archive: (id) => archiveSession(id),
       restore: (id) => restoreSession(id),

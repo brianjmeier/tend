@@ -230,6 +230,7 @@ export const makeTendHandle = (options: {
   readUpdateStatus?: () => Promise<UpdateStatusAnswer>
   reports?: StationReports
   readLogGroups?: () => Promise<LogGroupListing>
+  memory?: Tend["memory"]
   actor?: StationChangeAuthor
   running: StationMailRun
   hostStation?: (input: StationHostInput, lease: MutationLease) => Promise<StationHostReceipt>
@@ -356,6 +357,11 @@ export const makeTendHandle = (options: {
     return port(input)
   }
 
+  const memoryOr = (): Tend["memory"] => {
+    if (options.memory === undefined) throw new Error("This daemon does not read its machine's memory.")
+    return options.memory
+  }
+
   const actions: Tend["actions"] = {
     invoke: async (input) => onBehalf(options.invokeOnBehalf, input),
     check: async (input) => onBehalf(options.checkOnBehalf, input),
@@ -381,6 +387,20 @@ export const makeTendHandle = (options: {
         assertLive()
         if (!options.readLogGroups) throw new Error("The log is not read on this daemon.")
         return options.readLogGroups()
+      },
+    },
+    memory: {
+      machines: async () => {
+        assertLive()
+        return memoryOr().machines()
+      },
+      ask: async (input) => {
+        assertLive()
+        return memoryOr().ask(input)
+      },
+      withdraw: async (input) => {
+        assertLive()
+        return memoryOr().withdraw(input)
       },
     },
     reports: {
