@@ -2,7 +2,7 @@
 import { Effect } from "effect"
 import type { ChildTransport, ConversationEvent, ConversationRequest, LaunchSkills, ProbeRequest, PromptDisposition } from "../../../../packages/tend/src/index"
 import { reporterOf } from "../runtime/report"
-import { clockOf, DRAIN_BOUND_MS, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
+import { CHILD_STOP_BOUNDS, clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildExit, type ChildOptions, type ChildSpawn } from "./child"
 import { decodeConversationEvent } from "./conversation-event"
 import { createFanout, ReplayRefusal } from "./fanout"
 import { CONVERSATION_PROBE_TIMEOUT_MS, CONVERSATION_PROMPT_TIMEOUT_MS } from "./timeouts"
@@ -67,7 +67,6 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
   const report = reporterOf(options.report)
   const timers = options.timers
   const clock = clockOf(timers, options.now)
-  const drainBoundMs = options.drainBoundMs ?? DRAIN_BOUND_MS
   const memoBound = options.memoBoundBytes ?? MEMO_BOUND_BYTES
   const waiters = new Map<string, { kind: string; described: boolean; resolve(outcome: CommandOutcome): void }>()
   const fanout = createFanout<DecodedFrame>(options.replayBudget)
@@ -212,7 +211,7 @@ export const spawnTransport = async (spawn: ChildSpawn, options: TransportClient
     if (fault !== undefined) throw new ProgramRefusal(fault)
     if (outcome.kind === "exited" || exitSettled) {
       const observed = outcome.kind === "exited" ? outcome.exit : await child.exited.catch(() => ({ code: null, stderrTail: "" }))
-      const exit = await drainedExit(child, observed, { timers, drainBoundMs })
+      const exit = await drainedExit(child, observed, { timers, drainBoundMs: CHILD_STOP_BOUNDS.ordinary.drainBoundMs })
       throw new ProgramRefusal(`The agent program exited (${String(exit.code)}) before it could be probed.` +
         (exit.stderrTail === "" ? "" : ` It said: ${exit.stderrTail.slice(-300)}`))
     }

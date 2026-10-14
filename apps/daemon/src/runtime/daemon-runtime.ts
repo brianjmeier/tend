@@ -10,10 +10,12 @@ export type DrainProgress = {
   readonly waiting: readonly Phase[]
 }
 
+export type StopReason = "shutdown" | "ordinary"
+
 export type DaemonScope = {
-  child(closeAdmission?: () => void, beforeDrain?: () => void | Promise<void>): DaemonScope
-  own(stop: () => void | Promise<void>): void
-  runFork<A, E>(effect: Effect.Effect<A, E>, closeAdmission?: () => void): Fiber.RuntimeFiber<A, E>
+  child(closeAdmission?: (reason: StopReason) => void, beforeDrain?: (reason: StopReason) => void | Promise<void>): DaemonScope
+  own(stop: (reason: StopReason) => void | Promise<void>): void
+  runFork<A, E>(effect: Effect.Effect<A, E>, closeAdmission?: (reason: StopReason) => void): Fiber.RuntimeFiber<A, E>
   close(): Promise<void>
   readonly activeChildren: number
   readonly accepting: boolean
@@ -90,12 +92,13 @@ export const createDaemonRuntime = () => {
   let stopping = false
   let disposed: Promise<void> | undefined
   let booting: Promise<unknown> | undefined
+  const stopReason = (): StopReason => stopping ? "shutdown" : "ordinary"
 
-  const addOwner = (owner: Owner, stop: () => void | Promise<void>) => {
+  const addOwner = (owner: Owner, stop: (reason: StopReason) => void | Promise<void>) => {
     let result: Promise<void> | undefined
     const begin = () => {
       if (result !== undefined) return
-      try { result = Promise.resolve(stop()) }
+      try { result = Promise.resolve(stop(stopReason())) }
       catch (error) { result = Promise.reject(error) }
       void result.catch(() => undefined)
       owner.begin.delete(begin)
@@ -104,7 +107,7 @@ export const createDaemonRuntime = () => {
     owner.begin.add(begin)
     return begin
   }
-  const own = (stop: () => void | Promise<void>, phase: Phase = "services") => {
+  const own = (stop: (reason: StopReason) => void | Promise<void>, phase: Phase = "services") => {
     const layer = layers.get(phase)!
     const begin = addOwner(layer, stop)
     if (layer.closing) begin()
@@ -114,10 +117,10 @@ export const createDaemonRuntime = () => {
   }
   const makeScope = (
     parent: Owner,
-    closeAdmission?: () => void,
+    closeAdmission?: (reason: StopReason) => void,
     detached?: () => void,
     parentAccepting: () => boolean = () => true,
-    beforeDrain?: () => void | Promise<void>,
+    beforeDrain?: (reason: StopReason) => void | Promise<void>,
   ): DaemonScope => {
     const registration = sync(Scope.fork(parent.scope, ExecutionStrategy.sequential))
     const state: Owner = { scope: sync(Scope.make(ExecutionStrategy.parallel)), begin: new Set() }
@@ -130,7 +133,8 @@ export const createDaemonRuntime = () => {
       const completion = Promise.withResolvers<void>()
       closing = completion.promise
       void closing.catch(() => undefined)
-      try { closeAdmission?.() } catch (error) {
+      const reason = stopReason()
+      try { closeAdmission?.(reason) } catch (error) {
         sync(Scope.addFinalizer(state.scope, Effect.die(error)))
       }
       const drain = () => {
@@ -146,7 +150,7 @@ export const createDaemonRuntime = () => {
       }
       if (beforeDrain === undefined) drain()
       else void (async () => {
-        try { await beforeDrain() } catch (error) {
+        try { await beforeDrain(reason) } catch (error) {
           sync(Scope.addFinalizer(state.scope, Effect.die(error)))
         }
         drain()
@@ -172,7 +176,7 @@ export const createDaemonRuntime = () => {
         admit()
         addOwner(state, stop)
       },
-      runFork: <A, E>(effect: Effect.Effect<A, E>, onClose?: () => void) => {
+      runFork: <A, E>(effect: Effect.Effect<A, E>, onClose?: (reason: StopReason) => void) => {
         const job = owner.child(onClose)
         const launched = Promise.withResolvers<Fiber.RuntimeFiber<A, E>>()
         void launched.promise.catch(() => undefined)
@@ -192,14 +196,14 @@ export const createDaemonRuntime = () => {
     }
     return owner
   }
-  const runFork = <A, E>(effect: Effect.Effect<A, E>, closeAdmission?: () => void) => {
+  const runFork = <A, E>(effect: Effect.Effect<A, E>, closeAdmission?: (reason: StopReason) => void) => {
     if (stopping) throw new Error("The daemon runtime is stopping; new work is refused.")
     const fiber = fork(effect)
     const layer = layers.get("services")!
     const scope = sync(Scope.fork(layer.scope, ExecutionStrategy.sequential))
     let interrupted: Promise<Exit.Exit<A, E>> | undefined
     const interrupt = () => interrupted ??= runPromise(Fiber.interrupt(fiber))
-    const begin = () => { closeAdmission?.(); void interrupt() }
+    const begin = () => { closeAdmission?.(stopReason()); void interrupt() }
     layer.begin.add(begin)
     sync(Scope.addFinalizer(scope, Effect.promise(async () => {
       layer.begin.delete(begin)

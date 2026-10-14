@@ -5,10 +5,11 @@ import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { clockOf, drainedExit, KILL_ESCALATION_MS, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
+import { CHILD_STOP_BOUNDS, clockOf, drainedExit, ProgramRefusal, spawnChild, type ChildSpawn, type NdjsonChild } from "./child"
 import { ReplayRefusal } from "./fanout"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
 import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import { driven, manualTimers } from "./test-support/manual-timers"
 import { collector } from "./test-support/waits"
 import { alive } from "./test-support/detached-group"
@@ -266,7 +267,7 @@ describe("the ndjson child owner", () => {
     expect(owner.activeChildren).toBe(0)
   })
 
-  test("the kill escalates to SIGKILL on injected time: a TERM-resistant child is not waited out", async () => {
+  test("an ordinary stop gives the program its full grace before SIGKILL, so it can save its session", async () => {
     const clock = manualTimers({ startsAt: 0, settle: () => {} })
     const directory = fixtureDirectory("tend-child-escalation-")
     const child = await spawnChild(commandFor(directory, "--ignore-term"), { scope: runtime.scope("services"), timers: clock.timers, now: clock.now })
@@ -278,11 +279,33 @@ describe("the ndjson child owner", () => {
     expect(await Bun.file(join(directory, "term")).text()).toBe("received")
     await clock.whenPending(pending => pending.length > 0)
     expect(alive(pid)).toBe(true)
-    expect(clock.pending()).toEqual([KILL_ESCALATION_MS])
-    await clock.advance(KILL_ESCALATION_MS)
+    expect(clock.pending()).toEqual([2_000])
+    await clock.advance(1_999)
+    expect(alive(pid)).toBe(true)
+    await clock.advance(1)
     const exit = await child.exited
     expect(exit.code).not.toBe(0)
     expect(await gone(pid)).toBe(true)
+  })
+
+  test("a stop that is part of the daemon's shutdown escalates within the owner stop bound", async () => {
+    const clock = manualTimers({ startsAt: 0, settle: () => {} })
+    const local = createDaemonRuntime()
+    const directory = fixtureDirectory("tend-child-shutdown-escalation-")
+    const child = await spawnChild(commandFor(directory, "--ignore-term", "--outlive-stdin"), { scope: local.scope("sessions"), timers: clock.timers, now: clock.now })
+    children.push(child)
+    await readyFrames(child)
+    const pid = Number(await Bun.file(join(directory, "pid")).text())
+    const shutdown = CHILD_STOP_BOUNDS.shutdown
+    const stopping = local.dispose()
+    await clock.whenPending(pending => pending.includes(shutdown.killEscalationMs))
+    expect(alive(pid)).toBe(true)
+    await clock.advance(shutdown.killEscalationMs)
+    expect((await child.exited).code).not.toBe(0)
+    expect(await gone(pid)).toBe(true)
+    await driven(clock, stopping)
+    expect(shutdown.drainBoundMs + shutdown.group.termGraceMs + shutdown.group.killGraceMs).toBeLessThanOrEqual(OWNER_STOP_BOUND_MS)
+    expect(shutdown.killEscalationMs).toBeLessThan(shutdown.drainBoundMs)
   })
 
   test("the drain waits a bounded, injected time for the exit, says so, and keeps custody of the exit", async () => {
@@ -293,7 +316,7 @@ describe("the ndjson child owner", () => {
     const exited = Promise.withResolvers<number>()
     let processChild!: ReturnType<typeof actualChild>
     const child = await spawnChild(commandFor(fixtureDirectory("tend-child-drain-bound-")), {
-      scope: local.scope("services"), timers: clock.timers, now: clock.now, drainBoundMs: 40,
+      scope: local.scope("services"), timers: clock.timers, now: clock.now,
       report: (message, error) => { reports.push([message, error]); reported.resolve() },
       spawn: input => {
         processChild = actualChild(input)
@@ -303,9 +326,10 @@ describe("the ndjson child owner", () => {
     const closing = child.close()
     let drained = false
     void closing.then(() => { drained = true }, () => { drained = true })
-    await clock.whenPending(pending => pending.includes(40))
+    const { drainBoundMs } = CHILD_STOP_BOUNDS.ordinary
+    await clock.whenPending(pending => pending.includes(drainBoundMs))
     expect(reports).toEqual([])
-    await clock.advance(40)
+    await clock.advance(drainBoundMs)
     await reported.promise
     expect(reports[0]![0]).toContain("did not exit within the drain bound")
     expect(reports[0]![1]).toBeInstanceOf(ForeignWorkUnjoinedError)
@@ -501,7 +525,7 @@ describe("the ndjson child owner", () => {
       scope: local.scope("services"), timers: clock.timers, now: clock.now,
       report: (message, error) => reports.push([message, error]),
       spawn: input => processChild = actualChild(input),
-      processGroup: { ledger: notes.ledger, budget: { termGraceMs: 60, killGraceMs: 60 }, signals: { signal: (pgid, signal) => {
+      processGroup: { ledger: notes.ledger, signals: { signal: (pgid, signal) => {
         expect(pgid).toBe(processChild.pid)
         if (signal !== 0) { sent.push(String(signal)); try { process.kill(pgid, signal) } catch {  } }
         return true
@@ -514,7 +538,8 @@ describe("the ndjson child owner", () => {
       expect(reports.map(([message]) => message).some(message => message.includes("survived SIGKILL"))).toBe(true)
       expect(notes.recorded).toEqual([processChild.pid])
       expect(notes.forgotten()).toBe(0)
-      expect(clock.now()).toBeGreaterThanOrEqual(120)
+      const { group } = CHILD_STOP_BOUNDS.ordinary
+      expect(clock.now()).toBeGreaterThanOrEqual(group.termGraceMs + group.killGraceMs)
     } finally {
       if (alive(processChild.pid)) process.kill(processChild.pid, 9)
       await local.dispose()

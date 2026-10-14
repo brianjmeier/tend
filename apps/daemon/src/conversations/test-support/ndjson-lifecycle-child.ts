@@ -66,4 +66,4 @@ process.stdin.on("data", (chunk: string) => {
     if (typeof frame === "object" && frame !== null) void answer(frame as Record<string, unknown>)
   }
 })
-process.stdin.on("end", () => process.exit(0))
+process.stdin.on("end", () => { if (!args.includes("--outlive-stdin")) process.exit(0) })

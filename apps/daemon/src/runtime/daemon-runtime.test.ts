@@ -93,6 +93,28 @@ describe("daemon runtime ownership", () => {
     expect(clock.armed()).toBe(0)
   })
 
+  test("a stop hears whether it is part of the shutdown drain or an ordinary close", async () => {
+    const runtime = createDaemonRuntime()
+    const heard: string[] = []
+    const closedAlone = runtime.scope("sessions").child(
+      (reason) => heard.push(`alone admission ${reason}`),
+      (reason) => { heard.push(`alone before ${reason}`) },
+    )
+    closedAlone.own((reason) => { heard.push(`alone owner ${reason}`) })
+    await closedAlone.close()
+    const drained = runtime.scope("sessions").child(
+      (reason) => heard.push(`drained admission ${reason}`),
+      (reason) => { heard.push(`drained before ${reason}`) },
+    )
+    drained.own((reason) => { heard.push(`drained owner ${reason}`) })
+    runtime.own((reason) => { heard.push(`phase owner ${reason}`) }, "sessions")
+    await runtime.dispose()
+    expect(heard).toEqual([
+      "alone admission ordinary", "alone before ordinary", "alone owner ordinary",
+      "drained admission shutdown", "drained before shutdown", "phase owner shutdown", "drained owner shutdown",
+    ])
+  })
+
   test("joins boot and retires late acquisition before releasing its writer", async () => {
     const runtime = createDaemonRuntime()
     const acquired = Promise.withResolvers<void>()
