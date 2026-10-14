@@ -298,6 +298,27 @@ describe("the user's session procedures", () => {
     await runtime.dispose(); await writer.close()
   })
 
+  test("devices.revoke on a machine removes the phone through the machine's own grants and answers the phones it still lets in", async () => {
+    const revoked: string[] = []
+    const jwk = { kty: "EC" as const, crv: "P-256" as const, x: "x".repeat(43), y: "y".repeat(43) }
+    const { writer, procedures } = await openWorld({
+      machineGrants: {
+        revoke: async (deviceId) => {
+          revoked.push(deviceId)
+          return { version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision: 4,
+            grants: [{ id: "device-b", name: "iPad", pairedAt: "2026-10-14T00:00:00.000Z", jwk }] }
+        },
+      },
+    })
+    expect(await procedures["devices.revoke"]({ id: "device-a" })).toEqual({
+      devices: [{ id: "device-b", name: "iPad", pairedAt: "2026-10-14T00:00:00.000Z" }],
+    })
+    await expect(procedures["devices.revoke"]({ id: "device-b" }, { caller: { kind: "device", id: "device-b", label: "iPad" } as never })).rejects.toThrow(/desktop's alone/)
+    await expect(procedures["devices.revoke"]({ id: "device-b" }, { caller: { kind: "agent", sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } })).rejects.toThrow(/cannot reach that procedure/)
+    expect(revoked).toEqual(["device-a"])
+    await runtime.dispose(); await writer.close()
+  })
+
   test("updates.status reads back the line the desktop last reported, to anyone, and is listed as a read for the user and for agents", async () => {
     const { writer, procedures } = await openWorld({ updateLine: createUpdateLine() })
     const agent = { caller: { kind: "agent" as const, sessionId: "s-1", callsign: "called-s-1", stationId: "workers", token: "t" } }

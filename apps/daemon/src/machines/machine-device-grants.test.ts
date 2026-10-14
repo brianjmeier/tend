@@ -7,7 +7,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { OwnerFileCommitUncertainError } from "../state/owner-file"
-import { createMachineGrantOwner, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
+import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
 
 const machineId = "brian@dev.internal"
 const installationId = "a".repeat(26)
@@ -118,4 +118,43 @@ test("mixed-case home device IDs project in the decoder's ordinal order", () => 
     id, name: id, pairedAt: "2026-09-24T00:00:00.000Z", credential: { kind: "publicKey" as const, jwk },
   })) }
   expect(machineGrantProjectionOf(home, machineId, installationId).grants.map(device => device.id)).toEqual(["Z", "a"])
+})
+
+test("a device revoked at the machine with HOME off is refused there at once, and HOME's later projection that still lists it does not bring it back", async () => {
+  const live: string[][] = []
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+    onCommitted: next => { live.push(next.grants.map(device => device.id)) },
+  })
+  await owner.apply(projection(1, [grant("device-a"), grant("device-b")]), token)
+  await owner.revoke("device-a")
+  expect(live.at(-1)).toEqual(["device-b"])
+  expect(owner.current().grants.map(device => device.id)).toEqual(["device-b"])
+  const stillListed = projection(2, [grant("device-a"), grant("device-b")])
+  expect(await owner.apply(stillListed, token)).toEqual({ version: 1, revision: 2, digest: machineGrantDigest(stillListed) })
+  expect(live.at(-1)).toEqual(["device-b"])
+  expect(owner.current().grants.map(device => device.id)).toEqual(["device-b"])
+  await owner.apply(projection(3, [grant("device-b"), grant("device-c")]), token)
+  expect(owner.current().grants.map(device => device.id)).toEqual(["device-b", "device-c"])
+})
+
+test("a machine's own revoke survives a restart", async () => {
+  const options = { scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest }
+  const owner = await createMachineGrantOwner(options)
+  await owner.apply(projection(1, [grant("device-a"), grant("device-b")]), token)
+  await owner.revoke("device-a")
+  const reopened = await createMachineGrantOwner(options)
+  expect(reopened.current().grants.map(device => device.id)).toEqual(["device-b"])
+  expect(reopened.status(token).revision).toBe(1)
+  await reopened.apply(projection(2, [grant("device-a"), grant("device-b")]), token)
+  expect(reopened.current().grants.map(device => device.id)).toEqual(["device-b"])
+})
+
+test("the machine only removes: it cannot revoke a device it does not verify, and granting still needs HOME's capability", async () => {
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  await owner.apply(projection(1, [grant("device-a")]), token)
+  await expect(owner.revoke("device-z")).rejects.toThrow("No paired phone carries that id.")
+  await owner.revoke("device-a")
+  await expect(owner.revoke("device-a")).rejects.toThrow("No paired phone carries that id.")
+  await expect(owner.apply(projection(2, [grant("device-a"), grant("device-b")]), "c".repeat(64))).rejects.toThrow(/home capability/)
+  expect(owner.current().grants).toEqual([])
 })

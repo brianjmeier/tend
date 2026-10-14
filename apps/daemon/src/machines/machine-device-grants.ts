@@ -2,7 +2,9 @@ import { isHomeId } from "../../../../packages/protocol/src/home-id"
 /** A machine's bounded, public-key-only device grants. The home transports a
  * complete revision over its private managed SSH channel; the machine saves
  * it before replacing the live verifier and answers that exact revision. A
- * machine route, phone or relay carrier never writes this owner. */
+ * machine route, phone or relay carrier never writes this owner. The
+ * machine's own user may only remove a device, and that removal is
+ * permanent here: HOME's later projections never verify the id again. */
 
 import { createHash, timingSafeEqual } from "node:crypto"
 import { lstat } from "node:fs/promises"
@@ -17,9 +19,12 @@ import { compareOrdinalIds } from "./ordinal-id"
 import { hasExactKeys, isIsoStamp, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 
 const FILE = "machine-device-grants-v1.json"
+const REVOCATIONS_FILE = "machine-device-revocations-v1.json"
 export const MACHINE_GRANT_PATH = "/v1/machines/device-grants"
 export const MACHINE_GRANT_MAX_BYTES = 64 * 1024
 export const MACHINE_GRANT_MAX_DEVICES = 256
+export const MACHINE_REVOCATION_MAX_DEVICES = 1024
+const MACHINE_REVOCATION_MAX_BYTES = 192 * 1024
 const TOKEN = /^[0-9a-f]{64}$/
 const COORDINATE = /^[A-Za-z0-9_-]{43}$/
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/
@@ -76,10 +81,40 @@ export const machineGrantProjectionOf = (
   return decodeMachineGrantProjection({ version: 1, machineId, installationId, revision: home.grantRevision ?? 0, grants }, { machineId, installationId })
 }
 
+type MachineRevocations = Readonly<{ version: 1; machineId: string; installationId: string; revoked: readonly string[] }>
+
+const decodeMachineRevocations = (value: unknown, expected: { machineId: string; installationId: string }): MachineRevocations => {
+  if (!isRecord(value) || !hasExactKeys(value, ["version", "machineId", "installationId", "revoked"]) ||
+      value.version !== 1 || value.machineId !== expected.machineId || value.installationId !== expected.installationId ||
+      !Array.isArray(value.revoked) || value.revoked.length > MACHINE_REVOCATION_MAX_DEVICES) throw refused("invalid or over-bound revocations")
+  let previous = ""
+  const revoked = value.revoked.map((id: unknown): string => {
+    if (typeof id !== "string" || !ID.test(id) || compareOrdinalIds(id, previous) <= 0) throw refused("revocations must be ordered, unique device ids")
+    previous = id
+    return id
+  })
+  return { version: 1, machineId: expected.machineId, installationId: expected.installationId, revoked }
+}
+
+const ownerHeld = (metadata: { mode: number; nlink: number; uid: number }): boolean =>
+  (metadata.mode & 0o777) === 0o600 && metadata.nlink === 1 && (process.getuid === undefined || metadata.uid === process.getuid())
+
+const readOwnerDocument = async (path: string, maximumSize: number): Promise<unknown> => {
+  try {
+    await lstat(path)
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined
+    throw error
+  }
+  const bytes = await readStableRegularFile({ path, maximumSize, accepts: ownerHeld, refused: () => refused("saved document is unsafe") })
+  return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+}
+
 export type MachineGrantOwner = Readonly<{
   current(): MachineGrantProjection
   status(homeToken: string): MachineGrantReceipt
   apply(projection: unknown, homeToken: string): Promise<MachineGrantReceipt>
+  revoke(deviceId: string): Promise<MachineGrantProjection>
   close(): Promise<void>
 }>
 
@@ -100,25 +135,27 @@ export const createMachineGrantOwner = async (options: {
   if (!directory.isDirectory() || directory.isSymbolicLink() || (directory.mode & 0o777) !== 0o700 ||
       (process.getuid !== undefined && directory.uid !== process.getuid())) throw refused("state directory is not owner-held")
   const path = join(options.stateDirectory, FILE)
-  let initial: MachineGrantProjection = { version: 1, machineId: options.machineId, installationId: options.installationId, revision: 0, grants: [] }
-  let exists = true
-  try {
-    await lstat(path)
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") exists = false
-    else throw error
-  }
-  if (exists) {
-    const bytes = await readStableRegularFile({ path, maximumSize: MACHINE_GRANT_MAX_BYTES,
-      accepts: metadata => (metadata.mode & 0o777) === 0o600 && metadata.nlink === 1 && (process.getuid === undefined || metadata.uid === process.getuid()),
-      refused: () => refused("saved document is unsafe"),
-    })
-    initial = decodeMachineGrantProjection(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)), options)
-  }
-  let seeded = exists
-  const durable = createDurableDocument({ scope: options.scope, initial,
+  const revocationsPath = join(options.stateDirectory, REVOCATIONS_FILE)
+  const saved = await readOwnerDocument(path, MACHINE_GRANT_MAX_BYTES)
+  const savedRevocations = await readOwnerDocument(revocationsPath, MACHINE_REVOCATION_MAX_BYTES)
+  let seeded = saved !== undefined
+  const durable = createDurableDocument({ scope: options.scope,
+    initial: saved === undefined
+      ? { version: 1, machineId: options.machineId, installationId: options.installationId, revision: 0, grants: [] }
+      : decodeMachineGrantProjection(saved, options),
     save: options.save ?? (next => writeOwnerFile(path, `${JSON.stringify(next)}\n`, 0o600)),
   })
+  const revocations = createDurableDocument<MachineRevocations>({ scope: options.scope,
+    initial: savedRevocations === undefined
+      ? { version: 1, machineId: options.machineId, installationId: options.installationId, revoked: [] }
+      : decodeMachineRevocations(savedRevocations, options),
+    save: next => writeOwnerFile(revocationsPath, `${JSON.stringify(next)}\n`, 0o600),
+  })
+  const verified = (): MachineGrantProjection => {
+    const revoked = new Set(revocations.current().revoked)
+    const projection = durable.current()
+    return { ...projection, grants: projection.grants.filter(grant => !revoked.has(grant.id)) }
+  }
   const assertHomeCapability = (homeToken: string): void => {
     if (!TOKEN.test(homeToken)) throw new MachineGrantCapabilityError()
     const actual = createHash("sha256").update(homeToken).digest()
@@ -126,7 +163,7 @@ export const createMachineGrantOwner = async (options: {
   }
   const receipt = (): MachineGrantReceipt => ({ version: 1, revision: durable.current().revision, digest: digestOf(durable.current()) })
   return {
-    current: durable.current,
+    current: verified,
     status: homeToken => { assertHomeCapability(homeToken); if (!seeded) throw new MachineGrantUnseededError(); return receipt() },
     apply: async (value, homeToken) => {
       assertHomeCapability(homeToken)
@@ -141,9 +178,17 @@ export const createMachineGrantOwner = async (options: {
           return undefined
         }
         return next
-      }, committed => { seeded = true; options.onCommitted?.(committed) })
+      }, () => { seeded = true; options.onCommitted?.(verified()) })
       return receipt()
     },
-    close: durable.close,
+    revoke: async deviceId => {
+      await revocations.update(current => {
+        if (!verified().grants.some(grant => grant.id === deviceId)) throw new Error("No paired phone carries that id.")
+        if (current.revoked.length >= MACHINE_REVOCATION_MAX_DEVICES) throw refused("this machine holds its most revocations; revoke the phone at HOME")
+        return { ...current, revoked: [...current.revoked, deviceId].sort(compareOrdinalIds) }
+      }, () => options.onCommitted?.(verified()))
+      return verified()
+    },
+    close: async () => { await Promise.all([durable.close(), revocations.close()]) },
   }
 }

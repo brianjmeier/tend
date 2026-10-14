@@ -1301,6 +1301,7 @@ export const createPhoneGateway = async (options: {
       return status()
     },
     revoke: async (deviceId) => {
+      if (options.machineRoute !== undefined) throw new Error("A machine removes a phone through its own device grants.")
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       await grantWorker.serialize(async () => {
         if (!verifiedDevices().some((device) => device.id === deviceId)) {
