@@ -6,7 +6,7 @@ import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, fixLane, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
-import { fresh, saidOf, type CallerKind, type Handoff } from "./lib/lanes/lane"
+import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
@@ -449,7 +449,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const transcript = await io.transcriptOf(cheap).catch((error: unknown) => `(Tend could not read it: ${error instanceof Error ? error.message : String(error)})`)
     await io.workers.send(guiding.fixer, escalationWords(guiding.label, report, transcript.slice(-ESCALATED_TRANSCRIPT_CHARS)), ["brief"])
     const now = io.now()
-    return { kind: "started", session: { ...guiding.fixer, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head }
+    return { kind: "started", session: { ...guiding.fixer, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
   }
 
   const settleGuided = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
@@ -724,24 +724,24 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
 
-  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, caller: CallerKind, said: (label: string) => string) => Promise<void>>> = {
-    push: async (pr, option, caller, said) => {
-      if (caller !== "user") throw new Error("Only a person can approve pushing a held fix.")
+  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, speaker: Speaker, said: (label: string) => string) => Promise<void>>> = {
+    push: async (pr, option, speaker, said) => {
+      if (speaker.by !== "user") throw new Error("Only a person can approve pushing a held fix.")
       if (pr.gh.isAdr) {
         const session = pr.memory.sessions.fix
         if (session === undefined) throw new Error(`PR #${pr.gh.number} has no fixer to carry out your Push.`)
         await approveAdrPush(pr, "answer", pr.gh.head, session.id, pr.memory.bindings.fix?.assignmentId ?? null)
-        return core.actions.answer(pr.gh.number, { text: said(option.label), by: caller })
+        return core.actions.answer(pr.gh.number, { ...speaker, text: said(option.label) })
       }
       if (await pushedByStation(pr, `your answer “${option.label}” went to the fixer`, pr.memory.bindings.fix?.assignmentId ?? null)) return answered(pr.gh.number)
-      return core.actions.answer(pr.gh.number, { text: said(option.label), by: caller })
+      return core.actions.answer(pr.gh.number, { ...speaker, text: said(option.label) })
     },
     approve: async (pr) => { await postPrepared(pr, "APPROVE"); await answered(pr.gh.number) },
     "request-changes": async (pr) => { await postPrepared(pr, "REQUEST_CHANGES"); await answered(pr.gh.number) },
     "mark-ready": async (pr) => { await actions.setDraft(pr.gh.number, false); await answered(pr.gh.number) },
     "convert-to-draft": async (pr) => { await actions.setDraft(pr.gh.number, true); await answered(pr.gh.number) },
-    guided: async (pr, option, caller) => {
-      if (caller !== "user") throw new Error("Only a person sends a pick to a cheaper model.")
+    guided: async (pr, option, speaker) => {
+      if (speaker.by !== "user") throw new Error("Only a person sends a pick to a cheaper model.")
       if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its fixer carries out your pick itself.`)
       const guided = io.settings.guided
       const fixer = pr.memory.sessions.fix
@@ -763,12 +763,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   /** A pick of one option. `said` words its label as the one who picked
    *  says it — the PRs lead's pick for Brian is marked as relayed. */
-  const choose = async (n: number, option: number, caller: CallerKind, said: (label: string) => string) => {
+  const choose = async (n: number, option: number, speaker: Speaker, said: (label: string) => string) => {
     const pr = core.subjectOf(n)
     const picked = pr?.memory.question?.options[option]
     if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
-    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { text: said(picked.label), by: caller })
-    return OPTION_RUNS[picked.press](pr, picked, caller, said)
+    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { ...speaker, text: said(picked.label) })
+    return OPTION_RUNS[picked.press](pr, picked, speaker, said)
   }
 
   type HandoffClaim = { effectId: string; intent: EffectIntent; handoff: HandoffPayload | null }
@@ -923,7 +923,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const fixConflict = (pr: PullRequest, words: string, caller: CallerKind) => {
     if (caller === "agent" && pr.gh.isAdr) throw new Error(`#${pr.gh.number} conflicts on rebase; only a person may start a fixer on an ADR, so none started.`)
-    return core.actions.press(pr.gh.number, "fix", { text: words, by: "agent" }, { asks: true })
+    return core.actions.press(pr.gh.number, "fix", { text: words, by: "station" }, { asks: true })
   }
 
   const movedTo = (n: number, head: Head) => core.amend(n, (item) => ({ ...item, gh: { ...item.gh, head } }))
@@ -954,28 +954,28 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const actions = {
     choose,
-    fix:       (n: number, words: string | null, caller: CallerKind) => {
+    fix:       (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
-      if (caller === "agent" && pr?.gh.isAdr) {
+      if (speaker.by === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      const asks = caller === "user" && words !== null
-      const said = saidOf(words, caller)
+      const asks = speaker.by === "user" && words !== null
+      const said = saidOf(words, speaker)
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
       return core.actions.press(n, "fix", said, { asks })
     },
-    review:    (n: number, words: string | null, caller: CallerKind) => {
+    review:    (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
-      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, caller))
+      return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker))
     },
-    send:      (n: number, words: string, caller: CallerKind) => {
+    send:      (n: number, words: string, speaker: Speaker) => {
       const pr = core.subjectOf(n)
-      const said = { text: words, by: caller }
+      const said: Said = { ...speaker, text: words }
       return pr !== undefined && owesFixOnPress(pr, presses.press(pr.memory, "fix", null)) ? core.actions.press(n, "fix", said) : core.actions.say(n, "fix", said)
     },
-    answer:    (n: number, text: string, caller: CallerKind) => core.actions.answer(n, { text, by: caller }),
+    answer:    (n: number, text: string, speaker: Speaker) => core.actions.answer(n, { ...speaker, text }),
     mute:      (n: number) => {
       const pr = core.subjectOf(n)
       const mine = pr !== undefined && isAuthor(pr, io.settings.me)

@@ -102,7 +102,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       const worker = session(subject.id === "one" ? "worker" : `worker-${subject.id}`)
       roster = [...roster.filter((entry) => entry.id !== worker.id), worker]
       if (execution.kind === "assignment") await io.workers.send(worker, `Fix ${subject.id} at ${subject.scope}. File with assignmentId: "${execution.assignment.id}"`, ["brief"])
-      return { kind: "started", session: worker, stamp: subject.scope }
+      return { kind: "started", relayed: null, session: worker, stamp: subject.scope }
     },
   }
   const identity: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
@@ -127,7 +127,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       if (report.kind === "failed") return { kind: "failed", session: filed.session, stamp: subject.scope }
       if (report.kind === "ready") return { kind: "handled", session: filed.session, stamp: "head-a", by: filed.lane, landing: { land: false, why: "held for Push", heldFor: [] } }
       if (report.kind === "drafted") return { kind: "drafted", session: filed.session, stamp: subject.scope, draft: null }
-      if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: { text: "Re-spec with questions", by: "agent" } }
+      if (report.kind === "unclear") return { kind: "cleared", session: filed.session, clears: "fix", instruction: { text: "Re-spec with questions", by: "station" } }
       return { kind: "handled", session: filed.session, stamp: subject.scope, sourceVersion: report.scope, by: filed.lane }
     },
     accounting,
@@ -303,7 +303,7 @@ describe("lane runtime commits and assignments", () => {
       await reloaded.load()
       expect(reloaded.read().engine.assignments).toMatchObject([{ scope: "head-a", ids: ["A"] }])
       setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
-      return { kind: "started", session: session("worker"), stamp: subject.scope }
+      return { kind: "started", relayed: null, session: session("worker"), stamp: subject.scope }
     })
     expect(outcome?.kind).toBe("started")
     expect(store.read().engine.assignments[0]?.ids).toEqual(["A"])
@@ -633,7 +633,7 @@ describe("lane runtime commits and assignments", () => {
     await entered
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
     await store.refresh()
-    const next = store.perform("one", "fix", async (subject) => ({ kind: "started", session: session("worker"), stamp: subject.scope }))
+    const next = store.perform("one", "fix", async (subject) => ({ kind: "started", relayed: null, session: session("worker"), stamp: subject.scope }))
     gate.resolve()
     await Promise.all([reporting, next])
     const assignments = store.read().engine.assignments
@@ -991,7 +991,7 @@ describe("lane runtime commits and assignments", () => {
     expect(restarted.read().engine.generations).toMatchObject({ "one:fix": 1, "one:start": 1 })
     expect(restarted.read().engine.assignments.map(({ generation }) => generation)).toEqual([0, 1])
     expect(restarted.memoryOf("one").reserved.fix).toBe(restarted.read().engine.assignments[1]?.id)
-    expect(restarted.memoryOf("one").instruction).toEqual({ text: "Re-spec with questions", by: "agent" })
+    expect(restarted.memoryOf("one").instruction).toEqual({ text: "Re-spec with questions", by: "station" })
   })
 
   test("explicit reopen retires an old hold while retaining its earlier scoped receipt", async () => {

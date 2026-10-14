@@ -1,13 +1,17 @@
 
-import { asReadBy, hasGivenUp, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
+import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
 
 export type CallerKind = "user" | "agent"
-export type Said = { text: string; by: CallerKind }
-export const saidOf = (text: string | null, by: CallerKind): Said | null => (text === null ? null : { text, by })
+export type Speaker = { by: "user" } | { by: "agent"; callsign: string } | { by: "station" }
+export type Said = Speaker & { text: string }
+export const saidOf = (text: string | null, speaker: Speaker): Said | null => (text === null ? null : { ...speaker, text })
 export const personsWords = (said: Said | null): Said | null => (said !== null && said.by === "user" ? said : null)
-export const othersWords = (said: Said | null): string | null => (said === null || said.by === "user" ? null : said.text)
+export const othersWords = (said: Said | null): string | null => {
+  if (said === null || said.by === "user") return null
+  return said.by === "agent" ? `${said.callsign} says: ${said.text}` : said.text
+}
 
 export type Workers = {
   findOrCreate: (remembered: Session | null, input: { goal: string; branch: string; refs?: Ref[]; model?: string; thinkingLevel?: string; checkout?: string }) => Promise<{ session: Session; isNew: boolean }>
@@ -84,7 +88,8 @@ export type LaneOf<S> = S extends Remembered<unknown, infer L> ? L : never
 export type CriterionOf<S> = S extends Remembered<unknown, string, infer C> ? C : never
 
 /** `instruction` is the words left for this work: the person's are said after
- *  the brief as their own turn, and anyone else's ride the brief. */
+ *  the brief as their own turn, once to each session, and anyone else's ride
+ *  the brief. */
 export type Start<S, L extends string> = { brief: string; instruction: Said | null; stamp: Stamp; branch: string; handoff?: Handoff<S, L>; refs?: Ref[]; launch?: { model?: string; thinkingLevel?: string; checkout?: string }; compactAfterIdleMs?: number }
 
 const compactIfCold = async <R>(io: LaneIo<R>, session: Session, afterIdleMs: number | undefined) => {
@@ -100,10 +105,10 @@ export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>,
     await compactIfCold(io, session, compactAfterIdleMs)
     await io.workers.send(session, brief, ["brief"])
   }
-  const theirs = personsWords(instruction)
-  if (theirs !== null) await io.workers.relay(session, theirs)
+  const relayed = unheardBy(subject.memory, session.id, personsWords(instruction))
+  if (relayed !== null) await io.workers.relay(session, relayed)
   const now = io.now()
-  return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, ...(wake.from === undefined ? {} : { from: wake.from }) }
+  return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, relayed, ...(wake.from === undefined ? {} : { from: wake.from }) }
 }
 
 export const candidates = <S extends Remembered<unknown>, D, Io>(lane: Lane<S, D, Io>, subjects: S[], me: string, order: (subjects: S[]) => S[] = (same) => same) =>

@@ -12,7 +12,7 @@ const session = (id: string, running = false): Session => ({ id, running, heldBy
 describe("today's file", () => {
   test("reads back as written — sessions and stamps per lane, the worker's word on landing, the rest", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "started", session: session("fixer", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("fixer", true), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "handled", session: session("fixer"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } }, "fix")
     memory = presses.mute(memory, "h1")
     const text = encodeState(5, new Map([[7, memory]]), { fixing: "on", reviewing: "off" }, emptyLedger())
@@ -22,14 +22,29 @@ describe("today's file", () => {
     expect(switches).toEqual({ fixing: "on", reviewing: "off" })
   })
 
-  test("an instruction keeps who said it; one written before it named a speaker reads as words nobody marked as the person's", () => {
+  test("an instruction keeps who said it; one written before it named a speaker, or an agent's without its callsign, reads as the station's words", () => {
     const said = encodeState(5, new Map([[7, presses.press(emptyMemory(), "fix", { text: "rebase first", by: "user" })]]), { fixing: "on", reviewing: "off" }, emptyLedger())
     expect(decodeState(said, SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "user" })
     const older = JSON.parse(said) as { memories: Record<string, Record<string, unknown>> }
+    older.memories["7"]!.instruction = { text: "rebase first", by: "agent", callsign: "amber-otter" }
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "agent", callsign: "amber-otter" })
     older.memories["7"]!.instruction = "rebase first"
-    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "agent" })
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "station" })
+    older.memories["7"]!.instruction = { text: "rebase first", by: "agent" }
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.instruction).toEqual({ text: "rebase first", by: "station" })
     older.memories["7"]!.instruction = { text: "rebase first", by: "someone" }
     expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane instruction")
+  })
+
+  test("which sessions heard the person's words reads back as written, and a file from before it was kept has none", () => {
+    const memory = remember(presses.press(emptyMemory<null, Lane>(), "fix", { text: "rebase first", by: "user" }), { kind: "started", relayed: { text: "rebase first", by: "user" }, session: session("fixer", true), stamp: "h1" }, "fix")
+    const text = encodeState(5, new Map([[7, memory]]), { fixing: "on", reviewing: "off" }, emptyLedger())
+    expect(decodeState(text, SPEC).memories.get(7)?.heardWords).toEqual({ text: "rebase first", sessions: ["fixer"] })
+    const older = JSON.parse(text) as { memories: Record<string, Record<string, unknown>> }
+    delete older.memories["7"]!.heardWords
+    expect(decodeState(JSON.stringify(older), SPEC).memories.get(7)?.heardWords).toBeNull()
+    older.memories["7"]!.heardWords = { text: "rebase first", sessions: [7] }
+    expect(() => decodeState(JSON.stringify(older), SPEC)).toThrow("Invalid lane heard words")
   })
 
   test("missing or malformed execution bindings are refused", () => {
@@ -96,17 +111,17 @@ describe("today's file", () => {
 describe("how a memory moves", () => {
   test("a session handed over from another lane moves there: one session stands in one lane", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h2", from: "fix" }, "review")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h2", from: "fix" }, "review")
     expect(memory.sessions).toEqual({ review: session("s", true) })
   })
 
   test("a worker handing the subject back undoes the other lane's work, forgets its own session and leaves its reasons for the next worker", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("specifier"), stamp: "h1", by: "review" }, "review")
-    memory = remember(memory, { kind: "started", session: session("builder", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "cleared", session: session("builder"), clears: "review", instruction: { text: "which database?", by: "agent" } }, "fix")
-    expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: { text: "which database?", by: "agent" } })
+    memory = remember(memory, { kind: "started", relayed: null, session: session("builder", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "cleared", session: session("builder"), clears: "review", instruction: { text: "which database?", by: "station" } }, "fix")
+    expect(memory).toMatchObject({ sessions: { review: session("specifier") }, handled: {}, instruction: { text: "which database?", by: "station" } })
   })
 
   test("a start the machine refused leaves the failure count alone: the row says why, the press is let go, the first start that goes through clears it, and refusals never give up where failures do", () => {
@@ -115,7 +130,7 @@ describe("how a memory moves", () => {
     memory = unstarted({ ...memory, pending: "fix" }, "Could not start fix for #1: No space left on device. Try again.")
     expect(memory).toMatchObject({ pending: null, actionError: "Could not start fix for #1: No space left on device. Try again.", failedAt: "h1", failedCount: 1 })
     expect(hasGivenUp(unstarted(unstarted(memory, "again"), "and again"), "h1")).toBe(false)
-    const woken = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    const woken = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
     expect(woken).toMatchObject({ actionError: null, failedAt: "h1", failedCount: 1 })
     expect(hasGivenUp(remember(woken, { kind: "failed", session: null, stamp: "h1" }, "fix"), "h1")).toBe(false)
   })
@@ -174,7 +189,7 @@ describe("how a memory moves", () => {
     let memory: Memory<null, Lane> = emptyMemory()
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] } }, "fix")
     expect(memory.landing).toEqual({ by: "fix", stamp: "h1", land: false, why: "touches the deadline migration", heldFor: ["bigger-than-ask"] })
-    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
     expect(memory.landing).toMatchObject({ land: false })
     memory = remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix", acted: true, landing: { land: true, why: "one-line version bump, tests green", heldFor: [] } }, "fix")
     expect(memory.landing).toEqual({ by: "fix", stamp: "h2", land: true, why: "one-line version bump, tests green", heldFor: [] })
@@ -182,7 +197,7 @@ describe("how a memory moves", () => {
     expect(memory.landing).toMatchObject({ by: "fix", stamp: "h2" })
     expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h2", by: "fix" }, "fix").landing).toBeNull()
     expect(remember(memory, { kind: "handled", session: session("s"), stamp: "h3", by: "fix" }, "fix").landing).toMatchObject({ by: "fix", stamp: "h2" })
-    expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: { text: "which database?", by: "agent" } }, "review").landing).toBeNull()
+    expect(remember(memory, { kind: "cleared", session: session("s"), clears: "fix", instruction: { text: "which database?", by: "station" } }, "review").landing).toBeNull()
     expect(remember(memory, { kind: "retired", session: null }, "cleanup").landing).toBeNull()
   })
 
@@ -204,7 +219,7 @@ describe("how a memory moves", () => {
     expect(isHeldAt(held, "h1", "fix")).toBe(true)
     let memory = presses.release(held, "fix", "h1")
     expect([isHeldAt(memory, "h1", "fix"), isReleasedAt(memory, "h1", "fix")]).toEqual([false, true])
-    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
     memory = remember(memory, { kind: "handled", session: session("r"), stamp: "h1", by: "review" }, "review")
     expect(isReleasedAt(memory, "h1", "fix")).toBe(true)
     const heldAgain = remember(memory, { kind: "handled", session: session("s"), stamp: "h1", by: "fix", landing: { land: false, why: "the hook refused", heldFor: [] } }, "fix")
@@ -215,9 +230,9 @@ describe("how a memory moves", () => {
 
   test("Stop forgets only the running sessions of the lanes named; a resting one is kept", () => {
     let memory: Memory<null, Lane> = emptyMemory()
-    memory = remember(memory, { kind: "started", session: session("ours", true), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "started", session: session("theirs", true), stamp: "h1" }, "review")
-    memory = remember(memory, { kind: "started", session: session("resting", false), stamp: "h1" }, "cleanup")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("ours", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("theirs", true), stamp: "h1" }, "review")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("resting", false), stamp: "h1" }, "cleanup")
     expect(presses.stopped(memory, ["fix", "cleanup"]).sessions).toEqual({ review: session("theirs", true), cleanup: session("resting", false) })
   })
 
@@ -230,7 +245,7 @@ describe("how a memory moves", () => {
   test("a report the station could not read stands through the quit and the wake that follow it — the worker writes its word in chat and quits — and a report read takes it off; a stop and a retirement take it off too", () => {
     let memory: Memory<null, Lane> = refused(emptyMemory(), "needs `land`")
     memory = remember(memory, { kind: "failed", session: session("s"), stamp: "h1" }, "fix")
-    memory = remember(memory, { kind: "started", session: session("s", true), stamp: "h1" }, "fix")
+    memory = remember(memory, { kind: "started", relayed: null, session: session("s", true), stamp: "h1" }, "fix")
     expect(memory).toMatchObject({ refusal: { why: "needs `land`" }, failedAt: "h1", failedCount: 1 })
     expect(refusalOf(memory)).toEqual({ why: "needs `land`" })
     expect(heard(memory)).toMatchObject({ refusal: null })

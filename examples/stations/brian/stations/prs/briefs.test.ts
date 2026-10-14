@@ -5,12 +5,13 @@ import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
 import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
+import { saidOf, type Speaker } from "./lib/lanes/lane";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
 import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null, by: "user" | "agent" = "user"): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: instruction === null ? null : { text: instruction, by } }, parent: null, providerWallUntil: 0 });
+const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0 });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
@@ -40,10 +41,20 @@ describe("the fix brief", () => {
 		expect(brief).toContain("- kind `question` with `question` when only a person can decide");
 	});
 
-	test("the person's own words are not the station's brief; words left for him by the station ride at the end under his login", () => {
+	test("the person's own words are not the station's brief; words the station phrased ride at the end as its own, never under his login", () => {
 		expect(fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV, FLAKY_TICKETS)).not.toContain("keep the migration in one commit");
-		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", "agent"), DEV, FLAKY_TICKETS).endsWith("\n@brian says: Rebase #3260 onto origin/main")).toBe(true);
+		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV, FLAKY_TICKETS).endsWith("\nRebase #3260 onto origin/main")).toBe(true);
+		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV, FLAKY_TICKETS)).not.toContain("@brian says");
 		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("says:");
+	});
+
+	test("words an agent left ride at the end under the agent's callsign, never under his login", () => {
+		const agent: Speaker = { by: "agent", callsign: "amber-otter" };
+		const fix = fixBrief(pull({ number: 3260, author: ME }, "look at the flake", agent), DEV, FLAKY_TICKETS);
+		expect(fix.endsWith("\namber-otter says: look at the flake")).toBe(true);
+		expect(fix).not.toContain("@brian says");
+		expect(reviewBrief(pull({ number: 7, requestedReviewers: [ME] }, "look at the flake", agent), DEV).endsWith("\namber-otter says: look at the flake")).toBe(true);
+		expect(selfReviewBrief(pull({ number: 7, author: ME }, "look at the flake", agent), DEV, null).endsWith("\namber-otter says: look at the flake")).toBe(true);
 	});
 
 	test("a review that only commented is named with who left it, as changes to address", () => {

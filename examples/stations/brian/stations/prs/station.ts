@@ -3,7 +3,8 @@ import { dirname, join } from "node:path";
 
 import { type ActionProps, type InferActionInput, type Tend } from "tend";
 
-import { callerOf, handOf } from "./lib/caller";
+import { callerOf, handOf, speakerOf } from "./lib/caller";
+import type { Speaker } from "./lib/lanes/lane";
 import { createClaudeCodeAction } from "./lib/claude-code-action";
 import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
@@ -164,12 +165,13 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 
 	const asCalled = (ctx: ActionProps): HandKind => ctx.caller.kind;
 	const asHand = (ctx: ActionProps): HandKind => handOf(ctx.caller, ctx.sessions).kind;
-	const handed = <I extends { pr: number },>(own: (ctx: ActionProps) => HandKind, act: (standing: Store, input: I, hand: Hand) => Promise<unknown>) =>
+	const handed = <I extends { pr: number },>(own: (ctx: ActionProps) => HandKind, act: (standing: Store, input: I, hand: Hand, speaker: Speaker) => Promise<unknown>) =>
 		pressing<I>(async (standing, input, ctx) => {
 			const workers = new Set(overviewOn(standing, standing.rows().filter((row) => row.number === input.pr)).flatMap((pr) => pr.workers.map((worker) => worker.sessionId)));
 			const callsigns = ctx.sessions.filter((session) => workers.has(session.id)).map((session) => session.callsign);
 			const subject = () => prSubject({ number: input.pr, isAdr: standing.listed().some((listed) => listed.gh.number === input.pr && listed.gh.isAdr), callsigns });
-			return act(standing, input, await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, ctx.checked, subject, own(ctx)));
+			const hand = await lead.hand(current().tend.sessions, ctx.caller, ctx.sessions, ctx.checked, subject, own(ctx));
+			return act(standing, input, hand, hand.kind === "user" ? { by: "user" } : speakerOf(ctx.caller, ctx.sessions));
 		});
 	const reporting = reportAction<Tend<PrsDraw, WorkerCard>, ActionProps>({ storeOf: () => storeOf(), drawOf, file: (session, report) => mailbox.file(session, report) });
 	const wordsOf = (hand: Hand, words: string | undefined): string | null => (words === undefined ? null : hand.said(words));
@@ -231,12 +233,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			fix: {
 				description: "Fix this pull request of mine: a worker starts on the next tick, or the words reach the worker already on it.",
 				input: wordsInput, access: "all",
-				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.fix(input.pr, wordsOf(hand, input.instruction), hand.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.fix(input.pr, wordsOf(hand, input.instruction), speaker)),
 			},
 			review: {
 				description: "Review this pull request: a reviewer starts on the next tick, or the words reach the reviewer already on it.",
 				input: wordsInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), hand.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof wordsInput>, hand, speaker) => standing.actions.review(input.pr, wordsOf(hand, input.instruction), speaker)),
 			},
 			explain: {
 				description: "Read the pull request's current work, checks and receipts, plus the smallest sets of switch changes or presses that would start each lane.",
@@ -249,17 +251,17 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			send: {
 				description: "Say something to the worker on this pull request; with none, the words wait for the worker to come.",
 				input: textInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand) => standing.actions.send(input.pr, hand.said(input.text), hand.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand, speaker) => standing.actions.send(input.pr, hand.said(input.text), speaker)),
 			},
 			answer: {
 				description: "Answer the worker's question: the worker that asked hears it at once, in your own voice, and resumes.",
 				input: textInput, access: "user", delegable: true,
-				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand) => standing.actions.answer(input.pr, hand.said(input.text), hand.kind)),
+				run: handed(asCalled, (standing, input: InferActionInput<typeof textInput>, hand, speaker) => standing.actions.answer(input.pr, hand.said(input.text), speaker)),
 			},
 			choose: {
 				description: "Pick one of the options the worker's question offers. An option that names a press (push the prepared commit, approve, request changes, mark ready, convert to draft) runs here and the worker is not woken; any other option reaches the worker as your answer.",
 				input: chooseInput, access: "user", delegable: true,
-				run: handed(asHand, (standing, input: InferActionInput<typeof chooseInput>, hand) => standing.actions.choose(input.pr, input.option, hand.kind, hand.said)),
+				run: handed(asHand, (standing, input: InferActionInput<typeof chooseInput>, hand, speaker) => standing.actions.choose(input.pr, input.option, speaker, hand.said)),
 			},
 			stop: {
 				description: "Stop the worker on this pull request.",

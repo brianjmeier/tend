@@ -40,6 +40,8 @@ const MANUAL_EFFECT_PREFIX = "manual:"
 export const manualEffectKey = (id: string): string => `${MANUAL_EFFECT_PREFIX}${id}`
 export const manualEffectId = (key: string): string => key.slice(MANUAL_EFFECT_PREFIX.length)
 
+export type HeardWords = { text: string; sessions: readonly string[] }
+
 export type Memory<D, L extends string = string, C extends string = string> = {
   sessions: Partial<Record<L, Session>>
   bindings: Partial<Record<L, ExecutionBinding>>
@@ -48,6 +50,7 @@ export type Memory<D, L extends string = string, C extends string = string> = {
   uncertainEffects: Record<string, UncertainEffect<L>>
   question: Question | null
   instruction: Said | null
+  heardWords: HeardWords | null
   draft: D | null
   kept: D | null
   handled: Partial<Record<L, Stamp>>
@@ -74,14 +77,14 @@ export type Memory<D, L extends string = string, C extends string = string> = {
 const NO_FAILURE = { failedAt: null, failedCount: 0, failedWhy: null, failedRetryable: true } as const
 
 export const emptyMemory = <D, L extends string = string, C extends string = string>(): Memory<D, L, C> =>
-  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
+  ({ sessions: {}, bindings: {}, heldBindings: {}, reserved: {}, uncertainEffects: {}, question: null, instruction: null, heardWords: null, draft: null, kept: null, handled: {}, handledSources: {}, refs: [], acted: {}, actedAt: 0, landing: null, released: null, refusal: null, ...NO_FAILURE, mutedAt: null, pending: null, actionError: null, pressed: false, pressedFor: null, asked: false, mode: "off" })
 
 export type Remembered<D, L extends string = string, C extends string = string> = { memory: Memory<D, L, C>; readAt?: number }
 
 export const MAX_ATTEMPTS = 4
 
 export type Outcome<D, L extends string = string, C extends string = string> =
-  | { kind: "started"; session: Session; stamp: Stamp; from?: L }
+  | { kind: "started"; session: Session; stamp: Stamp; relayed: Said | null; from?: L }
   | { kind: "handled"; session: Session; stamp: Stamp; by: L; sourceVersion?: Stamp; refs?: Ref[]; acted?: boolean; landing?: Landing<C>; keepDraft?: boolean; kept?: D | null }
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C> }
   | { kind: "question"; session: Session; question: Question; draft: D | null }
@@ -110,6 +113,14 @@ export const landingOf = <D, L extends string, C extends string>(outcome: Outcom
   return { ...outcome.landing, stamp: outcome.stamp, session: outcome.session }
 }
 
+export const heardBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, sessionId: string, said: Said | null): Memory<D, L, C> => {
+  if (said === null) return memory
+  const standing = memory.heardWords !== null && memory.heardWords.text === said.text ? memory.heardWords.sessions.filter((id) => id !== sessionId) : []
+  return { ...memory, heardWords: { text: said.text, sessions: [...standing, sessionId] } }
+}
+export const unheardBy = <D, L extends string, C extends string>(memory: Memory<D, L, C>, sessionId: string, said: Said | null): Said | null =>
+  said !== null && memory.heardWords !== null && memory.heardWords.text === said.text && memory.heardWords.sessions.includes(sessionId) ? null : said
+
 const releaseAfter = <L extends string>(released: Released<L> | null, lane: L): Released<L> | null => (released !== null && released.by === lane ? null : released)
 
 const retired = <D, L extends string, C extends string>({ handled, handledSources, acted, actedAt, mutedAt, pressedFor, uncertainEffects }: Memory<D, L, C>): Memory<D, L, C> =>
@@ -125,17 +136,17 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "retired") return retired(memory)
   const sessions = withSession(memory.sessions, lane, outcome.session)
-  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
+  const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, heardWords: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
   switch (outcome.kind) {
-    case "started":  return { ...memory, mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
+    case "started":  return { ...heardBy(memory, outcome.session.id, outcome.relayed), mode: "off", pending: null, actionError: null, sessions: outcome.from === undefined ? sessions : without(sessions, outcome.from) }
     case "failed": {
       const count = memory.failedAt === outcome.stamp ? memory.failedCount + 1 : 1
       const retryable = outcome.error?.retryable !== false
       const why = failedWhyOfOutcome(outcome)
       const session = outcome.session === null ? null : { ...outcome.session, running: false }
-      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction }
+      return { ...settled, sessions: withSession(memory.sessions, lane, session), pressed: memory.pressed && retryable && count < MAX_ATTEMPTS, asked: memory.asked, failedAt: outcome.stamp, failedCount: count, failedWhy: why, failedRetryable: retryable, draft: memory.draft, question: memory.question, instruction: memory.instruction, heardWords: memory.heardWords }
     }
-    case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction }
+    case "question": return { ...settled, question: outcome.question, draft: outcome.draft, instruction: memory.instruction, heardWords: memory.heardWords }
     case "drafted":  return { ...settled, draft: outcome.draft, landing: withLanding(memory.landing, outcome.landing, lane, outcome.stamp) }
     case "handled":  return { ...settled, draft: outcome.keepDraft === true ? memory.draft : null, kept: outcome.kept ?? memory.kept, handled: { ...memory.handled, [outcome.by]: outcome.stamp }, handledSources: outcome.sourceVersion === undefined ? without(memory.handledSources, outcome.by) : { ...memory.handledSources, [outcome.by]: outcome.sourceVersion }, refs: withRefs(memory.refs, outcome.refs), landing: outcome.keepDraft === true && memory.draft !== null ? memory.landing : withLanding(memory.landing, outcome.landing, outcome.by, outcome.stamp) }
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), pressedFor: outcome.clears, instruction: outcome.instruction, landing: null }
@@ -239,19 +250,28 @@ const known = <D, L extends string, C extends string>(raw: Record<string, unknow
   if ((typeof raw.reserved !== "object" || raw.reserved === null || Array.isArray(raw.reserved) || !Object.values(raw.reserved).every((id) => typeof id === "string" && id.length > 0))) throw new Error("Invalid lane assignment reservations")
   if (typeof raw.uncertainEffects !== "object" || raw.uncertainEffects === null || Array.isArray(raw.uncertainEffects)) throw new Error("Invalid uncertain effect history")
   if (!Object.entries(memory.uncertainEffects).every(([id, value]) => id.length > 0 && uncertainIn(value))) throw new Error("Invalid uncertain effect history")
-  return { ...memory, instruction: instructionIn(memory.instruction) }
+  return { ...memory, instruction: instructionIn(memory.instruction), heardWords: heardIn(memory.heardWords) }
 }
 
-const isSaid = (value: unknown): value is Said =>
-  typeof value === "object" && value !== null && typeof (value as Said).text === "string" && ((value as Said).by === "user" || (value as Said).by === "agent")
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
-/** An instruction written before it named who said it is plain words; it
- *  rides the brief as words nobody marked as the person's own. */
+/** An instruction written before it named who said it is plain words, and an
+ *  agent's written before it carried a callsign names nobody: both ride the
+ *  brief as the station's. */
 const instructionIn = (value: unknown): Said | null => {
   if (value === null) return null
-  if (typeof value === "string") return { text: value, by: "agent" }
-  if (isSaid(value)) return value
+  if (typeof value === "string") return { text: value, by: "station" }
+  if (!isRecord(value) || typeof value.text !== "string") throw new Error("Invalid lane instruction")
+  if (value.by === "user" || value.by === "station") return { text: value.text, by: value.by }
+  if (value.by === "agent" && typeof value.callsign === "string") return { text: value.text, by: "agent", callsign: value.callsign }
+  if (value.by === "agent") return { text: value.text, by: "station" }
   throw new Error("Invalid lane instruction")
+}
+
+const heardIn = (value: unknown): HeardWords | null => {
+  if (value === null) return null
+  if (isRecord(value) && typeof value.text === "string" && Array.isArray(value.sessions) && value.sessions.every((id) => typeof id === "string")) return { text: value.text, sessions: value.sessions }
+  throw new Error("Invalid lane heard words")
 }
 
 export type StateSpec<W extends string, K extends Key> = { name: string; version: number; keyOf: (key: string) => K; switches: readonly W[] }

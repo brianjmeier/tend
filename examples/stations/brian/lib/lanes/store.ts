@@ -1,8 +1,8 @@
 
-import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
+import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -858,7 +858,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       }
       await recordOutcome(key, laneName, started, { kind: "assignment", assignment: result.assignment })
       beforePress.delete(key)
-      return io.workers.relay(started.session, result.said)
+      await io.workers.relay(started.session, result.said)
+      await update(key, (memory) => heardBy(memory, started.session.id, personsWords(result.said)))
+      return
     }
     if (result.kind === "reopenedRelay") {
       if (how.reopen === undefined) throw new Error("Reopened work needs its relay")

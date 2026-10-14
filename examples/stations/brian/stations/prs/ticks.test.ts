@@ -6,7 +6,7 @@ import { CLOSER_REVIEW } from "./briefs";
 import { LEAD_NAME } from "./lead";
 import { viaOf } from "./lib/lead";
 import { idOf } from "./testing/ledger"
-import { firstBriefing, FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
+import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
@@ -385,7 +385,7 @@ describe("a pressed Fix", () => {
 		hearsAfterBrief(tend, "split the migration out");
 	});
 
-	test("Brian's words follow every brief as his own turn until the worker reports; a push by the worker clears them", async () => {
+	test("a fixer re-briefed on the same session does not hear Brian's words twice; a push by the worker clears them", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260, "keep the migration in one commit");
 		await tend.tick();
@@ -396,11 +396,72 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		const his = { kind: "spoken", session: "sess-1", words: "keep the migration in one commit", from: "user" } as const;
 		expect(spoken(tend)[1]!.words).not.toContain("keep the migration in one commit");
-		expect(spoken(tend)).toMatchObject([his, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }, his]);
+		expect(spoken(tend)).toMatchObject([his, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }]);
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
 		await tend.tick();
 		expect((await tend.remembered(3260)).instructions).toEqual([]);
+	});
+
+	test("a fixer that wakes with words he gave it as it rested does not hear them again when re-briefed", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260, "rebase onto main and squash the fixups");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.fix(3260, "now squash to one commit");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.fix(3260);
+		await tend.tick();
+		const heard = spoken(tend).filter((event) => event.from === "user").map((event) => event.words);
+		expect(heard).toEqual(["rebase onto main and squash the fixups", "now squash to one commit"]);
+	});
+
+	test("a fixer woken for new work with his words does not hear them again when it is restarted", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260, "keep the migration in one commit");
+		await tend.tick();
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED });
+		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.press.fix(3260, "now squash to one commit");
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		const heard = spoken(tend).filter((event) => event.from === "user").map((event) => event.words);
+		expect(spoken(tend).filter((event) => event.from === "station")).toHaveLength(2);
+		expect(heard).toEqual(["keep the migration in one commit", "now squash to one commit"]);
+	});
+
+	test("a new session for the lane hears Brian's words after its brief, even when the one before it already heard them", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260, "keep the migration in one commit");
+		await tend.tick();
+		hearsAfterBrief(tend, "keep the migration in one commit");
+		tend.daemonLoses("sess-1");
+		await tend.tick();
+		await tend.press.fix(3260);
+		await tend.tick();
+		const fresh = started(tend).at(-1)!;
+		expect(fresh.session).not.toBe("sess-1");
+		expect(fresh.goal).not.toContain("keep the migration in one commit");
+		expect(spoken(tend).filter((event) => event.from === "user")).toEqual([
+			{ kind: "spoken", session: "sess-1", words: "keep the migration in one commit", from: "user" },
+			{ kind: "spoken", session: fresh.session, words: "keep the migration in one commit", from: "user" },
+		]);
+	});
+
+	test("an agent's words on Fix ride the brief under its callsign, never as Brian's", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260, "look at the flake", "agent");
+		await tend.tick();
+		const { started: brief } = firstBriefing(tend);
+		expect(brief.goal).toContain(`\n${AN_AGENT} says: look at the flake`);
+		expect(brief.goal).not.toContain(`@${ME} says`);
+		expect(spoken(tend).map((event) => event.from)).not.toContain("user");
 	});
 
 	test("a push before the worker starts does not lose the words", async () => {

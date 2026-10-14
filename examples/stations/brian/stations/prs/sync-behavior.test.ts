@@ -64,13 +64,13 @@ test("queued work remains Pending until launch and failed launch restores its pr
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
   const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], refreshedAt: 100 })
-  await store.actions.review(1, null, "user")
+  await store.actions.review(1, null, { by: "user" })
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "needsYou", pending: null })
   expect(store.rows()[0]!.actionError).toContain("Host is offline")
   fail = false
-  await store.actions.review(1, null, "user")
+  await store.actions.review(1, null, { by: "user" })
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")

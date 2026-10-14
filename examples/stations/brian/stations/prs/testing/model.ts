@@ -220,7 +220,7 @@ const emptyOf = (code: Code): Memory => code.emptyMemory()
 const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 
 const wordOf = async (code: Code, lane: LaneName, at: { head: string; base: string }, report: Parameters<typeof Settle>[1]): Promise<Memory> => {
-  const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head }, lane)
+  const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head, relayed: null }, lane)
   const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW })
   const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0 }, report, { lane, session: RUNNING }, IO_UNUSED)
   return code.remember(started, outcome, lane)
@@ -234,8 +234,8 @@ const holdOn = (code: Code, memory: Memory, hold: Hold, lane: LaneName): Memory 
     case "question":    return code.remember(memory, { kind: "question", session: SESSION, question: { text: "which way?", options: [] }, draft: null }, lane)
     case "draft":       return code.remember(memory, { kind: "drafted", session: REVIEW_SESSION, stamp: HEAD, draft: REVIEW }, lane === "fix" ? "self-review" : lane)
     case "draft-older": return code.remember(memory, { kind: "drafted", session: SESSION, stamp: OLDER_HEAD, draft: { ...REVIEW, head: OLDER_HEAD } }, lane)
-    case "running":     return code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD }, lane)
-    case "stopping":    return code.presses.stopped(code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD }, lane), [lane], true)
+    case "running":     return code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD, relayed: null }, lane)
+    case "stopping":    return code.presses.stopped(code.remember(memory, { kind: "started", session: RUNNING, stamp: HEAD, relayed: null }, lane), [lane], true)
     case "given-up":    return [1, 2, 3, 4].reduce((failing) => code.remember(failing, { kind: "failed", session: SESSION, stamp: HEAD, why: "tests hang" }, lane), memory)
   }
 }

@@ -35,7 +35,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   last comment carries GitHub's own identity, so new feedback at an unchanged
   head is new work.
 - **memory.ts** — `Memory` (a session and a handled head per lane · question ·
-  instruction · draft · `acted` per lane · actedAt · `landing` ·
+  instruction · heardWords · draft · `acted` per lane · actedAt · `landing` ·
   `refusal` · mutedAt · pressed) and the two ways it changes: `remember` over a worker's `Outcome`,
   and `presses` for Brian's. `landing` is the worker's last word on its
   work — `{by, stamp, land, why}` — kept so the row says the reason and
@@ -95,9 +95,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   moved head), and a second hold's comment says it read the new commits;
   no brief carries a name — it says "a person". The brief is the station's
   turn: Brian's own words (and words the PRs lead relays for him, marked
-  `(via PRs lead)`) follow it as his own turn, relayed with their recall;
-  words the station phrased for him (a conflicting Rebase or Squash) ride at
-  the brief's end as `@<settings.me> says:`. A hold also names
+  `(via PRs lead)`) follow it as his own turn, relayed with their recall,
+  once to each session: a fixer or reviewer re-briefed on the same session
+  in the round does not hear them again, and a new session does. Words an
+  agent left ride at the brief's end under its callsign (`<callsign> says:`,
+  its session id when the station does not hold it); words the station
+  phrased (a conflicting Rebase or Squash) ride there as they are. A hold also names
   `heldFor` — which of the judgment's seven reasons it is for, by the names in
   `HELD_FOR` (`reaches-someone` · `bigger-than-ask` · `disagree` ·
   `evidence-thin` · `ci-pending` · `first-time` · `question-open`) — and is drawn before it is

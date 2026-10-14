@@ -13,7 +13,7 @@ import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
 import { answerIn, askActions } from "./lib/asks-actions"
 import { asksPath, asksRecord, type AsksRecord } from "./lib/asks-record"
-import { callerOf } from "./lib/caller"
+import { callerOf, speakerOf } from "./lib/caller"
 import { isRecord, isString } from "./lib/decode"
 import { messageOf, quietly } from "./lib/errors"
 import { activationScopeOf, relaySaid } from "./lib/lane-session"
@@ -300,7 +300,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const collaborate = async (standing: Store, input: InferActionInput<typeof collaborateInput>, ctx: ActionProps) => {
     const id = await standing.actions.create({ title: input.title, body: input.body ?? "", ...(input.priority === undefined ? {} : { priority: input.priority }) })
     await standing.tick()
-    await standing.actions.spec(id, saidOf(input.notes ?? null, ctx.caller.kind))
+    await standing.actions.spec(id, saidOf(input.notes ?? null, speakerOf(ctx.caller, ctx.sessions)))
     const starting = input.startWhenSpecced !== false
     if (starting) await standing.actions.setSwitch("starting", "on")
     return { id, speccing: true, startWhenSpecced: starting }
@@ -353,12 +353,12 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       spec: {
         description: "Spec this ticket: a spec worker starts on the next tick, or the words reach the one already on it. A specced ticket is specced afresh.",
         input: wordsInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.spec(input.id, saidOf(input.instruction ?? null, ctx.caller.kind))),
+        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.spec(input.id, saidOf(input.instruction ?? null, speakerOf(ctx.caller, ctx.sessions)))),
       },
       start: {
         description: "Start this ticket: Workers is asked for a builder on the next tick. A ticket in Next or Later moves to In progress first.",
         input: wordsInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.start(input.id, saidOf(input.instruction ?? null, ctx.caller.kind))),
+        run: press<InferActionInput<typeof wordsInput>>((standing, input, ctx) => standing.actions.start(input.id, saidOf(input.instruction ?? null, speakerOf(ctx.caller, ctx.sessions)))),
       },
       open: {
         description: "Open the pull request the builder holds: it is told to open it, and files done.",

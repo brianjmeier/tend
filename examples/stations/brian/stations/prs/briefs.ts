@@ -36,7 +36,7 @@ const FIX_OPTIONS = optionsLine(`\`push\` pushes the commit at \`head\` (commit 
 const REVIEW_OPTIONS = optionsLine(`\`approve\` and \`request-changes\` post your review at \`head\` with that verdict, your \`summary\` and \`findings\` (write the review before you ask and file the \`verdict\` you lean to); ${MARK_PRESSES}`)
 const SELF_REVIEW_OPTIONS = optionsLine(MARK_PRESSES)
 
-const saidBy = (me: string, instruction: Said | null) => othersWords(instruction) !== null && `\n@${me} says: ${othersWords(instruction)}`
+const saidBy = (instruction: Said | null) => othersWords(instruction) !== null && `\n${othersWords(instruction)}`
 
 const FILE_THE_REPORT = "Finish by filing `actions.prs.report` — the report is the completion boundary, never prose alone. Its fields are exactly these, whatever an older skill example shows: a report missing one is refused, the row tells the person so, and your word stays unread until you file it again in this shape. Every report from a new assignment includes its `assignmentId`; keep that ID for Push after ready:"
 
@@ -114,7 +114,7 @@ export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets) => {
     pr.gh.promoteFrom === null && HELD_EXPLANATION,
     ...FIX_REPORT,
     pr.gh.isAdr ? null : TO_WORKERS(pr.gh.number),
-    saidBy(me, pr.memory.instruction),
+    saidBy(pr.memory.instruction),
   ])
 }
 
@@ -161,7 +161,7 @@ export const reviewBrief = (pr: PullRequest, me: string, closer = false) => line
   REVIEW_LANDING,
   HELD_EXPLANATION,
   ...REVIEW_REPORT,
-  saidBy(me, pr.memory.instruction),
+  saidBy(pr.memory.instruction),
 ])
 
 export const rereviewBrief = (pr: PullRequest, draft: Review, closer: boolean) => lines([
@@ -192,7 +192,7 @@ export const selfReviewBrief = (pr: PullRequest, me: string, earlier: Review | n
   SELF_REVIEW_LANDING,
   ...SELF_REVIEW_REPORT,
   "- A self-review's `reviewed` report also requires `simplification`: what you kept or discarded, or why the pass was skipped; the author sees this field separately from the review body.",
-  saidBy(me, pr.memory.instruction),
+  saidBy(pr.memory.instruction),
 ])
 
 export const reviewForAuthor = (pr: PullRequest, report: Review): string => lines([

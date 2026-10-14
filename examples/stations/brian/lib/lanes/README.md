@@ -17,9 +17,11 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   the stamp each lane handled it at, the `refs` handling left on it (a
   builder's pull request, kept after the builder is gone), a worker's
   question, the words for the next brief with who said them (`instruction:
-  Said` — the person, or an agent such as a builder sending the subject back
-  with questions; words written before they named a speaker read as an
-  agent's), a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
+  Said` — the person, an agent named by its callsign, or the station phrasing
+  work such as a builder's questions sending the subject back; words written
+  before they named a speaker, or an agent's before it carried a callsign,
+  read as the station's), which sessions already heard the person's words
+  (`heardWords`), a drafted `D`, a mute, a press and the lane it was for (`pressedFor`: only
   that lane reads the subject as pressed — two lanes may share one subject),
   the stamp each workerless lane last `acted` at, when Tend last changed the
   subject on the source (`actedAt`), and the worker's last word on
@@ -77,8 +79,11 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   `startWorker(subject, lane, io, { brief, instruction, stamp, branch, … })` wakes the lane's own session, else the one
   the store's `handoff` hands over, else delegates a new one, briefs it, and
   then relays the person's own words in `instruction` as their own turn
-  (`personsWords`); words anyone else left are the brief's to carry
-  (`othersWords`). Its draft and
+  (`personsWords`), once to each session: the started outcome's `relayed`
+  records the session in `heardWords`, so a session re-briefed mid-round does
+  not hear them again while a new one does. Words anyone else left are the
+  brief's to carry (`othersWords`), an agent's under its callsign
+  (`<callsign> says:`) and the station's as they are. Its draft and
   lane types are the subject's (`DraftOf`, `LaneOf`), so the lane it is asked
   for is checked against the subject's lanes and no caller spells them. `LaneIo`
   carries `ledger.append` beside the file, the roster and the workers.

@@ -38,7 +38,7 @@ const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) =
   const { goal, instruction } = buildBrief(subject, io.settings, assignmentId)
   const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: [refOf(subject)], assignmentId })
   const now = io.now()
-  return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject) }
+  return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject), relayed: null }
 }
 
 const unclaimed = [isNotMuted, isNotStopping, isNotBusy, hasNoBuilder, hasNoOpenQuestion, hasNoDraft]
@@ -102,7 +102,7 @@ export const settle = async (subject: Subject, report: Report, filed: Filed<Lane
     case "ready":   return { kind: "handled", session, stamp, by: "start", landing: { land: false, why: report.why, heldFor: [] } }
     case "nothing": return { kind: "handled", session, stamp, by: filed.lane }
     case "failed":  return { kind: "failed", session, stamp }
-    case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "agent" } }
+    case "unclear": return { kind: "cleared", session, clears: "spec", instruction: { text: questionsText(report.questions), by: "station" } }
     case "spec": {
       const standing = subject.memory.draft
       if (standing !== null) {

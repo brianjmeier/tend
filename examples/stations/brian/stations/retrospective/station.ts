@@ -2,7 +2,7 @@
 import { type ActionProps, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { dayWordOf, discussionBrief, retrospectiveBrief, windowOf, withinWindow, type Window } from "./brief"
-import { callerOf } from "./lib/caller"
+import { callerOf, speakerOf } from "./lib/caller"
 import { loadDurableFile, saveDurableFile } from "./lib/durable-file"
 import { findOrCreateSession, type ProvidedSession } from "./lib/find-or-create-session"
 import { NO_URL } from "./lib/lanes/memory"
@@ -104,7 +104,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     const { run: target, finding, index } = named
     const provided = await findOrCreateSession(tend.sessions, discussionOf(target, index), () => spawnDiscussion(tend, ctx, target, finding))
     if (provided.how === "created") await save(withRun(standing, target, discussing(target, index, provided.id)))
-    await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { text: message, by: ctx.caller.kind })
+    await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { ...speakerOf(ctx.caller, ctx.sessions), text: message })
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }
 

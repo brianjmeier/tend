@@ -73,7 +73,7 @@ describe("the spec brief", () => {
     expect(brief).not.toContain("Prefer the existing queue.")
     expect(brief).toContain("#product-eng")
     expect(brief).not.toContain("##product-eng")
-    const questions = specBrief(subject({ id: "THE-1" }, "on", { text: "The builder sent the ticket back to Spec with questions:\n- which queue?", by: "agent" }), SETTINGS, "42")
+    const questions = specBrief(subject({ id: "THE-1" }, "on", { text: "The builder sent the ticket back to Spec with questions:\n- which queue?", by: "station" }), SETTINGS, "42")
     expect(questions.endsWith("\nThe builder sent the ticket back to Spec with questions:\n- which queue?")).toBe(true)
   })
 })
@@ -145,7 +145,7 @@ describe("a build brief rides a delegate request, whose input is at most 16 KiB"
 
   test("words somebody else left for the builder, too long even without the body, are cut last, saying so; the delegation is still taken", async () => {
     const words = "Prefer the existing queue. ".repeat(900)
-    const brief = buildGoal(subject({ id: "THE-9", body: LONG_BODY }, "on", { text: words, by: "agent" }), SETTINGS, "42")
+    const brief = buildGoal(subject({ id: "THE-9", body: LONG_BODY }, "on", { text: words, by: "station" }), SETTINGS, "42")
     expect(new TextEncoder().encode(JSON.stringify(brief)).length).toBeLessThanOrEqual(BUILD_BRIEF_MAX_BYTES)
     expect(brief).not.toContain("Step 0:")
     expect(brief).toContain("The ticket's body runs on past what a brief can carry")

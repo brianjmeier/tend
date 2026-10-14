@@ -78,7 +78,7 @@ const step = (state: State, event: Event, snapshot: boolean): State => {
       const proposed = assignmentOf(pr, "fix", "brian", state.ledger, fixLane.rules)
       if (proposed === null) return { ...state, failure: "start without an obligation" }
       const begun = captureAssignment(state.ledger, proposed)
-      const memory = remember(state.memory, { kind: "started", session: SESSION, stamp: pr.gh.head }, "fix")
+      const memory = remember(state.memory, { kind: "started", relayed: null, session: SESSION, stamp: pr.gh.head }, "fix")
       return { ...state, memory, ledger: begun.engine, running: begun.assignment }
     }
   }
