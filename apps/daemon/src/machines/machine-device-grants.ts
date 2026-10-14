@@ -139,7 +139,7 @@ export const createMachineGrantOwner = async (options: {
   const saved = await readOwnerDocument(path, MACHINE_GRANT_MAX_BYTES)
   const savedRevocations = await readOwnerDocument(revocationsPath, MACHINE_REVOCATION_MAX_BYTES)
   let seeded = saved !== undefined
-  const durable = createDurableDocument({ scope: options.scope,
+  const durable = createDurableDocument<MachineGrantProjection>({ scope: options.scope,
     initial: saved === undefined
       ? { version: 1, machineId: options.machineId, installationId: options.installationId, revision: 0, grants: [] }
       : decodeMachineGrantProjection(saved, options),
