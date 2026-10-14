@@ -70,7 +70,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 				pending.set(checkId, { resolve, reject, timer });
 			});
 			try {
-				await conversationFor(sessions, onBoard, checkPrompt(checkId, call, delta));
+				await conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta));
 			} catch (error) {
 				const waiting = pending.get(checkId);
 				pending.delete(checkId);

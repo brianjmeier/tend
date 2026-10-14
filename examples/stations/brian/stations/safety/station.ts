@@ -11,7 +11,7 @@ import { drawOf, type SafetyDraw } from "./view";
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
-const REVIEW_DEADLINE_MS = 100_000;
+const REVIEW_DEADLINE_MS = 40_000;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; home: string };
