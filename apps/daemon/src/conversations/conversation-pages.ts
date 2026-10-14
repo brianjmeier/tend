@@ -16,7 +16,7 @@ import {
   type ConversationPageEntry,
   type ConversationRead,
   type ConversationTimeline,
-  type DeliveredMail,
+  type Said,
 } from "../../../../packages/protocol/src/conversation-pages"
 import {
   textOfItem,
@@ -160,16 +160,18 @@ const previewFacts = (
   }
 }
 
-/** An oversized mail row ships its letters under the same head budget as
- *  its text: every stamp whole, the bodies cut in order. */
-export const mailPreviewOf = (mail: DeliveredMail, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES): DeliveredMail => {
+/** An oversized row somebody else said ships its letters under the same
+ *  head budget as its text: every sender and stamp whole, the words cut in
+ *  order. A comment letter is bounded by the mail limit and ships whole. */
+export const saidPreviewOf = (said: Said, budget = CONVERSATION_MESSAGE_PREVIEW_HEAD_BYTES): Said => {
   let left = budget
   return {
-    letters: mail.letters.map((letter) => {
-      const bytes = new TextEncoder().encode(letter.body)
+    letters: said.letters.map((letter) => {
+      if (letter.content.kind !== "words") return letter
+      const bytes = new TextEncoder().encode(letter.content.body)
       const kept = bytes.subarray(0, Math.max(0, left))
       left -= kept.byteLength
-      return kept.byteLength === bytes.byteLength ? letter : { ...letter, body: new TextDecoder().decode(kept) }
+      return kept.byteLength === bytes.byteLength ? letter : { ...letter, content: { kind: "words", body: new TextDecoder().decode(kept) } }
     }),
   }
 }
@@ -366,7 +368,7 @@ export const createConversationPager = (
         item: source.item,
         ...(source.cursor === undefined ? {} : { cursor: source.cursor }),
         ...(source.turn === undefined ? {} : { turn: source.turn }),
-        ...(source.mail === undefined ? {} : { mail: source.mail }),
+        ...(source.said === undefined ? {} : { said: source.said }),
       }
       if (row.byteLength > CONVERSATION_MESSAGE_PREVIEW_BYTES) {
         metadata.content = {
@@ -374,7 +376,7 @@ export const createConversationPager = (
           byteLength: row.byteLength,
         }
         const shaped = previewOf(source.item)
-        shipped = { ...shipped, item: shaped.item, preview: shaped.preview, ...(source.mail === undefined ? {} : { mail: mailPreviewOf(source.mail) }) }
+        shipped = { ...shipped, item: shaped.item, preview: shaped.preview, ...(source.said === undefined ? {} : { said: saidPreviewOf(source.said) }) }
       }
       const cost = byteLen(shipped) + byteLen(metadata) + 64
       if (used + cost > CONVERSATION_PAGE_BYTES - 4096) break

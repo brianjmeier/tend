@@ -24,6 +24,7 @@ import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { StateDocument } from "../state/state-document"
 import { createMachineFileStore } from "../machines/machine-files"
 import {
+  PERSON,
   createConversationHost,
   type ConversationHost,
 } from "./conversation-host"
@@ -110,7 +111,7 @@ const hostingWorld = async (): Promise<{
   const { id } = await host.spawnInto("workers", {
     displayName: "Hosted far away",
     program,
-    prompt: "hello from the other machine",
+    prompt: { message: "hello from the other machine", voice: PERSON },
   })
   return { socketPath, host, writer, sessionId: id, program }
 }

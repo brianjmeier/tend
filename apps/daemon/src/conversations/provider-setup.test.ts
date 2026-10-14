@@ -15,7 +15,7 @@ import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runti
 import { realClock, realTimers } from "../runtime/timers"
 import type { StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import { createConversationHost, type ConversationHost } from "./conversation-host"
+import { PERSON, createConversationHost, type ConversationHost } from "./conversation-host"
 
 const agent = (name: string): string => new URL(`../../../../tests/acceptance/agents/${name}`, import.meta.url).pathname
 
@@ -78,7 +78,7 @@ const promptSettled = async (host: ConversationHost, id: string, words: string):
   }
   const unsubscribe = host.subscribe(id, check)
   try {
-    await host.prompt(id, { recall: null, message: words, delivery: "queue" })
+    await host.prompt(id, { recall: null, message: words, delivery: "queue" }, PERSON)
     check()
     await done.promise
   } finally {

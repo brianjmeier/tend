@@ -14,7 +14,6 @@ import { BoardCanvas } from "./LazyBoardCanvas"
 import { HeldInWindow, usePaneHolder } from "./board-windows"
 import { DESKTOP_HAND } from "./BoardHands"
 import type { TendBoardStation, TendBoardMachinePin, TendClientPort, TendModelRef } from "../../../protocol/src/client"
-import { boardElementSelector } from "../../../boards/src/board-geometry"
 import { Desk as KitDesk, Toast, useScreen, useStationView, type DeskProps, type RegionStage } from "../../../kit/src/index"
 import { Wait } from "../../../kit/src/loader"
 import { reducedMotionIsRequested } from "../../../kit/src/screen"
@@ -119,7 +118,7 @@ export const conversationFor = (
         {...(boardRequest === undefined ? {} : { boardRequest })}
         files={deskFilesFor(client, session, sshHost)}
         reveal={session.reveal ?? null}
-        board={(aim, needsRoom) => <Boards address={{ session: session.id }} {...(aim === null ? {} : { boardId: aim.board })} focus={aim === null || aim.shape === null ? null : { shape: aim.shape, element: aim.element === null ? null : { selector: boardElementSelector(aim.element) }, nonce: aim.nonce }} onNeedsRoom={needsRoom} />}
+        board={(aim, needsRoom) => <Boards address={{ session: session.id }} {...(aim === null ? {} : { boardId: aim.board })} focus={aim === null || aim.shape === null ? null : { shape: aim.shape, element: aim.selector === null ? null : { selector: aim.selector }, nonce: aim.nonce }} onNeedsRoom={needsRoom} />}
         chat={chat}
       />
     )

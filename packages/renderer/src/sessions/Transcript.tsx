@@ -4,11 +4,13 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState, ty
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import type { ConversationContentRef, MailLetter, MailSender, SentBlock, SentTurn } from "../../../protocol/src/conversation-pages"
+import type { ConversationContentRef, Letter, MailStamp, SentBlock, SentTurn, Speaker } from "../../../protocol/src/conversation-pages"
+import type { CommentBoard, LetterComment } from "../../../protocol/src/board-comment-letters"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
 import { SessionChip, useChatSessionRefs } from "../chat/chat-session-refs"
-import { Chip, cx, FOCUS_RING, Icon, LinkButton, MailHeading, MailTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { Chip, cx, FOCUS_RING, Icon, LinkButton, MessageHeading, MessageTurn, OptionCard, Press, ProgramFace, SecretField, StateDot, TimeLeft, Trace, UserTurn } from "../../../kit/src/index"
+import { useDeskAim } from "../../../kit/src/desk"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
@@ -23,33 +25,95 @@ function SessionParty({ name }: { readonly name: string }) {
     : <SessionChip session={session} refs={refs} />
 }
 
-function MailParty({ sender }: { readonly sender: MailSender | null }) {
-  if (sender === null) return <span className="text-ink">Tend</span>
-  switch (sender.kind) {
-    case "session": return <SessionParty name={sender.name} />
-    case "station": return <span className="text-ink">{sender.stationId}</span>
+function Party({ from }: { readonly from: Speaker }) {
+  switch (from.kind) {
+    case "session": return <SessionParty name={from.name} />
+    case "station": return <span className="text-ink">{from.stationId}</span>
     case "user": return <span className="text-ink">you</span>
+    case "tend": return <span className="text-ink">Tend</span>
   }
 }
 
-const provenanceOf = (letter: MailLetter): string | null =>
-  letter.stamp === null ? null : [
-    ...(letter.stamp.via === null ? [] : [`via ${letter.stamp.via}`]),
-    ...letter.stamp.tags,
-    `message ${letter.stamp.revision}`,
+const provenanceOf = (stamp: MailStamp | null): string | null =>
+  stamp === null ? null : [
+    ...(stamp.via === null ? [] : [`via ${stamp.via}`]),
+    ...stamp.tags,
+    `message ${stamp.revision}`,
   ].join(" · ")
 
-/** One message another party sent this session, folded to who sent it and
- *  its first line; waiting while its program has yet to hear it. */
-function MailLetterRow({ letter, waiting }: { readonly letter: MailLetter; readonly waiting: boolean }) {
-  const [open, setOpen] = useState(false)
-  const provenance = provenanceOf(letter)
+const counted = (count: number, word: string): string => `${count} ${word}${count === 1 ? "" : "s"}`
+
+function BoardName({ board }: { readonly board: CommentBoard }) {
+  return <span className="truncate text-ink">{board.name ?? board.id}</span>
+}
+
+/** Where a comment points: the element's words, or its shape. It opens the
+ *  board on that place when this session's Desk holds the board. */
+const placeOf = (comment: LetterComment): string => {
+  if (comment.element === null) return comment.shape
+  return comment.element.text === "" ? comment.element.selector : comment.element.text
+}
+
+function CommentPlace({ board, comment }: { readonly board: CommentBoard; readonly comment: LetterComment }) {
+  const desk = useDeskAim()
+  const words = <><Icon name="pointer" size={11} /><span className="truncate">{placeOf(comment)}</span></>
+  if (desk === null || board.holder.kind !== "session" || board.holder.id !== desk.sessionId) {
+    return <span className="inline-flex min-w-0 max-w-full items-center gap-1 self-start font-mono text-fact text-muted" data-comment-place="">{words}</span>
+  }
   return (
-    <MailTurn party={<MailParty sender={letter.stamp?.sender ?? null} />} gist={gistOf(letter.body)} word={waiting ? "waiting" : null} open={open} onToggle={() => setOpen((held) => !held)}>
-      <Markdown text={letter.body} />
-      {provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-mail-provenance="">{provenance}</p>}
-    </MailTurn>
+    <button
+      type="button"
+      className={cx("inline-flex min-w-0 max-w-full cursor-pointer items-center gap-1 self-start rounded-[5px] border-0 bg-accent-wash py-px pl-[5px] pr-[7px] font-mono text-fact text-accent-text hover:underline", FOCUS_RING)}
+      data-comment-place=""
+      onClick={() => desk.showBoard({ board: board.id, shape: comment.shape, selector: comment.element?.selector ?? null })}
+    >
+      {words}
+    </button>
   )
+}
+
+/** One thing somebody other than the person said into this session, folded
+ *  to who said it and its first line; waiting while its program has yet to
+ *  hear it. Board comments fold to the board and how many there are. */
+function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly waiting: boolean }) {
+  const [open, setOpen] = useState(false)
+  const toggle = () => setOpen((held) => !held)
+  const word = waiting ? "waiting" : null
+  const provenance = provenanceOf(letter.mail)
+  const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-message-provenance="">{provenance}</p>
+  const content = letter.content
+  switch (content.kind) {
+    case "words":
+      return (
+        <MessageTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+          <Markdown text={content.body} />
+          {stamp}
+        </MessageTurn>
+      )
+    case "board-comments":
+      return (
+        <MessageTurn icon="shapes" verb={`${counted(content.comments.length, "comment")} on`} party={<BoardName board={content.board} />} gist={gistOf(content.comments[0]?.body ?? "")} word={word} open={open} onToggle={toggle}>
+          <ol className="my-1 flex list-none flex-col gap-2 p-0" data-message-comments="">
+            {content.comments.map((comment) => (
+              <li key={comment.id} className="flex min-w-0 flex-col gap-0.5">
+                <CommentPlace board={content.board} comment={comment} />
+                <Markdown text={comment.body} />
+              </li>
+            ))}
+          </ol>
+          {stamp}
+        </MessageTurn>
+      )
+    case "board-reply":
+      return (
+        <MessageTurn icon="shapes" verb="Reply on" party={<BoardName board={content.board} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+          <CommentPlace board={content.board} comment={content.comment} />
+          <p className="my-1 text-meta text-muted">{content.comment.body}</p>
+          <Markdown text={content.body} />
+          {stamp}
+        </MessageTurn>
+      )
+  }
 }
 
 const TEND_CALL_PREFIXES = [/^mcp__tend__/, /^tend[/_.]/] as const
@@ -185,7 +249,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"
   const sent = sentMailOf(tool)
-  const headingFallback = sent !== null ? <MailHeading direction="to" party={<SessionParty name={sent.to} />} gist={gistOf(sent.body)} /> : <>
+  const headingFallback = sent !== null ? <MessageHeading icon="send" verb="Message to" party={<SessionParty name={sent.to} />} gist={gistOf(sent.body)} /> : <>
     <span className="shrink-0"><Icon name="wrench" size={12} /></span>
     <span className="shrink-0 whitespace-nowrap font-medium">{label}</span>
     <span className="min-w-0 truncate font-mono text-fact text-faint">{tool.toolCallId}</span>
@@ -365,9 +429,9 @@ function EntryRow({ entry, onFork, hostsAsk, onRetry, onDelete }: { readonly ent
           <UserWords turn={entry.turn} imageCount={entry.imageCount} />
         </UserTurn>
       )
-    case "mail":
+    case "said":
       return (
-        <>{entry.mail.letters.map((letter, index) => <MailLetterRow key={index} letter={letter} waiting={false} />)}</>
+        <>{entry.said.letters.map((letter, index) => <LetterRow key={index} letter={letter} waiting={false} />)}</>
       )
     case "assistant":
       return (
@@ -428,7 +492,7 @@ export function LiveTailRows({ live }: { readonly live: LiveTail }) {
 }
 
 export function QueuedRow({ queued, onRetry, onDelete, onSteer }: { readonly queued: QueuedMessage; readonly onSteer?: (text: string) => void } & DeliveryActions) {
-  if (queued.mail !== undefined) return <>{queued.mail.letters.map((letter, index) => <MailLetterRow key={index} letter={letter} waiting />)}</>
+  if (queued.said !== undefined) return <>{queued.said.letters.map((letter, index) => <LetterRow key={index} letter={letter} waiting />)}</>
   const steers = onSteer !== undefined && queued.queued === "queue" && queued.delivery === undefined
   return (
     <UserTurn queued={queued.queued} delivery={queued.delivery} deliveryError={queued.deliveryError} {...retryOf(onRetry, queued.key)} {...(onDelete === undefined ? {} : { onDelete: () => onDelete(queued.key) })} {...(steers ? { onSteer: () => onSteer(queued.text) } : {})}>

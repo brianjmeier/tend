@@ -7,7 +7,7 @@ import { dirname, join } from "node:path"
 
 import { createConnection } from "node:net"
 
-import type { AgentProgramSpawn, ConversationHost } from "../../apps/daemon/src/conversations/conversation-host"
+import { PERSON, type AgentProgramSpawn, type ConversationHost } from "../../apps/daemon/src/conversations/conversation-host"
 import { createUpdateHolds, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "../../apps/daemon/src/bootstrap/update-holds"
 import { startDaemonServer, type UpdateHolds } from "../../apps/daemon/src/transport/daemon-server"
 import { testClock } from "../../packages/protocol/src/test-clock"
@@ -599,7 +599,7 @@ loop: {
       const { id } = await world.conversations.spawnInto("glances", {
         displayName: "Glanced",
         program: piProgram,
-        prompt: "hello glance",
+        prompt: { message: "hello glance", voice: PERSON },
       })
       await awaitSaid(world, id, "You said: hello glance")
 
@@ -757,7 +757,7 @@ loop: {
       const { id } = await world.conversations.spawnInto("chats", {
         displayName: "Shelved",
         program: piProgram,
-        prompt: "remember the shelf",
+        prompt: { message: "remember the shelf", voice: PERSON },
       })
       await awaitSaid(world, id, "You said: remember the shelf")
 
@@ -960,7 +960,7 @@ describe("the update hold over the real socket", () => {
       const world = await openWorld({ startServer: options => startDaemonServer({ ...options, clock, updates: updateHoldsOf(conversationsOf) }) })
       booted.world = world
       await installBareStation(world, "chats")
-      const { id } = await world.conversations.spawnInto("chats", { displayName: "Held", program: piProgram, prompt: "sleep" })
+      const { id } = await world.conversations.spawnInto("chats", { displayName: "Held", program: piProgram, prompt: { message: "sleep", voice: PERSON } })
       await until("the running turn", () => world.conversations.activeForUpdate() === 1 ? true : undefined)
 
       const hold = holdWhenIdle(world.socketPath)

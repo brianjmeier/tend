@@ -8,10 +8,12 @@ import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { ConversationPromptInput, ReviveThen } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
+import type { PromptVoice } from "../conversations/conversation-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
+  voices.splice(0)
   for (const close of cleanup.splice(0).reverse()) await close()
 })
 
@@ -20,6 +22,8 @@ const ID = "sess-conversation"
 type Delivered = { id: string; message: string }
 
 type Revived = { id: string; then: ReviveThen }
+
+const voices: PromptVoice[] = []
 
 type Resting = "awake" | "released" | "rested"
 
@@ -47,7 +51,8 @@ const daemonOver = async (directory: string, delivered: Delivered[], refuse: { n
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   const host = createSessionHost({randomId: TEST_IDS,  clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: "/unused" })
   host.wireConversations({
-    prompt: async (id: string, input: { message: string }) => {
+    prompt: async (id: string, input: { message: string }, voice: PromptVoice) => {
+      voices.push(voice)
       const refusal = refuse.next
       refuse.next = undefined
       if (refusal !== undefined) throw new Error(refusal)
@@ -162,4 +167,12 @@ test("a revive that does not say what follows it is refused before anything wake
   await expect(host.userVerbs().revive(ID, {} as never)).rejects.toThrow('then is "continue"')
   await expect(host.verbsFor("workers").revive(ID, undefined as never)).rejects.toThrow('then is "continue"')
   expect(revived).toEqual([])
+})
+
+test("who speaks a prompt: the person's composer and a station relaying what they typed are the person; a station's own words are the station's", async () => {
+  const { host } = await world()
+  await host.userVerbs().prompt({ id: ID, message: "Ship it.", recall: "Ship it.", delivery: "queue" })
+  await host.verbsFor("workers").prompt({ id: ID, message: "(via Lead Worker) Ship it.", recall: "(via Lead Worker) Ship it.", delivery: "queue" })
+  await host.verbsFor("workers").prompt({ id: ID, message: "Push it.", recall: null, delivery: "queue" })
+  expect(voices).toEqual([{ kind: "person" }, { kind: "person" }, { kind: "spoken", by: { kind: "station", stationId: "workers" } }])
 })

@@ -10,7 +10,7 @@ export const repairStation = async (
   name: string,
 ): Promise<{ readonly sessionId: string }> => {
   const brief = await owners.hosting.repairBrief(name)
-  const { id } = await owners.sessions.userVerbs().spawnInto(brief.stationId, {
+  const { id } = await owners.sessions.userVerbs().spawnBriefedByTend(brief.stationId, {
     displayName: `Fix ${brief.title}`,
     conversation: { prompt: brief.brief, cwd: brief.directory },
   })

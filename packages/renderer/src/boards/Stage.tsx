@@ -3,7 +3,7 @@ import { useEffect, useState, type ReactNode } from "react"
 
 import type { TendAppearance } from "../platform/appearance"
 import type { TendBoardSession, TendClientPort, TendBoardStation } from "../../../protocol/src/client"
-import { boardElementSelector, type BoardShape } from "../../../boards/src/board-geometry"
+import type { BoardShape } from "../../../boards/src/board-geometry"
 import { BoardCanvas, preloadBoardCanvas } from "./LazyBoardCanvas"
 import { holderKey, sameHolder, type BoardHolder } from "../../../boards/src/board-holder"
 import { HeldInWindow, usePaneHolder } from "./board-windows"
@@ -117,7 +117,7 @@ export function Stage({
         <BoardCanvas
           key={`board-${holderKey(holder)}${aim === null ? "" : `-${aim.board}`}`}
           client={client}
-          {...(aim === null ? {} : { initialBoardId: aim.board, ...(aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.element === null ? null : { selector: boardElementSelector(aim.element) }, nonce: aim.nonce } }) })}
+          {...(aim === null ? {} : { initialBoardId: aim.board, ...(aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.selector === null ? null : { selector: aim.selector }, nonce: aim.nonce } }) })}
           {...(over ? { address: holder } : { session })}
           viewer={viewer}
           fitting="whole"

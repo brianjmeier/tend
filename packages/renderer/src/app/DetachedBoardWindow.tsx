@@ -24,7 +24,7 @@ import { reducedMotionIsRequested } from "../../../kit/src/screen"
 import { BoardPlaces, type BoardPlacesPort } from "../boards/board-places-port"
 import { usePanePlaces } from "../boards/use-pane-places"
 import type { BoardHolder } from "../../../boards/src/board-holder"
-import { boardElementSelector, type BoardRecord } from "../../../boards/src/board-geometry"
+import type { BoardRecord } from "../../../boards/src/board-geometry"
 import type { PlaceTrail } from "../boards/board-places"
 import { EMPTY_TRAIL } from "../shell/history"
 import { sessionNameOf } from "../boards/board-link-standing"
@@ -240,7 +240,7 @@ export function DetachedBoardWindow({
                 {...canvasProps}
                 session={session}
                 initialBoardId={aim?.board ?? shownId}
-                {...(aim === null || aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.element === null ? null : { selector: boardElementSelector(aim.element) }, nonce: aim.nonce } })}
+                {...(aim === null || aim.shape === null ? {} : { focus: { shape: aim.shape, element: aim.selector === null ? null : { selector: aim.selector }, nonce: aim.nonce } })}
                 onNeedsRoom={needsRoom}
                 {...(conversation.statusLine === undefined ? {} : { agentHand: conversation.statusLine })}
                 onOpenCard={() => void detachedWindowPort()?.openSession(session.id, "replace")}

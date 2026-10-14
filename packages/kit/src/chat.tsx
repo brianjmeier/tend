@@ -19,7 +19,7 @@ import {
   type DotState,
 } from "./primitives"
 
-export type TraceKind = "think" | "bash" | "read" | "skill" | "mcp" | "edit" | "web" | "board" | "mail"
+export type TraceKind = "think" | "bash" | "read" | "skill" | "mcp" | "edit" | "web" | "board" | "message"
 
 const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   think: "brain",
@@ -30,7 +30,7 @@ const TRACE_ICON: Readonly<Record<TraceKind, IconName>> = {
   edit: "pencil",
   web: "external",
   board: "shapes",
-  mail: "inbox",
+  message: "inbox",
 }
 
 /** A 24px trace row: chevron · icon · verb · mono arg; folds open with a
@@ -100,25 +100,26 @@ export function Trace({
   )
 }
 
-export type MailDirection = "from" | "to"
-
-/** The heading of one message between sessions: the way it went, the
- *  other party, and the message's first line. */
-export function MailHeading({ direction, party, gist }: { readonly direction: MailDirection; readonly party: ReactNode; readonly gist: string }) {
+/** The heading of one message the person did not write: what it is, the
+ *  other party, and its first line. */
+export function MessageHeading({ icon, verb, party, gist }: { readonly icon: IconName; readonly verb: string; readonly party: ReactNode; readonly gist: string }) {
   return (
     <>
-      <span className="shrink-0"><Icon name={direction === "from" ? "inbox" : "send"} size={12} /></span>
-      <span className="shrink-0 whitespace-nowrap font-medium">{direction === "from" ? "Message from" : "Message to"}</span>
+      <span className="shrink-0"><Icon name={icon} size={12} /></span>
+      <span className="shrink-0 whitespace-nowrap font-medium">{verb}</span>
       <span className="flex min-w-0 max-w-[45%] shrink-0 items-center [&>*]:max-w-full" onClick={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}>{party}</span>
-      <span className="min-w-0 truncate text-faint" data-mail-gist="">{gist}</span>
+      <span className="min-w-0 truncate text-faint" data-message-gist="">{gist}</span>
     </>
   )
 }
 
-/** One coordination message another session, a station or the person sent
- *  this session: a trace row on the agent's side, folded to its heading; the
- *  whole message only when opened. Never the person's own turn. */
-export function MailTurn({
+/** One message somebody other than the person said into this session —
+ *  another session, a station, Tend, or the person's own board comments: a
+ *  trace row on the agent's side, folded to its heading; the whole message
+ *  only when opened. Never the person's own turn. */
+export function MessageTurn({
+  icon,
+  verb,
   party,
   gist,
   word,
@@ -126,6 +127,8 @@ export function MailTurn({
   onToggle,
   children,
 }: {
+  readonly icon: IconName
+  readonly verb: string
   readonly party: ReactNode
   readonly gist: string
   readonly word: ReactNode | null
@@ -134,16 +137,16 @@ export function MailTurn({
   readonly children: ReactNode
 }) {
   return (
-    <div className="my-1 min-w-0" data-turn="mail">
+    <div className="my-1 min-w-0" data-turn="message">
       <Trace
-        kind="mail"
-        label="Message from"
-        heading={<MailHeading direction="from" party={party} gist={gist} />}
+        kind="message"
+        label={verb}
+        heading={<MessageHeading icon={icon} verb={verb} party={party} gist={gist} />}
         {...(word === null ? {} : { word })}
         open={open}
         onToggle={onToggle}
       >
-        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-mail-body="">
+        <div className="min-w-0 py-1 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch" data-message-body="">
           {children}
         </div>
       </Trace>

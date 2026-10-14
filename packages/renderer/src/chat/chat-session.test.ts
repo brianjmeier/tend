@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 
 import type { TendChatPort, TendChatStreamLine } from "../../../protocol/src/client"
 import type { ConversationPreview, ConversationProgressEvent } from "../../../protocol/src/conversation-wire"
-import { ConversationReadFailure, type DeliveredMail, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { ConversationReadFailure, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ConversationAskRequest, ConversationItem, ConversationPart, ConversationProgramsAnswer, ProgramDescription, UsageLimit } from "../../../tend/src/index"
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
@@ -227,7 +227,7 @@ type SnapshotFacts = {
 
 const snapshotOf = (
   revision: number,
-  items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview; turn?: SentTurn; mail?: DeliveredMail })[],
+  items: (ConversationItem | { item: ConversationItem; cursor?: string; preview?: ConversationPreview; turn?: SentTurn; said?: Said })[],
   epoch = 1,
   facts: SnapshotFacts = {},
 ): TendChatStreamLine => ({
@@ -1080,15 +1080,15 @@ describe("the chat controller", () => {
     expect(w.calls).toContain("fork:entry-1")
   })
 
-  test("mail Tend spoke into the conversation is its own entry and never a fork point", () => {
+  test("what somebody else said into the conversation is its own entry and never a fork point", () => {
     const w = world()
-    const mail = { letters: [{ stamp: { sender: { kind: "station" as const, stationId: "prs" }, via: null, tags: [], revision: 4 }, body: "PR #12 is green." }] }
+    const mail = { letters: [{ from: { kind: "station" as const, stationId: "prs" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words" as const, body: "PR #12 is green." } }] }
     w.emit({ kind: "hello", epoch: 1 })
-    w.emit(snapshotOf(1, [{ item: user("[tend mail] Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green."), cursor: "entry-1", mail }, { item: user("try this"), cursor: "entry-2" }]))
+    w.emit(snapshotOf(1, [{ item: user("[tend mail] Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green."), cursor: "entry-1", said: mail }, { item: user("try this"), cursor: "entry-2" }]))
     w.flush()
 
-    expect(w.controller.getModel().entries.map(entry => entry.kind)).toEqual(["mail", "user"])
-    expect(w.controller.getModel().entries[0]).toMatchObject({ kind: "mail", mail, entryId: "entry-1" })
+    expect(w.controller.getModel().entries.map(entry => entry.kind)).toEqual(["said", "user"])
+    expect(w.controller.getModel().entries[0]).toMatchObject({ kind: "said", said: mail, entryId: "entry-1" })
     expect(w.controller.getModel().forkMessages.map(choice => choice.entryId)).toEqual(["entry-2"])
   })
 

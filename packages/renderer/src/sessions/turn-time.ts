@@ -1,12 +1,12 @@
 import type { ChatEntry } from "../chat/chat-session"
 
-/** The time each turn opened: every user and mail turn, and the first agent
+/** The time each turn opened: every user turn and every turn somebody else said, and the first agent
  *  entry after one. An agent's later entries in the same turn carry none. */
 export const turnTimesOf = (entries: readonly ChatEntry[]): ReadonlyMap<string, string> => {
   const times = new Map<string, string>()
   let previous: ChatEntry["kind"] | undefined
   for (const entry of entries) {
-    const opens = entry.kind === "user" || entry.kind === "mail" ||
+    const opens = entry.kind === "user" || entry.kind === "said" ||
       (entry.kind === "assistant" && previous !== "assistant" && previous !== "tool-result")
     if (opens && "at" in entry && entry.at !== undefined) times.set(entry.key, entry.at)
     previous = entry.kind

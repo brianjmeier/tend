@@ -1,5 +1,5 @@
 import type { TendChatPort, TendMessageDelivery, TendUploadedFile } from "../../../protocol/src/client"
-import { ATTACHMENT_MANIFEST_HEADER, recordedTurnOf, sentTurnOf, textFingerprint, type DeliveredMail, type SentTurn } from "../../../protocol/src/conversation-pages"
+import { ATTACHMENT_MANIFEST_HEADER, recordedTurnOf, sentTurnOf, textFingerprint, type Said, type SentTurn } from "../../../protocol/src/conversation-pages"
 import type { ChatEntry, QueuedMessage } from "./chat-session"
 import { isLongMessageNotice } from "../../../protocol/src/long-message"
 
@@ -37,7 +37,7 @@ const attachmentsOf = (message: OutgoingMessage): readonly TendUploadedFile[] =>
 const turnOfMessage = (message: OutgoingMessage): SentTurn =>
   sentTurnOf(message.recall === null ? textOf(message) : message.recall, textOf(message), attachmentsOf(message))
 
-export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string; readonly mail?: DeliveredMail }[]
+export type QueuedSnapshot = readonly { readonly delivery: TendMessageDelivery; readonly message: string; readonly said?: Said }[]
 
 export class OutgoingMessages {
   private readonly pending = new Map<string, OrderedMessage>()
@@ -199,7 +199,7 @@ export class OutgoingMessages {
     const before = new Set(this.remoteQueue.map(row => row.key))
     const unclaimed = [...this.pending.values()]
     this.remoteQueue = snapshot.map((entry, index): QueuedMessage => {
-      if (entry.mail !== undefined) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery, turn: recordedTurnOf(entry.message), mail: entry.mail }
+      if (entry.said !== undefined) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery, turn: recordedTurnOf(entry.message), said: entry.said }
       const at = unclaimed.findIndex(message => this.matches(message, entry.message))
       if (at === -1) return { key: `q-${entry.delivery}-${index}`, text: entry.message, queued: entry.delivery, turn: recordedTurnOf(entry.message) }
       const message = unclaimed.splice(at, 1)[0]!

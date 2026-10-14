@@ -64,6 +64,7 @@ import {
 } from "../machines/remote-stations"
 import { createRemoteProcedureRouter } from "../machines/remote-routing"
 import { createSessionHost, type ConversationCustody, type SessionHost } from "../sessions/session-host"
+import type { PromptVoice } from "../conversations/conversation-host"
 import { openSessionGrantStore } from "../sessions/grant-store"
 import { openGrantJournal } from "../sessions/grant-journal"
 import { createSessionBoards } from "../sessions/session-boards"
@@ -6879,6 +6880,10 @@ export default defineStation({
   settings: { login: setting.text({ title: "Login", default: "me" }) },
 })
 `
+  const briefOf = (prompt: { readonly message: string; readonly voice: PromptVoice }): string => {
+    if (prompt.voice.kind !== "spoken" || prompt.voice.by.kind !== "tend") throw new Error("a repair brief is Tend's words, not the person's")
+    return prompt.message
+  }
   const recordRepairSpawns = (sessions: SessionHost) => {
     const spawned: Array<{ stationId: string; displayName: string; executable: string; prompt?: string; cwd?: string }> = []
     const custody: Pick<ConversationCustody, "spawnInto"> = {
@@ -6887,7 +6892,7 @@ export default defineStation({
           stationId,
           displayName: input.displayName,
           executable: input.program.command({ newId: testIds(0), stateDir: "/state" }).executable,
-          ...(input.prompt === undefined ? {} : { prompt: input.prompt }),
+          ...(input.prompt === undefined ? {} : { prompt: briefOf(input.prompt) }),
           ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
         })
         return { id: `fix-${spawned.length}` }

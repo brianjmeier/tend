@@ -1,6 +1,6 @@
 
 export { cx } from "./cx"
-export { Desk, type BoardAim, type DeskSurfaceProps } from "./desk"
+export { Desk, type BoardAim, type DeskAim, type DeskSurfaceProps } from "./desk"
 export type { DeskFilesPort } from "./desk-files"
 export {
   CARRY_SLOP_PX,
@@ -108,7 +108,7 @@ export {
   type SaveOutcome,
   type SavedFile,
 } from "./file-editor-model"
-export { Composer, MailHeading, MailTurn, OptionCard, Prose, sendsOnEnter, Trace, TurnTime, UserTurn, type MailDirection, type TraceKind } from "./chat"
+export { Composer, MessageHeading, MessageTurn, OptionCard, Prose, sendsOnEnter, Trace, TurnTime, UserTurn, type TraceKind } from "./chat"
 export { CodePreview, ToolOutput } from "./code-preview"
 export { SecretField } from "./secret-field"
 export { StationRefusal, StationSettings } from "./station-settings"

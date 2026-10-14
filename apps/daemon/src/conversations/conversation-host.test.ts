@@ -28,6 +28,8 @@ import { claudeCode, claudeProjectSlug, claudeSessionFileOf, codex, opencode, pi
 import { fakeAgent, fakeAgentTransport, fakeSessionFileOf } from "../../../../packages/tend/src/testing"
 import type { Report } from "../runtime/report"
 import {
+  PERSON,
+  spokenByStation,
   TRANSCRIPT_MAX_ROWS,
   TranscriptReadCancelled,
   answerOf,
@@ -513,7 +515,7 @@ const settledTurn = async (host: ConversationHost, writer: StateWriter, id: stri
 
 const spawnSettled = async (host: ConversationHost, writer: StateWriter, input: Omit<Parameters<ConversationHost["spawnInto"]>[1], "prompt">, prompt: string): Promise<{ id: string }> => {
   const { id } = await host.spawnInto("workers", input)
-  await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: prompt }), `You said: ${prompt}`)
+  await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: prompt }, PERSON), `You said: ${prompt}`)
   return { id }
 }
 
@@ -533,14 +535,14 @@ const seedFakeHistory = (stateDir: string, count: number, size: number, imageEve
 const said = (host: ConversationHost, id: string): string => JSON.stringify(host.transcript(id)?.items ?? [])
 
 const assertFallbackContinuation = async (host: ConversationHost, writer: StateWriter, program: AgentProgramSpawn): Promise<void> => {
-  const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: "hello continuation" })
+  const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: { message: "hello continuation", voice: PERSON } })
   const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
   await until(() => said(host, id).includes("You said: hello continuation") && host.transcript(id)?.status === "idle" ? true : undefined, "normal completion")
   expect(offered()).toBe(false)
   await host.abort(id)
   expect(offered()).toBe(false)
   await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
-  await host.prompt(id, { delivery: "queue", message: "sleep", recall: "sleep" })
+  await host.prompt(id, { delivery: "queue", message: "sleep", recall: "sleep" }, PERSON)
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn to stop")
   await host.draft(id, "Keep my unsent words")
   await host.abort(id)
@@ -560,6 +562,7 @@ const assertFallbackContinuation = async (host: ConversationHost, writer: StateW
   expect(after.epoch).toBe(before.epoch)
   expect(after.draft).toBe("Keep my unsent words")
   expect(after.sent).toEqual(before.sent)
+  expect(after.items.find(row => textOfItem(row.item) === "Continue the interrupted work.")?.said?.letters.map(letter => letter.from)).toEqual([{ kind: "tend" }])
 }
 
 test("Continue uses the shared fallback for Pi", async () => {
@@ -574,7 +577,7 @@ test("a refused fallback continuation remains available without changing the dra
     return transport.encode(request, encodeCtx)
   } } }
   const { host } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Retry Continue", program: refusing, prompt: "sleep" })
+  const { id } = await host.spawnInto("workers", { displayName: "Retry Continue", program: refusing, prompt: { message: "sleep", voice: PERSON } })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
   await host.draft(id, "Retain this draft")
   await host.abort(id)
@@ -596,7 +599,7 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
   child.speak({ type: "agent_settled" })
   await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
   expect(offered()).toBe(false)
-  await host.prompt(id, { delivery: "queue", message: "new work", recall: "new work" })
+  await host.prompt(id, { delivery: "queue", message: "new work", recall: "new work" }, PERSON)
   child.speak({ type: "agent_start" })
   await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the newer turn")
   child.speak({ type: "agent_settled" })
@@ -608,9 +611,9 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
 
 test("every prompt that starts a turn on a settled conversation tells the host a turn began", async () => {
   const { host, turns } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram, prompt: "hello" })
+  const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
   await until(() => said(host, id).includes("You said: hello") && host.transcript(id)?.status === "idle" ? true : undefined, "the first turn")
-  await host.prompt(id, { delivery: "queue", message: "again", recall: "again" })
+  await host.prompt(id, { delivery: "queue", message: "again", recall: "again" }, PERSON)
   await until(() => said(host, id).includes("You said: again") && host.transcript(id)?.status === "idle" ? true : undefined, "the second turn")
   expect(turns).toEqual([id, id])
 })
@@ -633,7 +636,7 @@ test("a new prompt consumes Continue as soon as it is accepted, before start eve
   await host.abort(id)
   child.speak({ type: "agent_settled" })
   await until(() => host.transcript(id)?.program.settings.some(setting => setting.id === "continue") ? true : undefined, "Continue")
-  await host.prompt(id, { delivery: "queue", message: "different work", recall: "different work" })
+  await host.prompt(id, { delivery: "queue", message: "different work", recall: "different work" }, PERSON)
   expect(host.transcript(id)?.program.settings.some(setting => setting.id === "continue")).toBe(false)
   await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
 })
@@ -675,20 +678,20 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     expect(host.transcript(id)?.status).toBe("idle")
     const release = await host.prepareUpdate(new AbortController().signal, 0)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "new turn" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "new turn" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     await expect(host.spawnInto("workers", { displayName: "New", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
     expect(release.close()).toBe(false)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "new turn" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "new turn" }, PERSON)
   })
 
   test("planned update waits for an active turn and releases the fence on refusal", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     await expect(host.prepareUpdate(new AbortController().signal, 0)).rejects.toThrow(/active conversation has not settled/)
-    await host.prompt(id, { recall: null, message: "queued after refusal", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "queued after refusal", delivery: "queue" }, PERSON)
     const waiting = host.prepareUpdate(new AbortController().signal, 5_000)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "new turn" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "new turn" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const release = await waiting
     expect(host.transcript(id)?.status).toBe("idle")
@@ -701,18 +704,18 @@ describe("the conversation host", () => {
     const hold = await host.prepareUpdate(new AbortController().signal, 0)
     host.commitUpdate(hold.lease)
     expect(hold.close()).toBe(true)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after package replacement" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after package replacement" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     await host.stop()
   })
 
   test("a forced update fences new starts during a turn and records only that turn as interrupted", async () => {
     const { host, writer, directory } = await world()
     const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
-    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
 
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
-    await expect(host.prompt(idle, { delivery: "queue", recall: null, message: "must not start" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(idle, { delivery: "queue", recall: null, message: "must not start" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     await expect(host.spawnInto("workers", { displayName: "Must not start", program: fakeProgram })).rejects.toThrow(/waiting to install an update/)
     expect(host.transcript(active)?.status).toBe("running")
     await host.stop()
@@ -737,10 +740,10 @@ describe("the conversation host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
     const hold = await host.prepareForcedUpdate(new AbortController().signal)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     expect(hold.close()).toBe(false)
     expect(host.leaseOpen()).toBe(false)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after failed stop" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after failed stop" }, PERSON)
   })
 
   test("a committed forced update keeps admission closed so its close drains the daemon", async () => {
@@ -750,18 +753,18 @@ describe("the conversation host", () => {
     host.commitUpdate(hold.lease)
     expect(hold.close()).toBe(true)
     expect(host.leaseOpen()).toBe(true)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the switch" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the switch" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     await host.stop()
   })
 
   test("an update that waits for idle takes no lease while a turn runs and takes it the moment the turn ends", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     expect(host.activeForUpdate()).toBe(1)
     expect(host.holdIfIdle()).toBeUndefined()
     expect(host.leaseOpen()).toBe(false)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sent while the update waits" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sent while the update waits" }, PERSON)
     expect(host.holdIfIdle()).toBeUndefined()
     expect(host.leaseOpen()).toBe(false)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
@@ -769,7 +772,7 @@ describe("the conversation host", () => {
     expect(host.activeForUpdate()).toBe(0)
     expect(host.leaseOpen()).toBe(true)
     expect(said(host, id)).toContain("sent while the update waits")
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the lease" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after the lease" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     expect(hold.close()).toBe(false)
     expect(host.leaseOpen()).toBe(false)
   })
@@ -777,7 +780,7 @@ describe("the conversation host", () => {
   test("an ask the program times out wears its deadline and closes when the deadline passes", async () => {
     const clock = testClock({ startsAt: 0 })
     const { host } = await world({ hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Asked", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Asked", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     expect(request).toMatchObject({ timeoutMs: 30_000, expiresAt: new Date(clock.now() + 30_000).toISOString() })
     await clock.advance(29_999)
@@ -800,14 +803,14 @@ describe("the conversation host", () => {
 
   test("a caller that leaves during the wait releases prompt admission", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     await until(() => host.transcript(id)?.pendingRequests[0], "active request")
     const caller = new AbortController()
     const waiting = host.prepareUpdate(caller.signal, 5_000)
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" })).rejects.toThrow(/waiting to install an update/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "fenced" }, PERSON)).rejects.toThrow(/waiting to install an update/)
     caller.abort()
     await expect(waiting).rejects.toThrow(/request ended/)
-    await host.prompt(id, { recall: null, message: "accepted", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "accepted", delivery: "queue" }, PERSON)
   })
 
   test("spawn records an optional subtitle and leaves omission absent", async () => {
@@ -851,22 +854,22 @@ describe("the conversation host", () => {
 
   test("follow-up mode queues during a held turn and starts normally once idle", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Atomic queue", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Atomic queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    await host.prompt(id, { recall: null, message: "queued answer", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "queued answer", delivery: "queue" }, PERSON)
     expect(said(host, id)).not.toContain("You said: queued answer")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "queued answer" }])
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: queued answer") ? true : undefined, "queued execution")
-    await host.prompt(id, { recall: null, message: "idle follow-up", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "idle follow-up", delivery: "queue" }, PERSON)
     await until(() => said(host, id).includes("You said: idle follow-up") ? true : undefined, "idle execution")
   })
 
   test("pi's prompt declaration is no row, live or reconciled; a loadout change is one note", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Retooled", program: fakeProgram, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Retooled", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "first turn")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "retool and go" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "retool and go" }, PERSON)
     const notes = await until(() => {
       const transcript = host.transcript(id)
       if (transcript?.status !== "idle" || !said(host, id).includes("You said: retool and go")) return undefined
@@ -878,10 +881,10 @@ describe("the conversation host", () => {
 
   test("a picture rides a follow-up queued during a held turn (CH-08)", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Picture queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
-    await host.prompt(id, { recall: null, message: "queued with a picture", delivery: "queue", attachments: [picture] })
+    await host.prompt(id, { recall: null, message: "queued with a picture", delivery: "queue", attachments: [picture] }, PERSON)
     expect(said(host, id)).not.toContain("queued with a picture")
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const played = await until(() => {
@@ -893,11 +896,11 @@ describe("the conversation host", () => {
 
   test("the turn's end delivers every queued message together as one turn, files and all", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Together", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
-    await host.prompt(id, { recall: null, message: "first", delivery: "queue" })
-    await host.prompt(id, { recall: null, message: "second", delivery: "queue", attachments: [picture] })
+    await host.prompt(id, { recall: null, message: "first", delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: null, message: "second", delivery: "queue", attachments: [picture] }, PERSON)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     await until(() => host.transcript(id)?.status === "idle" && said(host, id).includes("second") ? true : undefined, "the joined turn")
     const users = host.transcript(id)!.items.filter(row => row.item.role === "user")
@@ -908,11 +911,11 @@ describe("the conversation host", () => {
 
   test("queued words too long together to go inline become one attachment before the turn is sent", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Long together", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Long together", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const first = "a".repeat(10_000), second = "b".repeat(10_000)
-    await host.prompt(id, { recall: null, message: first, delivery: "queue" })
-    await host.prompt(id, { recall: null, message: second, delivery: "queue" })
+    await host.prompt(id, { recall: null, message: first, delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: null, message: second, delivery: "queue" }, PERSON)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const turn = await until(() => {
       const row = host.transcript(id)?.items.filter(each => each.item.role === "user").at(-1)
@@ -926,10 +929,10 @@ describe("the conversation host", () => {
 
   test("queued messages carrying more files than one prompt takes go in as few turns as fit, in order, none dropped", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Split", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Split", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const three = async (tag: string) => Promise.all([1, 2, 3].map(n => uploadTestFile(files, { machine: "local", name: `${tag}-${String(n)}.txt`, mimeType: "text/plain", sizeBytes: 2, data: "aGk=", note: null })))
-    for (const tag of ["first", "second", "third"]) await host.prompt(id, { recall: null, message: tag, delivery: "queue", attachments: await three(tag) })
+    for (const tag of ["first", "second", "third"]) await host.prompt(id, { recall: null, message: tag, delivery: "queue", attachments: await three(tag) }, PERSON)
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const users = await until(() => {
       const texts = host.transcript(id)!.items.filter(row => row.item.role === "user").map(row => textOfItem(row.item).split("\n\n[tend attachments]")[0])
@@ -941,12 +944,12 @@ describe("the conversation host", () => {
 
   test("withdraw takes every queued message back, in order, with its typed words and files, and none of it is said", async () => {
     const { host, files } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Withdrawn", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
-    await host.prompt(id, { recall: "steer typed", message: "steer spoken", delivery: "steer" })
-    await host.prompt(id, { recall: "first typed", message: "first spoken", delivery: "queue" })
-    await host.prompt(id, { recall: null, message: "second spoken", delivery: "queue", attachments: [picture] })
+    await host.prompt(id, { recall: "steer typed", message: "steer spoken", delivery: "steer" }, PERSON)
+    await host.prompt(id, { recall: "first typed", message: "first spoken", delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: null, message: "second spoken", delivery: "queue", attachments: [picture] }, PERSON)
     await until(() => host.transcript(id)?.queue.length === 3 ? true : undefined, "the queue")
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [
       { message: "steer spoken", recall: null, attachments: [] },
@@ -961,9 +964,9 @@ describe("the conversation host", () => {
 
   test("withdraw takes back only the person's own messages; an agent's mail stays queued and is delivered after", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Mail stays", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Mail stays", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" })
+    await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
     await host.deliverMail(id, "from an agent", "queue")
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: "mine typed", attachments: [] }] })
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "from an agent" }])
@@ -975,10 +978,10 @@ describe("the conversation host", () => {
 
   test("withdraw never hands Tend's mail from the program's own queue to the composer: it stays queued and is delivered after", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Program queue", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Program queue", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
-    await host.prompt(id, { recall: null, message: "mine", delivery: "steer" })
+    await host.prompt(id, { recall: null, message: "mine", delivery: "steer" }, PERSON)
     await host.deliverMail(id, framed, "steer")
     await until(() => host.transcript(id)?.queue.length === 2 ? true : undefined, "the program's queue")
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: null, attachments: [] }] })
@@ -990,10 +993,10 @@ describe("the conversation host", () => {
 
   test("withdraw of one queued message takes that one alone and leaves the rest to run", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "One back", program: fakeProgram, prompt: "ask me" })
+    const { id } = await host.spawnInto("workers", { displayName: "One back", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
-    await host.prompt(id, { recall: null, message: "stays", delivery: "queue" })
-    await host.prompt(id, { recall: "typed", message: "goes back", delivery: "queue" })
+    await host.prompt(id, { recall: null, message: "stays", delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: "typed", message: "goes back", delivery: "queue" }, PERSON)
     expect(await host.withdraw(id, "goes back")).toEqual({ withdrawn: [{ message: "goes back", recall: "typed", attachments: [] }] })
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "stays" }])
     await expect(host.withdraw(id, "goes back")).rejects.toThrow(/no longer queued/)
@@ -1008,7 +1011,7 @@ describe("the conversation host", () => {
     const compact = host.configure(id, { setting: "compact", value: null })
     void compact.catch(() => {})
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "compaction")
-    const waiting = host.prompt(id, { recall: null, message: "behind the compaction", delivery: "queue" })
+    const waiting = host.prompt(id, { recall: null, message: "behind the compaction", delivery: "queue" }, PERSON)
     void waiting.catch(() => {})
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [] })
   })
@@ -1283,7 +1286,7 @@ describe("the conversation host", () => {
     void refreshing.catch(() => {})
     try {
       await reserved.promise
-      const prompted = host.prompt(id, { delivery: "queue", message: "newer words", recall: null })
+      const prompted = host.prompt(id, { delivery: "queue", message: "newer words", recall: null }, PERSON)
       void prompted.catch(() => {})
       release.resolve()
       await Promise.all([refreshing, prompted])
@@ -1452,7 +1455,7 @@ describe("the conversation host", () => {
       recall: null,
       message: "",
       attachments: [attachment],
-    })
+    }, PERSON)
 
     const transcript = await until(() => {
       const text = said(host, id)
@@ -1471,7 +1474,7 @@ describe("the conversation host", () => {
     const dropped = await uploadTestFile(files, { machine: "local", name: "notes.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: null })
     const board = await uploadTestFile(files, { machine: "local", name: "tend-board-state.txt", mimeType: "text/plain", sizeBytes: 3, data: "YWJj", note: "The Board state snapshot. Read the complete file before acting on the Board." })
 
-    await host.prompt(id, { delivery: "queue", recall: "review this", message: "review this", attachments: [dropped, board] })
+    await host.prompt(id, { delivery: "queue", recall: "review this", message: "review this", attachments: [dropped, board] }, PERSON)
 
     const prompt = await until(() => {
       const user = host.transcript(id)?.items.map(row => row.item).find(item => item.role === "user")
@@ -1507,7 +1510,7 @@ describe("the conversation host", () => {
       program: fakeProgram,
     })
 
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "" })).rejects.toThrow(
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "" }, PERSON)).rejects.toThrow(
       "needs words or an attachment",
     )
   })
@@ -1522,9 +1525,9 @@ describe("the conversation host", () => {
     await files.discard(board)
     await files.discard(other)
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "What changed?", attachments: [board] })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "What changed?", attachments: [board] }, PERSON)
     const { id: elsewhere } = await host.spawnInto("workers", { displayName: "Lost notes", program: fakeProgram })
-    await expect(host.prompt(elsewhere, { delivery: "queue", recall: null, message: "Read this.", attachments: [other] })).rejects.toThrow("no longer available")
+    await expect(host.prompt(elsewhere, { delivery: "queue", recall: null, message: "Read this.", attachments: [other] }, PERSON)).rejects.toThrow("no longer available")
   })
 
   test("a prompt claims its uploaded files until the conversation is deleted", async () => {
@@ -1546,7 +1549,7 @@ describe("the conversation host", () => {
       note: null,
     })
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "Read this.", attachments: [uploaded] })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "Read this.", attachments: [uploaded] }, PERSON)
     now += 101
     await files.collect()
     await expect(files.resolve(uploaded)).resolves.toBeString()
@@ -1561,7 +1564,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "First conversation",
       program: fakeProgram,
-      prompt: "hello there",
+      prompt: { message: "hello there", voice: PERSON },
     })
 
     const record = recordOf(writer, id)
@@ -1596,7 +1599,7 @@ describe("the conversation host", () => {
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
     expect(lines.slice(0, 2)).toMatchObject([{ type: "hello", epoch: 1 }, { type: "snapshot", state: { epoch: 1, items: [] } }])
-    const early = host.prompt(id, { delivery: "queue", recall: null, message: "hello early" })
+    const early = host.prompt(id, { delivery: "queue", recall: null, message: "hello early" }, PERSON)
     writeFileSync(release, "")
     await spawning
     await early
@@ -1609,7 +1612,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Scripted", program: fakeProgram })
     const lines: ConversationStreamLine[] = []
     const unsubscribe = host.subscribe(id, (line) => lines.push(line))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "run a codemode script" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "run a codemode script" }, PERSON)
     const toolNames = () => host.transcript(id)!.items.flatMap(row => row.item.parts.flatMap(part => part.kind === "tool" ? [part.name] : []))
     await until(() => said(host, id).includes("call_fake_cm") && host.transcript(id)!.status === "idle" && toolNames().length === 2 ? true : undefined, "the scripted turn")
     unsubscribe()
@@ -1624,11 +1627,11 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Growing station",
       program: fakeProgram,
-      prompt: "first",
+      prompt: { message: "first", voice: PERSON },
     })
     await until(() => runOf(writer, id).summary.contextPercent === 3 ? true : undefined, "the first reading on the record")
     expect(host.transcript(id)!.chips).toContainEqual({ id: "context", label: "context", value: "210 / 100k (3%)" })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "second" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "second" }, PERSON)
     await until(() => runOf(writer, id).summary.contextPercent === 5 ? true : undefined, "the second reading on the record")
     expect(summarizeConversation(host.transcript(id)!).contextPercent).toBe(5)
     expect(contextPercentOf(host.transcript(id)!.chips)).toBe(5)
@@ -1640,7 +1643,7 @@ describe("the conversation host", () => {
     const documents: StateDocument[] = []
     const unsubscribe = writer.subscribe(document => documents.push(document))
     try {
-      const spawning = host.spawnInto("workers", { displayName: "Prompted", program: fakeProgram, prompt: "first words" })
+      const spawning = host.spawnInto("workers", { displayName: "Prompted", program: fakeProgram, prompt: { message: "first words", voice: PERSON } })
       const id = await until(() => writer.current().stations.flatMap(station => station.sessions).find(session => session.displayName === "Prompted")?.id, "the record")
       await until(() => child.written.some(frame => frame.type === "prompt") ? true : undefined, "the held first prompt")
       expect(host.transcript(id)?.status).toBe("running")
@@ -1658,7 +1661,7 @@ describe("the conversation host", () => {
 
   test("a resting read without the program at hand shapes the record through a transport this daemon has seen, and reads empty before one", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Resting", program: fakeProgram, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Resting", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.stop()
     await writer.close()
@@ -1677,9 +1680,9 @@ describe("the conversation host", () => {
   test("a prompt's recall joins the sent list on the record and the snapshot, and survives a restart and a revive", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Recall", program: fakeProgram })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed\n\n[tend selection]\nshape 1", recall: "typed" }), "You said: typed")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }), "You said: automation")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed", recall: "typed" }), "You said: typed")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed\n\n[tend selection]\nshape 1", recall: "typed" }, PERSON), "You said: typed")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }, PERSON), "You said: automation")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed", recall: "typed" }, PERSON), "You said: typed")
     expect(runOf(writer, id).sent).toEqual(["typed"])
     expect(host.transcript(id)?.sent).toEqual(["typed"])
 
@@ -1698,8 +1701,8 @@ describe("the conversation host", () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Turns", program: fakeProgram })
     const typed = "what does\n\n[tend note]\nmean?"
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: `${typed}\n\n[tend selection]\nshape 1`, recall: typed }), "You said: what does")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }), "You said: automation")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: `${typed}\n\n[tend selection]\nshape 1`, recall: typed }, PERSON), "You said: what does")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "automation" }, PERSON), "You said: automation")
     const sent = { words: typed, blocks: [{ name: "selection", text: "[tend selection]\nshape 1" }], board: null, files: [] }
     const turnsOf = (rows: readonly ConversationRow[] | undefined) =>
       (rows ?? []).filter(row => row.item.role === "user").map(row => row.turn ?? null)
@@ -1993,7 +1996,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const source = "---\nname: carried\ndescription: Conversation rule.\n---\nOriginal.\n"
     const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { carried: source } })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }), "You said: fork here")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }, PERSON), "You said: fork here")
     const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
     const before = runOf(writer, id)
     writeFileSync(join(before.stateDir!, "tend-skills", "skills", "carried", "SKILL.md"), source.replace("Original", "Changed"))
@@ -2021,7 +2024,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const source = "---\nname: notes\ndescription: Read first.\n---\nKeep notes.\n"
     const { id } = await host.spawnInto("workers", { displayName: "Source", program: fakeProgram, skills: { notes: source } })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }), "You said: fork here")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "fork here" }, PERSON), "You said: fork here")
     const point = await until(() => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined), "the fork point")
     const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
     const forkId = forked.id!
@@ -2043,7 +2046,7 @@ describe("the conversation host", () => {
   test("the sent list belongs to the session: a program switch keeps it", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Switcher", program: fakeProgram })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }), "You said: typed before")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }, PERSON), "You said: typed before")
     await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(runOf(writer, id).sent).toEqual(["typed before"])
@@ -2054,11 +2057,11 @@ describe("the conversation host", () => {
   test("an accepted prompt reads running before its program says a word, and settles with the turn", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Silent start", program: fakeProgram })
-    await host.prompt(id, { delivery: "queue", message: "stall-silently", recall: null })
+    await host.prompt(id, { delivery: "queue", message: "stall-silently", recall: null }, PERSON)
     expect(host.transcript(id)?.status).toBe("running")
     await host.abort(id)
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "after", recall: null }), "You said: after")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "after", recall: null }, PERSON), "You said: after")
     await host.rest(id)
   })
 
@@ -2066,14 +2069,14 @@ describe("the conversation host", () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const accepted = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
     const { id } = await accepted.host.spawnInto("workers", { displayName: "Stamped", program: fakeProgram })
-    await accepted.host.prompt(id, { delivery: "queue", message: "stamp me", recall: null })
+    await accepted.host.prompt(id, { delivery: "queue", message: "stamp me", recall: null }, PERSON)
     await until(() => recordOf(accepted.writer, id)?.lastPromptAt === new Date(stampClock.now()).toISOString() ? true : undefined, "the prompt stamp")
 
     const refuseClock = testClock({ startsAt: 1_700_000_000_000 })
     const refusing = handDrivenPiChild(command => command === "prompt")
     const denied = await world({ spawnProcess: () => refusing.process as never, hostTimers: refuseClock.timers, hostClock: refuseClock })
     const { id: refusedId } = await denied.host.spawnInto("workers", { displayName: "Refused", program: fakeProgram })
-    await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "do not stamp", recall: null })).rejects.toThrow(/refused the command/)
+    await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "do not stamp", recall: null }, PERSON)).rejects.toThrow(/refused the command/)
     expect(recordOf(denied.writer, refusedId)?.lastPromptAt).toBeUndefined()
   })
 
@@ -2085,7 +2088,7 @@ describe("the conversation host", () => {
     expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
     expect(host.transcript(id)?.sent).toEqual([])
     const mailRow = host.transcript(id)!.items.find(row => row.item.role === "user")
-    expect(mailRow?.mail).toEqual({ letters: [{ stamp: { sender: { kind: "user" }, via: null, tags: [], revision: 1 }, body: "review the PR" }] })
+    expect(mailRow?.said).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 1 }, content: { kind: "words", body: "review the PR" } }] })
     expect(mailRow?.turn).toBeUndefined()
     await host.rest(id)
   })
@@ -2093,22 +2096,53 @@ describe("the conversation host", () => {
   test("framed mail waiting for a turn to end carries its letters in the queue", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Busy", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
     await host.deliverMail(id, framed, "queue")
     expect(host.transcript(id)?.queue).toEqual([{
       delivery: "queue",
       message: framed,
-      mail: { letters: [{ stamp: { sender: { kind: "station", stationId: "prs" }, via: null, tags: [], revision: 4 }, body: "PR #12 is green." }] },
+      said: { letters: [{ from: { kind: "station", stationId: "prs" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "PR #12 is green." } }] },
     }])
     await host.rest(id)
+  })
+
+  test("a prompt a station speaks is the station's row: no prompt stamp, no recall history, and kept for the transcript at rest", async () => {
+    const stampClock = testClock({ startsAt: 1_700_000_000_000 })
+    const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
+    const brief = "Fix PR #12 at head 4f3a.\nUse the pr-fix-agent skill."
+    const { id } = await host.spawnInto("workers", { displayName: "Fixer", program: fakeProgram, prompt: { message: brief, voice: spokenByStation("prs") } })
+    await until(() => said(host, id).includes("You said: Fix PR #12") && host.transcript(id)?.status === "idle" ? true : undefined, "the brief's turn")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("prs")), "You said: Push it.")
+    const rows = host.transcript(id)!.items.filter(row => row.item.role === "user")
+    expect(rows.map(row => row.said?.letters.map(letter => letter.from))).toEqual([[{ kind: "station", stationId: "prs" }], [{ kind: "station", stationId: "prs" }]])
+    expect(rows.map(row => row.turn)).toEqual([undefined, undefined])
+    expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
+    expect(host.transcript(id)?.sent).toEqual([])
+    const kept = await writer.files.sentTurns(id)
+    expect([...kept.values()]).toEqual([{ by: { kind: "station", stationId: "prs" } }, { by: { kind: "station", stationId: "prs" } }])
+    await host.rest(id)
+  })
+
+  test("a station's prompt waiting for the turn to end is the station's, and withdraw leaves it queued", async () => {
+    const { host } = await world()
+    const { id } = await host.spawnInto("workers", { displayName: "Station waits", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
+    const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
+    await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
+    await host.prompt(id, { recall: null, message: "Rebase onto main.", delivery: "queue" }, spokenByStation("prs"))
+    await until(() => host.transcript(id)?.queue.length === 2 ? true : undefined, "the queue")
+    expect(host.transcript(id)?.queue.map(row => row.said?.letters.map(letter => letter.from) ?? "person")).toEqual(["person", [{ kind: "station", stationId: "prs" }]])
+    expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: "mine typed", attachments: [] }] })
+    expect(host.transcript(id)?.queue.map(row => row.message)).toEqual(["Rebase onto main."])
+    await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
+    await until(() => said(host, id).includes("You said: Rebase onto main.") ? true : undefined, "the station's prompt after the turn")
   })
 
   test("mail to a switched conversation carries its retained history instead of waiting for the composer", async () => {
     const { host, writer } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Switched reviewer", program: fakeProgram })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }), "You said: typed before")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }, PERSON), "You said: typed before")
     await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
     await settledTurn(host, writer, id, () => host.deliverMail(id, "review the PR", "queue"), "review the PR")
     const heard = host.transcript(id)!.items.map(row => textOfItem(row.item)).join("\n")
@@ -2187,7 +2221,7 @@ describe("the conversation host", () => {
     const { host, writer } = await world()
     const program = fakeAgent({ executable: process.execPath })
     const { id } = await spawnSettled(host, writer, { displayName: "Branching conversation", program }, "first attempt")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     const point = await until(
       () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
       "the fork point",
@@ -2234,7 +2268,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Asker",
       program: fakeProgram,
-      prompt: "ask me something",
+      prompt: { message: "ask me something", voice: PERSON },
     })
 
     await until(
@@ -2270,7 +2304,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Narrator",
       program: fakeProgram,
-      prompt: "narrate your work",
+      prompt: { message: "narrate your work", voice: PERSON },
     })
     await until(() => {
       const record = recordOf(writer, id)
@@ -2359,7 +2393,7 @@ describe("the conversation host", () => {
       recall: null,
       message: "Keep this only until deletion.",
       attachments: [uploaded],
-    })
+    }, PERSON)
     await until(
       () => (rows(host, id) >= 2 ? true : undefined),
       "the settle",
@@ -2406,7 +2440,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Upgraded",
       program: fakeProgram,
-      prompt: "still here?",
+      prompt: { message: "still here?", voice: PERSON },
     })
     await until(
       () => (rows(host, id) >= 2 ? true : undefined),
@@ -2445,7 +2479,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Survivor",
       program: fakeProgram,
-      prompt: "remember this line",
+      prompt: { message: "remember this line", voice: PERSON },
     })
     await until(
       () => (rows(host, id) >= 2 ? true : undefined),
@@ -2467,7 +2501,7 @@ describe("the conversation host", () => {
     expect(resting.run.summary.pendingRequests).toBe(0)
     expect(resting.run.restedByDaemon).toBe(true)
     await expect(
-      rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "anyone home?" }),
+      rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "anyone home?" }, PERSON),
     ).rejects.toThrow(/resting/)
 
     const restingRows = await rebooted.host.readRestingTranscript(resting.run, piTransport())
@@ -2487,7 +2521,7 @@ describe("the conversation host", () => {
     expect(revived.run.summary.epoch).toBe(2)
     expect(said(rebooted.host, id)).toContain("You said: remember this line")
 
-    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "again" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "again" }, PERSON)
     await until(
       () => said(rebooted.host, id).includes("You said: again") ? true : undefined,
       "the second settle",
@@ -2526,7 +2560,7 @@ describe("the conversation host", () => {
     expect(existsSync(join(conversations, id, "session.jsonl"))).toBe(true)
     expect(rawLaunchOf(writer, id).args).toContain(join(conversations, id, "session.jsonl"))
     expect(said(host, id)).toContain("written by the old daemon")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the move" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the move" }, PERSON)
     await until(() => said(host, id).includes("You said: after the move") ? true : undefined, "the settle after the move")
     await host.rest(id)
     expect(JSON.stringify(await host.readRestingTranscript(runOf(writer, id), piTransport()))).toContain("You said: after the move")
@@ -2565,7 +2599,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Dressed",
       program: fakeProgram,
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
       model: { provider: "fake", modelId: "fancy" },
       thinkingLevel: "low",
     })
@@ -2596,12 +2630,12 @@ describe("the conversation host", () => {
     const { id: survivor } = await host.spawnInto("workers", {
       displayName: "Survivor",
       program: fakeProgram,
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
     })
     const { id: sleeper } = await host.spawnInto("workers", {
       displayName: "Sleeper",
       program: fakeProgram,
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
     })
     await host.rest(sleeper)
     expect(runOf(writer, sleeper).restedByDaemon).toBeUndefined()
@@ -2665,7 +2699,7 @@ describe("the conversation host", () => {
   test("an active turn is recorded as interrupted and continues at boot, while an idle agent stays released", async () => {
     const { host, writer, directory } = await world()
     const { id: idle } = await host.spawnInto("workers", { displayName: "Idle", program: fakeProgram })
-    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    const { id: active } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, active).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     expect(runOf(writer, idle).interruptedTurn).toBeUndefined()
@@ -2689,7 +2723,7 @@ describe("the conversation host", () => {
 
   test("the person's words wake an interrupted conversation as its next turn, never the continue instruction", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     expect(runOf(writer, id).interruptedTurn).toMatchObject({ kind: "shutdown", epoch: 1 })
@@ -2700,7 +2734,7 @@ describe("the conversation host", () => {
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id, { then: "words", program: fakeProgram })
     expect(runOf(rebooted.writer, id).interruptedTurn).toMatchObject({ kind: "shutdown" })
-    await rebooted.host.prompt(id, { delivery: "queue", recall: "look at the failing test instead", message: "look at the failing test instead" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: "look at the failing test instead", message: "look at the failing test instead" }, PERSON)
     await until(() => said(rebooted.host, id).includes("You said: look at the failing test instead") ? true : undefined, "his words answered")
     expect(said(rebooted.host, id)).not.toContain("Continue the interrupted work.")
     expect(runOf(rebooted.writer, id).interruptedTurn).toBeUndefined()
@@ -2708,7 +2742,7 @@ describe("the conversation host", () => {
 
   test("an interrupted turn whose revive a second stop cut short still continues at the next boot", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: "sleep" })
+    const { id } = await host.spawnInto("workers", { displayName: "Active", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "active turn")
     await host.stop()
     await writer.close()
@@ -2762,7 +2796,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Redressed",
       program: fakeProgram,
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
     })
     await until(
       () => (rows(host, id) >= 2 ? true : undefined),
@@ -2787,7 +2821,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Long station",
       program: heldCompactProgram(release),
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
     })
     await until(
       () => (host.transcript(id)?.status === "idle" ? true : undefined),
@@ -2814,7 +2848,7 @@ describe("the conversation host", () => {
             line.type === "snapshot" && line.state.busy === "compacting",
         ),
       ).toBe(true)
-      waiting = host.prompt(id, { delivery: "queue", recall: null, message: "sent while compacting" })
+      waiting = host.prompt(id, { delivery: "queue", recall: null, message: "sent while compacting" }, PERSON)
       void waiting.catch(() => undefined)
     } finally {
       await writeFile(release, "")
@@ -2833,12 +2867,12 @@ describe("the conversation host", () => {
       delivery: "queue",
       recall: null,
       message: "first after compaction",
-    })
+    }, PERSON)
     await host.prompt(id, {
       delivery: "queue",
       recall: null,
       message: "second after compaction",
-    })
+    }, PERSON)
     await until(
       () => {
         const transcript = said(host, id)
@@ -2860,7 +2894,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", {
       displayName: "Long station",
       program: longCompactProgram,
-      prompt: "hello",
+      prompt: { message: "hello", voice: PERSON },
     })
     await until(
       () => (host.transcript(id)?.status === "idle" ? true : undefined),
@@ -2882,7 +2916,7 @@ describe("the conversation host", () => {
       host.spawnInto("workers", {
         displayName: "Refused",
         program: fakeProgram,
-        prompt: "hello",
+        prompt: { message: "hello", voice: PERSON },
         model: { provider: "fake", modelId: "refused" },
       }),
     ).rejects.toThrow(/refused its configuration: no such model: refused/)
@@ -2899,7 +2933,7 @@ describe("the conversation host", () => {
     })
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, (line) => lines.push(line))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "die now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "die now" }, PERSON)
     await until(
       () => (recordOf(writer, id)?.alive === false ? true : undefined),
       "the crash to land on the record",
@@ -2928,7 +2962,7 @@ describe("the conversation host", () => {
     })
     expect(lines.slice(0, 2)).toEqual(["hello", "snapshot"])
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "paint me" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "paint me" }, PERSON)
     await until(
       () => (settledSnapshots > 0 ? true : undefined),
       "the reconcile snapshot",
@@ -2951,7 +2985,7 @@ describe("the conversation host", () => {
     const lines: ConversationStreamLine[] = []
     const { id } = await host.spawnInto("workers", { displayName: "Painting", program })
     host.subscribe(id, (line) => lines.push(line))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" }, PERSON)
 
     const progress = (): Array<Extract<ConversationStreamLine, { type: "progress" }>> =>
       lines.filter((line): line is Extract<ConversationStreamLine, { type: "progress" }> => line.type === "progress")
@@ -2993,7 +3027,7 @@ describe("the conversation host", () => {
     const lines: ConversationStreamLine[] = []
     const { id } = await host.spawnInto("workers", { displayName: "Exiting", program })
     host.subscribe(id, (line) => lines.push(line))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "say hello" }, PERSON)
     const progress = (): Array<Extract<ConversationStreamLine, { type: "progress" }>> =>
       lines.filter((line): line is Extract<ConversationStreamLine, { type: "progress" }> => line.type === "progress")
     const deltas = await until(() => {
@@ -3016,7 +3050,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Mailbox", program: fakeProgram })
     await host.deliverMail(id, "a settled word", "queue")
     await until(() => said(host, id).includes("You said: a settled word") ? true : undefined, "mail as a turn")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
     await host.deliverMail(id, "a word mid-turn", "queue")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "a word mid-turn" }])
@@ -3028,7 +3062,7 @@ describe("the conversation host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Steered", program: fakeProgram })
     expect(host.canSteer(id)).toBe(true)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
     await host.deliverMail(id, "change course", "steer")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "steer", message: "change course" }])
@@ -3045,7 +3079,7 @@ describe("the conversation host", () => {
         return child
       },
     })
-    const { id } = await host.spawnInto("workers", { displayName: "Brancher", program: fakeProgram, prompt: "first attempt" })
+    const { id } = await host.spawnInto("workers", { displayName: "Brancher", program: fakeProgram, prompt: { message: "first attempt", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "idle" && said(host, id).includes("You said: first attempt") ? true : undefined, "the first settle")
     const point = await until(
       () => said(host, id).includes("You said: first attempt")
@@ -3107,14 +3141,14 @@ describe("the second program through the same host", () => {
 
   test("spawns, prompts, asks, is answered, is configured, and its exit carries its last words", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Fake agent", program, prompt: "hello fake" })
+    const { id } = await host.spawnInto("workers", { displayName: "Fake agent", program, prompt: { message: "hello fake", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello fake") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the fake settle")
     expect(runOf(writer, id).stateDir).toBe(join(directory, "conversations", id))
     expect(await Bun.file(join(directory, "conversations", id, "fake-agent.jsonl")).exists()).toBe(true)
     expect(runOf(writer, id).summary.model).toBe("Fake 1")
     expect(Object.hasOwn(runOf(writer, id).summary, "contextPercent")).toBe(false)
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "May I?", lean: "permit", detail: { text: "ask me now" } })
     expect(ask.options?.map(option => option.value)).toEqual(["refuse", "permit", "permit-always"])
@@ -3144,7 +3178,7 @@ describe("the second program through the same host", () => {
     expect(runOf(writer, id).configured?.settings).toEqual({ permissionMode: "careful" })
     expect(await host.agentInfo(id)).toMatchObject({ models: { models: [{ id: "fake-1", name: "Fake 1" }, { id: "fake-2", name: "Fake 2" }] }, commands: { commands: [{ name: "compact" }] } })
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me again" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me again" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the second ask")
     await host.deliverMail(id, "mail for later", "queue")
     await until(() => host.transcript(id)?.queue.length ? true : undefined, "the queue on the snapshot")
@@ -3166,7 +3200,7 @@ describe("the second program through the same host", () => {
 
     const lines: Parameters<Parameters<typeof host.subscribe>[1]>[0][] = []
     host.subscribe(id, (line) => lines.push(line))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "quit" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "quit" }, PERSON)
     await until(() => recordOf(writer, id)?.alive === false ? true : undefined, "the exit")
     const last = [...lines].reverse().find((line) => line.type === "snapshot")
     expect(last?.type === "snapshot" ? last.state.exit : undefined).toEqual({ code: 3, reason: expect.stringContaining("fake agent quit") })
@@ -3176,7 +3210,7 @@ describe("the second program through the same host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Unsteerable", program })
     expect(host.canSteer(id)).toBe(false)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     await host.deliverMail(id, "steer that falls back", "steer")
     await until(() => host.transcript(id)?.queue.length ? true : undefined, "the queue on the snapshot")
@@ -3189,11 +3223,11 @@ describe("the second program through the same host", () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Held", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
     expect(host.canSteer(id)).toBe(false)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "first held" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "first held" }, PERSON)
     await host.deliverMail(id, "second held", "steer")
-    await host.prompt(id, { delivery: "steer", recall: null, message: "third held" })
+    await host.prompt(id, { delivery: "steer", recall: null, message: "third held" }, PERSON)
     expect(host.transcript(id)?.queue).toEqual([
       { delivery: "queue", message: "first held" },
       { delivery: "queue", message: "second held" },
@@ -3212,9 +3246,9 @@ describe("the second program through the same host", () => {
   test("prompts held for a turn that never ends go when the conversation rests", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { displayName: "Rested", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the endless turn")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "never heard" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "never heard" }, PERSON)
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "never heard" }])
     await host.rest(id)
     await host.revive(id, { then: "continue", program: fakeAgent({ executable: process.execPath, deliveries: [] }) })
@@ -3226,7 +3260,7 @@ describe("the second program through the same host", () => {
   test("fork branches into a new session whose first prompt carries the prefix once", async () => {
     const { host, writer } = await world()
     const { id } = await spawnSettled(host, writer, { displayName: "Fake branching", program }, "first attempt")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     const point = await until(
       () => host.transcript(id)?.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt")),
       "the fork point",
@@ -3239,7 +3273,7 @@ describe("the second program through the same host", () => {
     const created = runOf(writer, forked.id!)
     expect(created.handoff?.prefix.rows).toBeGreaterThan(0)
 
-    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "edited second attempt" })
+    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "edited second attempt" }, PERSON)
     await until(
       () => runOf(writer, forked.id!).summary.status === "idle" && said(host, forked.id!).includes("edited second attempt") ? true : undefined,
       "the forked settle",
@@ -3721,7 +3755,7 @@ describe("conversation scope ownership", () => {
     const { host } = await world()
     const control = fixtureDirectory("tend-compaction-race-")
     const { id } = await host.spawnInto("workers", { displayName: "Compaction race", program: program(control, "--compaction-race") })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "compact then send" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "compact then send" }, PERSON)
     await until(() => said(host, id).includes("new turn after compaction") ? true : undefined, "new prompt")
     await Bun.write(join(control, "release"), "release")
     await waitFile(join(control, "old-replied"))
@@ -3734,7 +3768,7 @@ describe("conversation scope ownership", () => {
     const { host } = await world()
     const control = fixtureDirectory("tend-conversation-reconcile-")
     const { id } = await host.spawnInto("workers", { displayName: "Reconcile order", program: program(control, "--ordered-reconcile") })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "double-settle" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "double-settle" }, PERSON)
     await waitFile(join(control, "held"))
     await until(() => said(host, id).includes("read-4") ? true : undefined, "newer reconcile")
     await Bun.write(join(control, "release"), "release")
@@ -4014,7 +4048,7 @@ describe("a live history read under one overall deadline", () => {
   }
 
   const liveRead = async (host: ConversationHost, child: ReturnType<typeof historyChild>, id: string) => {
-    await host.prompt(id, { delivery: "queue", recall: null, message: "go" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "go" }, PERSON)
     return until(() => child.history.length >= 2 ? child.history[1] : undefined, "the live history request")
   }
 
@@ -4282,7 +4316,7 @@ describe("a live history read under one overall deadline", () => {
     child.ack(first!.id)
     await clock.advance(30_000)
     await Bun.sleep(20)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "go again" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "go again" }, PERSON)
     const second = await until(() => child.history.length >= 3 ? child.history[2] : undefined, "the later read's request")
     child.ack(second!.id)
     child.page(second!.id, { items: [transcriptRow("second attempt", "second-1")] })
@@ -4344,11 +4378,11 @@ describe("a live history read under one overall deadline", () => {
 
 test.each(["success", "fail", "abort"])("extension-triggered compaction publishes its %s lifecycle without a compact RPC", async (outcome) => {
   const { host } = await world()
-  const { id } = await host.spawnInto("workers", { displayName: "Extension compaction", program: fakeProgram, prompt: "prior context" })
+  const { id } = await host.spawnInto("workers", { displayName: "Extension compaction", program: fakeProgram, prompt: { message: "prior context", voice: PERSON } })
   await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "initial settle")
-  await host.prompt(id, { delivery: "queue", recall: null, message: `extension compact:${outcome}` })
+  await host.prompt(id, { delivery: "queue", recall: null, message: `extension compact:${outcome}` }, PERSON)
   await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "extension compaction start")
-  const queued = host.prompt(id, { delivery: "queue", recall: null, message: "sent while compacting" })
+  const queued = host.prompt(id, { delivery: "queue", recall: null, message: "sent while compacting" }, PERSON)
   void queued.catch(() => undefined)
   await until(() => host.transcript(id)?.busy === null ? true : undefined, "extension compaction end")
   await queued
@@ -4357,7 +4391,7 @@ test.each(["success", "fail", "abort"])("extension-triggered compaction publishe
   if (outcome === "success") {
     await until(() => host.transcript(id)?.items.some((row) => row.item.parts[0]?.kind === "note" && row.item.parts[0].note === "compaction") ? true : undefined, "compacted transcript without agent_settled")
   }
-  await host.prompt(id, { recall: null, message: "resume after compaction", delivery: "queue" })
+  await host.prompt(id, { recall: null, message: "resume after compaction", delivery: "queue" }, PERSON)
   await until(() => said(host, id).includes("resume after compaction") ? true : undefined, "resumed prompt")
 })
 
@@ -4632,7 +4666,7 @@ describe("configured agent launch storage", () => {
 
   test("a missing or mismatched adapter refuses before any mutation, and a restored adapter retries the same record", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Resumable", program: fakeProgram, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Resumable", program: fakeProgram, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.draft(id, "half a thought")
     await host.rest(id)
@@ -4974,7 +5008,7 @@ describe("legacy launch storage", () => {
     expect(child.cwd).toBe(cwd)
     expect(child.env!.AUTHORED_FLAG).toBe("kept")
     expect(child.env!.TEND_PI_GUIDANCE_SUPPLIED).toBeUndefined()
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "continue from main" }), "continue from main")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "continue from main" }, PERSON), "continue from main")
     expect(handedOf(run.stateDir!)).toContain("imported answer: the shelf holds three books")
     await host.rest(id)
   })
@@ -5166,7 +5200,7 @@ describe("transcript access", () => {
     const { host, writer, directory } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "External", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "External", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const captured = runOf(writer, id).transcriptAccess
     expect(captured?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5190,7 +5224,7 @@ describe("transcript access", () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Epoch", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Epoch", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     const run = runOf(writer, id)
@@ -5211,7 +5245,7 @@ describe("transcript access", () => {
         return { executable: "/bin/sh", args: ["-c", "exit 3"] }
       },
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Revive", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Revive", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id).transcriptAccess
     expect(prior).toBeDefined()
@@ -5232,7 +5266,7 @@ describe("transcript access", () => {
     const rootB = fixtureDirectory("tend-external-b-")
     let current = rootA
     const program = shiftingExternalFakeProgram("fake-agent-shift", () => current)
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id).transcriptAccess
     expect(prior?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5272,7 +5306,7 @@ describe("transcript access", () => {
     const rootB = fixtureDirectory("tend-external-b-")
     let current = rootA
     const program = shiftingExternalFakeProgram("fake-agent-shift-2", () => current)
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     current = rootB
@@ -5390,7 +5424,7 @@ describe("transcript access", () => {
     const { host, writer } = await world()
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Sentinel", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Sentinel", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the settle")
     const run = runOf(writer, id)
     const stateDir = run.stateDir!
@@ -5415,7 +5449,7 @@ describe("transcript access", () => {
         return base.transcriptRoots!(input)
       },
     }
-    const primer = await host.spawnInto("workers", { displayName: "Primer", program, prompt: "remember me" })
+    const primer = await host.spawnInto("workers", { displayName: "Primer", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, primer.id).includes("You said: remember me") ? true : undefined, "the primer settle")
     expect(rootsCalls).toBe(1)
     await host.rest(primer.id)
@@ -5543,7 +5577,7 @@ describe("transcript access", () => {
     const { host, writer } = await world({ spawnProcess: spawnCapturing((input) => launches.push(input)) })
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
-    const { id } = await host.spawnInto("workers", { displayName: "Stale", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Stale", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     await host.rest(id)
     await writer.write((document: StateDocument) => ({
@@ -5573,7 +5607,7 @@ describe("transcript access", () => {
     const external = fixtureDirectory("tend-external-")
     const program = externalFakeProgram("fake-agent-ext", external)
     const { id } = await spawnSettled(host, writer, { displayName: "Fork failure", program }, "remember me")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     await host.configure(id, { setting: "model", value: "fake-2" })
     const second = await until(
       () => host.transcript(id)?.items.filter((row) => row.item.role === "user" && row.cursor !== undefined).at(-1),
@@ -5613,7 +5647,7 @@ describe("transcript access", () => {
         },
       },
     }
-    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: "remember me" })
+    const { id } = await host.spawnInto("workers", { displayName: "Shift", program, prompt: { message: "remember me", voice: PERSON } })
     await until(() => said(host, id).includes("You said: remember me") ? true : undefined, "the settle")
     const prior = runOf(writer, id)
     expect(prior.transcriptAccess?.roots.some((root) => root.kind === "external")).toBe(true)
@@ -5657,7 +5691,7 @@ describe("transcript access", () => {
 
   test("a failed revive that relocated a legacy transcript keeps the moved history readable under the resting epoch", async () => {
     const { host, writer, directory, owner } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Relocated", program: fakeProgram, prompt: "migration sentinel" })
+    const { id } = await host.spawnInto("workers", { displayName: "Relocated", program: fakeProgram, prompt: { message: "migration sentinel", voice: PERSON } })
     await until(() => said(host, id).includes("You said: migration sentinel") ? true : undefined, "the original settle")
     await host.rest(id)
     const original = runOf(writer, id)
@@ -5754,12 +5788,12 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("Continue resumes one manually stopped turn without a prompt, preserves the draft, and disappears after completion", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Continue", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const offered = () => host.transcript(id)?.program.settings.some(setting => setting.id === "continue" && setting.kind === "action")
     expect(offered()).toBe(false)
     await expect(host.configure(id, { setting: "continue", value: null })).rejects.toThrow(/no manually interrupted turn/)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
     expect(offered()).toBe(false)
     await host.abort(id)
@@ -5786,7 +5820,7 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("spawns on the program's own home from the captured environment, names its thread and rollout as its resume, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Codex", program, prompt: "hello codex" })
+    const { id } = await host.spawnInto("workers", { displayName: "Codex", program, prompt: { message: "hello codex", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello codex")
     const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ threadId: expect.stringMatching(/^thr_/), rollout: expect.stringMatching(/^sessions\/\d{4}\/\d{2}\/\d{2}\/rollout-.*\.jsonl$/) })
@@ -5798,7 +5832,7 @@ describe("the fourth program through the same host: Codex", () => {
     expect(host.transcript(id)?.program.label).toBe("Codex")
     expect(runOf(writer, id).summary.model).toBe("gpt-5.3-codex")
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the command approval")
     expect(ask).toMatchObject({ kind: "permission", title: "Run a command", message: "echo ask me now\n\nEcho the words" })
     expect(ask.options?.map(option => option.value)).toEqual(["accept", "acceptForSession", "decline"])
@@ -5851,7 +5885,7 @@ describe("the fourth program through the same host: Codex", () => {
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornEffort = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "effort"), "the revived description")
     expect(wornEffort).toMatchObject({ value: "high" })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await until(() => said(host, id).includes("You said: after the revive") ? true : undefined, "the revived turn")
     expect((runOf(writer, id).resume as { threadId: string }).threadId).toBe(resume.threadId)
   })
@@ -5870,7 +5904,7 @@ describe("the fourth program through the same host: Codex", () => {
 
   test("a thread the program cannot resume refuses the revive in its words and keeps the thread for a retry", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Lost thread", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Lost thread", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const resume = await until(() => runOf(writer, id).resume as { threadId: string; rollout: string } | undefined, "the resume")
     const run = runOf(writer, id)
@@ -5886,13 +5920,13 @@ describe("the fourth program through the same host: Codex", () => {
     await host.revive(id, { then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the resumed history")
     expect((runOf(writer, id).resume as { threadId: string }).threadId).toBe(resume.threadId)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" }, PERSON)
     await settledOnRecord(host, writer, id, "You said: after the retry")
   })
 
   test("a session runs on the program's own home from the captured environment, and a grouped question is answered leaf by leaf", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Codex home", program, prompt: "hello home" })
+    const { id } = await host.spawnInto("workers", { displayName: "Codex home", program, prompt: { message: "hello home", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello home")
     const run = runOf(writer, id)
     expect(recordOf(writer, id)!.launch).toEqual({ kind: "configured-agent", skills: {} })
@@ -5905,7 +5939,7 @@ describe("the fourth program through the same host: Codex", () => {
     expect(await Bun.file(file).exists()).toBe(true)
     expect(JSON.stringify(await host.readRestingTranscript(run, program.transport))).toContain("You said: hello home")
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "write it down" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "write it down" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the grouped question")
     expect(ask.kind).toBe("questions")
     expect(ask.questions!.map(question => question.id)).toEqual(["words", "title"])
@@ -5948,7 +5982,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("spawns on the captured home, is re-read from its own file at every settle, asks, is answered, is configured, rests and revives worn", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string; cwd: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^[0-9a-f-]{36}$/), cwd: expect.any(String) })
@@ -5958,7 +5992,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(host.transcript(id)?.program.label).toBe("Claude Code")
     expect(runOf(writer, id).summary.model).toBe("Sonnet")
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "Bash", message: "Echo the words" })
     expect(ask.options?.map(option => option.value)).toEqual(["allow", "allow-session", "allow-always", "deny"])
@@ -6011,7 +6045,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(writer, id).summary.epoch).toBe(2)
     const wornMode = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "permissionMode"), "the revived description")
     expect(wornMode).toMatchObject({ value: "bypassPermissions" })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await until(() => said(host, id).includes("You said: after the revive") ? true : undefined, "the revived turn")
     expect((runOf(writer, id).resume as { sessionId: string }).sessionId).toBe(resume.sessionId)
   })
@@ -6037,11 +6071,11 @@ describe("the third program through the same host: Claude Code", () => {
   test("the glance wears the launch's effort from the first describe, and after a restart and a revive the facts the record last kept from the moment the child stands — until its first describe, when a launch naming no model shows none until the init (Brian, 2026-09-23)", async () => {
     const { host, writer, directory } = await world()
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
-    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: launched, prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: launched, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     expect(glanceOf(writer, id)).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
-    const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: "hello plain" })
+    const bare = await host.spawnInto("workers", { displayName: "Claude plain", program, prompt: { message: "hello plain", voice: PERSON } })
     await settledOnRecord(host, writer, bare.id, "You said: hello plain")
     expect(Object.hasOwn(runOf(writer, bare.id).summary, "thinkingLevel")).toBe(false)
     await host.rest(bare.id)
@@ -6065,7 +6099,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(glanceOf(rebooted.writer, id)).toMatchObject({ thinkingLevel: "high" })
     expect(Object.hasOwn(glanceOf(rebooted.writer, id), "model")).toBe(false)
 
-    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     const namedSetting = rebooted.host.transcript(id)!.program.settings.find(setting => setting.id === "model")
     expect(namedSetting).toMatchObject({ kind: "choice", value: "sonnet" })
@@ -6076,7 +6110,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a kept model does not outlive the launch that produced it: a record run on opus, revived by a launch naming no model, shows no model until the init names what runs (Brian, 2026-09-23: never a wrong one)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude on opus", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }), prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude on opus", program: claudeCode({ executable: FAKE_CLAUDE, model: "opus" }), prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Opus" })
     expect(runOf(writer, id).configured).toBeUndefined()
@@ -6094,7 +6128,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ status: "idle", epoch: 2 })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(rebooted.writer, id), "model")).toBe(false)
-    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Sonnet" })
     expect(glanceOf(rebooted.writer, id)).toMatchObject({ model: "Sonnet" })
@@ -6103,7 +6137,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a model picked after a revive, before any turn, is never shown as the one the record kept: through a restart and the revive that re-applies the worn model, the glance shows none until the init names it (Brian, 2026-09-23)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet" })
     await host.stop()
@@ -6131,7 +6165,7 @@ describe("the third program through the same host: Claude Code", () => {
     expect(runOf(second.writer, id).configured).toEqual({ model: { modelId: "opus" } })
     expect(Object.hasOwn(runOf(second.writer, id).summary, "model")).toBe(false)
     expect(Object.hasOwn(glanceOf(second.writer, id), "model")).toBe(false)
-    await second.host.prompt(id, { delivery: "queue", recall: null, message: "after the second revive" })
+    await second.host.prompt(id, { delivery: "queue", recall: null, message: "after the second revive" }, PERSON)
     await settledOnRecord(second.host, second.writer, id, "You said: after the second revive")
     expect(runOf(second.writer, id).summary).toMatchObject({ model: "Opus" })
     expect(glanceOf(second.writer, id)).toMatchObject({ model: "Opus" })
@@ -6140,7 +6174,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a revive whose launch names a model wears it over the kept one from the first describe, and a launch without an effort offers its levels with no value chosen — the kept effort leaves with the child's own word (Brian, 2026-09-23: nothing is guessed)", async () => {
     const { host, writer, directory } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude at high", program: claudeCode({ executable: FAKE_CLAUDE, effort: "high" }), prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     await host.stop()
@@ -6161,7 +6195,7 @@ describe("the third program through the same host: Claude Code", () => {
     const glance = projectSnapshot(rebooted.writer.current()).stations.flatMap(station => station.sessions).find(session => session.id === id)!.conversation!
     expect(glance).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(glance, "thinkingLevel")).toBe(false)
-    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await settledOnRecord(rebooted.host, rebooted.writer, id, "You said: after the revive")
     expect(runOf(rebooted.writer, id).summary).toMatchObject({ model: "Opus" })
     expect(Object.hasOwn(runOf(rebooted.writer, id).summary, "thinkingLevel")).toBe(false)
@@ -6171,7 +6205,7 @@ describe("the third program through the same host: Claude Code", () => {
   test("a branch of the same program opens on the model and effort the source's glance read — on its record from its first write — and keeps only what its own launch names once it describes itself (Brian, 2026-09-23: on the snapshot from first paint, never a wrong one)", async () => {
     const { host, writer } = await world()
     const launched = claudeCode({ executable: FAKE_CLAUDE, effort: "high" })
-    const { id } = await host.spawnInto("workers", { displayName: "Source", program: launched, prompt: "first words" })
+    const { id } = await host.spawnInto("workers", { displayName: "Source", program: launched, prompt: { message: "first words", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: first words")
     expect(runOf(writer, id).summary).toMatchObject({ model: "Sonnet", thinkingLevel: "high" })
     const point = await until(
@@ -6201,7 +6235,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a legacy record without a captured grant still reads its private-home locator", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Legacy", program, prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Legacy", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     const run = runOf(writer, id)
     const resume = run.resume as { sessionId: string; cwd: string }
@@ -6215,7 +6249,7 @@ describe("the third program through the same host: Claude Code", () => {
 
   test("a transcript that outgrows the settle re-read's budget is said on the card once, in Tend's voice, until a read succeeds again", async () => {
     const { host, writer } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: "hello claude" })
+    const { id } = await host.spawnInto("workers", { displayName: "Claude", program, prompt: { message: "hello claude", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello claude")
     await until(() => runOf(writer, id).resume, "the program's resume on the record")
     const file = transcriptFileOf(writer, id)
@@ -6223,13 +6257,13 @@ describe("the third program through the same host: Claude Code", () => {
     appendFileSync(file, Buffer.alloc(64 * 1024 * 1024 + 1 - before, "\n"))
     const budgetNote = "Tend can no longer re-read this conversation's transcript: Conversation history exceeds its 67108864-byte source-file budget The card shows what was read last."
     const notes = () => (host.transcript(id)?.items ?? []).filter(row => row.item.role === "note" && row.item.parts.some(part => part.kind === "note" && part.text === budgetNote))
-    await host.prompt(id, { delivery: "queue", recall: null, message: "past the budget" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "past the budget" }, PERSON)
     await until(() => said(host, id).includes("You said: past the budget") && notes().length === 1 ? true : undefined, "the budget note")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "still past it" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "still past it" }, PERSON)
     await until(() => said(host, id).includes("You said: still past it") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the second settle")
     expect(notes()).toHaveLength(1)
     truncateSync(file, before)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "within it" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "within it" }, PERSON)
     await until(() => {
       const items = host.transcript(id)?.items ?? []
       return JSON.stringify(items).includes("You said: within it") && notes().length === 0 && items.some(row => row.cursor !== undefined) ? true : undefined
@@ -6363,7 +6397,7 @@ describe("Claude live transcript custody", () => {
       },
     })
     const snapshots: string[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6398,7 +6432,7 @@ describe("Claude live transcript custody", () => {
     const { id } = await host.spawnInto("workers", { displayName: "Elsewhere", program })
     await until(() => (runOf(writer, id).summary.status === "idle" ? true : undefined), "the seed")
     const seeded = looks
-    await host.prompt(id, { delivery: "queue", recall: null, message: "hello" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "hello" }, PERSON)
     await until(() => (reports.some(message => message.includes("found no transcript file")) ? true : undefined), "the settle reconcile")
     expect(looks).toBeGreaterThan(seeded)
     expect(said(host, id)).toContain("You said: hello")
@@ -6408,7 +6442,7 @@ describe("Claude live transcript custody", () => {
   test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
     const gate = gatedTranscript([SEED])
     const { host, runtime, owner } = await world({ transcriptFileOps: gate.ops })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     const before = said(host, id)
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6440,7 +6474,7 @@ describe("Claude live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6484,7 +6518,7 @@ describe("Claude live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => {
         const summary = runOf(writer, id).summary
         return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6520,7 +6554,7 @@ describe("Claude live transcript custody", () => {
     const { host, runtime } = await world({ report, transcriptFileOps: gate.ops })
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
       await until(() => (gate.adopted() ? true : undefined), "the adopted read")
@@ -6548,7 +6582,7 @@ describe("Claude live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6570,7 +6604,7 @@ describe("Claude live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6708,7 +6742,7 @@ describe("live transcript custody", () => {
       },
     })
     const snapshots: string[] = []
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6733,7 +6767,7 @@ describe("live transcript custody", () => {
   test("a daemon shutdown waits for a held stream finalizer, then closes the stream before the descriptor exactly once", async () => {
     const gate = gatedTranscript([SEED])
     const { host, runtime, owner } = await world({ transcriptFileOps: gate.ops })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
     const before = said(host, id)
     await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6765,7 +6799,7 @@ describe("live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       host.subscribe(id, (line) => { if (line.type === "snapshot") snapshots.push(JSON.stringify(line.state.items)) })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
@@ -6809,7 +6843,7 @@ describe("live transcript custody", () => {
     const closeFailure = new Error("CLOSE_SENTINEL")
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => {
         const summary = runOf(writer, id).summary
         return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6845,7 +6879,7 @@ describe("live transcript custody", () => {
     const { host, runtime } = await world({ report, transcriptFileOps: gate.ops })
     let released = false
     try {
-      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+      const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
       await until(() => (said(host, id).includes("SEEDED-TIMELINE") ? true : undefined), "the complete transcript")
       await until(() => (gate.opens() >= 2 ? true : undefined), "the live re-read")
       await until(() => (gate.adopted() ? true : undefined), "the adopted read")
@@ -6873,7 +6907,7 @@ describe("live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -6895,7 +6929,7 @@ describe("live transcript custody", () => {
     const clock = observedClock()
     const gate = gatedTranscript([SEED])
     const { host, writer, runtime } = await world({ transcriptFileOps: gate.ops, hostTimers: clock.timers, hostClock: clock })
-    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Custody", program, prompt: { message: "hello", voice: PERSON } })
     await until(() => {
       const summary = runOf(writer, id).summary
       return said(host, id).includes("SEEDED-TIMELINE") && summary.status === "idle" ? true : undefined
@@ -7316,9 +7350,9 @@ describe("a program switch", () => {
     writeFileSync(changedFile, "Keep the code changes made after the message.")
     const { host, writer } = await world()
     const { id } = await spawnSettled(host, writer, { displayName: "Editor", program, cwd: workspace }, "first")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "edit this", recall: null }), "edit this")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "edit this", recall: null }, PERSON), "edit this")
     const point = host.transcript(id)!.items.find(row => row.item.role === "user" && row.item.parts.some(part => part.kind === "text" && part.text === "edit this"))!
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "future words", recall: null }), "future words")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "future words", recall: null }, PERSON), "future words")
     const before = recordOf(writer, id)!
     const epoch = runOf(writer, id).summary.epoch
     await host.relaunch(id, program, { source: program, rewind: point.cursor! })
@@ -7329,7 +7363,7 @@ describe("a program switch", () => {
     expect(host.transcript(id)?.draft).toBe("edit this")
     expect(JSON.stringify(host.transcript(id)?.items)).not.toContain("future words")
     expect(readFileSync(changedFile, "utf8")).toBe("Keep the code changes made after the message.")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "edited version", recall: null }), "edited version")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "edited version", recall: null }, PERSON), "edited version")
     expect(JSON.stringify(host.transcript(id)?.items)).not.toContain("future words")
   })
 
@@ -7400,7 +7434,7 @@ describe("a program switch", () => {
       await until(() => answered ? true : undefined, "switch answer before source cleanup", 500)
       await switching
       expect(runOf(writer, id).program).toBe("fake-b")
-      await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "while old cleanup waits", recall: null }), "while old cleanup waits")
+      await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "while old cleanup waits", recall: null }, PERSON), "while old cleanup waits")
       const stopping = host.stop().then(() => { stopped = true })
       await new Promise(resolve => setTimeout(resolve, 25))
       expect(stopped).toBe(false)
@@ -7528,7 +7562,7 @@ describe("a program switch", () => {
     const first = runOf(writer, id).stateDir!
     await host.switchProgram(id, b)
     const second = runOf(writer, id).stateDir!
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }), "on b")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on b" }, PERSON), "on b")
     await host.switchProgram(id, a)
     const third = runOf(writer, id).stateDir!
     expect(runOf(writer, id).retired).toEqual([first, second])
@@ -7595,7 +7629,7 @@ test("an idle switch retains the whole history and hands it to the next explicit
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Switcher", program: a }, "first attempt")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
 
     await host.switchProgram(id, b)
     const run = runOf(writer, id)
@@ -7608,7 +7642,7 @@ test("an idle switch retains the whole history and hands it to the next explicit
     expect(said(host, id)).toContain("You said: second attempt")
     expect(existsSync(fakeSessionFileOf(run.stateDir!))).toBe(false)
 
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "third attempt" }), "third attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "third attempt" }, PERSON), "third attempt")
     const handed = readFileSync(fakeSessionFileOf(run.stateDir!), "utf8").trim().split("\n")[0]!
     expect(handed).toContain("first attempt")
     expect(handed).toContain("second attempt")
@@ -7761,7 +7795,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const b = namedFakeAgent("fake-b")
-    const { id } = await host.spawnInto("workers", { displayName: "Busy", program: a, prompt: "ask me now" })
+    const { id } = await host.spawnInto("workers", { displayName: "Busy", program: a, prompt: { message: "ask me now", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "waiting" ? true : undefined, "the waiting")
     await expect(host.switchProgram(id, b)).rejects.toThrow(/settle/)
     expect(runOf(writer, id).program).toBe("fake-a")
@@ -7769,7 +7803,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "cancelled" })
     await until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the settle")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep forever" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep forever" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
     await expect(host.switchProgram(id, b)).rejects.toThrow(/settle/)
     expect(runOf(writer, id).program).toBe("fake-a")
@@ -7807,7 +7841,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await rebooted.host.revive(id, { then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("pending")
     expect(said(rebooted.host, id)).toContain("You said: first attempt")
-    await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sent")
     const handed = readFileSync(fakeSessionFileOf(runOf(rebooted.writer, id).stateDir!), "utf8").trim().split("\n")[0]!
     expect(handed.match(/You said: first attempt/g)?.length).toBe(1)
@@ -7838,7 +7872,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await rebooted.host.bootReconcile()
     await rebooted.host.revive(id, { then: "continue", program: b })
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
-    await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" })).rejects.toThrow(/not confirmed/)
+    await expect(rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON)).rejects.toThrow(/not confirmed/)
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sending")
     expect(existsSync(fakeSessionFileOf(runOf(rebooted.writer, id).stateDir!))).toBe(false)
     await rebooted.host.rest(id)
@@ -7865,9 +7899,9 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
     const pictures = await Promise.all(Array.from({ length: 5 }, (_, index) =>
       uploadTestFile(files, { machine: "local", name: `shot-${String(index)}.png`, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })))
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: pictures })).rejects.toThrow(/refused its retained history: .*at most four images/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: pictures }, PERSON)).rejects.toThrow(/refused its retained history: .*at most four images/)
     expect(runOf(writer, id).handoff?.lifecycle).toBe("pending")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "just words" }), "just words")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "just words" }, PERSON), "just words")
     expect(runOf(writer, id).handoff?.lifecycle).toBe("sent")
     await host.rest(id)
   })
@@ -7912,7 +7946,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Switchback", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     await host.switchProgram(id, a)
     const back = runOf(writer, id)
     expect(back.program).toBe("fake-a")
@@ -7940,7 +7974,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const b = namedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Live echo", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "carry this, then sleep" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "carry this, then sleep" }, PERSON)
     const users = (): string[] => (host.transcript(id)?.items ?? [])
       .filter(row => row.item.role === "user")
       .map(row => row.item.parts.map(part => part.kind === "text" ? part.text : "").join(""))
@@ -7956,7 +7990,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const b = resumedFakeAgent("fake-b")
     const { id } = await spawnSettled(host, writer, { displayName: "Durable", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     const switched = runOf(writer, id)
     const resume = switched.resume as { session?: unknown }
     expect(typeof resume.session).toBe("string")
@@ -8010,9 +8044,9 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
       rows.flatMap(row => row.item.parts.flatMap(part => part.kind === "text" ? [part.text] : []))
     const { id } = await spawnSettled(host, writer, { displayName: "Resting", program: a }, "first attempt")
     await host.switchProgram(id, b)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     await host.switchProgram(id, a)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "third attempt" }), "third attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "third attempt" }, PERSON), "third attempt")
     await host.rest(id)
     const resting = await host.readRestingTranscript(runOf(writer, id), a.transport)
     expect(textsOf(resting).filter(text => text === "first attempt")).toHaveLength(1)
@@ -8068,9 +8102,9 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const upload = (name: string) => uploadTestFile(files, { machine: "local", name, mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
     const { id } = await host.spawnInto("workers", { displayName: "Pictured", program: a })
     const earlier = [await upload("one.png"), await upload("two.png"), await upload("three.png")]
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: earlier }), "You said: look at these")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look at these", attachments: earlier }, PERSON), "You said: look at these")
     const later = [await upload("four.png"), await upload("five.png")]
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "and these", attachments: later }), "You said: and these")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "and these", attachments: later }, PERSON), "You said: and these")
     const paths = await Promise.all([...earlier, ...later].map(file => files.resolve(file)))
     await host.switchProgram(id, b)
     const run = runOf(writer, id)
@@ -8080,7 +8114,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
         "The 5 images you attached go with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open.",
     ])
     const own = await upload("mine.png")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "what changed?", attachments: [own] }), "what changed?")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "what changed?", attachments: [own] }, PERSON), "what changed?")
     const [first] = received.filter(request => request.message.includes("what changed?"))
     expect(first!.attachments!.map(attachment => attachment.name)).toEqual(["three.png", "four.png", "five.png", "mine.png"])
     for (const attachment of first!.attachments!) expect(attachment.base64).toBe("UE5HIQ==")
@@ -8121,7 +8155,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const [note] = notesOf(host.transcript(id)?.items)
     expect(note).toBe(`Switched from fake-a to fake-b. fake-b gets this conversation's earlier history with your next message. The earlier history is long: the most recent part rides inline and all of it is in ${historyFile}, which fake-b can read.`)
 
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "after the long switch" }), "after the long switch")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "after the long switch" }, PERSON), "after the long switch")
     const handed = handedOf(run.stateDir!)
     expect(handed).toContain(historyFile)
     expect(handed).toContain("answered 04999")
@@ -8181,7 +8215,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(run.restedByDaemon).toBeUndefined()
     expect(await carriedText(writer, id)).toContain("first attempt")
     expect(host.transcript(id)?.status).toBe("idle")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     expect(handedOf(run.stateDir!)).toContain("You said: first attempt")
     await host.rest(id)
   })
@@ -8215,7 +8249,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(revived.program).toBe("fake-b")
     expect(revived.handoff?.lifecycle).toBe("pending")
     expect(revived.restedByDaemon).toBeUndefined()
-    await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the boot" }), "after the boot")
+    await settledTurn(rebooted.host, rebooted.writer, id, () => rebooted.host.prompt(id, { delivery: "queue", recall: null, message: "after the boot" }, PERSON), "after the boot")
     expect(runOf(rebooted.writer, id).handoff?.lifecycle).toBe("sent")
     expect(handedOf(revived.stateDir!).match(/You said: first attempt/g)?.length).toBe(1)
     await rebooted.host.rest(id)
@@ -8274,7 +8308,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await expect(host.switchProgram(id, b)).rejects.toThrow(/not be confirmed/)
     delete faults.write
     expect(host.transcript(id)).toBeUndefined()
-    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after" })).rejects.toThrow(/resting/)
+    await expect(host.prompt(id, { delivery: "queue", recall: null, message: "after" }, PERSON)).rejects.toThrow(/resting/)
     expect(runOf(writer, id).program).toBe("fake-a")
     expect(existsSync(runOf(writer, id).stateDir!)).toBe(true)
     expect(switchTargets(directory, id).length).toBeGreaterThan(0)
@@ -8318,7 +8352,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
   test("a fork transfers the complete pre-selection history, drafts the selected line and waits for a prompt", async () => {
     const { host, writer } = await world()
     const { id } = await spawnSettled(host, writer, { displayName: "Brancher", program: fakeProgram }, "first attempt")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     const point = host.transcript(id)!.items.find(row => row.item.role === "user" && row.cursor !== undefined && JSON.stringify(row.item).includes("second attempt"))!
     const before = JSON.stringify(runOf(writer, id))
     const forked = await host.fork(id, point.cursor!, { program: fakeProgram })
@@ -8339,8 +8373,8 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { program: branchProgram, received } = receivingFakeAgent("fake-a")
     const { id } = await host.spawnInto("workers", { displayName: "Pictured branch", program: a })
     const picture = await uploadTestFile(files, { machine: "local", name: "shot.png", mimeType: "image/png", sizeBytes: 4, data: "UE5HIQ==", note: null })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look", attachments: [picture] }), "You said: look")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "look", attachments: [picture] }, PERSON), "You said: look")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     const path = await files.resolve(picture)
     const point = host.transcript(id)!.items.find(row => row.item.role === "user" && JSON.stringify(row.item).includes("second attempt"))!
     const forked = await host.fork(id, point.cursor!, { program: branchProgram })
@@ -8349,7 +8383,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     ])
     await host.rest(id)
     expect((await files.claimedBy(forked.id!)).map(entry => entry.path)).toEqual([path])
-    await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     const [first] = received.filter(request => request.message.includes("second attempt"))
     expect(first!.attachments!.map(attachment => [attachment.name, attachment.path, attachment.base64])).toEqual([["shot.png", path, "UE5HIQ=="]])
     await host.rest(forked.id!)
@@ -8375,7 +8409,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     expect(whole.match(/\[image image\/png\]/g)?.length).toBe(3)
     expect(whole).toContain("answered 04997 ")
     expect(whole).not.toContain("asked 04998 ")
-    await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { delivery: "queue", recall: null, message: "branch here" }), "branch here")
+    await settledTurn(host, writer, forked.id!, () => host.prompt(forked.id!, { delivery: "queue", recall: null, message: "branch here" }, PERSON), "branch here")
     expect(handedOf(branch.stateDir!)).toContain(historyFile)
     await host.rest(forked.id!)
     await host.rest(id)
@@ -8385,7 +8419,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     const { host, writer } = await world()
     const a = namedFakeAgent("fake-a")
     const { id } = await spawnSettled(host, writer, { displayName: "Resting branch", program: a }, "first attempt")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "You said: second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "You said: second attempt")
     await host.rest(id)
     const before = JSON.stringify(recordOf(writer, id))
     const rows = await host.readRestingTranscript(runOf(writer, id), a.transport)
@@ -8405,7 +8439,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
 
   test("mail that arrives while a compaction runs waits for it, then is spoken", async () => {
     const { host } = await world()
-    const { id } = await host.spawnInto("workers", { displayName: "Mail gate", program: slowCompactProgram, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Mail gate", program: slowCompactProgram, prompt: { message: "hello", voice: PERSON } })
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the initial settle")
     const compact = host.configure(id, { setting: "compact", value: null })
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "the busy word")
@@ -8489,7 +8523,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
     expect(launched).toEqual(["fake-b"])
     expect(runOf(writer, id).program).toBe("fake-b")
     expect(faceOf(writer, id)).toEqual({ program: "fake-b", programLabel: "Fake B" })
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "after the move" }), "after the move")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "after the move" }, PERSON), "after the move")
     expect((await sessions.userVerbs().programs({ id })).currentProgram).toBe("fake-b")
     await host.rest(id)
   })
@@ -8567,7 +8601,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("opens its session in the handshake, puts Tend's own prompt on the transcript, asks, is answered, is configured, rests empty and revives whole from the program's replay", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode", program, prompt: "hello opencode" })
+    const { id } = await host.spawnInto("workers", { displayName: "OpenCode", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the program's resume on the record")
     expect(resume).toEqual({ sessionId: expect.stringMatching(/^ses_/) })
@@ -8578,7 +8612,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(rows[0]!.cursor).toMatch(/^tend-cmd-/)
     expect(rows[1]!.cursor).toMatch(/^msg_/)
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     expect(ask).toMatchObject({ kind: "permission", title: "OpenCode wants to run a command", message: "printf ask me now" })
     expect(ask.options?.map(option => option.value)).toEqual(["once", "always", "reject"])
@@ -8604,7 +8638,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(replayed[0]).toMatchObject({ item: { role: "user", parts: [{ kind: "text", text: "hello opencode" }] }, cursor: expect.stringMatching(/^msg_/) })
     const wornMode = await until(() => host.transcript(id)?.program.settings.find(setting => setting.id === "permissionMode"), "the revived description")
     expect(wornMode).toMatchObject({ value: "plan" })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the revive" }, PERSON)
     await settledOnRecord(host, writer, id, "You said: after the revive")
   })
 
@@ -8613,7 +8647,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     await expect(host.spawnInto("workers", { displayName: "Old", program: programIn(directory, ["--old"]) }))
       .rejects.toThrow(/^This agent program does not speak the transport Tend requires \("describe" refused: .*initialize\)\.$/)
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "Lost", program, prompt: "hello" })
+    const { id } = await host.spawnInto("workers", { displayName: "Lost", program, prompt: { message: "hello", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
@@ -8627,14 +8661,14 @@ describe("the fourth program through the same host: OpenCode, read from its even
     await host.revive(id, { then: "continue", program })
     await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the replayed history")
     expect(runOf(writer, id).resume).toEqual(resume)
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after the retry" }, PERSON)
     await settledOnRecord(host, writer, id, "You said: after the retry")
   })
 
   test("a resting conversation read from its events alone revives its source to read the history before switching", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode switch", program, prompt: "hello opencode" })
+    const { id } = await host.spawnInto("workers", { displayName: "OpenCode switch", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     await host.rest(id)
     expect(await host.readRestingTranscript(runOf(writer, id), program.transport)).toEqual([])
@@ -8648,7 +8682,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(carried).toContain("hello opencode")
     expect(carried).toContain("You said: hello opencode")
     expect(notesOf(host.transcript(id)?.items)).toEqual(["Switched from OpenCode to fake-b. fake-b gets this conversation's earlier history with your next message."])
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on the new program" }), "on the new program")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on the new program" }, PERSON), "on the new program")
     expect(handedOf(run.stateDir!)).toContain("You said: hello opencode")
     await host.rest(id)
   })
@@ -8656,7 +8690,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
   test("a resting switch whose source program is not at hand carries what Tend holds and says, in the revive's own words, what could not be loaded", async () => {
     const { host, writer, directory } = await world()
     const program = programIn(directory)
-    const { id } = await host.spawnInto("workers", { displayName: "OpenCode unrevivable", program, prompt: "hello opencode" })
+    const { id } = await host.spawnInto("workers", { displayName: "OpenCode unrevivable", program, prompt: { message: "hello opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: hello opencode")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the resume")
     await host.rest(id)
@@ -8676,10 +8710,10 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const { host, writer, directory } = await world()
     const program = programIn(directory)
     const earlier = { ...fakeAgent({ executable: process.execPath }), id: "fake-a" }
-    const { id } = await host.spawnInto("workers", { displayName: "Into OpenCode", program: earlier, prompt: "before opencode" })
+    const { id } = await host.spawnInto("workers", { displayName: "Into OpenCode", program: earlier, prompt: { message: "before opencode", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: before opencode")
     await host.switchProgram(id, program, { source: earlier })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "on opencode" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "on opencode" }, PERSON)
     await settledOnRecord(host, writer, id, "End Tend portable history")
     const resume = await until(() => runOf(writer, id).resume as { sessionId: string } | undefined, "the OpenCode resume")
     await host.rest(id)
@@ -8699,7 +8733,7 @@ describe("the fourth program through the same host: OpenCode, read from its even
     expect(note).toContain("its session is kept for the next try")
     expect(note).toContain("so only what Tend itself carried is here;")
     expect(note).toContain(`all of it is still in OpenCode's own store, under its session ${JSON.stringify(resume)}.`)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on fake-b" }), "on fake-b")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "on fake-b" }, PERSON), "on fake-b")
     expect(handedOf(run.stateDir!)).toContain("You said: before opencode")
     await host.rest(id)
   })
@@ -8711,9 +8745,9 @@ describe("the fourth program through the same host: OpenCode, read from its even
       (state?.items ?? [])
         .filter(row => row.item.role === "user")
         .map(row => row.item.parts.map(part => part.kind === "text" ? part.text : "").join(""))
-    const { id } = await host.spawnInto("workers", { displayName: "Fork source", program, prompt: "first" })
+    const { id } = await host.spawnInto("workers", { displayName: "Fork source", program, prompt: { message: "first", voice: PERSON } })
     await settledOnRecord(host, writer, id, "You said: first")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "second" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "second" }, PERSON)
     await settledOnRecord(host, writer, id, "You said: second")
     const sourceHistory = JSON.stringify(host.transcript(id)!.items)
     const point = host.transcript(id)!.items.find(row => row.item.role === "user" &&
@@ -8726,14 +8760,14 @@ describe("the fourth program through the same host: OpenCode, read from its even
     const branch = host.transcript(forked.id!)!
     expect(usersOf(branch)).toEqual(["first"])
     expect(branch.status).toBe("idle")
-    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "third" })
+    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "third" }, PERSON)
     await settledOnRecord(host, writer, forked.id!, "third")
     expect(usersOf(host.transcript(forked.id!))).toEqual(["first", "third"])
     expect(usersOf(host.transcript(forked.id!)).some(text => text.includes("Tend portable history"))).toBe(false)
     await host.rest(forked.id!)
     await host.revive(forked.id!, { then: "continue", program })
     await until(() => host.transcript(forked.id!)?.status === "idle" ? true : undefined, "the revived branch")
-    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "fourth" })
+    await host.prompt(forked.id!, { delivery: "queue", recall: null, message: "fourth" }, PERSON)
     await settledOnRecord(host, writer, forked.id!, "You said: fourth")
     const revivedUsers = usersOf(host.transcript(forked.id!))
     expect(revivedUsers).toEqual(["first", "third", "fourth"])
@@ -8803,7 +8837,7 @@ describe("a usage limit", () => {
   const settledAfterMove = async (host: ConversationHost, writer: StateWriter, id: string, message: string): Promise<void> => {
     const deadline = Date.now() + 8_000
     for (;;) {
-      const refusal = await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message }), `You said: ${message}`).then(() => undefined, (error: Error) => error)
+      const refusal = await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message }, PERSON), `You said: ${message}`).then(() => undefined, (error: Error) => error)
       if (refusal === undefined) return
       if (!refusal.message.includes("moving to another agent") || Date.now() > deadline) throw refusal
       await new Promise(resolve => setTimeout(resolve, 25))
@@ -8829,7 +8863,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Limited", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
@@ -8852,13 +8886,13 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Idle-only handoff", program: source }, "first attempt")
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => {
       const run = runOf(writer, id)
       return run.handoff?.lifecycle === "sent" && run.summary.status === "idle" ? true : undefined
     }, "the idle handoff without a settled event")
 
-    await host.prompt(id, { delivery: "queue", recall: null, message: "after idle handoff" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "after idle handoff" }, PERSON)
     await until(() => said(host, id).includes("You said: after idle handoff") ? true : undefined, "the prompt after the idle handoff")
     await host.rest(id)
   }, 20_000)
@@ -8872,7 +8906,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Small", program: source }, "first attempt")
     const noted = new Set<string>()
     host.subscribe(id, (line) => { if (line.type === "snapshot") notesOf(line.state.items).forEach(note => noted.add(note)) })
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 4)
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "user", "agent"])
     expect(lines[2]!.text).toBe(CUE)
@@ -8889,7 +8923,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Barely started", program: source }, "first attempt")
     const noted = new Set<string>()
     host.subscribe(id, (line) => { if (line.type === "snapshot") notesOf(line.state.items).forEach(note => noted.add(note)) })
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 4)
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "user", "agent"])
     expect(lines[2]!.text).toBe(CUE)
@@ -8904,7 +8938,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Slow compaction", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(lines.map(line => line.who)).toEqual(["user", "agent", "note", "user", "agent"])
     expect(lines[3]!.text).toBe(CUE)
@@ -8925,7 +8959,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Queued mail", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "the held turn")
     await host.deliverMail(id, "mail that waits", "queue")
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
@@ -8942,7 +8976,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Crossed", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 3)
     await until(() => runOf(writer, id).handoff?.lifecycle === "sent" && host.transcript(id)?.status === "idle" ? true : undefined, "the settled move")
     expect(marks).toHaveLength(1)
@@ -8962,7 +8996,7 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Mail", program: source }, "first attempt")
     const refused = `sleep, ${CUE}`
-    await host.prompt(id, { delivery: "queue", recall: null, message: refused })
+    await host.prompt(id, { delivery: "queue", recall: null, message: refused }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn the limit refuses")
     await host.deliverMail(id, "a word from a peer", "queue")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "a word from a peer" }])
@@ -8981,7 +9015,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Own account", program: source }, "first attempt")
     await host.relaunch(id, source, { account: "work" })
     const onWork = runOf(writer, id).stateDir
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => runOf(writer, id).stateDir !== onWork ? true : undefined, "the move onto the own account")
     expect(marks[0]).toMatchObject({ program: "fake-a", account: "work" })
     expect(runOf(writer, id).configured?.account).toBeUndefined()
@@ -8996,7 +9030,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
     const { id } = await spawnSettled(host, writer, { displayName: "No reset", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 5)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
     await host.rest(id)
@@ -9008,7 +9042,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "gone-strategy")
     const { id } = await spawnSettled(host, writer, { displayName: "Missing strategy", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 5)
     expect(lines[0]!.text.endsWith(HANDOFF_ACKNOWLEDGEMENT)).toBe(true)
     expect(notesOf(host.transcript(id)?.items).some(note => note.includes('"gone-strategy"') && note.includes("compactOnTarget"))).toBe(true)
@@ -9026,12 +9060,12 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "counted")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned twice", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => runs.length > 0 ? true : undefined, "the first warning's strategy")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: CUE }), `You said: ${CUE}`)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "the limit clears" }), "You said: the limit clears")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON), `You said: ${CUE}`)
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "the limit clears" }, PERSON), "You said: the limit clears")
     expect(runs).toEqual(["seven_day"])
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => runs.length > 1 ? true : undefined, "the warning after the limit cleared")
     expect(runs).toEqual(["seven_day", "seven_day"])
     await host.rest(id)
@@ -9051,7 +9085,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }], "moves-on-warning")
     const { id } = await spawnSettled(host, writer, { displayName: "Ping-pong", program: limitedAgent("fake-a", WARNED) }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 2)
     await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
     await settledAfterMove(host, writer, id, CUE)
@@ -9076,12 +9110,12 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "observed")
     const { id } = await spawnSettled(host, writer, { displayName: "Warned", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => outcomes.length > 0 ? true : undefined, "the strategy's outcome")
     expect(outcomes).toEqual(["stayed"])
     expect(marks).toEqual([])
     expect(runOf(writer, id).program).toBe("fake-a")
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "still here" }), "You said: still here")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "still here" }, PERSON), "You said: still here")
     await host.rest(id)
   })
 
@@ -9104,7 +9138,7 @@ describe("a usage limit", () => {
     await governedBy(writer, [{ program: "fake-b", effort: "high" }], "write-a-file")
     const { id } = await spawnSettled(host, writer, { displayName: "Summarised", program: source }, "first attempt")
     const sourceDir = runOf(writer, id).stateDir!
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const lines = await sessionLinesOf(writer, id, "fake-b", 2)
     await until(() => heard.length > 0 ? true : undefined, "the strategy's finish")
     const [finished] = heard
@@ -9134,7 +9168,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "probe-source")
     const { id } = await spawnSettled(host, writer, { displayName: "Spent", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => refusals.length > 0 ? true : undefined, "the strategy's probe")
     expect(refusals[0]).toContain("cannot take a prompt")
     expect(refusals[0]).toContain("seven_day limit is reached")
@@ -9155,7 +9189,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-b" }], "slow")
     const { id } = await spawnSettled(host, writer, { displayName: "Moving", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => isRunning ? true : undefined, "the strategy under way")
     const handed = await host.deliverMail(id, "mail during the move", "queue")
     expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["mail during the move"])
@@ -9169,7 +9203,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await governedBy(writer, [{ program: "fake-a" }, { program: "fake-gone" }])
     const { id } = await spawnSettled(host, writer, { displayName: "Stranded", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const note = await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no agent on the ladder is free")), "the held note")
     expect(note.endsWith("so this conversation waits for one to come back.")).toBe(true)
     expect(marks).toEqual([{ program: "fake-a", account: "own", window: "seven_day", until: RESETS }])
@@ -9182,12 +9216,12 @@ describe("a usage limit", () => {
     const { policy } = policyOf([source, plainAgent("fake-b")])
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     const { id } = await spawnSettled(host, writer, { displayName: "Unladdered", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("no fallback agent is left")), "the stranded note")
     expect(runOf(writer, id).program).toBe("fake-a")
 
     await governedBy(writer, [{ program: "fake-b" }])
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await sessionLinesOf(writer, id, "fake-b", 5)
     expect(runOf(writer, id).program).toBe("fake-b")
     await settledAfterMove(host, writer, id, "after the move")
@@ -9200,7 +9234,7 @@ describe("a usage limit", () => {
     const { host, writer } = await world({ policy, ...turnedBy(manualTimers({ startsAt: 0, settle: () => {} }), STARTED) })
     await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-b" }], rules: { onWarning: "write-handoff-and-move", compactFromPercent: 20, returnOnReset: true, probes: [] } } } }))
     const { id } = await spawnSettled(host, writer, { displayName: "Handed", program: source }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+    await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     const [handed] = await sessionLinesOf(writer, id, "fake-b", 1)
     expect(handed!.who).toBe("user")
     expect(handed!.text).toBe(`${HANDOFF_FROM_SOURCE}\n\nYou said: ${HANDOFF_REQUEST}`)
@@ -9237,7 +9271,7 @@ describe("a usage limit", () => {
       })
       await governedBy(writer, [{ program: "fake-a" }, { program: "fake-b" }])
       const { id } = await spawnSettled(host, writer, { displayName: "Back again", program: source }, "first attempt")
-      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
       await clock.whenPending(pending => pending.includes(HOUR))
@@ -9276,7 +9310,7 @@ describe("a usage limit", () => {
 
     test("a conversation mid-turn when the limit resets goes back only once that turn settles", async () => {
       const { host, writer, id, passReset } = await movedBeforeReset()
-      await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" })
+      await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
       await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn on fake-b")
       await passReset()
       await host.abort(id)
@@ -9346,7 +9380,7 @@ describe("a usage limit", () => {
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED), spawnProcess: spawnCapturing((input) => launches.push(input)) })
       await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
       const { id } = await spawnSettled(host, writer, { displayName: "Probed", program: source }, "first attempt")
-      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
       await until(() => host.transcript(id)?.status === "idle" && runOf(writer, id).handoff?.lifecycle === "sent" ? true : undefined, "the settled move")
       expect(marks).toEqual([{ program: "fake-a", account: "own", window: "usage", until: null }])
@@ -9369,7 +9403,7 @@ describe("a usage limit", () => {
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: PROBING } } }))
       const { id } = await spawnSettled(host, writer, { displayName: "Still spent", program: source }, "first attempt")
-      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await sessionLinesOf(writer, id, "fake-b", 5)
       await clock.whenPending(pending => pending.includes(15 * MINUTE))
       await clock.advance(15 * MINUTE)
@@ -9391,7 +9425,7 @@ describe("a usage limit", () => {
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules } } }))
       const { id } = await spawnSettled(host, writer, { displayName: "Held", program: source }, "first attempt")
-      await host.prompt(id, { delivery: "queue", recall: null, message: CUE })
+      await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
       await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
       return { host, writer, id, clock, marks }
     }
@@ -9433,7 +9467,7 @@ describe("a usage limit", () => {
       const { host, writer } = await world({ policy, ...turnedBy(clock, STARTED) })
       await writer.write(document => ({ ...document, agents: { fallback: { rungs: [{ program: "fake-a" }, { program: "fake-b" }], rules: STAYING } } }))
       const { id } = await spawnSettled(host, writer, { displayName: "Home first", program: source }, "first attempt")
-      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" })
+      await host.prompt(id, { delivery: "queue", recall: null, message: "the first cue" }, PERSON)
       await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
       await clock.whenPending(pending => pending.includes(HOUR))
       await clock.advance(HOUR)
@@ -9528,14 +9562,14 @@ describe("a stop the person asked for wears stopping until the program has stopp
   test("an abort lands stopping on the glance before the turn settles, and the next turn runs as running", async () => {
     const { host, writer } = await world()
     const { id } = await spawnSettled(host, writer, { displayName: "Stops", program: sleeper() }, "first attempt")
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep forever" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep forever" }, PERSON)
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the running turn")
     const statuses = await statusesWhile(writer, id, async () => {
       await host.abort(id)
       await until(() => runOf(writer, id).summary.status === "idle" ? true : undefined, "the settle")
     })
     expect(statuses).toEqual(["stopping", "idle"])
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep again" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep again" }, PERSON)
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the next turn")
     await host.abort(id)
     await host.rest(id)
@@ -9584,7 +9618,7 @@ describe("releasing idle conversations", () => {
     const { id } = await spawnSettled(host, writer, { displayName: "Busy", program: fakeProgram }, "first attempt")
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     await clock.advance(IDLE_MS - 60_000)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }), "second attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "second attempt" }, PERSON), "second attempt")
     await clock.advance(60_000)
     expect(recordOf(writer, id)?.alive).toBe(true)
     await clock.advance(IDLE_MS)
@@ -9599,7 +9633,7 @@ describe("releasing idle conversations", () => {
     await until(() => recordOf(writer, id)?.alive === true ? true : undefined, "the revive")
     await clock.whenPending(pending => pending.includes(IDLE_MS))
     await clock.advance(IDLE_MS - 60_000)
-    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "later attempt" }), "later attempt")
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", recall: null, message: "later attempt" }, PERSON), "later attempt")
     await clock.advance(60_000)
     expect(recordOf(writer, id)?.alive).toBe(true)
     await clock.advance(IDLE_MS)
@@ -9718,7 +9752,7 @@ describe("mail held behind a turn is never lost", () => {
       mailRelations: () => [],
     })
     const { id } = await host.spawnInto("workers", { displayName: "Supervisor", program })
-    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" })
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
     await sessions.mail.send({ id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
     await until(() => host.transcript(id)?.queue.length === 1 ? true : undefined, "the held mail")

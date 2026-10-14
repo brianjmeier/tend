@@ -5,7 +5,7 @@ import type {
   TendChatPort,
   TendChatStreamLine,
 } from "../../../protocol/src/client"
-import type { DeliveredMail, SentTurn } from "../../../protocol/src/conversation-pages"
+import type { Said, SentTurn } from "../../../protocol/src/conversation-pages"
 import { CONVERSATION_PAINT_BYTES, CONVERSATION_PAINT_MAX_PART_INDEX, CONVERSATION_PAINT_MAX_TOOLS, ConversationReadFailure, CONVERSATION_CONTENT_SEGMENT_BYTES, CONVERSATION_MAX_PARALLEL_READS, CONVERSATION_RENDERER_DETAIL_BYTES, CONVERSATION_RENDERER_HISTORY_BYTES, sameConversationTimeline, type ConversationTimeline, type ConversationRead, type ConversationContentRef, type ConversationContentAnswer, type ConversationWidget } from "../../../protocol/src/conversation-pages"
 import { settingOf, textOfItem, turnOfRow, type ConversationChip, type ConversationPreview, type ConversationProgressEvent, type ConversationSnapshot, type ConversationTranscriptRow } from "../../../protocol/src/conversation-wire"
 import type { ConversationAnswer, ConversationAskRequest, ConversationDelta, ConversationForkAnswer, ConversationItem, ConversationPart, ConversationProgramsAnswer, ConversationSwitch, ConversationWithdrawn, MessageDelivery, ProgramDescription, ProgramSetting, UsageLimit } from "../../../tend/src/index"
@@ -66,7 +66,7 @@ export type ChatEntry =
       omitted?: { bytes: number; lines: number } | null
       at?: string
     }
-  | { kind: "mail"; key: string; mail: DeliveredMail; entryId: string | null; omitted?: { bytes: number; lines: number } | null; at?: string }
+  | { kind: "said"; key: string; said: Said; entryId: string | null; omitted?: { bytes: number; lines: number } | null; at?: string }
   | { kind: "compaction"; key: string; summary: string }
   | { kind: "note"; key: string; text: string; switched?: ConversationSwitch }
   | { kind: "receipt"; key: string; label: string; body: string; omitted?: { bytes: number; lines: number } | null }
@@ -88,7 +88,7 @@ export type QueuedMessage = {
   delivery?: Delivery
   deliveryError?: string
   turn: SentTurn
-  mail?: DeliveredMail
+  said?: Said
 }
 
 export type ChatModel = {
@@ -243,8 +243,8 @@ const entryFromRow = (
   const { item, preview } = row
   switch (item.role) {
     case "user": {
-      if (row.mail !== undefined) {
-        return { kind: "mail", key, mail: row.mail, entryId, omitted: omittedOf(preview), ...atOf(item) }
+      if (row.said !== undefined) {
+        return { kind: "said", key, said: row.said, entryId, omitted: omittedOf(preview), ...atOf(item) }
       }
       const text = textOfItem(item)
       return {
@@ -351,7 +351,7 @@ const rowsOf = (value: unknown): ConversationTranscriptRow[] =>
 
 const forkMessagesOf = (rows: readonly ConversationTranscriptRow[]): ChatModel["forkMessages"] =>
   rows.flatMap((row) => {
-    if (row.item.role !== "user" || row.mail !== undefined || row.cursor === undefined) return []
+    if (row.item.role !== "user" || row.said !== undefined || row.cursor === undefined) return []
     const text = textOfItem(row.item)
     return text === "" ? [] : [{ entryId: row.cursor, text, words: turnOfRow(row).words }]
   })
@@ -1132,7 +1132,7 @@ export const createChatController = (
   const applyItem = (row: ConversationTranscriptRow): void => {
     const { item, preview } = row
     let confirmedKey: string | undefined
-    if (item.role === "user" && row.mail === undefined) {
+    if (item.role === "user" && row.said === undefined) {
       const text = textOfItem(item)
       const identity = preview?.fingerprint ?? witnessOf(text)
       const ahead = confirmedAhead.get(identity) ?? 0

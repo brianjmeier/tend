@@ -2,8 +2,8 @@ import { mkdir, readdir, readFile, rm } from "node:fs/promises"
 import { join } from "node:path"
 
 import { decodeBoard, type BoardRecord } from "../../../../packages/boards/src/board-geometry"
-import type { SentTurn } from "../../../../packages/protocol/src/conversation-pages"
-import { decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
+import type { KeptTurn } from "../../../../packages/protocol/src/conversation-pages"
+import { decodePrompter, decodeSentTurn } from "../../../../packages/protocol/src/conversation-wire"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import type { DaemonLog } from "../runtime/daemon-log"
 import { syncOwnerDirectory, writeOwnerFile } from "./owner-file"
@@ -14,7 +14,7 @@ const SENT_TURNS_DIRECTORY = "sent-turns"
 
 export type SessionFileReads = {
   closedBoard(sessionId: string, boardId: string): Promise<BoardRecord | undefined>
-  sentTurns(sessionId: string): Promise<ReadonlyMap<string, SentTurn>>
+  sentTurns(sessionId: string): Promise<ReadonlyMap<string, KeptTurn>>
 }
 
 export type SessionFiles = SessionFileReads & {
@@ -55,7 +55,7 @@ export type SessionFileKeep = {
 export const keptBoard = (sessionId: string, boardId: string, board: BoardRecord): SessionFileKeep =>
   ({ shelf: CLOSED_BOARDS, sessionId, key: boardId, body: board })
 
-export const keptTurn = (sessionId: string, key: string, turn: SentTurn): SessionFileKeep =>
+export const keptTurn = (sessionId: string, key: string, turn: KeptTurn): SessionFileKeep =>
   ({ shelf: SENT_TURNS, sessionId, key, body: turn })
 
 const segmentOf = (id: string): string => encodeURIComponent(id).replaceAll(".", "%2E")
@@ -77,6 +77,12 @@ const refuse = (detail: string): never => {
 const dropped = (before: Names, after: Names): readonly string[] => {
   if (before.kind === "all" || after.kind === "all") return []
   return [...before.keys].filter((key) => !after.keys.has(key))
+}
+
+const decodeKeptTurn = (value: unknown, where: string): KeptTurn => {
+  if (typeof value !== "object" || value === null || !Object.hasOwn(value, "by")) return decodeSentTurn(value, where, refuse)
+  if (Object.keys(value).length !== 1) refuse(`${where} has keys beyond "by"`)
+  return { by: decodePrompter((value as { readonly by: unknown }).by, `${where}.by`, refuse) }
 }
 
 const rootIn = (stateDirectory: string, shelf: Shelf): string => join(stateDirectory, shelf.directory)
@@ -136,13 +142,13 @@ export const sessionFilesIn = (stateDirectory: string, log: Pick<DaemonLog, "war
   const sentTurns: SessionFiles["sentTurns"] = async (sessionId) => {
     const directory = sessionDirectory(SENT_TURNS, sessionId)
     const files = (await entriesIn(directory)).filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
-    const read = await Promise.all(files.map(async (file): Promise<readonly [string, SentTurn][]> => {
+    const read = await Promise.all(files.map(async (file): Promise<readonly [string, KeptTurn][]> => {
       const path = join(directory, file.name)
       const text = await textAt(path)
       if (text === undefined) return []
       const key = keyOfFile(file.name)
       try {
-        return [[key, decodeSentTurn(JSON.parse(text), `The sent turn at ${file.name}`, refuse)]]
+        return [[key, decodeKeptTurn(JSON.parse(text), `The sent turn at ${file.name}`)]]
       } catch (error) {
         reportCorrupt(path, sessionId, key, error)
         return []

@@ -954,17 +954,31 @@ sentinel line (`[tend mail]`, `conversation-pages.ts`) and opens each message
 with one header line built from its stamped author and metadata —
 `from session s · via workers/reply · tags workers/answer · message 7`
 (`mailHeaderLine`; tags print prefixed by the station that declared them) —
-never from the body. The daemon alone reads that framing back (`readMail`):
-`withSaid` stamps a user row, and `withQueuedMail` a queue entry, with
-`mail: { letters }` — each letter's sender, via, tags, message number and
-body — and drops any `mail` a program sent. The renderer draws only from that
-stamp: one folded trace row per letter on the agent's side (`MailTurn`:
-sender chip and first line, the whole body when opened, `waiting` while
-queued), never the user's right-aligned turn, no fork pencil, no Queued or
-Steer. Mail is never the person's prompt: it sets no `lastPromptAt`, joins no
-recall history, is never withdrawn into the composer, and held mail drains in
-turns of its own, apart from the person's held words. A `sessions.send` tool
-call draws its heading as the same row's sending side. Metadata is stamped in
+never from the body. Every turn the person did not type carries one typed
+marker, `said: { letters }` (`Said`, `conversation-pages.ts`), stamped by the
+daemon and never by a program: each letter names who spoke (`Speaker`: a
+session, a station, the person through Tend, or Tend), how it came as mail
+(via, tags, message number) and what it says — words, or the person's board
+comments (`board-comments` / `board-reply`, read back from the daemon's own
+`[tend board comments]` text by `readCommentLetter`). Mail is read back from
+its framing (`readMail`). A prompt a station or Tend speaks — a station's
+`sessions.prompt` without the person's recall, a station's spawn brief, a
+repair brief, Continue, the usage-limit handoff prompts, a gate's refusal
+words — is kept by its fingerprint on the session's `sent-turns` shelf in
+`sendPrompt`, the one place a prompt goes to a program, before it is sent; the
+later keep of the same words wins, so the person typing them makes them
+theirs. A station relaying what the person typed (its `recall`) stays the
+person's turn. `withSaid` stamps rows and `withQueuedSaid` queue entries from
+both readers, and drops any `said` a program sent. The renderer draws only
+from that stamp: one folded trace row per letter on the agent's side
+(`MessageTurn`: `Message from <party>` and the first line, or
+`N comments on <board>` whose opened comments each open the Desk's board on
+the element they point at; `waiting` while queued), never the user's
+right-aligned turn, no fork pencil, no Queued or Steer. Such a turn is never
+the person's prompt: it sets no `lastPromptAt`, joins no recall history, is
+never withdrawn into the composer, and held turns drain in runs of one speaker,
+apart from the person's held words. A `sessions.send` tool call draws its
+heading as the same row's sending side. Metadata is stamped in
 one place, `session-mail.ts`, from the path a send came by (wire, station
 closure, or action and its caller) and the station's declared `mail` tags and
 relations (ADR `2026-10-01-mail-metadata.md`); every send names its

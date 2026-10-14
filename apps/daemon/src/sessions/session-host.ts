@@ -110,7 +110,7 @@ import {
 } from "../conversations/conversation-state"
 import { createConversationPager } from "../conversations/conversation-pages"
 import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
-import type { ConversationStartingAgentLifecycle, ProgramAtHand, TranscriptSource } from "../conversations/conversation-host"
+import { BY_TEND, PERSON, spokenByStation, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, type Report } from "../runtime/report"
@@ -155,6 +155,12 @@ const requireReviveThen = (options: SessionReviveOptions | undefined): void => {
     speakably("A revive says what follows it: then is \"continue\" (pick up an interrupted turn) or \"words\" (a prompt follows).")
   }
 }
+
+/** Who speaks a prompt: the person's own words come from their composer,
+ *  or from a station relaying what they typed (its recall); a prompt a
+ *  station wrote, which nobody typed, is the station's. */
+const promptVoiceOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptVoice =>
+  withinStationId === undefined || input.recall !== null ? PERSON : spokenByStation(withinStationId)
 
 const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
   const { requestId, expectedInputRevision } = input
@@ -303,6 +309,12 @@ export type UserSessionVerbs = {
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch; link?: SpawnLink; parent?: string }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails; link?: SpawnLink; parent?: string },
   ): Promise<{ id: string }>
+  /** A session Tend briefs on the person's behalf: its first prompt is
+   *  Tend's words, not the person's. */
+  spawnBriefedByTend(
+    stationId: string,
+    input: { displayName: string; conversation: ConversationSpawnDetails },
+  ): Promise<{ id: string }>
   revive(id: string, options: SessionReviveOptions): Promise<void>
   move(id: string, stationId: string): Promise<void>
   archive(id: string): Promise<void>
@@ -393,7 +405,7 @@ export type ConversationCustody = {
     input: {
       displayName: string
       program: AgentProgram
-      prompt?: string
+      prompt?: { readonly message: string; readonly voice: PromptVoice }
       cwd?: string
       env?: Record<string, string>
       skills?: Skills
@@ -413,6 +425,7 @@ export type ConversationCustody = {
       delivery: MessageDelivery
       recall: string | null
     },
+    voice: PromptVoice,
   ): Promise<void>
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
@@ -1452,7 +1465,7 @@ export const createSessionHost = (options: {
           : { attachments: input.attachments }),
         delivery: input.delivery,
         recall: input.recall,
-      })
+      }, promptVoiceOf(input, withinStationId))
     } catch (error) {
       if (admission.request !== undefined) await forgetPromptRequest(input.id, admission.request.key)
       throw error
@@ -2138,6 +2151,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     rawInput:
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; launch: Launch }
       | { displayName: string; subtitle?: string; refs?: SessionRef[]; conversation: ConversationSpawnDetails },
+    voice: PromptVoice,
     lease?: MutationLease,
   ): Promise<{ id: string }> => {
     assertProcessAdmissionOpen()
@@ -2177,7 +2191,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         ...(lease === undefined ? {} : { guard: () => lease.assertLive() }),
         ...(input.conversation.prompt === undefined
           ? {}
-          : { prompt: input.conversation.prompt }),
+          : { prompt: { message: input.conversation.prompt, voice } }),
         ...(input.conversation.cwd === undefined
           ? {}
           : { cwd: input.conversation.cwd }),
@@ -3317,7 +3331,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       grantCalls: (input) => readGrantCalls(stationId, input, lease),
       permissionChecks: (input) => stationPermissionChecks(stationId, input),
       allowOnce: (input) => stationAllowOnce(stationId, input),
-      spawn: (input) => spawnInto(stationId, input, lease),
+      spawn: (input) => spawnInto(stationId, input, spokenByStation(stationId), lease),
       revive: (id, options) => reviveSession(id, stationId, lease, options),
       move: (id, targetStationId) =>
         moveSession(id, targetStationId, stationId, lease),
@@ -3347,7 +3361,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     userVerbs: (): UserSessionVerbs => ({
       permissionChecks,
       allowOnce,
-      spawnInto: (stationId, input) => spawnInto(stationId, input),
+      spawnInto: (stationId, input) => spawnInto(stationId, input, PERSON),
+      spawnBriefedByTend: (stationId, input) => spawnInto(stationId, input, BY_TEND),
       revive: (id, options) => reviveSession(id, undefined, undefined, options),
       move: (id, stationId) => moveSession(id, stationId),
       archive: (id) => archiveSession(id),

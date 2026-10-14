@@ -96,7 +96,7 @@ test("a revealed board hands the board region its aim", () => {
   expect(view.queryByText(/Drawing/)).toBeNull()
   view.rerender(tree({ nonce: 3, target: { kind: "board", board: "plan", shape: "parse", element: null } }))
   expect(view.getByText("Drawing parse")).toBeDefined()
-  expect(aims.at(-1)).toMatchObject({ board: "plan", shape: "parse", element: null })
+  expect(aims.at(-1)).toMatchObject({ board: "plan", shape: "parse", selector: null })
 })
 
 test("a board too narrow to read grows its region — the wider share is stored like a drag's", () => {

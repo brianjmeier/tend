@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 
+import { boardElementSelector } from "../../boards/src/board-geometry"
 import type { SessionRevealed } from "../../protocol/src/session-reveal"
 import { DeskFiles, type DeskFilesPort, type FileShowing } from "./desk-files"
 import { Press } from "./primitives"
@@ -8,9 +9,19 @@ import { useScreen } from "./screen"
 
 const KEYS = ["files", "board", "chat"]
 const FIRST: RegionLayout = { sizes: { files: 3, board: 4, chat: 3 }, tucked: ["files"] }
-const DeskContext = createContext(false)
+/** What a Desk lends what it holds: whose session it is, and a way to put
+ *  one of that session's boards on screen, framed on a shape and maybe an
+ *  element inside it. */
+export type DeskAim = {
+  readonly sessionId: string | undefined
+  readonly showBoard: (target: { readonly board: string; readonly shape: string; readonly selector: string | null }) => void
+}
 
-export const useInDesk = (): boolean => useContext(DeskContext)
+const DeskContext = createContext<DeskAim | null>(null)
+
+export const useInDesk = (): boolean => useContext(DeskContext) !== null
+
+export const useDeskAim = (): DeskAim | null => useContext(DeskContext)
 
 type Restored = { readonly layout: RegionLayout; readonly chatTuckedAt: number | null; readonly revealSeen: number }
 const FRESH: Restored = { layout: FIRST, chatTuckedAt: null, revealSeen: 0 }
@@ -37,8 +48,8 @@ const restore = (bytes: string | undefined): Restored => {
 }
 
 /** A board to put on screen, framed on a shape when it names one — and on an
- *  element inside that shape when it names one. */
-export type BoardAim = { readonly nonce: number; readonly board: string; readonly shape: string | null; readonly element: string | null }
+ *  element inside that shape when it names one, by the selector that finds it. */
+export type BoardAim = { readonly nonce: number; readonly board: string; readonly shape: string | null; readonly selector: string | null }
 
 export type DeskSurfaceProps = {
   readonly label: string
@@ -110,22 +121,30 @@ function DeskContent({ label, chat, board, sessionId, remembered, revision = 0, 
     setGrow({ key: "board", px, nonce: grows.current })
   }, [])
   const shows = useRef(0)
-  const show = useCallback((shown: SessionRevealed) => {
+  const aimBoard = useCallback((aim: Omit<BoardAim, "nonce">) => {
     shows.current += 1
-    const nonce = shows.current
-    const target = shown.target
-    if (target.kind === "file") setFileShowing({ nonce, path: target.path, line: target.line })
-    else setBoardAim({ nonce, board: target.board, shape: target.shape, element: target.element })
-    revealSeen.current = Math.max(revealSeen.current, shown.nonce)
-    arrange(restoreRegion(held.current, target.kind === "file" ? "files" : "board", KEYS))
+    setBoardAim({ nonce: shows.current, ...aim })
+    arrange(restoreRegion(held.current, "board", KEYS))
   }, [arrange])
+  const show = useCallback((shown: SessionRevealed) => {
+    const target = shown.target
+    revealSeen.current = Math.max(revealSeen.current, shown.nonce)
+    if (target.kind === "board") {
+      aimBoard({ board: target.board, shape: target.shape, selector: target.element === null ? null : boardElementSelector(target.element) })
+      return
+    }
+    shows.current += 1
+    setFileShowing({ nonce: shows.current, path: target.path, line: target.line })
+    arrange(restoreRegion(held.current, "files", KEYS))
+  }, [arrange, aimBoard])
+  const lent = useMemo((): DeskAim => ({ sessionId, showBoard: (target) => aimBoard(target) }), [sessionId, aimBoard])
   const showable = reveal === null || (reveal.target.kind === "file" && files === undefined) ? null : reveal
   useEffect(() => {
     if (showable === null || showable.nonce <= revealSeen.current) return
     show(showable)
   }, [showable, show])
   return (
-    <DeskContext.Provider value={true}>
+    <DeskContext.Provider value={lent}>
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" data-desk-surface="" data-session-desk={sessionId}>
       <RegionRow
         label={`${label} regions`}

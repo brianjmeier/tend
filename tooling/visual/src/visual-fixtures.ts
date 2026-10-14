@@ -11,6 +11,7 @@ import { applyOpsLocally } from "../../../packages/renderer/src/boards/apply-ops
 import { boxOf } from "../../../packages/renderer/src/boards/board-comment-layout"
 import type { BoardOp } from "../../../packages/tend/src/index"
 import type { AgentPolicyChange, AgentPolicyHost, AgentPolicyListing, AgentStationProgram } from "../../../packages/protocol/src/agents-wire"
+import type { Letter, Said } from "../../../packages/protocol/src/conversation-pages"
 import type {
   FakeTendClient,
   FakeTendClientOptions,
@@ -637,9 +638,10 @@ const queuedChat: TendChatPort = {
 }
 
 const MAIL_BRIEF = "THE-5669 is green on CI. Rebase onto main, rerun the gates, and land it.\n\nIf the migration check fails again, hold and tell me which file."
-const mailFrom = (name: string, revision: number, body: string, via: string | null, tags: readonly string[]) => ({
-  stamp: { sender: { kind: "session" as const, name }, via, tags, revision },
-  body,
+const mailFrom = (name: string, revision: number, body: string, via: string | null, tags: readonly string[]): Letter => ({
+  from: { kind: "session", name },
+  mail: { via, tags, revision },
+  content: { kind: "words", body },
 })
 const mailChat: TendChatPort = {
   subscribe: (_id, handlers) => {
@@ -663,8 +665,8 @@ const mailChat: TendChatPort = {
         kind: "snapshot",
         state: {
           ...state,
-          items: state.items.map((row) => (textOfFixture(row.item) === "mail" ? { ...row, mail: delivered } : row)),
-          queue: [{ delivery: "queue", message: "[tend mail]", mail: waiting }],
+          items: state.items.map((row) => (textOfFixture(row.item) === "mail" ? { ...row, said: delivered } : row)),
+          queue: [{ delivery: "queue", message: "[tend mail]", said: waiting }],
         },
       })
     })
@@ -672,6 +674,64 @@ const mailChat: TendChatPort = {
   },
   ...chatVerbs,
 }
+const FIX_BRIEF = "Fix PR #3075 (Let admins change member roles) at head 4f3a9c1.\nUse the `pr-fix-agent` skill. CI fails on the migration check; make it pass without touching the seed data.\n\n@brian says: keep the role names as they are."
+const spokenBy = (from: Letter["from"], body: string): Said => ({ letters: [{ from, mail: null, content: { kind: "words", body } }] })
+const ROLES_COMMENTS: Said = { letters: [{
+  from: { kind: "user" },
+  mail: { via: null, tags: [], revision: 4 },
+  content: {
+    kind: "board-comments",
+    board: { id: "review", name: "Roles page", holder: { kind: "session", id: "sess-fixer" }, revision: 12 },
+    comments: [
+      { id: "bc-1", shape: "page", element: { selector: "#save-role", text: "Save role" }, body: "Make this the primary action; it is easy to miss next to Cancel." },
+      { id: "bc-2", shape: "page", element: { selector: "#role-table", text: "Member · Role · Since" }, body: "Too much padding between rows." },
+      { id: "bc-3", shape: "legend", element: null, body: "Drop the legend; the column headers say it." },
+    ],
+  },
+}] }
+const saidChat: TendChatPort = {
+  subscribe: (_id, handlers) => {
+    queueMicrotask(() => {
+      handlers.onLine({ kind: "hello", epoch: 1 })
+      const state = snapshotOf({
+        status: "running",
+        items: [
+          userItem("brief"),
+          say("Reading the migration check first."),
+          ...call("t-read", "read", { path: "db/migrations/0042_roles.sql" }, "-- roles"),
+          say("The check wants the enum ordered. Fixing it."),
+          userItem("continue"),
+          say("Picking up where I stopped: the enum order is fixed, running the check."),
+          userItem("Tighten the header too.\n\n[tend selection]\nboard: review\nhtml page \"Roles page\" at 0,0 640×480"),
+          say("Will do after the check."),
+          userItem("comments"),
+          say("Three comments on the Roles page. Starting with the Save role button."),
+        ],
+        queue: [{ delivery: "queue", message: "push" }],
+        program: solProgram,
+      })
+      const stamped = { brief: spokenBy({ kind: "station", stationId: "prs" }, FIX_BRIEF), continue: spokenBy({ kind: "tend" }, "Continue the interrupted work."), comments: ROLES_COMMENTS }
+      handlers.onLine({
+        kind: "snapshot",
+        state: {
+          ...state,
+          items: state.items.map((row) => {
+            const said = stamped[textOfFixture(row.item) as keyof typeof stamped]
+            return said === undefined ? row : { ...row, said }
+          }),
+          queue: [{ delivery: "queue", message: "push", said: spokenBy({ kind: "station", stationId: "prs" }, "Push it.") }],
+        },
+      })
+    })
+    return () => {}
+  },
+  ...chatVerbs,
+}
+const saidChatStations: readonly TendBoardStation[] = [
+  station("prs", "Pull Requests", [
+    { ...session("sess-fixer", "Fix #3075 Let admins change member roles"), conversation: conversationGlance("running") },
+  ]),
+]
 const textOfFixture = (item: FixtureItem): string => (item.parts[0] as { text?: string } | undefined)?.text ?? ""
 const mailChatStations: readonly TendBoardStation[] = [
   station("workers", "Workers", [
@@ -2317,6 +2377,8 @@ const visualStates: Readonly<Record<string, TendClientState>> = {
   "chat-queued-dark": ready(queuedStations, "dark"),
   "chat-mail": ready(mailChatStations),
   "chat-mail-dark": ready(mailChatStations, "dark"),
+  "chat-said": ready(saidChatStations),
+  "chat-said-dark": ready(saidChatStations, "dark"),
   "chat-compacted": ready(compactedStations),
   "chat-compacted-dark": ready(compactedStations, "dark"),
   machines: ready(machineStations, "light", machinePins),
@@ -2699,6 +2761,8 @@ const visualClientOptions: Readonly<Record<string, FakeTendClientOptions>> = {
   "chat-queued-dark": { chat: queuedChat },
   "chat-mail": { chat: mailChat },
   "chat-mail-dark": { chat: mailChat },
+  "chat-said": { chat: saidChat },
+  "chat-said-dark": { chat: saidChat },
   "chat-compacted": { chat: compactedChat },
   "chat-compacted-dark": { chat: compactedChat },
   "shell-dark": { chat: s2Chat("w-extract"), machineFiles: fixtureMachineFiles, fetchViewBundle: fetchFixtureView },

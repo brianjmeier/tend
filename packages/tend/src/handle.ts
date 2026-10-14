@@ -19,7 +19,7 @@ import type {
   ConversationRead,
   ConversationTranscriptInput,
   SentTurn,
-  DeliveredMail,
+  Said,
 } from "../../protocol/src/conversation-pages"
 import type {
   AgentWait,
@@ -465,7 +465,7 @@ export type ConversationTranscriptRow = {
   cursor?: string
   preview?: ConversationPreview
   turn?: SentTurn
-  mail?: DeliveredMail
+  said?: Said
 }
 
 /** The pull-read of a conversation. `held` says whether this daemon holds
@@ -485,7 +485,7 @@ export type ConversationTranscriptAnswer = {
   pendingRequests: readonly ConversationAskRequest[]
   statusLine: string | null
   chips: readonly ConversationChip[]
-  queue: readonly { delivery: MessageDelivery; message: string; mail?: DeliveredMail }[]
+  queue: readonly { delivery: MessageDelivery; message: string; said?: Said }[]
   deliveries: readonly MessageDelivery[]
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null

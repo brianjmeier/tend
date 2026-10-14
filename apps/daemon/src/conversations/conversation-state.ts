@@ -7,8 +7,10 @@ import {
   CONVERSATION_WIDGETS_MAX_BYTES,
   readMail,
   recordedTurnKey,
+  spokenBy,
   type ConversationWidget,
-  type DeliveredMail,
+  type KeptTurn,
+  type Said,
   type SentTurn,
 } from "../../../../packages/protocol/src/conversation-pages"
 import type { ConversationSummary } from "../state/state-document"
@@ -30,39 +32,49 @@ export type ConversationRow = {
   readonly item: ConversationItem
   readonly cursor?: string
   readonly turn?: SentTurn
-  readonly mail?: DeliveredMail
+  readonly said?: Said
 }
 
 export type HeardEvent = Exclude<ConversationEvent, { kind: "item" }> | ({ readonly kind: "item" } & ConversationRow)
 
-export type SentTurns = ReadonlyMap<string, SentTurn>
+/** What Tend kept of each turn it sent, by the turn's fingerprint. */
+export type KeptTurns = ReadonlyMap<string, KeptTurn>
 
-/** Who spoke a user row, as Tend knows it: mail Tend framed carries its
- *  letters and is never the person's turn; the person's own turn carries
- *  the parts Tend kept when it was sent. A program never stamps either. */
-export const withSaid = (turns: SentTurns, row: ConversationRow): ConversationRow => {
-  const { mail: _claimed, ...unstamped } = row
-  if (row.item.role !== "user") return unstamped
-  const text = textOfItem(row.item)
+/** Who said a text Tend put into the conversation: mail it framed, or a
+ *  prompt a station or Tend spoke; undefined for the person's own words. */
+export const saidOf = (turns: KeptTurns, text: string): Said | undefined => {
   const mail = readMail(text)
-  if (mail !== undefined) {
-    const { turn: _turn, ...words } = unstamped
-    return { ...words, mail }
-  }
-  const turn = turns.get(recordedTurnKey(text))
-  return turn === undefined ? unstamped : { ...unstamped, turn }
+  if (mail !== undefined) return mail
+  const kept = turns.get(recordedTurnKey(text))
+  return kept !== undefined && "by" in kept ? spokenBy(kept.by, text) : undefined
 }
 
-export const withSaidRows = (turns: SentTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
+/** Who spoke a user row, as Tend knows it: a turn somebody else said carries
+ *  its letters and is never the person's turn; the person's own turn carries
+ *  the parts Tend kept when it was sent. A program never stamps either. */
+export const withSaid = (turns: KeptTurns, row: ConversationRow): ConversationRow => {
+  const { said: _claimed, ...unstamped } = row
+  if (row.item.role !== "user") return unstamped
+  const text = textOfItem(row.item)
+  const said = saidOf(turns, text)
+  if (said !== undefined) {
+    const { turn: _turn, ...words } = unstamped
+    return { ...words, said }
+  }
+  const kept = turns.get(recordedTurnKey(text))
+  return kept === undefined || "by" in kept ? unstamped : { ...unstamped, turn: kept }
+}
+
+export const withSaidRows = (turns: KeptTurns, rows: readonly ConversationRow[]): ConversationRow[] =>
   rows.map((row) => withSaid(turns, row))
 
 export type ConversationChip = { readonly id?: string; readonly label: string; readonly value: string }
 
-export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string; readonly mail?: DeliveredMail }
+export type ConversationQueued = { readonly delivery: MessageDelivery; readonly message: string; readonly said?: Said }
 
-export const withQueuedMail = ({ delivery, message }: ConversationQueued): ConversationQueued => {
-  const mail = readMail(message)
-  return mail === undefined ? { delivery, message } : { delivery, message, mail }
+export const withQueuedSaid = (turns: KeptTurns, { delivery, message }: ConversationQueued): ConversationQueued => {
+  const said = saidOf(turns, message)
+  return said === undefined ? { delivery, message } : { delivery, message, said }
 }
 
 export const RESERVED_SETTINGS = Object.freeze({

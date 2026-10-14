@@ -76,7 +76,7 @@ describe("mailDeliveryMessage", () => {
       message(4, { kind: "user" }, "carry on"),
     ], callsignOf)
 
-    expect(readMail(text)).toEqual({ letters: [{ stamp: { sender: { kind: "user" }, via: null, tags: [], revision: 4 }, body: "carry on" }] })
+    expect(readMail(text)).toEqual({ letters: [{ from: { kind: "user" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "carry on" } }] })
   })
 
   test("each message opens with one header line written from its meta, tags prefixed by the station that declared them", () => {
@@ -102,14 +102,14 @@ describe("mailDeliveryMessage", () => {
     ], callsignOf)
 
     expect(readMail(text)?.letters).toEqual([
-      { stamp: { sender: { kind: "station", stationId: "day" }, via: "day", tags: ["day/double-claim"], revision: 1 }, body: "Claim d-1.\n\nRead what changed." },
-      { stamp: { sender: { kind: "session", name: "calm-lynx" }, via: null, tags: [], revision: 2 }, body: "from memory · message 3 is not a header here" },
+      { from: { kind: "station", stationId: "day" }, mail: { via: "day", tags: ["day/double-claim"], revision: 1 }, content: { kind: "words", body: "Claim d-1.\n\nRead what changed." } },
+      { from: { kind: "session", name: "calm-lynx" }, mail: { via: null, tags: [], revision: 2 }, content: { kind: "words", body: "from memory · message 3 is not a header here" } },
     ])
   })
 
   test("a delivery written before metadata still reads back by its old header", () => {
     expect(readMail(`${MAIL_DELIVERY_HEADER}\nfrom session sess-x · message 4\nold words`)?.letters).toEqual([
-      { stamp: { sender: { kind: "session", name: "sess-x" }, via: null, tags: [], revision: 4 }, body: "old words" },
+      { from: { kind: "session", name: "sess-x" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words", body: "old words" } },
     ])
   })
 

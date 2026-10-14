@@ -1,3 +1,5 @@
+import { readCommentLetter, type CommentLetter } from "./board-comment-letters"
+
 export const CONVERSATION_INITIAL_TURNS = 10
 export const CONVERSATION_OLDER_TURNS = 20
 export const CONVERSATION_PAGE_BYTES = 512 * 1024
@@ -72,34 +74,53 @@ const deliveredMessages = (mail: string): readonly DeliveredMessage[] => {
     .filter((message) => message.header !== null || message.body.length > 0)
 }
 
-export type MailSender =
+/** Who spoke a turn the person did not type: another session, a station,
+ *  the person through Tend (their own mail and board comments), or Tend. */
+export type Speaker =
   | { readonly kind: "session"; readonly name: string }
   | { readonly kind: "station"; readonly stationId: string }
   | { readonly kind: "user" }
+  | { readonly kind: "tend" }
 
+/** How a letter came as mail: the station action it went through, its
+ *  tags and its number in the mailbox. */
 export type MailStamp = {
-  readonly sender: MailSender
   readonly via: string | null
   readonly tags: readonly string[]
   readonly revision: number
 }
 
-export type MailLetter = { readonly stamp: MailStamp | null; readonly body: string }
+export type LetterContent = { readonly kind: "words"; readonly body: string } | CommentLetter
 
-/** Coordination mail Tend spoke into a conversation, read back from the
- *  daemon's own framing: one letter per message, each with its stamp. */
-export type DeliveredMail = { readonly letters: readonly MailLetter[] }
+/** One thing somebody other than the person said into a conversation. */
+export type Letter = {
+  readonly from: Speaker
+  readonly mail: MailStamp | null
+  readonly content: LetterContent
+}
 
-const senderOf = (from: string): MailSender => {
+/** Who said a turn the person did not type, stamped by the daemon: one
+ *  letter per message, in order. A row without it is the person's own. */
+export type Said = { readonly letters: readonly Letter[] }
+
+/** The speakers whose prompts Tend records as it sends them; mail and the
+ *  person's own words are known another way. */
+export type Prompter = Extract<Speaker, { readonly kind: "station" | "tend" }>
+
+const senderOf = (from: string): Speaker => {
   if (from === "the user") return { kind: "user" }
   if (from.startsWith("station ")) return { kind: "station", stationId: from.slice("station ".length) }
   return { kind: "session", name: from.slice("session ".length) }
 }
 
-const letterOf = ({ header, body }: DeliveredMessage): MailLetter => ({
-  stamp: header === null ? null : { sender: senderOf(header.from), via: header.via, tags: header.tags, revision: header.revision },
-  body,
-})
+export const contentOf = (body: string): LetterContent => readCommentLetter(body) ?? { kind: "words", body }
+
+const letterOf = ({ header, body }: DeliveredMessage): Letter => header === null
+  ? { from: { kind: "tend" }, mail: null, content: contentOf(body) }
+  : { from: senderOf(header.from), mail: { via: header.via, tags: header.tags, revision: header.revision }, content: contentOf(body) }
+
+/** A prompt a station or Tend spoke, as one letter. */
+export const spokenBy = (by: Prompter, text: string): Said => ({ letters: [{ from: by, mail: null, content: { kind: "words", body: text } }] })
 
 const deliveriesIn = (text: string): readonly string[] => {
   const lines = text.split("\n")
@@ -111,7 +132,7 @@ const deliveriesIn = (text: string): readonly string[] => {
 /** The daemon's reading of a turn it framed as mail; undefined for a turn
  *  that does not open with Tend's mail line. Mail held and joined into one
  *  turn reads back as every letter, in order. */
-export const readMail = (text: string): DeliveredMail | undefined => {
+export const readMail = (text: string): Said | undefined => {
   if (!text.startsWith(MAIL_DELIVERY_HEADER)) return undefined
   return { letters: deliveriesIn(text).flatMap((mail) => deliveredMessages(mail.replace(/^\n+/, "")).map(letterOf)) }
 }
@@ -140,6 +161,13 @@ const manifestAt = (text: string): { readonly words: string; readonly lines: rea
 }
 
 export const submittedWords = (text: string): string | undefined => manifestAt(text)?.words
+
+/** A turn a station or Tend spoke, kept by its fingerprint as it was sent. */
+export type SpokenTurn = { readonly by: Prompter }
+
+/** What Tend kept of a turn it sent: the person's own parts, or who else
+ *  spoke it. The later keep of the same words wins. */
+export type KeptTurn = SentTurn | SpokenTurn
 
 export const BOARD_FILE_NAME = "tend-board-state.txt"
 
