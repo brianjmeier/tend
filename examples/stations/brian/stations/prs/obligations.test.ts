@@ -80,8 +80,28 @@ test("a bot's commented review is owed only when it carries a P1 or P2 badge", a
 
 test("my own commented review, and one at an older head, owe nothing", async () => {
   const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", recordedReviews: [
-    commented({ id: "mine", by: ME }),
-    commented({ id: "older", by: "reviewer-alpha", head: nextHead }),
+    commented({ id: "mine", by: ME, body: "Note to self." }),
+    commented({ id: "older", by: "reviewer-alpha", head: nextHead, body: "Earlier thought." }),
+  ] }] })
+  await tend.tick()
+  expect(idsOf(tend).outstanding).toEqual([])
+  expect(tend.seen()[0]!.gates?.review).not.toBe("bad")
+})
+
+test("a reply in a review thread, after the reviewer approved, owes nothing and keeps the review gate green", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", isApproved: true, recordedReviews: [
+    { id: "approve", head, state: "APPROVED", by: "reviewer-alpha", body: "LGTM" },
+    commented({ id: "reply", by: "reviewer-alpha" }),
+  ] }] })
+  await tend.tick()
+  expect(idsOf(tend).outstanding).toEqual([])
+  expect(tend.seen()[0]!.gates?.review).not.toBe("bad")
+})
+
+test("a commented review the same reviewer follows with an approval at my head owes nothing", async () => {
+  const tend = await tendOf({ prs: [{ number: n, author: ME, reviewBot: "reviewedHead", isApproved: true, recordedReviews: [
+    commented({ id: "question", by: "reviewer-alpha", body: "Why the extra branch?" }),
+    { id: "approve", head, state: "APPROVED", by: "reviewer-alpha", body: "Makes sense now." },
   ] }] })
   await tend.tick()
   expect(idsOf(tend).outstanding).toEqual([])

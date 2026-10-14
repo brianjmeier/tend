@@ -141,7 +141,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   - **fix** (Fixing): caught up · mine · open, or a watched draft one position
     behind a main-based parent that has merged and whose base is now main · unclaimed · owes a fix (a conflict, red
     CI, a change request at this head, a review at this head that only commented
-    — from a person other than me, or from a bot with a P1/P2 badge — a queue
+    with words of its own — from a person other than me, or from a bot whose
+    summary carries a P1/P2 badge, and not followed by that reviewer's approval
+    or change request at this head (a thread reply is owed as its thread, as
+    are a bot's inline P1/P2 findings) — a queue
     drop, a thread awaiting the author — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at

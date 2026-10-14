@@ -194,7 +194,8 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
   const changeRequests = latestOpinionsOf(node.reviewHistory.nodes).filter((review) => review.state === "CHANGES_REQUESTED")
   const isAtHead = (review: HistoryReview) => review.commit?.oid === node.headRefOid
   const changeRequestsAtHead = changeRequests.filter(isAtHead)
-  const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review) => owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me))
+  const commentedReviewsAtHead = node.reviewHistory.nodes.filter((review, index) =>
+    owesCommentedReview(seenReviewOf(review), node.headRefOid, node.author.login, who.me) && !hasLaterVerdictAtHead(node.reviewHistory.nodes.slice(index + 1), review))
   if ([...changeRequestsAtHead, ...commentedReviewsAtHead].some((review) => !review.id)) throw new Error(`PR #${node.number} has a missing review identity`)
   const queue = queueOf(node, commit?.committedDate)
   const changesRequestedAtOlderHeadBy = changeRequests.filter((review) => !isAtHead(review)).flatMap((review) => loginOf(review.author))
@@ -313,7 +314,10 @@ const latestOpinionsOf = (reviews: readonly HistoryReview[]): HistoryReview[] =>
 const seenReviewOf = (review: HistoryReview): SeenReview => ({ state: review.state, head: review.commit?.oid ?? null, by: review.author?.login ?? "", byBot: review.author?.__typename === "Bot", body: review.body })
 const BLOCKING_BADGE = /\bP[12](?: Badge|-)/
 export const owesCommentedReview = (review: SeenReview, head: Head, author: string, me: string): boolean =>
-  review.state === "COMMENTED" && review.head === head && review.by !== me && review.by !== author && (!review.byBot || BLOCKING_BADGE.test(review.body))
+  review.state === "COMMENTED" && review.head === head && review.body.trim() !== "" && review.by !== me && review.by !== author && (!review.byBot || BLOCKING_BADGE.test(review.body))
+const VERDICTS: ReadonlySet<ReviewState> = new Set(["APPROVED", "CHANGES_REQUESTED"])
+const hasLaterVerdictAtHead = (later: readonly HistoryReview[], review: HistoryReview): boolean =>
+  later.some((next) => VERDICTS.has(next.state) && next.author?.login === review.author?.login && next.commit?.oid === review.commit?.oid)
 
 const severityOf = (body: string): Severity => {
   const badge = /\bP([123])(?: Badge|-)/.exec(body)

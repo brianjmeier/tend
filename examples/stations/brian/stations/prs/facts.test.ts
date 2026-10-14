@@ -68,7 +68,7 @@ test("an unidentifiable current review or unresolved thread fails the source rea
   const node = nodeOf(world.prs[0]!, world, Date.parse("2026-09-25T12:00:00Z"), Date.parse("2026-09-25T11:00:00Z"));
   const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: node.reviewHistory.nodes.map((review) => ({ ...review, id: "" })) } }, who)).toThrow(/review identity/i);
-  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, state: "COMMENTED" as const, body: "", commit: { oid: node.headRefOid } };
+  const commented = { id: "", author: { __typename: "User", login: "reviewer-beta" }, state: "COMMENTED" as const, body: "Why this?", commit: { oid: node.headRefOid } };
   expect(() => factsOf({ ...node, reviewHistory: { ...node.reviewHistory, nodes: [commented] } }, who)).toThrow(/review identity/i);
   expect(() => factsOf({ ...node, reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [] } })) } }, who)).toThrow(/thread identity/i);
 });
