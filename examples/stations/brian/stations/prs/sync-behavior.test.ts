@@ -56,10 +56,10 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
+      git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {}, setDraft: async (_n, draft) => { draftCalls.push(draft) } },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
@@ -89,10 +89,10 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
+      git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
     workers: {
       findOrCreate: async (_remembered, { branch }) => {
@@ -114,10 +114,10 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS,
-      git: { pushPrepared: async () => { throw new Error("no push here") } }, fileReport: async () => {}, transcriptOf: async () => "",
+      git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
-    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, comment: async () => {}, requestReview: async () => {} },
+    github: { graphql: async () => { throw new Error("unexpected refresh") }, head: async () => ({ head: headOf(1), isDraft: true, baseRef: "main" }), post: async () => {}, autoMerge: async () => {}, updateBranch: async () => { throw new Error("no rebase here") }, comment: async () => {}, requestReview: async () => {} },
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { throw new Error("no workers") }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   })

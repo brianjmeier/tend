@@ -15,7 +15,7 @@ import { prAge, prStateWord } from "./presentation";
 import { departureWord, GATE_LABEL, leadOf, VERB } from "./view-presentation";
 import type { Decision, Gate, PrsDraw, Row } from "./view";
 import type { PrExplanation } from "./store";
-import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
+import { CloseConfirm, closeVerbsOf, copyNumberItem, failureOf, hoverVerbsOf, rewriteItemsOf, runWithWords, verbItemsOf, VerbPress, verbKey } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -310,7 +310,7 @@ function DeskCrumb({ row, controls, stage }: { readonly row: Row; readonly contr
 	const turnOn = !isAutoMergeOn(row);
 	const autoMerge: MenuItem[] = row.isMine ? [{ label: turnOn ? "Turn auto merge on" : "Turn auto merge off", onSelect: () => controls.run(autoMergeKey(row), "auto-merge", { pr: row.number, on: turnOn }) }] : [];
 	const close: MenuItem[] = closeVerbsOf(row).map((verb) => ({ label: verb.label, danger: true, onSelect: () => setClosing(true) }));
-	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...autoMerge, ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
+	const menuItems: MenuItem[] = [...verbItemsOf(row, controls), ...autoMerge, ...rewriteItemsOf(row, controls), ...close, copyNumberItem(row), { label: "Close tab", onSelect: () => stage.close() }];
 	const toWorkers = row.isMine && row.canSendToWorkers ? VERB.toWorkers(row.number) : null;
 	return (
 		<div className="relative flex h-[50px] min-w-0 flex-none items-center gap-[10px] border-b border-line pl-5 pr-3 phone:gap-[6px] phone:pl-2 phone:pr-2">

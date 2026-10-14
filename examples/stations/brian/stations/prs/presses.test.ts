@@ -1,7 +1,7 @@
 
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { tendOf, type Tend } from "./testing/tend";
+import { REBASED_HEAD, SQUASHED_HEAD, tendOf, type Tend } from "./testing/tend";
 import { ME, type World, type WorldPull } from "./testing/world";
 
 const LAUNCH_HEAD = "3e080d219a76334fc613d9568604422b8d9dc939";
@@ -598,6 +598,72 @@ describe("the presses that touch no worker", () => {
 		await tend.tick();
 		expect((await tend.remembered(3462)).failedAt).toBeNull();
 		expect(row(tend, 3462).headline).not.toContain("failed");
+	});
+});
+
+describe("Rebase and Squash from the PR's menu", () => {
+	const rewrites = (tend: Tend) => tend.happened.filter((event) => event.kind === "rebased" || event.kind === "squashed");
+	const fixing = (state: "running" | "resting") => ({ remembered: { session: { id: "sess-fix", state, role: "fix" as const } } });
+
+	test("Rebase has GitHub rebase his branch onto its base, and no worker starts", async () => {
+		const tend = await standing({ prs: [mine()] });
+		await tend.press.rebase(3462);
+		await tend.tick();
+		expect(rewrites(tend)).toEqual([{ kind: "rebased", pr: 3462 }]);
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("a fix owed after a Rebase starts at the rebased head, never the one GitHub replaced", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine({ ci: "failing" })] });
+		await tend.press.rebase(3462);
+		await tend.tickSoon();
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining(`at head ${REBASED_HEAD.slice(0, 7)}`) }]);
+	});
+
+	test("a Rebase GitHub refuses for conflicts starts a fixer told to rebase it, with Fixing off and on his draft", async () => {
+		const tend = await standing({ prs: [mine({ hasConflicts: true, isDraft: true })] });
+		await tend.press.rebase(3462);
+		await tend.tick();
+		expect(rewrites(tend)).toEqual([]);
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Rebase #3462 onto origin/main: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.") }]);
+		expect(row(tend, 3462)).toMatchObject({ plate: "working" });
+	});
+
+	test("Squash rebases his branch onto its base and squashes it to one commit itself, and no worker starts", async () => {
+		const tend = await standing({ prs: [mine({ title: "EXAMPLE-1 keep work visible", branch: "me/keep-work", base: "main" })] });
+		await tend.press.squash(3462);
+		await tend.tick();
+		expect(rewrites(tend)).toEqual([{ kind: "squashed", pr: 3462, branch: "me/keep-work", base: "main", title: "EXAMPLE-1 keep work visible" }]);
+		expect(started(tend)).toEqual([]);
+	});
+
+	test("a Squash whose rebase conflicts starts a fixer told to rebase, then squash, then push with a lease", async () => {
+		const tend = await standing({ prs: [mine({ hasConflicts: true })] });
+		await tend.press.squash(3462);
+		await tend.tick();
+		expect(rewrites(tend)).toEqual([]);
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Squash #3462: rebase it onto origin/main, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.") }]);
+	});
+
+	test("a fixer at work hears the branch was squashed, with the head to move onto", async () => {
+		const tend = await standing({ prs: [mine(fixing("running"))] });
+		await tend.press.squash(3462);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-fix", words: expect.stringContaining(`squashed #3462 to one commit on main, now head ${SQUASHED_HEAD.slice(0, 7)}`) }]);
+	});
+
+	test("a fixer at work hears the branch was rebased; a resting one is left alone", async () => {
+		const tend = await standing({ prs: [mine(fixing("running")), mine({ number: 3463, remembered: { session: { id: "sess-rest", state: "resting", role: "fix" } } })] });
+		await tend.press.rebase(3462);
+		await tend.press.rebase(3463);
+		expect(spoken(tend)).toMatchObject([{ session: "sess-fix", words: expect.stringContaining("rebased #3462 onto main") }]);
+	});
+
+	test("Rebase and Squash refuse another's PR and touch nothing", async () => {
+		const tend = await standing({ prs: [theirs()] });
+		await expect(tend.press.rebase(3462)).rejects.toThrow("Only your pull requests");
+		await expect(tend.press.squash(3462)).rejects.toThrow("Only your pull requests");
+		expect(rewrites(tend)).toEqual([]);
 	});
 });
 

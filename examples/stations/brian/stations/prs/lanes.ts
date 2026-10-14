@@ -1,5 +1,6 @@
 
 import type { Prepared } from "./push"
+import type { Squashed, SquashTarget } from "./squash"
 import { lines, fixBrief, REVIEW_LANDING, rereviewBrief, reviewBrief, SELF_REVIEW_LANDING, SELF_REVIEW_PREPARATION, selfReviewBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
@@ -23,13 +24,19 @@ export type Io = LaneIo<Report> & {
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
     post: (number: number, review: Review, at: Head, verdict: Verdict) => Promise<unknown>
     autoMerge: (number: number, on: boolean) => Promise<void>
+    /** Has GitHub rebase the PR's branch onto its base. */
+    updateBranch: (number: number) => Promise<Rebased>
     setDraft?: (number: number, draft: boolean) => Promise<void>
     close?: (number: number) => Promise<void>
     comment: (number: number, body: string) => Promise<void>
     requestReview: (number: number, reviewers: readonly string[]) => Promise<void>
   }
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
-  git: { pushPrepared: (prepared: Prepared) => Promise<void> }
+  git: {
+    pushPrepared: (prepared: Prepared) => Promise<void>
+    /** Rebases the PR's branch onto its base in the station's own clone, squashes it to one commit and force-pushes it. */
+    squash: (number: number, target: SquashTarget) => Promise<Squashed>
+  }
   /** Files a report as the session it names would. */
   fileReport: (session: Session, report: Report) => Promise<void>
   /** The words of a session's recent turns, oldest first. */
@@ -37,6 +44,8 @@ export type Io = LaneIo<Report> & {
   /** Sends a session of this station's to Workers and answers whether it went: one already there goes as it is, one in the archive is restored first, and one the daemon no longer has anywhere answers `gone`, so the PR lets it go rather than holding it. */
   toWorkers: (session: Session) => Promise<HandoffSent>
 }
+
+export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 
 export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
 

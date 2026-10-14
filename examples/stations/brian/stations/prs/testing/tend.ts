@@ -204,6 +204,8 @@ export type ReviewReport = { pr: number; assignmentId?: string | null; phase?: "
 export type FixReportInput = { pr: number; assignmentId?: string | null; phase?: "initial" | "continuation"; verdict?: "fixed" | "ready" | "already-fixed" | "needs-brian" | "blocked" | "stopped"; summary?: string; questions?: string[]; head?: string; pushed?: string; prepared?: string; why?: string; heldFor?: HeldFor[] }
 
 export const PREPARED_HEAD = "d".repeat(40)
+export const REBASED_HEAD = "e".repeat(40)
+export const SQUASHED_HEAD = "f".repeat(40)
 
 const NAMESPACE_OF_ROLE = { fix: "prs-fixing", review: "prs-review" } as const
 const checkoutOf = (pr: number, session: NonNullable<WorldPull["remembered"]>["session"] & object): string => {
@@ -446,6 +448,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "autoMerge", pr: number, on })
         pulls.set(number, { ...pull(number), isAutoMergeOn: on })
       },
+      updateBranch: async (number) => {
+        if (pull(number).hasConflicts === true) return { kind: "conflict" as const }
+        happened.push({ kind: "rebased", pr: number })
+        pulls.set(number, { ...pull(number), head: REBASED_HEAD })
+        return { kind: "rebased" as const }
+      },
       close: async (number) => {
         if (closeRefusal !== null) {
           const reason = closeRefusal
@@ -574,6 +582,12 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           throw new Error(reason)
         }
         happened.push({ kind: "gitPushed", ...prepared })
+      },
+      squash: async (number, target) => {
+        if (pull(number).hasConflicts === true) return { kind: "conflict" as const }
+        happened.push({ kind: "squashed", pr: number, ...target })
+        pulls.set(number, { ...pull(number), head: SQUASHED_HEAD })
+        return { kind: "squashed" as const, head: SQUASHED_HEAD }
       },
     },
     fileReport: async (session, report) => { hold(session.id, report) },
@@ -743,6 +757,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),
       autoMerge: (pr: number, on: boolean) => store.actions.autoMerge(pr, on),
       close: (pr: number) => store.actions.close(pr),
+      rebase: (pr: number, caller: "user" | "agent" = "user") => store.actions.rebase(pr, caller),
+      squash: (pr: number, caller: "user" | "agent" = "user") => store.actions.squash(pr, caller),
       switch: (name: "fixing" | "reviewing", mode: Mode) => store.actions.setSwitch(name, mode),
     },
     reportAdmission: (session: string, report: Report) => store.reportAdmission(session, report),

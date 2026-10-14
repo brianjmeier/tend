@@ -71,9 +71,15 @@ export const copyNumberItem = (row: Row): MenuItem => ({ label: "Copy PR number"
 
 export const closeVerbsOf = (row: Row): Verb[] => (row.isMine ? [VERB.close(row.number)] : []);
 
+export const rewriteVerbsOf = (row: Row): Verb[] => (row.isMine ? [VERB.rebase(row), VERB.squash(row)] : []);
+
+export const rewriteItemsOf = (row: Row, controls: Controls): MenuItem[] =>
+	rewriteVerbsOf(row).map((verb) => ({ label: verb.label, onSelect: () => controls.run(verbKey(verb, row.number), verb.action, verb.input) }));
+
 export const rowMenuOf = (row: Row, controls: Controls, openExternal: OpenExternal, onClose: () => void): MenuEntry[] =>
 	menuGroups(
 		verbItemsOf(row, controls),
+		rewriteItemsOf(row, controls),
 		[{ label: "Open on GitHub", onSelect: () => openOutside(openExternal, row.url) }],
 		[copyNumberItem(row)],
 		closeVerbsOf(row).map((verb) => ({ label: verb.label, danger: true, onSelect: onClose })),

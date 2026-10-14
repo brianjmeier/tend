@@ -355,6 +355,15 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   worker delegation and the sessions API, the mailbox and the ledger. The
   store is built once, but every activation brings a fresh `ctx`, so the Io
   reads the latest through `current`, never the one it was built with.
+- **squash.ts** — Squash from a PR's ⋯, done by the station itself in its own
+  clone (slot `<station>:squash`): fetch, rebase the branch onto its base,
+  squash it to one commit titled `<PR title> (#n)` and force-push it, leased
+  on the head it fetched. A conflicting rebase is aborted and answers
+  `conflict`; the store then presses Fix with the words to rebase and squash
+  by hand. Rebase is GitHub's own (`gh pr update-branch --rebase`) and falls
+  back to a fixer the same way. Both stamp `actedAt`, so no lane acts on the
+  old head before GitHub is read again, and a fixer at work is told to move
+  onto the new branch.
 - **checks.ts** — the PR monitor (Brian, 2026-10-02: the live PR state is
   the desk's strip, not a board shape). Every tick, after the store's, one
   `gh pr view <n> --json headRefOid,statusCheckRollup` per PR that keeps a

@@ -295,7 +295,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) } })
+  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -929,6 +929,37 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return evaluated.outstanding.length > 0 || evaluated.assigned.length > 0
   }
 
+  const rewritable = (n: number, done: string): PullRequest => {
+    const pr = core.subjectOf(n)
+    if (pr === undefined || pr.gh.isMerged || !isAuthor(pr, io.settings.me)) throw new Error(`Only your pull requests are ${done} here.`)
+    return pr
+  }
+
+  const tellFixer = async (n: number, words: string): Promise<void> => {
+    const fixer = core.memoryOf(n).sessions.fix
+    if (fixer === undefined || !fixer.running) return
+    try { await io.workers.send(fixer, words, ["brief"]) }
+    catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `The branch was rewritten, but its fixer could not be told: ${messageOf(error)}.` }) }
+  }
+
+  const moveOnto = (pr: PullRequest) => `Fetch and move any work of yours onto origin/${pr.gh.headRef} before you push again: its old commits are gone.`
+
+  const rebase = async (n: number, caller: CallerKind) => {
+    const pr = rewritable(n, "rebased")
+    const rebased = await io.github.updateBranch(n)
+    core.quicken()
+    if (rebased.kind === "conflict") return actions.fix(n, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
+    await tellFixer(n, `@${io.settings.me} rebased #${n} onto ${pr.gh.baseRef} on GitHub. ${moveOnto(pr)}`)
+  }
+
+  const squash = async (n: number, caller: CallerKind) => {
+    const pr = rewritable(n, "squashed")
+    const squashed = await io.git.squash(n, { branch: pr.gh.headRef, base: pr.gh.baseRef, title: pr.gh.title })
+    core.quicken()
+    if (squashed.kind === "conflict") return actions.fix(n, `Squash #${n}: rebase it onto origin/${pr.gh.baseRef}, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.`, caller)
+    await tellFixer(n, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
+  }
+
   const actions = {
     choose,
     fix:       (n: number, words: string | null, caller: CallerKind) => {
@@ -1009,6 +1040,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       await io.github.close(n)
       core.quicken()
     },
+    rebase,
+    squash,
     adopt,
     toWorkers,
     refuse:    core.actions.refuse,

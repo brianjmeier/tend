@@ -39,6 +39,8 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	post: "outside",
 	"set-draft": "outside",
 	"auto-merge": "outside",
+	rebase: "outside",
+	squash: "outside",
 	close: "outside",
 	choose: "outside",
 };
@@ -61,6 +63,8 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	discard: "Discard the review on the desk",
 	"set-draft": "Draft or ready a pull request",
 	"auto-merge": "Switch auto merge",
+	rebase: "Rebase a pull request onto its base",
+	squash: "Squash a pull request to one commit",
 	close: "Close a pull request",
 	fixing: "Set the Fixing switch",
 	reviewing: "Set the Reviewing switch",
@@ -100,7 +104,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let loaded = false;
 	const standingOf = async (tend: PrsTend, ctx: StationProps): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
 		set({ tend, ctx });
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers") }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), squashCheckout: () => stationClone(current().tend, "squash") }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -148,10 +152,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	} as const;
 	const lead = prsLead(stationId);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
-	const leadClone = (tend: PrsTend) => async () => {
-		if (leadRepository === undefined) throw new Error("The PRs lead has no repository to clone: set the PRs workspace repository.");
-		return cloneFor(tend, deterministicSlot(`${stationId}:lead`), leadRepository);
+	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
+		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);
+		return cloneFor(tend, deterministicSlot(`${stationId}:${use}`), leadRepository);
 	};
+	const leadClone = (tend: PrsTend) => () => stationClone(tend, "lead");
 
 	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => async (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => {
 		const standing = await storeOf(tend as PrsTend, ctx);
@@ -315,6 +320,16 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Switch GitHub's auto merge on or off for this pull request of mine.",
 				input: autoMergeInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof autoMergeInput>) => standing.actions.autoMerge(input.pr, input.on)),
+			},
+			rebase: {
+				description: "Rebase this pull request of mine onto its base on GitHub. When it conflicts, a fixer starts to rebase it by hand.",
+				input: prInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.rebase(input.pr, hand.kind)),
+			},
+			squash: {
+				description: "Rebase this pull request of mine onto its base, squash its branch to one commit and force-push it. When the rebase conflicts, a fixer starts to rebase and squash it by hand.",
+				input: prInput, access: "user", delegable: true,
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.squash(input.pr, hand.kind)),
 			},
 			close: {
 				description: "Close this pull request of mine on GitHub without merging it. Its branch and commits stay; it can be reopened on GitHub.",

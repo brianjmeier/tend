@@ -13,7 +13,9 @@ import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
+import { messageOf } from "./lib/errors";
 import { pushPrepared } from "./push";
+import { squashBranch } from "./squash";
 import { runChecked, type ManagedCommandHost, type ManagedCommandRunner } from "./lib/managed-command";
 import { workerCard, type WorkerCard, type WorkerDelegation, type WorkerSummary, type WorkerTend } from "./lib/worker-delegation";
 import { heldByChildren } from "./lib/worker-projection";
@@ -70,6 +72,7 @@ export type PrsWorld = {
 	readonly githubRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
 	readonly databaseWrites: DatabaseWritesReader;
 	readonly workersStationId: string;
+	readonly squashCheckout: () => Promise<string>;
 };
 
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
@@ -77,6 +80,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	const gh = (tend: PrsTend, args: string[]) => {
 		return runChecked(world.githubRunnerOf(tend), ["gh", ...args], { source: "prs" });
 	};
+	let squashing: Promise<unknown> = Promise.resolve();
 	return {
 		settings,
 		now: world.now,
@@ -109,12 +113,25 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			},
 			setDraft: async (number, draft) => { await gh(current().tend, ["pr", "ready", String(number), "--repo", repository, ...(draft ? ["--undo"] : [])]); },
 			autoMerge: async (number, on) => { await gh(current().tend, ["pr", "merge", String(number), "--repo", repository, on ? "--auto" : "--disable-auto"]); },
+			updateBranch: async (number) => {
+				try { await gh(current().tend, ["pr", "update-branch", String(number), "--repo", repository, "--rebase"]); }
+				catch (error) {
+					if (/conflict/i.test(messageOf(error))) return { kind: "conflict" };
+					throw error;
+				}
+				return { kind: "rebased" };
+			},
 			close: async (number) => { await gh(current().tend, ["pr", "close", String(number), "--repo", repository]); },
 			comment: async (number, body) => { await gh(current().tend, ["pr", "comment", String(number), "--repo", repository, "--body", body]); },
 			requestReview: async (number, reviewers) => { await gh(current().tend, ["api", "-X", "POST", `repos/${repository}/pulls/${number}/requested_reviewers`, ...reviewers.flatMap((reviewer) => ["-f", `reviewers[]=${reviewer}`])]); },
 		},
 		git: {
 			pushPrepared: (prepared) => pushPrepared((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.push" }), prepared),
+			squash: (number, target) => {
+				const task = squashing.then(async () => squashBranch((argv) => runChecked(world.githubRunnerOf(current().tend), [...argv], { source: "prs.squash" }), await world.squashCheckout(), number, target));
+				squashing = task.catch(() => {});
+				return task;
+			},
 		},
 		fileReport: (session, report) => mailbox.file(session.id, report),
 		toWorkers: async (session) => {

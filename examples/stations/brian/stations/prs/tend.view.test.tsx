@@ -338,8 +338,26 @@ describe("the Pull requests page", () => {
 		openMenu(within(green).getByRole("button", { name: "More on #3080" }));
 		expect(view.queryByRole("menuitem", { name: "Fix" })).toBeNull();
 		expect(view.getByRole("menuitem", { name: "Mute" })).toBeDefined();
-		expect(view.getAllByRole("separator")).toHaveLength(3);
-		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Review", "Mute", "Open on GitHub", "Copy PR number", "Close pull request"]);
+		expect(view.getAllByRole("separator")).toHaveLength(4);
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Convert to draft", "Review", "Mute", "Rebase onto main", "Squash to one commit", "Open on GitHub", "Copy PR number", "Close pull request"]);
+	});
+
+	test("his PR's ⋯ rebases it onto its base and squashes it, each in one press", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = pageOf(drawOf({ now: NOW, prs: [mine(3080, { isApproved: true })] }), async (action, input) => { calls.push({ action, input: input as object }); return {}; });
+		const more = () => within(view.container.querySelector('[data-pr="3080"]') as HTMLElement).getByRole("button", { name: "More on #3080" });
+		openMenu(more());
+		fireEvent.click(view.getByRole("menuitem", { name: "Rebase onto main" }));
+		openMenu(more());
+		fireEvent.click(view.getByRole("menuitem", { name: "Squash to one commit" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "rebase", input: { pr: 3080 } }, { action: "squash", input: { pr: 3080 } }]));
+	});
+
+	test("Rebase and Squash are not offered on another's PR", () => {
+		const view = pageOf(drawOf({ now: NOW, prs: [{ number: 7, author: "alice", requestedReviewers: [ME] }] }));
+		openMenu(within(view.container.querySelector('[data-pr="7"]') as HTMLElement).getByRole("button", { name: "More on #7" }));
+		expect(view.queryByRole("menuitem", { name: "Rebase onto main" })).toBeNull();
+		expect(view.queryByRole("menuitem", { name: "Squash to one commit" })).toBeNull();
 	});
 
 	test("Close pull request stands last in his PR's ⋯, in red, and asks first, saying it closes without merging; only the confirm closes it", async () => {
@@ -1536,6 +1554,16 @@ describe("the desk sends the fixer to Workers, and holds the PR's own presses", 
 		fireEvent.click(view.getByRole("button", { name: "Send to Workers" }));
 		await waitFor(() => expect(opened).toEqual([[lane.id, "replace"]]));
 		expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "to-workers", input: { pr: 3260 } }]);
+	});
+
+	test("its ⋯ rebases and squashes the PR", async () => {
+		const calls: Array<{ action: string; input: object }> = [];
+		const view = deskWith(resting(), async (action, input) => { calls.push({ action, input }); return {}; });
+		openMenu(view.getByRole("button", { name: "More" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Rebase onto main" }));
+		openMenu(view.getByRole("button", { name: "More" }));
+		fireEvent.click(view.getByRole("menuitem", { name: "Squash to one commit" }));
+		await waitFor(() => expect(calls.filter((call) => call.action !== "refresh")).toEqual([{ action: "rebase", input: { pr: 3260 } }, { action: "squash", input: { pr: 3260 } }]));
 	});
 
 	test("its ⋯ turns auto merge on, and closes the PR only after the confirm", async () => {

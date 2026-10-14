@@ -10,7 +10,7 @@ import type { Project } from "./lib/inbox";
 import { plateFactOf, prAge } from "./presentation";
 import { GATE_LABEL, leadOf } from "./view-presentation";
 import type { Gate, GateId, Row, Tone } from "./view";
-import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadPressOf, rowMenuOf } from "./verbs";
+import { CloseConfirm, closeVerbsOf, failureOf, HIT_32, hoverVerbsOf, leadPressOf, rewriteVerbsOf, rowMenuOf } from "./verbs";
 
 type Stage = RegionProps["stage"];
 
@@ -108,7 +108,7 @@ export function Line({ node, depth, project = null, controls, stage, folds, onFo
 	const [isWhyOpen, setWhyOpen] = useState(false);
 	const { openExternal } = useRuntime();
 	const chip = stacked > 0 ? <FoldChip count={stacked} open={open} onToggle={() => onFold(row.number)} /> : undefined;
-	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
+	const refusal = row.actionError ?? [...(lead === null ? [] : [lead]), ...hovered, ...rewriteVerbsOf(row), ...closeVerbsOf(row)].map(failureOf(controls, row.number)).find(Boolean);
 	const leadPress = leadPressOf(row, lead, controls, () => stage.open(key));
 	const draftKey = controlKey("set-draft", key);
 	const line = (

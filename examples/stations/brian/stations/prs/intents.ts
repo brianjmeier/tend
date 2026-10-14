@@ -105,6 +105,12 @@ const closing = (asked: Row): Projection<Row> => ({
 	isSettled: settledBy(asked, () => false),
 });
 
+const rewriting = (asked: Row, doing: string): Projection<Row> => ({
+  subject: rowKey(asked),
+  project: (row) => ({ ...row, ...placed(row.plate, "working"), ...saying(doing) }),
+  isSettled: settledBy(asked, (row, isAnswered) => isAnswered || row.head !== asked.head || row.pending === "fix"),
+})
+
 const verifying = (asked: Row): Projection<Row> => ({
 	subject: rowKey(asked),
 	project: (row) => ({ ...row, ...saying("verifying the outcome") }),
@@ -120,6 +126,8 @@ const onlyFor = (asked: Row): Readonly<Record<string, (input: object) => Project
 	unmute: () => unmuting(asked),
 	"to-workers": () => (asked.session === null ? untilAnswered() : sendingToWorkers(asked, asked.session.id)),
 	close: () => closing(asked),
+	rebase: () => rewriting(asked, `rebasing onto ${asked.base}`),
+	squash: () => rewriting(asked, "squashing to one commit"),
 	reconcile: () => verifying(asked),
 });
 

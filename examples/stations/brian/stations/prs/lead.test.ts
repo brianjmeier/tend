@@ -20,7 +20,7 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
 		expect(prsLead("prs").refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
-		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "reconcile", "refresh", "review", "reviewing", "send", "send-review", "set-draft", "stop", "to-workers", "unmute"]);
+		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "rebase", "reconcile", "refresh", "review", "reviewing", "send", "send-review", "set-draft", "squash", "stop", "to-workers", "unmute"]);
 		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 

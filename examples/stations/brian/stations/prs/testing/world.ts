@@ -166,7 +166,9 @@ export type Happened =
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean }
-	| { kind: "closed"; pr: number };
+	| { kind: "closed"; pr: number }
+	| { kind: "rebased"; pr: number }
+	| { kind: "squashed"; pr: number; branch: string; base: string; title: string };
 
 export type Memory = {
 	session: string | null;

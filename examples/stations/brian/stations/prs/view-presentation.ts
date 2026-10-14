@@ -38,6 +38,8 @@ export const VERB = {
   autoMerge: PRESS.autoMerge.verb,
   answer: (pr: number, text: string): Verb => ({ id: "answer", label: PRESS.answer.label, icon: PRESS.answer.icon, action: "answer", input: { pr, text } }),
   choose: (pr: number, option: number): Verb => ({ id: "choose", label: "Choose", icon: "send", action: "choose", input: { pr, option } }),
+  rebase: (row: Pick<Row, "number" | "base">): Verb => ({ id: "rebase", label: `Rebase onto ${row.base}`, icon: "git", action: "rebase", input: { pr: row.number } }),
+  squash: (row: Pick<Row, "number" | "base">): Verb => ({ id: "squash", label: "Squash to one commit", title: `Rebase onto ${row.base} first, then squash the branch to one commit and force-push it.`, icon: "git", action: "squash", input: { pr: row.number } }),
   close: (pr: number): Verb => ({ id: "close", label: "Close pull request", title: "Close it on GitHub without merging.", icon: "x", action: "close", input: { pr }, danger: true }),
 }
 

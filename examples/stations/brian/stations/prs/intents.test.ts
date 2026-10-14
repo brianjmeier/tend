@@ -290,6 +290,38 @@ describe("optimistic PR work", () => {
 			expect(intents.state("close:42").busy).toBe(false);
 		});
 
+		test("Rebase says it is rebasing onto its base at once, until the daemon takes it", async () => {
+			const original = row({ isMine: true, ...placed("yours", "resting"), press: null, headline: "waiting for approval" });
+			const { intents, press } = pressing([original]);
+			const answer = Promise.withResolvers<object>();
+			const sent = press("rebase", { pr: 42 }, () => answer.promise);
+			expect(intents.project([original])[0]).toMatchObject({ plate: "yours", state: "working", press: null, headline: "rebasing onto main" });
+			answer.resolve({});
+			await sent;
+			expect(intents.state("rebase:42").busy).toBe(false);
+			expect(intents.project([original])[0]).toEqual(original);
+		});
+
+		test("Squash says it is squashing at once, and a refusal puts the row back and says why", async () => {
+			const original = row({ isMine: true, ...placed("yours", "resting"), press: null, headline: "waiting for approval" });
+			const { intents, press } = pressing([original]);
+			const answer = Promise.withResolvers<object>();
+			const sent = press("squash", { pr: 42 }, () => answer.promise);
+			expect(intents.project([original])[0]).toMatchObject({ state: "working", headline: "squashing to one commit" });
+			answer.reject(new Error("the lease refused the push"));
+			await sent;
+			expect(intents.project([original])[0]).toEqual(original);
+			expect(intents.state("squash:42").failure).toBe("the lease refused the push");
+		});
+
+		test("a rebased head drawn before the receipt settles it", async () => {
+			const original = row({ isMine: true, ...placed("yours", "resting"), press: null, headline: "waiting for approval" });
+			const { intents, press } = pressing([original]);
+			void press("rebase", { pr: 42 }, () => new Promise(() => {}));
+			intents.observe([{ ...original, head: "b".repeat(40) }]);
+			expect(intents.project([{ ...original, head: "b".repeat(40) }])[0]).toMatchObject({ headline: "waiting for approval" });
+		});
+
 		test("Verify outcome says it is verifying at once, until the row no longer asks for it", async () => {
 			const uncertain = row({ actionError: "This review may already be on GitHub. Verify outcome before trying again.", canVerifyOutcome: true });
 			const { intents, press } = pressing([uncertain]);
@@ -309,6 +341,8 @@ describe("optimistic PR work", () => {
 			["unmute", { pr: 42 }, row({ isMuted: true, press: "unmute" })],
 			["to-workers", { pr: 42 }, row({ isMine: true, session: working, canSendToWorkers: true })],
 			["close", { pr: 42, confirmed: true }, row({ isMine: true })],
+			["rebase", { pr: 42 }, row({ isMine: true })],
+			["squash", { pr: 42 }, row({ isMine: true })],
 			["reconcile", { pr: 42 }, row({ actionError: "may already be on GitHub", canVerifyOutcome: true })],
 		];
 
