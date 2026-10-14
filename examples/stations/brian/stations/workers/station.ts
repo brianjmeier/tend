@@ -547,7 +547,6 @@ export const createWorkersStation = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
-				profile.models.watchCatalog(tend);
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
 				const handoffs = await babysitting.advance({
 					pass: { tend, ctx },

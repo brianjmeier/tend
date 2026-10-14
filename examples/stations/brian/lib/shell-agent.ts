@@ -1,12 +1,5 @@
-import { createHash } from "node:crypto";
-import { basename, join } from "node:path";
 import type { AgentProgram } from "tend";
-import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
-import { stateRoot } from "./private-state";
 
-export const MODEL_DISCOVERY_FILE = "litellm-models.js";
-export const LITELLM_MODEL_DISCOVERY_SHA256 = createHash("sha256").update(LITELLM_MODEL_DISCOVERY_SOURCE).digest("hex");
-const LAUNCHABLE_DISCOVERY_SHA256 = new Set([LITELLM_MODEL_DISCOVERY_SHA256, "a8f84feebd4dc450f2b5977336c41283d15b903e5ad91167e3c7f5d751b43b1d"]);
 export const DEV_SHELL_AVAILABILITY_NOTE = "Dev shell · executable unverified";
 
 const enterWhereTheShellStands = (command: string): string => {
@@ -21,32 +14,6 @@ const enterWhereTheShellStands = (command: string): string => {
 if command -v ${executable} >/dev/null 2>&1; then
   ${stands}
 fi`;
-};
-
-const pinnedModelCommand = <Command extends { readonly env?: Readonly<Record<string, string>> }>(
-	input: Pick<Parameters<AgentProgram["command"]>[0], "files" | "environment">,
-	build: () => Command,
-) => {
-	const extension = input.files?.[MODEL_DISCOVERY_FILE];
-	const pinned = extension === undefined ? "" : basename(extension);
-	if (!pinned.endsWith(`-${MODEL_DISCOVERY_FILE}`) || !LAUNCHABLE_DISCOVERY_SHA256.has(pinned.slice(0, -`-${MODEL_DISCOVERY_FILE}`.length))) {
-		throw new Error("The session's Pi model extension is outdated; migrate its pinned launch file before reviving.");
-	}
-	if (input.environment === undefined) throw new Error("The model catalog needs the captured launch environment.");
-	const launch = build();
-	return { ...launch, env: { ...launch.env, TEND_LITELLM_CATALOG_CACHE: join(stateRoot(input.environment, "workers", "model-catalog"), "catalog.json") } };
-};
-
-export const withPinnedModelDiscovery = (program: AgentProgram): AgentProgram => {
-	const discovery = program.modelDiscovery;
-	return {
-		...program,
-		command: (input) => pinnedModelCommand(input, () => program.command(input)),
-		...(discovery === undefined ? {} : { modelDiscovery: {
-			...discovery,
-			command: (input: Parameters<typeof discovery.command>[0]) => pinnedModelCommand(input, () => discovery.command(input)),
-		} }),
-	};
 };
 
 const commandInShell = (launch: {

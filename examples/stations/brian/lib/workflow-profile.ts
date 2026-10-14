@@ -2,14 +2,12 @@ import { type AgentProgram, type MachineDeclaration } from "tend";
 import { agentProgramsFor, pi, SHIPPED_AGENT_CATALOG } from "tend/agents";
 
 import { createExcerptNamer, createPiNamer, ticketFinder, type ConversationNamer } from "./conversation-naming";
-import { createLiteLLMCatalogCache } from "./litellm-catalog-cache";
-import type { ManagedCommandHost, ManagedCommandRunner } from "./managed-command";
+import type { ManagedCommandRunner } from "./managed-command";
 import { repositoriesOf, type ManagedRepositories, type ManagedRepository } from "./managed-repositories";
 import { validModelRoute } from "./model-route";
 import { validNamespace } from "./private-state";
 import { GCLOUD_AUTH_EXTENSION_SOURCE } from "./gcloud-auth";
-import { LITELLM_MODEL_DISCOVERY_SOURCE } from "./litellm-model-discovery";
-import { inShell, MODEL_DISCOVERY_FILE, withPinnedModelDiscovery } from "./shell-agent";
+import { inShell } from "./shell-agent";
 import type { StationIo } from "./station-io";
 import { shippedZellijAuthoring, type WorkflowMachineAuthoring } from "./workflow-machine-authoring";
 import type { WorkflowSettings } from "./workflow-settings";
@@ -17,8 +15,6 @@ import type { WorkflowSettings } from "./workflow-settings";
 export type { WorkflowSettings } from "./workflow-settings";
 
 export type ProfileMachine = MachineDeclaration;
-
-type LiteLLMCatalogCache = ReturnType<typeof createLiteLLMCatalogCache>;
 
 export type WorkflowProfile = Readonly<{
 	execution: {
@@ -34,7 +30,6 @@ export type WorkflowProfile = Readonly<{
 		resolve(requested?: string): string | undefined;
 		naming(runner?: ManagedCommandRunner): ConversationNamer;
 		guided: { model: string; thinkingLevel: string | null } | null;
-		watchCatalog(tend: ManagedCommandHost): void;
 	};
 	repositories: {
 		default?: ManagedRepository;
@@ -65,13 +60,8 @@ const profileNamespace = (name: string): string => {
 
 export const WORKFLOW_PROGRAMS = Object.freeze(SHIPPED_AGENT_CATALOG.map((program) => program.id));
 
-const configuredPi = (liveCatalog: LiteLLMCatalogCache | undefined, extensions: Readonly<Record<string, string>>): AgentProgram => {
-	const configured = pi({
-		...(liveCatalog === undefined ? {} : { args: ["--workflow-profile", "tend"] }),
-		extensions: { ...extensions, ...(liveCatalog === undefined ? {} : { [MODEL_DISCOVERY_FILE]: LITELLM_MODEL_DISCOVERY_SOURCE }) },
-	});
-	return liveCatalog === undefined ? configured : { ...withPinnedModelDiscovery(configured), modelCatalog: liveCatalog.read };
-};
+const configuredPi = (shell: string | undefined, extensions: Readonly<Record<string, string>>): AgentProgram =>
+	pi({ ...(shell === undefined ? {} : { args: ["--workflow-profile", "tend"] }), extensions });
 
 export const createWorkflowProfile = (settings: WorkflowSettings, io: StationIo): WorkflowProfile => profileOf(settings, {}, io);
 
@@ -83,11 +73,7 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 	const allowed = Object.freeze(Object.keys(catalog));
 	const shell = settings.machine === "local" || settings.agentShell === undefined || settings.agentShell.length === 0
 		? undefined : settings.agentShell;
-	const liveCatalog = shell === undefined ? undefined : createLiteLLMCatalogCache({
-		environment: io.environment, now: io.clock.now, timers: io.clock, fetcher: io.fetch,
-		runnerFor: io.commands, wait: io.wait,
-	});
-	const programs = agentProgramsFor({ agent: configuredPi(liveCatalog, extensions) })
+	const programs = agentProgramsFor({ agent: configuredPi(shell, extensions) })
 		.map((program) => shell === undefined ? program : inShell(program, shell));
 	const selected = settings.program === undefined || settings.program === "" ? "pi" : settings.program;
 	const agent = programs.find((program) => program.id === selected);
@@ -104,7 +90,6 @@ const profileOf = (settings: WorkflowSettings, extensions: Readonly<Record<strin
 		providers: { gcloudAuth: settings.gcloudAuth, tunnels: settings.tunnels, pantry: settings.pantry === true },
 		models: {
 			resolve: (requested) => (requested === undefined ? undefined : validModelRoute(requested)),
-			watchCatalog: (tend) => liveCatalog?.watch(tend),
 			guided: settings.guidedModel === undefined || settings.guidedModel.trim() === "" ? null : { model: settings.guidedModel, thinkingLevel: settings.guidedThinkingLevel ?? null },
 			naming: (runner) => {
 				const tickets = ticketFinder(settings.ticketTeams ?? []);

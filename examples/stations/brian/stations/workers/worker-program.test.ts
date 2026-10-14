@@ -51,7 +51,8 @@ test("remote Pi in the dev shell replaces the shipped Pi in one provider slot", 
   expect(catalog.map((program) => program.id)).toEqual(["pi", "claude-code", "codex", "opencode"])
   expect(catalog[0]).toBe(machine.agent)
   expect(catalog[0]?.label).toBe("Pi")
-  expect(typeof catalog[0]?.modelCatalog).toBe("function")
+  expect(catalog[0]?.modelCatalog).toBeUndefined()
+  expect(catalog[0]?.modelDiscovery?.protocol).toBe("pi-rpc")
   for (const program of catalog) {
     const candidate = launchOf(program)
     expect(candidate.executable).toBe("/bin/sh")

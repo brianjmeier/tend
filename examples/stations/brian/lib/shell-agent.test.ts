@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { AgentProgram } from "tend";
 import { codex, opencode, piTransport } from "tend/agents";
 
-import { inShell, LITELLM_MODEL_DISCOVERY_SHA256, MODEL_DISCOVERY_FILE } from "./shell-agent";
+import { inShell } from "./shell-agent";
 import { createWorkflowProfile } from "./workflow-profile";
 
 const programsIn = (shell: string): readonly AgentProgram[] => {
@@ -15,54 +15,43 @@ const programsIn = (shell: string): readonly AgentProgram[] => {
 	return [machine.agent!, ...(machine.agents ?? [])];
 };
 const piIn = (shell: string): AgentProgram => programsIn(shell).find((program) => program.id === "pi")!;
-const extensionAt = (directory: string): string => join(directory, `${LITELLM_MODEL_DISCOVERY_SHA256}-${MODEL_DISCOVERY_FILE}`);
 
 const scratch = async (name: string, run: (directory: string) => Promise<void>): Promise<void> => {
 	const directory = await mkdtemp(join(tmpdir(), name));
 	try { await run(directory); } finally { await rm(directory, { recursive: true, force: true }); }
 };
 
-test("Brian's pi on a devbox loads model discovery and the tend workflow profile, and keeps its catalog cache", () => scratch("tend-shell-agent-", async (directory) => {
+test("Brian's pi on a devbox loads the tend workflow profile and no Tend model extension", () => scratch("tend-shell-agent-", async (directory) => {
 	await writeFile(join(directory, "pi"), "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
 	await chmod(join(directory, "pi"), 0o700);
 	const agent = piIn("/usr/bin/env");
 	expect(agent.label).toBe("Pi");
-	expect(agent.files?.[MODEL_DISCOVERY_FILE]).not.toContain("getApiKeyForProvider");
-	expect(agent.files?.[MODEL_DISCOVERY_FILE]).not.toContain("fetch(");
-	const command = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory, XDG_STATE_HOME: directory } });
-	expect(command.env?.TEND_LITELLM_CATALOG_CACHE).toBe(join(directory, "tend", "workers", "model-catalog", "catalog.json"));
+	expect(agent.files).toBeUndefined();
+	const command = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, environment: { HOME: directory, XDG_STATE_HOME: directory } });
+	expect(command.env?.TEND_LITELLM_CATALOG_CACHE).toBeUndefined();
 	const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status, result.stderr).toBe(0);
-	expect(result.stdout.trim().split("\n")).toEqual(["--mode", "rpc", "--session", join(directory, "session.jsonl"), "--extension", extensionAt(directory), "--workflow-profile", "tend"]);
+	expect(result.stdout.trim().split("\n")).toEqual(["--mode", "rpc", "--session", join(directory, "session.jsonl"), "--workflow-profile", "tend"]);
 }));
 
-test("a pinned old pi extension refuses before a child can launch", () => {
+test("a session pinned on the retired litellm extension revives without it", () => {
 	const agent = piIn("nix develop --command");
-	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: { [MODEL_DISCOVERY_FILE]: "/prepared/old-litellm-models.js" } })).toThrow(/outdated/);
-	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker" })).toThrow(/outdated/);
+	const command = agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: { "litellm-models.js": "/state/worker/old-litellm-models.js" }, environment: { HOME: "/home/x" } });
+	expect(command.args.join(" ")).not.toContain("litellm-models.js");
 });
 
-test("a session pinned on the previous, behaviour-identical extension still launches", () => {
-	const agent = piIn("nix develop --command");
-	const previous = `/state/worker/a8f84feebd4dc450f2b5977336c41283d15b903e5ad91167e3c7f5d751b43b1d-${MODEL_DISCOVERY_FILE}`;
-	expect(() => agent.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: { [MODEL_DISCOVERY_FILE]: previous }, environment: { HOME: "/home/x", XDG_STATE_HOME: "/state" } })).not.toThrow();
-});
-
-test("Pi inventory uses the launch's pinned model extension and public catalog cache", () => {
+test("Pi's model list comes from Pi itself, which Tend's managed catalog then holds", () => {
 	const agent = piIn("/usr/bin/env");
-	const environment = { HOME: "/home/fixture", XDG_STATE_HOME: "/state/fixture" };
-	const files = { [MODEL_DISCOVERY_FILE]: extensionAt("/private/probe") };
-	const discovery = agent.modelDiscovery!;
-	const launch = discovery.command({ environment, files });
-	expect(launch.env?.TEND_LITELLM_CATALOG_CACHE).toBe("/state/fixture/tend/workers/model-catalog/catalog.json");
+	expect(agent.modelCatalog).toBeUndefined();
+	const launch = agent.modelDiscovery!.command({ environment: { HOME: "/home/fixture" }, files: {} });
+	expect(launch.env?.TEND_LITELLM_CATALOG_CACHE).toBeUndefined();
 	expect(launch.args).toContain("--no-session");
-	expect(launch.args).not.toContain("--session");
-	expect(() => discovery.command({ environment, files: { [MODEL_DISCOVERY_FILE]: "/private/old-models.js" } })).toThrow(/outdated/);
+	expect(launch.args.join(" ")).not.toContain("--extension");
 });
 
 test("every program on a devbox runs through the one dev-shell launcher", () => {
 	for (const program of programsIn("nix develop --command")) {
-		const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name === MODEL_DISCOVERY_FILE ? `${LITELLM_MODEL_DISCOVERY_SHA256}-` : ""}${name}`])), environment: { HOME: "/home/me" } });
+		const command = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/worker", files: Object.fromEntries(Object.keys(program.files ?? {}).map((name) => [name, `/prepared/${name}`])), environment: { HOME: "/home/me" } });
 		expect(command.executable, program.id).toBe("/bin/sh");
 		expect(command.args[1], program.id).toContain('enter="nix develop --command"');
 		expect(program.availabilityNote, program.id).toBe("Dev shell · executable unverified");
@@ -105,7 +94,7 @@ test("the conversation's skills reach pi through the dev shell", () => scratch("
 	await writeFile(join(directory, "pi"), "#!/bin/sh\nprintf '%s\\n' \"$@\"\n");
 	await chmod(join(directory, "pi"), 0o700);
 	const skills = { root: join(directory, "tend-skills"), names: ["day-assistant"] };
-	const command = piIn("/usr/bin/env").command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, skills, environment: { HOME: directory } });
+	const command = piIn("/usr/bin/env").command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, skills, environment: { HOME: directory } });
 	const result = spawnSync(command.executable, command.args, { encoding: "utf8", env: { HOME: directory, PATH: directory, TEND_PI_PARENT_PATH: "" } });
 	expect(result.status, result.stderr).toBe(0);
 	const args = result.stdout.trim().split("\n");
@@ -163,7 +152,7 @@ test("a launch naming TEND_PATH_FRONT keeps that directory first after the dev s
 	await chmod(shell, 0o700);
 	await writeFile(join(adapterBin, "pi"), '#!/bin/sh\nprintf "PATH=%s\\n" "$PATH"\n');
 	await chmod(join(adapterBin, "pi"), 0o700);
-	const launch = piIn(shell).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, files: { [MODEL_DISCOVERY_FILE]: extensionAt(directory) }, environment: { HOME: directory } });
+	const launch = piIn(shell).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: directory, environment: { HOME: directory } });
 	const parent = `${front}:/usr/bin:/bin`;
 	const result = spawnSync(launch.executable, launch.args, { encoding: "utf8", env: { HOME: directory, PATH: `${adapterBin}:${parent}`, TEND_PI_PARENT_PATH: parent, TEND_PATH_FRONT: front, FAKE_DEV_PATH: devBin } });
 	expect(result.status, result.stderr).toBe(0);

@@ -47,6 +47,6 @@ for (const name of ["workers", "prs", "retrospective", "backlog", "shells", "saf
     expect(encoded === undefined ? undefined : Buffer.from(encoded, "base64").toString("utf8")).toBe(shared)
     expect(shared).toContain("export const inShell")
     expect(shared).toContain("exec $enter")
-    expect(snapshot.files.some(file => file.path === "lib/litellm-catalog-cache.ts")).toBe(true)
+    expect(snapshot.files.some(file => file.path === "lib/private-state.ts")).toBe(true)
   })
 }
