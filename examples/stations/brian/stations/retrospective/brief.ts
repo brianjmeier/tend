@@ -88,7 +88,7 @@ const reportLines = (report: Report, subjects: Readonly<Record<string, string>>)
 
 const QUESTION_LINES = ["The seven questions the retrospective answers:", ...QUESTIONS.map((question) => `${question}. ${QUESTION_WORD[question]}`)]
 
-export const discussionBrief = (finding: Finding, run: Run, settings: Settings, words: string): string =>
+export const discussionBrief = (finding: Finding, run: Run, settings: Settings): string =>
   [
     `Discuss a retrospective finding: Q${finding.question} · ${finding.subject}`,
     "",
@@ -103,7 +103,4 @@ export const discussionBrief = (finding: Finding, run: Run, settings: Settings, 
     settingsLines(settings),
     "",
     DISCUSSION_INSTRUCTION,
-    "",
-    "The person says:",
-    words,
   ].join("\n")

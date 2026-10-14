@@ -54,7 +54,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     ...spawned.map((id) => ({ id, alive: true, isWorking: true })),
   ]
   const isAlive = (ctx: StationProps, provided: ProvidedSession): boolean =>
-    provided.how === "found" && ctx.sessions.some((session) => session.id === provided.id && session.alive)
+    provided.how === "created" || (provided.how === "found" && ctx.sessions.some((session) => session.id === provided.id && session.alive))
   const tell = (tend: RetrospectiveTend, ctx: StationProps, provided: ProvidedSession, words: string): Promise<void> =>
     continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words, [])
 
@@ -92,8 +92,8 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
 
   const spawn = (tend: RetrospectiveTend, ctx: StationProps, brief: string, window: Window) => delegateBriefed(tend, ctx, "background", brief, `Retrospective · ${dayWordOf(window.to)}`)
 
-  const spawnDiscussion = (tend: RetrospectiveTend, ctx: StationProps, run: Run, finding: Finding, words: string) =>
-    delegateBriefed(tend, ctx, "frontline", discussionBrief(finding, run, settings, words), `Discuss · Q${finding.question} · ${finding.subject}`)
+  const spawnDiscussion = (tend: RetrospectiveTend, ctx: StationProps, run: Run, finding: Finding) =>
+    delegateBriefed(tend, ctx, "frontline", discussionBrief(finding, run, settings), `Discuss · Q${finding.question} · ${finding.subject}`)
 
   const discuss = async (tend: RetrospectiveTend, ctx: ActionProps, id: string, words: string) => {
     const message = words.trim()
@@ -102,12 +102,9 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     const named = findingNamed(standing, id)
     if (named === null) throw new Error(`No finding ${id}.`)
     const { run: target, finding, index } = named
-    const provided = await findOrCreateSession(tend.sessions, discussionOf(target, index), () => spawnDiscussion(tend, ctx, target, finding, message))
-    if (provided.how === "created") {
-      await save(withRun(standing, target, discussing(target, index, provided.id)))
-    } else {
-      await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { text: message, by: ctx.caller.kind })
-    }
+    const provided = await findOrCreateSession(tend.sessions, discussionOf(target, index), () => spawnDiscussion(tend, ctx, target, finding))
+    if (provided.how === "created") await save(withRun(standing, target, discussing(target, index, provided.id)))
+    await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { text: message, by: ctx.caller.kind })
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }
 

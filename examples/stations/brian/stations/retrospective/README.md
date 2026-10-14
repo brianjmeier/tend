@@ -110,9 +110,10 @@ settings · presentation beside · region (the page) and desk over the draw, mar
   one session per finding — the one remembered on the run when it stands or
   comes back from the archive hears the message as the person's own turn
   (prompted with its recall, revived first when it rests); otherwise one
-  frontline session is delegated with `discussionBrief`, which ends with the
-  message, named
-  `Discuss · Q<n> · <subject>` and remembered — answering `{session, how}`.
+  frontline session is delegated with `discussionBrief` (the station's turn,
+  without the message), named `Discuss · Q<n> · <subject>` and remembered,
+  and hears the message right after as the person's own turn — answering
+  `{session, how}`.
   `report` (the worker's; refused for a person, for a discussion and for a
   session on no run) files the run's report and redraws. The loop (60 s)
   draws the file and starts nothing.
