@@ -51,6 +51,7 @@ import {
   createRemoteStationCoordinator,
   createPackagedPhoneProbeBundleReader,
   createSshMachineGateway,
+  forwardTransportOver,
   readPackagedArtifact,
 } from "./remote-stations"
 import type {
@@ -7361,4 +7362,43 @@ export default defineStation({ id: "workers", title: "Pantry", machine: ssh({ ho
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+test("a forward's liveness probe is one `true` over the same SSH master, and a failure report retires that generation", async () => {
+  const commands: Array<{ argv: readonly string[]; signal: AbortSignal | undefined }> = []
+  let exitCode = 0
+  const invalidated: number[] = []
+  const reports: Array<{ message: string; detail: unknown }> = []
+  const transport = forwardTransportOver(
+    {
+      id: "brian@dev.internal",
+      runRemote: async (argv, options) => {
+        commands.push({ argv, signal: options?.signal })
+        return { exitCode, stdout: "", stderr: "" }
+      },
+    },
+    {
+      snapshot: () => 4,
+      invalidate: async (generation) => {
+        invalidated.push(generation)
+        if (generation === 5) throw new Error("the master's exit could not be observed")
+      },
+    },
+    (message, detail) => { reports.push({ message, detail }) },
+  )
+  const signal = new AbortController().signal
+
+  await expect(transport.roundTrip(signal)).resolves.toBeUndefined()
+  expect(commands).toEqual([{ argv: ["true"], signal }])
+  exitCode = 255
+  await expect(transport.roundTrip(signal)).rejects.toEqual(new MachineUnavailable({ machineId: "brian@dev.internal" }))
+
+  expect(transport.snapshot()).toBe(4)
+  transport.report(4)
+  transport.report(5)
+  await Bun.sleep(0)
+  expect(invalidated).toEqual([4, 5])
+  expect(reports.map(({ message }) => message)).toEqual([
+    '[tend] the transport of "brian@dev.internal" could not be invalidated after a failure:',
+  ])
 })

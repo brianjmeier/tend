@@ -33,6 +33,7 @@ import {
 import {
   createBunSshProcessRunner,
   createSshConnectionPool,
+  type SshConnection,
   type SshProcessRunner,
 } from "./machine-ssh"
 import { MachineUnavailable, PublicationAuthorityBusy, isMachineUnavailable } from "./machine-failures"
@@ -66,7 +67,7 @@ export type {
   RemoteMachineGateway,
   RemoteMachineHandle,
 } from "./remote-station-types"
-import { report as defaultReport } from "../runtime/report"
+import { report as defaultReport, type Report } from "../runtime/report"
 import type { HeartbeatPolicy, RearmReason } from "../../../../packages/protocol/src/connection-state"
 import { uploadDeadlineMs } from "../../../../packages/protocol/src/request-limits"
 import { TransferNotHeld } from "../../../../packages/protocol/src/station-refusals"
@@ -276,6 +277,26 @@ export type ManagedSshMachinePhonePorts = Readonly<{
 }>
 
 export type MachineDeploys = Readonly<{ deploying(): string | null }>
+
+type TransportRecovery = NonNullable<SshConnection["transportRecovery"]>
+
+export const forwardTransportOver = (
+  connection: Pick<SshConnection, "id" | "runRemote">,
+  recovery: TransportRecovery,
+  report: Report,
+): ForwardTransport => ({
+  roundTrip: async (signal) => {
+    const answered = await connection.runRemote(["true"], { signal })
+    if (answered.exitCode !== 0) throw new MachineUnavailable({ machineId: connection.id })
+  },
+  snapshot: recovery.snapshot,
+  report: (generation) => {
+    void recovery
+      .invalidate(generation)
+      .catch((error: unknown) => report(
+        `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
+  },
+})
 
 export const createSshMachineGateway = (options: {
   readonly runtime: DaemonRuntime
@@ -728,20 +749,8 @@ export const createSshMachineGateway = (options: {
         )
         throw error
       }
-      const roundTrip = async (signal: AbortSignal): Promise<void> => {
-        const answered = await connection.runRemote(["true"], { signal })
-        if (answered.exitCode !== 0) throw unavailable(connection.id)
-      }
-      const reportingTo = (recovery: NonNullable<typeof connection.transportRecovery>): ForwardTransport => ({
-        roundTrip,
-        snapshot: recovery.snapshot,
-        report: (generation: number) => {
-          void recovery
-            .invalidate(generation)
-            .catch((error: unknown) => defaultReport(
-              `[tend] the transport of "${connection.id}" could not be invalidated after a failure:`, error))
-        },
-      })
+      const reportingTo = (recovery: TransportRecovery): ForwardTransport =>
+        forwardTransportOver(connection, recovery, defaultReport)
       const bulk = connection.bulk
       client ??= admission.issue(createDaemonChannelClient({
         timers: options.timers, now: options.now,
