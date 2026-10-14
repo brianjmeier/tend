@@ -9,12 +9,14 @@ import type { ConversationAskRequest, ConversationItem, ConversationPart, Conver
 import { createChatController, type ChatController } from "./chat-session"
 import { testClock, type TestClock } from "../../../protocol/src/test-clock"
 
+const loopTurn = (): Promise<void> => new Promise(resolve => setTimeout(resolve, 0))
+
 const until = async <T>(clock: TestClock, work: Promise<T>): Promise<T> => {
   let done = false
   const watched = work.finally(() => { done = true })
   watched.catch(() => {})
   while (!done) {
-    if (!(await clock.next())) await new Promise(resolve => setImmediate(resolve))
+    if (!(await clock.next())) await loopTurn()
   }
   return watched
 }
@@ -63,7 +65,7 @@ const world = (options?: {
   const drafts: string[] = []
   const promptInputs: Parameters<TendChatPort["prompt"]>[1][] = []
   const scheduled: (() => void)[] = []
-  const clock = testClock({ startsAt: 0 })
+  const clock = testClock({ startsAt: 0, settle: loopTurn })
   let invocations = 0
   const port: TendChatPort = {
     subscribe: (_sessionId, handlers) => {
@@ -133,7 +135,7 @@ const world = (options?: {
     until: <T>(work: Promise<T>) => until(clock, work),
     pass: async (ms: number) => {
       await clock.advance(ms)
-      await new Promise(resolve => setImmediate(resolve))
+      await loopTurn()
     },
     calls,
     prompts,
@@ -370,7 +372,7 @@ test("messages wait for every queued program choice, and releasing a hold twice 
   w.flush()
   release()
   release()
-  await new Promise(resolve => setImmediate(resolve))
+  await loopTurn()
   expect(w.prompts.map(prompt => prompt.message)).toEqual(["after all choices"])
   w.controller.stop()
 })
