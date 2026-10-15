@@ -23,8 +23,6 @@ const isNamed = (entry: RosterEntry): entry is RosterEntry & { sessionId: string
 
 const requestIdOf = (ticket: string, now: number, assignmentId: string) => `start-${ticket.toLowerCase()}-${now.toString(36)}-a${assignmentId}`
 
-export { withTarget }
-
 type Read = { session: Session; failed: string | null } | null
 
 const sessionOf = (id: string, handle: string, running: boolean, now: number): Session => ({ id, handle, running, heldBy: null, checkout: "", startedAt: now, lastActiveAt: now })

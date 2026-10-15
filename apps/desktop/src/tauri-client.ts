@@ -1,7 +1,7 @@
 import type { Timers } from "../../../packages/protocol/src/timers"
 import { decodeConversationReadFailure } from "../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../packages/protocol/src/station-refusals"
-import { identityRevisionMovedOnWire } from "../../../packages/tend/src/identity-revision"
+import { decodeIdentityRevisionMoved } from "../../../packages/protocol/src/identity-revision-wire"
 import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../packages/protocol/src/connection-state"
 import { isStreamObjectContentType } from "../../../packages/protocol/src/stream-objects"
 import { decodeStreamObjectBytes } from "../../../packages/protocol/src/stream-objects"
@@ -247,7 +247,7 @@ export const callProcedure = async (
     typeof payload.error.message === "string"
   ) {
     if (payload.error.code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(payload.error.message)
-    throw identityRevisionMovedOnWire(payload.error.code, payload.error.moved) ?? decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
+    throw decodeIdentityRevisionMoved(payload.error.code, payload.error.moved) ?? decodeConversationReadFailure(payload.error.code, payload.error.message) ?? decodeStationRefusal(payload.error.code, payload.error.message) ?? new DefinitiveProcedureRefusal(payload.error.message)
   }
   if (
     status === 500 &&

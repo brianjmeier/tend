@@ -3,7 +3,7 @@ import { lines } from "./briefs"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 import type { Ref, Subject } from "./memory"
 import { ticketProjectRef, wearingProject, type Project } from "./lib/projects"
-import type { IdentityChange } from "./lib/session-identity"
+import type { IdentityChange } from "tend"
 import { isSameRef } from "./lib/lanes/memory"
 
 export const SPEC_CONVERSATION = "spec-conversation"

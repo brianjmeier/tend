@@ -1,9 +1,4 @@
-import { renameFrom, RENAME_ATTEMPTS, type IdentityChange, type IdentityOf, type SessionIdentityAt, type SessionRef, type SessionRename } from "tend";
-
-export { RENAME_ATTEMPTS, type IdentityChange };
-
-/** A session's identity whole: a null subtitle and empty refs clear them. */
-export type Identity = IdentityOf;
+import { renameFrom, RENAME_ATTEMPTS, type IdentityChange, type SessionIdentityAt, type SessionRef, type SessionRename } from "tend";
 
 export type Renaming = {
 	identity(id: string): Promise<SessionIdentityAt>;

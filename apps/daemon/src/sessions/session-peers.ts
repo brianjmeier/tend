@@ -122,11 +122,11 @@ export const mailAmongOf = (document: StateDocument, input: SessionMailAmongInpu
     .filter((placed) => isPeer(placed, input.ref, null))
     .map(({ session }) => [session.id, session]))
   const before = input.before === null ? null : keyOfCursor(input.before)
-  const held = [...members.values()]
+  const earlier = [...members.values()]
     .flatMap((recipient) => mailTo(recipient, members))
     .filter((message) => before === null || compareKeys(keyOf(message), before) < 0)
     .sort((left, right) => compareKeys(keyOf(left), keyOf(right)))
-  const messages = held.slice(Math.max(0, held.length - input.limit))
+  const messages = earlier.slice(Math.max(0, earlier.length - input.limit))
   const oldest = messages[0]
-  return { messages, older: oldest === undefined || held.length === messages.length ? null : cursorOf(keyOf(oldest)) }
+  return { messages, older: oldest === undefined || earlier.length === messages.length ? null : cursorOf(keyOf(oldest)) }
 }

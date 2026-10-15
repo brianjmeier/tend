@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { SessionIdentityAt } from "./handle"
-import { IdentityRevisionMoved, identityRevisionMovedOnWire, isIdentityRevisionMoved, RENAME_ATTEMPTS, renameFrom, wireOfIdentityRevisionMoved, type IdentityChange } from "./identity-revision"
+import { IdentityRevisionMoved, RENAME_ATTEMPTS, renameFrom, type IdentityChange } from "./identity-revision"
 
 const at = (identityRevision: number, displayName: string, refs: SessionIdentityAt["refs"] = []): SessionIdentityAt => ({ identityRevision, displayName, subtitle: null, refs })
 
@@ -41,14 +41,4 @@ test("a change that refuses on the identity the refusal carries stops there with
   }
   await expect(renameFrom(session.rename, at(0, "Builder"), unlessMoved, RENAME_ATTEMPTS)).rejects.toThrow("moved to Theirs")
   expect(session.renames).toHaveLength(1)
-})
-
-test("the refusal crosses the wire whole: its code, message and the identity that stands; anything else is not one", () => {
-  const refused = new IdentityRevisionMoved("s1", 0, at(1, "Theirs", [{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }]))
-  const wire = JSON.parse(JSON.stringify(wireOfIdentityRevisionMoved(refused))) as unknown
-  const decoded = identityRevisionMovedOnWire(refused.code, wire)
-  expect(isIdentityRevisionMoved(decoded)).toBe(true)
-  expect(decoded).toMatchObject({ message: refused.message, sessionId: "s1", expected: 0, current: refused.current })
-  expect(identityRevisionMovedOnWire("transfer-not-held", wire)).toBeUndefined()
-  expect(identityRevisionMovedOnWire(refused.code, { sessionId: "s1", expected: 0, current: { displayName: "x" } })).toBeUndefined()
 })

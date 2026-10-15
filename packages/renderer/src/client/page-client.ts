@@ -1,6 +1,6 @@
 import { decodeConversationReadFailure } from "../../../protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../protocol/src/station-refusals"
-import { identityRevisionMovedOnWire } from "../../../tend/src/identity-revision"
+import { decodeIdentityRevisionMoved } from "../../../protocol/src/identity-revision-wire"
 import { MACHINE_UNAVAILABLE_CODE, TransientFailure } from "../../../protocol/src/connection-state"
 import { STREAM_OBJECT_ACCEPT, isStreamObjectContentType } from "../../../protocol/src/stream-objects"
 import { decodeStreamObjectBytes, STREAM_INPUT_MAX_BYTES } from "../../../protocol/src/stream-objects"
@@ -302,7 +302,7 @@ export const createPageTendClient = (
       } catch {
       }
       if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(message)
-      throw identityRevisionMovedOnWire(code, moved) ?? decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
+      throw decodeIdentityRevisionMoved(code, moved) ?? decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }

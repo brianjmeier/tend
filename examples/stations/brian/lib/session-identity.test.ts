@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 
 import { conversationTestKit } from "tend/testing";
-import { renamedTo, RENAME_ATTEMPTS, renameSession, wearing, type Renaming } from "./session-identity";
+import { RENAME_ATTEMPTS } from "tend";
+import { renamedTo, renameSession, wearing, type Renaming } from "./session-identity";
 
 test("a change that changes nothing renames nothing", async () => {
 	const kit = conversationTestKit();

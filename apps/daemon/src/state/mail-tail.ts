@@ -9,7 +9,7 @@ export const MAIL_TAIL_WITH_REFS: MailTail = { messages: 64, bytes: 128 * 1024 }
 export const MAIL_FORGOTTEN_KEPT = 256
 
 const mailTailOf = (session: SessionRecord): MailTail =>
-  session.refs !== undefined && session.refs.length > 0 ? MAIL_TAIL_WITH_REFS : MAIL_TAIL
+  (session.refs ?? []).length > 0 ? MAIL_TAIL_WITH_REFS : MAIL_TAIL
 
 const bodyBytes = (body: string): number => Buffer.byteLength(body, "utf8")
 

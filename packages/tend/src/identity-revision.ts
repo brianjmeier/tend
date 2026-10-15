@@ -1,4 +1,4 @@
-import type { SessionIdentityAt, SessionRef } from "./handle"
+import type { SessionIdentityAt } from "./handle"
 
 export const IDENTITY_REVISION_MOVED = "identity-revision-moved" as const
 
@@ -46,31 +46,3 @@ export const renameFrom = async (
     await renameFrom(rename, error.current, change, attempts - 1)
   }
 }
-
-/** The refusal's fields as a wire error carries them beside its code and
- *  message. */
-export type IdentityRevisionMovedWire = { sessionId: string; expected: number; current: SessionIdentityAt }
-
-export const wireOfIdentityRevisionMoved = (refused: IdentityRevisionMoved): IdentityRevisionMovedWire =>
-  ({ sessionId: refused.sessionId, expected: refused.expected, current: refused.current })
-
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
-
-const isRevision = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0
-
-const isTarget = (value: unknown): boolean => isObject(value) && typeof value.station === "string" && typeof value.desk === "string"
-
-const isRef = (value: unknown): value is SessionRef =>
-  isObject(value) && typeof value.kind === "string" && typeof value.id === "string" &&
-  (value.url === undefined || typeof value.url === "string") && (value.target === undefined || isTarget(value.target))
-
-const isIdentityAt = (value: unknown): value is SessionIdentityAt =>
-  isObject(value) && isRevision(value.identityRevision) && typeof value.displayName === "string" &&
-  (value.subtitle === null || typeof value.subtitle === "string") && Array.isArray(value.refs) && value.refs.every(isRef)
-
-/** The refusal a wire error names by its code, rebuilt whole from the
- *  fields beside it; undefined for any other code or malformed fields. */
-export const identityRevisionMovedOnWire = (code: unknown, wire: unknown): IdentityRevisionMoved | undefined =>
-  code === IDENTITY_REVISION_MOVED && isObject(wire) && typeof wire.sessionId === "string" && isRevision(wire.expected) && isIdentityAt(wire.current)
-    ? new IdentityRevisionMoved(wire.sessionId, wire.expected, wire.current)
-    : undefined

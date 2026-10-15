@@ -1,8 +1,8 @@
-import type { SessionRef } from "tend";
+import type { IdentityChange, SessionRef } from "tend";
 
 import { quietly } from "../errors";
 import { isLeadRef } from "../lead-ref";
-import { renameSession, type IdentityChange, type Renaming } from "../session-identity";
+import { renameSession, type Renaming } from "../session-identity";
 import { ticketOfRefs, wornOnTicket, type ProjectIndex, type TicketKey } from "./index";
 
 type Worn = { readonly id: string; readonly refs?: readonly SessionRef[] };
