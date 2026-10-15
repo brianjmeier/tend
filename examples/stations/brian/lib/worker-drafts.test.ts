@@ -10,7 +10,7 @@ const draft = (slot: string, sessionId?: string): RosterEntry => ({
 	...(sessionId === undefined ? {} : { sessionId }),
 });
 
-const world = (seed: RosterEntry[]) => {
+const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
 	let entries = seed;
 	const calls: string[] = [];
 	const discardedPending: string[] = [];
@@ -21,6 +21,7 @@ const world = (seed: RosterEntry[]) => {
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
+			transcript: async ({ id }) => ({ items: heard[id] === undefined ? [] : [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready." }] } }, { item: { role: "user", parts: [{ kind: "text", text: heard[id] }] } }] }),
 		},
 	};
 	const drafts = createWorkerDrafts({
@@ -130,4 +131,27 @@ test("a draft shown under the person's first words is a Worker before its entry 
 	await w.drafts.discard(w.tend, ctx, "shown");
 	expect(w.calls).toEqual([]);
 	expect(w.entries().map((entry) => entry.slot)).toEqual(["shown", "quiet"]);
+});
+
+test("a draft spoken to while no station heard it is passed over as a Worker, and the start's reconcile locks it under its first words once", async () => {
+	const w = world([draft("spoken", "sess-spoken"), draft("quiet", "sess-quiet")], { "sess-spoken": "Fix the flaky login test" });
+	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
+	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
+	await w.drafts.rest(w.tend, ctx, "spoken");
+	await w.drafts.discard(w.tend, ctx, "spoken");
+	expect(w.calls).toEqual([]);
+	await w.drafts.lockSpoken(w.tend, ctx);
+	await w.drafts.reap(w.tend, ctx);
+	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
+	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([
+		["spoken", undefined, "Fix the flaky login test"],
+		["quiet", true, "New worker"],
+	]);
+});
+
+test("two prompts heard at once lock the draft once, under the first words", async () => {
+	const w = world([draft("a", "sess-a")]);
+	expect(await Promise.all([w.drafts.lock(w.tend, "sess-a", "Fix the flaky test"), w.drafts.lock(w.tend, "sess-a", "and add a regression")])).toEqual([true, false]);
+	expect(w.calls).toEqual(["rename sess-a worker:a · Fix the flaky test | Fix the flaky test", "show sess-a"]);
+	expect(w.entries()[0]!.goal).toBe("Fix the flaky test");
 });

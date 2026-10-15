@@ -1,8 +1,7 @@
-import { IntakeChoice, Press, type RegionProps, type TendBoardSession } from "tend/kit";
+import { IntakeChoice, Press, type RegionProps } from "tend/kit";
 
 import type { WorkerRegion } from "./controller";
 import type { WorkerLaunchWorkspace } from "./lib/roster-entry";
-import { slotFromDisplayName } from "./lib/worker-identity";
 
 export type DraftWorkspace = { readonly mode: "conversation" } | { readonly mode: "isolated"; readonly repository: string };
 
@@ -27,9 +26,6 @@ export const sessionIdOf = (answer: unknown): string | null => textOf(answer, "s
 export const letDraftGo = (dispatch: RegionProps["dispatch"], slot: string): void => {
 	void dispatch("discardDraft", { slot }).catch(() => {});
 };
-
-export const draftSessionOf = <Session extends Pick<TendBoardSession, "id" | "displayName">>(sessions: readonly Session[], slot: string | null): Session | undefined =>
-	slot === null ? undefined : sessions.find((session) => slotFromDisplayName(session.displayName) === slot);
 
 const FRESH_CLONE = "Fresh clone of main";
 const NO_CHECKOUT = "No checkout";

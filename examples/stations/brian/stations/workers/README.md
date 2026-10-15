@@ -234,7 +234,8 @@ Code through a shell or substitute a detached process after a refusal.
 
 The station (`tend.station.ts` → `station.ts`) is the loop, the arrival,
 `prompted` (the person's first words to a New worker draft name it, show it
-and make it a Worker), the lifecycle hook and the delegation verbs (`delegate`, `done`,
+and make it a Worker; words spoken while the station was not running are
+locked by its first pass), the lifecycle hook and the delegation verbs (`delegate`, `done`,
 `to-prs`, `archive`, the asks,
 the tunnels, the replacement verbs, the monitors), over these
 siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over

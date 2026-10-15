@@ -176,9 +176,7 @@ const useDraftPresence = (dispatch: Dispatch, slot: string | null, shown: boolea
 	latest.current = { dispatch, landed };
 	useEffect(() => {
 		if (slot === null || !shown) return;
-		const before = showings.get(slot) ?? 0;
-		showings.set(slot, before + 1);
-		if (before === 0 && latest.current.landed?.alive === false) void dispatch("reviveDraft", { slot }).catch(() => {});
+		showings.set(slot, (showings.get(slot) ?? 0) + 1);
 		return () => {
 			showings.set(slot, (showings.get(slot) ?? 1) - 1);
 			queueMicrotask(() => {
@@ -189,6 +187,9 @@ const useDraftPresence = (dispatch: Dispatch, slot: string | null, shown: boolea
 			});
 		};
 	}, [slot, shown]);
+	useEffect(() => {
+		if (slot !== null && shown && landed?.alive === false) void dispatch("reviveDraft", { slot }).catch(() => {});
+	}, [slot, shown, landed?.alive]);
 };
 
 export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {

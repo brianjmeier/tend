@@ -1366,6 +1366,25 @@ test("the person's first words in a draft's chat list it under them at once, and
   expect(f.kit.props().some((session) => session.id === lane.id)).toBe(true)
 })
 
+test("a draft spoken to while Workers was not running is locked under its first words by the station's first pass", async () => {
+  const f = await fixture()
+  let launched: Promise<unknown> = Promise.resolve()
+  Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
+  const { slot } = await f.invoke("prestart", { requestId: "draft-unheard", workspace: { mode: "conversation" } }) as { slot: string }
+  await launched
+  const lane = f.kit.conversations.at(-1)!
+  await f.kit.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "queue", recall: "Rewrite the worker prompt" })
+  f.heard.set(lane.id, "Rewrite the worker prompt")
+  const requests = requestTestKit({ stations: ["workers"] })
+  const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
+  const sessions = () => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(session.id === lane.id ? { lastPromptAt: "2026-10-15T20:21:58.183Z" } : {}) }))
+  await f.invoke("restDraft", { slot }, { kind: "user" }, sessions())
+  expect(lane.alive).toBe(true)
+  await f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: sessions(), ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
+  expect(lane.unlisted).toBeUndefined()
+  expect(lane.displayName).toBe(`worker:${slot} · Rewrite the worker prompt`)
+})
+
 test("New worker reopens its accepted unknown model and effort after policy changes; the next new draft takes the new policy", async () => {
   const profile = createWorkersProfile({ ...EXAMPLE_WORKFLOW_SETTINGS, program: "claude-code" }, stationIoFixture().io)
   const f = await fixture(profile)

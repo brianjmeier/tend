@@ -357,6 +357,7 @@ export const createWorkersStation = (
 
 
 	let standing: WorkersProjection | undefined;
+	let hasHeardSpokenDrafts = false;
 	const foldersOrNone = async (): Promise<FolderRecord> => (await quietly(folders.read())) ?? NO_FOLDERS;
 	const regionOf = async (projection: WorkersProjection, ctx: StationProps): Promise<WorkerRegion> => {
 		const open = openAsksOrNone();
@@ -569,6 +570,10 @@ export const createWorkersStation = (
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
+				if (!hasHeardSpokenDrafts) {
+					hasHeardSpokenDrafts = true;
+					await quietly(workerController.drafts.lockSpoken(tend, ctx));
+				}
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
@@ -588,7 +593,8 @@ export const createWorkersStation = (
 		},
 		prompted: {
 			run: async (tend, { session, words }, ctx) => {
-				if (await workerController.drafts.lock(tend, session.id, words)) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
+				if (!ctx.sessions.some((held) => held.id === session.id && held.unlisted === true)) return;
+				if (await workerController.drafts.lock(tend, session.id, words)) await drafted(tend, ctx);
 			},
 		},
 		arrival: {
