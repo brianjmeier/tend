@@ -178,6 +178,14 @@ keeps that from reading as a broken app, so watch it while QA-ing the retry.
 4. Prove parked waits cannot starve ordinary requests at the door with an injected small cap.
 5. Run the folded proofs, then this unit's gates: the full suite, `check-types`, `check-deps`, builds, the device checklist and the rollout runbook.
 
-Blocked decisions: whether an answer that cannot be replayed (an interrupted
-stream) is retried, stopped with what is wrong stated, or both — decide at build
-time against the audit's rule.
+Decided at build time (2026-10-15): the door answers busy before it admits any
+work, so every busy refusal is replayable and the client asks again for every
+request kind — verbs, reads, view bundles, attachments and both streams. The
+retry lives in the page client's one `request` seam: refusals that arrive
+together wait on one pass armed on the injected timers, passes fall 250 ms,
+1 s and 4 s apart (`BUSY_RETRY_MS`), and a door still busy after the third
+answers the caller with the daemon's sentence as a transient failure, so a
+verb that rides out queues on. An interrupted stream is not a busy refusal and
+keeps its own path: the reconnect ladder, unchanged. The rollout runbook, phone
+release and signing policy and the device checklist are in
+`docs/mobile-remote-access-rollout.md`.
