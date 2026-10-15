@@ -1,5 +1,5 @@
 
-import type { Project } from "./lib/inbox"
+import type { Project } from "./lib/projects"
 import { lanes } from "./lanes"
 import { pressed } from "./lib/lanes/lane"
 import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"

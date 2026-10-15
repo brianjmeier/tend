@@ -2,8 +2,8 @@
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { begin, complete, emptyLedger, type Ledger } from "../lib/rules-engine"
 import { EMPTY_MEMORY, type Memory, type Session, type Subject } from "../memory"
-import type { Project } from "../lib/inbox"
-import { countOf, flatten, nodesOf, pageOf, projectsOf } from "../page"
+import { projectsNamed, type Project } from "../lib/projects"
+import { countOf, flatten, nodesOf, pageOf } from "../page"
 import { leadWordOf, NOT_DONE, type BacklogDrawLike, type DrawnRow, type FilterClause } from "../presentation"
 import { routeOf } from "../policy"
 import { stampOf, stampThrough } from "../rules"
@@ -133,7 +133,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
   const filter = world.filter ?? {}
   return {
     rows,
-    projects: projectsOf(rows, projectsKnown(world)),
+    projects: projectsNamed(projectsKnown(world), rows.map((row) => row.project)),
     switches: { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" },
     sources: world.sources ?? ["Linear · THE"],
     filter: {

@@ -14,8 +14,7 @@ import { begin, emptyLedger } from "./lib/rules-engine"
 import { pullsOf } from "./testing/board"
 import { countingLedger } from "./testing/ledger"
 import { DEV, headOf, NOW } from "./testing/world"
-import { rowOf } from "./view"
-import { NO_PROJECTS } from "./lib/inbox"
+import { NO_FILING, rowOf } from "./view"
 import { traceRule } from "./lib/rules-engine/trace"
 
 const TODAY: Code = { factsOf, mergedFactsOf, settle, lanes, remember, presses, emptyMemory, asSeenBy }
@@ -161,7 +160,7 @@ describe("the board's reading of the ledger", () => {
       { number: 5, isApprovalShort: true, remembered: { fix: { state: "running", sessionId: "w-5", heldBy: "w-6" } } },
     ] })
     const { ledger, counted } = countingLedger(begin(emptyLedger(), { route: "pr:1:fix", scope: headOf(1), ids: [`ci:${headOf(1)}`] }).state)
-    for (const pr of prs) rowOf(pr, DEV, { fixing: "on", reviewing: "on" }, Date.parse(NOW), ledger, NO_PROJECTS, () => null, null)
+    for (const pr of prs) rowOf(pr, DEV, { fixing: "on", reviewing: "on" }, Date.parse(NOW), ledger, NO_FILING, null)
     expect(counted.reads).toBe(3 * prs.length)
   })
 })

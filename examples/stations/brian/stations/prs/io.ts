@@ -104,6 +104,8 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			standing: async () => current().ctx.asked.filter((request) => request.to === world.backlogStationId && request.kind === FILE_AND_SPEC).map(ticketRequestOf),
 			forget: async (id) => { await current().tend.requests.forget({ id }); },
 		},
+
+		sessionRefs: async () => new Map(current().ctx.sessions.map((session) => [session.id, session.refs ?? []])),
 		file: {
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }

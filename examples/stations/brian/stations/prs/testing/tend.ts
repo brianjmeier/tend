@@ -400,6 +400,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
       forget: async (id) => { ticketRequests.delete(id) },
     },
+    sessionRefs: async () => new Map(Object.entries(world.refs ?? {})),
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => {

@@ -294,8 +294,8 @@ group by Linear project in Backlog's index order: two or more under the
 project's name, one alone wearing it as its first chip, the rest last.
 `worker-filing.ts` gives each row its ticket — the launch's `ticket` ref, then
 a ticket branch, then the namer's ticket, then the goal (a loose session's
-name) — and the station resolves the project from Backlog's `items.json` as
-it draws. The sidebar shows only what needs you or runs, a project row over
+name) — and `lib/projects` files it as the station draws: by the project ref
+its session wears, else by its ticket in Backlog's `items.json`. The sidebar shows only what needs you or runs, a project row over
 two or more that opens the first, and running or asking sub-Workers after
 their Worker, nested by the session tree; every Worker stays in ⌘K. Folder,
 branch, machine and no grouping are unchanged.

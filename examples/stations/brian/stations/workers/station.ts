@@ -84,7 +84,7 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectIndexOf } from "./lib/inbox";
+import { projectIndexOf } from "./lib/projects";
 import { itemsPath, readItems } from "./lib/published-items";
 import { workersFiled } from "./worker-filing";
 
@@ -367,11 +367,9 @@ export const createWorkersStation = (
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
 		const index = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
-		const rostered = new Set(projection.workers.map((worker) => worker.sessionId));
-		const loose = ctx.sessions.filter((session) => !rostered.has(session.id));
 		return {
 			...projection,
-			...workersFiled(projection.workers, loose, index),
+			...workersFiled(projection.workers, ctx.sessions, index),
 			...(login === undefined ? {} : { login }),
 			monitors: standingMonitors,
 			handoffs: standingHandoffs,

@@ -5,6 +5,7 @@ import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBr
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
+import type { SessionPeerRef } from "tend"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
@@ -26,6 +27,9 @@ export type Io = LaneIo<Report> & {
   backlog: () => Promise<Items>
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
+
+  /** The refs each of the daemon's sessions wears, by session id. */
+  sessionRefs: () => Promise<ReadonlyMap<string, readonly SessionPeerRef[]>>
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>

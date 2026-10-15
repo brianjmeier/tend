@@ -17,7 +17,9 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
 import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME, type TicketIndex } from "./lib/published-items"
-import { NO_PROJECTS, projectIndexOf } from "./lib/inbox"
+import { NO_PROJECTS, projectIndexOf } from "./lib/projects"
+import { launchRequested } from "./lib/delegate-requests"
+import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { specBodyOf } from "./rules"
@@ -666,6 +668,37 @@ test("a builder asked on the old on-disk queue stays on its row through the upgr
   expect(daemon.props("backlog").asked.map((request) => request.id)).toEqual([asked!.id])
 })
 
+
+test("a started ticket files under the project its builder's session wears; an unstarted one under the project its ticket names", async () => {
+  const state = temp("tend-backlog-state-")
+  const daemon = requestTestKit({ stations: ["backlog", "workers"] })
+  let entries: RosterEntry[] = []
+  const listed = [ticket({ id: "THE-1", title: "Emit Deadline events" }), ticket({ id: "THE-2", title: "Read the deadline" })]
+  const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
+  const station = createBacklogStation(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io), { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+    environment: { XDG_STATE_HOME: state },
+    now: () => NOW,
+    entries: async () => entries,
+    workers: { workspacesFor: () => workspaces },
+    tickets: () => ({ name: "Linear · THE", list: async () => listed, read: async (id) => listed.find((candidate) => candidate.id === id)!, search: async () => [], facets: async () => ({ members: [], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], cycles: [] }), index: async () => INDEX, comment: async () => "c1", create: async () => "x", update: async () => {} }),
+  })
+  const kit = conversationTestKit()
+  const draws: BacklogDraw[] = []
+  const tend = { draw: async (draw: BacklogDraw) => { draws.push(draw) }, manage: () => ({ retire: async () => {} }), requests: daemon.handle("backlog"), sessions: kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
+  const ctx = (): ActionProps => ({ machine: "m", id: "backlog", title: "Backlog", sessions: kit.props().map((session) => ({ ...session, machine: "m" })), ...daemon.props("backlog"), fallback: null, signal: new AbortController().signal, caller: { kind: "user" }, checked: null, agentChoice: { kind: "not-requested" } })
+  await station.loop!.run(tend, ctx())
+  await station.actions!.keep!.run(tend, { id: "THE-1" } as never, ctx())
+  await station.actions!.start!.run(tend, { id: "THE-1" } as never, ctx())
+  await station.loop!.run(tend, ctx())
+  await launchRequested({ tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers") } }, async (request) => {
+    entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline", supervisor: null, root: "slot-1", origin: { kind: "station", stationId: "backlog", goal: request.input.goal }, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: [...request.input.refs ?? [], { kind: "project", id: "p0" }] } }]
+    return { slot: "slot-1" }
+  })
+  await station.loop!.run(tend, ctx())
+  const drawn = draws.at(-1)!
+  expect(drawn.rows.map((row) => [row.id, row.project?.name ?? null])).toEqual([["THE-1", "Shipped"], ["THE-2", "Deadlines"]])
+  expect(drawn.projects).toEqual([{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }])
+})
 
 const conversationOf = (f: Awaited<ReturnType<typeof fixture>>, id: string) => f.kit.conversations.find((conversation) => conversation.id === id)!
 

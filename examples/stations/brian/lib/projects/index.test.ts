@@ -1,0 +1,166 @@
+import { describe, expect, test } from "bun:test";
+
+import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
+import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf } from "./index";
+
+const indexed: Items = {
+	source: "Linear · ENG",
+	publishedAt: 0,
+	items: [],
+	index: {
+		prefixes: ["THE"],
+		projects: [{ id: "p-namer", name: "Worker namer" }, { id: "p-inbox", name: "Inbox" }],
+		tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-2", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }, { key: "THE-4", project: "p-inbox" }],
+	},
+};
+
+const NAMER = { id: "p-namer", name: "Worker namer" };
+const INBOX = { id: "p-inbox", name: "Inbox" };
+
+describe("ticketKeyOf", () => {
+	test("matches only the index's prefixes", () => {
+		expect(ticketKeyOf(["THE"], "Bump UTF-8 handling", "Use GPT-5 for SHA-256 checks")).toBeNull();
+		expect(ticketKeyOf(["THE"], "the UTF-8 branch", "gpt-5", "sha-256")).toBeNull();
+	});
+
+	test("finds a Linear branch's key, upper-cased", () => {
+		expect(ticketKeyOf(["THE"], "brian/the-4932-namer-finds-the-ticket")).toBe("THE-4932");
+		expect(ticketKeyOf(["the"], "the-4932")).toBe("THE-4932");
+	});
+
+	test("takes the first text that names a ticket", () => {
+		expect(ticketKeyOf(["THE"], null, "main", undefined, "THE-12 Namer finds the ticket", "THE-13")).toBe("THE-12");
+	});
+
+	test("no prefixes, no match", () => {
+		expect(ticketKeyOf([], "brian/the-4932-namer", "THE-4932")).toBeNull();
+		expect(ticketKeyOf([" "], "THE-4932")).toBeNull();
+	});
+});
+
+describe("projectIndexOf", () => {
+	test("the published index resolves keys to projects in its order", () => {
+		const index = projectIndexOf(indexed);
+		expect(index.prefixes).toEqual(["THE"]);
+		expect(index.projects.map((project) => project.name)).toEqual(["Worker namer", "Inbox"]);
+		expect(index.projectOf("the-3")).toEqual({ id: "p-inbox", name: "Inbox" });
+		expect(index.projectOf("THE-99")).toBeNull();
+	});
+
+	test("survives publishing", () => {
+		const read = decodeItems(JSON.parse(JSON.stringify(encodeItems(indexed))));
+		expect(projectIndexOf(read).projectOf("THE-1")?.name).toBe("Worker namer");
+	});
+
+	test("without an index the project items resolve what the filter lists", () => {
+		const index = projectIndexOf({
+			source: "Linear · ENG",
+			publishedAt: 0,
+			items: [
+				{ kind: "ticket", id: "OPS-7", key: "OPS-7", title: "Rotate keys", isDone: false, url: "", repository: "" },
+				{ kind: "project", id: "p-day", key: "", title: "Day", isDone: false, url: "", repository: "", tickets: [{ id: "THE-1", key: "THE-1", title: "Agree the scope", isDone: true }] },
+			],
+		});
+		expect(index.prefixes).toEqual(["OPS", "THE"]);
+		expect(index.projectOf("THE-1")?.name).toBe("Day");
+		expect(index.projectOf("OPS-7")).toBeNull();
+	});
+
+	test("nothing published is no projects", () => {
+		const index = projectIndexOf(NO_ITEMS);
+		expect(index.prefixes).toEqual([]);
+		expect(ticketKeyOf(index.prefixes, "brian/the-1-scope")).toBeNull();
+	});
+});
+
+describe("builtTicketsOf", () => {
+	const built: Items = {
+		source: "Linear · ENG",
+		publishedAt: 0,
+		items: [
+			{ kind: "ticket", id: "the-5", key: "the-5", title: "Namer", isDone: false, url: "", repository: "monorepo", prs: [212, 215] },
+			{ kind: "ticket", id: "THE-6", key: "THE-6", title: "Elsewhere", isDone: false, url: "", repository: "tend", prs: [300] },
+			{ kind: "ticket", id: "THE-7", key: "THE-7", title: "Nowhere", isDone: false, url: "", repository: "", prs: [400] },
+		],
+	};
+
+	test("names the ticket whose builder opened the PR in that repository, upper-cased", () => {
+		const ticketOf = builtTicketsOf(built, "monorepo");
+		expect(ticketOf(212)).toBe("THE-5");
+		expect(ticketOf(215)).toBe("THE-5");
+		expect(ticketOf(300)).toBeNull();
+		expect(ticketOf(400)).toBeNull();
+	});
+
+	test("survives publishing; nothing published names nothing", () => {
+		expect(builtTicketsOf(decodeItems(JSON.parse(JSON.stringify(encodeItems(built)))), "tend")(300)).toBe("THE-6");
+		expect(builtTicketsOf(NO_ITEMS, "monorepo")(212)).toBeNull();
+		expect(builtTicketsOf(built, "")(400)).toBeNull();
+	});
+});
+
+describe("projectRefOf", () => {
+	test("a ticket the index knows names its project and opens the project's desk on Backlog", () => {
+		expect(projectRefOf(projectIndexOf(indexed), "the-3", "backlog-brian")).toEqual({ kind: "project", id: "p-inbox", target: { station: "backlog-brian", desk: "project:p-inbox" } });
+	});
+
+	test("a ticket the index does not know has no project ref", () => {
+		expect(projectRefOf(projectIndexOf(indexed), "THE-99", "backlog")).toBeNull();
+		expect(projectRefOf(NO_PROJECTS, "THE-1", "backlog")).toBeNull();
+	});
+
+	test("a session wearing the ref reads it back as it wears it", () => {
+		const ref = projectRefOf(projectIndexOf(indexed), "THE-1", "backlog")!;
+		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }, ref])).toEqual(ref);
+		expect(projectOfSession([{ kind: "ticket", id: "THE-1" }])).toBeNull();
+	});
+});
+
+describe("projectFiled", () => {
+	const index = projectIndexOf(indexed);
+
+	test("a row with only a ticket files by the index", () => {
+		expect(projectFiled(index, { refs: [], ticket: "THE-1" })).toEqual(NAMER);
+		expect(projectFiled(index, { refs: [{ kind: "ticket", id: "THE-3" }], ticket: "THE-3" })).toEqual(INBOX);
+		expect(projectFiled(index, { refs: [], ticket: "THE-99" })).toBeNull();
+		expect(projectFiled(index, { refs: [], ticket: null })).toBeNull();
+	});
+
+	test("a session's project ref wins over its ticket, and files a row that has no ticket", () => {
+		expect(projectFiled(index, { refs: [{ kind: "project", id: "p-inbox" }], ticket: "THE-1" })).toEqual(INBOX);
+		expect(projectFiled(index, { refs: [{ kind: "project", id: "p-namer" }], ticket: null })).toEqual(NAMER);
+	});
+
+	test("a ref the index cannot name falls back to the ticket", () => {
+		expect(projectFiled(index, { refs: [{ kind: "project", id: "p-gone" }], ticket: "THE-3" })).toEqual(INBOX);
+		expect(projectFiled(NO_PROJECTS, { refs: [{ kind: "project", id: "p-inbox" }], ticket: "THE-3" })).toBeNull();
+	});
+
+	test("a source that names each ticket's project files by it, and names a project it lists or a ticket carries", () => {
+		const shipped = { id: "p-shipped", name: "Shipped" };
+		const source = projectIndexOfTickets([INBOX], [["THE-7", shipped]]);
+		expect(projectFiled(source, { refs: [], ticket: "the-7" })).toEqual(shipped);
+		expect(projectFiled(source, { refs: [{ kind: "project", id: "p-inbox" }], ticket: "THE-7" })).toEqual(INBOX);
+		expect(projectFiled(source, { refs: [{ kind: "project", id: "p-shipped" }], ticket: null })).toEqual(shipped);
+	});
+});
+
+describe("projectsNamed", () => {
+	test("the ordered projects some row files under, in their order", () => {
+		expect(projectsNamed([NAMER, INBOX, { id: "p-quiet", name: "Quiet" }], [INBOX, null, NAMER, INBOX])).toEqual([NAMER, INBOX]);
+	});
+});
+
+describe("projectCellsOf", () => {
+	test("one cell per project in order, an unlisted project after them, the project-less last; headed only at two rows", () => {
+		const shipped = { id: "p-shipped", name: "Shipped" };
+		const rows = [["a", null], ["b", INBOX], ["c", shipped], ["d", NAMER], ["e", INBOX]] as const;
+		const cells = projectCellsOf(rows, ([, project]) => project, [NAMER, INBOX]);
+		expect(cells.map((cell) => [cell.project?.name ?? null, cell.headed, cell.rows.map(([id]) => id)])).toEqual([
+			["Worker namer", false, ["d"]],
+			["Inbox", true, ["b", "e"]],
+			["Shipped", false, ["c"]],
+			[null, false, ["a"]],
+		]);
+	});
+});

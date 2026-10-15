@@ -1,7 +1,8 @@
 
 import type { StationPresenter, StationSearchVerb } from "tend/kit"
 
-import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
+import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
+import type { Project } from "./lib/projects"
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import { attentionOf, pageOf, rowsOfPage, type Node } from "./page"
 import { prFilterKey, prSearchCatalog, type PrSearchRecord } from "./pr-filters"

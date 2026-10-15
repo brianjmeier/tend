@@ -129,9 +129,10 @@ ticket keys on every draw (`prs/store.ts` `projectsOf`, `prs/page.ts`,
 
 - **The index:** ticket key → project, read from Backlog's published items
   (moved from `lib/inbox.ts`).
-- **The ref:** `projectRefOf(index, ticketKey)` →
-  `{ kind: "project", id, url, target: { station: "backlog", desk: <project desk> } }`,
-  and `projectOfSession(session)` reading it back.
+- **The ref:** `projectRefOf(index, ticketKey, backlogStation)` →
+  `{ kind: "project", id, target: { station: backlogStation, desk: "project:<id>" } }`,
+  and `projectOfSession(refs)` reading it back. No `url` yet: Backlog's
+  index carries no project URL.
 - **Filing:** rows into project cells — by the session's project ref when the
   row has a session, by the index when it has only a ticket key (a PR nobody
   works, an unstarted ticket).
@@ -171,6 +172,12 @@ comment is there when he next starts it.
 ## 4. The project desk (Backlog)
 
 One desk per project, the target of the project chip:
+
+- **Desk id:** `project:<Linear project id>` (`projectDeskOf` in
+  `lib/projects`), the same spelling as the sidebar's project row. Ticket
+  desks are ticket keys and the filter desks start `filters`, so it cannot
+  collide. The chip's target is `{ station: <Backlog's station id>, desk }`;
+  the station id is the profile's, so `projectRefOf` takes it.
 
 - **Work:** the project's tickets, its live Workers and its PRs, each grouped
   through `lib/projects`, each opening its own desk.

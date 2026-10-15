@@ -7,7 +7,9 @@ import { fixLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./l
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { listOf } from "./lib/text"
-import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
+
+import type { SessionPeerRef } from "tend"
+import { NO_PROJECTS, projectFiled, ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/projects"
 import { pick, pickAll } from "./lib/rules-engine/rules"
 import { isUnresolvedEffect, isWaitingForMemory } from "./lib/lanes/memory"
 import { engineFor, trace, type Table, type Branch, type Check, type Ledger, type ObligationEvaluation, type Rule, type Shown } from "./lib/rules-engine"
@@ -477,9 +479,20 @@ export type PrsDraw = {
   unreadable: string | null
 }
 
-export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, index: ProjectIndex, builtTicketOf: (number: number) => TicketKey | null, departure: Departure | null): Row => {
+/** What files a PR under a project: Backlog's index, the ticket its builder
+ *  opened it for, and the refs its sessions wear. */
+export type PrFiling = {
+  readonly index: ProjectIndex
+  readonly builtTicketOf: (number: number) => TicketKey | null
+  readonly refsOf: (sessionId: string) => readonly SessionPeerRef[]
+}
+
+export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, refsOf: () => [] }
+
+export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, filing: PrFiling, departure: Departure | null): Row => {
   const { gh, memory } = bare
-  const ticket = ticketKeyOf(index.prefixes, gh.headRef, gh.title) ?? builtTicketOf(gh.number)
+  const ticket = ticketKeyOf(filing.index.prefixes, gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
+  const refs = Object.values(memory.sessions).flatMap((session) => (session === undefined ? [] : filing.refsOf(session.id)))
   const facts = factsOfRow(bare, me, switches, ledger)
   const { pr, fix, review } = facts
   const reviewing = underMode(bare, switches.reviewing)
@@ -495,7 +508,7 @@ export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: nu
   const canVerifyOutcome = uncertain.length === 1 && uncertain[0]?.lane === "review"
   const row: Undecided = {
     number: gh.number, title: gh.title, url: gh.url, author: gh.author, head: gh.head, branch: gh.headRef, base: gh.baseRef,
-    ticket, project: ticket === null ? null : index.projectOf(ticket),
+    ticket, project: projectFiled(filing.index, { refs, ticket }),
     isMine: mine, isDraft: gh.isDraft, isMuted: isMuted(pr), isStopping: isStopping(memory), isLanding: isLanding(gh), landing: memory.landing,
     pending: memory.pending, waits: waitsOf(pr, me), actionError: memory.actionError ?? (canVerifyOutcome ? "This review may already be on GitHub. Verify outcome before trying again." : null), canVerifyOutcome,
     waitingHours: (now - gh.openedAt) / HOUR_MS,

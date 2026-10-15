@@ -571,7 +571,7 @@ describe("topRowsOf", () => {
 		const inbox = { id: "p-inbox", name: "Inbox" };
 		const sessions = [session("filed"), session("bare"), session("loose")];
 		const workers = [worker("w-filed", "filed"), worker("w-bare", "bare")];
-		const filed = { "w-filed": { ticket: "THE-1", project: inbox }, "session:loose": { ticket: "THE-9" } };
+		const filed = { "w-filed": { ticket: "THE-1", project: inbox }, "session:loose": { ticket: "THE-9", project: null } };
 		const rows = topRowsOf(screenOf(workers, sessions), workers, sessions, {}, NOW, null, [], filed);
 		expect(rows.map((each) => [each.slot, each.ticket, each.project])).toEqual([
 			["w-filed", "THE-1", inbox],

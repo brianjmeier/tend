@@ -1549,6 +1549,27 @@ test("the draw files each Worker under the ticket and project Backlog's index kn
   expect(draw.projects).toEqual([{ id: "p-namer", name: "Namer" }, inbox])
 })
 
+test("a Worker whose session wears a project ref files under that project, over its ticket's; a loose session wearing one files under it with no ticket", async () => {
+  const f = await fixture()
+  await f.roster.mutate((entries) => ({
+    entries: entries.map((entry): RosterEntry => entry.slot === "iso" ? { ...entry, recipe: { workspace: { mode: "isolated" }, refs: [{ kind: "ticket", id: "THE-1" }] } } : entry),
+    result: undefined,
+  }))
+  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "project", id: "p-namer" }] })
+  await f.kit.sessions.rename(f.unrostered.id, { displayName: "Nobody's", refs: [{ kind: "project", id: "p-inbox" }] })
+  await publishItems(itemsPath(environment, "backlog"), {
+    source: "Linear · ENG",
+    publishedAt: START,
+    items: [],
+    index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "THE-1", project: "p-inbox" }] },
+  })
+  const { draw } = await requestPass(f, requestTestKit({ stations: ["workers"] }))
+  const namer = { id: "p-namer", name: "Namer" }
+  const inbox = { id: "p-inbox", name: "Inbox" }
+  expect(draw.filed).toEqual({ iso: { ticket: "THE-1", project: namer }, [`session:${f.unrostered.id}`]: { ticket: null, project: inbox } })
+  expect(draw.projects).toEqual([namer, inbox])
+})
+
 const requestPass = async (f: Awaited<ReturnType<typeof fixture>>, requests: RequestTestKit, station = f.station) => {
   const draws: WorkerRegion[] = []
   const tend = { ...f.tend, draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>

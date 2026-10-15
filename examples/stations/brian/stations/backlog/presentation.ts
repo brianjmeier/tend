@@ -3,7 +3,8 @@ import type { ContextMenuAction, StationPresenter, StationSearchRow, StationSear
 
 import { clockOf, DAYS_FROM_HOURS } from "./lib/text"
 import type { Mode, SwitchName, WornRef } from "./memory"
-import { navigationOf, type NavigationRow, type NavigationRowSeed, type Project } from "./lib/inbox"
+import { navigationOf, type NavigationRow, type NavigationRowSeed } from "./lib/inbox"
+import type { Project } from "./lib/projects"
 import { attentionOf, countOf, flatten, inboxOfPage, nodesOf, pageOf, type Node } from "./page"
 import { OPEN_STATUSES, type Priority, type Status } from "./sources/contract"
 import type { DeskFacts, Plate, Press, Row } from "./view"

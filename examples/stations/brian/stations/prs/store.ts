@@ -1,8 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, NO_PROJECTS, projectIndexOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
-import { projectsOf as projectsNamedBy } from "./page"
+import { builtTicketsOf, projectIndexOf, projectsNamed, type Project } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
@@ -17,7 +16,7 @@ import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { explainRow, rowOf, type Row } from "./view"
+import { explainRow, NO_FILING, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
@@ -256,8 +255,7 @@ export type Store = ReturnType<typeof makeStore>
 export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
-  let index: ProjectIndex = NO_PROJECTS
-  let builtTicketOf = (_number: number): TicketKey | null => null
+  let filing: PrFiling = NO_FILING
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
@@ -625,14 +623,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const rows = (): Row[] => {
     const { switches } = core.read()
     const now = io.now()
-    return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, index, builtTicketOf, departures.get(pr.gh.number) ?? null))
+    return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
-  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamedBy(rows, index)
+  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows.map((row) => row.project))
   const tick = async () => {
     await reconcileSelfReviews()
     const published = await io.backlog()
-    index = projectIndexOf(published)
-    builtTicketOf = builtTicketsOf(published, io.settings.workspaceRepo)
+    const refs = await io.sessionRefs()
+    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refsOf: (sessionId) => refs.get(sessionId) ?? [] }
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }

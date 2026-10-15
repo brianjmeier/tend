@@ -1,8 +1,10 @@
-import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox";
+import type { SessionPeerRef } from "tend";
+
+import { projectFiled, projectsNamed, ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/projects";
 import type { WorkerSummary } from "./lib/worker-delegation";
 import { looseSlot } from "./view-model-rows";
 
-export type WorkerFiling = { readonly ticket: TicketKey; readonly project?: Project };
+export type WorkerFiling = { readonly ticket: TicketKey | null; readonly project: Project | null };
 
 export type WorkersFiled = {
 	/** By row slot: a Worker's slot, a loose session's `session:<id>`. */
@@ -12,7 +14,8 @@ export type WorkersFiled = {
 };
 
 type Ticketed = Pick<WorkerSummary, "launchTicket" | "workspace" | "ticket" | "goal">;
-type Filable = Ticketed & Pick<WorkerSummary, "slot">;
+type Filable = Ticketed & Pick<WorkerSummary, "slot" | "sessionId">;
+type FiledSession = { readonly id: string; readonly displayName?: string; readonly refs?: readonly SessionPeerRef[] };
 
 const branchOf = (workspace: WorkerSummary["workspace"]): string | null =>
 	workspace !== undefined && "branch" in workspace ? workspace.branch : null;
@@ -25,23 +28,22 @@ export const workerTicketOf = (prefixes: readonly string[], worker: Ticketed): T
 	worker.ticket?.toUpperCase() ??
 	ticketKeyOf(prefixes, worker.goal);
 
-/** Loose sessions have no roster entry: their name is all they say. */
-export const workersFiled = (
-	workers: readonly Filable[],
-	loose: readonly { readonly id: string; readonly displayName?: string }[],
-	index: ProjectIndex,
-): WorkersFiled => {
-	const tickets: [string, TicketKey | null][] = [
-		...workers.map((worker): [string, TicketKey | null] => [worker.slot, workerTicketOf(index.prefixes, worker)]),
-		...loose.map((session): [string, TicketKey | null] => [looseSlot(session.id), ticketKeyOf(index.prefixes, session.displayName)]),
+/** Every session on the station files by the project ref it wears, else by
+ *  its ticket: a Worker's from its roster entry, a loose session's from its
+ *  name, which is all it says. */
+export const workersFiled = (workers: readonly Filable[], sessions: readonly FiledSession[], index: ProjectIndex): WorkersFiled => {
+	const byId = new Map(sessions.map((session) => [session.id, session]));
+	const refsOf = (sessionId: string | null | undefined) => (sessionId === null || sessionId === undefined ? [] : byId.get(sessionId)?.refs ?? []);
+	const rostered = new Set(workers.map((worker) => worker.sessionId));
+	const facts = [
+		...workers.map((worker) => ({ slot: worker.slot, refs: refsOf(worker.sessionId), ticket: workerTicketOf(index.prefixes, worker) })),
+		...sessions.filter((session) => !rostered.has(session.id)).map((session) => ({ slot: looseSlot(session.id), refs: session.refs ?? [], ticket: ticketKeyOf(index.prefixes, session.displayName) })),
 	];
-	const filed: Record<string, WorkerFiling> = {};
-	const named = new Set<string>();
-	for (const [slot, ticket] of tickets) {
-		if (ticket === null) continue;
-		const project = index.projectOf(ticket);
-		filed[slot] = project === null ? { ticket } : { ticket, project };
-		if (project !== null) named.add(project.id);
-	}
-	return { filed, projects: index.projects.filter((project) => named.has(project.id)) };
+	const filed = facts
+		.map(({ slot, refs, ticket }) => ({ slot, filing: { ticket, project: projectFiled(index, { refs, ticket }) } }))
+		.filter(({ filing }) => filing.ticket !== null || filing.project !== null);
+	return {
+		filed: Object.fromEntries(filed.map(({ slot, filing }) => [slot, filing])),
+		projects: projectsNamed(index.projects, filed.map(({ filing }) => filing.project)),
+	};
 };

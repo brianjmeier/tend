@@ -6,7 +6,7 @@ import { countOf as countOfTree } from "./lib/lanes/tree";
 import { attentionOf, type Node } from "./page";
 import { prFilterKey } from "./pr-filters";
 import { PrAuthor, ProjectChip } from "./PrFilters";
-import type { Project } from "./lib/inbox";
+import type { Project } from "./lib/projects";
 import { plateFactOf, prAge } from "./presentation";
 import { GATE_LABEL, leadOf } from "./view-presentation";
 import type { Gate, GateId, Row, Tone } from "./view";

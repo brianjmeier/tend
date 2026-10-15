@@ -237,7 +237,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   (inside Now: In review first, then priority bands Urgent → None, then
   the longest unchanged first; elsewhere bands then age). Inside a plate and
   its attention, tickets of one project share a cell in the projects' order,
-  headed at two or more. A sub-issue nests under its parent only when both
+  headed at two or more (`lib/projects`): a started ticket files by the
+  project ref its builder wears, else by the project its ticket names. A sub-issue nests under its parent only when both
   share a plate, and the tree files by its most urgent member.
   `inboxOfPage` is every plate's trees as one inbox, plates in order, for the
   sidebar. `PLATE_OF_STATUS` lives here, not in

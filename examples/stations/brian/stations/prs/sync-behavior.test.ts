@@ -57,6 +57,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -90,6 +91,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -115,6 +117,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
@@ -190,6 +193,23 @@ test("a PR on a bare branch files under the ticket whose builder opened it, in t
     { project: "Inbox", headed: false, prs: [2] },
     { project: null, headed: false, prs: [3] },
   ])
+})
+
+test("a PR whose session wears a project ref files under that project, over its branch's ticket; a PR nobody works files by its ticket", async () => {
+  const index = { prefixes: ["THE"], projects: [{ id: "namer", name: "Worker namer" }, { id: "inbox", name: "Inbox" }], tickets: [{ key: "THE-4932", project: "namer" }, { key: "THE-80", project: "inbox" }] }
+  const world: World = {
+    backlog: { source: "backlog", publishedAt: 0, items: [], index },
+    refs: { "fixer-1": [{ kind: "ticket", id: "THE-4932" }, { kind: "project", id: "inbox" }], "fixer-3": [{ kind: "project", id: "inbox" }] },
+    prs: [
+      { number: 1, author: ME, branch: "brian/the-4932-namer", remembered: { session: { id: "fixer-1", state: "resting", role: "fix" } } },
+      { number: 2, author: ME, branch: "brian/the-4932-stamp" },
+      { number: 3, author: ME, branch: "frontline-c3d4", remembered: { session: { id: "fixer-3", state: "resting", role: "fix" } } },
+    ],
+  }
+  const tend = await tendOf(world)
+  await tend.tick()
+  const projectOf = new Map(Object.values(tend.cells()).flat().flatMap((cell) => cell.prs.map((pr) => [pr, cell.project] as const)))
+  expect([1, 2, 3].map((pr) => projectOf.get(pr))).toEqual(["Inbox", "Worker namer", "Inbox"])
 })
 
 test("the explain action takes only a PR and returns current work and opening moves without writes", async () => {

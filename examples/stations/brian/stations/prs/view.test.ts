@@ -1,13 +1,12 @@
 import { expect, test } from "bun:test"
-import { explainRow, rowOf, SITUATIONS } from "./view"
+import { explainRow, NO_FILING, rowOf, SITUATIONS } from "./view"
 import { emptyLedger, engineFor, type Ledger } from "./lib/rules-engine"
-import { NO_PROJECTS } from "./lib/inbox"
 import { DEV, NOW, headOf } from "./testing/world"
 import { pullsOf } from "./testing/board"
 
 import type { PullRequest, Switches } from "./memory"
 const switches: Switches = { fixing: "off", reviewing: "off" }
-const render = (pr: PullRequest, ledger: Ledger) => rowOf(pr, DEV, switches, Date.parse(NOW), ledger, NO_PROJECTS, () => null, null)
+const render = (pr: PullRequest, ledger: Ledger) => rowOf(pr, DEV, switches, Date.parse(NOW), ledger, NO_FILING, null)
 
 test("an additional Facts-rooted row check explains its values without separate root registration", () => {
   const engine = engineFor<Parameters<typeof SITUATIONS.otherwise.value>[0]>()
@@ -48,7 +47,7 @@ test("a later PR reviewed here says the verdict even when the usual headline is 
 test("a reviewed head with a new ask keeps its queued headline while review work remains owed", () => {
   const [pr] = pullsOf({ now: NOW, prs: [{ number: 3802, myReviewAt: headOf(3802), rereviewAsks: [{ id: "again", at: Date.parse(NOW) }] }] })
   const modes: Switches = { fixing: "off", reviewing: "on" }
-  expect(rowOf(pr!, DEV, modes, Date.parse(NOW), emptyLedger(), NO_PROJECTS, () => null, null)).toMatchObject({ plate: "later", headline: "automatic review queued", headlineTone: "none" })
+  expect(rowOf(pr!, DEV, modes, Date.parse(NOW), emptyLedger(), NO_FILING, null)).toMatchObject({ plate: "later", headline: "automatic review queued", headlineTone: "none" })
 })
 
 test("the PR explanation carries the board row and actual PR-root and Facts-root read values", () => {

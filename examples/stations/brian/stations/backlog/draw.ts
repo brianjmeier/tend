@@ -4,7 +4,7 @@ import { choicesOf, clauseDrawn, type Filters } from "./filters"
 import { wordsOf, type Ask } from "./lib/asks"
 import { isSameRef } from "./lib/lanes/memory"
 import type { WornRef } from "./memory"
-import { projectsOf } from "./page"
+import { projectFiled, projectIndexOfTickets, projectsNamed } from "./lib/projects"
 import type { BacklogDrawLike, DrawnRow } from "./presentation"
 import type { Facets } from "./sources/contract"
 import type { Store } from "./store"
@@ -35,12 +35,17 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
   const { filters, facets, now } = world
   const state = standing.read()
   const known = facets?.projects ?? []
-  const rows = standing.rows()
+  const read = standing.rows()
+  const index = projectIndexOfTickets(known, read.flatMap((row) => (row.project === null ? [] : [[row.id, row.project] as const])))
+  const rows = read.map((row) => {
+    const refs = wornOnce([...row.refs, ...world.refsOf(row.sessions.start?.id ?? null)])
+    return { ...row, refs, project: projectFiled(index, { refs, ticket: row.id }) }
+  })
   const selected = filters.selected()
   const saved = filters.saved()
   return {
-    rows: rows.map((row) => ({ ...row, refs: wornOnce([...row.refs, ...world.refsOf(row.sessions.start?.id ?? null)]), ask: rowAskOf(world.asks, row), wait: rowWaitOf(world.asks, row) })),
-    projects: projectsOf(rows, known),
+    rows: rows.map((row) => ({ ...row, ask: rowAskOf(world.asks, row), wait: rowWaitOf(world.asks, row) })),
+    projects: projectsNamed(known, rows.map((row) => row.project)),
     switches: state.switches,
     sources: [standing.io.tickets.name],
     filter: {

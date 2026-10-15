@@ -353,8 +353,9 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   each tick the store reads Backlog's published index (`items.json`), the
   row's ticket is the first key among the index's prefixes in its branch,
   then its title, then the listed ticket whose builder Backlog says opened
-  the PR in PRs' workspace repository (a ticket item's `prs`), and the draw
-  carries the projects its rows name. Two or
+  the PR in PRs' workspace repository (a ticket item's `prs`); a project ref
+  one of its sessions wears wins over the ticket's (`lib/projects`), and the
+  draw carries the projects its rows name. Two or
   more rows of one project stand under its name; a lone row wears the
   project as a leading chip that opens the project filter; rows with no
   ticket, or one the index does not know, file last with neither. With
