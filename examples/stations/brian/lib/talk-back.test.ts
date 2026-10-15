@@ -123,7 +123,7 @@ test("mail from the person or a station asks for no reply", async () => {
   d.shows("sess-worker", 9, [{ role: "agent", text: "Done." }])
   await d.pass()
   await d.pass()
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
 })
 
 test("two agents mailing each other each hear the other once, and the replies never loop", async () => {
@@ -137,7 +137,7 @@ test("two agents mailing each other each hear the other once, and the replies ne
   for (let round = 0; round < 4; round += 1) await d.pass()
   expect(d.toward("sess-a")).toHaveLength(1)
   expect(d.toward("sess-b")).toHaveLength(1)
-  expect(d.read().map((entry) => entry.relay)).toEqual([undefined, undefined])
+  expect(d.read().map((entry) => entry.owed)).toEqual([undefined, undefined])
 })
 
 test("a talk-back reply that reaches a Worker as an agent's mail still asks for no reply", async () => {
@@ -147,7 +147,7 @@ test("a talk-back reply that reaches a Worker as an agent's mail still asks for 
   d.session("sess-a", "idle", 3)
   d.shows("sess-a", 3, [{ role: "agent", text: "Noted." }])
   await d.pass()
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
 })
 
 test("a supervisor's mail to its background Worker is answered by the completion notice, not by talk-back", async () => {
@@ -156,7 +156,7 @@ test("a supervisor's mail to its background Worker is answered by the completion
   d.mail("sess-sub", { kind: "agent", sessionId: "sess-boss" }, "Also check the docs.")
   d.session("sess-sub", "idle", 3)
   await d.pass()
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
 })
 
 test("a Worker archived before it answered still tells the agent, without an older reply", async () => {
@@ -196,7 +196,7 @@ test("a background Worker's report to the Worker that delegated it asks for no r
   d.shows("sess-boss", 7, [deliveryOf("sub", report, "Tests are green."), { role: "agent", text: "Clearing my settled children." }])
   await d.pass()
   expect(d.toward("sess-sub")).toEqual([])
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
 })
 
 test("an agent off this station's board hears no Worker's reply: talk-back never reads a transcript out to a stranger", async () => {
@@ -206,7 +206,7 @@ test("an agent off this station's board hears no Worker's reply: talk-back never
   d.shows("sess-worker", 5, [deliveryOf("elsewhere", mail, "What did Brian ask you?"), { role: "agent", text: "Private plans." }])
   expect(await d.pass()).toEqual([])
   expect(d.toward("sess-elsewhere")).toEqual([])
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
 })
 
 test("a sender that left the board before the Worker answered is let go, not retried on every pass", async () => {
@@ -220,5 +220,26 @@ test("a sender that left the board before the Worker answered is let go, not ret
   d.shows("sess-worker", 8, [deliveryOf("asker", mail, "Status?"), { role: "agent", text: "Green." }])
   expect(await d.pass()).toEqual([])
   expect(await d.pass()).toEqual([])
-  expect(d.read()[0]!.relay).toBeUndefined()
+  expect(d.read()[0]!.owed).toBeUndefined()
+})
+
+test("every agent that mailed the Worker since its last reply hears that reply, each exactly once", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker"), workerEntry("a", "sess-a"), workerEntry("b", "sess-b")])
+  d.session("sess-a", "idle", 1)
+  d.session("sess-b", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const fromA = d.mail("sess-worker", { kind: "agent", sessionId: "sess-a" }, "Which API did you pick?")
+  await d.pass()
+  const fromB = d.mail("sess-worker", { kind: "agent", sessionId: "sess-b" }, "Are the migrations in?")
+  d.session("sess-worker", "running", 6)
+  await d.pass()
+  d.session("sess-worker", "idle", 9)
+  d.shows("sess-worker", 9, [deliveryOf("a", fromA, "Which API did you pick?"), deliveryOf("b", fromB, "Are the migrations in?"), { role: "agent", text: "The v2 API; migrations are in." }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-a")).toHaveLength(1)
+  expect(d.toward("sess-b")).toHaveLength(1)
+  expect(d.toward("sess-a")[0]!.body).toContain("The v2 API; migrations are in.")
+  expect(d.toward("sess-b")[0]!.body).toContain("The v2 API; migrations are in.")
+  expect(d.read()[0]!.owed).toBeUndefined()
 })

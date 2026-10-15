@@ -74,10 +74,11 @@ export type RosterEntry = {
 	/** How far talk-back has read this Worker: the input revision it last
 	 *  saw on the board, and the mailbox revision it read up to then. */
 	heard?: { input: number; mail: number };
-	/** The newest agent mail this Worker owes a reply to: its sender, its
-	 *  mailbox revision, and the Worker's conversation revision when it was
-	 *  heard. Cleared once the reply is carried back. */
-	relay?: { from: string; mail: number; revision: number; at: string };
+	/** Every agent that mailed this Worker since its last reply, once each:
+	 *  the sender, its newest message, and the Worker's conversation revision
+	 *  when that message was heard. A sender leaves the list once its reply
+	 *  is carried back. */
+	owed?: ReadonlyArray<{ from: string; mail: number; revision: number; at: string }>;
 	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
 	/** Why this Worker's archive did not land, and when. */
 	leavingFailure?: { at: string; message: string };

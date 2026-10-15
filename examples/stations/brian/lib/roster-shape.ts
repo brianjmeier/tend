@@ -238,7 +238,7 @@ const exactHeard = (value: unknown): NonNullable<RosterEntry["heard"]> => {
 	return { input: count(heard.input), mail: count(heard.mail) };
 };
 
-const exactRelay = (value: unknown): NonNullable<RosterEntry["relay"]> => {
+const exactRelay = (value: unknown): NonNullable<RosterEntry["owed"]>[number] => {
 	const relay = exactly(value, ["from", "mail", "revision", "at"], []);
 	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), at: text(relay.at) };
 };
@@ -288,6 +288,7 @@ const RETIRED_FIELDS = [
 	"leadRelayAt",
 	"leadRelay",
 	"leadCarriedAt",
+	"relay",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
 const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;
@@ -304,7 +305,7 @@ const NESTED_FIELDS = [
 	"serviceData",
 	"done",
 	"leaving",
-	"relay",
+	"owed",
 	"heard",
 ] as const;
 
@@ -339,7 +340,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
 		...optional(record, "leaving", exactLeaving),
-		...optional(record, "relay", exactRelay),
+		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactRelay) : shape())),
 		...optional(record, "heard", exactHeard),
 		...optional(record, "named", exactNamed),
 	};

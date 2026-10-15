@@ -11,11 +11,11 @@ import type { Seen, WorkerTend } from "./worker-tend";
 
 export type TalkBackFailure = { slot: string; message: string };
 
-type Relay = NonNullable<RosterEntry["relay"]>;
+type Relay = NonNullable<RosterEntry["owed"]>[number];
 
-type Relayed = RosterEntry & { sessionId: string; relay: Relay };
+type Relayed = RosterEntry & { sessionId: string; owed: readonly Relay[] };
 
-type Heard = { slot: string; heard: NonNullable<RosterEntry["heard"]>; relay: Relay | null };
+type Heard = { slot: string; heard: NonNullable<RosterEntry["heard"]>; asked: readonly Relay[] };
 
 type Carry = { slot: string; relay: Relay; sessionId: string; title: string; ended: "rested" | "was archived"; reply: string | null };
 
@@ -47,9 +47,14 @@ const heardOf = (entry: RosterEntry): NonNullable<RosterEntry["heard"]> => entry
 const hasNewInput = (entry: RosterEntry, sessions: Seen): entry is RosterEntry & { sessionId: string } =>
 	isOnBoard(entry, sessions) && (sessions.get(entry.sessionId)?.inputRevision ?? 0) > heardOf(entry).input;
 
+/** The senders still owed a reply once new mail is heard: each sender once,
+ *  at its newest message. */
+const owedAfter = (owed: readonly Relay[], asked: readonly Relay[]): Relay[] =>
+	[...new Map([...owed, ...asked].map((relay) => [relay.from, relay])).values()];
+
 const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.sessionId !== undefined &&
-	entry.relay !== undefined &&
+	(entry.owed?.length ?? 0) > 0 &&
 	entry.departed !== true &&
 	(entry.archived === true || laneAtRest(sessions.get(entry.sessionId)));
 
@@ -90,25 +95,26 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, heardOf(entry).mail);
-			const asked = [...mailbox.messages].reverse().find(asksAReply(kinOf(entry, entries), sessions));
-			const relay = asked === undefined ? null : { from: asked.from.sessionId, mail: asked.revision, revision: session?.conversation?.revision ?? 0, at: now() };
-			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, relay });
+			const revision = session?.conversation?.revision ?? 0;
+			const asked = mailbox.messages.filter(asksAReply(kinOf(entry, entries), sessions))
+				.map((message): Relay => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
+			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
 		return heard;
 	};
 
-	const isSenderGone = (entry: RosterEntry, sessions: Seen): boolean =>
-		entry.relay !== undefined && !sessions.has(entry.relay.from);
+	const hasGoneSender = (entry: RosterEntry, sessions: Seen): boolean =>
+		(entry.owed ?? []).some((relay) => !sessions.has(relay.from));
 
 	const record = async (heard: readonly Heard[], sessions: Seen, entries: readonly RosterEntry[]): Promise<void> => {
-		if (heard.length === 0 && !entries.some((entry) => isSenderGone(entry, sessions))) return;
+		if (heard.length === 0 && !entries.some((entry) => hasGoneSender(entry, sessions))) return;
 		const bySlot = new Map(heard.map((each) => [each.slot, each]));
 		return roster.mutate((current) => ({
 			entries: current.map((entry) => {
-				const kept = isSenderGone(entry, sessions) ? omit(entry, "relay") : entry;
 				const each = bySlot.get(entry.slot);
-				if (each === undefined) return kept;
-				return { ...kept, heard: each.heard, ...(each.relay === null ? {} : { relay: each.relay }) };
+				const owed = owedAfter((entry.owed ?? []).filter((relay) => sessions.has(relay.from)), each?.asked ?? []);
+				const withOwed = owed.length === 0 ? omit(entry, "owed") : { ...entry, owed };
+				return each === undefined ? withOwed : { ...withOwed, heard: each.heard };
 			}),
 			result: undefined,
 		}));
@@ -126,26 +132,27 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		const carries: Carry[] = [];
 		for (const entry of (await roster.entries()).filter((candidate) => isOwed(candidate, sessions))) {
 			const snapshot = await readOf(tend, entry.sessionId);
-			const reply = snapshot === null ? null : replyOf(entry.relay, snapshot);
 			const isArchived = entry.archived === true;
-			if (isArchived || reply !== null) carries.push({ slot: entry.slot, relay: entry.relay, sessionId: entry.sessionId, title: laneTitleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
+			for (const relay of entry.owed) {
+				const reply = snapshot === null ? null : replyOf(relay, snapshot);
+				if (isArchived || reply !== null) carries.push({ slot: entry.slot, relay, sessionId: entry.sessionId, title: laneTitleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
+			}
 		}
 		return carries;
 	};
 
-	const isTheRelay = (entry: RosterEntry, relay: Relay): boolean =>
-		entry.relay !== undefined && entry.relay.from === relay.from && entry.relay.mail === relay.mail;
+	const isTheRelay = (relay: Relay, carry: Carry): boolean => relay.from === carry.relay.from && relay.mail === carry.relay.mail;
 
 	const claim = async (carries: readonly Carry[]): Promise<Carry[]> => {
 		if (carries.length === 0) return [];
-		const bySlot = new Map(carries.map((carry) => [carry.slot, carry]));
 		return roster.mutate((current) => {
 			const claimed: Carry[] = [];
 			const entries = current.map((entry) => {
-				const carry = bySlot.get(entry.slot);
-				if (carry === undefined || !isTheRelay(entry, carry.relay)) return entry;
-				claimed.push(carry);
-				return omit(entry, "relay");
+				const mine = carries.filter((carry) => carry.slot === entry.slot && (entry.owed ?? []).some((relay) => isTheRelay(relay, carry)));
+				if (mine.length === 0) return entry;
+				claimed.push(...mine);
+				const owed = (entry.owed ?? []).filter((relay) => !mine.some((carry) => isTheRelay(relay, carry)));
+				return owed.length === 0 ? omit(entry, "owed") : { ...entry, owed };
 			});
 			return { entries, result: claimed };
 		});
@@ -153,7 +160,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 
 	const rolledBack = async (carry: Carry, message: string): Promise<string> => {
 		try {
-			await roster.patch(carry.slot, (entry) => (entry.relay === undefined ? { ...entry, relay: carry.relay } : entry));
+			await roster.patch(carry.slot, (entry) => ({ ...entry, owed: owedAfter(entry.owed ?? [], [carry.relay]) }));
 			return message;
 		} catch (rollbackError) {
 			return `${message}; claim rollback failed: ${messageOf(rollbackError)}`;

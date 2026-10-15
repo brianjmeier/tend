@@ -690,7 +690,7 @@ test("the person's own reply records no relay mark", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.relay).toBeUndefined()
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.owed).toBeUndefined()
 })
 
 test("the Lead Worker archives a batch only when Brian named every Worker in it", async () => {
