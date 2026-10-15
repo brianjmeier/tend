@@ -453,8 +453,7 @@ export const createWorkersStation = (
 	const archiveWorker = async (tend: Handle, input: InferActionInput<typeof archiveInput>, ctx: ActionProps) => {
 		const caller = originOf(handOf(ctx.caller, ctx.sessions));
 		const answered = await workerController.archiveMany(tend, ctx, input, caller, standing);
-		standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
-		await tend.draw(await regionOf(standing, ctx));
+		await drafted(tend, ctx);
 		const [first] = answered.accepted;
 		return first === undefined ? answered : { ...answered, slot: first.slot, sessionId: first.sessionId, role: first.role };
 	};
@@ -564,7 +563,7 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
-				void Promise.resolve(tend.manage(() => ({ result: workerController.drainLeaving(tend, ctx), teardown: () => {} }))).catch(() => undefined);
+				if (projection.summary.leaving > 0) workerController.startDraining(tend, ctx);
 				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));

@@ -139,15 +139,13 @@ export const createLead = (spec: LeadConfig) => {
 		message: async (tend: { sessions: Reader & Sender }, ctx: Called, subject: Subject, workerId: string, text: string): Promise<SessionSendAnswer> => {
 			const lead = leadOf(ctx.caller, ctx.sessions);
 			if (lead === null) return tend.sessions.send({ id: workerId, body: text, delivery: "queue" });
-			await handOfLead(tend.sessions, lead, ctx.checked, subject);
-			if (subject.reserved !== null) throw new Error(subject.reserved);
-			return deliver(tend.sessions, workerId, text);
+			return deliver(tend.sessions, workerId, speakable(await handOfLead(tend.sessions, lead, ctx.checked, subject), text));
 		},
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
 		grants: (sessionId: string) => [
-			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...(spec.extraActions ?? [])]), resources: ["@action"] },
+			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },

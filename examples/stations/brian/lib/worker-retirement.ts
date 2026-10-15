@@ -1,5 +1,6 @@
 import { omit } from "./decode";
 import { messageOf } from "./errors";
+import { groupBy } from "./group-by";
 import type { Descendant, DescendantEnd } from "./supervised-descendants";
 import { grouped, projectWorkers, type WorkerSummary, type WorkersProjection } from "./worker-projection";
 import type { WorkerRecovery } from "./worker-recovery";
@@ -11,19 +12,14 @@ export const BACKGROUND_DONE_REFUSAL =
 
 type ArchiveName = { workerId?: string; sessionId?: string; slot?: string };
 type ArchiveReach = "worker" | "tree";
-type ArchiveRequest = (ArchiveName | { by: "workerId" | "sessionId" | "slot"; id: string }) & { reach: ArchiveReach };
+type ArchiveRequest = { by: "workerId" | "sessionId" | "slot"; id: string; reach: ArchiveReach };
 type ArchiveAccepted = { slot: string; sessionId: string | null; role: WorkerRole; reach: ArchiveReach };
 type ArchiveRefused = { workerId: string; reason: string };
 
 const descendantOf = (worker: Pick<WorkerSummary, "slot" | "sessionId">): Descendant =>
 	worker.sessionId === null ? { kind: "pending", slot: worker.slot } : { kind: "landed", slot: worker.slot, sessionId: worker.sessionId };
 
-const archiveNameFrom = (input: ArchiveRequest): ArchiveName => {
-	if ("by" in input) return { [input.by]: input.id };
-	return input;
-};
-
-const workerKeyOf = (input: ArchiveRequest): string => "id" in input ? input.id : input.workerId ?? input.sessionId ?? input.slot ?? "unknown";
+const archiveNameFrom = (input: ArchiveRequest): ArchiveName => ({ [input.by]: input.id });
 
 export const createWorkerRetirement = ({
 	roster,
@@ -111,11 +107,7 @@ export const createWorkerRetirement = ({
 
 	const descendantsIn = (workers: readonly WorkerSummary[], root: WorkerSummary): WorkerSummary[] => {
 		if (root.slot === root.root) return workers.filter((worker) => grouped(worker.state) && worker.root === root.root);
-		const bySupervisor = new Map<string, WorkerSummary[]>();
-		for (const worker of workers) {
-			if (worker.supervisor === null || !grouped(worker.state)) continue;
-			bySupervisor.set(worker.supervisor, [...(bySupervisor.get(worker.supervisor) ?? []), worker]);
-		}
+		const bySupervisor = groupBy(workers.filter((worker) => grouped(worker.state)), (worker) => worker.supervisor);
 		const found: WorkerSummary[] = [];
 		const seen = new Set<string>();
 		const walk = (worker: WorkerSummary): void => {
@@ -134,11 +126,9 @@ export const createWorkerRetirement = ({
 		ctx: WorkerStation,
 		input: ArchiveRequest,
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
-		standing?: WorkersProjection,
+		projection: WorkersProjection,
 	): Promise<WorkerSummary[]> => {
-		const named = archiveNameFrom(input);
-		const projection = await projectionFor(tend, ctx, standing);
-		const root = await workerNamed(tend, ctx, named, requestedBy, projection);
+		const root = await workerNamed(tend, ctx, archiveNameFrom(input), requestedBy, projection);
 		return input.reach === "tree" ? descendantsIn(projection.workers, root) : [root];
 	};
 
@@ -171,25 +161,30 @@ export const createWorkerRetirement = ({
 		return draining;
 	};
 
+	const startDraining = (tend: WorkerTend, ctx: WorkerStation): void => {
+		void Promise.resolve(tend.manage(() => ({ result: drainLeaving(tend, ctx), teardown: () => {} }))).catch(() => undefined);
+	};
+
 	const archiveMany = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
-		input: ({ workers: readonly ArchiveRequest[] } | ArchiveRequest),
+		input: { workers: readonly ArchiveRequest[] },
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 		standing?: WorkersProjection,
 	): Promise<{ accepted: ArchiveAccepted[]; refused: ArchiveRefused[] }> => {
 		const accepted = new Map<string, ArchiveAccepted>();
 		const refused: ArchiveRefused[] = [];
-		const requests = ("workers" in input ? input.workers : [input]).map((request) => ({ ...request, reach: request.reach ?? "worker" as const }));
-		for (const request of requests) {
-			let targets: WorkerSummary[];
+		const projection = await projectionFor(tend, ctx, standing);
+		const targetsOf = async (request: ArchiveRequest): Promise<WorkerSummary[]> => {
 			try {
-				targets = await archiveTargets(tend, ctx, request, requestedBy, standing);
+				return await archiveTargets(tend, ctx, request, requestedBy, projection);
 			} catch (error) {
-				refused.push({ workerId: workerKeyOf(request), reason: messageOf(error) });
-				continue;
+				refused.push({ workerId: request.id, reason: messageOf(error) });
+				return [];
 			}
-			for (const target of targets) {
+		};
+		for (const request of input.workers) {
+			for (const target of await targetsOf(request)) {
 				try {
 					refuseIfNotAllowed(target, requestedBy, archiveNameFor(target));
 					accepted.set(target.slot, { slot: target.slot, sessionId: target.sessionId, role: target.role, reach: request.reach });
@@ -209,7 +204,7 @@ export const createWorkerRetirement = ({
 				}),
 				result: undefined,
 			}));
-			void Promise.resolve(tend.manage(() => ({ result: drainLeaving(tend, ctx), teardown: () => {} }))).catch(() => undefined);
+			startDraining(tend, ctx);
 		}
 		return { accepted: marked, refused };
 	};
@@ -325,5 +320,5 @@ export const createWorkerRetirement = ({
 			failures,
 		};
 	};
-	return { archive, archiveMany, drainLeaving, done, closeDone, clearSettled, stopTree };
+	return { archive, archiveMany, drainLeaving, startDraining, done, closeDone, clearSettled, stopTree };
 };

@@ -234,6 +234,7 @@ export const createWorkerDelegation = ({
 		archive: retirement.archive,
 		archiveMany: retirement.archiveMany,
 		drainLeaving: retirement.drainLeaving,
+		startDraining: retirement.startDraining,
 		done: retirement.done,
 		closeDone: retirement.closeDone,
 		clearSettled: retirement.clearSettled,

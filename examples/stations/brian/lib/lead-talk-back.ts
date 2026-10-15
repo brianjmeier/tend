@@ -102,11 +102,12 @@ export const createLeadTalkBack = ({ roster, now, leadRef }: { roster: WorkerRos
 
 	return {
 		/** Records that the lead spoke to this Worker, by slot or session id. */
-		note: async (workerId: string): Promise<void> => {
-			const relayed = (await roster.entries()).find((entry) => entry.slot === workerId || entry.sessionId === workerId);
-			if (relayed === undefined) return;
-			await roster.patch(relayed.slot, (entry) => ({ ...omit(entry, "leadCarriedAt"), leadRelayAt: now() }));
-		},
+		note: (workerId: string): Promise<void> =>
+			roster.mutate((current) => {
+				const relayed = current.find((entry) => entry.slot === workerId || entry.sessionId === workerId);
+				const entries = current.map((entry) => (entry === relayed ? { ...omit(entry, "leadCarriedAt"), leadRelayAt: now() } : entry));
+				return { entries, result: undefined };
+			}),
 		/** One rest pass: every relayed Worker now at rest mails the lead. */
 		pass: async (tend: WorkerTend, ctx: WorkerStation, sessions: Seen, entries: readonly RosterEntry[]): Promise<TalkBackFailure[]> => {
 			const claimed = await claim(ctx, sessions, await scan(tend, sessions, entries));

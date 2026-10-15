@@ -61,7 +61,7 @@ export type WorkersProjection = {
 		returned: number;
 		pending: number;
 		failed: number;
-		leaving?: number;
+		leaving: number;
 		departed: number;
 		archived: number;
 		migratedConversations: number;

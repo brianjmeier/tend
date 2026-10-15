@@ -93,7 +93,7 @@ describe("presentProfileWorkers", () => {
 	});
 	const one = session("w1", "Assess Bun 1.4.2 Upgrade Risks");
 	const draw: WorkerRegion = {
-		summary: { live: 1, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+		summary: { live: 1, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
 		groups: [{ head: { kind: "frontline", sessionId: one.id, slot: "s-1", goal: one.displayName }, members: [{ slot: "s-1", sessionId: one.id, role: "frontline", depth: 0, status: "running", goal: one.displayName }] }],
 		workers: [worker("s-1", one.id, one.displayName)],
 		ungrouped: [],

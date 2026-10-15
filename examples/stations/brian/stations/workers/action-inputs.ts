@@ -63,17 +63,6 @@ export const archiveInput = {
 	workers: { type: "array", description: "Workers to archive. Archiving one Worker is a one-item list.", items: { type: "object", properties: archiveWorkerInput } },
 } as const;
 
-export type ArchiveName = { workerId: string } | { sessionId: string } | { slot: string };
-export type ArchiveWorkerInput = InferActionInput<typeof archiveInput>["workers"][number];
-
-const ARCHIVE_NAMES: Record<ArchiveWorkerInput["by"], (id: string) => ArchiveName> = {
-	workerId: (workerId) => ({ workerId }),
-	sessionId: (sessionId) => ({ sessionId }),
-	slot: (slot) => ({ slot }),
-};
-
-export const archiveNameOf = (input: ArchiveWorkerInput): ArchiveName => ARCHIVE_NAMES[input.by](input.id);
-
 export const folderInput = { folder: { type: "string", description: "The folder's id, as the folders read answers it." } } as const;
 
 export const workerFilingInput = {

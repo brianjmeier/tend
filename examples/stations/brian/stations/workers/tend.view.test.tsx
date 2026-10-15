@@ -40,7 +40,7 @@ const worker = (slot: string, sessionId: string, goal: string, workspace: Worker
   slot, workerId: slot, sessionId, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, depth: 0, goal, state: "running", createdAt: fix.createdAt!, ...(workspace === undefined ? {} : { workspace }),
 })
 const draw = (over: Partial<WorkerRegion> = {}): WorkerRegion => ({
-  summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, departed: 0, archived: 0, migratedConversations: 0 },
+  summary: { live: 2, resting: 0, returned: 0, pending: 0, failed: 0, leaving: 0, departed: 0, archived: 0, migratedConversations: 0 },
   groups: [
     { head: { kind: "frontline", sessionId: fix.id, slot: "s-fix", goal: "Fix the wheel focus ring" }, members: [{ slot: "s-fix", sessionId: fix.id, role: "frontline", depth: 0, status: "running", goal: "Fix the wheel focus ring" }] },
     { head: { kind: "frontline", sessionId: bare.id, slot: "s-bare", goal: "Dragged in from elsewhere" }, members: [{ slot: "s-bare", sessionId: bare.id, role: "frontline", depth: 0, status: "running", goal: "Dragged in from elsewhere" }] },
