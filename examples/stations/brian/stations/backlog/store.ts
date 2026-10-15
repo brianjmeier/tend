@@ -92,7 +92,15 @@ export const makeStore = (outer: Io) => {
   const io = core.io
 
   const listed = (): Subject[] => core.read().subjects.filter((s) => !s.ticket.isGone)
-  const rows = (): (Row & DeskFacts)[] => listed().map((s) => drawnRowOf(s, io.settings.me, io.now(), core.read().engine))
+  const withUnarchived = (unarchived: ReadonlyMap<string, string>): Subject[] => {
+    const shown = listed()
+    const gone = [...unarchived.keys()].filter((id) => !shown.some((s) => s.ticket.id === id)).map((id) => core.subjectOf(id) ?? { ticket: goneTicket(id, undefined), memory: EMPTY_MEMORY })
+    return [...shown, ...gone].map((s) => {
+      const why = unarchived.get(s.ticket.id)
+      return why === undefined ? s : { ...s, unarchived: why }
+    })
+  }
+  const rows = (): (Row & DeskFacts)[] => withUnarchived(io.unarchived()).map((s) => drawnRowOf(s, io.settings.me, io.now(), core.read().engine))
 
   const update = async (id: string, patch: Patch) => {
     await io.tickets.update(id, patch)

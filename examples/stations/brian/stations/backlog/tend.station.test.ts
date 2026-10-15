@@ -11,6 +11,7 @@ import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 import { createBacklogStation, type BacklogDraw } from "./station"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
 import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
@@ -112,7 +113,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: {} })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed,
+    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
@@ -154,7 +155,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(15).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "retry", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(16).fill("user"))
   expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
@@ -817,4 +818,27 @@ test("each tick keeps the shared checkout of Backlog's repository warm", async (
   const f = await fixture()
   await f.loop()
   expect(f.warmed).toEqual(["monorepo"])
+})
+
+test("a spec worker that could not be archived shows on its ticket with Retry, and Retry archives it", async () => {
+  const f = await fixture([{ id: "THE-1", status: "inProgress" }])
+  const roster = createWorkerRoster({ root: defaultRosterRoot({ XDG_STATE_HOME: f.state }, f.profile.state.namespace("backlog")), catalog: f.profile.repositories.catalog })
+  await roster.mutate(() => ({ entries: [{
+    slot: "spc", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spc", goal: "Spec THE-1",
+    sessionId: f.worker.id, workspace: { mode: "conversation" }, recipe: { workspace: { mode: "conversation" }, refs: [{ kind: "ticket", id: "THE-1" }] },
+    createdAt: new Date(NOW).toISOString(), leaving: { at: new Date(NOW).toISOString(), reach: "worker", by: { kind: "user" } },
+    leavingFailure: { at: new Date(NOW).toISOString(), message: "the clone was busy" },
+  }], result: undefined }))
+  const archived: string[] = []
+  Object.assign(f.tend, { manage: () => new Promise(() => {}) })
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }), archive: async (id: string) => {
+    archived.push(id)
+    await f.station.sessionLifecycle!.remove!(f.tend, { reason: "archive", session: { id, displayName: "worker:spc · Spec THE-1", alive: false } }, f.ctx({ kind: "user" }))
+  } })
+  await f.loop()
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-1")).toMatchObject({ press: "retry", state: "broken", headline: "Couldn't archive its spec worker · the clone was busy" })
+  await f.invoke("retry", { id: "THE-1" })
+  expect(archived).toEqual([f.worker.id])
+  expect((await roster.entries())[0]).toMatchObject({ archived: true })
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-1")?.press).not.toBe("retry")
 })

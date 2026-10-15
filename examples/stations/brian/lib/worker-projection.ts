@@ -23,6 +23,8 @@ export type WorkerSummary = {
 	goal: string;
 	ticket?: string;
 	launchTicket?: string;
+	/** Why a Worker marked leaving could not be archived yet, and when. */
+	leavingFailure?: { at: string; message: string };
 	state: WorkerState;
 	retirement?: { kind: "archived" | "departed" };
 	workspace?: WorkerWorkspace;
@@ -289,6 +291,7 @@ export const projectWorkers = (
 			goal: entry.goal,
 			...(entry.named?.ticket === undefined ? {} : { ticket: entry.named.ticket }),
 			...opt("launchTicket", launchTicketOf(entry)),
+			...(entry.leavingFailure === undefined || entry.archived === true ? {} : { leavingFailure: entry.leavingFailure }),
 			state,
 			...(entry.archived === true ? { retirement: { kind: "archived" as const } }
 				: entry.departed === true ? { retirement: { kind: "departed" as const } } : {}),

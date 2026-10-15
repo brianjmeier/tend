@@ -20,6 +20,8 @@ export type Io = LaneIo<Report> & {
   filter: () => Filter
   asks: () => readonly Ask[]
   conversations: () => ReadonlyMap<string, string>
+  /** Tickets whose spec worker could not be archived, with why. */
+  unarchived: () => ReadonlyMap<string, string>
   builders: Builders
   stacks: Stacks
 }

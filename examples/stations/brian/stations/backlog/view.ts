@@ -16,7 +16,7 @@ export type { PostedSpec } from "./rules"
 
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
-export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | null
+export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | "retry" | null
 export type RowState = "needs" | "working" | "broken" | "resting"
 
 export { PLATE_OF_STATUS }
@@ -86,7 +86,10 @@ const pendingHeadline = (subject: Subject, me: string): string => {
 
 const waitsForMemory: Holds = (s) => isWaitingForMemory(s.memory)
 
+const cannotLeave = (f: Facts) => f.unarchived !== undefined
+
 export const SITUATIONS: Situation[] = [
+  { holds: cannotLeave,                      press: "retry",  headline: (s) => `Couldn't archive its spec worker · ${s.unarchived}`, tone: "bad", state: "broken" },
   { holds: isMuted,                          press: "unmute", headline: () => "Not now",                          tone: "none", state: "resting" },
   { holds: isPending,                        press: "stop",   headline: pendingHeadline,                          tone: "warn", state: "working" },
   { holds: asksYou,                          press: "answer", headline: (s) => `Asks you · ${s.memory.question?.text}`, tone: "warn", state: "needs" },

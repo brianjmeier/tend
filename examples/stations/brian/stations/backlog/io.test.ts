@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 import type { StationProps } from "tend"
 
-import { backlogIo, type Activation, type BacklogTend, type IoWorld } from "./io"
+import { backlogIo, unarchivedOf, type Activation, type BacklogTend, type IoWorld } from "./io"
 import { activationScopeOf } from "./lib/lane-session"
 import type { WorkerDelegation, WorkerSummary } from "./lib/worker-delegation"
 import { createProfileWorkers } from "./lib/profile-workers"
@@ -121,4 +121,14 @@ test("a spec worker Backlog retires is marked leaving on the roster and archived
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+test("a spec worker left leaving by a failed archive names its ticket and why; one leaving cleanly or archived names nothing", () => {
+  const failure = { at: "2026-10-07T12:00:00Z", message: "the clone was busy" }
+  expect(unarchivedOf([
+    worker({ slot: "a", launchTicket: "THE-1", state: "leaving", leavingFailure: failure }),
+    worker({ slot: "b", launchTicket: "THE-2", state: "leaving" }),
+    worker({ slot: "c", launchTicket: "THE-3", state: "archived" }),
+    worker({ slot: "d", state: "leaving", leavingFailure: failure }),
+  ])).toEqual(new Map([["THE-1", "the clone was busy"]]))
 })

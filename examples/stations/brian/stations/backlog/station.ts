@@ -65,6 +65,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   stop: "Stop the spec worker",
   notNow: "Not now",
   unmute: "Unmute a ticket",
+  retry: "Retry archiving a spec worker",
   setSwitch: "Set a lane switch",
   filters: "Filter the tickets",
   saveFilters: "Save the filters",
@@ -404,6 +405,14 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Back onto the page.",
         input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.unmute(input.id)),
+      },
+      retry: {
+        description: "Archive the spec workers that could not leave now, rather than on the next pass; their tickets show why.",
+        input: idInput, access: "user", delegable: true,
+        run: (tend, _input: InferActionInput<typeof idInput>, ctx: ActionProps) => acting(tend, ctx, async (standing) => {
+          await delegation.drainLeaving(tend as BacklogTend, ctx)
+          await standing.io.roster()
+        }),
       },
       setSwitch: {
         description: "Whether a lane starts on its own: off, or on — its worker decides whether the work lands or holds for your eyes, saying why.",

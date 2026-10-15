@@ -56,9 +56,15 @@ export type IoWorld = {
   reports: Mailbox<Report>
 }
 
+/** The tickets whose spec worker is leaving but could not be archived, with
+ *  the reason the archive gave. */
+export const unarchivedOf = (workers: readonly WorkerSummary[]): ReadonlyMap<string, string> =>
+  new Map(workers.flatMap((worker) => (worker.state === "leaving" && worker.leavingFailure !== undefined && worker.launchTicket !== undefined ? [[worker.launchTicket, worker.leavingFailure.message] as const] : [])))
+
 export const backlogIo = (world: IoWorld): Io => {
   const { settings, catalog, now, stationId, current, filters, asks, builders, delegation, reports } = world
   const stamp = () => new Date(now()).toISOString()
+  let unarchived: ReadonlyMap<string, string> = new Map()
 
   const sources = new WeakMap<object, TicketSource>()
   const tickets = (): TicketSource => {
@@ -93,6 +99,7 @@ export const backlogIo = (world: IoWorld): Io => {
     filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
     conversations: () => conversationsOf(current().ctx.sessions),
+    unarchived: () => unarchived,
     tickets: {
       get name() { return tickets().name },
       list: async (filter) => {
@@ -112,6 +119,7 @@ export const backlogIo = (world: IoWorld): Io => {
     roster: async () => {
       const { tend, ctx } = current()
       const projection = await delegation.reconcile(tend, ctx)
+      unarchived = unarchivedOf(projection.workers)
       const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
       const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
       const held = heldByChildren(projection.workers, (id) => activeAt.get(id))
