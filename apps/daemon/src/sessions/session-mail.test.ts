@@ -36,7 +36,7 @@ import {
 } from "./session-mail"
 import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
-import { MAIL_SETTLED_KEPT } from "../state/mail-tail"
+import { MAIL_TAIL } from "../state/mail-tail"
 import { fakeTerminalSpawn } from "../test-support/test-terminal"
 import type { Terminal } from "../../../../packages/tend/src/index"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
@@ -450,7 +450,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       deliverMail: async () => ({ spoken: speaking }),
     } as never)
 
-    for (let index = 1; index <= MAIL_SETTLED_KEPT + 4; index += 1) {
+    for (let index = 1; index <= MAIL_TAIL.messages + 4; index += 1) {
       await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", body: `note ${index}` }, asUser)
       await world.host.mailDelivery.settled()
     }
@@ -459,10 +459,10 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ requestId: nextKey(), id, delivery: "queue", body: "not yet spoken" }, asUser)
 
     const mail = sessionRecord(world, id)!.mail!
-    expect(mail.spoken).toBe(MAIL_SETTLED_KEPT + 4)
-    expect(mail.revision).toBe(MAIL_SETTLED_KEPT + 5)
+    expect(mail.spoken).toBe(MAIL_TAIL.messages + 4)
+    expect(mail.revision).toBe(MAIL_TAIL.messages + 5)
     expect(mail.messages.map((message) => message.body)).toEqual([
-      ...Array.from({ length: MAIL_SETTLED_KEPT }, (_, index) => `note ${index + 5}`),
+      ...Array.from({ length: MAIL_TAIL.messages }, (_, index) => `note ${index + 5}`),
       "not yet spoken",
     ])
     held.resolve()
@@ -484,7 +484,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const station = { kind: "station" as const, stationId: "workers", running: STATION_CLOSURE }
     const first = await world.host.mail.send({ id, delivery: "queue", body: "Your watch is met.", requestId: "watch-claim-1" }, station)
     await world.host.mailDelivery.settled()
-    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+    for (let index = 1; index <= MAIL_TAIL.messages + 2; index += 1) {
       await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
       await world.host.mailDelivery.settled()
     }
@@ -503,7 +503,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await world.host.mail.send({ id, delivery: "queue", body: "First status.", requestId: "status" }, agent)
     await world.host.mailDelivery.settled()
     await expect(world.host.mail.send({ id, delivery: "queue", body: "Second status.", requestId: "status" }, agent)).rejects.toThrow("The sessions.send request changed on retry.")
-    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+    for (let index = 1; index <= MAIL_TAIL.messages + 2; index += 1) {
       await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
       await world.host.mailDelivery.settled()
     }
@@ -520,7 +520,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     const pressed = { kind: "action", action: "reply", caller: { kind: "agent", sessionId: "sess-a", callsign: "called-a" }, tags: ["answer"] } as const
     const first = await world.host.verbsFor("workers").send(input, pressed)
     await world.host.mailDelivery.settled()
-    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+    for (let index = 1; index <= MAIL_TAIL.messages + 2; index += 1) {
       await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
       await world.host.mailDelivery.settled()
     }
@@ -1164,7 +1164,7 @@ describe("metadata is stamped from the send's path, never its input", () => {
     await world.host.mailDelivery.settled()
 
     expect(await world.host.verbsFor("workers").relay(input, agentAction("sess-a", []))).toEqual(first)
-    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+    for (let index = 1; index <= MAIL_TAIL.messages + 2; index += 1) {
       await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
       await world.host.mailDelivery.settled()
     }

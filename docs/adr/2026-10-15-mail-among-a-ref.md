@@ -114,10 +114,9 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
 
 ## Consequences
 
-- The thread shows what the mailboxes keep. A conversation's mailbox keeps
-  every message not yet spoken, and of the spoken ones only the newest eight
-  within 32 KiB (`mail-tail.ts`). Older mail falls out of the thread; the
-  recipient's transcript still shows it.
+- The thread shows what the mailboxes keep, so a session that carries a ref
+  keeps more of its heard mail (ruling, Brian, 2026-10-15: "sessions that
+  carry a shared ref keep more delivered mail"). See *Thread depth* below.
 - A `ticket-note` Backlog delivers while the sender's `ticketNote` call runs
   is the sender's mail, `via` Backlog `ticketNote` (ruling, Brian,
   2026-10-15): when sender and holder both carry the project ref it is in
@@ -128,3 +127,40 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
 - Like `peers`, the read sees one daemon's sessions (R7).
 - Stamping a ref now also shares the mail between the sessions that carry
   it. A ref shared by accident shares that mail.
+
+## Thread depth
+
+Ruling, Brian, 2026-10-15. A conversation's mailbox keeps every message not
+yet spoken. Of the spoken ones it keeps a tail bounded by count and by body
+bytes, the newest message always kept (`apps/daemon/src/state/mail-tail.ts`):
+
+| Session | Heard messages kept | Body bytes kept |
+|---|---|---|
+| carries no ref (`MAIL_TAIL`) | 8 | 32 KiB |
+| carries any ref (`MAIL_TAIL_WITH_REFS`) | 64 | 128 KiB |
+
+Core reads only whether `refs` is non-empty; it never reads a kind. Refs are
+never removed, so a session's tail only grows deeper: mail trimmed before it
+was stamped stays trimmed.
+
+Why 64 and 128 KiB:
+
+- **What one project's talk amounts to.** The thread is the union of its
+  members' mailboxes, so it holds up to 64 heard messages per member. Peer
+  mail is guidance and steers, a few hundred bytes to about 2 KiB each, and a
+  ticket's session hears a few dozen of them in its life. The same tail also
+  holds station mail the session heard (CI and review notices, delegation
+  reports), which is not in the thread but takes room in it. Sixty-four holds
+  a ticket's whole conversation with that room to spare; 128 KiB is 64
+  messages of 2 KiB.
+- **The state document.** Each standing session is its own part file,
+  rewritten on every commit that changes it, mail included; all archived
+  sessions share one part, rewritten whenever any of them changes. Unheard
+  mail is already allowed up to 1 MiB per mailbox (`MAIL_MAX_BYTES`), so a
+  128 KiB heard tail is an eighth of a ceiling the document already accepts
+  for one session. The archived part is the cost that grows: up to 128 KiB
+  of body per archived session that carries a ref, so fifty such sessions
+  are at most about 6.4 MiB in that part.
+- **Still bounded.** The bound stays in bytes and in count, and a larger one
+  would make the archived part the document's biggest file. Mail older than
+  the tail still falls out of the thread; the recipient's transcript keeps it.

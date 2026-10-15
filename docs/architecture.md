@@ -217,9 +217,10 @@ adapter can vary; they are not themselves a measure of depth.
   crash left beside the document.
 - `apps/daemon/src/state/mail-tail.ts` — what a conversation's mailbox
   keeps once its mail is spoken: every message not yet spoken, and of the
-  spoken ones only the newest `MAIL_SETTLED_KEPT` (8) within
-  `MAIL_SETTLED_KEPT_BYTES` (32 KiB, never fewer than one); `bytes` counts
-  what is kept. Mail delivery applies it each time it records how far mail
+  spoken ones only a newest tail, never fewer than one: `MAIL_TAIL` (8
+  within 32 KiB), or `MAIL_TAIL_WITH_REFS` (64 within 128 KiB) for a
+  session that carries any ref, so the mail among a ref keeps its history
+  (ADR 2026-10-15 mail among a ref); `bytes` counts what is kept. Mail delivery applies it each time it records how far mail
   was spoken, and the writer applies it once at open. A session that is not
   a conversation reads its own mail through `sessions.messages`, so its
   mailbox is never trimmed.

@@ -50,7 +50,7 @@ const station = (id: string, title: string, sessions: SessionRecord[]): StationR
   id, title, updatedRevision: 0, draw: null, view: null, conditions: [], sessions,
 })
 
-const openWorld = async () => {
+const openWorld = async (heard: "never" | "at once") => {
   const directory = await directories.create("tend-mail-among-")
   const writer = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"), stateDirectory: directory })
   await writer.write((document) => ({
@@ -89,7 +89,7 @@ const openWorld = async () => {
   }))
   const sessions = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
   sessions.wireConversations({
-    deliverMail: async () => ({ spoken: new Promise<void>(() => {}) }),
+    deliverMail: async () => ({ spoken: heard === "at once" ? Promise.resolve() : new Promise<void>(() => {}) }),
     canSteer: () => true,
   } as unknown as ConversationCustody)
   const procedures = buildProcedures({
@@ -110,14 +110,14 @@ const openWorld = async () => {
     (await procedures["sessions.mailAmong"]!(input, agent(sessionId, stationId))) as Page
   const actionOf = (stationId: string, action: string, sessionId: string, callerStation: string) =>
     makeTendHandle({ running: { kind: "action", action, caller: agent(sessionId, callerStation).caller, tags: [] }, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
-  return { procedures, agent, tendOf, actionOf, mailAmong }
+  return { procedures, agent, tendOf, actionOf, mailAmong, sessions }
 }
 
 const ATLAS_ASK = { ref: { kind: "epic", id: "atlas" }, before: null, limit: 32 }
 const ids = (page: { messages: Array<Record<string, unknown>> }) => page.messages.map((message) => message.id)
 
 test("the mail among the sessions carrying a ref, oldest first, names both ends by id and callsign", async () => {
-  const { mailAmong } = await openWorld()
+  const { mailAmong } = await openWorld("never")
   const page = await mailAmong("builder", "workers", ATLAS_ASK)
   expect(ids(page)).toEqual(["spec-to-finished", "finished-to-spec", "spec-to-builder", "builder-to-spec", "spec-again"])
   expect(page.older).toBeNull()
@@ -137,7 +137,7 @@ test("the mail among the sessions carrying a ref, oldest first, names both ends 
 })
 
 test("mail from a station, the person, a session without the ref or a deleted one is left out, and so is mail to the person or to oneself", async () => {
-  const { mailAmong } = await openWorld()
+  const { mailAmong } = await openWorld("never")
   const heard = ids(await mailAmong("spec", "backlog", ATLAS_ASK))
   for (const left of ["station-to-spec", "person-to-spec", "loner-to-spec", "gone-to-spec", "spec-to-loner", "builder-to-elsewhere", "spec-to-person", "builder-to-itself"]) {
     expect(heard).not.toContain(left)
@@ -145,7 +145,7 @@ test("mail from a station, the person, a session without the ref or a deleted on
 })
 
 test("a note a member leaves through a station's action and the station delivers to another member is in the thread, in the sender's name, via that action", async () => {
-  const { actionOf, mailAmong } = await openWorld()
+  const { actionOf, mailAmong } = await openWorld("never")
   await actionOf("backlog", "ticketNote", "builder", "workers").sessions.send({ id: "spec", body: "called-builder left a note on THE-1", delivery: "steer", requestId: "note-1" })
   const page = await mailAmong("spec", "backlog", ATLAS_ASK)
   expect(page.messages.filter((message) => message.via !== null && (message.via as { action?: string }).action === "ticketNote")).toEqual([expect.objectContaining({
@@ -158,7 +158,7 @@ test("a note a member leaves through a station's action and the station delivers
 })
 
 test("an archived member's mail is in, an unlisted member's is out both ways", async () => {
-  const { mailAmong } = await openWorld()
+  const { mailAmong } = await openWorld("never")
   const heard = ids(await mailAmong("spec", "backlog", ATLAS_ASK))
   expect(heard).toContain("spec-to-finished")
   expect(heard).toContain("finished-to-spec")
@@ -168,7 +168,7 @@ test("an archived member's mail is in, an unlisted member's is out both ways", a
 })
 
 test("a page is the newest messages up to its limit, oldest first, and its cursor reads the page before", async () => {
-  const { mailAmong } = await openWorld()
+  const { mailAmong } = await openWorld("never")
   const newest = await mailAmong("builder", "workers", { ...ATLAS_ASK, limit: 2 })
   expect(ids(newest)).toEqual(["builder-to-spec", "spec-again"])
   expect(newest.older).toEqual(expect.any(String))
@@ -181,7 +181,7 @@ test("a page is the newest messages up to its limit, oldest first, and its curso
 })
 
 test("an agent that does not carry the ref is refused, and the person has no such read", async () => {
-  const { mailAmong, procedures } = await openWorld()
+  const { mailAmong, procedures } = await openWorld("never")
   await expect(mailAmong("loner", "workers", ATLAS_ASK)).rejects.toThrow(/carry the ref epic "atlas"/)
   await expect(mailAmong("elsewhere", "backlog", ATLAS_ASK)).rejects.toThrow(/carry the ref epic "atlas"/)
   await expect(mailAmong("spec", "backlog", { ...ATLAS_ASK, ref: { kind: "ticket", id: "THE-9" } })).rejects.toThrow(/carry the ref ticket "THE-9"/)
@@ -189,7 +189,7 @@ test("an agent that does not carry the ref is refused, and the person has no suc
 })
 
 test("an agent reads the mail without a grant, and its menu names the refs it carries", async () => {
-  const { procedures, agent } = await openWorld()
+  const { procedures, agent } = await openWorld("never")
   const tools = (await procedures.tools!({}, agent("spec", "backlog")) as { tools: Array<{ name: string; description: string }> }).tools
   expect(tools.find((tool) => tool.name === "sessions.mailAmong")!.description).toEndWith(` You carry {"kind":"epic","id":"atlas"}: ask with one of them.`)
   const lonely = (await procedures.tools!({}, agent("loner", "workers")) as { tools: Array<{ name: string; description: string }> }).tools
@@ -197,7 +197,7 @@ test("an agent reads the mail without a grant, and its menu names the refs it ca
 })
 
 test("a station reads the mail for a ref its sessions carry or one that points at it, and no other", async () => {
-  const { tendOf } = await openWorld()
+  const { tendOf } = await openWorld("never")
   expect(ids(await tendOf("workers").sessions.mailAmong(ATLAS_ASK))).toHaveLength(5)
   expect(ids(await tendOf("backlog").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "epic", id: "zephyr" } }))).toEqual([])
   expect(ids(await tendOf("prs").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "ticket", id: "THE-9" } }))).toEqual([])
@@ -207,8 +207,27 @@ test("a station reads the mail for a ref its sessions carry or one that points a
 })
 
 test("mail out of reach is refused with the ref-out-of-reach code; a malformed page is not", async () => {
-  const { tendOf } = await openWorld()
+  const { tendOf } = await openWorld("never")
   const refusalOf = (asked: Promise<unknown>) => asked.then(() => null, (error: unknown) => error)
   expect(isRefOutOfReach(await refusalOf(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "epic", id: "zephyr" } })))).toBe(true)
   expect(isRefOutOfReach(await refusalOf(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, limit: 0 })))).toBe(false)
+})
+
+test("the thread keeps the members' heard mail deeper than a lone conversation's tail, page after page", async () => {
+  const { mailAmong, sessions } = await openWorld("at once")
+  const told = Array.from({ length: 40 }, (_, index) => `tell ${index + 1}`)
+  for (const body of told) {
+    await sessions.mail.send({ id: "spec", delivery: "queue", body }, { kind: "agent", sessionId: "builder" })
+    await sessions.mailDelivery.settled()
+  }
+  const pages: Array<Array<Record<string, unknown>>> = []
+  let before: string | null = null
+  do {
+    const page: Awaited<ReturnType<typeof mailAmong>> = await mailAmong("builder", "workers", { ...ATLAS_ASK, before, limit: 8 })
+    pages.unshift(page.messages)
+    before = page.older
+  } while (before !== null)
+  const bodies = pages.flat().map((message) => message.body)
+  expect(bodies.filter((body) => typeof body === "string" && body.startsWith("tell "))).toEqual(told)
+  expect(pages.flat().filter((message) => message.to !== null && (message.to as { id: string }).id === "spec").every((message) => message.spoken === true)).toBe(true)
 })
