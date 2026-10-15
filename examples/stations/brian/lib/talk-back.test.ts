@@ -176,3 +176,14 @@ test("the relay is on the roster, so mail heard before a restart is answered aft
   await after.pass()
   expect(after.toward("sess-asker")).toHaveLength(1)
 })
+
+test("a background Worker's report to the Worker that delegated it asks for no reply: the parent's rest never mails its child", async () => {
+  const d = daemon([workerEntry("boss", "sess-boss"), workerEntry("sub", "sess-sub", { role: "background", supervisor: "sess-boss", root: "boss" })])
+  d.session("sess-sub", "idle", 3)
+  const report = d.mail("sess-boss", { kind: "agent", sessionId: "sess-sub" }, "Tests are green.", ["report"])
+  d.session("sess-boss", "idle", 7)
+  d.shows("sess-boss", 7, [deliveryOf("sub", report, "Tests are green."), { role: "agent", text: "Clearing my settled children." }])
+  await d.pass()
+  expect(d.toward("sess-sub")).toEqual([])
+  expect(d.read()[0]!.relay).toBeUndefined()
+})

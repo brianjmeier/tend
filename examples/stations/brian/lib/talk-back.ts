@@ -28,12 +28,16 @@ const isOnBoard = (entry: RosterEntry, sessions: Seen): entry is RosterEntry & {
 type Mail = Awaited<ReturnType<typeof mailboxAfter>>["messages"][number];
 type AgentMail = Mail & { from: { kind: "agent"; sessionId: string } };
 
-/** Mail that asks for a reply: an agent's, not the Worker's own or its
- *  supervisor's, and never a talk-back reply itself. */
-const asksAReply = (entry: RosterEntry) => (message: Mail): message is AgentMail =>
+/** The sessions a Worker answers through the supervision protocol instead:
+ *  itself, its supervisor, and the background Workers it delegated. */
+const kinOf = (entry: RosterEntry, entries: readonly RosterEntry[]): Set<string | null | undefined> =>
+	new Set([entry.sessionId, entry.supervisor, ...entries.filter((candidate) => candidate.supervisor === entry.sessionId).map((child) => child.sessionId)]);
+
+/** Mail that asks for a reply: an agent's, not from the Worker's kin, and
+ *  never a talk-back reply itself. */
+const asksAReply = (kin: Set<string | null | undefined>) => (message: Mail): message is AgentMail =>
 	message.from.kind === "agent" &&
-	message.from.sessionId !== entry.sessionId &&
-	message.from.sessionId !== entry.supervisor &&
+	!kin.has(message.from.sessionId) &&
 	!(message.meta?.tags ?? []).includes(TALK_BACK_TAG);
 
 const heardOf = (entry: RosterEntry): NonNullable<RosterEntry["heard"]> => entry.heard ?? { input: 0, mail: 0 };
@@ -91,7 +95,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, heardOf(entry).mail);
-			const asked = [...mailbox.messages].reverse().find(asksAReply(entry));
+			const asked = [...mailbox.messages].reverse().find(asksAReply(kinOf(entry, entries)));
 			const relay = asked === undefined ? null : { from: asked.from.sessionId, mail: asked.revision, revision: session?.conversation?.revision ?? 0, at: now() };
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, relay });
 		}
