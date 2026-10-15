@@ -232,14 +232,16 @@ const decodeDevice = (value: unknown): GatewayDevice | undefined => {
   }
 }
 
-/** Tolerant: a malformed document is the default one, a malformed device
- *  is dropped — the daemon must boot whatever the file holds. */
 class InvalidGrantRevision extends Error {
   constructor() { super("The phone grant revision is invalid; the saved grants were left in place.") }
 }
 
+class UnreadableGatewayDocument extends Error {
+  constructor() { super("gateway.json is not a gateway document; Tend left it in place and will not start the phone gateway over it.") }
+}
+
 export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
-  if (!isRecord(value)) return DEFAULT_GATEWAY_DOCUMENT
+  if (!isRecord(value)) throw new UnreadableGatewayDocument()
   const port =
     typeof value.port === "number" &&
     Number.isInteger(value.port) &&
@@ -280,12 +282,13 @@ export const decodeGatewayDocument = (value: unknown): GatewayDocument => {
 }
 
 export const parseGatewayDocument = (text: string): GatewayDocument => {
+  let value: unknown
   try {
-    return decodeGatewayDocument(JSON.parse(text))
-  } catch (error) {
-    if (error instanceof InvalidGrantRevision) throw error
-    return DEFAULT_GATEWAY_DOCUMENT
+    value = JSON.parse(text)
+  } catch {
+    throw new UnreadableGatewayDocument()
   }
+  return decodeGatewayDocument(value)
 }
 
 export const encodeGatewayDocument = (document: GatewayDocument): string =>

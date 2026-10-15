@@ -211,13 +211,10 @@ describe("the document", () => {
     expect(encodeGatewayDocument(parseGatewayDocument(encoded))).toBe(encoded)
   })
 
-  test("decodes tolerantly: malformed is the default, a bad device is dropped", () => {
-    expect(parseGatewayDocument("not json")).toEqual({
-      enabled: false,
-      port: DEFAULT_GATEWAY_PORT,
-      devices: [],
-    })
-    expect(decodeGatewayDocument([])).toEqual(decodeGatewayDocument(null))
+  test("a document that is not one refuses to load; within one, a bad device is dropped", () => {
+    expect(() => parseGatewayDocument("not json")).toThrow(/gateway.json/)
+    expect(() => parseGatewayDocument("[]")).toThrow(/gateway.json/)
+    expect(() => decodeGatewayDocument(null)).toThrow(/gateway.json/)
     const decoded = decodeGatewayDocument({
       enabled: true,
       port: 70000,
@@ -234,6 +231,20 @@ describe("the document", () => {
     expect(decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: 7 }).grantRevision).toBe(7)
     expect(() => decodeGatewayDocument({ enabled: true, port: 7420, devices: [], grantRevision: -1 })).toThrow(/grant revision/)
     expect(() => parseGatewayDocument(JSON.stringify({ enabled: true, port: 7420, devices: [], grantRevision: -1 }))).toThrow(/grant revision/)
+  })
+
+  test("an unreadable gateway.json refuses to boot loudly and is left as it was, never re-minted", async () => {
+    const directory = await mkdtemp(join(tmpdir(), "tend-gateway-unreadable-"))
+    try {
+      await writeFile(join(directory, "gateway.json"), "{ truncated")
+      const file = gatewayDocumentAt(directory)
+      await expect(file.load()).rejects.toThrow(/gateway.json/)
+      await expect(createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers, scope: fixtureScope(), placement: "relay-only", document: file }))
+        .rejects.toThrow(/gateway.json/)
+      expect(await readFile(join(directory, "gateway.json"), "utf8")).toBe("{ truncated")
+    } finally {
+      await rm(directory, { recursive: true, force: true })
+    }
   })
 
   test("a saved grant revision that is present but malformed refuses load instead of restarting the count", async () => {
@@ -254,8 +265,6 @@ describe("the document", () => {
     const mode = (await stat(join(directory, "gateway.json"))).mode & 0o777
     expect(mode).toBe(0o600)
     expect(await store.load()).toEqual({ enabled: true, port: 7421, devices: [] })
-    await writeFile(join(directory, "gateway.json"), "{{{")
-    expect(await store.load()).toEqual({ enabled: false, port: DEFAULT_GATEWAY_PORT, devices: [] })
   })
 
   test("an existing gateway.json with a home secret loads and never writes the secret back", async () => {
