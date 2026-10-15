@@ -405,6 +405,46 @@ test("a remote daemon captures its private active generation before serving", as
   }
 })
 
+test("a remote daemon serves before its first station pass, like the Mac's", async () => {
+  const root = await temporary.create("tend-remote-serves-first-")
+  const stateDirectory = join(root, "state")
+  const activeDirectory = join(root, "active")
+  const manifestPath = join(activeDirectory, "manifest")
+  await Promise.all([
+    mkdir(join(root, "stations"), { mode: 0o700 }),
+    mkdir(stateDirectory, { mode: 0o700 }),
+    mkdir(activeDirectory, { mode: 0o700 }),
+  ])
+  await writeFile(manifestPath, activeManifest("a".repeat(64), "b".repeat(64)), { mode: 0o600 })
+  const logPath = daemonLogPathFor(stateDirectory)
+  const logFd = openSync(logPath, "a")
+  const child = Bun.spawn([
+    process.execPath,
+    new URL("./daemon-sidecar.ts", import.meta.url).pathname,
+    "--socket-path", join(stateDirectory, "tend.sock"),
+    "--stations-directory", join(root, "stations"),
+    "--machine-id", "brian@dev.internal",
+    "--artifact-manifest-path", manifestPath,
+  ], { stdin: "ignore", stdout: logFd, stderr: logFd })
+  closeSync(logFd)
+  try {
+    const deadline = performance.now() + 15_000
+    let log = ""
+    while (!log.includes("Boot: local hosting pass done")) {
+      if (child.exitCode !== null) throw new Error(`The remote daemon exited ${child.exitCode}: ${log}`)
+      if (performance.now() > deadline) throw new Error(`The remote station pass did not finish within 15 s: ${log}`)
+      await Bun.sleep(50)
+      log = await readFile(logPath, "utf8")
+    }
+    const stamps = log.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, "")) ?? []
+    expect(stamps.indexOf("Boot: server listening")).toBeGreaterThan(stamps.indexOf("Boot: source reservations restored"))
+    expect(stamps.indexOf("Boot: local hosting pass done")).toBeGreaterThan(stamps.indexOf("Boot: server listening"))
+  } finally {
+    child.kill("SIGTERM")
+    await child.exited
+  }
+})
+
 test("remote manifest startup failures happen before server publication", async () => {
   const scenarios = [
     "missing flag",

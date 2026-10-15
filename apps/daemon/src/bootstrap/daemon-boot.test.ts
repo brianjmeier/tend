@@ -1,6 +1,8 @@
 import { expect, test } from "bun:test"
 
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { backoffFrom, cappedExponential } from "../runtime/backoff-schedules"
+import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import {
   createBootStamps,
   daemonHostingPollInterval,
@@ -55,53 +57,90 @@ test("only reading-daemon discovery owns a background station poll", () => {
   expect(daemonHostingPollInterval("brian@dev.internal")).toBe(0)
 })
 
-test("the after-serving pass returns while the station build is still open and publishes once it finishes", async () => {
-  const gate = Promise.withResolvers<void>()
+const afterServingWorld = () => {
+  const runtime = createDaemonRuntime()
+  const clock = testClock({ startsAt: 0 })
   const events: string[] = []
-  let stops = 0
-  const running = reconcileStationsAfterServing({
-    own: () => { stops += 1 },
-    hosting: {
+  const failures: unknown[] = []
+  return {
+    runtime,
+    clock,
+    events,
+    failures,
+    pass: (hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void> }) => reconcileStationsAfterServing({
+      scope: runtime.scope("services"),
+      timers: clock.timers,
+      backoff: backoffFrom(cappedExponential(1_000, 2, 30_000)),
+      hosting,
+      sessions: {
+        pollOnce: async () => { events.push("pollOnce") },
+        startPolling: () => { events.push("startPolling") },
+      },
+      onLive: () => { events.push("onLive") },
+      onFailure: (error) => { failures.push(error); events.push("onFailure") },
+    }),
+  }
+}
+
+test("the after-serving pass returns while the station build is still open and publishes once it finishes", async () => {
+  const world = afterServingWorld()
+  const gate = Promise.withResolvers<void>()
+  try {
+    const running = world.pass({
       reconcileBeforeServing: async () => {
-        events.push("hosting")
+        world.events.push("hosting")
         await gate.promise
       },
-    },
-    sessions: {
-      pollOnce: async () => { events.push("pollOnce") },
-      startPolling: () => { events.push("startPolling") },
-    },
-    onLive: () => { events.push("onLive") },
-    onFailure: () => { events.push("onFailure") },
-  })
+      tick: async () => { world.events.push("tick") },
+    })
 
-  await Promise.resolve()
-  expect(events).toEqual(["hosting"])
-  expect(stops).toBe(1)
-  gate.resolve()
-  await expect(running).resolves.toBe("live")
-  expect(events).toEqual(["hosting", "pollOnce", "startPolling", "onLive"])
+    await Promise.resolve()
+    expect(world.events).toEqual(["hosting"])
+    gate.resolve()
+    await expect(running).resolves.toBe("live")
+    expect(world.events).toEqual(["hosting", "pollOnce", "startPolling", "onLive"])
+  } finally { await world.runtime.dispose() }
 })
 
-test("a failed after-serving pass resolves failed, reports the error and keeps the retry poll", async () => {
-  const failure = new Error("the station pass failed")
-  const events: string[] = []
-  let reported: unknown
-  const running = reconcileStationsAfterServing({
-    own: () => {},
-    hosting: { reconcileBeforeServing: async () => { events.push("hosting"); throw failure } },
-    sessions: {
-      pollOnce: async () => { events.push("pollOnce") },
-      startPolling: () => { events.push("startPolling") },
-    },
-    onLive: () => { events.push("onLive") },
-    onFailure: (error) => { reported = error; events.push("onFailure") },
-  })
+test("a failed first pass reports each failure, keeps the session poll, and retries on the clock until the stations go live", async () => {
+  const world = afterServingWorld()
+  const first = new Error("the station pass failed")
+  const second = new Error("the station pass failed again")
+  let ticks = 0
+  try {
+    const running = world.pass({
+      reconcileBeforeServing: async () => { world.events.push("hosting"); throw first },
+      tick: async () => {
+        ticks += 1
+        world.events.push("tick")
+        if (ticks === 1) throw second
+      },
+    })
 
-  await expect(running).resolves.toBe("failed")
-  expect(reported).toBe(failure)
-  expect(events).toEqual(["hosting", "onFailure", "startPolling"])
-  expect(events).not.toContain("onLive")
+    await world.clock.whenPending((pending) => pending.length === 1)
+    expect(world.clock.pending()).toEqual([1_000])
+    expect(world.events).toEqual(["hosting", "startPolling", "onFailure"])
+    await world.clock.advance(1_000)
+    await world.clock.whenPending((pending) => pending.length === 1)
+    expect(world.clock.pending()).toEqual([2_000])
+    await world.clock.advance(2_000)
+    await expect(running).resolves.toBe("live")
+    expect(world.failures).toEqual([first, second])
+    expect(world.events).toEqual(["hosting", "startPolling", "onFailure", "tick", "onFailure", "tick", "pollOnce", "onLive"])
+  } finally { await world.runtime.dispose() }
+})
+
+test("a daemon that stops while its first pass keeps failing ends the retries and never goes live", async () => {
+  const world = afterServingWorld()
+  const running = world.pass({
+    reconcileBeforeServing: async () => { throw new Error("the station pass failed") },
+    tick: async () => { throw new Error("unreachable") },
+  })
+  await world.clock.whenPending((pending) => pending.length === 1)
+  await world.runtime.dispose()
+  await expect(running).resolves.toBe("stopped")
+  expect(world.clock.armed()).toBe(0)
+  expect(world.events).not.toContain("onLive")
 })
 
 test("source reservations restore before any discovery and corrupt recovery refuses serving", async () => {

@@ -1,4 +1,9 @@
-import type { Clock } from "../runtime/timers"
+import { Effect, Either, Exit } from "effect"
+
+import type { Backoff } from "../runtime/backoff-schedules"
+import type { DaemonScope } from "../runtime/daemon-runtime"
+import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
+import type { Clock, Timers } from "../runtime/timers"
 import type { DaemonLog } from "../runtime/daemon-log"
 
 
@@ -39,31 +44,45 @@ export const reconcileDaemonBeforeServing = async (options: {
   await reconcileDaemonStations(options)
 }
 
+const settledPass = (run: () => Promise<void>) => Effect.either(foreignPromise(() => run(), "settled"))
+
+const sleepOn = (timers: Timers, delayMs: number): Effect.Effect<void, unknown> =>
+  foreignCallback<void>(({ succeed }) => {
+    const handle = timers.setTimeout(() => succeed(undefined), delayMs)
+    return () => timers.clearTimeout(handle)
+  })
+
 export const reconcileStationsAfterServing = (options: {
-  own: (stop: () => Promise<void>) => void
-  hosting: { reconcileBeforeServing(): Promise<void> }
+  scope: DaemonScope
+  timers: Timers
+  backoff: Backoff
+  hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void> }
   sessions: {
     pollOnce(): Promise<void>
     startPolling(): void
   }
   onLive: () => void
   onFailure: (error: unknown) => void
-}): Promise<"live" | "failed"> => {
-  const running = (async (): Promise<"live" | "failed"> => {
-    try {
+}): Promise<"live" | "stopped"> => {
+  const outcome = Promise.withResolvers<"live" | "stopped">()
+  const fiber = options.scope.runFork(Effect.gen(function*() {
+    let pass = yield* settledPass(async () => {
       await options.hosting.reconcileBeforeServing()
       await options.sessions.pollOnce()
-    } catch (error) {
-      options.onFailure(error)
-      options.sessions.startPolling()
-      return "failed"
-    }
+    })
     options.sessions.startPolling()
+    while (Either.isLeft(pass)) {
+      options.onFailure(pass.left)
+      yield* sleepOn(options.timers, options.backoff.next())
+      pass = yield* settledPass(async () => {
+        await options.hosting.tick()
+        await options.sessions.pollOnce()
+      })
+    }
     options.onLive()
-    return "live"
-  })()
-  options.own(() => running.then(() => undefined))
-  return running
+  }))
+  fiber.addObserver((exit) => outcome.resolve(Exit.isSuccess(exit) ? "live" : "stopped"))
+  return outcome.promise
 }
 
 export const createBootStamps = (options: {

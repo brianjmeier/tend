@@ -7,6 +7,7 @@ import { createDaemonLog, daemonLog, daemonLogPathFor } from "../runtime/daemon-
 import { startOwnedSubprocess } from "../runtime/disposable-subprocess"
 import { createTraceCapture } from "../runtime/trace-capture"
 import { realClock, realTimers } from "../runtime/timers"
+import { schedulerRetryBackoff } from "../runtime/backoff-schedules"
 import { SHUTDOWN_GRACE_MS } from "../runtime/shutdown-budget"
 import { discoverModelInventory } from "../conversations/managed-model-discovery"
 import { discoveryFileLeases } from "../conversations/launch-files"
@@ -34,7 +35,6 @@ import {
 import {
   createBootStamps,
   daemonHostingPollInterval,
-  reconcileDaemonStations,
   reconcileStationsAfterServing,
   restoreDaemonBeforeServing,
 } from "./daemon-boot"
@@ -604,14 +604,7 @@ const boot = bootDaemonWithRollback({
       remoteHosting,
     })
     stamp("source reservations restored")
-    const isServingBeforeStations = machineId === "local"
-    if (isServingBeforeStations) {
-      await hosting.markStationsBuilding()
-    } else {
-      await reconcileDaemonStations({ hosting, sessions })
-      stamp("local hosting pass done")
-      publicationRelay?.start()
-    }
+    await hosting.markStationsBuilding()
     runtime.checkpoint()
 
     /* The phone gateway (mobile-app-plan.md §3): default placement remains
@@ -856,23 +849,21 @@ const boot = bootDaemonWithRollback({
     await socketEndpoint.capture()
     stamp("server listening")
     runtime.checkpoint()
-    const stationsAfterServing = (): Promise<"live" | "failed"> => {
-      if (!isServingBeforeStations) return Promise.resolve("live" as const)
-      return reconcileStationsAfterServing({
-        own: (stop) => runtime.own(stop, "services"),
-        hosting,
-        sessions,
-        onLive: () => {
-          stamp("local hosting pass done")
-          publicationRelay?.start()
-        },
-        onFailure: (error) => {
-          daemonLog.error("Boot: the first station pass failed; stations stay building until the next pass.", error)
-          publicationRelay?.start()
-        },
-      })
-    }
-    const stationsLive = stationsAfterServing()
+    const stationsLive = reconcileStationsAfterServing({
+      scope: runtime.scope("services"),
+      timers: realTimers,
+      backoff: schedulerRetryBackoff(),
+      hosting,
+      sessions,
+      onLive: () => {
+        stamp("local hosting pass done")
+        publicationRelay?.start()
+      },
+      onFailure: (error) => {
+        daemonLog.error("Boot: the first station pass failed; stations stay building and the pass retries.", error)
+        publicationRelay?.start()
+      },
+    })
     if (gateway !== undefined) await gateway.open(server.arm)
     machineGatewayReady = true
     runtime.checkpoint()
