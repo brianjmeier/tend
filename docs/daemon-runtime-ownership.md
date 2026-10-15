@@ -261,8 +261,13 @@ failure when it happens, not at the end. Four rules, each mechanical:
   top stack frame is in the bundle that station's live activation was
   evaluated from (`stationOwningFailure` in `stations/station-build.ts`,
   handed hosting's live activations). Hosting's `containFailure` logs it
-  against that station, restarts that station alone from its pin, and frames
-  it `restarted-after-failure`. Anything else stays fatal: a daemon defect,
+  against that station and restarts that station alone, once: the version it
+  was running is evaluated afresh from its bundle, the same way on every
+  machine, and framed `restarted-after-failure`. If the restarted activation
+  fails the same way, the station stays stopped, framed
+  `stopped-after-failure` with the failure, until the person presses Restart
+  (`host.restart`, routed to the machine that runs it), which earns it one
+  more automatic restart. Anything else stays fatal: a daemon defect,
   daemon code a station called that threw, code from a version no longer
   running, or a rejection that carries no stack.
   `bootstrap/daemon-sidecar.ts` installs them through `installFatalHandlers`

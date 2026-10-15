@@ -55,7 +55,7 @@ runtime.own(()=>hosting.stop());sessions.wireHosting(hosting);
 loads=createStationLoadService({timers:realTimers,runtime,stateDirectory:paths.state,stationsRoot:paths.stations,hosting,remoteExecution:true,verifyPublication:authority.verify,changes});
 const relay=createSourcePublicationRelay({idleIntervalMs: 15_000, runtime,authority,machines:remote,loads,pollIntervalMs:50});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
-const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
+const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin,restartStation:hosting.restart}),
 "test.tick":async()=>{await hosting.tick();return {}},
 "test.carry":async()=>({history:await changes.history("carrier"),requests:(await sessions.requests.list({},{kind:"station",stationId:"carrier"})).requests})};
 const server=await startDaemonServer({randomId:()=>crypto.randomUUID(),clock:{now:()=>performance.now(),...realTimers},scope:runtime.scope("services"),socketPath:paths.socket,writer,snapshots:merger,procedures,resolveProcedure:makeActionProcedureResolver(hosting.invokeAction)});runtime.own(()=>server.stop());

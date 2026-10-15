@@ -4,7 +4,7 @@ import { shippableStationHistory, type StationChangeLog, type StampedStationChan
 import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
 
-import { cp, lstat, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
+import { cp, lstat, mkdir, mkdtemp, readFile, realpath, rename, rm, stat, writeFile } from "node:fs/promises"
 import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Cause, Effect, Either, Runtime } from "effect"
@@ -144,6 +144,7 @@ const RECONCILER_KINDS: readonly FrameKind[] = [
   "station-unavailable",
   "unpinned-activation",
   "building",
+  "stopped-after-failure",
 ]
 
 const RUNNING_CODE_KINDS: readonly FrameKind[] = ["loop-failing", "arrival-failing", "restarted-after-failure"]
@@ -305,7 +306,8 @@ export type ActionToolAudience =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly stationId: string }
 
-type Restart = { readonly state: DirectoryState; readonly ready: ReadyVersion; readonly detail: string }
+type Restart = { readonly state: DirectoryState; readonly ready: ReadyVersion; readonly frame: string | null }
+type Stopped = { readonly stationId: string; readonly detail: string; readonly version: ReadyVersion }
 
 type DirectoryState = {
   name: string
@@ -327,6 +329,7 @@ type DirectoryState = {
   restored?: ReadyVersion
   pinInspected?: boolean
   unpinnedFrame?: string
+  stoppedAfterFailure?: Stopped
   ready?: ReadyVersion
   activationAttempt?: { readonly from: string; readonly to: string; failure?: string }
   quiet?: { readonly whole: string; settled: boolean; timer: unknown }
@@ -474,6 +477,7 @@ export type RepairBrief = {
 
 export type StationHost = {
   containFailure(reason: unknown): boolean
+  restart(stationId: string): Promise<void>
   createSourcePublicationOwner(): SourcePublicationOwner
   reserveSourcePublication(owner: SourcePublicationOwner, claim: SourcePublicationClaim): Promise<SourcePublicationReservation>
   releaseSourcePublication(owner: SourcePublicationOwner, reservation: SourcePublicationReservation): Promise<void>
@@ -1685,11 +1689,13 @@ export const startStationHosting = (options: {
       if (sourceReservations.has(state.name) && installingReservedSource !== state.name) return undefined
       if (state === reloadTarget?.state) return reloadTarget.ready
       if (state === restart?.state) return restart.ready
+      const halted = state.stoppedAfterFailure
+      if (halted !== undefined) return state.ready !== undefined && state.ready.versionFingerprint !== halted.version.versionFingerprint ? state.ready : undefined
       if (state.activation === undefined) return state.restored ?? state.ready
       return undefined
     }
     const willRunOf = (state: DirectoryState): StationConfig | undefined =>
-      readyToRun(state)?.config ?? state.activation?.config
+      readyToRun(state)?.config ?? (state.stoppedAfterFailure === undefined ? state.activation?.config : undefined)
     const isRemote = (state: DirectoryState): boolean => {
       if (state === reloadTarget?.state) return declaresRemote(reloadTarget.ready.config)
       if ((state.activation !== undefined || state.restored !== undefined) && state !== remoteHandoff) return false
@@ -1761,6 +1767,23 @@ export const startStationHosting = (options: {
       }
 
       if (willRun === undefined) {
+        const halted = state.stoppedAfterFailure
+        if (halted !== undefined) {
+          if (!seenIds.has(halted.stationId)) {
+            seenIds.add(halted.stationId)
+            desired.push({
+              id: halted.stationId,
+              title: halted.version.config.title,
+              conditions: [{ kind: "stopped-after-failure", detail: halted.detail }],
+              real: false,
+              hasLoop: false,
+              hasArrival: false,
+              view: null,
+              ...owned,
+            })
+          }
+          continue
+        }
         if (failedCurrent !== undefined) {
           const id = state.owner === undefined ? `dir:${state.name}` : ownedStationIdOf(state.name)
           if (!seenIds.has(id)) {
@@ -1801,7 +1824,7 @@ export const startStationHosting = (options: {
           detail: failedCurrent.message,
         })
       }
-      if (state === restart?.state) conditions.push({ kind: "restarted-after-failure", detail: restart.detail })
+      if (state === restart?.state && restart.frame !== null) conditions.push({ kind: "restarted-after-failure", detail: restart.frame })
       if (state.unpinnedFrame !== undefined) {
         conditions.push({
           kind: "unpinned-activation",
@@ -1983,10 +2006,12 @@ export const startStationHosting = (options: {
         ({ state, ready }) => state.restored !== ready,
       )
       const retiring = [...retirements]
-      const remoteRetiring =
-        remoteHandoff?.activation === undefined
-          ? []
-          : [{ state: remoteHandoff, activation: remoteHandoff.activation }]
+      const remoteRetiring = [
+        ...(remoteHandoff?.activation === undefined ? [] : [{ state: remoteHandoff, activation: remoteHandoff.activation }]),
+        ...[...directories.values()].flatMap((state) =>
+          state.stoppedAfterFailure === undefined || state.activation === undefined || actions.some((action) => action.state === state)
+            ? [] : [{ state, activation: state.activation }]),
+      ]
       const registryUpdate: AdapterRegistryUpdate = {
         removeStationIds: [
           ...retiring.flatMap((state) =>
@@ -2018,7 +2043,7 @@ export const startStationHosting = (options: {
             const preserved = (record?.conditions ?? []).filter(
               (condition) =>
                 !RECONCILER_KINDS.includes(condition.kind) &&
-                !(newActivations.has(entry.id) && RUNNING_CODE_KINDS.includes(condition.kind)) &&
+                !((newActivations.has(entry.id) || !entry.real) && RUNNING_CODE_KINDS.includes(condition.kind)) &&
                 !(condition.kind === "loop-failing" && !entry.hasLoop) &&
                 !(condition.kind === "arrival-failing" && !entry.hasArrival),
             )
@@ -2114,6 +2139,7 @@ export const startStationHosting = (options: {
             state.activation = undefined
           }
           for (const activation of prepared) activation.commit()
+          for (const action of actions) action.state.stoppedAfterFailure = undefined
           committed = true
         },
       )
@@ -2383,43 +2409,68 @@ export const startStationHosting = (options: {
   }
 
   const restarting = new Set<string>()
-  const restarts = new Map<string, number>()
-  const restartAfterFailure = async (stationId: string, failure: string): Promise<void> => {
-    const state = [...directories.values()].find((candidate) => candidate.activation?.config.id === stationId)
-    const running = state?.activation
-    if (state === undefined || running === undefined || machineId !== "local") return
-    const inspected = await readStationPin({ stateDirectory, directoryName: state.name })
-    if (!("pin" in inspected) || inspected.pin.fingerprint !== running.versionFingerprint) {
-      throw new Error("its running version has no pin to restart from")
+  const restartedAfterFailure = new WeakSet<Activation>()
+  const versionOf = (activation: Activation): ReadyVersion => Object.freeze({
+    versionFingerprint: activation.versionFingerprint,
+    activationFingerprint: activation.activationFingerprint,
+    config: activation.config,
+    settings: activation.settings,
+    stationSource: activation.stationSource,
+  })
+  const evaluatedAgain = async (state: DirectoryState, version: ReadyVersion): Promise<ReadyVersion> => {
+    const builds = join(stateDirectory, "station-builds")
+    await mkdir(builds, { recursive: true })
+    const directory = await mkdtemp(join(builds, "restart-"))
+    try {
+      const bundlePath = join(directory, "controller.mjs")
+      await writeFile(bundlePath, version.stationSource, { mode: 0o600 })
+      const admitted = admitStationSettings(await loadStationBundle({ timers, bundlePath }), version.settings, state.name)
+      return Object.freeze({ ...version, config: admitted.config, settings: admitted.settings })
+    } finally {
+      await rm(directory, { recursive: true, force: true })
     }
-    const config = await loadStationBundle({ timers, bundlePath: inspected.pin.stationPath })
-    const admitted = admitStationSettings(config, (await readStationSettingsFile(state.directory, state.name)).values, state.name)
-    const ready: ReadyVersion = Object.freeze({
-      versionFingerprint: running.versionFingerprint,
-      activationFingerprint: running.activationFingerprint,
-      config: admitted.config,
-      settings: admitted.settings,
-      stationSource: running.stationSource,
-    })
+  }
+  const restartFrom = async (state: DirectoryState, expected: Activation | undefined, version: ReadyVersion, frame: string | null): Promise<void> => {
+    const ready = await evaluatedAgain(state, version)
     await admitHosting(async () => {
-      if (stopped || state.activation !== running) return
-      const count = (restarts.get(stationId) ?? 0) + 1
-      restarts.set(stationId, count)
-      const detail = clampDetail(`Restarted (${String(count)} since the daemon started) after its code failed with nobody listening: ${failure}`, "Restarted after its code failed with nobody listening.")
-      await publishWorld(undefined, undefined, undefined, undefined, undefined, { state, ready, detail })
+      if (stopped || state.activation !== expected) return
+      await publishWorld(undefined, undefined, undefined, undefined, undefined, { state, ready, frame })
+      if (frame !== null && state.activation !== undefined) restartedAfterFailure.add(state.activation)
     })
   }
+  const stopAfterFailure = (state: DirectoryState, running: Activation, failure: string): Promise<void> => admitHosting(async () => {
+    if (stopped || state.activation !== running) return
+    const detail = clampDetail(`Stopped: its code failed again after a restart, with nobody listening: ${failure}`, "Stopped: its code failed again after a restart.")
+    state.stoppedAfterFailure = { stationId: running.config.id, detail, version: versionOf(running) }
+    await publishWorld()
+  })
 
   const containFailure = (reason: unknown): boolean => {
-    const stationId = stationOwningFailure(reason, [...directories.values()].flatMap((state) => state.activation === undefined ? [] : [state.activation.config]))
-    if (stationId === null) return false
-    logLine("error", `[tend] the station "${stationId}" failed with nobody listening; restarting it:`, reason)
-    if (stopped || restarting.has(stationId)) return true
-    restarting.add(stationId)
-    restartAfterFailure(stationId, messageOf(reason))
-      .catch((error: unknown) => { logLine("error", `[tend] the station "${stationId}" could not be restarted:`, error) })
-      .finally(() => { restarting.delete(stationId) })
+    const live = [...directories.values()].flatMap((state) => state.activation === undefined ? [] : [{ state, activation: state.activation }])
+    const stationId = stationOwningFailure(reason, live.map(({ activation }) => activation.config))
+    const owner = live.find(({ activation }) => activation.config.id === stationId)
+    if (owner === undefined) return false
+    const { state, activation } = owner
+    const isSecond = restartedAfterFailure.has(activation)
+    logLine("error", `[tend] the station "${activation.config.id}" failed with nobody listening; ${isSecond ? "it had been restarted once, so it stays stopped" : "restarting it"}:`, reason)
+    if (stopped || restarting.has(activation.config.id)) return true
+    restarting.add(activation.config.id)
+    const failure = messageOf(reason)
+    const settled = isSecond
+      ? stopAfterFailure(state, activation, failure)
+      : restartFrom(state, activation, versionOf(activation), clampDetail(`Restarted after its code failed with nobody listening: ${failure}`, "Restarted after its code failed with nobody listening."))
+    settled
+      .catch((error: unknown) => { logLine("error", `[tend] the station "${activation.config.id}" could not be ${isSecond ? "stopped" : "restarted"}:`, error) })
+      .finally(() => { restarting.delete(activation.config.id) })
     return true
+  }
+
+  const restart = async (stationId: string): Promise<void> => {
+    if (!admitting()) throw new Error(`The station "${stationId}" is not running.`)
+    const state = [...directories.values()].find((candidate) => candidate.stoppedAfterFailure?.stationId === stationId)
+    const halted = state?.stoppedAfterFailure
+    if (state === undefined || halted === undefined) throw new Error(`The station "${stationId}" is not stopped.`)
+    await restartFrom(state, undefined, halted.version, null)
   }
 
   const admitReload = <Result>(
@@ -4184,6 +4235,7 @@ export const startStationHosting = (options: {
 
   return {
     containFailure,
+    restart,
     createSourcePublicationOwner,
     reserveSourcePublication,
     releaseSourcePublication,

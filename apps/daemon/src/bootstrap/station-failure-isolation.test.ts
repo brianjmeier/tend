@@ -180,6 +180,52 @@ test("a station whose timer rejects with nobody listening is reported and restar
   } finally { await daemon.stop() }
 }, 60_000)
 
+test("a station restarted once that fails again stays stopped with its failure until the person restarts it; no pin is needed", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-station-stop-"))
+  const stations = join(root, "stations")
+  for (const name of ["healthy", "leaky"]) await mkdir(join(stations, name), { recursive: true })
+  await writeFile(join(stations, "healthy", "tend.station.ts"), stationSource("healthy"))
+  await writeFile(join(stations, "leaky", "tend.station.ts"), leakingSource)
+  const daemon = launch(root)
+  try {
+    await waitForHealth(daemon)
+    const post = (path: string, body: object = {}) => daemon.request(path, { method: "POST", body: JSON.stringify(body) })
+    const call = async (path: string, body: object = {}) => {
+      const answer = await post(path, body)
+      expect(answer.ok).toBe(true)
+      return answer.json() as Promise<Record<string, unknown>>
+    }
+    const frameOf = async (): Promise<{ kind: string; detail: string } | null | undefined> =>
+      (await snapshot(daemon.request)).stations.find(station => station.id === "leaky")?.frame
+    const until = async (probe: (frame: { kind: string; detail: string } | null | undefined) => boolean) => {
+      for (;;) {
+        const frame = await frameOf()
+        if (probe(frame)) return frame
+        if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+        await Bun.sleep(50)
+      }
+    }
+    await until(frame => frame === null)
+    await rm(join(root, "state", "station-pins"), { recursive: true, force: true })
+    await call("/v1/rpc/actions.leaky.leak")
+    await until(frame => frame?.kind === "restarted-after-failure")
+    await call("/v1/rpc/actions.leaky.leak")
+    expect(await until(frame => frame?.kind === "stopped-after-failure")).toEqual({
+      kind: "stopped-after-failure", detail: expect.stringContaining("The leaky timer failed with nobody listening."),
+    })
+    expect((await post("/v1/rpc/actions.leaky.started")).ok).toBe(false)
+    expect(await call("/v1/rpc/actions.healthy.echo")).toEqual({ healthy: true })
+    expect(daemon.child.exitCode).toBeNull()
+    await call("/v1/rpc/host.restart", { stationId: "leaky" })
+    await until(frame => frame === null)
+    expect(await call("/v1/rpc/actions.leaky.started")).toHaveProperty("started")
+    await call("/v1/rpc/actions.leaky.leak")
+    await until(frame => frame?.kind === "restarted-after-failure")
+    const log = await readFile(daemonLogPathFor(join(root, "state")), "utf8")
+    expect(log).not.toContain("Fatal unhandled rejection")
+  } finally { await daemon.stop() }
+}, 60_000)
+
 test("a local daemon answers health and logs ready while a station build waits, then publishes it live", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-station-serving-first-"))
   const release = join(root, "release")

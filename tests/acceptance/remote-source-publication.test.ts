@@ -68,7 +68,7 @@ const pauseFor=(ms,signal)=>new Promise((resolve,reject)=>{if(signal.aborted)ret
 const relayWait=async(ms,signal)=>{await pauseFor(ms,signal);if(!existsSync(paths.holdRelay))return;await writeFile(paths.relayHeld,"between-passes");try{while(existsSync(paths.holdRelay))await pauseFor(5,signal)}finally{await unlink(paths.relayHeld).catch(()=>{})}};
 const relay=createSourcePublicationRelay({idleIntervalMs: 15_000, runtime,authority,machines:remote,loads,pollIntervalMs:50,wait:relayWait});
 await reconcileDaemonBeforeServing({sourcePublications:loads,hosting,remoteHosting:undefined,sessions});await hosting.tick();
-const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin}),
+const procedures={...buildProcedures({sessions,loadStation:input=>loads.load({kind:"user"},input),drawStation:hosting.drawStation,actionTools:hosting.actionTools,reloadStation:hosting.reload,releaseMachinePin:hosting.releaseMachinePin,restartStation:hosting.restart}),
 "test.publication-generations":async input=>{const count=input.count,startOrdinal=input.startOrdinal,directory=join(paths.state,"generation-source"),started=Date.now();await mkdir(directory,{recursive:true});
 for(let ordinal=startOrdinal;ordinal<startOrdinal+count;ordinal++){const source=${JSON.stringify(childSource.replace("published-child", "generation-cycle"))}.replace("captured-before-offline","generation-"+ordinal);await writeFile(join(directory,"tend.station.ts"),source);await Bun.sleep(2);
 /* A channel deadline can leave a committed activation with its answer retained.

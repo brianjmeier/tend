@@ -88,6 +88,27 @@ describe("the station page's frame in the header state slot", () => {
     expect(retries).toBe(1)
   })
 
+  test("a station stopped after a second failure says so with its failure and offers Restart", () => {
+    let restarts = 0
+    const view = mount({ frame: { kind: "stopped-after-failure", detail: "Stopped: its code failed again after a restart, with nobody listening: boom" } }, () => {
+      restarts += 1
+    })
+
+    expect(wordOf().textContent).toBe("Stopped · dev-brian")
+    expect(sentenceOf()).toBe("Stopped: its code failed again after a restart, with nobody listening: boom")
+    expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
+    fireEvent.click(view.getByRole("button", { name: "Restart" }))
+    expect(restarts).toBe(1)
+  })
+
+  test("a station restarted after a failure says so and offers nothing to press", () => {
+    const view = mount({ frame: { kind: "restarted-after-failure", detail: "Restarted after its code failed with nobody listening: boom" } }, () => {})
+
+    expect(wordOf().textContent).toBe("Restarted · dev-brian")
+    expect(view.queryByRole("button", { name: "Retry connection" })).toBeNull()
+    expect(view.queryByRole("button", { name: "Restart" })).toBeNull()
+  })
+
   test("a station that cannot run lends the agent beside Retry — whatever it declares, settings or none", () => {
     const fixes: number[] = []
     const view = mount({ frame: { kind: "reload-failing", detail: "The build did not finish." } }, () => {}, () => {

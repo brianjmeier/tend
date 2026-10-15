@@ -20,6 +20,7 @@ export async function openAuditWorld(adoptRoot?: string, prepared: { agentSettin
     actionTools: audience => world.host.actionTools(audience),
     reloadStation: (station, fingerprint, retainedInvocationId) => world.host.reload(station, fingerprint, retainedInvocationId),
     releaseMachinePin: station => world.host.releaseMachinePin(station),
+    restartStation: station => world.host.restart(station),
     ...(prepared.agentSettings ? { agents: createOwnedAgentSettings(world) } : {}),
     ...(gateway ? { gateway } : {}),
     credentials: { machine: "local", list: () => world.host.credentials(), enter: input => world.host.enterCredential(input) },

@@ -133,6 +133,7 @@ export const testProcedures = (world: TestHostingWorld, extra: Partial<Omit<Proc
     drawStation: (stationId, view) => world.host.drawStation(stationId, view),
     actionTools: (audience) => world.host.actionTools(audience),
     releaseMachinePin: async () => {},
+    restartStation: async () => {},
     reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
       world.host.reload(stationId, expectedFingerprint, retainedInvocationId),
     ...extra,

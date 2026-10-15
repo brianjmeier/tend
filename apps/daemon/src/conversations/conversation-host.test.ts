@@ -1267,7 +1267,7 @@ describe("the conversation host", () => {
       sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
       drawStation: async () => {},
       actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
-      releaseMachinePin: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {},
       reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
     })
     discover = async token => {
@@ -7977,7 +7977,7 @@ test("a program switch starts the new program on a credential its Tend MCP can u
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
     drawStation: async () => {},
     actionTools: () => [{ name: "actions.workers.readPeer", description: "Read the granted peer.", grantFor: "user", grantResource: "peer", input: { type: "object", properties: { peer: { type: "string" } }, required: ["peer"] } }],
-    releaseMachinePin: async () => {},
+    releaseMachinePin: async () => {}, restartStation: async () => {},
     reloadStation: async () => ({ fingerprint: "unchanged", revision: 0 }),
   })
   const { id } = await spawnSettled(host, writer, { displayName: "Switching program", program: namedFakeAgent("fake-a") }, "remember this")

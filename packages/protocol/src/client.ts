@@ -623,6 +623,7 @@ export interface TendClientPort {
   readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
   readonly releaseStation: (stationId: string) => Promise<void>
+  readonly restartStation: (stationId: string) => Promise<void>
   readonly listStations: () => Promise<TendStationCatalog>
   readonly customizeStation: (name: string) => Promise<void>
   readonly configureStation: (
@@ -671,6 +672,7 @@ export interface FakeTendClientOptions {
     signal?: AbortSignal,
   ) => Promise<TendReloadReceipt>
   readonly releaseStation?: (stationId: string) => Promise<void>
+  readonly restartStation?: (stationId: string) => Promise<void>
   readonly listStations?: () => Promise<TendStationCatalog>
   readonly customizeStation?: (name: string) => Promise<void>
   readonly configureStation?: (
@@ -862,6 +864,7 @@ export const createFakeTendClient = (
       options.updateSettings ?? (() => Promise.resolve()),
     reloadStation: options.reloadStation ?? noDaemon,
     releaseStation: options.releaseStation ?? noDaemon,
+    restartStation: options.restartStation ?? noDaemon,
     listStations: options.listStations ?? noDaemon,
     customizeStation: options.customizeStation ?? noDaemon,
     configureStation: options.configureStation ?? noDaemon,

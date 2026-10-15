@@ -54,6 +54,8 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
   "machine-unreachable": "Unreachable",
   "duplicate-id": "Duplicate",
   "loop-failing": "Failing",
+  "restarted-after-failure": "Restarted",
+  "stopped-after-failure": "Stopped",
   "program-missing": "Missing program",
   "reload-failing": "Build failed",
   "carry-refused": "Not carried",
@@ -66,8 +68,16 @@ export const FRAME_WORD: Readonly<Record<string, string>> = {
 
 const UNNAMED: RequestNames = { station: () => undefined, session: () => undefined }
 
-export const frameRecoveryLabel = (kind: string): string | null =>
-  kind === "reload-failing" ? "Reload station" : kind.startsWith("carry-") ? null : "Retry connection"
+const FRAME_RECOVERY: Readonly<Record<string, string | null>> = {
+  "reload-failing": "Reload station",
+  "stopped-after-failure": "Restart",
+  "restarted-after-failure": null,
+}
+
+export const frameRecoveryLabel = (kind: string): string | null => {
+  if (Object.hasOwn(FRAME_RECOVERY, kind)) return FRAME_RECOVERY[kind]!
+  return kind.startsWith("carry-") ? null : "Retry connection"
+}
 
 export const frameBusy = (kind: string): boolean => kind === "provisioning" || kind === "building" || kind === "reconnecting"
 

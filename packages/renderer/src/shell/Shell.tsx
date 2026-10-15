@@ -1747,6 +1747,7 @@ export function Shell({
     onRetryFrame: (stationId: string) => {
       const station = stationsById.get(stationId)
       if (station?.frame?.kind === "reload-failing") onReload([stationId])
+      else if (station?.frame?.kind === "stopped-after-failure") void client.restartStation(stationId).catch(refuse)
       else void client.retry().catch(refuse)
     },
   }

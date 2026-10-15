@@ -415,6 +415,7 @@ export const buildProcedures = (options: {
     retainedInvocationId?: string,
   ): Promise<StationReloadReceipt>
   releaseMachinePin(stationId: string): Promise<void>
+  restartStation(stationId: string): Promise<void>
   stations?: {
     readonly directory: string
     list(): Promise<readonly StationRow[]>
@@ -1128,6 +1129,11 @@ export const buildProcedures = (options: {
       requireUser(execution)
       const body = expectOnly(input, "host.release", ["stationId"])
       await options.releaseMachinePin(expectString(body.stationId, "stationId"))
+    },
+    "host.restart": async (input, execution) => {
+      requireUser(execution)
+      const body = expectOnly(input, "host.restart", ["stationId"])
+      await options.restartStation(expectString(body.stationId, "stationId"))
     },
     [STATION_ACTIONS_PROCEDURE]: async (input, execution) => {
       requireDesktop(execution, "The station action listing")

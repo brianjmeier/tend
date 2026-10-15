@@ -96,7 +96,7 @@ const world = async (
         sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
         drawStation: async () => {},
         actionTools: () => [],
-        releaseMachinePin: async () => {},
+        releaseMachinePin: async () => {}, restartStation: async () => {},
         reloadStation: async () => ({ fingerprint: "unused", revision: 0 }),
         gateway,
         ...(options.remoteHosting === undefined

@@ -110,6 +110,7 @@ export const FRAME_KINDS = Object.freeze([
   "arrival-failing",
   "loop-failing",
   "restarted-after-failure",
+  "stopped-after-failure",
   "carry-refused",
   "carry-skipped",
   "carry-declared",

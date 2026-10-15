@@ -645,6 +645,7 @@ export const createPageTendClient = (
     reloadStation: async (stationId) =>
       (await rpc("host.reload", { stationId })) as TendReloadReceipt,
     releaseStation: ports.releaseStation,
+    restartStation: ports.restartStation,
     listStations: ports.listStations,
     customizeStation: ports.customizeStation,
     configureStation: ports.configureStation,

@@ -157,7 +157,7 @@ const boot = async (world: Pick<World, "stationsRoot" | "stateDirectory" | "sock
       machineFiles,
       drawStation: (stationId, view) => host.drawStation(stationId, view),
       actionTools: (audience) => host.actionTools(audience),
-      releaseMachinePin: async () => {},
+      releaseMachinePin: async () => {}, restartStation: async () => {},
       reloadStation: (stationId, expectedFingerprint, retainedInvocationId) =>
         host.reload(stationId, expectedFingerprint, retainedInvocationId),
     })

@@ -427,6 +427,7 @@ export type ChatVerbs = Omit<TendChatPort, "subscribe">
 
 export interface ProcedurePorts {
   readonly releaseStation: TendClientPort["releaseStation"]
+  readonly restartStation: TendClientPort["restartStation"]
   readonly listStations: TendClientPort["listStations"]
   readonly customizeStation: TendClientPort["customizeStation"]
   readonly configureStation: TendClientPort["configureStation"]
@@ -463,6 +464,9 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
   return {
     releaseStation: async (stationId) => {
       await act("host.release", { stationId })
+    },
+    restartStation: async (stationId) => {
+      await act("host.restart", { stationId })
     },
     listStations: async () => decodeStations(await call("stations.list", {})),
     customizeStation: async (name) => {

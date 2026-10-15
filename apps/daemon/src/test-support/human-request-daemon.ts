@@ -38,6 +38,7 @@ try {
       drawStation: (id, draw) => host.drawStation(id, draw),
       actionTools: (audience) => host.actionTools(audience),
       releaseMachinePin: async () => {},
+      restartStation: async () => {},
       reloadStation: (id, fingerprint, invocationId) => host.reload(id, fingerprint, invocationId),
     }),
     views: host.views,
