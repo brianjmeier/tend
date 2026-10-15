@@ -8,10 +8,10 @@ import {
   openMachineFileLink,
 } from "./machine-file-links"
 
-const pin = (pinned: string, declared: string | null): TendBoardMachinePin => ({
+const pin = (machineId: string, pinned: string, declared: string | null): TendBoardMachinePin => ({
   stationId: "workers",
-  machineId: pinned,
-  isThisMachine: pinned === "local",
+  machineId,
+  isThisMachine: machineId === "local",
   pinned,
   declared,
 })
@@ -23,16 +23,17 @@ afterEach(() => {
 const settled = () => new Promise((resolve) => setTimeout(resolve, 0))
 
 describe("the machine a station's file links open on", () => {
-  test("mid-migration the holder wins over the declaration", () => {
-    expect(
-      fileLinkHostOf(pin("dev-brian", "local")),
-    ).toBe("dev-brian")
+  test("is the machine's own ssh target, never its label, so two machines labelled alike open on their own hosts", () => {
+    expect(fileLinkHostOf(pin("root@dev-a.internal", "dev", "dev"))).toBe("root@dev-a.internal")
+    expect(fileLinkHostOf(pin("brian@dev-b.internal", "dev", null))).toBe("brian@dev-b.internal")
   })
 
-  test("a station two machines claim declares nothing and still routes", () => {
-    expect(
-      fileLinkHostOf(pin("dev-brian", null)),
-    ).toBe("dev-brian")
+  test("a peer labelled local still opens over ssh on its own host", () => {
+    expect(fileLinkHostOf(pin("brian@local.internal", "local", "local"))).toBe("brian@local.internal")
+  })
+
+  test("this machine's files open here, with no ssh host", () => {
+    expect(fileLinkHostOf(pin("local", "local", "local"))).toBeUndefined()
   })
 
   test("no pin, no host", () => {

@@ -44,10 +44,6 @@ export const openMachineFileLink = (
 }
 
 export const fileLinkHostOf = (
-  pin:
-    | { readonly pinned?: string | null; readonly declared?: string | null }
-    | undefined,
-): string | undefined => {
-  const host = pin?.pinned ?? pin?.declared
-  return host === null || host === undefined || host === "" ? undefined : host
-}
+  pin: { readonly machineId: string; readonly isThisMachine: boolean } | undefined,
+): string | undefined =>
+  pin === undefined || pin.isThisMachine ? undefined : pin.machineId
