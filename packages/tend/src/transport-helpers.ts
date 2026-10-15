@@ -9,6 +9,7 @@ import type {
   ConversationQuestionAnswer,
   UsageLimit,
 } from "./index"
+import { CODE_MODE_RUNNING, type CodeModeRun } from "../../protocol/src/code-mode-run"
 
 export const speakably: (message: string) => never = (message) => {
   throw new Error(message)
@@ -96,7 +97,73 @@ export const toolBody = (
   ...(rest.detail === undefined ? {} : { detail: rest.detail }),
 })
 
-type TranscriptSelect = NonNullable<ChildTransport["transcript"]>["select"]
+/** A program's code mode tool, and how a finished call's result reads as its run. */
+export type CodeModeReading = {
+  readonly tool: string
+  readonly runOf: (result: { readonly output: string; readonly isFailed: boolean; readonly detail: unknown }) => CodeModeRun
+}
+
+/** `toolBody` for a program with a code mode: a call to its code mode tool
+ *  carries `detail.codeMode` beside the program's own detail, running until
+ *  its result reads as the run. */
+export const toolBodyWith = (codeMode: CodeModeReading): typeof toolBody => (callId, name, input, state, rest = {}) => {
+  const part = toolBody(callId, name, input, state, rest)
+  if (name !== codeMode.tool || (state !== "running" && rest.output === undefined)) return part
+  const run = state === "running" ? CODE_MODE_RUNNING : codeMode.runOf({ output: rest.output!, isFailed: state === "failed", detail: rest.detail })
+  return { ...part, detail: { ...(isRecord(rest.detail) ? rest.detail : {}), codeMode: run } }
+}
+
+const parsedOrUndefined =(text: string): unknown => {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
+}
+
+/** The value a JSON text has so far while it is still being written: a string
+ *  reads as far as it stands, complete members stay, and a member not yet
+ *  readable is left out. Undefined when nothing is readable yet. */
+export const partialJsonOf = (text: string): unknown => {
+  const whole = parsedOrUndefined(text)
+  if (whole !== undefined) return whole
+  const closers: string[] = []
+  let cut: { readonly at: number; readonly closing: string } | undefined
+  let isInString = false
+  let isEscaped = false
+  let escapeAt = 0
+  let hexLeft = 0
+  const cutAt = (at: number): void => { cut = { at, closing: [...closers].reverse().join("") } }
+  for (let index = 0; index < text.length; index += 1) {
+    const char = text[index]
+    if (isInString) {
+      if (hexLeft > 0) hexLeft -= 1
+      else if (isEscaped) {
+        isEscaped = false
+        hexLeft = char === "u" ? 4 : 0
+      } else if (char === "\\") {
+        isEscaped = true
+        escapeAt = index
+      } else if (char === '"') isInString = false
+    } else if (char === '"') {
+      isInString = true
+    } else if (char === "{" || char === "[") {
+      closers.push(char === "{" ? "}" : "]")
+      cutAt(index + 1)
+    } else if (char === "}" || char === "]") {
+      closers.pop()
+      cutAt(index + 1)
+    } else if (char === ",") {
+      cutAt(index)
+    }
+  }
+  const standing = isInString ? `${isEscaped || hexLeft > 0 ? text.slice(0, escapeAt) : text}"` : text
+  const read = parsedOrUndefined(`${standing}${[...closers].reverse().join("")}`)
+  if (read !== undefined || cut === undefined) return read
+  return parsedOrUndefined(`${text.slice(0, cut.at)}${cut.closing}`)
+}
+
+type TranscriptSelect =NonNullable<ChildTransport["transcript"]>["select"]
 
 export const selectOf = (rowsOf: (lines: readonly unknown[]) => readonly { item: ConversationItem; cursor: string }[]): TranscriptSelect =>
   (lines, page) => {

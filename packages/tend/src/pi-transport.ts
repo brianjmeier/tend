@@ -21,7 +21,9 @@ export const isFreeformOption = (option: string): boolean =>
   option === FREEFORM_SENTINEL || /^\u270f\ufe0f?\s*type (a )?custom (response|answer)/i.test(option)
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { LAST_REPLY_STATUS_KEY, outputRateOf, providerReplyOf } from "../../protocol/src/provider-output-rate"
-import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, isRecord, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBodyWith, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { countedCallsOf, type CodeModeRun } from "../../protocol/src/code-mode-run"
+import { PI_CODE_MODE } from "./agent-guidance"
 
 const PI_CATALOG_STATE = "tend-model-state"
 const PI_CATALOG_MODELS = "tend-model-list"
@@ -443,8 +445,39 @@ const timestampOf = (entry: PiEntry): string | undefined => {
   return undefined
 }
 
+const SCRIPT_STATUS = /^Script (completed|failed|errored|error|timed out|aborted|cancelled)\b/i
+const WALL_TIME = /^Wall time:?\s*(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|seconds?)\s*$/i
+const OUTPUT_MARK = /^Output:[ \t]?/
+
+const nestedToolsOf = (detail: unknown): string[] => {
+  const nested = isRecord(detail) && isRecord(detail.nestedCalls) ? detail.nestedCalls.calls : undefined
+  return Array.isArray(nested) ? nested.flatMap(call => isRecord(call) && typeof call.name === "string" ? [call.name] : []) : []
+}
+
+const scriptRunOf = ({ output: text, isFailed, detail }: { readonly output: string; readonly isFailed: boolean; readonly detail: unknown }): CodeModeRun => {
+  const lines = text.split("\n")
+  const status = SCRIPT_STATUS.exec(lines[0] ?? "")
+  const afterStatus = status === null ? 0 : 1
+  const wall = WALL_TIME.exec(lines[afterStatus] ?? "")
+  const afterWall = wall === null ? afterStatus : afterStatus + 1
+  const rest = lines.slice(afterWall)
+  const isMarked = OUTPUT_MARK.test(rest[0] ?? "")
+  const inline = isMarked ? rest[0]!.replace(OUTPUT_MARK, "") : ""
+  const written = isMarked ? [...(inline === "" ? [] : [inline]), ...rest.slice(1)].join("\n") : rest.join("\n")
+  const output = written.trim() === "" ? "" : written
+  const isScriptFailed = isFailed || (status !== null && status[1]!.toLowerCase() !== "completed")
+  return {
+    outcome: isScriptFailed ? { kind: "failed", reason: output } : { kind: "returned", text: output },
+    logs: [],
+    calls: countedCallsOf(nestedToolsOf(detail)),
+    elapsedMs: wall === null ? null : Math.round(Number(wall[1]) * (wall[2]!.toLowerCase().startsWith("m") ? 1 : 1000)),
+  }
+}
+
+const piTool = toolBodyWith({ tool: PI_CODE_MODE.tool, runOf: scriptRunOf })
+
 const toolPartOf = (call: { id: string; name: string; input?: unknown }, ended: PiMemo["ended"]): ToolPart =>
-  toolBody(call.id, call.name, call.input, ended[call.id] ?? "running")
+  piTool(call.id, call.name, call.input, ended[call.id] ?? "running")
 
 const namesOf = (value: unknown): string[] =>
   Array.isArray(value) ? value.flatMap(entry => isRecord(entry) && typeof entry.name === "string" ? [entry.name] : []) : []
@@ -511,14 +544,10 @@ export const itemOfMessage = (message: unknown, ended: PiMemo["ended"] = {}): Co
       return item("agent", parts)
     }
     case "toolResult":
-      return item("tool", [{
-        kind: "tool",
-        callId: stringOf(message.toolCallId) ?? "",
-        name: stringOf(message.toolName) ?? "tool",
-        state: message.isError === true ? "failed" : "done",
+      return item("tool", [piTool(stringOf(message.toolCallId) ?? "", stringOf(message.toolName) ?? "tool", undefined, message.isError === true ? "failed" : "done", {
         output: textOf(message.content),
         ...(message.details === undefined ? {} : { detail: message.details }),
-      }])
+      })])
     case "bashExecution":
       return item("tool", [{
         kind: "tool",
@@ -654,13 +683,13 @@ const decodeDelta = (memo: PiMemo, delta: Record<string, unknown>): Fold => {
       const partial = isRecord(delta.partial) ? delta.partial : null
       const call = Array.isArray(partial?.content) ? partial.content[index] : undefined
       if (!isRecord(call) || call.type !== "toolCall" || typeof call.id !== "string" || typeof call.name !== "string") return { events: [], memo }
-      return open("tool", { ...toolBody(call.id, call.name, call.arguments, "running"), inputCompleteness: "preview" })
+      return open("tool", { ...piTool(call.id, call.name, call.arguments, "running"), inputCompleteness: "preview" })
     }
     case "toolcall_end": {
       const call = delta.toolCall
       if (!isRecord(call) || typeof call.id !== "string") return { events: [], memo }
       const name = stringOf(call.name) ?? "tool"
-      const opened = open("tool", toolBody(call.id, name, call.arguments, "running"))
+      const opened = open("tool", piTool(call.id, name, call.arguments, "running"))
       const tool = { callId: call.id, name, part: index, input: call.arguments }
       const known = memo.tools.some(tool => tool.callId === call.id)
       return { ...opened, memo: { ...opened.memo, tools: known ? memo.tools.map(value => value.callId === call.id ? tool : value) : [...memo.tools, tool] } }
@@ -683,7 +712,7 @@ const decodeToolExecution = (memo: PiMemo, event: Record<string, unknown>): Fold
       const part = nextPartIndex(memo)
       const tool = { callId, name: stringOf(event.toolName) ?? "tool", part, ...(event.args === undefined ? {} : { input: event.args }) }
       return {
-        events: [{ kind: "delta", delta: { part, op: "open", body: toolBody(callId, tool.name, tool.input, "running") } }],
+        events: [{ kind: "delta", delta: { part, op: "open", body: piTool(callId, tool.name, tool.input, "running") } }],
         memo: { ...memo, parts: { ...memo.parts, [String(part)]: "tool" }, tools: [...memo.tools, tool] },
       }
     }
@@ -692,7 +721,7 @@ const decodeToolExecution = (memo: PiMemo, event: Record<string, unknown>): Fold
       if (tool === undefined) return { events: [], memo }
       const output = textOf(isRecord(event.partialResult) ? event.partialResult.content : undefined)
       return {
-        events: [{ kind: "delta", delta: { part: tool.part, op: "open", body: toolBody(callId, tool.name, tool.input, "running", { output }) } }],
+        events: [{ kind: "delta", delta: { part: tool.part, op: "open", body: piTool(callId, tool.name, tool.input, "running", { output }) } }],
         memo,
       }
     }
@@ -704,7 +733,7 @@ const decodeToolExecution = (memo: PiMemo, event: Record<string, unknown>): Fold
       const closing = Object.entries(memo.dialogs).flatMap(([id, asker]) =>
         (asker === null ? tools.length === 0 : asker === callId) ? [id] : [])
       const painted: Fold = {
-        events: tool === undefined ? [] : [{ kind: "delta", delta: { part: tool.part, op: "close", body: toolBody(callId, tool.name, tool.input, state, { output: textOf(result.content), detail: result.details }) } }],
+        events: tool === undefined ? [] : [{ kind: "delta", delta: { part: tool.part, op: "close", body: piTool(callId, tool.name, tool.input, state, { output: textOf(result.content), detail: result.details }) } }],
         memo: { ...memo, tools, ended: { ...memo.ended, [callId]: state } },
       }
       return closeDialogs(painted, closing)

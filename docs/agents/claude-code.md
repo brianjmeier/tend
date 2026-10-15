@@ -244,9 +244,12 @@ Tend's included, and only its returned value reaches the conversation.
   the gate judges what a program does, call by call, not the program.
 - **The transcript.** A program's calls never enter Claude Code's transcript;
   its result is the mod's report. The transport reads that report into the
-  tool part's `detail.codeMode`: the outcome (`returned` text or `failed`
-  reason), the log lines, and the calls counted by tool. The output text
-  stays as written.
+  tool part's `detail.codeMode`, the run shape pi's transport writes too
+  (`packages/protocol/src/code-mode-run.ts`): the outcome (`running`,
+  `returned` text or `failed` reason), the log lines, the calls counted by
+  tool, and the elapsed time, which the mod's report does not give. The
+  output text stays as written. While the model writes a program, the
+  stream's input pieces open the running row with the code so far.
 
 ## The provider home
 

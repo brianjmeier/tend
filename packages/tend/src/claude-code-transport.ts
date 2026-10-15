@@ -18,7 +18,8 @@ import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
 import { CLAUDE_CODE_MODE } from "./agent-guidance"
-import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, partialJsonOf, tokensOf, toolBodyWith, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
+import type { CodeModeRun, CountedCall } from "../../protocol/src/code-mode-run"
 
 const CATALOG_REQUEST_ID = "tend-model-catalog"
 const CATALOG_ROWS_MAX = 512
@@ -397,10 +398,14 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
 
 type PartKind = "text" | "thinking" | "tool"
 
+/** A tool call's input as the stream has written it so far. */
+type ToolInputDraft = { readonly callId: string; readonly name: string; readonly json: string }
+
 export type ClaudeMemo = {
   readonly status: "idle" | "running"
   readonly busy?: string
   readonly parts: Readonly<Record<string, PartKind>>
+  readonly inputs: Readonly<Record<string, ToolInputDraft>>
   readonly tools: Readonly<Record<string, string>>
   readonly compacted: boolean
   readonly statusLine: string | null
@@ -426,6 +431,7 @@ export type ClaudeMemo = {
 export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   status: "idle",
   parts: {},
+  inputs: {},
   tools: {},
   compacted: false,
   statusLine: null,
@@ -433,7 +439,7 @@ export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   facts: {},
 })
 
-const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) ? (memo as ClaudeMemo) : memo0)
+const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) && isRecord(memo.inputs) ? (memo as ClaudeMemo) : memo0)
 
 type Fold = { events: ConversationEvent[]; memo: ClaudeMemo; reply?: readonly unknown[] }
 const nothing = (memo: ClaudeMemo): Fold => ({ events: [], memo })
@@ -524,7 +530,7 @@ const agentPartsOf = (content: unknown, ended: Readonly<Record<string, ToolPart[
     if (block.type === "text" && typeof block.text === "string") return [{ kind: "text", text: block.text }]
     if (block.type === "thinking") return typeof block.thinking === "string" && block.thinking !== "" ? [{ kind: "thinking", text: block.thinking }] : []
     if (block.type === "tool_use" && typeof block.id === "string") {
-      return [toolBody(block.id, stringOf(block.name) ?? "tool", block.input, ended[block.id] ?? "running")]
+      return [claudeTool(block.id, stringOf(block.name) ?? "tool", block.input, ended[block.id] ?? "running")]
     }
     return []
   })
@@ -554,26 +560,18 @@ const userPartsOf = (message: Record<string, unknown>): { role: ConversationItem
   return { role: "user", parts: [...(text === "" ? [] : [{ kind: "text" as const, text }]), ...images] }
 }
 
-/** A code mode run as its report reads: the returned value or the failure,
- *  the program's log lines, and the calls it made, counted by tool. */
-type CodeModeRun = {
-  readonly outcome: { readonly kind: "returned"; readonly text: string } | { readonly kind: "failed"; readonly reason: string }
-  readonly logs: readonly string[]
-  readonly calls: readonly { readonly tool: string; readonly count: number }[]
-}
-
 const TOOL_ERROR = /^<tool_use_error>([\s\S]*)<\/tool_use_error>$/
 const CALLS = "\n\ntool calls: "
 const LOG = "\n\nlog:\n"
 const FAILED = "The program failed: "
 const COUNTED = /^(.+) ×(\d+)$/
 
-const countedCallOf = (words: string): CodeModeRun["calls"][number] => {
+const countedCallOf = (words: string): CountedCall => {
   const counted = COUNTED.exec(words)
   return counted === null ? { tool: words, count: 1 } : { tool: counted[1]!, count: Number(counted[2]) }
 }
 
-const codeModeRunOf = (report: string, isError: boolean): CodeModeRun => {
+const codeModeRunOf = ({ output: report, isFailed: isError }: { readonly output: string; readonly isFailed: boolean }): CodeModeRun => {
   const text = TOOL_ERROR.exec(report)?.[1] ?? report
   const callsAt = text.lastIndexOf(CALLS)
   const listed = text.slice(callsAt + CALLS.length)
@@ -586,8 +584,11 @@ const codeModeRunOf = (report: string, isError: boolean): CodeModeRun => {
     outcome: isError ? { kind: "failed", reason } : { kind: "returned", text: head },
     logs: logAt === -1 ? [] : logged.slice(logAt + LOG.length).split("\n"),
     calls: hasCalls ? listed.split(", ").map(countedCallOf) : [],
+    elapsedMs: null,
   }
 }
+
+const claudeTool = toolBodyWith({ tool: CLAUDE_CODE_MODE.tool, runOf: codeModeRunOf })
 
 const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<string, string>>, recorded: unknown): ToolPart[] => {
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []
@@ -596,10 +597,9 @@ const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<
     const name = names[block.tool_use_id] ?? "tool"
     const isError = block.is_error === true
     const output = textOf(block.content)
-    const detail = name === CLAUDE_CODE_MODE.tool ? { codeMode: codeModeRunOf(output, isError) } : recorded
-    return [toolBody(block.tool_use_id, name, undefined, isError ? "failed" : "done", {
+    return [claudeTool(block.tool_use_id, name, undefined, isError ? "failed" : "done", {
       output,
-      ...(detail === undefined ? {} : { detail }),
+      ...(recorded === undefined ? {} : { detail: recorded }),
     })]
   })
 }
@@ -875,6 +875,18 @@ const decodeSystem = (memo: ClaudeMemo, frame: Record<string, unknown>, launched
 const contextOf = (usage: Record<string, unknown>): number =>
   (numberOf(usage.input_tokens) ?? 0) + (numberOf(usage.cache_creation_input_tokens) ?? 0) + (numberOf(usage.cache_read_input_tokens) ?? 0)
 
+const inputWritten = (memo: ClaudeMemo, index: number, piece: string): Fold => {
+  const key = String(index)
+  const draft = memo.inputs[key]
+  if (draft === undefined || piece === "") return nothing(memo)
+  const json = draft.json + piece
+  const next = { ...memo, inputs: { ...memo.inputs, [key]: { ...draft, json } } }
+  const input = partialJsonOf(json)
+  if (!isRecord(input)) return nothing(next)
+  const body = { ...claudeTool(draft.callId, draft.name, input, "running"), inputCompleteness: "preview" as const }
+  return { events: [{ kind: "delta", delta: { part: index, op: "open", body } }], memo: next }
+}
+
 const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold => {
   const index = numberOf(event.index)
   const key = index === undefined ? undefined : String(index)
@@ -887,6 +899,7 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
         ...memo,
         status: "running",
         parts: {},
+        inputs: {},
         statusLine: null,
         facts: { ...memo.facts, ...(context > 0 ? { contextTokens: context } : {}), ...(typeof message.model === "string" ? { contextModel: message.model } : {}) },
       }
@@ -901,21 +914,25 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
     case "content_block_start": {
       const block = isRecord(event.content_block) ? event.content_block : undefined
       if (index === undefined || key === undefined || block === undefined) return nothing(memo)
-      const open = (kind: PartKind, body: ConversationPart, tools = memo.tools): Fold => ({
+      const open = (kind: PartKind, body: ConversationPart, opened: Partial<ClaudeMemo> = {}): Fold => ({
         events: [{ kind: "delta", delta: { part: index, op: "open", body } }],
-        memo: { ...memo, parts: { ...memo.parts, [key]: kind }, tools },
+        memo: { ...memo, parts: { ...memo.parts, [key]: kind }, ...opened },
       })
       if (block.type === "text") return open("text", { kind: "text", text: stringOf(block.text) ?? "" })
       if (block.type === "thinking") return open("thinking", { kind: "thinking", text: stringOf(block.thinking) ?? "" })
       if (block.type === "tool_use" && typeof block.id === "string") {
         const name = stringOf(block.name) ?? "tool"
-        return open("tool", toolBody(block.id, name, undefined, "running"), { ...memo.tools, [block.id]: name })
+        return open("tool", claudeTool(block.id, name, undefined, "running"), {
+          tools: { ...memo.tools, [block.id]: name },
+          inputs: { ...memo.inputs, [key]: { callId: block.id, name, json: "" } },
+        })
       }
       return nothing(memo)
     }
     case "content_block_delta": {
       const delta = isRecord(event.delta) ? event.delta : undefined
       if (index === undefined || key === undefined || delta === undefined) return nothing(memo)
+      if (delta.type === "input_json_delta") return inputWritten(memo, index, stringOf(delta.partial_json) ?? "")
       const kind = memo.parts[key]
       const text = delta.type === "text_delta" ? stringOf(delta.text) : delta.type === "thinking_delta" ? stringOf(delta.thinking) : undefined
       if (text === undefined || text === "" || kind === undefined || kind === "tool") return nothing(memo)
@@ -923,7 +940,7 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
     }
     case "content_block_stop":
       if (index === undefined || key === undefined || memo.parts[key] === undefined) return nothing(memo)
-      return { events: [{ kind: "delta", delta: { part: index, op: "close" } }], memo: { ...memo, parts: withoutKey(memo.parts, key) } }
+      return { events: [{ kind: "delta", delta: { part: index, op: "close" } }], memo: { ...memo, parts: withoutKey(memo.parts, key), inputs: withoutKey(memo.inputs, key) } }
     case "message_delta": {
       const usage = isRecord(event.usage) ? event.usage : {}
       const context = contextOf(usage)
@@ -949,7 +966,7 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   const parts = agentPartsOf(message.content)
   const tools = blocks.reduce<Record<string, string>>((named, block) =>
     block.type === "tool_use" && typeof block.id === "string" ? { ...named, [block.id]: stringOf(block.name) ?? "tool" } : named, { ...next.tools })
-  next = { ...next, tools, ...(blocks.length > 0 ? { parts: {} } : {}) }
+  next = { ...next, tools, ...(blocks.length > 0 ? { parts: {}, inputs: {} } : {}) }
   if (parts.length > 0) {
     events.push({ kind: "item", item: { role: "agent", parts, ...at(frame), detail: message }, ...cursorOf(frame) })
   }
@@ -996,6 +1013,7 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     status: "idle",
     busy: undefined,
     parts: {},
+    inputs: {},
     facts: { ...memo.facts, windows, ...(cost === undefined ? {} : { cost }) },
   }
   const events: ConversationEvent[] = []

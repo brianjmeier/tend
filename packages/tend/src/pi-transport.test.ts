@@ -8,6 +8,9 @@ import type { ChildTransport, ConversationEvent } from "./index"
 import { secretAskPlaceholder } from "../../protocol/src/wire-vocabulary"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import { LAST_REPLY_STATUS_KEY } from "../../protocol/src/provider-output-rate"
+import { CODE_MODE_RUNNING } from "../../protocol/src/code-mode-run"
+
+const RUNNING = { codeMode: CODE_MODE_RUNNING }
 
 const transport = piTransport()
 const context = { commandId: "tend-cmd-1" }
@@ -65,11 +68,11 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
     const update = (type: string, args: unknown) => ({ type: "message_update", assistantMessageEvent: { type, contentIndex: 2, partial: { content: [{ type: "text", text: "Reading" }, { type: "thinking", thinking: "hm" }, { type: "toolCall", id: "cm", name: "codemode", arguments: args }] } } })
     const first = fold([update("toolcall_start", {}), update("toolcall_delta", { code: "const a =" })])
     expect(first.events.filter(event => event.kind === "delta")).toEqual([
-      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: {}, inputCompleteness: "preview", state: "running" } } },
-      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a =" }, inputCompleteness: "preview", state: "running" } } },
+      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: {}, inputCompleteness: "preview", state: "running", detail: RUNNING } } },
+      { kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a =" }, inputCompleteness: "preview", state: "running", detail: RUNNING } } },
     ])
     const final = fold([{ type: "message_update", assistantMessageEvent: { type: "toolcall_end", contentIndex: 2, toolCall: { id: "cm", name: "codemode", arguments: { code: "const a = 1;" } } } }], first.memo)
-    expect(final.events).toEqual([{ kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a = 1;" }, state: "running" } } }])
+    expect(final.events).toEqual([{ kind: "delta", delta: { part: 2, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: { code: "const a = 1;" }, state: "running", detail: RUNNING } } }])
     expect((final.memo as PiMemo).tools).toEqual([{ callId: "cm", name: "codemode", part: 2, input: { code: "const a = 1;" } }])
     expect(fold([{ type: "tool_execution_start", toolCallId: "cm", toolName: "codemode", args: { code: "const a = 1;" } }], final.memo).events).toEqual([])
   })
@@ -465,7 +468,7 @@ describe("the renderer's live tool fixtures (chat-session.test.ts) paint by part
       { type: "tool_execution_end", ...nested(2), result: { content: [{ type: "text", text: "refused" }] }, isError: true },
     ])
     expect(events.filter(event => event.kind === "delta")).toEqual([
-      { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "running" } } },
+      { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "running", detail: RUNNING } } },
     ])
     expect(JSON.stringify(events)).not.toContain("cm/")
     expect(events.some(event => event.kind === "answered")).toBe(false)
@@ -473,9 +476,34 @@ describe("the renderer's live tool fixtures (chat-session.test.ts) paint by part
     expect((memo as PiMemo).ended).toEqual({})
     const ended = fold([{ type: "tool_execution_end", toolCallId: "cm", toolName: "codemode", result: { content: [{ type: "text", text: "Script completed" }] }, isError: false }], memo)
     expect(ended.events).toEqual([
-      { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "done", output: "Script completed" } } },
+      { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "cm", name: "codemode", input: script, state: "done", output: "Script completed", detail: { codeMode: { outcome: { kind: "returned", text: "" }, logs: [], calls: [], elapsedMs: null } } } } },
       { kind: "answered", requestId: "ask-1" },
     ])
+  })
+
+  test("a codemode script's result reads as the same run Claude Code's does: its outcome, its time and its nested calls counted by tool", () => {
+    const start = fold([{ type: "tool_execution_start", toolCallId: "cm", toolName: "codemode", args: { code: "text(1)" } }])
+    const nestedCalls = { complete: true, calls: [{ name: "mcp__tend__board_read", status: "done" }, { name: "read", status: "done" }, { name: "mcp__tend__board_read", status: "done" }] }
+    const end = (text: string, isError: boolean) => fold([{ type: "tool_execution_end", toolCallId: "cm", toolName: "codemode", result: { content: [{ type: "text", text }], details: { nestedCalls } }, isError }], start.memo)
+    const runOf = (fold: { events: ConversationEvent[] }) => {
+      const close = fold.events.find(event => event.kind === "delta")
+      return close?.kind === "delta" && close.delta.op === "close" && close.delta.body?.kind === "tool" ? close.delta.body.detail : undefined
+    }
+    expect(runOf(end("Script completed\nWall time 0.4 seconds\nOutput:\nBoth sources agree.", false))).toEqual({
+      nestedCalls,
+      codeMode: { outcome: { kind: "returned", text: "Both sources agree." }, logs: [], calls: [{ tool: "mcp__tend__board_read", count: 2 }, { tool: "read", count: 1 }], elapsedMs: 400 },
+    })
+    expect(runOf(end("Script failed\nWall time 85 ms\nError: failed at source", false))).toMatchObject({
+      codeMode: { outcome: { kind: "failed", reason: "Error: failed at source" }, elapsedMs: 85 },
+    })
+    expect(runOf(end("failed at source", true))).toMatchObject({ codeMode: { outcome: { kind: "failed", reason: "failed at source" }, elapsedMs: null } })
+  })
+
+  test("a codemode script in the resting transcript reads the same run", () => {
+    const part = itemOfMessage({ role: "toolResult", toolCallId: "cm", toolName: "codemode", content: [{ type: "text", text: "Script completed\nOutput: ok" }], isError: false })!.parts[0]
+    expect(part).toMatchObject({ kind: "tool", name: "codemode", state: "done", detail: { codeMode: { outcome: { kind: "returned", text: "ok" }, logs: [], calls: [], elapsedMs: null } } })
+    const call = itemOfMessage({ role: "assistant", content: [{ type: "toolCall", id: "cm", name: "codemode", arguments: { code: "text(1)" } }] })!.parts[0]
+    expect(call).toMatchObject({ kind: "tool", name: "codemode", state: "running", detail: RUNNING })
   })
 
   test("text and thinking open, append and close on their own parts; a paint on nothing is not an event", () => {

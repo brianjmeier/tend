@@ -1233,6 +1233,7 @@ describe("code mode in a Claude Code session", () => {
         outcome: { kind: "returned", text: '{"a":"1\\thello","m":"{\\"messages\\":[]}"}' },
         logs: ["done", "second line"],
         calls: [{ tool: "Read", count: 2 }, { tool: "mcp__tend__sessions_messages", count: 1 }],
+        elapsedMs: null,
       } },
     })
   })
@@ -1248,9 +1249,32 @@ describe("code mode in a Claude Code session", () => {
 
   test("a run that made no calls and logged nothing is only its value; another tool's result keeps the program's own record", () => {
     const { events } = fold([called, answered("(no value returned)", false, "(no value returned)")])
-    expect(toolPartsOf(events)[1]!.detail).toEqual({ codeMode: { outcome: { kind: "returned", text: "(no value returned)" }, logs: [], calls: [] } })
+    expect(toolPartsOf(events)[1]!.detail).toEqual({ codeMode: { outcome: { kind: "returned", text: "(no value returned)" }, logs: [], calls: [], elapsedMs: null } })
     const read = { ...called, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_cm", name: "Read", input: { file_path: "a.txt" } }] } }
     expect(toolPartsOf(fold([read, answered("1\thello", false, "raw record")]).events)[1]!.detail).toBe("raw record")
+  })
+
+  test("a program streams as it is written: each piece of input opens the running row with the code so far, until the block ends", () => {
+    const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
+    const piece = (partial_json: string) => stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json } })
+    const { events } = fold([
+      stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } }),
+      stream({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: {} } }),
+      piece(""),
+      piece('{"code": "const a = await tool(\\"Re'),
+      piece('ad\\", {});\\nreturn a'),
+      piece('.text"}'),
+      stream({ type: "content_block_stop", index: 1 }),
+    ])
+    const deltas = events.flatMap(event => event.kind === "delta" ? [event.delta] : [])
+    const running = { codeMode: { outcome: { kind: "running" }, logs: [], calls: [], elapsedMs: null } }
+    expect(deltas).toEqual([
+      { part: 1, op: "open", body: { kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", state: "running", detail: running } },
+      { part: 1, op: "open", body: { kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", input: { code: 'const a = await tool("Re' }, inputCompleteness: "preview", state: "running", detail: running } },
+      { part: 1, op: "open", body: { kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", input: { code: 'const a = await tool("Read", {});\nreturn a' }, inputCompleteness: "preview", state: "running", detail: running } },
+      { part: 1, op: "open", body: { kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", input: { code: 'const a = await tool("Read", {});\nreturn a.text' }, inputCompleteness: "preview", state: "running", detail: running } },
+      { part: 1, op: "close" },
+    ])
   })
 
   test("the resting transcript reads a run the same way", () => {

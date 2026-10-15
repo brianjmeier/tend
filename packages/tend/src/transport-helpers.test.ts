@@ -2,7 +2,33 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ConversationAnswer, ConversationAskRequest } from "./index"
-import { elicitationAsk, elicitationResult, type Elicitation } from "./transport-helpers"
+import { elicitationAsk, elicitationResult, partialJsonOf, type Elicitation } from "./transport-helpers"
+
+describe("a JSON text read while it is still being written", () => {
+  test("a string being written reads as far as it stands", () => {
+    expect(partialJsonOf('{"code": "const a = 1;\\nreturn a')).toEqual({ code: "const a = 1;\nreturn a" })
+    expect(partialJsonOf('{"code": "a\\')).toEqual({ code: "a" })
+    expect(partialJsonOf('{"code": "a\\u00')).toEqual({ code: "a" })
+    expect(partialJsonOf('{"code": "a\\\\')).toEqual({ code: "a\\" })
+    expect(partialJsonOf('{"code": "a\\u0041b')).toEqual({ code: "aAb" })
+    expect(partialJsonOf('{"code": "say \\"hi\\" then')).toEqual({ code: 'say "hi" then' })
+  })
+
+  test("complete members stay, and a member not yet readable is left out", () => {
+    expect(partialJsonOf('{"a": 1, "b": tru')).toEqual({ a: 1 })
+    expect(partialJsonOf('{"a": [1, {"b": "x"}], "c"')).toEqual({ a: [1, { b: "x" }] })
+    expect(partialJsonOf('{"a": {"b": 1}')).toEqual({ a: { b: 1 } })
+    expect(partialJsonOf('{"a": ')).toEqual({})
+    expect(partialJsonOf('{"co')).toEqual({})
+    expect(partialJsonOf('[1, {')).toEqual([1, {}])
+  })
+
+  test("a whole text is its value, and nothing readable is undefined", () => {
+    expect(partialJsonOf('{"code": "x"}')).toEqual({ code: "x" })
+    expect(partialJsonOf("")).toBeUndefined()
+    expect(partialJsonOf("tru")).toBeUndefined()
+  })
+})
 
 const form = (properties: Record<string, unknown>, required: readonly string[] = []): Elicitation => ({
   requestId: "7",
