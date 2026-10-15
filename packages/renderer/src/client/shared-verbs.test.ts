@@ -54,24 +54,42 @@ describe("an action a person takes carries one invocation id and rides a machine
     return { ports: wireVerbsWith(call, awayAtOnce), applied, answerArrives: () => { isAnswerLost = false } }
   }
 
-  test("a press whose answers were lost while the machine stayed away, pressed again, is applied once", async () => {
+  test("a press pressed again hours after its answers were lost while the machine stayed away is a new press, and applies again", async () => {
     const daemon = memoisingDaemon()
     await expect(daemon.ports.pressAction("prs", "refresh", { pr: 7 }, "PRs")).rejects.toThrow("unreachable")
     daemon.answerArrives()
     await expect(daemon.ports.pressAction("prs", "refresh", { pr: 7 }, "PRs")).resolves.toEqual({ pressed: true })
-    expect(daemon.applied).toEqual([JSON.stringify(["stations.press", { stationId: "prs", action: "refresh", input: { pr: 7 }, page: "PRs" }])])
+    const refresh = JSON.stringify(["stations.press", { stationId: "prs", action: "refresh", input: { pr: 7 }, page: "PRs" }])
+    expect(daemon.applied).toEqual([refresh, refresh])
   })
 
-  test("a move whose answers were lost while the machine stayed away, moved again, is applied once", async () => {
+  test("moves pressed quickly to planner, workers and planner again each apply, in order, so the session ends on planner", async () => {
+    const applied: string[] = []
+    const running = new Map<string, Promise<unknown>>()
+    const gates: Array<() => void> = []
+    const call: ProcedureCall = (_name, body) => {
+      const { invocationId, ...input } = body as { invocationId: string; stationId: string }
+      const joined = running.get(invocationId)
+      if (joined !== undefined) return joined
+      const applying = new Promise<void>((open) => { gates.push(open) }).then(() => { applied.push(input.stationId); return null })
+      running.set(invocationId, applying)
+      return applying
+    }
+    let minted = 0
+    const ports = wireVerbsWith(call, createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => `inv-${++minted}` }))
+    const moves = ["planner", "workers", "planner"].map((station) => ports.sessions.move("sess-1", station))
+    for (const open of gates) open()
+    await Promise.all(moves)
+    expect(applied).toEqual(["planner", "workers", "planner"])
+  })
+
+  test("a retry names the invocation id of the attempt it retries, so a timed-out reply that applied is not applied twice", async () => {
     const daemon = memoisingDaemon()
-    await expect(daemon.ports.sessions.move("sess-1", "planner")).rejects.toThrow("unreachable")
+    const reply = { session: "sess-plan", board: "review", comment: "bc-1", body: "Thanks" }
+    await expect(daemon.ports.boardComments.reply(reply, "inv-reply")).rejects.toThrow("unreachable")
     daemon.answerArrives()
-    await daemon.ports.sessions.move("sess-1", "planner")
-    await daemon.ports.sessions.move("sess-1", "workers")
-    expect(daemon.applied).toEqual([
-      JSON.stringify(["sessions.move", { id: "sess-1", stationId: "planner" }]),
-      JSON.stringify(["sessions.move", { id: "sess-1", stationId: "workers" }]),
-    ])
+    await daemon.ports.boardComments.reply(reply, "inv-reply")
+    expect(daemon.applied).toEqual([JSON.stringify(["board.comments.reply", reply])])
   })
 
   test("reads stay plain calls without an invocation id", async () => {
@@ -149,11 +167,11 @@ describe("the person's board comments port", () => {
     })
     const at = { session: "sess-plan", board: "review" }
     const target = { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 12, y: 30 } }
-    expect(await ports.boardComments.draft({ ...at, id: "bc-1", target, body: "Bigger" })).toEqual({ comment: "bc-1" })
-    expect(await ports.boardComments.send({ ...at, to: "sess-plan" })).toEqual({ sent: ["bc-1"] })
-    await ports.boardComments.reply({ ...at, comment: "bc-1", body: "Thanks" })
-    await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false })
-    await ports.boardComments.delete({ ...at, comment: "bc-1" })
+    expect(await ports.boardComments.draft({ ...at, id: "bc-1", target, body: "Bigger" }, "inv-1")).toEqual({ comment: "bc-1" })
+    expect(await ports.boardComments.send({ ...at, to: "sess-plan" }, "inv-1")).toEqual({ sent: ["bc-1"] })
+    await ports.boardComments.reply({ ...at, comment: "bc-1", body: "Thanks" }, "inv-1")
+    await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false }, "inv-1")
+    await ports.boardComments.delete({ ...at, comment: "bc-1" }, "inv-1")
     expect(calls).toEqual([
       { name: "board.comments.draft", body: { ...at, id: "bc-1", target, body: "Bigger", invocationId: "inv-1" } },
       { name: "board.comments.send", body: { ...at, to: "sess-plan", invocationId: "inv-1" } },
@@ -163,20 +181,18 @@ describe("the person's board comments port", () => {
     ])
   })
 
-  test("a comment carries one invocation id through every automatic retry and through the person's next press after the machine stayed away", async () => {
+  test("a comment rides the invocation id its owner names through every automatic retry, and the owner's retry names it again", async () => {
     const clock = testClock({ startsAt: 0 })
-    let minted = 0
     let isAway = true
     const calls: Array<{ name: string; body: Record<string, unknown> }> = []
     const ports = wireVerbsWith(async (name, body) => {
       calls.push({ name, body: body as Record<string, unknown> })
       if (isAway) throw new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.')
       return { comment: "bc-1" }
-    }, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
-    const at = { session: "sess-plan", board: "review" }
-    const comment = { ...at, id: "bc-1", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
+    }, createRideOut({ clock, mintInvocationId: () => "inv-ride" }))
+    const comment = { session: "sess-plan", board: "review", id: "bc-1", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
     let isSettled = false
-    const first = ports.boardComments.draft(comment).finally(() => { isSettled = true })
+    const first = ports.boardComments.draft(comment, "inv-own").finally(() => { isSettled = true })
     first.catch(() => undefined)
     for (let rung = 0; rung < 40 && !isSettled; rung += 1) {
       await clock.next()
@@ -184,34 +200,16 @@ describe("the person's board comments port", () => {
     }
     await expect(first).rejects.toThrow("unreachable")
     isAway = false
-    expect(await ports.boardComments.draft(comment)).toEqual({ comment: "bc-1" })
-    expect(new Set(calls.map((call) => call.body.invocationId))).toEqual(new Set(["inv-1"]))
+    expect(await ports.boardComments.draft(comment, "inv-own")).toEqual({ comment: "bc-1" })
+    expect(new Set(calls.map((call) => call.body.invocationId))).toEqual(new Set(["inv-own"]))
     expect(calls.length).toBeGreaterThan(2)
-    await ports.boardComments.draft(comment)
-    expect(calls.at(-1)!.body.invocationId).toBe("inv-3")
-  })
-
-  test("a refused comment is pressed again under a fresh id, so its new words are judged anew", async () => {
-    let minted = 0
-    let isRefusing = true
-    const calls: Array<Record<string, unknown>> = []
-    const ports = wireVerbsWith(async (_name, body) => {
-      calls.push(body as Record<string, unknown>)
-      if (isRefusing) throw new Error("The board \"review\" holds no shape \"page\".")
-      return { comment: "bc-1" }
-    }, createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => `inv-${++minted}` }))
-    const comment = { session: "sess-plan", board: "review", id: "bc-1", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
-    await expect(ports.boardComments.draft(comment)).rejects.toThrow("holds no shape")
-    isRefusing = false
-    await ports.boardComments.draft(comment)
-    expect(calls.map((body) => body.invocationId)).toEqual(["inv-1", "inv-2"])
   })
 
   test("refuses an answer it cannot read rather than guessing an id", async () => {
     const ports = wireVerbs(async () => ({ comment: 7, sent: "bc-1" }))
     const at = { session: "sess-plan", board: "review" }
-    await expect(ports.boardComments.draft({ ...at, id: "bc-1", target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" })).rejects.toThrow(/board\.comments\.draft/)
-    await expect(ports.boardComments.send({ ...at, to: "sess-plan" })).rejects.toThrow(/board\.comments\.send/)
+    await expect(ports.boardComments.draft({ ...at, id: "bc-1", target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" }, "inv-1")).rejects.toThrow(/board\.comments\.draft/)
+    await expect(ports.boardComments.send({ ...at, to: "sess-plan" }, "inv-1")).rejects.toThrow(/board\.comments\.send/)
   })
 })
 

@@ -18,7 +18,7 @@ import type {
   FakeTendClient,
   FakeTendClientOptions,
   TendBoardArchivePort,
-  TendBoardCommentsClient,
+  TendBoardCommentsPort,
   TendArchivedSession,
   TendBoardStation,
   TendStationRequest,
@@ -2955,7 +2955,6 @@ export async function applyWhiteboardPatch(input: {
   })
 }
 
-let commentSerial = 0
 const rewriteBoard = (input: { session?: string; station?: string; board: string }, change: (board: BoardRecord) => BoardRecord): void => {
   const client = wiredClient
   if (client === undefined) return
@@ -2986,10 +2985,8 @@ const withComments = (board: BoardRecord, comments: readonly BoardComment[]): Bo
   const { comments: _held, ...rest } = board
   return comments.length === 0 ? rest : { ...rest, comments: [...comments] }
 }
-function mintVisualCommentId(): string { return `bc-${(commentSerial += 1).toString(36).padStart(4, "0")}` }
-export function visualBoardCommentsPort(): TendBoardCommentsClient {
+export function visualBoardCommentsPort(): TendBoardCommentsPort {
   return {
-  mintCommentId: mintVisualCommentId,
   draft: async (input) => {
     const id = "comment" in input ? input.comment : input.id
     rewriteBoard(input, (board) => {

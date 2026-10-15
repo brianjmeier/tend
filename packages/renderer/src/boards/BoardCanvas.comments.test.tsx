@@ -8,12 +8,14 @@ import { act, cleanup, fireEvent, render, waitFor, within } from "../../test-sup
 import type { BoardComment } from "../../../boards/src/board-comments"
 import type { BoardRecord } from "../../../boards/src/board-geometry"
 import type { BoardCommentDeleteInput, BoardCommentDraftInput, BoardCommentReplyInput, BoardCommentResolveInput, BoardCommentsSendInput, BoardPatchInput } from "../../../tend/src/index"
-import { createFakeTendClient, type TendBoardCommentsClient, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
+import { createFakeTendClient, type TendBoardCommentsPort, type TendBoardSession, type TendBoardStation } from "../../../protocol/src/client"
 import { BoardCanvas } from "./BoardCanvas"
 import { PIN_PX } from "./board-comment-layout"
 import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 
 afterEach(cleanup)
+
+const CHOSEN_ID = expect.stringMatching(/^bc-test-root-\d+-id-\d+$/)
 
 const targetOf = (input: BoardCommentDraftInput | undefined) => input !== undefined && "target" in input ? input.target : undefined
 
@@ -59,9 +61,7 @@ type Calls = { drafts: BoardCommentDraftInput[]; sends: BoardCommentsSendInput[]
 const world = (refuse?: string) => {
   const calls: Calls = { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] }
   const answer = <T,>(value: T): Promise<T> => (refuse === undefined ? Promise.resolve(value) : Promise.reject(new Error(refuse)))
-  let minted = 0
-  const boardComments: TendBoardCommentsClient = {
-    mintCommentId: () => `bc-new-${++minted}`,
+  const boardComments: TendBoardCommentsPort = {
     draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : input.id }) },
     send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"] }) },
     reply: (input) => { calls.replies.push(input); return answer(undefined) },
@@ -82,9 +82,7 @@ const heldWorld = () => {
     answers.push({ verb, input, answer })
     return answer.promise as Promise<T>
   }
-  let minted = 0
-  const boardComments: TendBoardCommentsClient = {
-    mintCommentId: () => `bc-new-${++minted}`,
+  const boardComments: TendBoardCommentsPort = {
     draft: (input) => held("draft", input),
     send: (input) => held("send", input),
     reply: (input) => held("reply", input),
@@ -241,7 +239,7 @@ describe("writing a comment", () => {
     expect(Number.parseFloat(dialog.style.left)).toBe(8)
     fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "Rename it to Parse." } })
     fireEvent.click(view.getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: "bc-new-1", target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "Rename it to Parse." }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: CHOSEN_ID, target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "Rename it to Parse." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     expect(it.calls.patches).toEqual([])
 
@@ -271,7 +269,7 @@ describe("writing a comment", () => {
     fireEvent.pointerDown(svg, { clientX: 700, clientY: 600, button: 0, pointerId: 1 })
     fireEvent.pointerUp(svg, { clientX: 700, clientY: 600, pointerId: 1 })
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: "bc-new-1", target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "A thought, half" }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: CHOSEN_ID, target: { shape: "note", at: { x: 110, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } }, body: "A thought, half" }])
     fireEvent.pointerDown(svg, { clientX: 120, clientY: 260, button: 0, pointerId: 1 })
     fireEvent.pointerUp(svg, { clientX: 120, clientY: 260, pointerId: 1 })
     fireEvent.change(view.getByRole("textbox", { name: "Comment" }), { target: { value: "Second thought" } })
@@ -366,9 +364,10 @@ describe("a comment shows before the machine answers", () => {
     expect(opened.view.queryByRole("dialog")).toBeNull()
     expect(opened.view.getByRole("img", { name: "Comment 1 (draft · sending): Rename it" })).toBeDefined()
     addAt(opened, 150, "Quick one")
-    expect(it.answers.map((held) => [(held.input as { id: string }).id, (held.input as { body: string }).body])).toEqual([["bc-new-1", "Slow one"], ["bc-new-2", "Quick one"]])
-    await act(async () => { it.answers[1]!.answer.resolve({ comment: "bc-new-2" }) })
-    const quick: BoardComment = { ...draft, id: "bc-new-2", body: "Quick one", target: { shape: "note", at: { x: 150, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } } }
+    expect(it.answers.map((held) => [(held.input as { id: string }).id, (held.input as { body: string }).body])).toEqual([[CHOSEN_ID, "Slow one"], [CHOSEN_ID, "Quick one"]])
+    const quickId = (it.answers[1]!.input as { id: string }).id
+    await act(async () => { it.answers[1]!.answer.resolve({ comment: quickId }) })
+    const quick: BoardComment = { ...draft, id: quickId, body: "Quick one", target: { shape: "note", at: { x: 150, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } } }
     const session = planner(drawing([quick]))
     opened.view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={bridgedPages(headingAbove(30)).frames} />)
     await waitFor(() => expect(pinsOf(opened.view)).toHaveLength(2))
@@ -570,7 +569,7 @@ describe("an HTML page on the board (D4)", () => {
     await waitFor(() => expect(page.doc.querySelector("#t")!.hasAttribute("data-tend-picked")).toBe(true))
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Shorter." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: "bc-new-1", target: { shape: "page", element: { selector: "#t", text: "Title", box: { x: 0, y: 0, w: 0, h: 0 } }, at: { x: 520, y: 40 }, box: { x: 440, y: 30, w: 600, h: 400 } }, body: "Shorter." }])
+    expect(it.calls.drafts).toEqual([{ session: "sess-plan", board: "plan", id: CHOSEN_ID, target: { shape: "page", element: { selector: "#t", text: "Title", box: { x: 0, y: 0, w: 0, h: 0 } }, at: { x: 520, y: 40 }, box: { x: 440, y: 30, w: 600, h: 400 } }, body: "Shorter." }])
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     await waitFor(() => expect(page.doc.querySelector("[data-tend-picked]")).toBeNull())
     act(() => page.press({ x: 80, y: 10 }, { to: { x: 160, y: 10 } }))

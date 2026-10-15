@@ -402,15 +402,11 @@ export interface TendBoardArchivePort {
 }
 
 export interface TendBoardCommentsPort {
-  readonly draft: (input: BoardCommentDraftInput) => Promise<{ readonly comment: string }>
-  readonly send: (input: BoardCommentsSendInput) => Promise<{ readonly sent: readonly string[] }>
-  readonly reply: (input: BoardCommentReplyInput) => Promise<void>
-  readonly resolve: (input: BoardCommentResolveInput) => Promise<void>
-  readonly delete: (input: BoardCommentDeleteInput) => Promise<void>
-}
-
-export interface TendBoardCommentsClient extends TendBoardCommentsPort {
-  readonly mintCommentId: () => string
+  readonly draft: (input: BoardCommentDraftInput, invocationId: string) => Promise<{ readonly comment: string }>
+  readonly send: (input: BoardCommentsSendInput, invocationId: string) => Promise<{ readonly sent: readonly string[] }>
+  readonly reply: (input: BoardCommentReplyInput, invocationId: string) => Promise<void>
+  readonly resolve: (input: BoardCommentResolveInput, invocationId: string) => Promise<void>
+  readonly delete: (input: BoardCommentDeleteInput, invocationId: string) => Promise<void>
 }
 
 export interface TendReloadReceipt {
@@ -622,7 +618,7 @@ export interface TendClientPort {
   ) => Promise<void>
   readonly patchBoard: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive: TendBoardArchivePort
-  readonly boardComments: TendBoardCommentsClient
+  readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
   readonly releaseStation: (stationId: string) => Promise<void>
   readonly listStations: () => Promise<TendStationCatalog>
@@ -689,7 +685,7 @@ export interface FakeTendClientOptions {
   readonly configureStationDefaults?: TendClientPort["configureStationDefaults"]
   readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive?: TendBoardArchivePort
-  readonly boardComments?: TendBoardCommentsClient
+  readonly boardComments?: TendBoardCommentsPort
   readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
@@ -748,8 +744,7 @@ const boardArchiveUnavailable: TendBoardArchivePort = {
   delete: noDaemon,
 }
 
-const boardCommentsUnavailable: TendBoardCommentsClient = {
-  mintCommentId: () => { throw new Error("There is no daemon behind this board.") },
+const boardCommentsUnavailable: TendBoardCommentsPort = {
   draft: noDaemon,
   send: noDaemon,
   reply: noDaemon,

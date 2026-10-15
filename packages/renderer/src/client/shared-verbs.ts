@@ -13,7 +13,7 @@ import {
 import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
-import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
+import type { RideOut } from "../../../protocol/src/ride-out"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
@@ -435,22 +435,10 @@ export interface ProcedurePorts {
 }
 
 export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts => {
-  const unlanded = new Map<string, string>()
-  const act = async (name: string, body: object): Promise<unknown> => {
-    const intent = JSON.stringify([name, body])
-    try {
-      const answer = await rideOut((minted) => {
-        const invocationId = unlanded.get(intent) ?? minted
-        unlanded.set(intent, invocationId)
-        return call(name, { ...body, invocationId })
-      })
-      unlanded.delete(intent)
-      return answer
-    } catch (error) {
-      if (!(error instanceof SustainedAway)) unlanded.delete(intent)
-      throw error
-    }
-  }
+  const act = (name: string, body: object): Promise<unknown> =>
+    rideOut((invocationId) => call(name, { ...body, invocationId }))
+  const actAs = (name: string, body: object, invocationId: string): Promise<unknown> =>
+    rideOut(() => call(name, { ...body, invocationId }))
   const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
     decodeGatewayStatus(await call(name, body))
   return {
@@ -515,16 +503,16 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       },
     },
     boardComments: {
-      draft: async (input) => decodeDraftAnswer(await act("board.comments.draft", input)),
-      send: async (input) => decodeSentAnswer(await act("board.comments.send", input)),
-      reply: async (input) => {
-        await act("board.comments.reply", input)
+      draft: async (input, invocationId) => decodeDraftAnswer(await actAs("board.comments.draft", input, invocationId)),
+      send: async (input, invocationId) => decodeSentAnswer(await actAs("board.comments.send", input, invocationId)),
+      reply: async (input, invocationId) => {
+        await actAs("board.comments.reply", input, invocationId)
       },
-      resolve: async (input) => {
-        await act("board.comments.resolve", input)
+      resolve: async (input, invocationId) => {
+        await actAs("board.comments.resolve", input, invocationId)
       },
-      delete: async (input) => {
-        await act("board.comments.delete", input)
+      delete: async (input, invocationId) => {
+        await actAs("board.comments.delete", input, invocationId)
       },
     },
     presence: {
