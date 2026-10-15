@@ -9,7 +9,7 @@ import type { Mode, SwitchName } from "./memory"
 import { GATE_LABEL, leadOf, PLATE, type Plate } from "./view-presentation"
 import type { PrReading, Row, Tone } from "./view"
 
-const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["needsYou", "working"])
+const SAID_BY_TIER: ReadonlySet<Plate> = new Set(["ready", "needsYou", "working"])
 export const plateFactOf = (row: Pick<Row, "plate">): string | null => (SAID_BY_TIER.has(row.plate) ? null : PLATE[row.plate].label.toLowerCase())
 
 export type PrsDrawLike = { readonly rows: readonly Row[]; readonly projects: readonly Project[]; readonly readings: Readonly<Record<number, PrReading>>; readonly repository: string; readonly readAge: number | null; readonly restingUntil?: number | null; readonly switches: { readonly fixing: Mode; readonly reviewing: Mode } }

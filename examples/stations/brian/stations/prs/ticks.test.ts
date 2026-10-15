@@ -5,7 +5,7 @@ import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { CLOSER_REVIEW } from "./briefs";
 import { idOf } from "./testing/ledger"
 import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
-import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
+import { headOf, ME, NOW, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
 afterEach(() => {
@@ -262,6 +262,36 @@ describe("a pressed Fix", () => {
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
+	});
+
+	test("a fixer given up on at a head the reviewer then approves leaves the fix loop: no wake, no failure on the row, Merge at the top", async () => {
+		const afterHead = Date.parse(NOW) - 5 * 60_000;
+		const gateSummary = { id: "gate-summary", at: afterHead, by: "github-actions", words: "## Observability Gate\n**Decision:** PASS" };
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3938, { reviewBot: "reviewedHead", changesRequestedBy: ["alanpog"], comments: [gateSummary], remembered: { selfReviewedAtHead: true } }), { number: 3473, requestedReviewers: [ME], waitingHours: 3473 }] });
+		await tend.tick();
+		for (let wakes = 1; wakes <= 3; wakes += 1) {
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+		}
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(row(tend, 3938)).toMatchObject({ press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
+		tend.github(3938, { changesRequestedBy: [], isApproved: true, comments: [gateSummary, { id: "claim", at: afterHead, by: "alanpog", words: `<!-- prra:claim head=${headOf(3938)} -->` }] });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend).filter((event) => event.pr === 3938)).toHaveLength(1);
+		expect(spoken(tend).filter((event) => event.session === "sess-1")).toHaveLength(3);
+		expect(row(tend, 3938)).toMatchObject({ plate: "ready", press: "Merge", headline: "ready — turn auto merge on", tone: "ok" });
+		expect(tend.seen().map((seen) => seen.number)[0]).toBe(3938);
+	});
+
+	test("a ready-to-land PR of his owes no fix for what is said on it after its head, Fixing on", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3939, { isApproved: true, reviewBot: "reviewedHead", comments: [{ id: "note", at: Date.parse(NOW) - 5 * 60_000, by: "reviewer-alpha", words: "Nice one." }], threads: [{ by: "reviewer-alpha", in: "COMMENTED" }], remembered: { selfReviewedAtHead: true } })] });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		expect(row(tend, 3939)).toMatchObject({ plate: "ready", press: "Merge" });
+		expect(() => tend.press.fix(3939)).toThrow("nothing owed");
 	});
 
 	test("a person resumes yesterday's PR conversation without its old watchdog aborting or archiving the fresh turn", async () => {

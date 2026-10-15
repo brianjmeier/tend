@@ -35,10 +35,10 @@ describe("the sidebar's PR rows", () => {
 
 	test("only what needs Brian or runs, in the page's order, each with its row's dot; his PR waiting on a reviewer stays on the page", () => {
 		expect(prNavigationOf(draw)?.map((row) => [row.id, row.state])).toEqual([
+			["7", "needs"],
 			["1", "needs"],
 			["10", "needs"],
 			["6", "needs"],
-			["7", "needs"],
 			["3", "working"],
 			["5", "working"],
 		]);
@@ -52,7 +52,7 @@ describe("the sidebar's PR rows", () => {
 			{ number: 8, requestedReviewers: [ME], remembered: { landing: { by: "review", land: true, why: "one finding, already addressed" } } },
 			{ number: 7, author: ME, ci: "green", isApproved: true },
 		] });
-		expect(prNavigationOf(landed)?.map((row) => [row.id, row.state])).toEqual([["2", "needs"], ["7", "needs"], ["5", "working"]]);
+		expect(prNavigationOf(landed)?.map((row) => [row.id, row.state])).toEqual([["7", "needs"], ["2", "needs"], ["5", "working"]]);
 		const search = presentPullRequests({ draw: landed } as Parameters<typeof presentPullRequests>[0]).search?.flatMap((section) => section.rows) ?? [];
 		expect(search.filter((row) => row.id === "pr:4" || row.id === "pr:8").map((row) => row.target)).toEqual([{ desk: "4" }, { desk: "8" }]);
 	});
@@ -126,11 +126,11 @@ describe("the search records' verbs", () => {
 });
 
 describe("the search records' status", () => {
-	test("keeps the row's plate name while its dot follows its tier: a ready PR of his is Yours, and needs him", () => {
+	test("keeps the row's plate name while its dot follows its tier: a ready PR of his is Ready to merge, and needs him", () => {
 		const presented = presentPullRequests({ draw } as Parameters<typeof presentPullRequests>[0]);
 		const pulls = presented.search?.find((section) => section.label === "Pull requests")?.rows ?? [];
 		const statusOf = (id: string) => pulls.find((row) => row.id === `pr:${id}`)?.preview?.fields.find((field) => field.label === "Status")?.value;
-		expect([statusOf("7"), pulls.find((row) => row.id === "pr:7")?.state]).toEqual(["Yours", "needs"]);
+		expect([statusOf("7"), pulls.find((row) => row.id === "pr:7")?.state]).toEqual(["Ready to merge", "needs"]);
 		expect(statusOf("3")).toBe("Working");
 		expect(statusOf("10")).toBe("Needs you");
 	});

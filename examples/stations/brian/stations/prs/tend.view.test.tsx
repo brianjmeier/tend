@@ -319,9 +319,9 @@ describe("the Pull requests page", () => {
 		expect(within(working).queryByText("fixer")).toBeNull();
 	});
 
-	test("Brian's own red PR wears the gate bar and Fix at rest; the Next names its gate in mono and its reason in ink; a green one wears Auto merge and needs him too, naming its plate (rulings 7, 9, 12; PR lane density)", () => {
+	test("Brian's own red PR wears the gate bar and Fix at rest; the Next names its gate in mono and its reason in ink; a green one wears Merge and needs him first, its headline naming it ready (rulings 7, 9, 12; PR lane density)", () => {
 		const view = pageOf(drawOf({ now: NOW, prs: [red3260(), mine(3080, { isApproved: true, waitingHours: 7 })] }));
-		expect(rowsIn(view, "needs")).toEqual(["3260", "3080"]);
+		expect(rowsIn(view, "needs")).toEqual(["3080", "3260"]);
 		const red = tierOf(view, "needs").querySelector('[data-pr="3260"]') as HTMLElement;
 		expect(red.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("bad ok bad ok");
 		expect(within(red).getByText("Rebase").className).toContain("font-mono");
@@ -329,7 +329,7 @@ describe("the Pull requests page", () => {
 		expect(within(red).queryByText("@brian")).toBeNull();
 		expect(within(red.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Fix" })).toBeDefined();
 		const green = tierOf(view, "needs").querySelector('[data-pr="3080"]') as HTMLElement;
-		expect(factOf(green)).toBe("yours");
+		expect(factOf(green)).toBeNull();
 		expect(green.querySelector("[data-landing]")?.getAttribute("data-landing")).toBe("ok ok ok warn");
 		expect(within(green.querySelector("[data-lead]") as HTMLElement).getByRole("button", { name: "Merge" })).toBeDefined();
 		expect(within(green).getAllByText("Merge").some((word) => word.className.includes("font-mono"))).toBe(true);
@@ -547,7 +547,7 @@ describe("the Pull requests page", () => {
 		] });
 		const view = pageOf(drawn, async (action, input) => { calls.push({ action, input }); return {}; });
 		expect([...view.container.querySelectorAll("[data-tier]")].map((tier) => tier.getAttribute("data-tier"))).toEqual(["needs", "running", "idle"]);
-		expect(rowsIn(view, "needs")).toEqual(["3260", "3080"]);
+		expect(rowsIn(view, "needs")).toEqual(["3080", "3260"]);
 		expect(rowsIn(view, "running")).toEqual(["3300"]);
 		expect(headerOf(view, "idle").textContent).toBe("Idle1");
 		const held = tierOf(view, "needs").querySelector('[data-pr="3260"]') as HTMLElement;

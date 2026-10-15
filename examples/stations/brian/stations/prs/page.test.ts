@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 
 import { pageOf } from "./page";
 import { cells, drawOf, page, rowsOf, seen, seenPr, stacks } from "./testing/board";
-import { headOf, ME, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
+import { headOf, ME, NOW, type Plate, type Pull, type Thread, type World, type WorldPull } from "./testing/world";
 
 const OLDER = "a".repeat(40);
 const world = (...prs: WorldPull[]): World => ({ prs });
@@ -32,10 +32,10 @@ describe("a row is carried as JSON", () => {
 });
 
 describe("the page files by attention: Needs you, Running, Idle", () => {
-	test("Needs you holds every press that is his, Auto merge too: a ready PR of his asks to land, its plate still Yours", () => {
+	test("Needs you holds every press that is his, Merge too: a ready PR of his asks to land, first of all", () => {
 		const ready = world(mine(3080, { isApproved: true }), asked3473);
-		expect(page(ready)).toEqual({ needs: [3473, 3080], running: [], idle: [] });
-		expect(seenPr(ready, 3080)).toMatchObject({ plate: "yours", press: "Merge" });
+		expect(page(ready)).toEqual({ needs: [3080, 3473], running: [], idle: [] });
+		expect(seenPr(ready, 3080)).toMatchObject({ plate: "ready", press: "Merge" });
 	});
 
 	test("Running holds what moves without him: a worker on it, a PR in the merge queue, a PR with auto merge on", () => {
@@ -312,6 +312,15 @@ describe("a PR a worker failed repeatedly on at its head", () => {
 		expect(gaveUp()).toMatchObject({ plate: "later", press: null, headline: "failed 4 times at this head · nothing owed" });
 		expect(gaveUp({ ci: "failing" })).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head" });
 	});
+
+	test("on his own and ready to land, the give-up is moot: Merge stands first, comments after its head or not", () => {
+		const afterHead = Date.parse(NOW) - 5 * 60_000;
+		const ready = (over: Partial<WorldPull>) => world(mine(3548, { isApproved: true, remembered: { hasGivenUpAtHead: true }, ...over }), asked3473);
+		for (const over of [{}, { comments: [{ id: "gate-summary", at: afterHead, by: "github-actions" }] }]) {
+			expect(seenPr(ready(over), 3548)).toMatchObject({ plate: "ready", press: "Merge", headline: "ready — turn auto merge on", tone: "ok" });
+			expect(page(ready(over)).needs).toEqual([3548, 3473]);
+		}
+	});
 });
 
 describe("a report the station could not read", () => {
@@ -520,9 +529,9 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		["a conflict is Needs you", { hasConflicts: true }, "needsYou"],
 		["dropped from the queue is Needs you", { dequeuedReason: "CI failed in the queue" }, "needsYou"],
 		["a thread awaiting him is Needs you", { threads: [{ by: "reviewer-alpha" }] }, "needsYou"],
-		["an approval with a side note is not his press: Yours", { isApproved: true, threads: [{ by: "reviewer-alpha", in: "APPROVED" }] }, "yours"],
+		["an approval with a side note is ready to merge", { isApproved: true, threads: [{ by: "reviewer-alpha", in: "APPROVED" }] }, "ready"],
 		["waiting on a review is Yours", { requestedReviewers: ["reviewer-beta"] }, "yours"],
-		["green and approved is Yours", { isApproved: true }, "yours"],
+		["green and approved is Ready to merge", { isApproved: true }, "ready"],
 	])("%s", (_name, over, plate) => {
 		expect(seenPr(world(mine(1, over)), 1).plate).toBe(plate);
 	});
@@ -545,8 +554,8 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(both).toMatchObject({ plate: "needsYou", press: "Fix", headline: "changes requested by @alan", then: ["Review · waiting for @reviewer-beta to re-review", "Review · waiting for approval"] });
 	});
 
-	test("a green, approved PR is Yours with Auto merge as its press; queued or armed, nothing to press", () => {
-		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "yours", headline: "ready — turn auto merge on", press: "Merge" });
+	test("a green, approved PR is Ready to merge with Merge as its press; queued or armed, nothing to press", () => {
+		expect(seenPr(world(mine(3080, { isApproved: true })), 3080)).toMatchObject({ plate: "ready", headline: "ready — turn auto merge on", press: "Merge" });
 		expect(seenPr(world(mine(3080, { isApproved: true, isAutoMergeOn: true })), 3080)).toMatchObject({ headline: "auto merge on", press: null });
 		expect(seenPr(world(mine(3080, { isApproved: true, isQueued: true })), 3080)).toMatchObject({ headline: "in the merge queue", press: null });
 	});

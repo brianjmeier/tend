@@ -1,5 +1,5 @@
 import { minted, obligations, type Obligation, type ObligationRow } from "./lib/rules-engine"
-import { threadsAwaitingAuthor, type GitHubFacts } from "./facts"
+import { isReadyToLand, threadsAwaitingAuthor, type GitHubFacts } from "./facts"
 import type { LaneName, PullRequest, Review } from "./memory"
 
 type Facts = { pr: PullRequest; me: string }
@@ -28,14 +28,17 @@ const fixRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation:
   name, events, when: () => true, owed: (f) => events(f).map(obligation),
 })
 
+const feedbackRow = <E>(name: string, events: (f: Facts) => readonly E[], obligation: (event: E) => Obligation) =>
+  fixRow(name, (f) => (isReadyToLand(f.pr.gh) ? [] : events(f)), obligation)
+
 const FIX_ROWS = [
   fixRow("promotion", (f) => f.pr.gh.promoteFrom === null ? [] : [f.pr.gh], (gh) => ({ id: `promotion:${promotionOf(gh)}`, reason: "stack rebase" })),
   fixRow("conflict", (f) => f.pr.gh.hasConflicts ? [f.pr.gh] : [], (gh) => ({ id: `conflict:${gh.baseHead}`, reason: "conflict with base" })),
   fixRow("ci", (f) => f.pr.gh.isCiFailing ? [f.pr.gh] : [], (gh) => ({ id: `ci:${gh.head}`, reason: "failing CI" })),
-  fixRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
-  fixRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
-  fixRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
-  fixRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
+  feedbackRow("changes", (f) => f.pr.gh.changeRequestsAtHead, (review) => ({ id: `change:${review.id}`, reason: "changes requested" })),
+  feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
+  feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
+  feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
   fixRow("drop", (f) => f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued], (drop) => ({ id: `drop:${drop.id}`, reason: "removed from merge queue" })),
   fixRow("self-review", (f) => [heldSelfReviewOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),

@@ -533,11 +533,11 @@ describe("the presses that touch no worker", () => {
 	test("Auto merge is drawn as GitHub took it, before GitHub is read again: on, the row leaves Merge for auto merge on; off, Merge is back", async () => {
 		const tend = await standing({ prs: [mine({ isApproved: true })] });
 		await tend.tick();
-		expect(row(tend, 3462)).toMatchObject({ plate: "yours", press: "Merge" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "ready", press: "Merge" });
 		await tend.press.autoMerge(3462, true);
-		expect(row(tend, 3462)).toMatchObject({ plate: "yours", press: null, headline: "auto merge on" });
+		expect(row(tend, 3462)).toMatchObject({ press: null, headline: "auto merge on" });
 		await tend.press.autoMerge(3462, false);
-		expect(row(tend, 3462)).toMatchObject({ plate: "yours", press: "Merge" });
+		expect(row(tend, 3462)).toMatchObject({ plate: "ready", press: "Merge" });
 	});
 
 	test("Stop aborts a working worker's turn; the PR is his again, the conversation kept, and the next press wakes it", async () => {

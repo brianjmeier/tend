@@ -484,7 +484,7 @@ posts by itself, the landing rules are unchanged.
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
 | mine, its self-review's findings left open (three rounds, or the fixer answered nothing) | Needs you | Review | `self-review · 2 findings open` |
-| mine, ready to arm | Yours | Auto merge | `ready — turn auto merge on` |
+| mine, ready to land (approved, CI green, no conflict, not dropped from the queue) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, so no fixer starts or wakes, and a give-up at its head no longer shows |
 | mine, its self-review landed at this head (marked ready, auto-merge on) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |

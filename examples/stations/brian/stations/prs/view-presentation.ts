@@ -54,14 +54,15 @@ export const departureWord = (departure: Pick<Departure, "by" | "reason" | "left
 export const WAIT_ID = "wait"
 
 export const PLATE = {
-  needsYou: { label: "Needs you", sidebar: true, folded: false, order: 0 },
-  working: { label: "Working", sidebar: true, folded: false, order: 1 },
-  landed: { label: "Landed", sidebar: true, folded: false, order: 2 },
-  yours: { label: "Yours", sidebar: true, folded: false, order: 3 },
-  yourDrafts: { label: "Your drafts", sidebar: true, folded: false, order: 4 },
-  volunteers: { label: "Volunteers", sidebar: false, folded: false, order: 5 },
-  later: { label: "Later", sidebar: false, folded: true, order: 6 },
-  muted: { label: "Muted", sidebar: false, folded: true, order: 7 },
+  ready: { label: "Ready to merge", sidebar: true, folded: false, order: 0 },
+  needsYou: { label: "Needs you", sidebar: true, folded: false, order: 1 },
+  working: { label: "Working", sidebar: true, folded: false, order: 2 },
+  landed: { label: "Landed", sidebar: true, folded: false, order: 3 },
+  yours: { label: "Yours", sidebar: true, folded: false, order: 4 },
+  yourDrafts: { label: "Your drafts", sidebar: true, folded: false, order: 5 },
+  volunteers: { label: "Volunteers", sidebar: false, folded: false, order: 6 },
+  later: { label: "Later", sidebar: false, folded: true, order: 7 },
+  muted: { label: "Muted", sidebar: false, folded: true, order: 8 },
 } satisfies Readonly<Record<string, { label: string; sidebar: boolean; folded: boolean; order: number }>>
 export type Plate = keyof typeof PLATE
 export const PLATES: readonly Plate[] = (Object.keys(PLATE) as Plate[]).sort((a, b) => PLATE[a].order - PLATE[b].order)

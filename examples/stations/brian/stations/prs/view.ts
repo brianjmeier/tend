@@ -2,7 +2,7 @@ import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
-import { commentedBy, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
+import { commentedBy, isReadyToLand, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
 import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
@@ -75,7 +75,6 @@ export type Row = {
 }
 
 const wasDequeued = (gh: GitHubFacts) => gh.dequeued !== null
-const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && !wasDequeued(gh)
 const isLanding = (gh: GitHubFacts) => gh.isQueued || gh.isAutoMergeOn
 const isOnItsWay = (gh: GitHubFacts) => gh.isQueued || (gh.isAutoMergeOn && !gh.isDraft && isReadyToLand(gh))
 const hasReviewedAnOlderHead = (gh: GitHubFacts) => gh.myLastReviewAt !== null && gh.myLastReviewAt !== gh.head
@@ -260,6 +259,7 @@ const openFindingsHeadline = (pr: PullRequest) => {
 const ruled = (rule: Rule<PullRequest>): Check<Facts> => on(rule.name, rule.reason, rule.holds)
 const notHeld = ruled(isNotWaitingOnSubWorker)
 const working = on("isWorking", "no worker running", isWorking)
+const cannotLand = on("cannotLand", "ready to land", (pr, me) => !canLand(pr, me))
 const isReviewedHere = (f: Facts) => f.pr.gh.myLastReviewAt === f.pr.gh.head && f.review.outstanding.length === 0
 const isBroken = (f: Facts) => isAuthor(f.pr, f.me) && gatesOf(f.pr.gh, f.me).some((gate) => gate.tone === "bad")
 
@@ -297,15 +297,15 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
-  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused)], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
-  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
+  row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
   row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad", null)),
   row("Yours, muted", [on("isMutedByMe", "not yours and muted", isMutedByMe)], "yours", "unmute", "resting", says(() => "muted · yours to finish", "none", null)),
   row("Your draft", [on("isMyDraft", "not your draft", isMyDraft)], "yourDrafts", null, "resting", says(() => "draft", "none", null)),
   row("Left to you", [on("isLeftToYou", "not a fix left to you", isLeftToYou), owesFix], "needsYou", "fix", "needs", saysNext),
   row("Pushed", [on("hasFixLanded", "no fix landed at this head", hasFixLanded)], "landed", null, "resting", says((pr) => landedHeadline("Pushed", pr), "ok", null)),
-  row("Ready to land", [on("canLand", "not ready to land", canLand)], "yours", "autoMerge", "needs", saysNext),
+  row("Ready to land", [on("canLand", "not ready to land", canLand)], "ready", "autoMerge", "needs", saysNext),
   row("Self-reviewed", [on("hasSelfReviewLanded", "no self-review landed at this head", hasSelfReviewLanded)], "landed", null, "resting", says((pr) => landedHeadline("Ready", pr), "ok", null)),
   row("Landing", [on("isOnItsWay", "not queued, or auto merge waits on something", (pr) => isOnItsWay(pr.gh)), ruled(isMine)], "yours", null, "working", saysNext),
   row("Yours", [ruled(isMine)], "yours", null, "resting", saysNext),

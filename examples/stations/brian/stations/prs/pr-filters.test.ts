@@ -105,10 +105,10 @@ describe("prSearchRecords", () => {
 
 	test("the status facet is the plate (the five of ruling 1), in the page's order — a stack's child right after its root", () => {
 		expect(records.map((record) => [record.number, record.status])).toEqual([
-			[1, "Needs you"], [8, "Needs you"], [6, "Needs you"], [7, "Yours"], [2, "Working"], [3, "Working"], [4, "Volunteers"], [5, "Later"],
+			[6, "Needs you"], [7, "Ready to merge"], [1, "Needs you"], [8, "Needs you"], [2, "Working"], [3, "Working"], [4, "Volunteers"], [5, "Later"],
 		]);
 		expect(prSearchCatalog(records)[1]!.rows.filter((row) => row.id.startsWith("status:")).map((row) => row.id)).toEqual([
-			"status:Later", "status:Needs you", "status:Volunteers", "status:Working", "status:Yours",
+			"status:Later", "status:Needs you", "status:Ready to merge", "status:Volunteers", "status:Working",
 		]);
 	});
 
@@ -132,8 +132,8 @@ describe("prSearchRecords", () => {
 	});
 
 	test("the dot is the sidebar's; the age the wait, in minutes, hours, then days", () => {
-		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "needs"], [8, "needs"], [6, "needs"], [7, "needs"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
-		expect(records.map((record) => record.age)).toEqual(["30m", "1d", "1d", "1d", "3h", "2d", "1d", "1h"]);
+		expect(records.map((record) => [record.number, record.state])).toEqual([[6, "needs"], [7, "needs"], [1, "needs"], [8, "needs"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
+		expect(records.map((record) => record.age)).toEqual(["1d", "1d", "30m", "1d", "3h", "2d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
 	});
