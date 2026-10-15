@@ -129,11 +129,20 @@ test("a draft the person spoke to in its chat is a Worker: never reopened, never
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
 	await w.drafts.discard(w.tend, ctx, "spoken");
 	expect(w.calls).toEqual([]);
-	expect(await w.drafts.lockSpoken(w.tend, ctx)).toBe(true);
+	await w.drafts.lockSpoken(w.tend, ctx);
 	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
 	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([
 		["spoken", undefined, "Fix the flaky login test"],
 		["quiet", true, "New worker"],
 	]);
-	expect(await w.drafts.lockSpoken(w.tend, ctx)).toBe(false);
+	await w.drafts.lockSpoken(w.tend, ctx);
+	expect(w.calls).toHaveLength(2);
+});
+
+test("the pass that locks a spoken draft reaps after it and leaves the new Worker standing, though its sessions still read it unlisted", async () => {
+	const w = world([draft("spoken", "sess-spoken")], { "sess-spoken": "Fix the flaky login test" });
+	const ctx = { sessions: [w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
+	await w.drafts.lockSpoken(w.tend, ctx);
+	await w.drafts.reap(w.tend, ctx);
+	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
 });

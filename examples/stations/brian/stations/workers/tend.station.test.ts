@@ -1234,7 +1234,7 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(fresh.slot).not.toBe(slot)
 })
 
-test("New worker after a draft the person spoke to in its chat opens a fresh draft, and that Worker is listed under his words", async () => {
+test("New worker after a draft the person spoke to in its chat opens a fresh draft; the spoken one is neither reopened nor let go", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
@@ -1247,17 +1247,13 @@ test("New worker after a draft the person spoke to in its chat opens a fresh dra
   await launched
   expect(fresh.slot).not.toBe(sent.slot)
   expect(fresh.sessionId).not.toBe(lane.id)
-  expect(lane.unlisted).toBeUndefined()
-  expect(lane.displayName).toContain("Fix the flaky login test")
-  expect((await f.roster.entries()).find((entry) => entry.slot === sent.slot)).toMatchObject({ goal: "Fix the flaky login test" })
-  expect((await f.roster.entries()).find((entry) => entry.slot === sent.slot)?.provisional).toBeUndefined()
   await f.invoke("discardDraft", { slot: sent.slot }, { kind: "user" }, spoken())
   expect(f.kit.props().some((session) => session.id === lane.id)).toBe(true)
   const unsent = await f.invoke("newWorker", { requestId: "draft-again", workspace: { mode: "conversation" } }, { kind: "user" }, spoken()) as { slot: string }
   expect(unsent.slot).toBe(fresh.slot)
 })
 
-test("the loop lists a draft the person spoke to in its chat", async () => {
+test("the loop lists a draft the person spoke to in its chat under his words, and its reap keeps it", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
@@ -1271,6 +1267,7 @@ test("the loop lists a draft the person spoke to in its chat", async () => {
   await f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions, ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
   expect(lane.unlisted).toBeUndefined()
   expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ goal: "Rewrite the worker prompt" })
+  expect(f.kit.props().some((session) => session.id === lane.id)).toBe(true)
 })
 
 test("New worker reopens its accepted unknown model and effort after policy changes; the next new draft takes the new policy", async () => {

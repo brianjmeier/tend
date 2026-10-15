@@ -1,9 +1,11 @@
-import type { AgentChoice, AgentLaunchPreview, ConversationItem } from "tend";
+import type { AgentChoice, AgentLaunchPreview, ConversationTranscriptRow } from "tend";
 import { boundedDisplayName } from "./display-name";
 import { validGoal } from "./delegation-admission";
 import { parseModelRoute } from "./model-route";
 import { draftLaunchPreview, type WorkerLaunch } from "./roster-entry";
+import { isOpenDraft, isSpoken } from "./draft-session";
 import { quietly } from "./errors";
+import { wordsOf } from "./lead";
 import { goalTitle } from "./text";
 import { slotFromDisplayName, workerIdentity } from "./worker-identity";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
@@ -18,19 +20,12 @@ export interface DraftTend {
 		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
-		transcript(input: { id: string }): Promise<{ items: readonly { item: ConversationItem }[] }>;
+		transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }>;
 	};
 }
 
 const isDraftEntry = (entry: RosterEntry): boolean => entry.provisional === true;
 const isSpentDraft = (entry: RosterEntry): boolean => isDraftEntry(entry) && entry.launchFailure !== undefined;
-const isSpoken = (session: WorkerSession | undefined): boolean => session?.lastPromptAt !== undefined;
-const isUnspoken = (session: WorkerSession | undefined): boolean => session !== undefined && session.lastPromptAt === undefined;
-
-const firstWordsOf = (items: readonly { item: ConversationItem }[]): string => {
-	const first = items.find(({ item }) => item.role === "user");
-	return (first?.item.parts ?? []).flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
-};
 
 const acceptedChoiceOf = (launch: WorkerLaunch | undefined): AgentChoice | undefined => {
 	if (launch?.program === undefined) return undefined;
@@ -57,7 +52,10 @@ export const createWorkerDrafts = ({
 
 	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string; agentChoice?: AgentChoice; launchPreview?: AgentLaunchPreview } | undefined> => {
 		const drafts = (await roster.entries()).filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry)).reverse();
-		const entry = drafts.find((candidate) => candidate.sessionId === undefined || isUnspoken(sessionOf(ctx, candidate)));
+		const entry = drafts.find((candidate) => {
+			const session = sessionOf(ctx, candidate);
+			return candidate.sessionId === undefined || (session !== undefined && isOpenDraft(session));
+		});
 		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined) return undefined;
 		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id, { then: "words" }));
@@ -93,7 +91,7 @@ export const createWorkerDrafts = ({
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined || !isDraftEntry(entry)) return;
 		const session = sessionOf(ctx, entry);
-		if (isSpoken(session)) return;
+		if (session !== undefined && isSpoken(session)) return;
 		if (entry.sessionId === undefined) await quietly(discardPending(tend, slot));
 		else if (session !== undefined) await tend.sessions.delete(session.id);
 		await roster.mutate((entries) => ({ entries: entries.filter((candidate) => candidate.slot !== slot), result: undefined }));
@@ -112,16 +110,15 @@ export const createWorkerDrafts = ({
 		return true;
 	};
 
-	const lockSpoken = async (tend: DraftTend, ctx: WorkerStation): Promise<boolean> => {
+	const lockSpoken = async (tend: DraftTend, ctx: WorkerStation): Promise<void> => {
 		const spoken = (await roster.entries()).flatMap((entry) => {
 			const session = isDraftEntry(entry) ? sessionOf(ctx, entry) : undefined;
 			return session !== undefined && isSpoken(session) ? [session.id] : [];
 		});
 		for (const sessionId of spoken) {
 			const page = await quietly(tend.sessions.transcript({ id: sessionId }));
-			await lock(tend, sessionId, page === undefined ? "" : firstWordsOf(page.items));
+			await lock(tend, sessionId, wordsOf(page?.items ?? [])[0] ?? "");
 		}
-		return spoken.length > 0;
 	};
 
 	const reap = async (tend: DraftTend, ctx: WorkerStation): Promise<void> => {
@@ -129,9 +126,9 @@ export const createWorkerDrafts = ({
 		const standing = await roster.entries();
 		for (const entry of standing.filter(isSpentDraft)) await quietly(discard(tend, ctx, entry.slot));
 		if (unlisted.length === 0) return;
-		const drafts = standing.filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry));
+		const owners = standing.filter((entry) => !isSpentDraft(entry));
 		const isOwned = (session: WorkerSession): boolean =>
-			drafts.some((entry) => entry.sessionId === session.id || (entry.sessionId === undefined && entry.slot === slotFromDisplayName(session.displayName)));
+			owners.some((entry) => entry.sessionId === session.id || (isDraftEntry(entry) && entry.sessionId === undefined && entry.slot === slotFromDisplayName(session.displayName)));
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(tend.sessions.delete(session.id))));
 	};
 

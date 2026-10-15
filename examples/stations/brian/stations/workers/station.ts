@@ -38,6 +38,7 @@ import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
+import { isOpenDraft } from "./lib/draft-session";
 import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
@@ -715,7 +716,7 @@ export const createWorkersStation = (
 				access: "user",
 				delegable: true,
 				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
-					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && session.unlisted === true);
+					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && isOpenDraft(session));
 					const answered = await interactionFor(ctx).reply(tend, input);
 					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
 					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
@@ -727,10 +728,8 @@ export const createWorkersStation = (
 				input: prestartInput(profile),
 				access: "user",
 				delegable: true,
-				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
-					if (await workerController.drafts.lockSpoken(tend, ctx)) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
-					return (await workerController.drafts.reopen(tend, ctx)) ?? prestart(tend, input, ctx);
-				},
+				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
+					(await workerController.drafts.reopen(tend, ctx)) ?? prestart(tend, input, ctx),
 			},
 			prestart: {
 				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",
