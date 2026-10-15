@@ -234,6 +234,21 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(await second).toMatchObject({ verdict: "refused", reason: "Once was enough." })
   })
 
+  test("a late allow covers only the call the checker judged: the same words from another folder or under another policy are asked about", async () => {
+    const { gate, asked, checker, settle } = await lateAllow()
+    const elsewhere = gate.judge(callOf("bun run release", { cwd: "/work/other" }))
+    await settle()
+    expect(asked).toHaveLength(2)
+    checker.answers[1]!({ allow: false, reason: "Not from that folder." })
+    expect(await elsewhere).toMatchObject({ verdict: "refused", reason: "Not from that folder." })
+    const underPolicy = gate.judge(callOf("bun run release", { policy: "Releases need Brian's word." }))
+    await settle()
+    expect(asked).toHaveLength(3)
+    checker.answers[2]!({ allow: false, reason: "No word from Brian." })
+    expect(await underPolicy).toMatchObject({ verdict: "refused", reason: "No word from Brian." })
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+  })
+
   test("a late allow lapses when its window passes unused, and the call is asked about again", async () => {
     const { gate, asked, checker, advance, settle } = await lateAllow()
     advance(LATE_PASS_MS)

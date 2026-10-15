@@ -48,7 +48,8 @@ type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly re
 type Deciding = { waiter: ((decision: Decision) => void) | null }
 
 const clamp = (text: string, length: number): string => text.length <= length ? text : `${text.slice(0, length - 1)}…`
-const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input">): string => `${call.door}\u0000${call.tool}\u0000${call.subject}\u0000${JSON.stringify(call.input) ?? ""}`
+const keyOf = (call: Pick<GatedCall, "door" | "tool" | "subject" | "input" | "cwd" | "policy">): string =>
+  JSON.stringify([call.door, call.tool, call.subject, call.input ?? null, call.cwd, call.policy])
 const labelOf = (call: Pick<GatedCall, "tool" | "subject">): string => `${call.tool} ${clamp(call.subject, MAX_SUBJECT_LENGTH)}`
 
 const verdictOf = (answer: unknown): { allow: boolean; reason: string } | null => {
