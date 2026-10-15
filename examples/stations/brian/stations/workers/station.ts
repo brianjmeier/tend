@@ -253,7 +253,7 @@ export const createWorkersStation = (
 	};
 	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"]) => {
 		const index = await readIndex();
-		const tickets = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, workerWornTicketOf(index.prefixes, { launchTicket: launchTicketOf(entry), workspace: entry.workspace, ticket: entry.named?.ticket })] as const])));
+		const tickets = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, workerWornTicketOf(index.prefixes, { launchTicket: launchTicketOf(entry), workspace: entry.workspace })] as const])));
 		await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null);
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>

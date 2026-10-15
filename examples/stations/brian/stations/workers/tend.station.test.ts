@@ -1600,7 +1600,7 @@ const publishProjects = () => publishItems(itemsPath(environment, "backlog"), {
   source: "Linear · ENG",
   publishedAt: START,
   items: [],
-  index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }] },
+  index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }, { key: "THE-12", project: "p-inbox" }] },
 })
 const launchedRefs = async (f: Awaited<ReturnType<typeof fixture>>, slot: string) => (await f.roster.entries()).find((entry) => entry.slot === slot)?.launch?.refs
 
@@ -1638,19 +1638,22 @@ test("a Worker whose ticket the station learns after it started — a ticket ref
   expect(renamed).toEqual([f.isolated.id, f.shared.id])
 })
 
-test("a Worker the namer finds on a ticket wears the ticket's ref pointing at Backlog and its project on the next pass, renamed once, keeping the name the namer gave it", async () => {
+test("a Worker whose goal says \"unlike THE-12\" wears no THE-12 ticket and no THE-12 project, though the namer read the ticket from the goal; a ticket the namer took from the branch is the branch's, worn", async () => {
   const f = await fixture()
   await publishProjects()
   const renamed: string[] = []
   const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requestTestKit({ stations: ["workers"] }).handle("workers"), sessions: { ...f.tend.sessions, rename: async (id: string, identity: Parameters<typeof f.kit.sessions.rename>[1]) => { renamed.push(id); await f.kit.sessions.rename(id, identity) } } } as unknown as Tend<WorkerRegion, WorkerCard>
   const pass = () => f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
-  await f.kit.sessions.rename(f.shared.id, { expectedIdentityRevision: f.kit.get(f.shared.id).identityRevision, displayName: "THE-1 Teach the namer tickets" })
-  const slot = (await f.roster.entries()).find((entry) => entry.sessionId === f.shared.id)!.slot
-  await f.roster.patch(slot, (entry) => ({ ...entry, named: { revision: 2, items: 3, at: "2026-10-02T12:00:00.000Z", title: "THE-1 Teach the namer tickets", ticket: "THE-1", settled: true } }))
+  const slotOf = async (sessionId: string) => (await f.roster.entries()).find((entry) => entry.sessionId === sessionId)!.slot
+  await f.kit.sessions.rename(f.shared.id, { expectedIdentityRevision: f.kit.get(f.shared.id).identityRevision, displayName: "THE-12 Tidy the docs" })
+  await f.roster.patch(await slotOf(f.shared.id), (entry) => ({ ...entry, goal: "Unlike THE-12, tidy the docs", named: { revision: 2, items: 3, at: "2026-10-02T12:00:00.000Z", title: "THE-12 Tidy the docs", ticket: "THE-12", settled: true } }))
+  await f.roster.patch("iso", (entry) => ({ ...entry, workspace: { mode: "isolated", cwd: f.clone, repository: "tend", branch: "brian/the-1-namer" }, named: { revision: 2, items: 3, at: "2026-10-02T12:00:00.000Z", title: "THE-1 Teach the namer tickets", ticket: "THE-1", settled: true } }))
   await pass()
   await pass()
-  expect(f.kit.get(f.shared.id)).toMatchObject({ displayName: "THE-1 Teach the namer tickets", refs: [ON("THE-1"), NAMER] })
-  expect(renamed).toEqual([f.shared.id])
+  expect(f.kit.get(f.shared.id)).toMatchObject({ displayName: "THE-12 Tidy the docs" })
+  expect(f.kit.get(f.shared.id).refs).toBeUndefined()
+  expect(f.kit.get(f.isolated.id).refs).toEqual([ON("THE-1"), NAMER])
+  expect(renamed).toEqual([f.isolated.id])
 })
 
 test("a builder Backlog asked for keeps the project Backlog stamped, worn once", async () => {
