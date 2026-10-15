@@ -1,6 +1,6 @@
 import type { AgentProgram, ProgramEffort, TranscriptRootsInput } from "../machines"
 import { codexTranscriptRootsOf, codexTransport, REASONING_EFFORTS } from "../codex-transport"
-import { TEND_PRESENCE, TEND_SKILL } from "../agent-guidance"
+import { DIRECT_CALLS, presenceFor, tendSkillFor } from "../agent-guidance"
 import { codexMcpOverrides } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { skillsOf } from "./instructions"
@@ -71,9 +71,9 @@ export const codex = (options?: {
     install: CODEX_INSTALL,
     effort: { kind: "live", levels: REASONING_EFFORTS } satisfies ProgramEffort,
     launchWear: { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) },
-    skills: Object.freeze(skillsOf("codex", options?.guidance, TEND_SKILL)),
+    skills: Object.freeze(skillsOf("codex", options?.guidance, tendSkillFor(DIRECT_CALLS))),
     transport: codexTransport({
-      guidance: TEND_PRESENCE,
+      guidance: presenceFor(DIRECT_CALLS),
       ...(model === undefined ? {} : { model }),
       ...(approvalPolicy === undefined ? {} : { approvalPolicy }),
       ...(sandbox === undefined ? {} : { sandbox }),

@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { opencode } from "./agents"
-import { TEND_PRESENCE } from "./agent-guidance"
+import { DIRECT_CALLS, TEND_PRESENCE, tendSkillFor } from "./agent-guidance"
 import { OPENCODE_MEMO0, opencodeResumeOf, opencodeTransport, TOOL_OUTPUT_HEAD_BYTES, type OpencodeMemo } from "./opencode-transport"
 import { OPENCODE_LOAD_TAPE, OPENCODE_LOST_TAPE, OPENCODE_TAPE, type OpencodeTapeLine } from "./opencode-transport.fixtures"
 import { expectConversationTransport, type ChildTransport, type ConversationEvent } from "./index"
@@ -461,7 +461,7 @@ describe("opencode() declares the program", () => {
     const program = opencode()
     expect(program.id).toBe("opencode")
     expect(Object.keys(program.files!)).toEqual(["tend-opencode.md"])
-    expect(program.skills?.tend).toContain("Use the Tend MCP server")
+    expect(program.skills?.tend).toBe(tendSkillFor(DIRECT_CALLS))
     expect(program.transport.liveHistory).toBe("events")
     const launch = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/state/sess-1", files: prepared })
     expect(launch).toEqual({ executable: "opencode", args: ["acp"], env: { OPENCODE_CONFIG_CONTENT: JSON.stringify({ instructions: ["/private/tend-opencode.md"] }) } })

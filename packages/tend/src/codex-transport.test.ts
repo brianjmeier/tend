@@ -30,7 +30,7 @@ import {
   CODEX_THREAD_ID,
   CODEX_USAGE_EXHAUSTED_TAPE,
 } from "./codex-transport.fixtures"
-import { TEND_PRESENCE } from "./agent-guidance"
+import { DIRECT_CALLS, TEND_PRESENCE, tendSkillFor } from "./agent-guidance"
 
 const TEND_MCP_OVERRIDES = [
   "-c", 'mcp_servers.tend.command="tend"',
@@ -961,6 +961,7 @@ describe("codex() is a whole program with its transport", () => {
     expect(program.transport.liveHistory).toBeUndefined()
     expect(program.transport.transcript!.file("/s", { threadId: CODEX_THREAD_ID, rollout: "sessions/a.jsonl" })).toBe("/s/codex/sessions/a.jsonl")
     expect(program.files).toBeUndefined()
+    expect(program.skills?.tend).toBe(tendSkillFor(DIRECT_CALLS))
     const start = threadRequestOf(program.transport as ChildTransport)
     expect(start.params.developerInstructions).toBe(TEND_PRESENCE)
     expect(threadRequestOf(codex({ guidance: false }).transport as ChildTransport).params.developerInstructions).toBe(TEND_PRESENCE)

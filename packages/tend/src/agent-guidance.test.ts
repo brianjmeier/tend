@@ -4,6 +4,7 @@ import { TEND_BOARD_SKILL, TEND_CLI_BOARD_SKILL, TEND_CLI_GUIDANCE, TEND_CLI_PAI
 
 import {
   CLAUDE_CODE_MODE,
+  DIRECT_CALLS,
   PI_CODE_MODE,
   presenceFor,
   tendSkillFor,
@@ -132,13 +133,26 @@ describe("Tend agent guidance", () => {
     expect(TEND_SKILL).toContain("current toolset")
   })
 
-  it("keeps presence scoped to Tend's MCP", () => {
+  it("keeps presence scoped to Tend's MCP and speaks no program's dialect", () => {
     expect(TEND_PRESENCE).toContain("Tend MCP")
     expect(TEND_PRESENCE).toContain("catalogue")
-    expect(TEND_PRESENCE).toContain("codemode")
-    expect(TEND_PRESENCE).toContain("gather, transform, and publish")
-    expect(TEND_PRESENCE).toContain("server name is not a callable tool")
-    expect(TEND_PRESENCE).not.toMatch(/CLI|shell|command|skill/i)
+    expect(TEND_PRESENCE).not.toMatch(/codemode|deferred|tools member|CLI|shell|command|skill/i)
+  })
+
+  it("keeps pi's codemode specifics in pi's skill", () => {
+    const plain = TEND_SKILL.replace(/\s+/g, " ")
+    expect(plain).toContain("server name is not a callable tool")
+    expect(plain).toContain("Pi has deferred tools")
+  })
+
+  it("gives a program without code mode the direct-call skill: no code mode section, no program to write", () => {
+    const skill = tendSkillFor(DIRECT_CALLS)
+    expect(validSkills({ [TEND_SKILL_NAME]: skill })).toEqual({ [TEND_SKILL_NAME]: skill })
+    for (const phrase of ["Tend MCP server", "current toolset", "{ command, input }", "refusal is a failure", "independent reads", "not a transaction", "preserve work", "Board comments belong to the person", "expectedRevision"]) {
+      expect(skill).toContain(phrase)
+    }
+    expect(skill).not.toMatch(/codemode|describeNamespace|searchTools|describeTool|listTools|tools\[name\]|store\/load|```js|In Pi/)
+    expect(presenceFor(DIRECT_CALLS)).toBe(TEND_PRESENCE)
   })
 
   it("gives every program that offers code mode the one rule: several calls go in one program that returns only what is needed", () => {

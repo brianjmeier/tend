@@ -340,7 +340,7 @@ describe("tend mcp", () => {
     expect(opened.result?.instructions).toContain("Tend MCP")
     expect(opened.result?.instructions).toContain("catalogue")
     expect(opened.result?.instructions).toBe(TEND_PRESENCE)
-    expect(opened.result?.instructions).toContain("codemode")
+    expect(opened.result?.instructions).not.toContain("codemode")
     expect(opened.result?.instructions).not.toMatch(/CLI|shell|command|skill/i)
     await client.notify("notifications/initialized", {})
 

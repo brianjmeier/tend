@@ -8,17 +8,24 @@ export const TEND_PRESENCE = `# Tend
 This conversation is part of Tend, the shared workspace for the person and
 their agents. Use the Tend MCP server for Tend operations. Discover available
 operations from its catalogue; scope and inputs vary by session.
-Use codemode when available to gather, transform, and publish through these tools.
-If tools are deferred behind codemode, discover Tend there and call the exact
-tools member it lists. The Tend server name is not a callable tool.
 `
 
 /** A program's code mode: the one tool the model writes a program into, and
  *  how such a program finds Tend's tools, calls them and gives back an answer. */
 export type CodeMode = {
+  readonly kind: "codeMode"
   readonly tool: string
   readonly section: string
 }
+
+/** A program without a code mode: its model calls each of Tend's tools itself. */
+export type DirectCalls = {
+  readonly kind: "direct"
+  readonly section: string
+}
+
+/** How a program's model reaches Tend's tools, and the skill section that says so. */
+export type ToolDialect = CodeMode | DirectCalls
 
 const CATALOGUE = `Use the Tend MCP server for Tend operations. Its catalogue is the source of
 truth for the current toolset, names, arguments and session scope.`
@@ -28,7 +35,7 @@ directly, never a \`{ command, input }\` wrapper. There is no generic dispatcher
 
 const BOUNDED = "Keep cursor loops and fanout bounded; use waits instead of busy polling."
 
-const NOT_A_TRANSACTION = `A script is not a transaction: earlier writes may have committed before a
+const NOT_A_TRANSACTION = `Several calls are not a transaction: earlier writes may have committed before a
 failure. Inspect current state before retrying. Read before changing shared
 state and preserve work you did not create. Report changes and uncertainties.`
 
@@ -38,7 +45,7 @@ Call a tool directly for one or two calls, or when you must judge each result
 yourself.`
 
 const codeModeOf = (tool: string, sectionOf: (rule: string) => string): CodeMode =>
-  Object.freeze({ tool, section: sectionOf(codeModeRule(tool)) })
+  Object.freeze({ kind: "codeMode", tool, section: sectionOf(codeModeRule(tool)) })
 
 export const PI_CODE_MODE = codeModeOf("codemode", rule => `${CATALOGUE} Discover
 inside codemode when offered; Pi has deferred tools even when they are absent
@@ -52,6 +59,7 @@ text(await searchTools("read my messages", { namespace: "tend" }));
 Read the schema with \`text(await describeTool(name))\`, then await
 \`tools[name](args)\`. ${STATION_ACTIONS}
 Use the exact discovered member, such as \`tools.mcp__tend__sessions_messages({})\`.
+The Tend server name is not a callable tool.
 
 ${rule}
 
@@ -123,20 +131,32 @@ return results.map((result, i) => result.status === "fulfilled"
 ${BOUNDED}
 ${NOT_A_TRANSACTION}`)
 
-/** The presence a program's launch carries: Tend's, then its code mode rule. */
-export const presenceFor = (codeMode: CodeMode): string => `${TEND_PRESENCE}
-${codeModeRule(codeMode.tool)}
-`
+export const DIRECT_CALLS: DirectCalls = Object.freeze({ kind: "direct", section: `${CATALOGUE} Each
+operation is its own tool on that server; it may wait behind tool search.
+${STATION_ACTIONS}
 
-/** Tend's skill, in the dialect of the program's code mode. */
-export const tendSkillFor = (codeMode: CodeMode): string => `---
+Read every answer: a refusal is a failure. Stop dependent calls and relay it.
+Make independent reads together; keep dependent calls and writes sequential.
+
+${BOUNDED}
+${NOT_A_TRANSACTION}` })
+
+/** The presence a program's launch carries: Tend's, then its code mode's rule when it has one. */
+export const presenceFor = (dialect: ToolDialect): string => dialect.kind === "codeMode"
+  ? `${TEND_PRESENCE}
+${codeModeRule(dialect.tool)}
+`
+  : TEND_PRESENCE
+
+/** Tend's skill, in the program's dialect. */
+export const tendSkillFor = (dialect: ToolDialect): string => `---
 name: ${TEND_SKILL_NAME}
 description: Work with the person and their sessions through Tend's MCP. Read when a conversation is running in Tend.
 ---
 
 # Tend
 
-${codeMode.section}
+${dialect.section}
 
 Read any [tend board] block and selection, then board.read as needed.
 Use the person's current board; create only when asked or none exists.

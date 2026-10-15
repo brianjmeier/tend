@@ -27,7 +27,7 @@ as the terminal adapters.
 
 ## Instruction interface
 
-Every program receives the same general `tend` skill, which teaches agents to use Tend through its MCP server and current tool catalogue. An authored `guidance: { source }` adds one station or conversation-specific skill beside it. Omitted guidance and `guidance: false` keep the required `tend` skill without adding another source. The short Tend presence note also remains in the program's instructions.
+Every program receives the general `tend` skill, which teaches agents to use Tend through its MCP server and current tool catalogue, in the program's dialect: pi and Claude Code learn their code mode, Codex and OpenCode call each tool directly. An authored `guidance: { source }` adds one station or conversation-specific skill beside it. Omitted guidance and `guidance: false` keep the required `tend` skill without adding another source. The short Tend presence note also remains in the program's instructions.
 
 Claude Code receives the adapter-prepared skill plugin through `--plugin-dir`. Its own instructions remain intact; the adapter appends Tend's short presence note for this process. Skill registration was checked with Claude Code 2.1.288 in bare mode without a model turn.
 

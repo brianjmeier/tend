@@ -1,6 +1,6 @@
 import type { AgentProgram, ProgramEffort } from "../machines"
 import { opencodeTransport } from "../opencode-transport"
-import { TEND_PRESENCE, TEND_SKILL } from "../agent-guidance"
+import { DIRECT_CALLS, presenceFor, tendSkillFor } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillsFolderOf, type LaunchSkills } from "../skills"
 import { skillsOf } from "./instructions"
@@ -119,7 +119,7 @@ export const opencode = (options?: {
   if (model !== undefined && (typeof model !== "string" || !MODEL_ID.test(model))) speakably('opencode(...) model takes "provider/model".')
   const agent = options?.agent
   if (agent !== undefined && (typeof agent !== "string" || agent === "")) speakably("opencode(...) agent must be a non-empty string.")
-  const files = Object.freeze({ "tend-opencode.md": TEND_PRESENCE })
+  const files = Object.freeze({ "tend-opencode.md": presenceFor(DIRECT_CALLS) })
   return Object.freeze({
     id: "opencode",
     label: "OpenCode",
@@ -127,7 +127,7 @@ export const opencode = (options?: {
     effort: { kind: "none" } satisfies ProgramEffort,
     launchWear: { ...(model === undefined ? {} : { model }) },
     files,
-    skills: Object.freeze(skillsOf("opencode", options?.guidance, TEND_SKILL)),
+    skills: Object.freeze(skillsOf("opencode", options?.guidance, tendSkillFor(DIRECT_CALLS))),
     transport: opencodeTransport(),
     modelDiscovery: extra.length === 0 ? {
       protocol: "opencode-models" as const,
