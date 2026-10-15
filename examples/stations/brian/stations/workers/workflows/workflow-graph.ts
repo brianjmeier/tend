@@ -1,6 +1,6 @@
 export const ROOT = "orchestrator";
 
-export type GraphEdge = { readonly from: string; readonly to: string };
+type GraphEdge = { readonly from: string; readonly to: string };
 
 const reachedFrom = (edges: readonly GraphEdge[]): Set<string> => {
 	const reached = new Set<string>([ROOT]);

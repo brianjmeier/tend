@@ -1,8 +1,8 @@
 import { boundedProse } from "../lib/durable-file";
-import { opt } from "../lib/decode";
+import { boundedLine, opt } from "../lib/decode";
 import { checkGiven, type GivenHandoff } from "./workflow-handoff";
 import { requireReachable, ROOT } from "./workflow-graph";
-import { EDGE_KINDS, edgeOf, hasStarted, NODE_ID, nodeOf, occupantsOf, phaseOf, type Artefact, type EdgeKind, type TaskArrow, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
+import { EDGE_KINDS, edgeOf, hasRootEdge, hasStarted, NODE_ID, nodeOf, occupantsOf, phaseOf, type Artefact, type EdgeKind, type TaskArrow, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 const MAXIMUM_NODES = 12;
 const MAXIMUM_TASKS = 24;
@@ -33,9 +33,14 @@ const requireKind = (kind: EdgeKind, what: string): void => {
 	if (!EDGE_KINDS.includes(kind)) throw new Error(`${what} needs a kind: ${EDGE_KINDS.join(" or ")}.`);
 };
 
+export const lineOf = (value: unknown): string | null => {
+	const line = typeof value === "string" ? value.trim() : "";
+	return boundedLine(line, MAXIMUM_TITLE) ? line : null;
+};
+
 export const titleOf = (node: DefineNodeInput): string => {
-	const title = typeof node.title === "string" ? node.title.trim() : "";
-	if (title === "" || title.length > MAXIMUM_TITLE || title.includes("\n")) throw new Error(`Node "${node.id}" needs a title of one line, 1–${MAXIMUM_TITLE} characters: it is what its stage box says.`);
+	const title = lineOf(node.title);
+	if (title === null) throw new Error(`Node "${node.id}" needs a title of one line, 1–${MAXIMUM_TITLE} characters: it is what its stage box says.`);
 	return title;
 };
 
@@ -89,10 +94,10 @@ export const requireEdges = (nodes: readonly DefineNodeInput[], edges: readonly 
 		if (edge.from === ROOT) {
 			if (edge.kind !== "spawn") throw new Error(`${named} must spawn: you stay in Workers and start a new Worker there.`);
 			if (edge.carries !== NOTHING) throw new Error(`${named} carries "${NOTHING}": you brief the Worker you start there in its goal.`);
-			continue;
+		} else {
+			const from = byId.get(edge.from)!;
+			if (edge.carries !== NOTHING && !from.produces.some((artefact) => artefact.name === edge.carries)) throw new Error(`Node "${from.id}" produces no "${edge.carries}"; add it to its produces.`);
 		}
-		const from = byId.get(edge.from)!;
-		if (edge.carries !== NOTHING && !from.produces.some((artefact) => artefact.name === edge.carries)) throw new Error(`Node "${from.id}" produces no "${edge.carries}"; add it to its produces.`);
 	}
 	requireReachable(nodes.map((node) => node.id), edges);
 };
@@ -104,7 +109,7 @@ export const requireSpawnArrow = (record: WorkflowRecord, from: WorkflowNode, to
 };
 
 export const requireRootEdge = (record: WorkflowRecord, node: WorkflowNode): void => {
-	if (edgeOf(record, ROOT, node.id) === undefined) throw new Error(`No edge leads from "${ROOT}" to "${node.id}", so you cannot start work there; add one with defineWorkflow, or start the work where an edge from "${ROOT}" leads.`);
+	if (!hasRootEdge(record, node.id)) throw new Error(`No edge leads from "${ROOT}" to "${node.id}", so you cannot start work there; add one with defineWorkflow, or start the work where an edge from "${ROOT}" leads.`);
 };
 
 export const refuseDroppingOccupied = (held: WorkflowRecord | null, kept: ReadonlySet<string>): void => {
@@ -139,7 +144,7 @@ export const requireTasks = (record: WorkflowRecord, input: PlanTasksInput): rea
 		if (node === null) throw new Error(`Task "${task.id}" starts in "${task.node}", which your workflow does not define.`);
 		boundedProse(task.goal, `task "${task.id}"'s goal`, 4000);
 		if (!Array.isArray(task.after)) throw new Error(`Task "${task.id}" needs after: the tasks it waits on, each with its kind, or [] when it starts at once.`);
-		if (task.after.length === 0 && edgeOf(record, ROOT, node.id) === undefined) throw new Error(`Task "${task.id}" waits on nothing, so you start it in "${node.id}", but no edge leads from "${ROOT}" to "${node.id}"; add one with defineWorkflow, or let the task wait on another.`);
+		if (task.after.length === 0 && !hasRootEdge(record, node.id)) throw new Error(`Task "${task.id}" waits on nothing, so you start it in "${node.id}", but no edge leads from "${ROOT}" to "${node.id}"; add one with defineWorkflow, or let the task wait on another.`);
 		planned.add(task.id);
 	}
 	const known = new Set([...started, ...planned]);

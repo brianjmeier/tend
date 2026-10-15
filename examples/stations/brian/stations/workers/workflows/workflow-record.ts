@@ -69,9 +69,11 @@ export type TaskArrow = { readonly from: string; readonly to: string; readonly k
 
 export type Placement = { readonly kind: "unplaced" } | { readonly kind: "at"; readonly x: number; readonly y: number };
 
+export type Fingerprints = { readonly wanted: string; readonly board: string };
+
 export type Drawing = {
 	readonly place: Placement;
-	readonly drawn: Readonly<Record<string, string>>;
+	readonly drawn: Readonly<Record<string, Fingerprints>>;
 	readonly replaced: readonly string[];
 };
 
@@ -110,6 +112,8 @@ export const occupantsOf = (node: WorkflowNode): string[] => node.stays.filter(i
 export const nodeOf = (record: WorkflowRecord, id: string): WorkflowNode | null => record.nodes.find((node) => node.id === id) ?? null;
 
 export const edgeOf = (record: WorkflowRecord, from: string, to: string): WorkflowEdge | undefined => record.edges.find((edge) => edge.from === from && edge.to === to);
+
+export const hasRootEdge = (record: Pick<WorkflowRecord, "edges">, node: string): boolean => record.edges.some((edge) => edge.from === ROOT && edge.to === node);
 
 export const standingIn = (record: WorkflowRecord, session: string): WorkflowNode | null =>
 	record.nodes.find((node) => node.stays.some((stay) => stay.session === session && isOpen(stay))) ?? null;
@@ -304,8 +308,7 @@ const rootEdgeInto = (record: Structure, node: WorkflowNode): WorkflowEdge => ({
 const adoptedRootEdges = (record: Structure): WorkflowEdge[] => {
 	const isEnteredFromRoot = (node: WorkflowNode): boolean =>
 		node.stays.some((stay) => !isExplained(record, node)(stay)) || record.tasks.some((task) => task.node === node.id && !isAfterAnother(record, task));
-	const isRooted = (node: WorkflowNode): boolean => record.edges.some((edge) => edge.from === ROOT && edge.to === node.id);
-	const inferred = record.nodes.filter((node) => !isRooted(node) && isEnteredFromRoot(node)).map((node) => rootEdgeInto(record, node));
+	const inferred = record.nodes.filter((node) => !hasRootEdge(record, node.id) && isEnteredFromRoot(node)).map((node) => rootEdgeInto(record, node));
 	const nodes = record.nodes.map((node) => node.id);
 	const strandedNow = (): string | undefined => unreachable(nodes, [...record.edges, ...inferred])[0];
 	for (let stranded = strandedNow(); stranded !== undefined; stranded = strandedNow()) {

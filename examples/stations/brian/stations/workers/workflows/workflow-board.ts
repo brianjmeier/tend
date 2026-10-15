@@ -5,9 +5,9 @@ import { readWholeBoard } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
-import { inTurnsPerOwner, type Placement, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { inTurnsPerOwner, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
-export type Board = Awaited<ReturnType<typeof readWholeBoard>>;
+type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
 type Point = { readonly x: number; readonly y: number };
 
@@ -27,10 +27,13 @@ const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && 
 
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
-export const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
+const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
 	readWholeBoard(tend, { session: record.owner, board: record.board });
 
-const isOurs = (record: Pick<WorkflowRecord, "owner">) => (shape: BoardShape): boolean => shape.id.startsWith(`${shapePrefix(record)}-`);
+const isOurs = (record: Pick<WorkflowRecord, "owner">): ((shape: BoardShape) => boolean) => {
+	const prefix = `${shapePrefix(record)}-`;
+	return (shape) => shape.id.startsWith(prefix);
+};
 
 const freshPlace = (record: WorkflowRecord, board: Board): Point => {
 	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
@@ -42,7 +45,7 @@ const freshPlace = (record: WorkflowRecord, board: Board): Point => {
 };
 
 const placeOf = (record: WorkflowRecord, board: Board): Point => {
-	const place: Placement = record.drawing.place;
+	const place = record.drawing.place;
 	if (place.kind === "unplaced") return freshPlace(record, board);
 	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top"));
 	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
@@ -85,14 +88,6 @@ const linkOps = (id: string, held: BoardShape["link"], want: BoardShape["link"])
 	return [want.session === undefined ? { op: "link", id, to: want.to! } : { op: "link", id, session: want.session }] as BoardOp[];
 };
 
-type Drawn = { readonly wanted: string; readonly board: string };
-
-const decodeDrawn = (value: string | undefined): Drawn | null => {
-	if (value === undefined) return null;
-	const [wanted, board] = value.split(":");
-	return wanted === undefined || board === undefined ? null : { wanted, board };
-};
-
 type Plan = { readonly ops: BoardOp[]; readonly redrew: number };
 
 const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[], loose: readonly BoardShape[]): Plan => {
@@ -103,7 +98,7 @@ const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardS
 	let redrew = 0;
 	const drawn = wanted.flatMap((want, index): BoardOp[] => {
 		const standing = held.get(want.id);
-		const last = decodeDrawn(record.drawing.drawn[want.id]);
+		const last = record.drawing.drawn[want.id] ?? null;
 		if (standing === undefined) {
 			if (last !== null) redrew += 1;
 			const added: BoardOp = index === 0 ? { op: "add", shape: withoutLink(want), at: 0 } : { op: "add", shape: withoutLink(want) };
@@ -121,13 +116,13 @@ const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardS
 
 const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
 
-export type Drawing =
+export type DrawOutcome =
 	| { readonly kind: "drawn"; readonly record: WorkflowRecord; readonly redrew: number }
 	| { readonly kind: "refused"; readonly record: WorkflowRecord; readonly reason: string };
 
 export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "read" | "update">; readonly drawnBy: string }) => {
 	const inTurn = inTurnsPerOwner();
-	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, given: WorkflowRecord): Promise<Drawing> => {
+	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, given: WorkflowRecord): Promise<DrawOutcome> => {
 		const record = await records.read(given.owner);
 		if (record === null) return { kind: "drawn", record: given, redrew: 0 };
 		const board = await readWorkflowBoard(tend, record);
@@ -140,15 +135,15 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		}
 		const after = plan.ops.length === 0 ? board : await readWorkflowBoard(tend, record);
 		const standing = new Map(after.shapes.map((shape) => [shape.id, shape]));
-		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, `${fingerprint(want)}:${fingerprint(standing.get(want.id))}`]] : [])));
+		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, { wanted: fingerprint(want), board: fingerprint(standing.get(want.id)) }]] : [])));
 		for (const body of withLooseText(record.notes, loose)) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"] });
 		const isSame = loose.length === 0 && canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
 		if (isSame) return { kind: "drawn", record, redrew: plan.redrew };
 		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));
 		return { kind: "drawn", record: updated, redrew: plan.redrew };
 	};
-	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> =>
-		inTurn(record.owner, () => drawOnce(tend, record)).catch((error: unknown): Drawing => ({ kind: "refused", record, reason: messageOf(error) }));
+	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<DrawOutcome> =>
+		inTurn(record.owner, () => drawOnce(tend, record)).catch((error: unknown): DrawOutcome => ({ kind: "refused", record, reason: messageOf(error) }));
 	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
 	return { draw, drawn };
 };

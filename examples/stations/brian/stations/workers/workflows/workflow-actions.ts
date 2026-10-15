@@ -3,9 +3,10 @@ import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring
 
 import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
+import { countWord } from "../lib/text";
 import { quietly } from "../lib/errors";
-import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
-import { workflowDrawing, type Drawing } from "./workflow-board";
+import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, lineOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
+import { workflowDrawing, type DrawOutcome } from "./workflow-board";
 import { ROOT } from "./workflow-graph";
 import type { GivenHandoff } from "./workflow-handoff";
 import { agentOf, workflowLaunch, type Launcher } from "./workflow-launch";
@@ -129,10 +130,10 @@ export type WorkflowIo<Region, Card> = {
 	readonly checkouts: Checkouts<Region, Card>;
 };
 
-const drawingSaid = (drawing: Drawing): { redrew?: string; notDrawn?: string } => {
+const drawingSaid = (drawing: DrawOutcome): { redrew?: string; notDrawn?: string } => {
 	if (drawing.kind === "refused") return { notDrawn: `Workers kept your workflow's structure but could not draw it on board "${drawing.record.board}": ${drawing.reason} It draws again as Workers move through the workflow, or when you call defineWorkflow.` };
 	const count = drawing.redrew;
-	return count === 0 ? {} : { redrew: `Workers drew back ${count} shape${count === 1 ? "" : "s"} of your workflow that had been changed by hand. The board is yours; the workflow's drawing follows its structure, so change it with defineWorkflow and planTasks.` };
+	return count === 0 ? {} : { redrew: `Workers drew back ${countWord(count, "shape")} of your workflow that had been changed by hand. The board is yours; the workflow's drawing follows its structure, so change it with defineWorkflow and planTasks.` };
 };
 
 export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
@@ -154,7 +155,8 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const owner = agentOf(ctx);
 			if ((await stays.standingAnywhere(owner)) !== null) throw new Error("You stand in a node; define from Workers, where you orchestrate.");
 			requireDistinct(input.nodes);
-			if (typeof input.name !== "string" || input.name.trim() === "" || input.name.length > 60 || input.name.includes("\n")) throw new Error("A workflow's name is one line of 1–60 characters: it heads your card at the root of the drawing.");
+			const name = lineOf(input.name);
+			if (name === null) throw new Error("A workflow's name is one line of 1–60 characters: it heads your card at the root of the drawing.");
 			for (const node of input.nodes) {
 				if (node.program !== DEFAULT && !offered.has(node.program)) throw new Error(`Node "${node.id}" names the program "${node.program}"; Workers offers ${[...offered].join(", ")}, or "${DEFAULT}".`);
 				boundedProse(node.prompt, `node "${node.id}"'s prompt`, 4000);
@@ -196,7 +198,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				return {
 					owner,
 					board: input.board,
-					name: input.name.trim(),
+					name,
 					nodes: nodes.map((node) => ({ ...node, stays: current?.nodes.find((candidate) => candidate.id === node.id)?.stays ?? [] })),
 					edges: edgesOver(current),
 					tasks: current?.tasks ?? [],

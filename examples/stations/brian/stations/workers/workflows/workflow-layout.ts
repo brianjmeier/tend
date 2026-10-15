@@ -4,7 +4,7 @@ import { ROOT, stageOrder } from "./workflow-graph";
 import { nodeState, sessionHash, workflowName, type NodeState, type Stay, type Task, type TaskState, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 export type BoardShape = Extract<BoardReadBoard, { shapes: unknown }>["shapes"][number];
-export type BoardColor = NonNullable<BoardShape["color"]>;
+type BoardColor = NonNullable<BoardShape["color"]>;
 type Point = { readonly x: number; readonly y: number };
 export type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
 type Card = BoardShape & Box & { readonly kind: "rect" };
@@ -17,7 +17,7 @@ export type WorkflowLayout = {
 	readonly shapes: readonly BoardShape[];
 };
 
-export const LAYOUT = {
+const L = {
 	column: 224,
 	gutter: 72,
 	pad: 24,
@@ -38,7 +38,7 @@ export const shapePrefix = (record: Pick<WorkflowRecord, "owner">): string => `w
 
 const idOf = (record: Pick<WorkflowRecord, "owner">, ...parts: string[]): string => [shapePrefix(record), ...parts].join("-");
 
-export type FrameSide = "top" | "right" | "bottom" | "left";
+type FrameSide = "top" | "right" | "bottom" | "left";
 
 export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => idOf(record, "frame");
 export const frameSideShapeId = (record: Pick<WorkflowRecord, "owner">, side: FrameSide): string => idOf(record, "frame", side);
@@ -124,7 +124,6 @@ const slotsOf = <K, T>(items: readonly T[], keysOf: (item: T) => readonly K[]): 
 };
 
 export const layoutWorkflow = (record: WorkflowRecord, at: Point): WorkflowLayout => {
-	const L = LAYOUT;
 	const ordered = stageOrder(record.nodes.map((node) => node.id), record.edges);
 	const columnOf = new Map<string, number>([[ROOT, 0], ...ordered.map((id, index): [string, number] => [id, index + 1])]);
 	const columns = ordered.length + 1;

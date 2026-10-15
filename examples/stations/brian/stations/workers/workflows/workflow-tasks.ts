@@ -3,7 +3,7 @@ import type { StationProps, Tend } from "tend";
 import { messageOf, quietly } from "../lib/errors";
 import { entryOfSession, entryOfSlot, isRetired, type RosterEntry } from "../lib/roster-entry";
 import { requireTasks, type PlanTasksInput } from "./workflow-arrows";
-import type { Drawing, WorkflowDrawing } from "./workflow-board";
+import type { DrawOutcome, WorkflowDrawing } from "./workflow-board";
 import { DEFAULT_WORKSPACE, type LaunchWorkspace, type WorkflowLaunch } from "./workflow-launch";
 import {
 	hasStarted,
@@ -194,7 +194,7 @@ export const workflowTasks = <Region, Card>({
 		if (isChanged) await draw(tend, current);
 	};
 
-	const plan = async (tend: Handle, ctx: StationProps, owner: string, input: PlanTasksInput): Promise<Drawing> => {
+	const plan = async (tend: Handle, ctx: StationProps, owner: string, input: PlanTasksInput): Promise<DrawOutcome> => {
 		const record = await records.held(owner);
 		const arrows = requireTasks(record, input);
 		const queued = input.tasks.map((task): Task => ({ id: task.id, goal: task.goal.trim(), node: task.node, status: { state: "queued" } }));
