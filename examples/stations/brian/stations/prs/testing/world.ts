@@ -82,7 +82,7 @@ export type { HeldFor };
 
 export type FixState = "running" | "queued" | "failed" | "question" | "stopped" | "unanswered";
 
-export type WorkerState = "running" | "resting" | "failed" | "archived";
+export type WorkerState = "running" | "resting" | "failed" | "stopped" | "archived";
 
 export type Session = { id: string; checkout?: string; state: WorkerState; role?: "fix" | "review" | "hand" };
 

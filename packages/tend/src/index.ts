@@ -26,6 +26,7 @@ export {
   type QuestionKind,
   type SecretAsk,
   type TurnEnd,
+  type TurnStopper,
 } from "../../protocol/src/wire-vocabulary"
 export type {
   ActionInputSchema,

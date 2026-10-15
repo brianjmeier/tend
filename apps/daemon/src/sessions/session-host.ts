@@ -121,7 +121,7 @@ import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID } from "../../../../packages/protocol/src/station-refusals"
-import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import type { ConversationStatus, TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StartedBy } from "../machines/memory-admission"
 
 const startedBy = (withinStationId: string | undefined): StartedBy => withinStationId === undefined ? "person" : "automatic"
@@ -468,7 +468,7 @@ export type ConversationCustody = {
     program: AgentProgram,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
-  abort(id: string): Promise<void>
+  abort(id: string, by: TurnStopper): Promise<void>
   continueInterruptedTurn(id: string): Promise<void>
   withdraw(id: string, message: string | null): Promise<ConversationWithdrawAnswer>
   respond(
@@ -1131,7 +1131,7 @@ export const createSessionHost = (options: {
         conversationTranscript({ id: call.sessionId, ...read }) as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
-      try { await conversationsOr().abort(sessionId) } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
+      try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
     },
     tell: async (checker, sessionId, text) => {
       await mail.send({ id: sessionId, body: text, delivery: "queue", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
@@ -1684,7 +1684,7 @@ export const createSessionHost = (options: {
       withinStationId,
       "a station aborts only its own sessions",
     )
-    await conversationsOr().abort(id)
+    await conversationsOr().abort(id, withinStationId === undefined ? "person" : "tend")
   }
 
   const conversationWithdraw = async (

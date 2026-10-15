@@ -27,6 +27,7 @@ const TURN_ENDS: Record<Exclude<WorkerState, "archived">, Pick<Session, "turnEnd
   running: {},
   resting: { turnEnd: { kind: "ended" } },
   failed: { turnEnd: { kind: "exited", code: 1 } },
+  stopped: { turnEnd: { kind: "interrupted", by: "person" } },
 }
 const atWork = ({ turnEnd: _turnEnd, ...session }: Session): Session => ({ ...session, running: true })
 const MINUTE_MS = 60_000
@@ -574,7 +575,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "aborted", session: session.id })
         if (abortHeld !== null) await abortHeld
         const live = roster.get(session.id)
-        if (live !== undefined) roster.set(session.id, { ...atWork(live), running: false, turnEnd: { kind: "interrupted" } })
+        if (live !== undefined) roster.set(session.id, { ...atWork(live), running: false, turnEnd: { kind: "interrupted", by: "tend" } })
       },
       compact: async (session) => {
         happened.push({ kind: "compacted", session: session.id })

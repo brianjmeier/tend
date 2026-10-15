@@ -132,7 +132,7 @@ const retired = <D, L extends string, C extends string>({ handled, handledSource
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
 const turnEndFailureOf = (ended: TurnEnd): string | null => {
-  if (ended.kind === "interrupted") return "its turn was interrupted"
+  if (ended.kind === "interrupted" && ended.by !== "person") return "its turn was interrupted"
   if (ended.kind === "exited" && ended.code !== 0) return `its program exited with code ${ended.code ?? "unknown"}`
   return null
 }

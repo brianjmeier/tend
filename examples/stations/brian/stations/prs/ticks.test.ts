@@ -189,6 +189,18 @@ describe("a pressed Fix", () => {
 		expect(started(tend)).toHaveLength(1);
 	});
 
+	test("his own stop from the chat is no failure: the worker he interrupted is never counted for it, however often", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		for (let stops = 1; stops <= 5; stops += 1) {
+			tend.worker("sess-1", "stopped");
+			await tend.tick();
+		}
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+		expect(row(tend, 3260).plate).not.toBe("needsYou");
+	});
+
 	test("PR #3938 replayed: the fixer pushes, answers every thread and its turn ends without the report it could not reach — nothing counts as failed, nothing more is owed, so it is not woken and the PR is not given up", async () => {
 		const threads = Array.from({ length: 7 }, (_, index) => ({ id: `thread-${index}`, lastId: `comment-${index}`, by: "alanpog", in: "CHANGES_REQUESTED" as const }));
 		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3938, { remembered: { selfReviewedAtHead: true }, changeRequestsAtHead: [{ id: "alan-review", by: "alanpog" }], changesRequestedBy: ["alanpog"], threads })] });

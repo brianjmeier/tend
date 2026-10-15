@@ -45,7 +45,7 @@ import {
   type UploadedFile,
   type UsageLimit,
 } from "../../../../packages/tend/src/index"
-import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
 import { BOARD_FILE_NAME, ConversationReadFailure, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
@@ -975,7 +975,7 @@ export type ConversationHost = {
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
-  abort(id: string): Promise<void>
+  abort(id: string, by: TurnStopper): Promise<void>
   /** Speaks the continue instruction when the conversation is live and still
    *  carries the turn the daemon cut short; otherwise does nothing. */
   continueInterruptedTurn(id: string): Promise<void>
@@ -1030,6 +1030,7 @@ type Running = {
   claimed: Map<string, number>
   transcriptReadGeneration: number
   stop: ConversationStop
+  stoppedBy: TurnStopper
   turnSequence: number
   activity: number
   isTurnOver: boolean
@@ -1050,7 +1051,7 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
-const turnEndOf = (stop: ConversationStop, ended: TurnEnd): TurnEnd => stop === "none" ? ended : { kind: "interrupted" }
+const turnEndOf = (entry: Pick<Running, "stop" | "stoppedBy">, ended: TurnEnd): TurnEnd => entry.stop === "none" ? ended : { kind: "interrupted", by: entry.stoppedBy }
 
 type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
@@ -1783,7 +1784,7 @@ export const createConversationHost = (options: {
     dropHeld(entry.sessionId, "its agent program exited")
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
-    if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
+    if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "exited", code: exit.code }) }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false)
   }
@@ -1873,7 +1874,7 @@ export const createConversationHost = (options: {
 
   const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
     if (status === "running" && entry.state.status !== "running") entry.state = { ...entry.state, turnEnd: null }
-    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "ended" }) }
+    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "ended" }) }
   }
 
   const wearStatus = (entry: Running, status: "idle" | "running"): void => {
@@ -2044,6 +2045,7 @@ export const createConversationHost = (options: {
       claimed: new Map(),
       transcriptReadGeneration: 0,
       stop: "none",
+      stoppedBy: "tend",
       turnSequence: 0,
       activity: 0,
       isTurnOver: true,
@@ -2369,6 +2371,7 @@ export const createConversationHost = (options: {
     running.delete(id)
     dropHeld(id, "it was put to rest")
     entry.stop = "child"
+    entry.stoppedBy = cause === "person" ? "person" : "tend"
     await writeSummary(entry)
     await takeChild(entry)
     entry.state = withRest(entry.state)
@@ -2663,6 +2666,7 @@ export const createConversationHost = (options: {
         })
         running.delete(id)
         entry.stop = "child"
+        entry.stoppedBy = "tend"
         const stopFailures: unknown[] = []
         try {
           await writeSummary(entry)
@@ -4553,14 +4557,18 @@ export const createConversationHost = (options: {
     report: diagnose,
   })
 
-  const abort = async (id: string): Promise<void> => {
+  const abort = async (id: string, by: TurnStopper): Promise<void> => {
     const entry = requireRunning(id)
     const stopped = entry.state.status === "running"
       ? entry.continuationStop?.turn === entry.turnSequence ? entry.continuationStop : { turn: entry.turnSequence, accepted: false, settled: false }
       : undefined
     if (stopped !== undefined) entry.continuationStop = stopped
     const previousStop = entry.stop
-    if (isTurnActive(entry.state)) entry.stop = "turn"
+    const previousStoppedBy = entry.stoppedBy
+    if (isTurnActive(entry.state)) {
+      entry.stop = "turn"
+      entry.stoppedBy = by
+    }
     await writeSummary(entry)
     try {
       await request(entry, { kind: "abort" })
@@ -4568,6 +4576,7 @@ export const createConversationHost = (options: {
       publishContinuation(entry)
     } catch (error) {
       entry.stop = previousStop
+      entry.stoppedBy = previousStoppedBy
       if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
       publishContinuation(entry)
       await writeSummary(entry)

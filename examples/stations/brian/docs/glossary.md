@@ -169,6 +169,15 @@ still different questions asked at different moments.
   stands as the PR's reservation until the session leaves PRs' board. The
   sender is the daemon's stamp, never the input; a session archived, killed or
   deleted before PRs took it withdraws its handoff (`babysit-withdrawn`).
+- **Turn end** (`TurnEnd`, core: `packages/protocol/src/wire-vocabulary.ts`;
+  read by `lib/lanes/memory.ts`) — how a conversation's last turn ended, on
+  its glance: `ended` (by itself), `interrupted` with `by: "person"` (the
+  person stopped it from the chat) or `by: "tend"` (anything else: a station,
+  a watchdog, the permission checker, a rest), or `exited` with the program's
+  exit code. Core carries no workflow word; the lanes decide from it. A
+  worker's report never decides failure: an `ended` turn, or a person's
+  `interrupted`, is no failure; a `tend` interrupt, a non-zero exit, a crash,
+  a stall or a worker gone from the roster is one.
 
 ---
 

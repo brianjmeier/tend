@@ -15,6 +15,7 @@ import {
   type AgentWait,
   type MemoryHold,
   type TurnEnd,
+  type TurnStopper,
   type ConversationAsk,
   type WireRequestCounts,
   type ConversationAskOption,
@@ -160,12 +161,23 @@ export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): 
   return { until }
 }
 
+const decodeInterrupted = (record: Record<string, unknown>, where: string, refuse: Refuse): TurnEnd => {
+  if (!Object.hasOwn(record, "by")) {
+    expectExactKeys(record, ["kind"], where, refuse)
+    return { kind: "interrupted", by: "tend" }
+  }
+  expectExactKeys(record, ["kind", "by"], where, refuse)
+  if (record.by !== "person" && record.by !== "tend") refuse(`${where}.by must be person or tend`)
+  return { kind: "interrupted", by: record.by as TurnStopper }
+}
+
 export const decodeTurnEnd = (value: unknown, where: string, refuse: Refuse): TurnEnd => {
   const record = expectRecord(value, where, refuse)
-  if (record.kind === "ended" || record.kind === "interrupted") {
+  if (record.kind === "ended") {
     expectExactKeys(record, ["kind"], where, refuse)
-    return { kind: record.kind }
+    return { kind: "ended" }
   }
+  if (record.kind === "interrupted") return decodeInterrupted(record, where, refuse)
   if (record.kind !== "exited") refuse(`${where}.kind is not a turn end`)
   expectExactKeys(record, ["kind", "code"], where, refuse)
   if (record.code !== null && !Number.isSafeInteger(record.code)) refuse(`${where}.code must be an integer or null`)
