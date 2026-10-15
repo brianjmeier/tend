@@ -1,0 +1,231 @@
+# Projects: agents on one project talk across stations
+
+> Spec written 2026-10-14/15 with Brian; every question below is ruled. Builds on
+> [workers-collaboration/messaging-design.md](../workers-collaboration/messaging-design.md)
+> and [ADR 2026-10-01 mail metadata](../../docs/adr/2026-10-01-mail-metadata.md).
+> Branch: `feat/projects`, merged to main when the slices are done.
+
+## In plain language
+
+A project's tickets are worked at once across stations: one specced on
+Backlog, another built on Workers, a third reviewed on PRs. The agents on them
+learn things the others need. Today they cannot find each other, so the
+knowledge waits for Brian to carry it.
+
+Three moments this makes ordinary:
+
+1. **A builder reaches a spec writer.** The Worker building ticket A sees that
+   ticket B, being specced on Backlog right now, assumes something A just
+   proved false. It finds B's agent and tells it.
+2. **A builder reaches a ticket nobody holds.** Ticket C is not started. The
+   Worker's words land on C in Linear, where the next agent reads them.
+3. **A review changes the plan.** A Worker moved to PRs; review forces a
+   change of approach. The PR agent steers the Workers still building tickets
+   of the same project.
+
+And one place for Brian: **the project desk** on Backlog shows a project's
+tickets, Workers, PRs and the talk between their agents, with **a project
+lead** he can ask about any of it.
+
+## Rulings
+
+| # | Question | Ruling |
+|---|---|---|
+| R1 | Who knows what a project is | The stations, by convention: a `project` ref on sessions. Core never learns the word. |
+| R2 | How peers are found | Core read `sessions.peers({ref})`: sessions carrying a ref the caller carries. |
+| R3 | Which sessions are peers | Archived included (to read what a finished ticket decided). Unlisted excluded (only drafts and the Safety reviewer are unlisted). |
+| R4 | Reading a peer | A session may read a peer's transcript, read-only, without a grant. |
+| R5 | Words for a ticket nobody holds | A durable `ticket-note` request to Backlog; Backlog decides deterministically. When nobody holds it, the note is a **Linear comment** on the ticket. |
+| R6 | Delivery between peers | Steer by default (guidance; `delivery` stays required in core). |
+| R7 | Machines | A project's stations run on one daemon until mail crosses machines. |
+| R8 | Budget | No chatter limit. The LiteLLM budget bounds spend; revisit if loops appear. |
+| R9 | Who joins | Backlog, Workers and PRs sessions on a ticket of the project; sub-Workers inherit the parent's ref; a session with no ticket joins nothing. Station leads (PRs lead, Backlog lead) join nothing. |
+| R10 | The project chip | Shown like every ref; it opens the project desk. |
+| R11 | Grouping | One `lib/projects` owner for grouping Workers, PRs and Backlog rows by project, generalised from what the three stations do today. No duplicate code. |
+| R12 | Brian's place | One project desk on Backlog: tickets, Workers, PRs, thread, lead. |
+| R13 | Project lead | One per active project, started by Backlog on the first peer, resting while no peer is live, woken by Brian or by mail. |
+| R14 | Lead's power | Reads the thread and peers' transcripts, messages and steers peers, sends ticket notes. Nothing else unless Brian grants it from the full action list. |
+| R15 | Delivery of the work | Feature branch `feat/projects`; one commit per slice with tests; ADR for the core reads; no install and no ai-sharing mirror until Brian says. |
+
+## Why the split between convention and core
+
+A pure convention keeps "project" out of core, as AGENTS.md demands, and changes
+by context reload. But station code sees only its own sessions, and agents
+have no session list, so a convention alone must publish a roster file — a
+second copy of session state that goes stale on every move, the shape Brian
+rejected for `standingInNode` (2026-10-02). Only the daemon knows where a
+session stands and whether it is alive.
+
+So meaning lives in the convention and reach lives in core:
+
+- **Refs already travel.** A session's `refs` live on its record and are copied
+  through spawn, rename, move and arrival (`session-host.ts`, `cloneRefs`).
+- **Core compares, never reads.** The reads match `{kind, id}` for equality.
+- **Deletion test.** Delete the core reads and every station rebuilds a stale
+  roster. Delete the convention and the core reads mean nothing.
+
+## 1. Core (`packages/tend`, `packages/protocol`, `apps/daemon`)
+
+### 1.1 `sessions.peers`
+
+```ts
+sessions.peers({ ref: { kind: string; id: string } }) → {
+  sessions: Array<{
+    id, callsign, displayName, subtitle, refs,
+    station: { id, name },
+    archived: boolean,
+    glance: ConversationGlance      // status, statusLine, question
+  }>
+}
+```
+
+- **Reach:** refused unless the caller carries a ref with that exact `kind`
+  and `id`. The station that stamps refs is the one that decides who sees
+  whom — no new grant.
+- Excludes the caller and unlisted sessions; includes archived ones and
+  sessions standing in any station on this daemon.
+- **Agents:** in `AGENT_BASE_TOOLS`; its description lists the caller's own
+  refs, the way `sessions.send` names the caller's callsign.
+- **Stations:** `tend.sessions.peers(ref)`; a station may ask for any ref one
+  of its own sessions carries.
+
+### 1.2 Transcript reach between peers
+
+`sessions.transcript` admits a caller that shares a ref with the target
+(read-only), beside today's grant. Same equality rule as 1.1; no kind is read.
+
+### 1.3 `sessions.mailAmong`
+
+```ts
+sessions.mailAmong({ ref: { kind, id } }) → { messages: Array<{
+  id, at, from: { id, callsign }, to: { id, callsign },
+  delivery, body, tags, via, spoken: boolean }> }
+```
+
+Messages in the mailboxes of sessions carrying the ref whose sender also
+carries it, oldest first. Reach as 1.1 (a caller carrying the ref, or a
+station whose session carries it), plus access `user`.
+
+### 1.4 Not added
+
+No groups, no broadcast address, no membership store, no limit on mail, no
+"project" anywhere in core.
+
+## 2. `lib/projects` — one owner of the project convention
+
+Today three stations group by project with shared pieces wired three times:
+`lib/inbox.ts` (`Project`, `projectIndexOf`, filing rows into cells),
+`lib/project-fold.tsx` (`ProjectGroup`), and per-station derivation from
+ticket keys on every draw (`prs/store.ts` `projectsOf`, `prs/page.ts`,
+`workers/station.ts` `regionOf`, `backlog/region.tsx`).
+
+`lib/projects` owns, behind one small interface:
+
+- **The index:** ticket key → project, read from Backlog's published items
+  (moved from `lib/inbox.ts`).
+- **The ref:** `projectRefOf(index, ticketKey)` →
+  `{ kind: "project", id, url, target: { station: "backlog", desk: <project desk> } }`,
+  and `projectOfSession(session)` reading it back.
+- **Filing:** rows into project cells — by the session's project ref when the
+  row has a session, by the index when it has only a ticket key (a PR nobody
+  works, an unstarted ticket).
+- **The group UI:** `ProjectGroup` and its fold keys.
+
+The three stations call it; their own project code is deleted. Behaviour of
+today's grouping is pinned by characterisation tests before the move.
+
+### 2.1 Stamping
+
+- **Backlog:** every spec/builder session it starts (`backlog/lanes.ts`
+  `refOf` grows the project ref).
+- **Workers:** on delegate when the brief names a ticket; sub-Workers take
+  the parent's project ref; `wearPr` keeps it.
+- **PRs:** on the lane session, from the PR's ticket key.
+- **Arrival hooks** stamp a session moved in by hand whose ticket ref resolves
+  to a project.
+- Nobody removes the ref.
+
+## 3. `ticket-note` — words for a ticket nobody holds
+
+```ts
+requests.open({ to: "backlog", kind: "ticket-note",
+  input: { ticket: "THE-123", from: "<callsign>", body } })
+```
+
+Backlog settles deterministically, in this order:
+
+1. a live session holds the ticket → forward as mail (`steer`), settle `mailed`;
+2. a spec lane rests on it → wake it with the note, settle `woken`;
+3. otherwise → a Linear comment on the ticket through
+   `backlog/sources/linear.ts`, signed with the sender's callsign and project,
+   settle `commented`.
+
+## 4. The project desk (Backlog)
+
+One desk per project, the target of the project chip:
+
+- **Work:** the project's tickets, its live Workers and its PRs, each grouped
+  through `lib/projects`, each opening its own desk.
+- **Thread:** `sessions.mailAmong` as kit `FoldedTurn` rows, oldest first:
+  sender chip → recipient chip, first line, steer/queue mark, time; a row
+  opens the recipient's transcript at that message.
+- **Lead:** the project lead's conversation, so Brian asks it about the
+  project where he reads the project.
+
+UI is shown to Brian as screenshots (light, dark, narrow) before its commit.
+
+## 5. The project lead
+
+- **Life:** Backlog starts one when a project gets its first peer; it rests
+  while no peer is live; Brian opening the desk, a message to it, or a new
+  peer wakes it. It carries the project ref, so it is a peer like any other.
+- **Power:** read the thread and peers' transcripts, `sessions.send`
+  (steer by default), `ticket-note`. Every other Backlog/Workers action is on
+  the list Brian may grant it later; none by default.
+- **Brief:** what the project is, who its peers are, that its job is to keep
+  the project's tickets consistent with each other and to answer Brian about
+  the project; land or hold with a reason (autonomy ruling).
+
+## 6. Guidance for every peer
+
+The station briefs (never Brian's messages) say: you are on project P;
+`sessions.peers` lists who else is, and you may read their transcripts; tell a
+peer when what you learned changes their ticket, as a steer unless it cannot
+change work in flight; send `ticket-note` for a ticket nobody holds; the
+project lead watches the whole project; act on what peers tell you and say why.
+
+## 7. Walkthroughs
+
+1. Worker on A → `sessions.peers({ref: P})` → sees the Backlog session on B →
+   `sessions.send` steer. B's agent revises the spec, replies. Both show in
+   P's thread on the desk.
+2. Worker on A → no peer holds C → `ticket-note` → Backlog comments on C in
+   Linear, settles `commented`.
+3. PR agent (moved from Workers, still carries P) → peers → steers the Workers
+   whose tickets the review touches.
+4. Brian opens P's desk → reads the thread → asks the lead "is anything
+   blocked by the review on A?" → the lead reads transcripts and answers.
+
+## 8. Slices (in order)
+
+1. **Core `sessions.peers`** + transcript reach between peers. Tests: two
+   stations, shared ref, each finds the other; no ref → refused; unlisted
+   hidden; archived present; transcript read admitted only on a shared ref.
+2. **`lib/projects`** — characterise today's grouping in PRs, Workers and
+   Backlog; move it into one owner; add ref-based filing. Tests: grouping
+   unchanged for ticket-only rows; a session with a project ref files under
+   it wherever it stands.
+3. **Stamping** — Backlog, Workers (incl. sub-Workers), PRs, arrival hooks.
+   Test: a session moved Backlog → Workers → PRs keeps its ref and stays
+   findable.
+4. **`ticket-note`** — three settles; Linear comment through the source
+   adapter's fake in tests.
+5. **Core `sessions.mailAmong`.** Tests: only messages between ref-sharers;
+   reach refused without the ref.
+6. **Project desk** — work, thread, lead slot; screenshots to Brian.
+7. **Project lead** — life, power, brief.
+8. **Guidance** — briefs for Backlog, Workers, PRs.
+
+Each slice: test first → Opus adversarial review → one `/simplify` pass →
+root-cause findings fixed in the slice. ADR for slices 1 and 5 in
+`docs/adr/`.
