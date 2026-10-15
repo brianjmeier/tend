@@ -109,7 +109,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
       started += 1
       const worker = session(subject.id === "one" ? "worker" : `worker-${subject.id}`)
       roster = [...roster.filter((entry) => entry.id !== worker.id), worker]
-      if (execution.kind === "assignment") await io.workers.send(worker, `Fix ${subject.id} at ${subject.scope}. File with assignmentId: "${execution.assignment.id}"`, ["brief"])
+      if (execution.kind === "assignment") await io.workers.send(worker, `Fix ${subject.id} at ${subject.scope}. File with assignmentId: "${execution.assignment.id}"`, ["brief"], `brief-${execution.assignment.id}`)
       return { kind: "started", relayed: null, session: rebrief === null ? worker : { ...worker, briefedAt: subject.scope }, stamp: subject.scope }
     },
   }
@@ -690,13 +690,13 @@ describe("lane runtime commits and assignments", () => {
     setup.report({ kind: "ready", assignmentId: assignment.id }, "ready")
     await store.tick()
     expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
-    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"]) })
+    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"], "push") })
     expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
     setup.report({ kind: "question", assignmentId: assignment.id, phase: "continuation" }, "push-question")
     await store.tick()
     expect(store.memoryOf("one").question?.text).toBe("Need a choice")
     expect(store.memoryOf("one").bindings.fix).toMatchObject({ phase: "ready" })
-    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"]) })
+    await store.actions.tellContinuation("one", "fix", assignment.id, "Push it.", (memory) => memory, async (session, words) => { await setup.io.workers.send(session, words, ["brief"], "push") })
     setup.report({ kind: "done", assignmentId: assignment.id, phase: "continuation" }, "push")
     await store.tick()
     expect(store.read().engine.receipts.map(({ id }) => id)).toEqual(["A"])

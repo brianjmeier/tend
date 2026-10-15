@@ -8,7 +8,7 @@ import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./br
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
-import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
+import { digestOf, fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
 import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
@@ -500,7 +500,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const ESCALATED_TRANSCRIPT_CHARS = 12_000
   const escalate = async (pr: PullRequest, guiding: GuidedRun, report: Extract<Report, { kind: "question" | "failed" }>, cheap: Session): Promise<Outcome> => {
     const transcript = await io.transcriptOf(cheap).catch((error: unknown) => `(Tend could not read it: ${error instanceof Error ? error.message : String(error)})`)
-    await io.workers.send(guiding.fixer, escalationWords(guiding.label, report, transcript.slice(-ESCALATED_TRANSCRIPT_CHARS)), ["brief"])
+    await io.workers.send(guiding.fixer, escalationWords(guiding.label, report, transcript.slice(-ESCALATED_TRANSCRIPT_CHARS)), ["brief"], `escalate-${guiding.fixer.id}-${guiding.fixer.startedAt}`)
     const now = io.now()
     return { kind: "started", session: { ...guiding.fixer, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp: pr.gh.head, relayed: null }
   }
@@ -662,7 +662,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const sendsTo = async (session: Session | undefined, words: string): Promise<boolean> => {
     if (session === undefined) return false
     try {
-      await io.workers.send(session, words, ["review"])
+      await io.workers.send(session, words, ["review"], `review-${session.id}-${digestOf(words)}`)
       return true
     } catch {
       return false
@@ -967,10 +967,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return pr
   }
 
-  const tellFixer = async (n: number, words: string): Promise<void> => {
+  const tellFixer = async (n: number, head: string, words: string): Promise<void> => {
     const fixer = core.memoryOf(n).sessions.fix
     if (fixer === undefined || !fixer.running) return
-    try { await io.workers.send(fixer, words, ["brief"]) }
+    try { await io.workers.send(fixer, words, ["brief"], `rewritten-${fixer.id}-${head}`) }
     catch (error) { await core.write(n, { ...core.memoryOf(n), actionError: `The branch was rewritten, but its fixer could not be told: ${messageOf(error)}.` }) }
   }
 
@@ -990,9 +990,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       core.quicken()
       return fixConflict(pr, `Rebase #${n} onto origin/${pr.gh.baseRef}: GitHub could not, because it conflicts. Resolve the conflicts, then push it with --force-with-lease.`, caller)
     }
-    movedTo(n, (await io.github.head(n)).head)
+    const { head } = await io.github.head(n)
+    movedTo(n, head)
     core.quicken()
-    await tellFixer(n, `@${io.settings.me} rebased #${n} onto ${pr.gh.baseRef} on GitHub. ${moveOnto(pr)}`)
+    await tellFixer(n, head, `@${io.settings.me} rebased #${n} onto ${pr.gh.baseRef} on GitHub. ${moveOnto(pr)}`)
   }
 
   const squash = async (n: number, caller: CallerKind) => {
@@ -1004,7 +1005,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     }
     movedTo(n, squashed.head)
     core.quicken()
-    await tellFixer(n, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
+    await tellFixer(n, squashed.head, `@${io.settings.me} squashed #${n} to one commit on ${pr.gh.baseRef}, now head ${short(squashed.head)}. ${moveOnto(pr)}`)
   }
 
   const actions = {
@@ -1066,7 +1067,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
         const body = current?.assignmentId === assignment.id
           ? words
           : `${words}\nFile pushed with assignmentId: "${assignment.id}" and phase: continuation.`
-        await io.workers.send(fixer, body, ["brief"])
+        await io.workers.send(fixer, body, ["brief"], `push-${assignment.id}-${io.now()}`)
       })
     },
     post,

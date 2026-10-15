@@ -223,10 +223,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate, { isKept: true });
 				return sessionOfProvided(provided, remembered, world.now());
 			},
-			send: async (session, body, tags) => {
+			send: async (session, body, tags, requestId) => {
 				const { sessions } = current().tend;
 				if (session.offBoard === true) await sessions.restore(session.id);
-				await continueSession(sessions, session, body, tags, `prs-${world.newId()}`);
+				await continueSession(sessions, session, body, tags, `prs-${requestId}`);
 			},
 			relay: async (session, said) => {
 				const { tend, ctx } = current();

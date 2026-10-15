@@ -887,7 +887,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         } else {
           const now = io.now()
           const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
-          await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"])
+          await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"], `rebrief-${session.id}-${result.session.startedAt}-${result.assignment.id}`)
           started = { kind: "started", session, stamp, relayed: persons }
         }
         if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")
@@ -928,7 +928,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const tell = async (key: K, laneName: L, words: string) => {
     const session = memoryOf(key).sessions[laneName]
     if (session === undefined) throw new Error(`${source.label(key)} has no ${laneName} worker to tell.`)
-    await io.workers.send(session, words, ["brief"])
+    await io.workers.send(session, words, ["brief"], `tell-${session.id}-${io.now()}`)
     const { reported: _, ...told } = session
     await update(key, (memory) => memory.sessions[laneName]?.id === session.id ? { ...memory, sessions: { ...memory.sessions, [laneName]: told } } : memory)
   }
