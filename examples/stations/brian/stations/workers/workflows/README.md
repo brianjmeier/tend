@@ -18,7 +18,10 @@ Workers offers the workflow tool; the orchestrator lends it the drawing.
   next `defineWorkflow` or `planTasks` answer says how many (`redrew`).
   A drawing the board refuses leaves the structure saved, and that answer
   says why (`notDrawn`). Moving the frame moves the drawing: the frame's
-  position is adopted as the workflow's place.
+  position is adopted as the workflow's place. A `defineWorkflow` naming
+  another board draws the workflow there and removes Workers' drawing
+  (`drawnBy` and prefix) from the old board, saying so in `movedFrom`; the
+  agent's own shapes there stay.
 - **The record owns the structure** (`workflow-record.ts`, version 5): nodes,
   edges, tasks and task arrows, with no shape ids or coordinates, plus the
   drawing's place and a fingerprint of each shape as last drawn.

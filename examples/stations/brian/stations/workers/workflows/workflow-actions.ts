@@ -4,7 +4,7 @@ import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring
 import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
 import { countWord } from "../lib/text";
-import { quietly } from "../lib/errors";
+import { messageOf, quietly } from "../lib/errors";
 import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, lineOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
 import { workflowDrawing, type DrawOutcome } from "./workflow-board";
 import { ROOT } from "./workflow-graph";
@@ -142,6 +142,15 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	const offered = new Set(io.offeredPrograms);
 	const drawing = workflowDrawing({ records, drawnBy: io.home });
 	const { drawn } = drawing;
+
+	const leftBoard = async (tend: Handle, old: { readonly owner: string; readonly board: string }): Promise<{ readonly movedFrom: string }> => {
+		try {
+			const count = await drawing.cleared(tend, old);
+			return { movedFrom: `Workers drew the workflow on this board and removed its old drawing (${countWord(count, "shape")}) from board "${old.board}"; what you drew there yourself stays.` };
+		} catch (error) {
+			return { movedFrom: `Workers drew the workflow on this board but could not remove its old drawing from board "${old.board}": ${messageOf(error)}` };
+		}
+	};
 	const stays = workflowStays<Region, Card>({ home: io.home, records, roster: io.roster, now, drawing });
 	const launching = workflowLaunch<Region, Card>({ records, roster: io.roster, now, newId: io.newId, launch: io.launch, stays, drawing });
 	const tasks = workflowTasks<Region, Card>({ records, roster: io.roster, now, checkouts: io.checkouts, launching, stays, drawing });
@@ -208,12 +217,14 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				};
 			});
 			const drawnNow = await drawn(tend, record);
+			const left = held !== null && held.board !== record.board && drawnNow.kind === "drawn" ? await leftBoard(tend, { owner, board: held.board }) : {};
 			const starts = input.edges.filter((edge) => edge.from === ROOT).map((edge) => `"${edge.to}"`);
 			return {
 				workflow: workflowName(record),
 				board: record.board,
 				nodes: nodes.map((node) => ({ id: node.id, title: node.title, ...opt("program", node.program) })),
 				...drawingSaid(drawnNow),
+				...left,
 				next: `delegate { role: "background", goal, node } starts a sub-Worker in ${starts.join(", ")}.`,
 			};
 		},

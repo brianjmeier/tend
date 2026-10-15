@@ -5,7 +5,7 @@ import { BOARD_MAX_OPS_PER_PATCH, readWholeBoard } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
-import { inTurnsPerOwner, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { inTurnsPerOwner, UNDRAWN, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
 type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
@@ -147,7 +147,13 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<DrawOutcome> =>
 		inTurn(record.owner, () => drawOnce(tend, record)).catch((error: unknown): DrawOutcome => ({ kind: "refused", record, reason: messageOf(error) }));
 	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
-	return { draw, drawn };
+	const cleared = async (tend: Pick<Tend, "board">, left: Pick<WorkflowRecord, "owner" | "board">): Promise<number> => {
+		const board = await readWorkflowBoard(tend, left);
+		const ours = board.shapes.filter(isOurs({ owner: left.owner, drawing: UNDRAWN }, drawnBy));
+		for (const ops of chunks(ours.map((shape): BoardOp => ({ op: "remove", id: shape.id })), BOARD_MAX_OPS_PER_PATCH)) await tend.board.patch({ session: left.owner, board: left.board, ops });
+		return ours.length;
+	};
+	return { draw, drawn, cleared };
 };
 
 export type WorkflowDrawing = ReturnType<typeof workflowDrawing>;

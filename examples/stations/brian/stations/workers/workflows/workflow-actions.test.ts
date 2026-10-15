@@ -31,20 +31,22 @@ const fakeTend = (shapes: BoardShape[]) => {
 	const moves: { id: string; to: string }[] = [];
 	const mail: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }[] = [];
 	const patches: BoardOp[] = [];
-	const replaced = (id: string, change: (shape: BoardShape) => BoardShape) => shapes.splice(0, shapes.length, ...shapes.map((shape) => (shape.id === id ? change(shape) : shape)));
-	const apply = (op: BoardOp) => {
+	const boards = new Map<string, BoardShape[]>([["plan", shapes]]);
+	const on = (board: string): BoardShape[] => boards.get(board) ?? boards.set(board, []).get(board)!;
+	const apply = (into: BoardShape[], op: BoardOp) => {
+		const replaced = (id: string, change: (shape: BoardShape) => BoardShape) => into.splice(0, into.length, ...into.map((shape) => (shape.id === id ? change(shape) : shape)));
 		patches.push(op);
-		if (op.op === "add") shapes.splice(op.at ?? shapes.length, 0, op.shape);
+		if (op.op === "add") into.splice(op.at ?? into.length, 0, op.shape);
 		if (op.op === "replace") replaced(op.shape.id, () => op.shape);
-		if (op.op === "remove") shapes.splice(0, shapes.length, ...shapes.filter((shape) => shape.id !== op.id));
+		if (op.op === "remove") into.splice(0, into.length, ...into.filter((shape) => shape.id !== op.id));
 		if (op.op === "set") replaced(op.id, (shape) => ({ ...shape, ...op.fields }) as BoardShape);
 		if (op.op === "link") replaced(op.id, (shape) => ({ ...shape, link: "to" in op ? { to: op.to } : { session: op.session } }));
 		if (op.op === "unlink") replaced(op.id, ({ link: _, ...rest }) => rest as BoardShape);
 	};
 	const tend = {
 		board: {
-			read: async (input: { board: string }) => ({ boards: { [input.board]: { revision: 1, shapes: [...shapes] } } }),
-			patch: async (input: { ops: BoardOp[] }) => { for (const op of input.ops) apply(op); return {}; },
+			read: async (input: { board: string }) => ({ boards: { [input.board]: { revision: 1, shapes: [...on(input.board)] } } }),
+			patch: async (input: { board: string; ops: BoardOp[] }) => { for (const op of input.ops) apply(on(input.board), op); return {}; },
 		},
 		sessions: {
 			move: async (id: string, to: string) => { moves.push({ id, to }); },
@@ -55,7 +57,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 			release: async (input: { stationId: string }) => { released.push(input.stationId); },
 		},
 	} as unknown as Tend<unknown, unknown>;
-	return { tend, hosted, released, moves, mail, shapes, patches, shape: (id: string) => shapes.find((shape) => shape.id === id) };
+	return { tend, hosted, released, moves, mail, shapes, patches, boardShapes: on, shape: (id: string) => shapes.find((shape) => shape.id === id) };
 };
 
 const props = (sessionId: string | null): ActionProps => ({
@@ -1106,4 +1108,19 @@ test("once a workflow is drawn, Workers takes a shape for its own only when it c
 	expect(f.shape(lookalike.id)).toEqual(lookalike);
 	expect(f.shape(elsewhere.id)).toEqual(elsewhere);
 	expect(f.shape(stale.id)).toBeUndefined();
+});
+
+test("moving a workflow to another board draws it there, removes Workers' own drawing from the old board, leaves the agent's shapes there, and says so", async () => {
+	const note = box("note", "mine", 2000, 0);
+	const f = fixture([note]);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const before = drawnByWorkers(f).length;
+	expect(before).toBeGreaterThan(0);
+	const answer = await f.actions.defineWorkflow.run(f.tend, { ...stages, board: "wheel" } as never, props(OWNER)) as { movedFrom?: string; board: string };
+	expect(answer.board).toBe("wheel");
+	expect(answer.movedFrom).toBe(`Workers drew the workflow on this board and removed its old drawing (${before} shapes) from board "plan"; what you drew there yourself stays.`);
+	expect(f.shapes).toEqual([note]);
+	expect(f.boardShapes("wheel").filter((shape) => shape.drawnBy === "workers")).toHaveLength(before);
+	const again = await f.actions.defineWorkflow.run(f.tend, { ...stages, board: "wheel" } as never, props(OWNER));
+	expect(again).not.toHaveProperty("movedFrom");
 });
