@@ -84,6 +84,25 @@ test("HOME's phone snapshot names each peer it is updating, with HOME's label an
   projections.mergedSnapshots!.stop()
 })
 
+test("HOME's phone hears a peer with no stations begin, progress through and end its update", () => {
+  const projections = projectionsFor("local", "on-the-mac")
+  const heard: Array<readonly unknown[] | undefined> = []
+  const unsubscribe = projections.phone.subscribe((snapshot) => { heard.push(snapshot.machineUpdates) })
+  const devbox = projections.mergedSnapshots!.machine("brian@dev.internal", "dev-brian")
+  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
+  expect(projections.phone.current().machineUpdates).toEqual([
+    { machineId: "brian@dev.internal", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null },
+  ])
+  devbox.setState({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 3, of: 7 } })
+  expect(projections.phone.current().machineUpdates?.[0]?.loading).toEqual({ activated: 3, of: 7 })
+  devbox.setState("ready")
+  expect(projections.phone.current().machineUpdates).toBeUndefined()
+  expect(heard.at(-1)).toBeUndefined()
+  expect(heard.filter((updates) => updates !== undefined)).toHaveLength(2)
+  unsubscribe()
+  projections.mergedSnapshots!.stop()
+})
+
 test("a devbox publishes its owned stations through its own phone endpoint", () => {
   const projections = projectionsFor("brian@dev.internal", "on-the-devbox")
 

@@ -194,6 +194,12 @@ export const createSnapshotMerger = (options: {
     ...(local.composer === undefined ? {} : { composer: cloneComposer(local.composer) }),
   }
   const machines = new Map<string, MachineState>()
+  const updatingMachines = (): WireMachineUpdate[] => [...machines.values()].flatMap((machine): WireMachineUpdate[] => {
+    if (machine.connection.kind !== "updating") return []
+    const { from, to, loading } = machine.connection
+    return [{ machineId: machine.id, label: machine.label, from, to, loading: loading === null ? null : { ...loading } }]
+  })
+  let publishedUpdates = "[]"
   const declaredMachines = new Map<string, string>()
   const stationCollisions = new Map<
     string,
@@ -511,13 +517,16 @@ export const createSnapshotMerger = (options: {
       baselineStationIds,
     )
     const machinePins = projectMachinePins(stations)
+    const updates = JSON.stringify(updatingMachines())
     if (
       sameStations(stations, current.stations) &&
       samePins(machinePins, current.machinePins ?? []) &&
-      sameComposer(local.composer, current.composer)
+      sameComposer(local.composer, current.composer) &&
+      updates === publishedUpdates
     ) {
       return
     }
+    publishedUpdates = updates
     revision = nextRevision
     current = {
       revision,
@@ -735,11 +744,7 @@ export const createSnapshotMerger = (options: {
       publishIfChanged()
     },
     stationIsAmbiguous,
-    updatingMachines: () => [...machines.values()].flatMap((machine): WireMachineUpdate[] => {
-      if (machine.connection.kind !== "updating") return []
-      const { from, to, loading } = machine.connection
-      return [{ machineId: machine.id, label: machine.label, from, to, loading: loading === null ? null : { ...loading } }]
-    }),
+    updatingMachines,
     sessionIsAmbiguous,
     machineForStation: (stationId) => {
       if (stationCollisions.has(stationId)) return undefined
