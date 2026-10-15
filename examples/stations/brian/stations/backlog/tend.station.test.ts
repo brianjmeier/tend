@@ -1353,16 +1353,48 @@ test("a builder Backlog started on a ticket it never specced holds it through th
   expect(commentBodies(f)).toEqual([])
 })
 
-test("a resting lane on the ticket is never woken: the note lands on the ticket instead", async () => {
+test("a note for a ticket whose holders all rest, idle or wait waits on them: the action says so, and no one is mailed or woken and nothing is commented, pass after pass", async () => {
   const f = await fixture()
   const rested = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
   f.kit.rest(rested.id)
   const idle = await f.kit.sessions.spawn({ displayName: "Spec with me · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
-  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"))
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"), { ...workerOn("w-asking", "THE-1", "idle"), glance: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 } })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: [`called-${rested.id}`, `called-${idle.id}`, "called-w-parked", "called-w-asking"] })
+  await f.loop()
+  await f.loop()
   expect(f.mail).toEqual([])
   expect([f.kit.get(rested.id).revives, f.kit.get(idle.id).revives]).toEqual([[], []])
-  expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(1)
+  expect(commentBodies(f)).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+})
+
+test("a held note reaches its holder when the holder next runs on its own, once, and is then forgotten", async () => {
+  const f = await fixture()
+  const parked = (status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-parked", "THE-1", status), refs: [{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES] })
+  f.elsewhere.push(parked("idle"))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-parked"] })
+  await f.loop()
+  expect(f.mail).toEqual([])
+  f.elsewhere.splice(0, 1, parked("running"))
+  await f.loop()
+  await f.loop()
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-parked", delivery: "steer", body: expect.stringContaining(NOTE) })])
+  expect(commentBodies(f)).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
+})
+
+test("a held note whose holder is archived before it runs lands on the ticket, signed with the sender's callsign, and nobody is mailed", async () => {
+  const f = await fixture()
+  const idle = await f.kit.sessions.spawn({ displayName: "Spec with me · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: [`called-${idle.id}`] })
+  await f.loop()
+  await f.kit.sessions.archive(idle.id)
+  await f.loop()
+  await f.loop()
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(commentBodies(f)[0]).toContain("— called-s-sender, through Tend")
+  expect(f.mail).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })
 
 test("a peers read that fails for any reason but reach keeps the note pending and writes no comment; it lands once peers answer again", async () => {

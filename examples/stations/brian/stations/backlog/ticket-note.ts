@@ -14,7 +14,10 @@ export type TicketNote = { ticket: string; from: string; body: string }
 
 export type Noted = { outcome: "mailed"; to: readonly string[] } | { outcome: "commented"; ticket: string }
 
-export type NoteStanding = { kind: "answered"; answer: Answer<Noted> } | { kind: "pending"; why: string }
+export type NoteStanding =
+  | { kind: "answered"; answer: Answer<Noted> }
+  | { kind: "held"; for: readonly string[] }
+  | { kind: "pending"; why: string }
 
 export type NoteWorld = {
   source: string
@@ -45,30 +48,35 @@ const commentOf = (id: string, note: TicketNote, project: string | null) => [not
 
 const mailOf = (note: TicketNote) => `${note.from} left a note on ${note.ticket}, which you hold:\n\n${note.body}`
 
-type Read = { kind: "read"; ticket: Ticket } | { kind: "unread"; why: string }
+type Read = { kind: "read"; ticket: Ticket } | { kind: "unread"; why: string } | { kind: "unasked" }
 
-type Facts = { id: string; note: TicketNote; source: string; working: readonly SessionPeer[]; read: Read }
+type Facts = { id: string; note: TicketNote; source: string; working: readonly SessionPeer[]; waiting: readonly SessionPeer[]; read: Read }
 
 type Step =
   | { kind: "answer"; noted: Noted }
   | { kind: "mail"; to: readonly SessionPeer[] }
+  | { kind: "hold"; for: readonly SessionPeer[] }
   | { kind: "comment"; ticket: Ticket }
   | { kind: "refuse"; why: string }
 
 const WORKING: readonly string[] = ["running", "compacting"]
 
-const isWorkingHolder = (peer: SessionPeer, from: string): boolean =>
-  !peer.archived && peer.callsign !== from && peer.glance !== null && WORKING.includes(peer.glance.status)
+const isOtherHolder = (peer: SessionPeer, from: string): boolean => !peer.archived && peer.callsign !== from
+
+const isWorking = (peer: SessionPeer): boolean => peer.glance !== null && WORKING.includes(peer.glance.status)
 
 const isNoted = (f: Facts): boolean => f.read.kind === "read" && (f.read.ticket.comments ?? []).some((comment) => comment.body.includes(markerOf(f.id)))
 
 const whyUnread = (read: Read): string => (read.kind === "unread" ? read.why : "")
+
+const UNASKED: Read = { kind: "unasked" }
 
 const notes = engineFor<Facts>()
 
 const NOTE = notes.table<Step>([
   notes.branch("noted", [notes.check("isNoted", "no comment on the ticket carries this note", isNoted)], (f) => ({ kind: "answer", noted: { outcome: "commented", ticket: f.note.ticket } })),
   notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "mail", to: f.working })),
+  notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.waiting.length > 0)], (f) => ({ kind: "hold", for: f.waiting })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
 ], notes.otherwise("unknown", (f) => ({ kind: "refuse", why: `${f.note.ticket} is not a ticket Backlog can read on ${f.source}: ${whyUnread(f.read)}` })))
 
@@ -78,14 +86,18 @@ const readOf = async (world: NoteWorld, ticket: string): Promise<Read> => {
 }
 
 const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
-  const holders = await world.holders(note.ticket)
-  return { id, note, source: world.source, working: holders.filter((peer) => isWorkingHolder(peer, note.from)), read: await readOf(world, note.ticket) }
+  const holders = (await world.holders(note.ticket)).filter((peer) => isOtherHolder(peer, note.from))
+  const working = holders.filter(isWorking)
+  const waiting = holders.filter((peer) => !isWorking(peer))
+  const isOnlyWaitedOn = working.length === 0 && waiting.length > 0
+  return { id, note, source: world.source, working, waiting, read: isOnlyWaitedOn ? UNASKED : await readOf(world, note.ticket) }
 }
 
 const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {
   switch (step.kind) {
     case "answer": return { kind: "answered", answer: { result: step.noted } }
     case "refuse": return { kind: "answered", answer: { refusal: step.why } }
+    case "hold": return { kind: "held", for: step.for.map((holder) => holder.callsign) }
     case "mail":
       for (const holder of step.to) await world.mail(holder, mailOf(note), id)
       return { kind: "answered", answer: { result: { outcome: "mailed", to: step.to.map((holder) => holder.callsign) } } }
@@ -106,7 +118,7 @@ const isSelfOpened = (request: StationRequest, me: string) => request.from.kind 
 
 export const noteOnce = async (pass: RequestPass, request: StationRequest, world: NoteWorld): Promise<NoteStanding> => {
   const standing = await standingOf(world, request)
-  if (standing.kind === "pending") return standing
+  if (standing.kind !== "answered") return standing
   await settleOnce(pass.tend.requests, request.id, standing.answer)
   if (isSelfOpened(request, pass.ctx.id)) await pass.tend.requests.forget({ id: request.id })
   return standing

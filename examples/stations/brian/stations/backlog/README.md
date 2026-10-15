@@ -184,17 +184,23 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   marker settles `commented`; every session working on the ticket now (a
   peer of its `ticket` ref, running or compacting, not archived, not the
   sender) hears it as a steer and it settles `mailed` with their callsigns
-  (`to`, a list); otherwise
-  it is a comment on the ticket signed with the sender's callsign and the
-  project the sender wears (found among the peers of each project ref, which
-  point at Backlog), settled `commented`; a ticket the source cannot read is
-  refused with the source's reason. A resting or idle session is never mailed,
-  so nothing is woken, and nothing is started. A failed write leaves the
-  request pending for the next pass. Agents send one through the `ticketNote`
+  (`to`, a list); when every holder left (not archived, not the sender)
+  rests, idles or waits, the request stays pending and the action answers
+  `held` with their callsigns (`for`): each pass looks again, mails the
+  holders once one runs on its own, and turns it into the comment once they
+  are all archived. Mail to a session that is not running would start a turn,
+  so a held note is never sent early and nothing is woken; Linear is not read
+  while the note is held. Otherwise it is a comment on the ticket signed with
+  the sender's callsign and the project the sender wears (found among the
+  peers of each project ref, which point at Backlog), settled `commented`; a
+  ticket the source cannot read is refused with the source's reason. Nothing
+  is started. A peers read refused as out of reach (`ref-out-of-reach`) means
+  nobody Backlog may see holds it; any other failure, like a failed write,
+  leaves the request pending for the next pass. Agents send one through the `ticketNote`
   action (`access: "all"`, granted to every lane, Worker and spec
   conversation), which opens the request in Backlog's own name with an id
-  hashed from the caller, ticket and words, settles it at once, and forgets
-  it; the marker and the send's `requestId` keep a repeat from saying it twice.
+  hashed from the caller, ticket and words, settles it at once unless it is
+  held, and forgets it once settled; the marker and the send's `requestId` keep a repeat from saying it twice.
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·

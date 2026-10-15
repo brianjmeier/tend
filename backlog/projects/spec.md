@@ -169,12 +169,18 @@ Backlog settles deterministically, in this order:
 
 1. live sessions hold the ticket → forward as mail (`steer`) to every one
    working on it, settle `mailed` with their callsigns;
-2. otherwise → a Linear comment on the ticket through
+2. sessions hold the ticket but none is running or compacting → the note
+   is held (the action answers `held` with their callsigns): it is mailed
+   when one next runs on its own, and becomes the comment below if they are
+   all archived first;
+3. otherwise → a Linear comment on the ticket through
    `backlog/sources/linear.ts`, signed with the sender's callsign and project,
    settle `commented`.
 
 A resting lane is **not** woken (R16): resting may be Brian parking it. The
-comment is there when he next starts it.
+note waits for it, held in Backlog's pending request, until it runs again.
+Ruling 2026-10-15: mail to a session that is not running starts a turn, so
+Backlog sends nothing until a holder is running.
 
 ## 4. The project desk (Backlog)
 

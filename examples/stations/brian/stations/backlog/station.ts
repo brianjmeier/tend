@@ -248,13 +248,14 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     mail: async (to, body, requestId) => { await tend.sessions.send({ id: to.id, body, delivery: "steer", requestId }) },
   })
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    for (const request of waiting(pass, TICKET_NOTE, carried)) {
+    for (const request of pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))) {
       if (await isStillPending(pass.tend.requests, request.id)) await noteOnce(pass, request, noteWorldOf(standing, pass.tend as BacklogTend))
     }
     await forgetAnsweredNotes(pass)
   }
   const noted = (standing: NoteStanding) => {
     if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }
+    if (standing.kind === "held") return { outcome: "held", for: standing.for }
     if ("refusal" in standing.answer) throw new Error(standing.answer.refusal)
     return standing.answer.result
   }
@@ -601,7 +602,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         }),
       },
       ticketNote: {
-        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`); otherwise it lands on the ticket as a comment signed with your callsign and project, for whoever Brian starts on it. A session resting on the ticket is not woken. Nothing is started.",
+        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`). When the sessions on it all rest, idle or wait, the note is held for them (`for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
         input: noteInput, access: "all",
         run: ticketNote,
       },
