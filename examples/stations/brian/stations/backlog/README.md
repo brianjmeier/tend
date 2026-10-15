@@ -99,9 +99,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   says `Changed since spec`; it does not reopen Spec or Start.
 - **policy.ts** — the same named lane checks drive scheduling, Start refusal,
   row `whyNot` and the read-only `explain` action. Spec and Start use durable
-  ticket routes, not text stamps. Only an explicit Spec or builder `unclear`
-  reopens work; `unclear` reopens both Spec and Start, keeping earlier receipts
-  and allowing a second builder once the new spec lands. Manual Start may
+  ticket routes, not text stamps. Only an explicit Spec, a builder's
+  `unclear` or a failed builder on a ticket that builds once specced reopens
+  work; `unclear` reopens both Spec and Start, keeping earlier receipts
+  and allowing a second builder once the new spec lands; the failed builder
+  reopens Start (the accounting's `redo`), so a builder is owed again until
+  the lane gives up at that text. Manual Start may
   override a completed ticket. Cleanup remains an identity-only lifecycle
   lane, never an engine obligation.
 - **lanes.ts** — Spec picks any listed, unmuted, unspecced ticket while its

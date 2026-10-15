@@ -169,6 +169,19 @@ still different questions asked at different moments.
   stands as the PR's reservation until the session leaves PRs' board. The
   sender is the daemon's stamp, never the input; a session archived, killed or
   deleted before PRs took it withdraws its handoff (`babysit-withdrawn`).
+- **Owed spec** (`stations/backlog/owed-specs.ts`) — the spec Backlog owes
+  a ticket it filed for a `file-and-spec` request: the interview to open, or
+  the build to set up (project, notes, In progress, the build intent). It is
+  written to `backlog.specs-owed.json` before the first try, so a restart
+  carries it, and each tick tries the ones due with that tick's sessions.
+  A try that fails waits one, two, four, then eight minutes on Backlog's
+  clock; five tries in all. It drops once the spec starts, or once its
+  ticket is done or gone. Not a spec worker's assignment: that is the Spec
+  lane's, in the rules ledger.
+- **Spec did not start** — the Backlog row for an owed spec that failed all
+  five tries, under **Needs you**: `Spec did not start · <reason>`, the
+  reason being Linear's or Tend's last refusal. Its press is **Spec**. It
+  stands until the ticket is specced, done or gone.
 - **Turn end** (`TurnEnd`, core: `packages/protocol/src/wire-vocabulary.ts`;
   read by `lib/lanes/memory.ts`) — how a conversation's last turn ended, on
   its glance: `ended` (by itself), `interrupted` with `by: "person"` (the

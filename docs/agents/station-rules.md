@@ -150,8 +150,11 @@ case 3.
 
 **6. A report's outcome decides how the ledger is credited.** The station's
 `accounting.outcome(subject, outcome, assignment)` returns `none`,
-`retain { phase }` or `complete { scope }`. Keep it a pure function of the
-outcome and the assignment. Example: `makeStore` in `stations/prs/store.ts`.
+`retain { phase }`, `complete { scope }`, `reopen { routes, nextLane }` or
+`redo` (the assignment's own route is reopened, so its obligation is owed
+again). Keep it a pure function of the outcome and the assignment. Examples:
+`makeStore` in `stations/prs/store.ts`; Backlog's `redo` for a failed
+builder on a ticket that builds once specced (`stations/backlog/store.ts`).
 
 **7. An async check with compensation** (the ADR push verified against
 GitHub). This is effect sequencing, not a decision: it stays plain code in the
