@@ -443,6 +443,7 @@ const privatePhoneGatewayFixture = async (phoneState: "existing" | "inert", cloc
       if (command[0] === "loginctl") return sshAnswer(0, "yes\n")
       if (command[0] === "curl") return active ? sshAnswer(0, JSON.stringify(health()) + "\n200\n") : sshAnswer(7)
       if (label === "tend-maintenance-private-file-state") return sshAnswer(0, "matching-v1\n")
+      if (command[2] === "retire-pre-cutover-phone-files") return sshAnswer(0, "managed-phone-current-v1\n")
       if (command[2] === "phone-files") return phoneState === "existing" ? sshAnswer(1) : sshAnswer(0, "managed-phone-inert-v1\n")
       if (command[2] === "inert-binding") return sshAnswer(0, "inert-v1\n")
       if (command[2] === "probe-artifact") return sshAnswer(0, "tend-phone-probe-artifact-v1\n")

@@ -319,12 +319,15 @@ const PRE_CUTOVER_PHONE_FILES = [
   "gateway.json",
 ] as const
 
-const preCutoverMarker = (source: Uint8Array): boolean => {
+const markerVersion = (source: Uint8Array): number | undefined => {
   let parsed: unknown
-  try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(source)) } catch { return false }
-  return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed) &&
-    Reflect.get(parsed, "version") === 1
+  try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(source)) } catch { return undefined }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined
+  const version = Reflect.get(parsed, "version")
+  return version === 1 || version === 2 ? version : undefined
 }
+
+const current = (): void => { process.stdout.write("managed-phone-current-v1\n") }
 
 const retirePreCutoverPhoneFiles = async (args: readonly string[]): Promise<void> => {
   if (args.length !== 2) refused()
@@ -335,13 +338,17 @@ const retirePreCutoverPhoneFiles = async (args: readonly string[]): Promise<void
   const root = dirname(state)
   const directory = await privateDirectory(state, uid)
   const rootDirectory = await privateDirectory(root, uid)
-  try { await lstat(`${state}/machine-endpoint-v2.json`); refused() }
-  catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
+  try {
+    if (!(await lstat(`${state}/machine-endpoint-v2.json`)).isFile()) refused()
+    return current()
+  } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
   const marker = `${root}/managed-phone-activation-v1.intent`
   let markerStat: Stats | undefined
   try {
     const standing = await stableFile(marker, uid, 1_100_000)
-    if (!preCutoverMarker(standing.source)) refused()
+    const version = markerVersion(standing.source)
+    if (version === undefined) refused()
+    if (version === 2) return current()
     markerStat = standing.stat
   } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
   const observed: Array<{ stat: Stats; path: string }> = []

@@ -1036,6 +1036,8 @@ const CUTOVER_TIMEOUT_MS = (CUTOVER_REMOTE_LIMIT_S + CUTOVER_KILL_GRACE_S + 20) 
 const CUTOVER_EXIT_WAIT_TIMEOUT_MS = (CUTOVER_EXIT_WAIT_S + 20) * 1000
 
 const INERT_PHONE: StdoutShape = [{ literal: "managed-phone-inert-v1\n" }]
+const CURRENT_PHONE: StdoutShape = [{ literal: "managed-phone-current-v1\n" }]
+const retiredPhoneFiles = (stdout: string): boolean => printsShape(stdout, INERT_PHONE) || printsShape(stdout, CURRENT_PHONE)
 const EXISTING_PHONE_ROUTE: StdoutShape = [
   { literal: "existing-phone-route-proved-v1 " },
   { oneOf: "abcdefghijklmnopqrstuvwxyz234567", count: 32 },
@@ -1065,7 +1067,7 @@ const memoize = <T>(work: () => Promise<T>): (() => Promise<T>) => {
   return () => (running ??= work())
 }
 
-type CutoverStepName = "previous-build" | "move" | "promote" | "intent" | "unit" | "phone-files" | "phone-route" | "authority" | "start"
+type CutoverStepName = "previous-build" | "move" | "promote" | "intent" | "unit" | "phone-retire" | "phone-files" | "phone-route" | "authority" | "start"
 type NamedCutoverStep = Readonly<{ name: CutoverStepName; step: RemoteBatchStep }>
 type PersistentCutover = Readonly<{
   root: string
@@ -1969,12 +1971,15 @@ export const createRemoteDaemonProvisioner = (options: {
       stateDirectory: service.daemon.stateDirectory, ownerUid: service.owner.uid })
     return { files, retire, route }
   }
+  const phoneRetirementRefused = () =>
+    unavailable(options.connection.id, "refused", new Error("The pre-cutover phone files could not be retired."))
   const phoneRouteRefused = () =>
     unavailable(options.connection.id, "refused", new Error("The standing machine phone route custody was refused."))
   const proveManagedPhoneState = async (service: RemoteUserServicePlan, endpoint: ManagedPhoneEndpoint | undefined,
     execute: SshConnection["runRemote"], installationId: string): Promise<"inert" | "existing"> => {
     const proof = managedPhoneProof(service, endpoint, installationId)
-    await execute(proof.retire)
+    const retired = await execute(proof.retire)
+    if (retired.exitCode !== 0 || !retiredPhoneFiles(retired.stdout)) throw phoneRetirementRefused()
     const absent = await execute(proof.files.argv, { stdin: proof.files.stdin })
     if (absent.exitCode === 0 && printsShape(absent.stdout, INERT_PHONE)) return "inert"
     const route = proof.route()
@@ -2022,6 +2027,7 @@ export const createRemoteDaemonProvisioner = (options: {
       root: input.root,
       steps: [
         ...activation,
+        required("phone-retire", proof.retire, undefined),
         { name: "phone-files", step: { argv: proof.files.argv, stdin: proof.files.stdin,
           passes: { prints: INERT_PHONE }, whenRefused: route.kind === "planned" ? "continue" : "stop", runs: "always" } },
         ...(route.kind === "planned"
@@ -3254,6 +3260,8 @@ export const createRemoteDaemonProvisioner = (options: {
             startCandidate: async () => {
               const answer = requireCutoverAnswer(await answerOnce())
               if (cutover.phone.kind === "proof") {
+                const retired = answer.get("phone-retire")
+                if (retired?.verdict !== "passed" || !retiredPhoneFiles(retired.stdout)) throw phoneRetirementRefused()
                 if (answer.get("phone-files")?.verdict !== "passed") {
                   if (cutover.phone.route.kind === "refused") throw cutover.phone.route.error
                   if (answer.get("phone-route")?.verdict !== "passed") throw phoneRouteRefused()

@@ -236,21 +236,22 @@ test("a v2 credential is never retired", async () => {
   try {
     await writeFile(join(state, "machine-endpoint-v2.json"), "v2-key\n", { mode: 0o600 })
     const retired = await command("retire-pre-cutover-phone-files", [state, uid])
-    expect(retired.code).not.toBe(0)
+    expect(retired).toMatchObject({ code: 0, stdout: "managed-phone-current-v1\n" })
     for (const name of ["gateway.json", "relay.url", "machine-endpoint-v1.json", "machine-endpoint-v2.json"]) {
       expect((await lstat(join(state, name))).isFile()).toBe(true)
     }
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
-test("an activation marker stops retirement", async () => {
+test("a current activation marker answers that nothing is pre-cutover, and a malformed one refuses; neither retires", async () => {
   const uid = String(process.getuid!())
-  for (const markerBytes of [`${JSON.stringify({ version: 2, machineId: MACHINE })}\n`, "not json\n"]) {
+  for (const [markerBytes, answer] of [[`${JSON.stringify({ version: 2, machineId: MACHINE })}\n`, "managed-phone-current-v1\n"], ["not json\n", undefined]] as const) {
     const { root, state } = await preCutoverState()
     try {
       await writeFile(markerPath(root), markerBytes, { mode: 0o600 })
       const retired = await command("retire-pre-cutover-phone-files", [state, uid])
-      expect(retired.code).not.toBe(0)
+      if (answer === undefined) expect(retired.code).not.toBe(0)
+      else expect(retired).toMatchObject({ code: 0, stdout: answer })
       for (const name of ["gateway.json", "relay.url", "machine-endpoint-v1.json"]) {
         expect((await lstat(join(state, name))).isFile()).toBe(true)
       }

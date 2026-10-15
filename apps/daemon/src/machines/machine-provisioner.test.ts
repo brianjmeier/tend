@@ -4593,7 +4593,7 @@ const phoneEndpointKey: MachineEndpointKey = {
 const phoneEndpointRoute = await routeOfMachineEndpointKey(crypto.subtle, phoneEndpointKey)
 
 const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting", existingPhone = false,
-  preCutoverPhone: "none" | "no-ledger" | "awaiting" = "none") => {
+  preCutoverPhone: "none" | "no-ledger" | "awaiting" | "unretirable" = "none") => {
   const grant = { version: 1 as const, machineId: "brian@dev.internal", installationId: "a".repeat(26), capabilityDigest: "f".repeat(64) }
   const fingerprint = "e".repeat(32)
   const relayUrl = "wss://relay.example/hosts"
@@ -4646,7 +4646,10 @@ const persistentGrantFixture = (initial: "missing" | "matching" | "conflicting",
       return result(0)
     }
     if (argv[2] === "phone-files") return existingPhone ? result(1) : result(0, "managed-phone-inert-v1\n")
-    if (argv[2] === "retire-pre-cutover-phone-files") return preCutoverPhone === "none" ? result(1) : result(0, "managed-phone-inert-v1\n")
+    if (argv[2] === "retire-pre-cutover-phone-files") {
+      if (preCutoverPhone === "unretirable") return result(1)
+      return preCutoverPhone === "none" ? result(0, "managed-phone-current-v1\n") : result(0, "managed-phone-inert-v1\n")
+    }
     if (argv[2] === "existing-phone-route") {
       const expected = JSON.parse(String(stdin)) as { relay: string; route: string }
       provedRoute = expected.route
@@ -4762,12 +4765,18 @@ test("a lone pre-cutover marker is retired before the phone files are judged", a
   expect(phoneOperations.slice(0, 2)).toEqual(["retire-pre-cutover-phone-files", "phone-files"])
 })
 
-test("a healthy v2 machine is adopted after its retirement is refused", async () => {
+test("a healthy v2 machine is adopted after its retirement answers that it is current", async () => {
   const world = persistentGrantFixture("missing", true)
   await expect(world.provisioner.deploy()).resolves.toMatchObject({ machineId: world.fake.connection.id })
   expect(await world.provisioner.prepareManagedPhone()).toMatchObject({ phoneState: "existing" })
   expect(world.provedRoute()).toBe(phoneEndpointRoute)
   expect(world.fake.calls.some(call => call.argv[2] === "retire-pre-cutover-phone-files")).toBe(true)
+})
+
+test("a pre-cutover retirement that fails stops the deploy instead of judging the phone files around it", async () => {
+  const world = persistentGrantFixture("missing", false, "unretirable")
+  await expect(world.provisioner.deploy()).rejects.toBeInstanceOf(MachineUnavailable)
+  expect(world.fake.calls.map(call => call.argv[2])).not.toContain("phone-files")
 })
 
 test("persistent phone preparation refuses before deployment and while deployment is admitted", async () => {
