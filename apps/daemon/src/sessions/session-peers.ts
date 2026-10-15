@@ -12,6 +12,9 @@ type PlacedSession = { readonly session: SessionRecord; readonly stationId: stri
 const carries = (session: Pick<SessionRecord, "refs">, ref: SessionPeerRef): boolean =>
   (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
 
+const pointsAt = (session: Pick<SessionRecord, "refs">, ref: SessionPeerRef, stationId: string): boolean =>
+  (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === stationId)
+
 const spoken = (ref: SessionPeerRef): string => `${ref.kind} "${ref.id}"`
 
 const standingSession = (document: StateDocument, id: string): SessionRecord =>
@@ -33,8 +36,8 @@ const askerIdOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAske
     }
     return asker.sessionId
   }
-  if (!asker.own.some((session) => carries(session, ref))) {
-    speakably(`A station asks only for a ref its sessions carry: no session of "${asker.stationId}" carries the ref ${spoken(ref)}.`)
+  if (!asker.own.some((session) => carries(session, ref)) && !placedSessions(document).some(({ session }) => pointsAt(session, ref, asker.stationId))) {
+    speakably(`A station asks only for a ref its sessions carry or one that points at it: no session of "${asker.stationId}" carries the ref ${spoken(ref)}, and none points it at "${asker.stationId}".`)
   }
   return null
 }

@@ -1265,8 +1265,9 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Read: every session on this daemon carrying `ref` (equal kind and
      *  id), wherever it stands, archived ones included and unlisted ones
      *  left out. Station code asks for a ref one of its own sessions
-     *  carries; an agent asks for a ref it carries itself and is not its
-     *  own peer. Tend compares refs; it never reads a kind. */
+     *  carries, or one some session carries pointing at this station
+     *  (`target.station`); an agent asks for a ref it carries itself and
+     *  is not its own peer. Tend compares refs; it never reads a kind. */
     peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
     /** Read: the live agent's palette, or an authored model catalog while
      *  resting if the program declares one. `program` targets another offered

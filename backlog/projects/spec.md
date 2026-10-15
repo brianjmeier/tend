@@ -37,7 +37,7 @@ lead** he can ask about any of it.
 | # | Question | Ruling |
 |---|---|---|
 | R1 | Who knows what a project is | The stations, by convention: a `project` ref on sessions. Core never learns the word. |
-| R2 | How peers are found | Core read `sessions.peers({ref})`: sessions carrying a ref the caller carries. |
+| R2 | How peers are found | Core read `sessions.peers({ref})`: sessions carrying a ref the caller carries. Amended 2026-10-15: a station may also ask for any ref whose `target.station` is that station, so Backlog finds every session working a ticket. |
 | R3 | Which sessions are peers | Archived included (to read what a finished ticket decided). Unlisted excluded (only drafts and the Safety reviewer are unlisted). |
 | R4 | Reading a peer | A session may read a peer's transcript, read-only, without a grant. |
 | R5 | Words for a ticket nobody holds | A durable `ticket-note` request to Backlog; Backlog decides deterministically. When nobody holds it, the note is a **Linear comment** on the ticket. |
@@ -92,8 +92,14 @@ sessions.peers({ ref: { kind: string; id: string } }) → {
   sessions standing in any station on this daemon.
 - **Agents:** in `AGENT_BASE_TOOLS`; its description lists the caller's own
   refs, the way `sessions.send` names the caller's callsign.
-- **Stations:** `tend.sessions.peers(ref)`; a station may ask for any ref one
-  of its own sessions carries.
+- **Stations:** `tend.sessions.peers(ref)`. A station may ask for any ref one
+  of its own sessions carries, standing or archived. Since Brian's 2026-10-15
+  ruling it may also ask for a ref that some session on the daemon carries with
+  that exact `kind` and `id` and with `target.station` naming the asking
+  station. Ticket refs point at Backlog through `target`, but Backlog holds no
+  session on many tickets, for example one a builder started without a spec.
+  Core still never reads a kind: it reads `target.station`, which it already
+  uses to open a ref. Agent reach is unchanged.
 
 ### 1.2 Transcript reach between peers
 

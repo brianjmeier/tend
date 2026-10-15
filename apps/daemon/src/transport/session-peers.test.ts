@@ -28,6 +28,7 @@ const VEGA: SessionRef = { kind: "epic", id: "vega" }
 const LYRA: SessionRef = { kind: "epic", id: "lyra" }
 const RESTING = new Set(["finished", "retired", "orphan", "shelved"])
 const TICKET_A: SessionRef = { kind: "ticket", id: "THE-1" }
+const POINTS_AT_BACKLOG: SessionRef = { kind: "ticket", id: "THE-9", target: { station: "backlog", desk: "THE-9" } }
 
 const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<SessionRecord> = {}): SessionRecord => ({
   id, callsign: `called-${id}`, displayName: `Session ${id}`, alive: true, machine: "local",
@@ -61,6 +62,10 @@ const openWorld = async () => {
         conversation("doubled", [LYRA, { ...LYRA, url: "https://linear.example/lyra" }]),
       ]),
       { ...station("sub", "Sub", [conversation("child", [ORION])]), ownerSessionId: "builder" },
+      station("prs", "PRs", [
+        conversation("reviewer", [POINTS_AT_BACKLOG]),
+        conversation("untargeted", [{ kind: "ticket", id: "THE-9" }]),
+      ]),
     ],
     archived: [
       { stationId: "workers", session: conversation("finished", [ATLAS], { alive: false }) },
@@ -191,4 +196,16 @@ test("the person and station code keep their transcript reach", async () => {
   const { procedures, tendOf } = await openWorld()
   expect(((await procedures["sessions.transcript"]!({ id: "loner" })) as { revision: number }).revision).toBe(3)
   await expect(tendOf("backlog").sessions.transcript({ id: "builder" })).rejects.toThrow(/own sessions/)
+})
+
+test("a station reaches the sessions in other stations whose refs point at it, and is refused for a ref that points elsewhere", async () => {
+  const { tendOf } = await openWorld()
+  expect(ids(await tendOf("backlog").sessions.peers({ kind: "ticket", id: "THE-9" }))).toEqual(["reviewer", "untargeted"])
+  await expect(tendOf("workers").sessions.peers({ kind: "ticket", id: "THE-9" })).rejects.toThrow(/no session of "workers" carries the ref ticket "THE-9"/)
+})
+
+test("an agent's reach is unchanged: a ref pointing at its station is not one it carries", async () => {
+  const { peers } = await openWorld()
+  await expect(peers("spec", "backlog", { kind: "ticket", id: "THE-9" })).rejects.toThrow(/carry the ref ticket "THE-9"/)
+  expect(ids(await peers("reviewer", "prs", { kind: "ticket", id: "THE-9" }))).toEqual(["untargeted"])
 })

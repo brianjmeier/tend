@@ -129,3 +129,22 @@ stamp could put back a title the namer had just changed.
 Mixed versions follow the station-rename ADR: host and remote run the same
 build. A remote from before this amendment refuses the new rename field, and its
 snapshot lacks the revision the decoders now require.
+
+## Amendment, 2026-10-15: a station reaches the sessions whose refs point at it
+
+Ruling: Brian, 2026-10-15, amending decision 2 (R2). Backlog has to find
+every session working on a ticket. Ticket refs point at Backlog through
+`target`, but Backlog holds no session on many tickets, for example one a
+builder started without a spec. Under decision 2 it could ask for none of them.
+
+- Station code may also ask `tend.sessions.peers({kind, id})` for a ref that
+  some session on the daemon carries, standing or archived, with that exact
+  `kind` and `id` and with `target.station` naming the asking station. It
+  still may ask for any ref its own sessions carry.
+- Core still never reads a kind. It reads `target.station`, the field it
+  already uses to open a ref. Matching between peers is unchanged: `{kind,
+  id}` equality.
+- Agent reach is unchanged. An agent asks only with a ref it carries, and a
+  ref that points at its station grants it nothing.
+- Pointing a ref at a station now hands that station reach. That station could
+  already open the ref, and it is the desk the stamping station chose for it.
