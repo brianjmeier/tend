@@ -202,7 +202,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       that ticket alone once specced. Each tick reads the request's outcome,
       records it, and forgets every settled request so the daemon's cap is
       never reached. A refusal puts the PR under Needs you —
-      `flake ticket refused · <why>` with Retry, which files it again.
+      `flake ticket refused · <why>` with Retry, which files it again, while
+      the PR is still out of the queue at that ejection.
     - **rebase** (real): GitHub rebases the branch (`io.github.updateBranch`,
       `gh pr update-branch --rebase`); the station never pushes. Update-branch
       keeps the approvals unless the repository's branch protection has
@@ -503,7 +504,7 @@ posts by itself, the landing rules are unchanged.
 
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
-| mine, Backlog refused the flake ticket for its queue ejection | Needs you | Retry | `flake ticket refused · Backlog files in THE, not OPS.` |
+| mine, Backlog refused the flake ticket for the queue ejection it is still out at | Needs you | Retry | `flake ticket refused · Backlog files in THE, not OPS.` |
 | the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |

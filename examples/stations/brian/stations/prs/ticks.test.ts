@@ -2785,6 +2785,20 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(tend.ticketRequests()).toEqual([]);
 	});
 
+	test("a refused flake ticket stops asking for Retry once the PR is no longer out of the queue at that ejection", async () => {
+		const tend = await judged(true);
+		const [first] = ticketsFiled(tend);
+		tend.backlogAnswers(first!.id, { state: "refused", refusal: "Backlog files in THE, not OPS." });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3813)).toMatchObject({ press: "Retry", headline: "flake ticket refused · Backlog files in THE, not OPS." });
+		tend.github(3813, { dequeuedReason: undefined, isQueued: true, queuePosition: 1, isAutoMergeOn: true });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3813)).not.toMatchObject({ press: "Retry" });
+		expect(row(tend, 3813).headline).not.toContain("flake ticket refused");
+	});
+
 	test("not flaky: GitHub rebases the branch, nothing is pushed and the approval stands; it goes back in the queue once CI is green at the rebased head", async () => {
 		const tend = await judged(false);
 		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 3813 }]);

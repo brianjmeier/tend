@@ -158,7 +158,7 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
-const filingRefusalOf = (pr: PullRequest): string | null => (pr.flakeFiling?.state === "refused" ? pr.flakeFiling.refusal : null)
+const filingRefusalOf = (pr: PullRequest): string | null => (pr.flakeFiling?.state === "refused" && pr.flakeFiling.event === pr.gh.dequeued?.id ? pr.flakeFiling.refusal : null)
 const isFlakeFilingRefused: Holds = (pr, me) => isAuthor(pr, me) && filingRefusalOf(pr) !== null
 const flakeRefusedHeadline = (pr: PullRequest) => `flake ticket refused · ${filingRefusalOf(pr)}`
 const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isReleasedAt(pr.memory, pr.memory.draft.head, routeOf(pr, me).lane)
