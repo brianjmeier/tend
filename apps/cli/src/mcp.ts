@@ -8,7 +8,7 @@ import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-re
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
-import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, openTendApi, refusalOf, sessionSpeaker, type Speaker, type TendApi, type UnixFetch } from "./tend-api"
+import { answerText, EXIT_OK, EXIT_REFUSED, EXIT_USAGE, openTendApi, refusalOf, sessionSpeaker, type CatalogueEntry, type Speaker, type TendApi, type UnixFetch } from "./tend-api"
 
 export type McpIo = {
   readonly env: Readonly<Record<string, string | undefined>>
@@ -26,6 +26,7 @@ export const MCP_SERVER_NAME = "tend"
 
 
 const CALL_PATIENCE_MS = 2_000_000_000
+export const TOOL_LIST_PATIENCE_MS = 20_000
 
 const REFRESH_PACE_MS = 1_000
 const RECONNECT_DELAY_MS = 250
@@ -79,17 +80,21 @@ const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) =>
   }
 }
 
+const scopeText = (entries: readonly CatalogueEntry[]): string => answerText({ tools: entries }, false)
+
 /** The scope as the daemon states it now; undefined while it settles. */
 const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | undefined> => {
   try {
-    return answerText({ tools: await api.catalogue(signal) }, false)
+    return scopeText(await api.catalogue(signal))
   } catch (error) {
     if (isNotYet(api, error)) return undefined
-    return answerText({ refused: refusalOf(error, api.socketPath).sentence }, false)
+    return scopeText([])
   }
 }
 
-const serverFor = (api: TendApi, io: McpIo): McpServer => {
+type ListTools = (signal: AbortSignal) => Promise<readonly CatalogueEntry[]>
+
+const serverFor = (api: TendApi, io: McpIo, listTools: ListTools): McpServer => {
   const mcp = new McpServer(
     { name: MCP_SERVER_NAME, version: TEND_BUILD_ID },
     {
@@ -102,7 +107,7 @@ const serverFor = (api: TendApi, io: McpIo): McpServer => {
      documented route for custom handlers is its underlying server. */
   mcp.server.setRequestHandler("tools/list", async (_request, served) => {
     try {
-      const entries = await settledCatalogue(api, io, served.mcpReq.signal)
+      const entries = await listTools(served.mcpReq.signal)
       return { tools: entries.map(({ name, description, input }) => ({ name, description, inputSchema: input })) }
     } catch (error) {
       throw new ProtocolError(ProtocolErrorCode.InternalError, refusalOf(error, api.socketPath).sentence)
@@ -147,7 +152,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
 
   let known: string | undefined
   try {
-    known = answerText({ tools: await api.catalogue() }, false)
+    known = scopeText(await api.catalogue())
   } catch (error) {
     if (!isNotYet(api, error)) {
       io.stderr(`tend mcp: ${refusalOf(error, io.socketPath).sentence}\n`)
@@ -162,6 +167,10 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   let stopped = false
   const refreshStop = new AbortController()
   let refreshing = Promise.resolve()
+  let shown: readonly CatalogueEntry[] = []
+  let owed = false
+  let chases = 0
+  let stopChase: (() => void) | undefined
 
   const announceIfChanged = async (): Promise<void> => {
     reading = true
@@ -170,6 +179,10 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
         readAgain = false
         const scope = await scopeOf(api, refreshStop.signal)
         if (stopped) return
+        if (scope !== undefined) {
+          owed = false
+          chases = 0
+        }
         if (scope !== undefined && scope !== known) {
           known = scope
           for (const server of servers) server.sendToolListChanged()
@@ -177,6 +190,43 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
       } while (readAgain && !stopped)
     } finally {
       reading = false
+    }
+    if (owed) chase()
+  }
+
+  const chase = (): void => {
+    if (stopped || stopChase !== undefined) return
+    stopChase = io.startTimer(cappedExponentialDelay(chases, RECONNECT_DELAY_MS, 2, MAX_RECONNECT_DELAY_MS), () => {
+      stopChase = undefined
+      chases += 1
+      onBoardChanged(true)
+    })
+  }
+
+  const show = (entries: readonly CatalogueEntry[]): readonly CatalogueEntry[] => {
+    shown = entries
+    known = scopeText(entries)
+    return entries
+  }
+
+  const listTools: ListTools = async (signal) => {
+    const patience = new AbortController()
+    const stopPatience = io.startTimer(TOOL_LIST_PATIENCE_MS, () => patience.abort())
+    try {
+      const entries = await settledCatalogue(api, io, AbortSignal.any([signal, patience.signal]))
+      owed = false
+      return show(entries)
+    } catch (error) {
+      if (signal.aborted) throw error
+      if (patience.signal.aborted) {
+        owed = true
+        chase()
+        return show(shown)
+      }
+      io.stderr(`tend mcp: ${refusalOf(error, api.socketPath).sentence}\n`)
+      return show([])
+    } finally {
+      stopPatience()
     }
   }
 
@@ -205,7 +255,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   const closed = Promise.withResolvers<void>()
   const handle = serveStdio(
     ({ era }) => {
-      const server = serverFor(api, io)
+      const server = serverFor(api, io, listTools)
       server.server.onclose = () => {
         servers.delete(server)
       }
@@ -222,6 +272,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   stopped = true
   refreshStop.abort()
   stopPace?.()
+  stopChase?.()
   stopFeed()
   await refreshing
   await handle.close()

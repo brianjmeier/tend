@@ -7,7 +7,7 @@ import { join } from "node:path"
 import { InMemoryTransport } from "@modelcontextprotocol/server"
 
 import { runTendCli, type CliIo } from "./cli"
-import { runTendMcp, type McpIo } from "./mcp"
+import { runTendMcp, TOOL_LIST_PATIENCE_MS, type McpIo } from "./mcp"
 import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-refusals"
 import { TEND_PRESENCE, TEND_SKILL } from "../../../packages/tend/src/agent-guidance"
 import { createDaemonRuntime } from "../../daemon/src/runtime/daemon-runtime"
@@ -306,6 +306,51 @@ describe("tend mcp", () => {
     expect((listed.result?.tools as { name: string }[]).map((tool) => tool.name)).toContain("actions.workers.delegate")
   })
 
+  test("a list whose capabilities are still settling when the program's patience runs out answers no tools, and the catalogue is announced once they settle", async () => {
+    const { socketPath } = await daemon()
+    let settled = true
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
+      settled || !String(input).endsWith("/v1/rpc/tools") ? fetch(input, init) : unsettled())
+    await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "pi", version: "1" } })
+    await served.client.notify("notifications/initialized", {})
+    settled = false
+    const listing = served.client.request("tools/list", {})
+    await served.timers.elapse(TOOL_LIST_PATIENCE_MS)
+    expect((await listing).result?.tools).toEqual([])
+
+    settled = true
+    served.timers.runShorterThan(TOOL_LIST_PATIENCE_MS)
+    await served.client.notice("notifications/tools/list_changed")
+    const names = ((await served.client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(names).toContain("actions.workers.delegate")
+  })
+
+  test("a first list refused while the session's capabilities are declared keeps the program connected: no tools now, the catalogue announced when it reads again", async () => {
+    const { socketPath, writer } = await daemon()
+    const owner = "The session capability owner changed during declaration."
+    let refusing = false
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
+      refusing && String(input).endsWith("/v1/rpc/tools")
+        ? Promise.resolve(Response.json({ error: { message: owner } }, { status: 400 }))
+        : fetch(input, init))
+    await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "pi", version: "1" } })
+    await served.client.notify("notifications/initialized", {})
+    refusing = true
+    const first = await served.client.request("tools/list", {})
+    expect(first.error).toBeUndefined()
+    expect(first.result?.tools).toEqual([])
+    expect(served.stderr()).toContain(owner)
+
+    refusing = false
+    await writer.write((document) => ({
+      ...document,
+      stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
+    }))
+    await served.client.notice("notifications/tools/list_changed")
+    const names = ((await served.client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
+    expect(names).toContain("actions.workers.delegate")
+  })
+
   test("a list still waiting on settling capabilities ends when the client gives up on it", async () => {
     const { socketPath } = await daemon()
     const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
@@ -589,7 +634,8 @@ describe("tend mcp", () => {
     const { socketPath, sessions } = await daemon()
     const failedToken = "fedcba9876543210fedcba9876543210"
     sessions.conversationStartingAgentLifecycle.begin(failedToken, { sessionId: "sess-plan", stationId: "workers" })
-    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: failedToken })
+    const failed = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: failedToken })
+    const { client } = failed
     await client.request("server/discover", { ...modernMeta })
     expect((await client.request("tools/list", { ...modernMeta })).result?.tools).toEqual([])
     sessions.conversationStartingAgentLifecycle.settle(failedToken)
@@ -597,7 +643,8 @@ describe("tend mcp", () => {
     expect(sessions.resolveAgent(failedToken)).toBeUndefined()
     expect(sessions.resolveAgent(TOKEN)).toEqual({ sessionId: "sess-plan", stationId: "workers", callsign: "called-sess-plan" })
     const rejected = await client.request("tools/list", { ...modernMeta })
-    expect(rejected.error?.message).toBe("The Tend session credential is invalid.")
+    expect(rejected.result?.tools).toEqual([])
+    expect(failed.stderr()).toContain("The Tend session credential is invalid.")
     const old = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
     const oldTools = (await old.client.request("tools/list", { ...modernMeta })).result?.tools as { name: string }[]
     expect(oldTools.map(({ name }) => name)).toContain("sessions.draw")
@@ -619,7 +666,7 @@ describe("tend mcp", () => {
     timers.runOut()
     await client.notice("notifications/tools/list_changed")
     const listed = await client.request("tools/list", {})
-    expect(listed.error?.message).toBe("The Tend session credential is invalid.")
+    expect(listed.result?.tools).toEqual([])
     await expect(Promise.race([client.notice("notifications/tools/list_changed").then(() => "twice"), client.request("tools/list", {}).then(() => "once")])).resolves.toBe("once")
   })
 
@@ -643,15 +690,17 @@ describe("tend mcp", () => {
     expect([...channelImporters]).toEqual([join(import.meta.dir, "tend-api.ts")])
   })
 
-  test("a rotated credential is announced, then refused on every list and call", async () => {
+  test("a rotated credential is announced, then lists no tools and is refused on every call", async () => {
     const { socketPath, rotate } = await daemon()
-    const { client } = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN })
+    const { client } = served
     await client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "probe", version: "1" } })
     await client.notify("notifications/initialized", {})
     await rotate()
     await client.notice("notifications/tools/list_changed")
     const listed = await client.request("tools/list", {})
-    expect(listed.error?.message).toBe("The Tend session credential is invalid.")
+    expect(listed.result?.tools).toEqual([])
+    expect(served.stderr()).toContain("The Tend session credential is invalid.")
     const called = await client.request("tools/call", { name: "sessions.messages", arguments: {} })
     expect(called.result).toEqual({ content: [{ type: "text", text: "The Tend session credential is invalid." }], isError: true })
   })
