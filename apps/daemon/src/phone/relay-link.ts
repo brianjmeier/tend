@@ -112,7 +112,7 @@ export type RelayLink = {
 export type RelayLinkGreeting =
   { readonly kind: "claim"; readonly key: RelayKey; readonly route: string; readonly subtle: SubtleCrypto }
 
-export type PipeCarrier = Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "headers"> & { readonly buffered: () => number }
+export type PipeCarrier = Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "sealed" | "headers"> & { readonly buffered: () => number }
 
 export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
 
@@ -321,6 +321,7 @@ const createRelayLink = (options: {
         if (current.flows.get(id) === flow) current.flows.delete(id)
         send(live, { t: "pipe-close", id, code, reason })
       },
+      sealed: () => { send(live, { t: "pipe-sealed", id }) },
       buffered: () => (live.bufferedAmount ?? 0) + flow.toPhone,
       headers: {
         "x-forwarded-proto": "https",

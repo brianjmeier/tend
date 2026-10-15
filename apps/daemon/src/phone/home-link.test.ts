@@ -224,6 +224,45 @@ describe("the home link", () => {
       .toEqual([{ t: "pipe-ack", id: 1, bytes: ROUTE_PIPE_ACK_BYTES }])
   })
 
+  test("a pipe whose seal opens is announced to the relay, so it no longer counts among the pipes waiting for one", async () => {
+    const relay = relayOn()
+    const sealKey = await mintSealKey(crypto.subtle)
+    const { key, route } = await mintedKey()
+    const frames: string[] = []
+    const link = createHomeLink({ subtle: crypto.subtle, timers: realClock, now: realClock.now,
+      scope: fixtureScope(),
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
+      dial: (url) => {
+        const raw = new WebSocket(url) as unknown as LinkSocket
+        return {
+          get binaryType() { return raw.binaryType },
+          set binaryType(value: string) { raw.binaryType = value },
+          get readyState() { return raw.readyState },
+          get bufferedAmount() { return raw.bufferedAmount },
+          send: (data) => {
+            if (typeof data === "string") frames.push(data)
+            raw.send(data)
+          },
+          close: (code, reason) => raw.close(code, reason),
+          addEventListener: raw.addEventListener.bind(raw) as LinkSocket["addEventListener"],
+        }
+      },
+      answer: async () => new Response("sealed answer"),
+    })
+    running.push(link)
+    link.connect()
+    await until(() => link.status().state === "connected")
+    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket
+    const line = await openSealedLine({ timers: realClock, socket, fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk) })
+    await until(() => frames.some((frame) => frame.includes("pipe-sealed")))
+    expect(frames.filter((frame) => frame.includes("pipe-sealed")).map((frame) => JSON.parse(frame))).toEqual([{ t: "pipe-sealed", id: 1 }])
+    line.close()
+    await line.closed
+  })
+
   test("a challenge whose nonce is not the relay's shape is never signed", async () => {
     const clock = manualTimers()
     const { key, route } = await mintedKey()

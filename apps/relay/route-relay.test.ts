@@ -17,6 +17,7 @@ import {
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPE_BACKLOG_BOUND,
+  ROUTE_PRESEAL_PIPES,
   encodePipeAck,
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
@@ -400,15 +401,38 @@ test("pipes are bounded", async () => {
   const core = coreFor(clock)
   const machine = await mintRelayKey(subtle)
   const route = await routeOfKey(machine)
-  await openEndpoint(core, route, machine)
+  const endpoint = await openEndpoint(core, route, machine)
 
   for (let index = 0; index < 32; index += 1) {
     const opened = core.pipeOpened(fakeSocket(), route)
     expect("refused" in opened).toBe(false)
+    await endpoint.session.text(encodeRouteControl({ t: "pipe-sealed", id: lastPipeOpenId(endpoint.socket) }))
   }
   const overflow = core.pipeOpened(fakeSocket(), route)
   expect("refused" in overflow).toBe(true)
   if ("refused" in overflow) expect(overflow.refused).toBe(ROUTE_PIPES_FULL_CODE)
+})
+
+test("at most ROUTE_PRESEAL_PIPES pipes wait for their seal: a newer one makes the oldest give way, and a sealed pipe never does", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+  const real = fakeSocket()
+  if ("refused" in core.pipeOpened(real, route)) throw new Error("the real phone was refused")
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-sealed", id: lastPipeOpenId(endpoint.socket) }))
+
+  const silent = Array.from({ length: ROUTE_PRESEAL_PIPES }, () => fakeSocket())
+  for (const socket of silent) expect("refused" in core.pipeOpened(socket, route)).toBe(false)
+  const firstSilentId = lastPipeOpenId(endpoint.socket) - ROUTE_PRESEAL_PIPES + 1
+  expect(silent.flatMap((socket) => socket.closes)).toEqual([])
+
+  const another = fakeSocket()
+  expect("refused" in core.pipeOpened(another, route)).toBe(false)
+  expect(silent[0]!.closes).toEqual([{ code: ROUTE_PIPES_FULL_CODE, reason: "a newer pipe is waiting for its seal" }])
+  expect(controls(endpoint.socket).some((control) => control.t === "pipe-close" && control.id === firstSilentId)).toBe(true)
+  expect(real.closes).toEqual([])
+  expect(another.closes).toEqual([])
 })
 
 const MIB = 1024 * 1024
@@ -493,7 +517,7 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
     nextPipeId: claimed.nextPipeId,
     heardAt: claimed.heardAt,
   })
-  const restoredPipe = restored.restorePipe(phone, route, id)
+  const restoredPipe = restored.restorePipe(phone, route, id, true)
   if ("refused" in restoredPipe) throw new Error("the restored pipe was refused")
   expect(restored.liveRoutes()).toEqual([route])
 
@@ -612,7 +636,7 @@ test("a restored pipe whose endpoint is gone is refused", () => {
   const clock = testClock({ startsAt: 0 })
   const route = "b".repeat(26)
 
-  const refused = coreFor(clock).restorePipe(fakeSocket(), route, 3)
+  const refused = coreFor(clock).restorePipe(fakeSocket(), route, 3, true)
 
   expect("refused" in refused).toBe(true)
   if ("refused" in refused) {
@@ -629,11 +653,11 @@ test("a restored pipe whose id is taken or not yet issued is refused", () => {
   const session = core.restoreEndpoint(endpointSocket, route, { phase: "claimed", nextPipeId: 3, heardAt: 0 })
 
   const socketA = fakeSocket()
-  const free = core.restorePipe(socketA, route, 1)
+  const free = core.restorePipe(socketA, route, 1, true)
   expect("refused" in free).toBe(false)
   if ("refused" in free) throw new Error("the free pipe was refused")
 
-  const stolen = core.restorePipe(fakeSocket(), route, 1)
+  const stolen = core.restorePipe(fakeSocket(), route, 1, true)
   expect("refused" in stolen).toBe(true)
   if ("refused" in stolen) {
     expect(stolen.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)
@@ -645,7 +669,7 @@ test("a restored pipe whose id is taken or not yet issued is refused", () => {
   expect(socketA.sent.at(-1)).toEqual(payload)
 
   for (const id of [3, 7]) {
-    const notYet = core.restorePipe(fakeSocket(), route, id)
+    const notYet = core.restorePipe(fakeSocket(), route, id, true)
     expect("refused" in notYet).toBe(true)
     if ("refused" in notYet) {
       expect(notYet.refused).toBe(ROUTE_ENDPOINT_AWAY_CODE)

@@ -769,6 +769,7 @@ export const createPhoneGateway = async (options: {
       answer: (request) => answer(request, homeDoor),
       send: socket.send,
       close: socket.close,
+      sealed: () => {},
       buffered: socket.buffered,
       timers: options.timers,
       now,

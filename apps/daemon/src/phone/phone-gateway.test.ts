@@ -1355,7 +1355,7 @@ test("gateway stop cancels and unlocks an admitted unfinished request body", asy
 test("machine pipes refuse before open and after disable; disabling drains admitted carriers", async () => {
   const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers, scope: fixtureScope(), placement: "relay-only", document: { load: async () => ({ enabled: true, port: 7420, devices: [], seal: TEST_SEAL }), save: async () => {} } })
   let closes = 0
-  const carrier = { send: () => true, close: () => { closes++ } }
+  const carrier = { send: () => true, close: () => { closes++ }, sealed: () => {}, buffered: () => 0 }
   gateway.openSealedPipe(carrier)
   expect(closes).toBe(1)
   await gateway.open(fakeRoutes())
@@ -1387,7 +1387,7 @@ test("a machine's sealed door carries its slots and answers busy over them", asy
     if (pair.home.socket.readyState !== 1) return false
     pair.home.socket.send(bytes)
     return true
-  }, close: (code, reason) => pair.home.socket.close(code, reason), buffered: () => 0 })
+  }, close: (code, reason) => pair.home.socket.close(code, reason), sealed: () => {}, buffered: () => 0 })
   pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
   const line = await openSealedLine({ timers: testClock({ startsAt: 0 }).timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk) })
   const first = await line.fetch("/v1/health")
@@ -1408,7 +1408,7 @@ test("a throwing carrier close cannot leave the old key published after durable 
   const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers, scope: fixtureScope(), placement: "relay-only", document: { load: async () => ({ enabled: true, port: 7420, devices: [], seal: TEST_SEAL }), save: async value => { saved = value } } })
   await gateway.open(fakeRoutes())
   const before = gateway.status().fingerprint
-  const door = gateway.openSealedPipe({ send: () => true, close: () => { throw new Error("carrier close failed") } })
+  const door = gateway.openSealedPipe({ send: () => true, close: () => { throw new Error("carrier close failed") }, sealed: () => {}, buffered: () => 0 })
   await expect(gateway.rekey()).rejects.toThrow("gateway pipes")
   expect(saved?.seal).toBeDefined()
   expect(gateway.status().fingerprint).toBe(await sealFingerprint(crypto.subtle, saved!.seal!.publicJwk))

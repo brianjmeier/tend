@@ -61,6 +61,7 @@ export const openSealedDoor = (options: {
   answer: (request: Request) => Promise<Response>
   send: (bytes: Uint8Array) => boolean
   close: (code: number, reason: string) => void
+  sealed: () => void
   buffered?: () => number | undefined
   headers?: Record<string, string>
   timers: Timers
@@ -222,7 +223,11 @@ export const openSealedDoor = (options: {
       }
       seal = outcome.seal
       options.timers.clearTimeout(opening)
-      if (!options.send(outcome.welcome)) finish(1011, "the carrier stopped accepting frames")
+      if (!options.send(outcome.welcome)) {
+        finish(1011, "the carrier stopped accepting frames")
+        return
+      }
+      options.sealed()
       return
     }
     const read = await readSealed(seal, bytes)
