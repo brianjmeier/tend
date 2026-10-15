@@ -1773,7 +1773,7 @@ describe("the transcript", () => {
     await waitFor(() => expect(spoken.prompts).toEqual([{ message: "keep the attached edit", delivery: "queue", recall: "keep the attached edit", attachments: [attached] }]))
   })
 
-  test("leaving during a rewind keeps every queued message and its retry identity after the machine stays away past the window", async () => {
+  test("leaving during a rewind keeps every queued message, in order behind the failed first one, and its retry identity after the machine stays away past the window", async () => {
     const answer = Promise.withResolvers<void>()
     const inputs: Parameters<TendChatPort["prompt"]>[1][] = []
     const { view, remount, advanceSettled } = mount({ status: "idle", items: [{ item: user("original"), cursor: "e1" }] }, { chat: {
@@ -1799,10 +1799,12 @@ describe("the transcript", () => {
     const firstAttempts = inputs.filter(input => input.message === "first held message")
     expect(firstAttempts).toHaveLength(12)
     expect(new Set(firstAttempts.map(input => input.invocationId)).size).toBe(1)
-    expect(inputs.filter(input => input.message === "second held message")).toHaveLength(1)
+    expect(inputs.filter(input => input.message === "second held message")).toHaveLength(0)
     fireEvent.click(reopened.getByRole("button", { name: "Retry" }))
-    await waitFor(() => expect(inputs.filter(input => input.message === "first held message")).toHaveLength(13))
-    expect(inputs.at(-1)!.invocationId).toBe(firstAttempts[0]!.invocationId)
+    await waitFor(() => expect(inputs.filter(input => input.message === "second held message")).toHaveLength(1))
+    expect(inputs.filter(input => input.message === "first held message").map(input => input.invocationId)).toHaveLength(13)
+    expect(inputs.at(-2)!.invocationId).toBe(firstAttempts[0]!.invocationId)
+    expect(inputs.map(input => input.message).slice(-2)).toEqual(["first held message", "second held message"])
   })
 
   test("a detached rewind delivers its queued input through the authored action with ordinary retry identity", async () => {

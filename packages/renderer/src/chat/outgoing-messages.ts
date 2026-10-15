@@ -165,6 +165,10 @@ export class OutgoingMessages {
     return message
   }
 
+  isPending(key: string): boolean {
+    return this.pending.has(key)
+  }
+
   deleteFailed(key: string): boolean {
     const message = this.pending.get(key)
     if (message?.delivery !== "failed" || message.observed) return false

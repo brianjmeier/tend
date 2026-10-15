@@ -2446,16 +2446,61 @@ describe("a send stands in the transcript the moment it is pressed", () => {
     w.controller.stop()
   })
 
-  test("a first send whose answer is slow does not hold a second: the second follows it to the daemon and both stand in order", async () => {
-    const w = world({ prompt: async input => { if (input.message === "first") await new Promise<void>(() => {}) } })
+  test("a second send stands at once while a slow first holds it, and the program hears first then second", async () => {
+    const firstAnswer = Promise.withResolvers<void>()
+    const w = world({ prompt: async input => { if (input.message === "first") await firstAnswer.promise } })
     w.emit(snapshotAt(1, []))
     w.flush()
-    void w.controller.prompt("first", null).catch(() => {})
+    const first = w.controller.prompt("first", null)
     await loopTurn()
     const second = w.controller.prompt("second", null)
+    await loopTurn()
+    expect(userRows(w).map(row => [row.text, row.local, row.delivery])).toEqual([["first", true, "sending"], ["second", true, "sending"]])
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first"])
+    firstAnswer.resolve()
+    await w.until(first)
     await w.until(second)
     expect(w.promptInputs.map(input => input.message)).toEqual(["first", "second"])
-    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["first", "sending"], ["second", "accepted"]])
+    w.controller.stop()
+  })
+
+  test("a failed first send holds a second behind its Retry, and the program still hears first then second", async () => {
+    let isRefusing = true
+    const w = world({ prompt: async input => { if (isRefusing && input.message === "first") throw new Error("the daemon said no") } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const first = w.controller.prompt("first", null)
+    first.catch(() => {})
+    await loopTurn()
+    const second = w.controller.prompt("second", null)
+    await expect(w.until(first)).rejects.toThrow("said no")
+    await loopTurn()
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["first", "failed"], ["second", "sending"]])
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first"])
+    isRefusing = false
+    const failed = userRows(w)[0]!
+    await w.until(w.controller.retryDelivery(failed.key))
+    await w.until(second)
+    expect(w.promptInputs.map(input => [input.message, input.invocationId])).toEqual([
+      ["first", w.promptInputs[0]!.invocationId], ["first", w.promptInputs[0]!.invocationId], ["second", w.promptInputs[2]!.invocationId],
+    ])
+    w.controller.stop()
+  })
+
+  test("discarding a failed first send lets the second go", async () => {
+    const w = world({ prompt: async input => { if (input.message === "first") throw new Error("the daemon said no") } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const first = w.controller.prompt("first", null)
+    first.catch(() => {})
+    await loopTurn()
+    const second = w.controller.prompt("second", null)
+    await expect(w.until(first)).rejects.toThrow("said no")
+    await loopTurn()
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first"])
+    w.controller.deleteFailedDelivery(userRows(w)[0]!.key)
+    await w.until(second)
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "second"])
     w.controller.stop()
   })
 
