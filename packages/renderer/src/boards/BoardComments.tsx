@@ -7,7 +7,7 @@ import { FOCUS_RING, IconButton, Press } from "../../../kit/src/primitives"
 import { useDismiss } from "../../../kit/src/use-dismiss"
 import { Switch } from "../../../kit/src/view"
 import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
-import type { OutgoingMark } from "./comment-outbox"
+import type { FailedMark, OutgoingMark } from "./comment-outbox"
 
 export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
@@ -138,21 +138,6 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
   </span>
 )
 
-const NotDelivered = ({ mark, what, onRetry, onDiscard }: {
-  readonly mark: OutgoingMark & { readonly phase: "failed" }
-  readonly what: string
-  readonly onRetry: (key: string) => void
-  readonly onDiscard: (key: string) => void
-}) => (
-  <div data-not-delivered={mark.key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-    <p role="alert" className="m-0 min-w-0 flex-1 text-meta text-red">{what} not delivered: {mark.error}</p>
-    <Press size="sm" kind="quiet" icon="refresh" onClick={() => onRetry(mark.key)}>Retry</Press>
-    <IconButton name="x" label={`Discard ${what.toLowerCase()}`} size={12} box={24} tone="faint" onClick={() => onDiscard(mark.key)} />
-  </div>
-)
-
-const isFailed = (mark: OutgoingMark | undefined): mark is OutgoingMark & { readonly phase: "failed" } => mark?.phase === "failed"
-
 const OUTGOING_WHAT: Readonly<Record<OutgoingMark["kind"], string>> = {
   add: "Comment",
   rewrite: "Change",
@@ -162,7 +147,21 @@ const OUTGOING_WHAT: Readonly<Record<OutgoingMark["kind"], string>> = {
   delete: "Delete",
 }
 
-export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, outgoing, replyMarks = [], unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onRetry, onDiscard, onClose }: {
+const NotDelivered = ({ mark, onRetry, onDiscard }: {
+  readonly mark: FailedMark
+  readonly onRetry: (key: string) => void
+  readonly onDiscard: (key: string) => void
+}) => (
+  <div data-not-delivered={mark.key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <p role="alert" className="m-0 min-w-0 flex-1 text-meta text-red">{OUTGOING_WHAT[mark.kind]} not delivered: {mark.error}</p>
+    <Press size="sm" kind="quiet" icon="refresh" onClick={() => onRetry(mark.key)}>Retry</Press>
+    <IconButton name="x" label={`Discard ${OUTGOING_WHAT[mark.kind].toLowerCase()}`} size={12} box={24} tone="faint" onClick={() => onDiscard(mark.key)} />
+  </div>
+)
+
+const isFailed = (mark: OutgoingMark | undefined): mark is FailedMark => mark?.phase === "failed"
+
+export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, outgoing, replyMarks, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onRetry, onDiscard, onClose }: {
   readonly place: ComposerPlace
   readonly number: number
   readonly label: string
@@ -173,7 +172,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   readonly busy: boolean
   readonly error?: string
   readonly outgoing?: OutgoingMark
-  readonly replyMarks?: readonly OutgoingMark[]
+  readonly replyMarks: readonly OutgoingMark[]
   readonly unsent?: string
   readonly onUnsent?: (words: string) => void
   readonly onAdd: (body: string) => void
@@ -374,8 +373,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
         {error === undefined ? null : <p role="alert" className="m-0 px-3 pb-2 text-meta text-red">{error}</p>}
         {isFailed(outgoing) || failedReplies.length > 0 ? (
           <div className="flex shrink-0 flex-col gap-1 px-3 pb-2">
-            {isFailed(outgoing) ? <NotDelivered mark={outgoing} what={OUTGOING_WHAT[outgoing.kind]} onRetry={onRetry} onDiscard={onDiscard} /> : null}
-            {failedReplies.map((mark) => <NotDelivered key={mark.key} mark={mark} what="Reply" onRetry={onRetry} onDiscard={onDiscard} />)}
+            {isFailed(outgoing) ? <NotDelivered mark={outgoing} onRetry={onRetry} onDiscard={onDiscard} /> : null}
+            {failedReplies.map((mark) => <NotDelivered key={mark.key} mark={mark} onRetry={onRetry} onDiscard={onDiscard} />)}
           </div>
         ) : null}
       </section>
@@ -399,10 +398,9 @@ const RowMark = ({ mark, onRetry }: { readonly mark: OutgoingMark; readonly onRe
     ? <span data-outgoing="going" role="img" aria-label="Sending" title="Sending" className="mt-1 flex shrink-0 text-muted"><Icon name="clock" size={12} /></span>
     : <IconButton name="refresh" label={`Retry: ${mark.error}`} size={12} box={24} tone="faint" onClick={() => onRetry(mark.key)} />
 
-const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete, onRetry }: {
+const PanelRowView = ({ row, held, onExclude, onOpen, onDelete, onRetry }: {
   readonly row: PanelRow
   readonly held: boolean
-  readonly sending: boolean
   readonly onExclude?: (id: string, held: boolean) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
@@ -415,7 +413,6 @@ const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete, onRetry
         aria-label={`Send draft ${row.number}`}
         className={`m-0 mt-1 size-4 shrink-0 cursor-pointer accent-accent ${FOCUS_RING}`}
         checked={!held}
-        disabled={sending}
         onChange={(event) => onExclude?.(row.comment.id, !event.target.checked)}
       />
     ) : null}
@@ -438,7 +435,7 @@ const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete, onRetry
     </button>
     {row.outgoing === undefined ? null : <RowMark mark={row.outgoing} onRetry={onRetry} />}
     {row.comment.state === "draft" && row.outgoing?.kind !== "add" ? (
-      <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" disabled={sending} onClick={() => onDelete(row.comment.id)} />
+      <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" onClick={() => onDelete(row.comment.id)} />
     ) : null}
   </li>
 )
@@ -452,7 +449,7 @@ const PanelGroup = ({ title, count, children }: { readonly title: string; readon
 
 export const PANEL_FLOAT_PX = 360
 
-export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, sendFailure, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onRetry, onDiscard, onClose }: {
+export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sent, error, sendFailure, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onRetry, onDiscard, onClose }: {
   readonly layout: "side" | "float" | "sheet"
   readonly bottom?: number
   readonly rows: readonly PanelRow[]
@@ -460,10 +457,9 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   readonly onShowResolved: (on: boolean) => void
   readonly recipient: Recipient
   readonly names: CommentNames
-  readonly sending?: boolean
   readonly sent?: string
   readonly error?: string
-  readonly sendFailure?: OutgoingMark
+  readonly sendFailure?: FailedMark
   readonly excluded?: ReadonlySet<string>
   readonly onExclude?: (id: string, held: boolean) => void
   readonly onSend: (ids: readonly string[]) => void
@@ -487,7 +483,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   const bound = layout === "float" ? { width: PANEL_FLOAT_PX, bottom, maxHeight: `calc(100% - ${bottom + 60}px)` } : undefined
   const list = (group: readonly PanelRow[]) => (
     <ol className="m-0 flex list-none flex-col p-0">
-      {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} sending={sending} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} onRetry={onRetry} />)}
+      {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} onRetry={onRetry} />)}
     </ol>
   )
   return (
@@ -531,7 +527,6 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
                 <select
                   aria-label="Comment recipient"
                   value={chosen}
-                  disabled={sending}
                   onChange={(event) => recipient.onChoose?.(event.target.value)}
                   className={`h-7 w-full cursor-pointer appearance-none rounded-press border border-solid border-line-strong bg-surface py-0 pl-2 pr-7 font-sans text-ui text-ink ${FOCUS_RING}`}
                 >
@@ -546,12 +541,12 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
             <span className="text-fact text-muted">
               {drafts.length === 0 ? "Nothing to send." : going.length === drafts.length ? "All drafts go in one message." : going.length === 0 ? "Every draft held back." : `${going.length} of ${drafts.length} drafts in one message.`}
             </span>
-            <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${going.length})`} disabled={sending || chosen === "" || going.length === 0} onClick={() => onSend(going)}>
-              {sending ? "Sending…" : `Send${going.length > 0 ? ` ${going.length}` : ""}`}
+            <Press kind="primary" size="sm" icon="send" label={`Send comments (${going.length})`} disabled={chosen === "" || going.length === 0} onClick={() => onSend(going)}>
+              {`Send${going.length > 0 ? ` ${going.length}` : ""}`}
             </Press>
           </div>
           {error === undefined ? null : <p role="alert" className="m-0 text-meta text-red">{error}</p>}
-          {isFailed(sendFailure) ? <NotDelivered mark={sendFailure} what="Send" onRetry={onRetry} onDiscard={onDiscard} /> : null}
+          {sendFailure === undefined ? null : <NotDelivered mark={sendFailure} onRetry={onRetry} onDiscard={onDiscard} />}
           {sent === undefined || error !== undefined || sendFailure !== undefined ? null : <p role="status" className="m-0 flex items-center gap-1.5 text-meta text-green"><Icon name="check" size={12} />{sent}</p>}
         </div>
       </aside>
@@ -560,10 +555,9 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
 }
 
 
-export function CommentBar({ drafts, toName, sending = false, bottom, onSend, onList }: {
+export function CommentBar({ drafts, toName, bottom, onSend, onList }: {
   readonly drafts: number
   readonly toName?: string
-  readonly sending?: boolean
   readonly bottom: number
   readonly onSend: () => void
   readonly onList: () => void
@@ -574,7 +568,7 @@ export function CommentBar({ drafts, toName, sending = false, bottom, onSend, on
         <Icon name="list" size={14} className="text-muted" />
         <span className="truncate">{drafts === 0 ? "No drafts" : `${drafts} draft${drafts === 1 ? "" : "s"}`}{toName === undefined ? "" : ` · to ${toName}`}</span>
       </button>
-      <Press kind="primary" size="sm" icon="send" busy={sending} label={`Send comments (${drafts})`} disabled={sending || drafts === 0 || toName === undefined} onClick={onSend}>Send</Press>
+      <Press kind="primary" size="sm" icon="send" label={`Send comments (${drafts})`} disabled={drafts === 0 || toName === undefined} onClick={onSend}>Send</Press>
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import type { BoardComment, BoardCommentTarget } from "../../../boards/src/board-comments"
 import type { TendBoardCommentsClient } from "../../../protocol/src/client"
+import { refusalOf } from "../../../kit/src/intents"
 import type {
   BoardCommentDeleteInput,
   BoardCommentDraftInput,
@@ -22,11 +23,13 @@ export type Outgoing = OutgoingWork & { readonly key: string; readonly holder: s
 
 export type OutgoingMark = OutgoingPhase & { readonly key: string; readonly kind: OutgoingWork["kind"] }
 
+export type FailedMark = OutgoingMark & { readonly phase: "failed" }
+
 export type ShownComments = {
   readonly comments: readonly BoardComment[]
   readonly marks: ReadonlyMap<string, OutgoingMark>
   readonly replyMarks: ReadonlyMap<string, readonly OutgoingMark[]>
-  readonly sendFailure?: OutgoingMark
+  readonly sendFailure?: FailedMark
 }
 
 export type OutboxWatcher = {
@@ -74,6 +77,9 @@ const markOf = (work: Outgoing): OutgoingMark => ({ ...work.status, key: work.ke
 const strongerOf = (held: OutgoingMark | undefined, next: OutgoingMark): OutgoingMark =>
   held?.phase === "failed" ? held : next
 
+const NO_MARKS: ReadonlyMap<string, OutgoingMark> = new Map()
+const NO_REPLY_MARKS: ReadonlyMap<string, readonly OutgoingMark[]> = new Map()
+
 export const createCommentOutbox = (io: {
   readonly port: TendBoardCommentsClient
   readonly mintKey: () => string
@@ -98,7 +104,7 @@ export const createCommentOutbox = (io: {
       return settled
     })
   const fail = (key: string, error: unknown): void =>
-    replace(key, (work) => ({ ...work, status: { phase: "failed", error: error instanceof Error && error.message.length > 0 ? error.message : "refused" } }))
+    replace(key, (work) => ({ ...work, status: { phase: "failed", error: refusalOf(error, "refused") } }))
   const answerOf = (work: Outgoing): Promise<unknown> => {
     if (work.kind === "add" || work.kind === "rewrite") return io.port.draft(work.input)
     if (work.kind === "reply") return io.port.reply(work.input)
@@ -152,21 +158,23 @@ export const createCommentOutbox = (io: {
     },
     discard: (key) => replace(key, () => undefined),
     reconcile: (holder, comments) => {
-      latest.set(holder, comments)
       const kept = works.filter((work) => work.holder !== holder || (!isOvertaken(work) && !isLandedIn(work, comments)))
+      if (kept.some((work) => work.holder === holder)) latest.set(holder, comments)
+      else latest.delete(holder)
       if (kept.length === works.length) return
       works = kept
       changed()
     },
     shown: (holder, standing) => {
       const mine = works.filter((work) => work.holder === holder && !isLandedIn(work, standing))
+      if (mine.length === 0) return { comments: standing, marks: NO_MARKS, replyMarks: NO_REPLY_MARKS }
       const marks = new Map<string, OutgoingMark>()
       const replyMarks = new Map<string, OutgoingMark[]>()
       const mark = (id: string, work: Outgoing) => {
         if (!work.isAnswered) marks.set(id, strongerOf(marks.get(id), markOf(work)))
       }
       let comments: BoardComment[] = standing.map((comment) => ({ ...comment }))
-      let sendFailure: OutgoingMark | undefined
+      let sendFailure: FailedMark | undefined
       for (const work of mine) {
         if (work.kind === "add") {
           comments.push({ id: work.input.id, target: work.input.target, author: "user", body: work.input.body, state: "draft", revision: work.revision, createdAt: work.at })
@@ -178,7 +186,7 @@ export const createCommentOutbox = (io: {
           comments = comments.map((comment) => (comment.id === work.input.comment ? { ...comment, replies: [...(comment.replies ?? []), { author: "user", body: work.input.body, at: work.at }] } : comment))
           if (!work.isAnswered) replyMarks.set(work.input.comment, [...(replyMarks.get(work.input.comment) ?? []), markOf(work)])
         } else if (work.kind === "send") {
-          if (work.status.phase === "failed") sendFailure = markOf(work)
+          if (work.status.phase === "failed") sendFailure = { ...work.status, key: work.key, kind: work.kind }
           else comments = comments.map((comment) => (work.input.comments.includes(comment.id) && comment.state === "draft" ? { ...comment, state: "sent", to: work.input.to, sentAt: work.at } : comment))
           for (const id of work.input.comments) mark(id, work)
         } else if (work.kind === "resolve") {

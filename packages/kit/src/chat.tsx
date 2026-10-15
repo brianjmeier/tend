@@ -203,7 +203,6 @@ export function UserTurn({
   readonly onFork?: () => void
   readonly onSteer?: () => void
 }) {
-  const inFlight = delivery === "sending" || (delivery === undefined && pending)
   return (
     <div
       className="group mb-[10px] mt-[6px] flex min-w-0 items-start justify-end gap-1"
@@ -225,7 +224,7 @@ export function UserTurn({
         </div>
         <TurnCaption
           queued={queued}
-          delivery={inFlight ? "sending" : delivery}
+          delivery={delivery ?? (pending === true ? "sending" : undefined)}
           reason={deliveryError}
           onRetry={onRetry}
           onDelete={onDelete}

@@ -67,7 +67,7 @@ import type { OwnerClock } from "../runtime/timers"
 const MAX_STORED_INVOCATIONS = 512
 const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 type WireArm = "socket" | "gateway"
-type ToolScope = (snapshot: ReturnType<SnapshotSource["current"]>) => string
+type ToolScope = (snapshot: ReturnType<SnapshotSource["current"]>) => readonly [string | undefined, string]
 const WATCHED_FAILURES = /^(?:sessions\.(?:send|prompt)|board\.comments\.[a-z]+|tools)$/u
 
 export type { PairedPhone } from "./caller"
@@ -659,7 +659,7 @@ export const startDaemonServer = async (options: {
     const identity = match === null ? undefined : options.resolveAgent?.(match[1]!)
     const surfaceOf = options.agentToolSurface
     if (identity === undefined || surfaceOf === undefined) return undefined
-    return (snapshot) => JSON.stringify([surfaceOf(identity.sessionId) ?? null, stationToolSourcesOf(snapshot)])
+    return (snapshot) => [surfaceOf(identity.sessionId), stationToolSourcesOf(snapshot)]
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", toolScope: ToolScope | undefined) => {
@@ -687,11 +687,11 @@ export const startDaemonServer = async (options: {
         : () => envelope.wrap({ type: "changed" }),
       onCancel: () => unsubscribe(),
     })
-    let publishedScope: string | undefined
+    let publishedScope: readonly [string | undefined, string] | undefined
     const publish = (snapshot: ReturnType<SnapshotSource["current"]>): void => {
       if (toolScope === undefined) return latest.publish(snapshot)
       const scope = toolScope(snapshot)
-      if (scope === publishedScope) return
+      if (publishedScope !== undefined && scope[0] === publishedScope[0] && scope[1] === publishedScope[1]) return
       publishedScope = scope
       latest.publish(snapshot)
     }

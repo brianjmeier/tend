@@ -180,7 +180,7 @@ export const createBoardComments = (options: {
     if (chosen !== undefined && !CLIENT_COMMENT_ID.test(chosen)) {
       speakably(`A comment id is letters, digits, _ and -, starting with a letter or digit, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters.`)
     }
-    let id = rewriting ?? chosen ?? ""
+    const id = (rewriting ?? chosen)!
     await writer.writeIfChanged((document) => {
       callOptions?.assertLive?.()
       const { held } = holderIn(document, decoded, caller, "board.comments.draft")
@@ -229,7 +229,6 @@ export const createBoardComments = (options: {
           `The board "${boardId}" already holds ${BOARD_MAX_COMMENTS} comments; delete resolved ones before adding another.`,
         )
       }
-      id = chosen!
       const box = boardShapeBox(shape)
       const comment: BoardComment = {
         id,

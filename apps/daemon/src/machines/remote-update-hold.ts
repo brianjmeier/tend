@@ -1,3 +1,4 @@
+import { armDeadline } from "../runtime/deadline"
 import type { Timers } from "../runtime/timers"
 
 export type RemoteUpdateHold = {
@@ -72,7 +73,7 @@ const openHold = async (
       commit: async () => {
         if (closed || lost || controller.signal.aborted) throw unavailable()
         const deadline = new AbortController()
-        const expiry = timers.setTimeout(() => deadline.abort(), COMMIT_DEADLINE_MS)
+        const expiry = armDeadline({ ms: COMMIT_DEADLINE_MS, timers }, () => deadline.abort())
         try {
           const answer = await unixFetch("http://tend.local/v1/rpc/updates.commit", {
             unix: socketPath,
@@ -85,7 +86,7 @@ const openHold = async (
           await answer.body?.cancel().catch(() => undefined)
           if (answer.status !== 200 || lost || controller.signal.aborted) throw unavailable()
         } finally {
-          timers.clearTimeout(expiry)
+          expiry.release()
         }
       },
       close,

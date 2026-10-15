@@ -269,6 +269,7 @@ export type Camera = { readonly x: number; readonly y: number; readonly scale: n
 export { newBoardId, nextBoardName, selectorOf, startBoard } from "./board-commands"
 
 const EMPTY_BOARD: BoardRecord = { revision: 0, shapes: [] }
+const NO_COMMENTS: readonly BoardComment[] = []
 const NO_BOARDS: Readonly<Record<string, BoardRecord>> = {}
 
 const holderName = (address: BoardAddress, session: TendBoardSession | undefined, stations: readonly TendBoardStation[]): string => {
@@ -3367,7 +3368,7 @@ export function BoardCanvas({
     { label: "200%", onSelect: () => { setZoomMenu(false); moveCamera((held) => ({ ...held, scale: 2 })) } },
   ]
 
-  const standingComments: readonly BoardComment[] = board?.comments ?? []
+  const standingComments = board?.comments ?? NO_COMMENTS
   const commentHolder = (boardId = activeId ?? "") => JSON.stringify([selector, boardId])
   const activeHolder = commentHolder()
   useEffect(() => { outbox.reconcile(activeHolder, standingComments) }, [outbox, standingComments, activeHolder])
