@@ -90,9 +90,11 @@ export const leadWordOf = (row: Pick<Row, "press" | "status" | "refs">): string 
   return row.status === "inReview" && prRefOf(row) !== null ? "Open PR" : null
 }
 
+export const pressInputOf = (row: Pick<Row, "id" | "press">): object => row.press === "retry" ? {} : { id: row.id }
+
 export const verbOf = (row: Pick<Row, "id" | "press">): StationSearchVerb | null => {
   if (row.press === null || row.press === "answer") return null
-  return { id: row.press, label: PRESS_LABEL[row.press], action: row.press, input: { id: row.id } }
+  return { id: row.press, label: PRESS_LABEL[row.press], action: row.press, input: pressInputOf(row) }
 }
 
 const rowsInOrder = <R extends Row>(rows: readonly R[], projects?: readonly Project[]): R[] => {

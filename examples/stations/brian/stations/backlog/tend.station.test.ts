@@ -837,7 +837,7 @@ test("a spec worker that could not be archived shows on its ticket with Retry, a
   } })
   await f.loop()
   expect(f.lastDraw().rows.find((row) => row.id === "THE-1")).toMatchObject({ press: "retry", state: "broken", headline: "Couldn't archive its spec worker · the clone was busy" })
-  await f.invoke("retry", { id: "THE-1" })
+  await f.invoke("retry", {})
   expect(archived).toEqual([f.worker.id])
   expect((await roster.entries())[0]).toMatchObject({ archived: true })
   expect(f.lastDraw().rows.find((row) => row.id === "THE-1")?.press).not.toBe("retry")

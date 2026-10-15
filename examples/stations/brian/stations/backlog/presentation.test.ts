@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test"
 
 import { backlogMenu, backlogNavigationOf, backlogSearchCatalog, backlogSearchRecords, detailOf, filterChipsOf, presentBacklog, stateFactOf, subtitleOf, verbOf, type FilterState } from "./presentation"
 import { nodesOf, pageOf } from "./page"
+import { PRESS_LABEL } from "./view-presentation"
 import { drawOf, projectsKnown, rowsOf, seen, seenTicket } from "./testing/board"
 import { NOW, type World } from "./testing/world"
 
@@ -71,6 +72,10 @@ describe("the lead", () => {
     expect(verbOf(rows.find((row) => row.id === "THE-3")!)).toEqual({ id: "open", label: "Open", action: "open", input: { id: "THE-3" } })
     expect(verbOf(rows.find((row) => row.id === "THE-2")!)).toBeNull()
     expect(verbOf(rows.find((row) => row.id === "THE-7")!)).toBeNull()
+  })
+
+  test("Retry names no ticket: it retries every spec worker that could not leave", () => {
+    expect(verbOf({ id: "THE-1", press: "retry" })).toEqual({ id: "retry", label: PRESS_LABEL.retry, action: "retry", input: {} })
   })
 })
 

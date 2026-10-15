@@ -43,10 +43,10 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
+    rosterRead: async () => ({ sessions: [...roster.values()], unarchived: new Map() }),
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    unarchived: () => new Map(),
     stacks: stacksOf({}, async () => {}, () => now),
     ledger: { append: async () => {} },
     tickets: {

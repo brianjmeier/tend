@@ -65,7 +65,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   stop: "Stop the spec worker",
   notNow: "Not now",
   unmute: "Unmute a ticket",
-  retry: "Retry archiving a spec worker",
+  retry: "Retry archiving all spec workers that could not leave",
   setSwitch: "Set a lane switch",
   filters: "Filter the tickets",
   saveFilters: "Save the filters",
@@ -407,9 +407,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.unmute(input.id)),
       },
       retry: {
-        description: "Archive the spec workers that could not leave now, rather than on the next pass; their tickets show why.",
-        input: idInput, access: "user", delegable: true,
-        run: (tend, _input: InferActionInput<typeof idInput>, ctx: ActionProps) => acting(tend, ctx, async (standing) => {
+        description: "Archive all the spec workers that could not leave, now rather than on the next pass; each one's ticket says why.",
+        input: {}, access: "user", delegable: true,
+        run: (tend, _input: Record<string, never>, ctx: ActionProps) => acting(tend, ctx, async (standing) => {
           await delegation.drainLeaving(tend as BacklogTend, ctx)
           await standing.io.roster()
         }),

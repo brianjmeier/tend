@@ -14,14 +14,17 @@ import type { Stacks } from "./stacks"
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: Ref[]; assignmentId: string }) => Promise<Session> }
 
+export type RosterRead = { sessions: Session[]; unarchived: ReadonlyMap<string, string> }
+
 export type Io = LaneIo<Report> & {
   settings: Settings
   tickets: TicketSource
   filter: () => Filter
   asks: () => readonly Ask[]
   conversations: () => ReadonlyMap<string, string>
-  /** Tickets whose spec worker could not be archived, with why. */
-  unarchived: () => ReadonlyMap<string, string>
+  /** One roster read: the sessions the lanes hold, and the tickets whose
+   *  spec worker could not be archived, with why. */
+  rosterRead: () => Promise<RosterRead>
   builders: Builders
   stacks: Stacks
 }

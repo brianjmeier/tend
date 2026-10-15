@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { controlKey, type Controls, type IconName, menuGroups, type MenuEntry, type MenuItem, Press, type RegionProps, useRuntime } from "tend/kit";
 
 import { openOutside, type OpenExternal } from "./lib/open-outside";
-import { leadWordOf, prRefOf, type DrawnRow } from "./presentation";
+import { leadWordOf, pressInputOf, prRefOf, type DrawnRow } from "./presentation";
 import { PRESS_LABEL } from "./view-presentation";
 import type { Press as PressId } from "./view";
 
@@ -18,7 +18,7 @@ export const verbOn = (row: Pick<DrawnRow, "id">, id: string, label: string, ico
 
 export const leadOf = (row: DrawnRow): Verb | null => {
 	if (row.press === null || row.press === "answer") return null;
-	return verbOn(row, row.press, PRESS_LABEL[row.press], PRESS_ICON[row.press], row.press === "stop" ? { danger: true } : {});
+	return verbOn(row, row.press, PRESS_LABEL[row.press], PRESS_ICON[row.press], row.press === "stop" ? { danger: true } : { input: pressInputOf(row) });
 };
 
 export const HIT_32 = "relative before:absolute before:-inset-[2px] before:content-['']";

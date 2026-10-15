@@ -75,10 +75,10 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],
+    rosterRead: async () => ({ sessions: [...roster.values()], unarchived }),
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    unarchived: () => unarchived,
     stacks: stacksOf({}, async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
@@ -210,7 +210,11 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     loseNextStatusReceipt: () => { loseStatusReceipt = true },
     tick: async (minutes = 2) => { now += minutes * MINUTE_MS; await store.tick() },
     persisted: () => file,
-    cannotArchive: (id: string, why: string | null) => { if (why === null) unarchived.delete(id); else unarchived.set(id, why) },
+    cannotArchive: async (id: string, why: string | null) => {
+      if (why === null) unarchived.delete(id)
+      else unarchived.set(id, why)
+      await store.tick()
+    },
     onDisk: (text: string) => { file = text },
   }
 }
@@ -350,12 +354,12 @@ describe("a spec worker that could not leave", () => {
     tend.linearNow([{ id: "THE-2" }])
     await tend.tick()
     expect(tend.store.rows().map((row) => row.id)).toEqual(["THE-2"])
-    tend.cannotArchive("THE-1", "the clone was busy")
+    await tend.cannotArchive("THE-1", "the clone was busy")
     expect(tend.row("THE-1")).toMatchObject({ press: "retry", state: "broken", headlineTone: "bad", headline: "Couldn't archive its spec worker · the clone was busy" })
-    tend.cannotArchive("THE-2", "the session would not stop")
+    await tend.cannotArchive("THE-2", "the session would not stop")
     expect(tend.row("THE-2")).toMatchObject({ press: "retry", headline: "Couldn't archive its spec worker · the session would not stop" })
-    tend.cannotArchive("THE-1", null)
-    tend.cannotArchive("THE-2", null)
+    await tend.cannotArchive("THE-1", null)
+    await tend.cannotArchive("THE-2", null)
     expect(tend.store.rows().map((row) => row.id)).toEqual(["THE-2"])
     expect(tend.row("THE-2").press).not.toBe("retry")
   })

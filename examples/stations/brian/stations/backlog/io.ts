@@ -8,7 +8,7 @@ import { ticketAnswers } from "./asks"
 import { conversationsOf } from "./conversation"
 import { buildersOf, withTarget } from "./builders"
 import type { Filters } from "./filters"
-import type { Io } from "./lanes"
+import type { Io, RosterRead } from "./lanes"
 import type { Ask } from "./lib/asks"
 import { settleAndDeliver } from "./lib/asks-actions"
 import type { AsksRecord } from "./lib/asks-record"
@@ -65,7 +65,22 @@ export const unarchivedOf = (workers: readonly WorkerSummary[]): ReadonlyMap<str
 export const backlogIo = (world: IoWorld): Io => {
   const { settings, catalog, now, stationId, current, filters, asks, builders, delegation, reports } = world
   const stamp = () => new Date(now()).toISOString()
-  let unarchived: ReadonlyMap<string, string> = new Map()
+
+  const rosterRead = async (): Promise<RosterRead> => {
+    const { tend, ctx } = current()
+    const projection = await delegation.reconcile(tend, ctx)
+    const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
+    const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
+    const held = heldByChildren(projection.workers, (id) => activeAt.get(id))
+    const own = projection.workers.flatMap((worker) => {
+      if (worker.sessionId === null || isGone(worker.state)) return []
+      const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
+      const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
+      const heldBy = held.get(worker.sessionId)
+      return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}) }]
+    })
+    return { sessions: [...own, ...(await builders.roster())], unarchived: unarchivedOf(projection.workers) }
+  }
 
   const sources = new WeakMap<object, TicketSource>()
   const tickets = (): TicketSource => {
@@ -100,7 +115,6 @@ export const backlogIo = (world: IoWorld): Io => {
     filter: () => ({ clauses: filters.selected().clauses }),
     asks: () => openAsksOf(asks),
     conversations: () => conversationsOf(current().ctx.sessions),
-    unarchived: () => unarchived,
     tickets: {
       get name() { return tickets().name },
       list: async (filter) => {
@@ -117,22 +131,8 @@ export const backlogIo = (world: IoWorld): Io => {
       update: (id, patch) => tickets().update(id, patch),
     },
     builders: builders.builders,
-    roster: async () => {
-      const { tend, ctx } = current()
-      const projection = await delegation.reconcile(tend, ctx)
-      unarchived = unarchivedOf(projection.workers)
-      const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
-      const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
-      const held = heldByChildren(projection.workers, (id) => activeAt.get(id))
-      const own = projection.workers.flatMap((worker) => {
-        if (worker.sessionId === null || isGone(worker.state)) return []
-        const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
-        const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
-        const heldBy = held.get(worker.sessionId)
-        return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}) }]
-      })
-      return [...own, ...(await builders.roster())]
-    },
+    roster: async () => (await rosterRead()).sessions,
+    rosterRead,
     workers: {
       findOrCreate: async (remembered, { goal, refs = [] }) => {
         const { tend, ctx } = current()

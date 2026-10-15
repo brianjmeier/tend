@@ -60,7 +60,13 @@ const startStatus = (id: string, reopenRoute: string | null) => onTicket<void>(i
 })
 
 export const makeStore = (outer: Io) => {
-  const stamped = (acting: Acting<string>): Io => ({ ...outer, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
+  let unarchived: ReadonlyMap<string, string> = new Map()
+  const roster = async () => {
+    const read = await outer.rosterRead()
+    unarchived = read.unarchived
+    return read.sessions
+  }
+  const stamped = (acting: Acting<string>): Io => ({ ...outer, roster, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
@@ -100,7 +106,7 @@ export const makeStore = (outer: Io) => {
       return why === undefined ? s : { ...s, unarchived: why }
     })
   }
-  const rows = (): (Row & DeskFacts)[] => withUnarchived(io.unarchived()).map((s) => drawnRowOf(s, io.settings.me, io.now(), core.read().engine))
+  const rows = (): (Row & DeskFacts)[] => withUnarchived(unarchived).map((s) => drawnRowOf(s, io.settings.me, io.now(), core.read().engine))
 
   const update = async (id: string, patch: Patch) => {
     await io.tickets.update(id, patch)
