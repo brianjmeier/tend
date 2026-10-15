@@ -77,6 +77,9 @@ export type SessionMessage = {
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
+  /** Present when the send asked to reach only a running turn: delivery
+   *  then waits for a turn to run rather than start one. */
+  when?: "running"
   /** Stamped by the daemon from the send's path and configuration, never
    *  from a sender's input. */
   meta: MessageMeta
@@ -114,6 +117,11 @@ export type MessageTag = string
  *  mode. A settled or resting recipient takes either as its next turn. */
 export type MessageDelivery = "queue" | "steer"
 
+/** When a send may reach its recipient: `now` whatever the recipient is
+ *  doing, so a recipient between turns takes it as its next turn; `running`
+ *  only into a turn already running, so the send never starts one. */
+export type SendWhen = "now" | "running"
+
 export type SessionSendInput = {
   id: string
   body: string
@@ -125,6 +133,10 @@ export type SessionSendInput = {
   advanceInputRevision?: true
   /** Named on every send; there is no default. */
   delivery: MessageDelivery
+  /** Named on every send; there is no default. `running` is refused with
+   *  `TurnNotRunning`, and nothing is written, unless the recipient's turn
+   *  is running when the message is committed. */
+  when: SendWhen
   /** Station code only: tags a loop, arrival or lifecycle send names
    *  inline. An agent's and the person's sends carry none of their own. */
   tags?: MessageTag[]

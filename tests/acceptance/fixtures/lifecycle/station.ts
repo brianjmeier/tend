@@ -94,7 +94,7 @@ export const lifecycleStation = (ports: {
         return true
       })
       if (claimed && !reported) {
-        await tend.sessions.send({ requestId: `rest-${entry.slot}`, id: entry.supervisor, body: `${entry.goal}: came to rest without reporting.`, delivery: "queue" })
+        await tend.sessions.send({ requestId: `rest-${entry.slot}`, id: entry.supervisor, body: `${entry.goal}: came to rest without reporting.`, delivery: "queue", when: "now" })
       }
       if (claimed && sessions.get(entry.supervisor)?.alive === false) await tend.sessions.revive(entry.supervisor, { then: "continue" })
     }
@@ -212,7 +212,7 @@ export const lifecycleStation = (ports: {
               } catch (error) {
                 const message = error instanceof Error ? error.message : String(error)
                 await ports.store.update((state) => { workerIn(state, slot).launchFailure = { message } })
-                if (supervisor) await tend.sessions.send({ requestId: `launch-failure-${slot}`, id: supervisor, body: `${input.goal}: failed before it started: ${message}`, delivery: "queue" })
+                if (supervisor) await tend.sessions.send({ requestId: `launch-failure-${slot}`, id: supervisor, body: `${input.goal}: failed before it started: ${message}`, delivery: "queue", when: "now" })
               }
             })()
             return { result, teardown: () => result }

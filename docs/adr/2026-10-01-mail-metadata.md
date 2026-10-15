@@ -173,3 +173,32 @@ direct mail is withheld from it), but a station addressing its caller now
 reads as the station. The `requestId` keys PR #549 adds to talk-back and
 watch mail rely on (4): the key is separate from the sender, and the sender
 is now stable.
+
+## Amendment 2026-10-15: a send can promise never to start a turn
+
+Backlog mails a ticket note only to a holder whose turn is running, so the
+note never wakes one (projects R16). It looked first and sent after; a turn
+that ended in between turned the steer into a new turn. Mail the daemon had
+committed could also outlive the turn it was meant for: delivery is handed
+over after the commit, and mail held behind a turn starts the next one.
+
+- **`when` is required on every send, as `delivery` is**: `"now"` sends
+  whatever the recipient is doing, as before; `"running"` sends only into a
+  turn already running. A send that names no `when` is refused:
+  `sessions.send needs when: "now" or "running"; there is no default.`
+- **`running` is checked in the write that commits the message**, beside
+  `expectedInputRevision`: unless the recipient is alive and its
+  conversation's status is `running`, the send is refused with
+  `TurnNotRunning` (code `turn-not-running`) and nothing is written — no
+  message, no input revision. Idle, waiting, compacting, failed, resting and
+  terminal sessions all refuse it.
+- **The message keeps `when: "running"`**, retained like the other send
+  terms: a retry under the same `requestId` must name it too, and delivery
+  honours it. A batch of mail that is all `running` is handed over only while
+  the recipient's turn runs, is never the reason a session is revived, and is
+  refused by the conversation at hand-over when its turn has ended there,
+  under the conversation's own lock. Such mail waits in the mailbox for the
+  next turn that runs for another reason. A batch with any `now` mail in it
+  is delivered as before.
+- The person's composer and Tend's own words send `now`; the CLI names it
+  with `--when`.

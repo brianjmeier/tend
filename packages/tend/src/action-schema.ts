@@ -376,6 +376,9 @@ const decodeToolNode = (
         if (path === "sessions.send" && required === "delivery") {
           speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
         }
+        if (path === "sessions.send" && required === "when") {
+          speakably('sessions.send needs when: "now" or "running"; there is no default.')
+        }
         const property = Object.hasOwn(properties, required)
           ? properties[required]
           : undefined

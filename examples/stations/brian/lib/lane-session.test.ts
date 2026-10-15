@@ -32,7 +32,7 @@ describe("continueSession", () => {
   test("a resting session hears the words as queued mail carrying the lane's tags; a running one as a follow-up prompt", async () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Pick it up.", ["brief"], "key-1")
-    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Pick it up.", delivery: "queue", requestId: expect.stringMatching(/^key-1-/), tags: ["brief"] }]])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Pick it up.", delivery: "queue", when: "now", requestId: expect.stringMatching(/^key-1-/), tags: ["brief"] }]])
 
     const running = recording()
     await continueSession(running.sessions, { id: "s-1", running: true }, "Pick it up.", ["brief"], "key-1")
@@ -42,7 +42,7 @@ describe("continueSession", () => {
   test("words with no tags go untagged", async () => {
     const resting = recording()
     await continueSession(resting.sessions, { id: "s-1", running: false }, "Still there?", [], "key-2")
-    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "queue", requestId: expect.stringMatching(/^key-2-/) }]])
+    expect(resting.calls).toEqual([["send", { id: "s-1", body: "Still there?", delivery: "queue", when: "now", requestId: expect.stringMatching(/^key-2-/) }]])
   })
 })
 
@@ -60,13 +60,13 @@ describe("relaySaid", () => {
   test("an agent's words are mail signed as that agent, never a prompt in the person's voice", async () => {
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent", callsign: "amber-otter" }, "key-4")
-    expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "queue", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
+    expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "queue", when: "now", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
   })
 
   test("words the station wrote are its own mail", async () => {
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "Squash #3902.", by: "station" }, "key-5")
-    expect(alive.calls).toEqual([["send", { id: "s-1", body: "Squash #3902.", delivery: "queue", requestId: "key-5" }]])
+    expect(alive.calls).toEqual([["send", { id: "s-1", body: "Squash #3902.", delivery: "queue", when: "now", requestId: "key-5" }]])
   })
 })
 

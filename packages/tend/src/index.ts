@@ -43,6 +43,7 @@ export type {
 export * from "./handle"
 export * from "./identity-revision"
 export * from "./ref-reach"
+export * from "./turn-running"
 export * from "./agent-model"
 export { OWN_ACCOUNT } from "./program-accounts"
 export * from "./handoff"

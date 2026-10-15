@@ -1730,7 +1730,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
     const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
-      delivery: "queue", body: "back to work",
+      delivery: "queue", when: "now", body: "back to work",
     })
 
     expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
@@ -1753,7 +1753,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
 
     const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
-      delivery: "queue", body: "take PR #15",
+      delivery: "queue", when: "now", body: "take PR #15",
     })
     expect(sent).toEqual({ status: 200, body: { delivery: "queue" } })
 
@@ -1794,14 +1794,14 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     })
     await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
-      delivery: "queue", body: "and #16",
+      delivery: "queue", when: "now", body: "and #16",
     })
     expect(await parked).toEqual({
       status: 200,
       body: { kind: "message", revision: 2 },
     })
 
-    const retried = { id: listener.id, body: "once", delivery: "queue", requestId: "once-1", invocationId: "inv-mail" }
+    const retried = { id: listener.id, body: "once", delivery: "queue", when: "now", requestId: "once-1", invocationId: "inv-mail" }
     const first = await rawRpc(
       world.socketPath,
       speaker.token,

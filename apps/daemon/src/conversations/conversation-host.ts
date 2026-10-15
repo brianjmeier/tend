@@ -44,6 +44,7 @@ import {
   type HandoffStrategy,
   type UploadedFile,
   type UsageLimit,
+  TurnNotRunning,
 } from "../../../../packages/tend/src/index"
 import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
@@ -111,6 +112,7 @@ import {
   type SaidReading,
   withStop,
   NO_STOP,
+  wireStatus,
   type ConversationKeptFacts,
   type HeardEvent,
   type KeptTurns,
@@ -178,7 +180,7 @@ import { CONVERSATION_START_BYTES, type MemoryAdmission, type StartedBy } from "
 import type { Clock, Timers } from "../runtime/timers"
 import type { LaunchEnvironment } from "../runtime/launch-environment"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, Skills, StoredSkills } from "../../../../packages/tend/src/index"
+import type { ConversationAgentInfoAnswer, LaunchSkills, MessageDelivery, SendWhen, Skills, StoredSkills } from "../../../../packages/tend/src/index"
 
 const LOCAL_MACHINE_ID = "local"
 const MAX_ATTACHMENTS_PER_PROMPT = 8
@@ -975,7 +977,7 @@ export type ConversationHost = {
     },
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
+  deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
@@ -1902,7 +1904,7 @@ export const createConversationHost = (options: {
     report(entry.scope, () => answerGatedAsk({
       judge: (call) => options.judgeCall(entry.sessionId, door, call),
       answer: (value) => request(entry, { kind: "respond", requestId: ask.requestId, answer: { kind: "choice", value }, ...(ask.detail === undefined ? {} : { detail: ask.detail }) }),
-      tell: (text) => speakInto(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue", BY_TEND).then(() => undefined),
+      tell: (text) => speakInto(entry.sessionId, text, entry.transport.deliveries.includes("steer") ? "steer" : "queue", "now", BY_TEND).then(() => undefined),
     }, gated), `[tend] the gate could not answer an ask in "${entry.sessionId}":`)
   }
 
@@ -3379,15 +3381,16 @@ export const createConversationHost = (options: {
     return { spoken }
   }
 
-  const deliverMail = (id: string, message: string, delivery: MessageDelivery): Promise<HandedMail> => speakInto(id, message, delivery, MAIL)
+  const deliverMail = (id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail> => speakInto(id, message, delivery, when, MAIL)
 
-  const speakInto = (id: string, message: string, delivery: MessageDelivery, voice: Voice): Promise<HandedMail> => {
+  const speakInto = (id: string, message: string, delivery: MessageDelivery, when: SendWhen, voice: Voice): Promise<HandedMail> => {
     const admitted = (): Running => {
       const entry = requireRunning(id)
       if (entry.handoff?.lifecycle === "sending") speakably(HANDOFF_UNCONFIRMED)
       if (switching.has(id)) {
         speakably("The conversation's program is being switched; wait for it to settle before sending mail.")
       }
+      if (when === "running" && wireStatus(entry.state) !== "running") throw new TurnNotRunning(id)
       return entry
     }
     const work = async (): Promise<HandedMail> => {

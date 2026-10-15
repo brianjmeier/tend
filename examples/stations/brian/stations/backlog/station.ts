@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, isRefOutOfReach, type ActionProps, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, isRefOutOfReach, isTurnNotRunning, type ActionProps, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type NoteStanding, type NoteWorld } from "./ticket-note"
+import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -246,7 +246,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     },
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
-    mail: async (to, body, requestId) => { await tend.sessions.send({ id: to.id, body, delivery: "steer", requestId }) },
+    mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then((): Mailing => "heard", (error: unknown): Mailing => {
+      if (isTurnNotRunning(error)) return "not-running"
+      throw error
+    }),
   })
   const notes = createNoteTaker()
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {

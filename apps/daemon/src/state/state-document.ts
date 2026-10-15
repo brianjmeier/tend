@@ -692,13 +692,18 @@ const decodeMessageRequestId = (value: unknown, where: string): string => {
   return requestId
 }
 
+const decodeMessageWhen = (value: unknown, where: string): "running" => {
+  if (value !== "running") refuse(`${where} must be "running"`)
+  return value
+}
+
 const decodeMessage = (value: unknown, where: string): SessionMessage => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
   expectKeys(
     record,
     ["id", "revision", "from", "body", "createdAt", "meta"],
-    ["to", "requestId", "expectedInputRevision", "advanceInputRevision"],
+    ["to", "requestId", "expectedInputRevision", "advanceInputRevision", "when"],
     where,
   )
   const revision = expectRevision(record.revision, `${where}.revision`)
@@ -724,6 +729,7 @@ const decodeMessage = (value: unknown, where: string): SessionMessage => {
         ? { advanceInputRevision: true as const }
         : refuse(`${where}.advanceInputRevision must be true`)
       : {}),
+    ...(Object.hasOwn(record, "when") ? { when: decodeMessageWhen(record.when, `${where}.when`) } : {}),
     meta: decodeMeta(record.meta, `${where}.meta`),
   }
 }

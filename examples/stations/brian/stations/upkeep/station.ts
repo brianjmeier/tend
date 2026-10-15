@@ -182,7 +182,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const told: string[] = []
     for (const session of sessions.filter((candidate) => !held.told.includes(candidate))) {
       try {
-        await tend.sessions.send({ id: session, body: words, delivery: "queue", requestId: `upkeep-told-${held.id}-${session}` })
+        await tend.sessions.send({ id: session, body: words, delivery: "queue", when: "now", requestId: `upkeep-told-${held.id}-${session}` })
         told.push(session)
       } catch (error) {
         console.error(`[upkeep] ${held.id}: could not tell ${session}:`, error)

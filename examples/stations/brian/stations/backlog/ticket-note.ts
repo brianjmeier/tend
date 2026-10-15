@@ -19,13 +19,15 @@ export type NoteStanding =
   | { kind: "held"; for: readonly string[] }
   | { kind: "pending"; why: string }
 
+export type Mailing = "heard" | "not-running"
+
 export type NoteWorld = {
   source: string
   holders: (ticket: string) => Promise<readonly SessionPeer[]>
   projectOf: (callsign: string) => Promise<string | null>
   read: (ticket: string) => Promise<Ticket>
   comment: (ticket: string, text: string) => Promise<string>
-  mail: (to: SessionPeer, body: string, requestId: string) => Promise<void>
+  mail: (to: SessionPeer, body: string, requestId: string) => Promise<Mailing>
 }
 
 const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
@@ -97,15 +99,21 @@ const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<
   return { id, note, source: world.source, ...(await holdersOf(world, note)), read }
 }
 
+const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: readonly SessionPeer[]): Promise<NoteStanding> => {
+  const mailings = []
+  for (const holder of to) mailings.push({ holder, mailing: await world.mail(holder, mailOf(note), id) })
+  const heard = mailings.filter((sent) => sent.mailing === "heard").map((sent) => sent.holder.callsign)
+  if (heard.length === 0) return { kind: "held", for: to.map((holder) => holder.callsign) }
+  return { kind: "answered", answer: { result: { outcome: "mailed", to: heard } } }
+}
+
 const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {
   switch (step.kind) {
     case "answer": return { kind: "answered", answer: { result: step.noted } }
     case "refuse": return { kind: "answered", answer: { refusal: step.why } }
     case "hold": return { kind: "held", for: step.for.map((holder) => holder.callsign) }
     case "retry": return { kind: "pending", why: step.why }
-    case "mail":
-      for (const holder of step.to) await world.mail(holder, mailOf(note), id)
-      return { kind: "answered", answer: { result: { outcome: "mailed", to: step.to.map((holder) => holder.callsign) } } }
+    case "mail": return mailedOf(world, id, note, step.to)
     case "comment":
       await world.comment(step.ticket.id, commentOf(id, note, await world.projectOf(note.from)))
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }

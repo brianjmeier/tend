@@ -175,7 +175,7 @@ export const createSupervisorMail = ({
 		for (const failed of owed) {
 			const body = `Worker delegation "${failed.goal}" (${failed.slot}) failed before it started: ${failed.launchFailure.message}. Failure claim ${failed.launchFailure.at}.`;
 			try {
-				await tend.sessions.send({ id: failed.supervisor, body, delivery: "queue", tags: ["launch-failure"], requestId: `launch-failure-${failed.slot}-${failed.launchFailure.at}` });
+				await tend.sessions.send({ id: failed.supervisor, body, delivery: "queue", when: "now", tags: ["launch-failure"], requestId: `launch-failure-${failed.slot}-${failed.launchFailure.at}` });
 				await roster.patch(failed.slot, (entry) =>
 					entry.launchFailure?.at === failed.launchFailure.at &&
 					entry.launchFailureMailedAt === undefined
@@ -212,7 +212,7 @@ export const createSupervisorMail = ({
 		for (const failed of owed) {
 			const body = `Worker "${failed.goal}" (${failed.slot}) could not leave: ${failed.leavingFailure.message}. Tend retries its archive on every pass and keeps its clone until it goes. Leaving claim ${failed.leavingFailure.at}.`;
 			try {
-				await tend.sessions.send({ id: failed.leaving.by.sessionId, body, delivery: "queue", tags: ["leaving-failure"], requestId: `leaving-failure-${failed.slot}-${failed.leavingFailure.at}` });
+				await tend.sessions.send({ id: failed.leaving.by.sessionId, body, delivery: "queue", when: "now", tags: ["leaving-failure"], requestId: `leaving-failure-${failed.slot}-${failed.leavingFailure.at}` });
 				await roster.patch(failed.slot, (entry) =>
 					entry.leavingFailure?.at === failed.leavingFailure.at &&
 					entry.leavingFailureMailedAt === undefined
@@ -402,7 +402,7 @@ export const createSupervisorMail = ({
 			);
 		}
 		try {
-			await tend.sessions.send({ id: claim.supervisor, body: completionMailBody(claim), delivery: "queue", tags: ["rest-notice"], requestId: `rest-notice-${claim.slot}-${claim.restNotifiedAt}` });
+			await tend.sessions.send({ id: claim.supervisor, body: completionMailBody(claim), delivery: "queue", when: "now", tags: ["rest-notice"], requestId: `rest-notice-${claim.slot}-${claim.restNotifiedAt}` });
 		} catch (error) {
 			return { slot: claim.slot, message: await withClaimRolledBack(claim, messageOf(error)) };
 		}

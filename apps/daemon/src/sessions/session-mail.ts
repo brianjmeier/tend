@@ -27,7 +27,7 @@ import type {
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE, TurnNotRunning } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
@@ -124,6 +124,9 @@ const findArchived = (
 ): SessionRecord | undefined =>
   document.archived.find((entry) => entry.session.id === id)?.session
 
+export const isTurnRunning = (session: SessionRecord): boolean =>
+  session.alive && session.run?.kind === "conversation" && session.run.summary.status === "running"
+
 const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
   messages: [],
   nextRevision: afterRevision,
@@ -154,6 +157,7 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
   ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
+  ...(message.when === undefined ? {} : { when: message.when }),
   meta: copyMeta(message.meta),
 })
 
@@ -371,6 +375,7 @@ export const createSessionMail = (options: {
       )
     }
     const delivery = decoded.delivery as SessionSendInput["delivery"]
+    const when = decoded.when as SessionSendInput["when"]
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
       id: stableMessageId(id, author, requestId),
@@ -383,6 +388,7 @@ export const createSessionMail = (options: {
       ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }
         : {}),
+      ...(when === "running" ? { when } : {}),
       meta: {
         delivery,
         ...(via === undefined ? {} : { via }),
@@ -421,6 +427,7 @@ export const createSessionMail = (options: {
       if (message.expectedInputRevision !== undefined && message.expectedInputRevision !== current) {
         speakably(`The session "${id}" input revision changed; expected ${message.expectedInputRevision}, current ${current}.`)
       }
+      if (message.when === "running" && !isTurnRunning(session)) throw new TurnNotRunning(id)
       const entersSession = message.to === undefined
       if (entersSession && current >= Number.MAX_SAFE_INTEGER) {
         speakably(`The session "${id}" input revision cannot advance further.`)

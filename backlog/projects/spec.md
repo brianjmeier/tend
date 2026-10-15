@@ -192,7 +192,9 @@ note waits for it, held in Backlog's pending request, until it runs again.
 Ruling 2026-10-15: mail to a session that is not running starts a turn, so
 Backlog sends nothing until a holder is running. A session compacting is
 not running: compaction an idle lane does on its own ends with no turn, and
-mail handed to it then would start one.
+mail handed to it then would start one. Backlog's steer names `when: "running"`, so
+the daemon refuses it, writing nothing, if the holder's turn ended after
+Backlog looked; the note is then held for it.
 
 ## 4. The project desk (Backlog)
 

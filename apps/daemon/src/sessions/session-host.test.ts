@@ -532,7 +532,7 @@ test("prepared mail binds the successful reevaluation snapshot and its own recon
   expect(calls).toBe(2)
   expect(mailCalls).toBe(2)
   expect(admission.assertBaseLive).not.toThrow()
-  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Fresh base mail", delivery: "queue" },
+  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Fresh base mail", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
   expect(sessionsOf(writer, "workers").find(session => session.id === recipient.id)!.mail!.messages).toHaveLength(1)
   expect(admission.assertBaseLive).toThrow("mail authority changed")
@@ -989,7 +989,7 @@ test("prepared base mail is fenced at the mailbox commit when the policy snapsho
     ...station, sessions: station.sessions.map(current => current.id === sender.id
       ? { ...current, refs: [{ kind: "restricted", id: "role" }] } : current),
   })) }))
-  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Stale base send", delivery: "queue" },
+  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Stale base send", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
   expect(admission.assertIdentityLive).not.toThrow()
@@ -1007,7 +1007,7 @@ test("base mail receipts include later grant changes but start after their own d
   expect(admission.assertBaseLive).not.toThrow()
   await host.verbsFor("workers").mintGrant!({ sessionId: sender.id, for: "user", resources: [recipient.id],
     operations: ["actions.workers.answer"], epoch: "new-reviewed-scope", review: "issuer" })
-  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Cannot skip the new review boundary", delivery: "queue" },
+  await expect(host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Cannot skip the new review boundary", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
   expect(admission.assertIdentityLive).not.toThrow()
@@ -1022,7 +1022,7 @@ test("another session's grant change leaves a sender's prepared base mail admitt
   const admission = await host.prepareAgentMail(sender.id, "workers")
   await host.verbsFor("workers").mintGrant!({ sessionId: neighbour.id, for: "user", resources: [recipient.id],
     operations: ["actions.workers.answer"], epoch: "neighbour-scope" })
-  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Unmoved by the neighbour", delivery: "queue" },
+  await host.mail.send({ requestId: nextKey(), id: recipient.id, body: "Unmoved by the neighbour", delivery: "queue", when: "now" },
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail!.messages).toHaveLength(1)
 })

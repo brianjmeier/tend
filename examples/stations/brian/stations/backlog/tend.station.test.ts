@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import { RefOutOfReach, type ActionProps, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
+import { RefOutOfReach, TurnNotRunning, type ActionProps, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -117,6 +117,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const mail: { id: string; body: string; delivery?: string }[] = []
   const elsewhere: SessionPeer[] = []
   let peersFailure: Error | null = null
+  let beforeSend: (() => unknown) | null = null
   const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
   const pointsAtBacklog = (refs: readonly SessionRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === "backlog")
   const peers = async (ref: SessionPeerRef) => {
@@ -132,8 +133,13 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     requests: requests.handle("backlog"),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string }) => {
-        if (!elsewhere.some((peer) => peer.id === input.id)) kit.get(input.id)
+      send: async (input: { id: string; body: string; when: "now" | "running" }) => {
+        const hook = beforeSend
+        beforeSend = null
+        await hook?.()
+        const peer = elsewhere.find((candidate) => candidate.id === input.id)
+        const isRunning = peer === undefined ? kit.get(input.id).alive && kit.get(input.id).glance.status === "running" : peer.glance?.status === "running"
+        if (input.when === "running" && !isRunning) throw new TurnNotRunning(input.id)
         mail.push(input)
         return { delivery: "steer" }
       },
@@ -174,6 +180,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     failPeers: (failure: Error | null) => { peersFailure = failure },
     failReads: (failure: Error | null) => { readFailure = failure },
     onNextRead: (hook: () => unknown) => { duringRead = hook },
+    onNextSend: (hook: () => unknown) => { beforeSend = hook },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
       const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
@@ -1396,6 +1403,29 @@ test("a holder that stops running while Backlog reads the ticket is not mailed: 
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-builder"] })
   expect(f.mail).toEqual([])
   expect(commentBodies(f)).toEqual([])
+})
+
+test("a holder whose turn ends after Backlog last looked is not woken: the daemon refuses the send, nothing is written, and the note is held for it", async () => {
+  const f = await fixture()
+  const builder = (status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-builder", "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.elsewhere.push(builder("running"))
+  f.onNextSend(() => { f.elsewhere.splice(0, 1, builder("idle")) })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-builder"] })
+  expect(f.mail).toEqual([])
+  expect(commentBodies(f)).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+  f.elsewhere.splice(0, 1, builder("running"))
+  await f.loop()
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-builder", delivery: "steer", when: "running" })])
+})
+
+test("of two working holders, one whose turn ends before its send is not mailed; the other hears the note, and the note is settled with it alone", async () => {
+  const f = await fixture()
+  const holder = (id: string, status: "running" | "idle"): SessionPeer => ({ ...workerOn(id, "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.elsewhere.push(holder("w-builder", "running"), holder("w-reviewer", "running"))
+  f.onNextSend(() => { f.elsewhere.splice(0, 1, holder("w-builder", "idle")) })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-reviewer"] })
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-reviewer"])
 })
 
 test("a note a pass takes up while the sender's call still works on it is said once", async () => {

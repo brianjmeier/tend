@@ -34,9 +34,9 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const stranger = await expectOk(world, "sessions.spawn", { stationId: "answerer", displayName: "Elsewhere", launch })
     const tokenOf = (id: string) => sessionById(world, id).token
 
-    await expectOk(world, "sessions.send", { id: spec.id, body: "THE-2 assumes the old schema", delivery: "steer" }, tokenOf(builder.id))
-    await expectOk(world, "sessions.send", { id: builder.id, body: "revised, thanks", delivery: "queue" }, tokenOf(spec.id))
-    await expectOk(world, "sessions.send", { id: spec.id, body: "not on the project", delivery: "queue" }, tokenOf(stranger.id))
+    await expectOk(world, "sessions.send", { id: spec.id, body: "THE-2 assumes the old schema", delivery: "steer", when: "now" }, tokenOf(builder.id))
+    await expectOk(world, "sessions.send", { id: builder.id, body: "revised, thanks", delivery: "queue", when: "now" }, tokenOf(spec.id))
+    await expectOk(world, "sessions.send", { id: spec.id, body: "not on the project", delivery: "queue", when: "now" }, tokenOf(stranger.id))
 
     const ask = { ref: { kind: "project", id: "p-thread" }, before: null, limit: 32 }
     const thread = await expectOk(world, "sessions.mailAmong", ask, tokenOf(spec.id))

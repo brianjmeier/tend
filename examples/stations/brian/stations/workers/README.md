@@ -309,7 +309,7 @@ branch, machine and no grouping are unchanged.
 ## Messages between sessions: sessions.send, the delivery chosen every time
 
 Every message between sessions is the daemon's `sessions.send { id, body,
-delivery, requestId }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker
+delivery, when, requestId }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker
 reaches any session on its daemon without a grant, and there is no Workers verb
 to remember. `requestId` is the send's idempotency key: required, a fresh one
 per message, and a repeat under it is the same send, a no-op. `delivery` is
@@ -322,6 +322,10 @@ required and has no default:
   through its program's steering mode. A program that cannot be steered
   hears it queued, and the answer says so. Only to stop or redirect work in
   flight.
+
+`when` is required too: `"now"` sends whatever the recipient is doing;
+`"running"` sends only into a turn already running, and is refused, writing
+nothing, when the recipient is between turns, so it never starts one.
 
 The daemon signs mail with its sender — the Worker, even through one of
 Workers' actions — so a background Worker's report is any mail its own

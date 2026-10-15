@@ -1072,7 +1072,7 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Mail stays", program: fakeProgram, prompt: { message: "ask me", voice: PERSON } })
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     await host.prompt(id, { recall: "mine typed", message: "mine", delivery: "queue" }, PERSON)
-    await host.deliverMail(id, "from an agent", "queue")
+    await host.deliverMail(id, "from an agent", "queue", "now")
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: "mine typed", attachments: [] }] })
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "from an agent" }])
     await expect(host.withdraw(id, "from an agent")).rejects.toThrow(/only your own/i)
@@ -1087,7 +1087,7 @@ describe("the conversation host", () => {
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "confirmation")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green.`
     await host.prompt(id, { recall: null, message: "mine", delivery: "steer" }, PERSON)
-    await host.deliverMail(id, framed, "steer")
+    await host.deliverMail(id, framed, "steer", "now")
     await until(() => host.transcript(id)?.queue.length === 2 ? true : undefined, "the program's queue")
     expect(await host.withdraw(id, null)).toEqual({ withdrawn: [{ message: "mine", recall: null, attachments: [] }] })
     await until(() => host.transcript(id)?.queue.map(row => row.message).join() === framed ? true : undefined, "the mail still queued")
@@ -1442,7 +1442,7 @@ describe("the conversation host", () => {
       await entered.promise
       const message = `human ${kind} during refresh`
       const input = kind === "mail"
-        ? sessions.mail.send({ requestId: nextKey(), id, body: message, delivery: "queue" }, { kind: "user" })
+        ? sessions.mail.send({ requestId: nextKey(), id, body: message, delivery: "queue", when: "now" }, { kind: "user" })
         : sessions.userVerbs().prompt({ id, message, delivery: "queue", recall: null })
       void input.catch(() => {})
       await until(() => (recordOf(writer, id)?.inputRevision ?? 0) > (before.inputRevision ?? 0) + (when === "after" ? 1 : 0) ? true : undefined, "the input admission")
@@ -2190,7 +2190,7 @@ describe("the conversation host", () => {
     const { host, writer, prompted } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Heard", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
-    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue"), "review the PR")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue", "now"), "review the PR")
     expect(prompted).toEqual([])
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Fix the flaky test", recall: "Fix the flaky test" }, PERSON), "You said: Fix the flaky test")
     expect(prompted).toEqual([{ sessionId: id, words: "Fix the flaky test" }])
@@ -2207,7 +2207,7 @@ describe("the conversation host", () => {
     const stampClock = testClock({ startsAt: 1_700_000_000_000 })
     const { host, writer } = await world({ hostTimers: stampClock.timers, hostClock: stampClock })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Mailed", program: fakeProgram })
-    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue"), "review the PR")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue", "now"), "review the PR")
     expect(recordOf(writer, id)?.lastPromptAt).toBeUndefined()
     expect(host.transcript(id)?.sent).toEqual([])
     const mailRow = host.transcript(id)!.items.find(row => row.item.role === "user")
@@ -2222,7 +2222,7 @@ describe("the conversation host", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     const framed = `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom station workers · message 4\nPR #12 is green.`
-    await host.deliverMail(id, framed, "queue")
+    await host.deliverMail(id, framed, "queue", "now")
     expect(host.transcript(id)?.queue).toEqual([{
       delivery: "queue",
       message: framed,
@@ -2317,10 +2317,10 @@ describe("the conversation host", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Switched reviewer", program: fakeProgram })
     await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "typed before", recall: "typed before" }, PERSON), "You said: typed before")
     await host.switchProgram(id, { ...fakeAgent({ executable: process.execPath }), id: "fake-b" })
-    await settledTurn(host, writer, id, () => host.deliverMail(id, "review the PR", "queue"), "review the PR")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, "review the PR", "queue", "now"), "review the PR")
     const heard = host.transcript(id)!.items.map(row => textOfItem(row.item)).join("\n")
     expect(heard).toContain("typed before")
-    await settledTurn(host, writer, id, () => host.deliverMail(id, "and the second brief", "queue"), "You said: and the second brief")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, "and the second brief", "queue", "now"), "You said: and the second brief")
     await host.rest(id, "person")
   })
 
@@ -3255,11 +3255,11 @@ describe("the conversation host", () => {
   test("mail lands as a turn when the agent has settled, and through the program's own queue mid-turn", async () => {
     const { host } = await world()
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Mailbox", program: fakeProgram })
-    await host.deliverMail(id, "a settled word", "queue")
+    await host.deliverMail(id, "a settled word", "queue", "now")
     await until(() => said(host, id).includes("You said: a settled word") ? true : undefined, "mail as a turn")
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
-    await host.deliverMail(id, "a word mid-turn", "queue")
+    await host.deliverMail(id, "a word mid-turn", "queue", "now")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "a word mid-turn" }])
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: a word mid-turn") ? true : undefined, "the queued mail's turn")
@@ -3271,10 +3271,27 @@ describe("the conversation host", () => {
     expect(host.canSteer(id)).toBe(true)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the blocking ask")
-    await host.deliverMail(id, "change course", "steer")
+    await host.deliverMail(id, "change course", "steer", "now")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "steer", message: "change course" }])
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "choice", value: "yes" })
     await until(() => said(host, id).includes("You said: change course") ? true : undefined, "the steered mail's turn")
+  })
+
+  test("mail that may reach only a running turn is refused between turns, writing nothing to the program, and steered in once a turn runs", async () => {
+    const child = controlledPiChild()
+    const { host } = await world({ spawnProcess: () => child.process as never })
+    const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Only while running", program: fakeProgram })
+    const carriesNote = () => child.written.filter(frame => String(frame.message ?? "").includes("a note"))
+
+    await expect(host.deliverMail(id, "a note", "steer", "running")).rejects.toMatchObject({ code: "turn-not-running", sessionId: id })
+    expect(carriesNote()).toEqual([])
+    expect(host.transcript(id)?.queue).toEqual([])
+
+    child.speak({ type: "agent_start" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the running turn")
+    await host.deliverMail(id, "a note", "steer", "running")
+
+    await until(() => carriesNote().length === 1 ? true : undefined, "the steered note")
   })
 
   test("a fork whose source moves before its record commits refuses and leaves only the moved source", async () => {
@@ -3387,7 +3404,7 @@ describe("the second program through the same host", () => {
 
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me again" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the second ask")
-    await host.deliverMail(id, "mail for later", "queue")
+    await host.deliverMail(id, "mail for later", "queue", "now")
     await until(() => host.transcript(id)?.queue.length ? true : undefined, "the queue on the snapshot")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "mail for later" }])
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "cancelled" })
@@ -3419,7 +3436,7 @@ describe("the second program through the same host", () => {
     expect(host.canSteer(id)).toBe(false)
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
-    await host.deliverMail(id, "steer that falls back", "steer")
+    await host.deliverMail(id, "steer that falls back", "steer", "now")
     await until(() => host.transcript(id)?.queue.length ? true : undefined, "the queue on the snapshot")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "steer that falls back" }])
     await host.respond(id, host.transcript(id)!.pendingRequests[0]!.requestId, { kind: "cancelled" })
@@ -3433,7 +3450,7 @@ describe("the second program through the same host", () => {
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me now" }, PERSON)
     const ask = await until(() => host.transcript(id)?.pendingRequests[0], "the permission ask")
     await host.prompt(id, { delivery: "queue", recall: null, message: "first held" }, PERSON)
-    await host.deliverMail(id, "second held", "steer")
+    await host.deliverMail(id, "second held", "steer", "now")
     await host.prompt(id, { delivery: "steer", recall: null, message: "third held" }, PERSON)
     expect(host.transcript(id)?.queue).toEqual([
       { delivery: "queue", message: "first held" },
@@ -8799,7 +8816,7 @@ test("a switch refuses a running or waiting conversation without cancelling anyt
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the initial settle")
     const compact = host.configure(id, { setting: "compact", value: null })
     await until(() => host.transcript(id)?.busy === "compacting" ? true : undefined, "the busy word")
-    const { spoken } = await host.deliverMail(id, "queued mail", "queue")
+    const { spoken } = await host.deliverMail(id, "queued mail", "queue", "now")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "queued mail" }])
     expect(said(host, id)).not.toContain("You said: queued mail")
     await compact
@@ -9318,7 +9335,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Queued mail", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: "ask me first" }, PERSON)
     const request = await until(() => host.transcript(id)?.pendingRequests[0], "the held turn")
-    await host.deliverMail(id, "mail that waits", "queue")
+    await host.deliverMail(id, "mail that waits", "queue", "now")
     await host.respond(id, request.requestId, { kind: "choice", value: "yes" })
     const replayed = await until(() => host.transcript(id)?.pendingRequests.find(ask => ask.requestId !== request.requestId), "the failed prompt asking again on fake-b")
     await host.respond(id, replayed.requestId, { kind: "choice", value: "permit" })
@@ -9355,7 +9372,7 @@ describe("a usage limit", () => {
     const refused = `sleep, ${CUE}`
     await host.prompt(id, { delivery: "queue", recall: null, message: refused }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn the limit refuses")
-    await host.deliverMail(id, "a word from a peer", "queue")
+    await host.deliverMail(id, "a word from a peer", "queue", "now")
     expect(host.transcript(id)?.queue).toEqual([{ delivery: "queue", message: "a word from a peer" }])
     await host.abort(id, "person")
     const lines = await sessionLinesOf(writer, id, "fake-b", 4)
@@ -9548,7 +9565,7 @@ describe("a usage limit", () => {
     const { id } = await spawnSettled(host, writer, { keepAlive: false, displayName: "Moving", program: source }, "first attempt")
     await host.prompt(id, { delivery: "queue", recall: null, message: CUE }, PERSON)
     await until(() => isRunning ? true : undefined, "the strategy under way")
-    const handed = await host.deliverMail(id, "mail during the move", "queue")
+    const handed = await host.deliverMail(id, "mail during the move", "queue", "now")
     expect(host.transcript(id)?.queue.map(entry => entry.message)).toEqual(["mail during the move"])
     await settledTurn(host, writer, id, async () => { released.resolve(); await handed.spoken }, "You said: mail during the move")
     await host.rest(id, "person")
@@ -10271,7 +10288,7 @@ describe("mail held behind a turn is never lost", () => {
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "person", displayName: "Supervisor", program })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
-    await sessions.mail.send({ requestId: nextKey(), id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
+    await sessions.mail.send({ requestId: nextKey(), id, body: "your lane failed", delivery: "queue", when: "now" }, { kind: "user" })
     await until(() => host.transcript(id)?.queue.length === 1 ? true : undefined, "the held mail")
     return { host, writer, sessions, id }
   }
@@ -10367,7 +10384,7 @@ describe("a conversation waits for its machine's memory", () => {
     const { host, writer } = await world({ memory: machine.memory })
     const { id } = await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Mail", program: fakeProgram })
     await until(() => runOf(writer, id).summary.waitingForMemory !== undefined ? true : undefined, "the conversation waiting for memory")
-    const mail = host.deliverMail(id, "the brief", "queue")
+    const mail = host.deliverMail(id, "the brief", "queue", "now")
     await machine.frees()
     await mail
     await until(() => said(host, id).includes("You said: the brief") ? true : undefined, "the mail after memory freed")
@@ -10478,7 +10495,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
         const { id } = await host.spawnInto("workers", { keepAlive: false, by: "automatic", displayName: "Mailed", program: fakeProgram })
         await host.rest(id, "tend")
         await host.revive(id, { by: "automatic", then: "continue", program: fakeProgram })
-        await (await host.deliverMail(id, "from session called-lead: sleep", "queue")).spoken
+        await (await host.deliverMail(id, "from session called-lead: sleep", "queue", "now")).spoken
         return id
       },
     },

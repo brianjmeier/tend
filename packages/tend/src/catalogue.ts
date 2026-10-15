@@ -10,7 +10,7 @@ import {
   BOARD_MAX_COMMENTS,
 } from "../../boards/src/board-comments"
 import { decodeToolInput, type ToolJsonSchema } from "./action-schema"
-import type { MessageDelivery, StationChangeMessage, Tend } from "./handle"
+import type { MessageDelivery, SendWhen, StationChangeMessage, Tend } from "./handle"
 import { CARRY_SLOT, wellFormedName } from "./refusals"
 
 type MethodName<Value, Prefix extends string = ""> = {
@@ -273,6 +273,8 @@ export const MAIL_MAX_PAGE = 32
 
 export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
 
+export const SEND_WHENS = ["now", "running"] as const satisfies readonly SendWhen[]
+
 const requestIdToolSchema = {
   type: "string",
   minLength: 1,
@@ -517,11 +519,11 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.send",
     kind: "verb",
     description:
-      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. delivery is required: \"queue\" waits for a recipient mid-turn to finish; \"steer\" speaks into its running turn now, through its program's steering mode — a settled or resting recipient takes either as its next turn. ANSWERS {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered; read it. Once committed, the daemon delivers the message itself: a running agent hears it at the end of its turn (or now, steered), a settled one takes it as its next turn, and a resting recipient is revived. What you send is stamped with who you are and, when you send through a station action, which one, with the tags that station declares — never write headers or labels into the body. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit. requestId is required: your own idempotency key for this send (a fresh one per message); the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. Ordinary human conversation uses sessions.prompt.",
+      "Send a durable coordination message to any session on this daemon, named by its id or its callsign. delivery is required: \"queue\" waits for a recipient mid-turn to finish; \"steer\" speaks into its running turn now, through its program's steering mode — a settled or resting recipient takes either as its next turn. when is required: \"now\" sends whatever the recipient is doing; \"running\" sends only into a turn already running and is refused, writing nothing, when the recipient is idle, waiting, compacting or resting, so it never starts a turn. ANSWERS {delivery}: the delivery the recipient's program offers — \"queue\" when a steer was asked of a program that cannot be steered; read it. Once committed, the daemon delivers the message itself: a running agent hears it at the end of its turn (or now, steered), a settled one takes it as its next turn, and a resting recipient is revived. What you send is stamped with who you are and, when you send through a station action, which one, with the tags that station declares — never write headers or labels into the body. Every newly committed session-directed message advances inputRevision; a message addressed to the user does not. expectedInputRevision checks that counter at commit. requestId is required: your own idempotency key for this send (a fresh one per message); the same requestId with the same words is the same send, a no-op that answers as the first did, so retry an uncertain send under its key. Ordinary human conversation uses sessions.prompt.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "body", "delivery", "requestId"],
+      required: ["id", "body", "delivery", "when", "requestId"],
       properties: {
         id: nonEmptyStringToolSchema,
         body: nonEmptyStringToolSchema,
@@ -530,6 +532,7 @@ export const TEND_TOOL_DEFINITIONS = [
         expectedInputRevision: { type: "number" },
         advanceInputRevision: { type: "boolean" },
         delivery: { type: "string", enum: [...MESSAGE_DELIVERIES] },
+        when: { type: "string", enum: [...SEND_WHENS] },
         tags: { type: "array", items: { type: "string" } },
       },
     },

@@ -115,12 +115,12 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await expectOk(
         world,
         "sessions.send",
-        { id: supervisor.sessionId, delivery: "queue", body: report },
+        { id: supervisor.sessionId, delivery: "queue", when: "now", body: report },
         sessionById(world, lane.sessionId).token,
       )
       await expectOk(world, "sessions.send", {
         id: lane.sessionId,
-        delivery: "queue", body: "stop",
+        delivery: "queue", when: "now", body: "stop",
       })
       await observeRest(world, "returning", lane.sessionId)
 
@@ -148,7 +148,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       await expectOk(world, "sessions.send", {
         id: lane.sessionId,
-        delivery: "queue", body: "stop",
+        delivery: "queue", when: "now", body: "stop",
       })
       await observeRest(world, "returning", lane.sessionId, 2)
       await expectOk(world, "actions.workers.inspect", {

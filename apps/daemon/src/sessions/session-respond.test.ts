@@ -71,7 +71,7 @@ test("a dialog answer advances input revision before crossing the program bounda
     respond: async () => {
       observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
       await expect(host.mail.send({ requestId: nextKey(),
-        id: "sess-conversation", delivery: "queue", body: "stale fallback", expectedInputRevision: 0,
+        id: "sess-conversation", delivery: "queue", when: "now", body: "stale fallback", expectedInputRevision: 0,
       }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
     },
   } as unknown as ConversationCustody)

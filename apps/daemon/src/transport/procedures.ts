@@ -55,6 +55,7 @@ import {
   type StationSourceReceipt,
   type Launch,
   type MessageDelivery,
+  type SendWhen,
   type SessionRef,
   type SessionPeerRef,
   type SessionMailAmongInput,
@@ -503,6 +504,7 @@ export const buildProcedures = (options: {
         ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
         ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
         delivery: body.delivery as MessageDelivery,
+        when: body.when as SendWhen,
         ...(body.tags === undefined ? {} : { tags: body.tags as string[] }),
       },
       execution?.caller?.kind === "agent"

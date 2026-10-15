@@ -192,7 +192,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   holders once one runs on its own, and turns it into the comment once they
   are all archived. Mail to a session that is not running would start a turn,
   so a held note is never sent early and nothing is woken; Linear is not read
-  while the note is held. Otherwise it is a comment on the ticket signed with
+  while the note is held. The steer is sent `when: "running"`: a holder whose
+  turn ended after Backlog last looked refuses it (`turn-not-running`) with
+  nothing written, and the note is held for it; if another holder heard it,
+  it settles `mailed` with those alone. Otherwise it is a comment on the ticket signed with
   the sender's callsign and the project the sender wears (found among the
   peers of each project ref, which point at Backlog), settled `commented`; a
   ticket the source cannot read is refused with the source's reason. Nothing

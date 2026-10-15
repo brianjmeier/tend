@@ -454,7 +454,7 @@ export const settingLabelOf = (program: ProgramDescription, id: string): string 
 }
 
 
-const wireStatus = (state: ConversationState): ConversationStatus => {
+export const wireStatus = (state: ConversationState): ConversationStatus => {
   if (state.status === "exited") return "exited"
   if (state.pendingRequests.length > 0) return "waiting"
   if (state.busy !== null) return "compacting"

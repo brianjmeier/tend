@@ -98,11 +98,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: alpha.sessionId,
-        delivery: "queue", body: `peer:${beta.sessionId}`,
+        delivery: "queue", when: "now", body: `peer:${beta.sessionId}`,
       })
       await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: beta.sessionId,
-        delivery: "queue", body: `peer:${alpha.sessionId}`,
+        delivery: "queue", when: "now", body: `peer:${alpha.sessionId}`,
       })
 
       const trespass = await waitForAgent(world, "alpha", "trespass")
@@ -129,7 +129,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await Bun.sleep(400)
       await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: alpha.sessionId,
-        delivery: "queue", body: "the report landed",
+        delivery: "queue", when: "now", body: "the report landed",
       })
       const woken = await waitForAgent(world, "alpha", "woken")
       expect(woken.answer).toEqual({ kind: "message", revision: 3 })

@@ -62,6 +62,7 @@ import {
 import type {
   SpawnLink,
   MessageDelivery,
+  SendWhen,
   AgentChoice,
   AgentOverride,
   AgentProgram,
@@ -463,7 +464,7 @@ export type ConversationCustody = {
     },
     voice: PromptVoice,
   ): Promise<ConversationPromptAnswer>
-  deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
+  deliverMail(id: string, message: string, delivery: MessageDelivery, when: SendWhen): Promise<HandedMail>
   canSteer(id: string): boolean
   draft(id: string, draft: string): Promise<void>
   fork(id: string, cursor: string, options?: ProgramAtHand): Promise<ConversationForkAnswer>
@@ -688,7 +689,7 @@ export const createSessionHost = (options: {
     port: {
       isReadyFor: (session) => session.run?.kind !== "conversation" || conversationCustody !== undefined,
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
-      deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
+      deliverMail: (id, message, delivery, when) => conversationsOr().deliverMail(id, message, delivery, when),
     },
   })
   drainMail = () => mail.drain()
@@ -1153,7 +1154,7 @@ export const createSessionHost = (options: {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
     },
     tell: async (checker, sessionId, text) => {
-      await mail.send({ id: sessionId, body: text, delivery: "queue", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
+      await mail.send({ id: sessionId, body: text, delivery: "queue", when: "now", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
     },
     report: (message, error) => { report(message, messageOf(error)) },
     clock: options.clock,
@@ -1260,7 +1261,7 @@ export const createSessionHost = (options: {
   const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
     const decoded = decodeTendToolInput("permissions.allowOnce", input)
     const check = gate.allowOnce(decoded.checkId as string)
-    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue", requestId: `allow-once-${check.id}` }, { kind: "user" })
+    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue", when: "now", requestId: `allow-once-${check.id}` }, { kind: "user" })
     return { ...check }
   }
 

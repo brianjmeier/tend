@@ -25,6 +25,7 @@ import type {
   MessageAuthor,
   MessageDelivery,
   RelayedSpeaker,
+  SendWhen,
   MessageTag,
   ReviveThen,
   SessionSendAnswer,
@@ -39,6 +40,7 @@ import type {
   UploadedFile,
 } from "./index"
 import { IdentityRevisionMoved } from "./identity-revision"
+import { TurnNotRunning } from "./turn-running"
 import { modelValueOf } from "./agent-model"
 import {
   askedBy,
@@ -90,7 +92,7 @@ export type TestConversation = {
     | { message: string; recall: null }
     | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
   )[]
-  sends: { body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
+  sends: { body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -134,13 +136,15 @@ export type ConversationTestKit = {
     /** Replaces the lane's unsent composer words. */
     draft(input: { id: string; draft: string }): Promise<void>
     /** The daemon's mail: recorded on the lane, and a resting one is
-     *  revived to hear it, exactly as `revive` would. Delivery is named
-     *  every time, as the daemon requires; the answer is the delivery
-     *  asked, since the fake program steers. */
-    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+     *  revived to hear it, exactly as `revive` would. Delivery and when are
+     *  named every time, as the daemon requires; `when: "running"` to a lane
+     *  whose turn is not running is refused with `TurnNotRunning` and
+     *  records nothing. The answer is the delivery asked, since the fake
+     *  program steers. */
+    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's relay: recorded on the lane as a send, with whose words
      *  they are beside it. */
-    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
+    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; when: SendWhen; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
      *  one refused; `expectedInputRevision` refuses a moved revision. Answers
      *  what the daemon answers: a turn starts, or the words already went. */
@@ -236,8 +240,12 @@ export const conversationTestKit = (): ConversationTestKit => {
     if ((message as { delivery?: unknown }).delivery === undefined) {
       speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
     }
+    if ((message as { when?: unknown }).when === undefined) {
+      speakably('sessions.send needs when: "now" or "running"; there is no default.')
+    }
     const lane = get(id)
     if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
+    if (message.when === "running" && !(lane.alive && lane.glance.status === "running")) throw new TurnNotRunning(id)
     lane.sends.push(message)
     if (message.to === undefined) lane.inputRevision += 1
     reviveLane(lane, "continue")

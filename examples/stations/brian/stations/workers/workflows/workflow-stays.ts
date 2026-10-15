@@ -52,7 +52,7 @@ export const workflowStays = <Region, Card>({ home, records, roster, now, drawin
 			const record = withNode(changed, node.id, (current) => entered(current, session, now()));
 			return { record, result: record };
 		});
-		if (moved !== null) await tend.sessions.send({ id: session, body: brief, delivery: "queue", tags: ["brief"], requestId: `brief-${node.id}-${session}-${now()}` });
+		if (moved !== null) await tend.sessions.send({ id: session, body: brief, delivery: "queue", when: "now", tags: ["brief"], requestId: `brief-${node.id}-${session}-${now()}` });
 		return moved;
 	};
 
