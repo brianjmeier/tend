@@ -56,6 +56,13 @@ describe("tend hook claude-code", () => {
     expect(JSON.parse(out.join(""))).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } })
   })
 
+  test("a call still waiting on the checker is held back from Claude Code with the gate's pending words", async () => {
+    const text = "PERMISSION_PENDING\nCall: Bash bun run release\n\nThe checker has not answered yet, so this call did not run."
+    const { io, out } = world({ answer: async () => Response.json({ verdict: "pending", reason: "The checker has not answered yet.", text }) })
+    expect(await runTendHook(["claude-code"], io)).toBe(0)
+    expect(JSON.parse(out.join(""))).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } })
+  })
+
   test("anything that keeps the gate from answering blocks the call, never lets it through", async () => {
     const down = world({ answer: async () => { throw Object.assign(new Error("connect ENOENT /tmp/tend.sock"), { code: "ENOENT" }) } })
     expect(await runTendHook(["claude-code"], down.io)).toBe(2)

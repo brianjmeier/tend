@@ -28,7 +28,7 @@ MCP, Tend actions — by rules he can tweak.
    nothing about policy. It counts refusals per turn (a repeat of a refused call
    is refused without asking; `warnAfter` adds a warning; `stopAfter` stops the
    turn, reset when a turn begins), keeps unavailable apart from refused (never
-   counted), bounds a check at 45 seconds — its wait in the session's queue included, so the agent hears it inside the 60 seconds its tool call waits (amended 2026-10-14) — holds Allow once, and keeps a
+   counted), bounds the agent's wait at 45 seconds — its wait in the session's queue included, so the agent hears an answer inside the 60 seconds its tool call waits (amended 2026-10-14) — holds Allow once, and keeps a
    500-entry journal (`permissions.checks`). The session host owns it.
 
 2. **Configuration is the agent policy's**, durable and fanned out like the
@@ -71,7 +71,8 @@ MCP, Tend actions — by rules he can tweak.
 
 5. **Words to the agent** follow Pi's: `PERMISSION_DENIED` with the call and
    the reason; `PERMISSION_BLOCK` when the turn stops; and
-   `PERMISSION_CHECKER_UNAVAILABLE`, which is not a decision about the call.
+   `PERMISSION_CHECKER_UNAVAILABLE`, which is not a decision about the call;
+   `PERMISSION_PENDING` while a verdict is still coming (amendment below).
    A program that drops a refusal's reason (Codex, OpenCode) is told the words
    in its turn.
 
@@ -112,3 +113,30 @@ and a `tend` key Pi ignores holds the other kinds. Then:
 - A session launched gated stays gated: once its door is dropped or the
   checker leaves the daemon, its calls are refused as unavailable until it is
   revived under its program's own permissions.
+
+## Amendment 2026-10-15: reads skip the checker; a late verdict still counts
+
+On 2026-10-15 the PRs lead's `actions.prs.overview` reached the reviewer, a
+cold reviewer took 43 seconds, and its allow arrived 200 ms after Safety's
+40-second deadline: the lead heard `PERMISSION_CHECKER_UNAVAILABLE` and stopped.
+Forty seconds earlier the same deadline had fired while the reviewer was still
+starting, a rejection nobody awaited, and the daemon exited on it.
+
+- **Reads are decided in code.** Every action declares `effect: "read" |
+  "write" | "outside" | "deletes"` (required; `defineStation` refuses an action
+  without one). An agent's call to a `"read"` action is admitted on its grant
+  alone: `admitGrantedCall` never asks the gate, nothing is journalled, and
+  `ctx.checked` is null. Every other effect, and every SDK tool, is judged as
+  before.
+- **A check outlives the agent's wait.** The gate still answers within 45
+  seconds. A checker still deciding then yields `PERMISSION_PENDING` — not a
+  refusal, not counted, not "the checker is down" — while the check runs on
+  for up to `CHECK_PATIENCE_MS` (five minutes, exported by the SDK so a
+  checker holds its own wait just as long). The same call made again meanwhile
+  waits for that same verdict instead of asking twice.
+- **The late verdict reaches the agent as mail from the checker station.** An
+  allow becomes a pass for that exact call (the next identical call runs at
+  once, journalled then); a deny is journalled and told as `PERMISSION_DENIED`;
+  a checker silent past the patience is journalled and told as unavailable.
+  Nothing else is kept: the in-flight entry ends with its verdict.
+

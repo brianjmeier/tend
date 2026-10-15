@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 
 import type { AgentPermissions, GatedCall } from "../../../../packages/tend/src/permissions"
 import type { Clock } from "../runtime/timers"
+import { CHECK_PATIENCE_MS } from "../../../../packages/tend/src/permissions"
 import { CHECK_DEADLINE_MS, createCallGate } from "./call-gate"
 
 const PERMISSIONS: AgentPermissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 2, stopAfter: 3 }
@@ -39,6 +40,7 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
   const { clock, advance } = manualClock()
   const asked: GatedCall[] = []
   const stopped: string[] = []
+  const told: { sessionId: string; text: string }[] = []
   let ids = 0
   const gate = createCallGate({
     permissions: () => options.permissions ?? PERMISSIONS,
@@ -49,10 +51,13 @@ const world = (options: { permissions?: AgentPermissions; hosted?: readonly stri
       return options.check === undefined ? { allow: true, reason: "Ordinary local work." } : options.check(call)
     },
     stopTurn: async (sessionId) => { stopped.push(sessionId) },
+    tell: async (checker, sessionId, text) => { expect(checker).toBe("safety"); told.push({ sessionId, text }) },
+    report: (message, error) => { throw new Error(`${message} ${String(error)}`) },
     clock,
     newId: () => `check-${String(++ids)}`,
   })
-  return { gate, asked, stopped, advance }
+  const settle = async () => { for (let turn = 0; turn < 20; turn++) await Promise.resolve() }
+  return { gate, asked, stopped, told, advance, settle }
 }
 
 const refusing = async (call: GatedCall) => ({ allow: false, reason: `No: ${call.subject}` })
@@ -78,7 +83,7 @@ describe("which calls the gate asks the checker about", () => {
 
 const createGateWithout = () => {
   const { clock } = manualClock()
-  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, clock, newId: () => "x" }) }
+  return { gate: createCallGate({ permissions: () => undefined, hosts: () => true, check: async () => ({ allow: true, reason: "x" }), stopTurn: async () => {}, tell: async () => {}, report: () => {}, clock, newId: () => "x" }) }
 }
 
 describe("a checker's answer", () => {
@@ -147,36 +152,115 @@ describe("a checker that cannot answer", () => {
     expect(await gate.judge(callOf("one"))).toMatchObject({ verdict: "unavailable", reason: "The checker answered neither { allow: true, reason } nor { allow: false, reason }." })
   })
 
-  test("a checker that does not answer within the deadline is unavailable", async () => {
-    const { gate, advance } = world({ check: () => new Promise(() => {}) })
+  test("a checker that never answers is unavailable once its patience runs out, told to the agent that heard it was pending", async () => {
+    const { gate, told, advance, settle } = world({ check: () => new Promise(() => {}) })
     const pending = gate.judge(callOf("one"))
-    await Promise.resolve()
+    await settle()
     advance(CHECK_DEADLINE_MS)
-    expect(await pending).toMatchObject({ verdict: "unavailable", reason: "The checker did not answer within 45 seconds." })
+    expect(await pending).toMatchObject({ verdict: "pending" })
+    advance(CHECK_PATIENCE_MS - CHECK_DEADLINE_MS)
+    await settle()
+    expect(told).toEqual([{ sessionId: "worker-1", text: expect.stringMatching(/^PERMISSION_CHECKER_UNAVAILABLE\nCall: Bash one\nDiagnostics: The checker did not answer within 300 seconds\./) }])
+    expect(gate.checks({})).toMatchObject([{ verdict: "unavailable", reason: "The checker did not answer within 300 seconds." }])
+  })
+})
+
+describe("a verdict that comes after the agent stopped waiting", () => {
+  const slow = () => {
+    const answers: ((verdict: unknown) => void)[] = []
+    return { answers, check: () => new Promise<unknown>((resolve) => { answers.push(resolve) }) }
+  }
+
+  test("a verdict at 41 seconds still answers the waiting call", async () => {
+    const checker = slow()
+    const { gate, advance, settle } = world({ check: checker.check })
+    const pending = gate.judge(callOf("bun run release"))
+    await settle()
+    advance(41_000)
+    checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
+    expect(await pending).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
   })
 
-  test("the agent hears an unavailable checker within 45 seconds, inside the 60 seconds its tool call waits", async () => {
-    const { gate, advance } = world({ check: () => new Promise(() => {}) })
-    let answer: unknown = null
-    const pending = gate.judge(callOf("one")).then((settled) => { answer = settled })
-    await Promise.resolve()
-    advance(44_999)
-    for (let turn = 0; turn < 20; turn++) await Promise.resolve()
-    expect(answer).toBeNull()
-    advance(1)
+  test("past 45 seconds the agent hears the call is pending, never that the checker is down, and the call has not run", async () => {
+    const checker = slow()
+    const { gate, advance, settle, told } = world({ check: checker.check })
+    const pending = gate.judge(callOf("bun run release"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    const answer = await pending
+    expect(answer.verdict).toBe("pending")
+    expect(answer.verdict === "pending" && answer.text).toBe(
+      "PERMISSION_PENDING\nCall: Bash bun run release\n\nThe checker has not answered yet, so this call did not run. It is not refused and the checker is not down: Tend will message you the verdict. Carry on with other work meanwhile. If it is allowed, make this exact call again and it runs at once.",
+    )
+    expect(told).toEqual([])
+    expect(gate.checks({})).toEqual([])
+  })
+
+  test("a late allow is told to the agent, and the same call made again runs at once without asking twice", async () => {
+    const checker = slow()
+    const { gate, asked, advance, settle, told } = world({ check: checker.check })
+    const pending = gate.judge(callOf("bun run release"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
     await pending
-    expect(answer).toMatchObject({ verdict: "unavailable" })
+    advance(60_000)
+    checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
+    await settle()
+    expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash bun run release` after your call stopped waiting: Brian asked for the release. Make the same call again if you still need it; it runs at once." }])
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(asked).toHaveLength(1)
+    expect(gate.checks({})).toMatchObject([{ verdict: "allowed", by: "checker", reason: "Brian asked for the release." }])
   })
 
-  test("a call waiting behind a slow check of its session counts that wait toward its own deadline", async () => {
-    const { gate, asked, advance } = world({ check: () => new Promise(() => {}) })
+  test("a late deny refuses cleanly: told to the agent and journalled, with nothing held for the call", async () => {
+    const checker = slow()
+    const { gate, asked, advance, settle, told } = world({ check: checker.check })
+    const pending = gate.judge(callOf("bun run wipe-staging"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    await pending
+    advance(60_000)
+    checker.answers[0]!({ allow: false, reason: "Nobody asked to wipe staging." })
+    await settle()
+    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash bun run wipe-staging\nReason: Nobody asked to wipe staging.\n\nThe checker answered after your call stopped waiting; the call did not run. Do not retry this call or variants to route around the decision; other unrelated calls are still fine." }])
+    expect(gate.checks({})).toMatchObject([{ verdict: "refused", by: "checker", reason: "Nobody asked to wipe staging." }])
+    const again = gate.judge(callOf("bun run wipe-staging"))
+    await settle()
+    expect(asked).toHaveLength(2)
+    checker.answers[1]!({ allow: false, reason: "Still no." })
+    expect(await again).toMatchObject({ verdict: "refused", reason: "Still no." })
+  })
+
+  test("the same call made again while its check is still deciding waits for that same verdict", async () => {
+    const checker = slow()
+    const { gate, asked, advance, settle, told } = world({ check: checker.check })
+    const first = gate.judge(callOf("bun run deploy"))
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    expect(await first).toMatchObject({ verdict: "pending" })
+    const again = gate.judge(callOf("bun run deploy"))
+    await settle()
+    advance(10_000)
+    checker.answers[0]!({ allow: true, reason: "Deploys to staging are fine." })
+    expect(await again).toEqual({ verdict: "allowed", reason: "Deploys to staging are fine." })
+    expect(asked).toHaveLength(1)
+    expect(told).toEqual([])
+  })
+
+  test("a call that spent its 45 seconds behind a slow check of its session is asked about and heard as pending at once", async () => {
+    const checker = slow()
+    const { gate, asked, advance, settle, told } = world({ check: checker.check })
     const first = gate.judge(callOf("one"))
     const second = gate.judge(callOf("two"))
-    await Promise.resolve()
-    advance(45_000)
-    expect(await first).toMatchObject({ verdict: "unavailable" })
-    expect(await second).toMatchObject({ verdict: "unavailable", reason: "The checker did not answer within 45 seconds." })
-    expect(asked.map((call) => call.subject)).toEqual(["one"])
+    await settle()
+    advance(CHECK_DEADLINE_MS)
+    expect(await first).toMatchObject({ verdict: "pending" })
+    expect(await second).toMatchObject({ verdict: "pending" })
+    await settle()
+    expect(asked.map((call) => call.subject)).toEqual(["one", "two"])
+    checker.answers[1]!({ allow: true, reason: "Fine." })
+    await settle()
+    expect(told.map((each) => each.text)).toEqual(["The checker allowed `Bash two` after your call stopped waiting: Fine. Make the same call again if you still need it; it runs at once."])
   })
 })
 

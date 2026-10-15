@@ -34,10 +34,11 @@ import {
   type StartingAgentIdentity,
 } from "./session-host"
 import { isConfiguredAgentSession, mapConversationRun, projectSnapshot, SESSION_DESK_MAX_BYTES } from "../state/state-document"
-import type { StationRecord, RawLaunchSessionRecord, SessionRecord } from "../state/state-document"
+import type { StationRecord, RawLaunchSessionRecord, SessionRecord, StateDocument } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
 import type { OwnerClock, Timers } from "../runtime/timers"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
+import { CHECK_DEADLINE_MS } from "../permissions/call-gate"
 import { makeTendHandle } from "./tend-handle"
 import { openSessionGrantStore } from "./grant-store"
 import { writeOwnerFile } from "../state/owner-file"
@@ -1258,8 +1259,8 @@ test("a terminal session's identity comes from the host's injected id source", a
 
 describe("the call gate on Tend calls", () => {
   const PERMISSIONS = { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 }
-  const gatedWorld = async (runChecker: HostingPort["runChecker"], permissions: typeof PERMISSIONS | null = PERMISSIONS) => {
-    const world = await openWorld({ grants: true })
+  const gatedWorld = async (runChecker: HostingPort["runChecker"], permissions: typeof PERMISSIONS | null = PERMISSIONS, clock: TestClock = testClock({ startsAt: 0 })) => {
+    const world = await openWorld({ grants: true, clock })
     const safety = { id: "safety", title: "Safety", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [] }
     await world.writer.write((document) => ({ ...document, stations: [...document.stations, safety], ...(permissions === null ? {} : { agents: { permissions } }) }))
     world.host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), ...(runChecker === undefined ? {} : { runChecker }) }))
@@ -1293,6 +1294,30 @@ describe("the call gate on Tend calls", () => {
     await host.admitGrantedCall({ ...use, sessionId: worker.id }, async () => {})
     await host.admitGrantedCall(use, async () => {})
     expect(heard.map((call) => [call.caller.displayName, call.policy])).toEqual([["Worker", null], ["PRs lead", "Only on a PR Brian asked about."]])
+  })
+
+  test("a check still deciding past 45 seconds answers the call as pending, and its late verdict reaches the agent as mail from the checker", async () => {
+    const clock = testClock({ startsAt: 0 })
+    let answer!: (verdict: unknown) => void
+    const { host, lead, use, writer, reports } = await gatedWorld(() => new Promise((resolve) => { answer = resolve }), PERMISSIONS, clock)
+    let ran = false
+    const admission = host.admitGrantedCall(use, async () => { ran = true }).catch((error: Error) => error.message)
+    await clock.whenPending((pending) => pending.includes(CHECK_DEADLINE_MS))
+    await clock.advance(CHECK_DEADLINE_MS)
+    expect(await admission).toStartWith("PERMISSION_PENDING\nCall: actions.prs.review")
+    expect(ran).toBe(false)
+    const bodiesOf = (document: StateDocument): string[] => (document.stations.flatMap((station) => station.sessions).find((session) => session.id === lead.id)?.mail?.messages ?? []).map((message) => message.body)
+    const mailed = new Promise<string[]>((resolve) => {
+      const stop = writer.subscribe((document) => {
+        if (bodiesOf(document).length === 0) return
+        stop()
+        resolve(bodiesOf(document))
+      })
+    })
+    answer({ allow: true, reason: "Brian asked for a review of #3846." })
+    expect(await mailed).toEqual(["The checker allowed `actions.prs.review actions.prs.review {\"pr\":3846}` after your call stopped waiting: Brian asked for a review of #3846. Make the same call again if you still need it; it runs at once."])
+    expect(reports.lines).toEqual([])
+    expect(await host.admitGrantedCall(use, async (checked) => checked)).toEqual({ reason: "Brian asked for a review of #3846." })
   })
 
   test("an allowed call runs knowing the checker's reason", async () => {

@@ -16,13 +16,13 @@ const HOOK_ALLOW = 0
 const HOOK_BLOCK = 2
 const DOORS: readonly string[] = ["claude-code"]
 
-type Judgment = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string }
+type Judgment = { readonly verdict: "allowed" | "refused" | "unavailable" | "pending"; readonly reason: string; readonly text: string }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value)
 
 const judgmentOf = (answer: unknown): Judgment => {
   if (!isRecord(answer) || typeof answer.reason !== "string" || typeof answer.text !== "string" ||
-    (answer.verdict !== "allowed" && answer.verdict !== "refused" && answer.verdict !== "unavailable")) {
+    (answer.verdict !== "allowed" && answer.verdict !== "refused" && answer.verdict !== "unavailable" && answer.verdict !== "pending")) {
     throw new Error("The gate's answer was unreadable.")
   }
   return { verdict: answer.verdict, reason: answer.reason, text: answer.text }

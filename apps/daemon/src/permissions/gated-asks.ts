@@ -1,6 +1,6 @@
 import type { GatedAsk, ProgramCall } from "../../../../packages/tend/src/program-calls"
 
-export type ProgramJudgment = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
+export type ProgramJudgment = { readonly verdict: "allowed" | "refused" | "unavailable" | "pending"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
 
 export type GatedAskPorts = {
   readonly judge: (call: ProgramCall) => Promise<ProgramJudgment>

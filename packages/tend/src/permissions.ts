@@ -15,6 +15,12 @@ export type AgentPermissions = {
 
 export const PERMISSION_LIMIT_MAX = 100
 
+/** How long a checker's verdict still counts after the gate began asking:
+ *  the agent stops waiting sooner and hears its call is pending, then hears
+ *  the verdict when it comes. A checker that holds a check of its own longer
+ *  than this answers no one. */
+export const CHECK_PATIENCE_MS = 300_000
+
 export type GatedCallKind = "shell" | "edit" | "read" | "mcp" | "tend" | "web" | "other"
 
 export const GATED_CALL_KINDS: readonly GatedCallKind[] = ["shell", "edit", "read", "mcp", "tend", "web", "other"]

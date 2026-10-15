@@ -12,7 +12,7 @@ import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/prot
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
-import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail, type StationMailRun } from "./session-mail"
+import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
@@ -41,7 +41,7 @@ import { revealTargetOf } from "../../../../packages/protocol/src/session-reveal
 import { pageIds } from "../../../../packages/boards/src/board-anchors"
 import type { SessionRevealInput } from "../../../../packages/tend/src/handle"
 export type ProgramCallRequest = { readonly door: string; readonly tool: string; readonly input: unknown; readonly cwd: string | null }
-export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
+export type ProgramCallAnswer = { readonly verdict: "allowed" | "refused" | "unavailable" | "pending"; readonly reason: string; readonly text: string; readonly stopsTurn: boolean }
 import { TEND_DOOR, type CheckedCall, type GatedCall, type PermissionAllowOnceInput, type PermissionCheck, type PermissionChecksAnswer, type PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import type { ConversationRead } from "../../../../packages/protocol/src/conversation-pages"
 import { MAX_REVIEW_REASON_LENGTH, type CallVia, type GrantCall, type GrantCallReview, type GrantJournal } from "./grant-journal"
@@ -1129,6 +1129,10 @@ export const createSessionHost = (options: {
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId) } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
     },
+    tell: async (checker, sessionId, text) => {
+      await mail.send({ id: sessionId, body: text, delivery: "queue", requestId: `permission-verdict-${randomId()}` }, { kind: "station", stationId: checker, running: STATION_CLOSURE })
+    },
+    report: (message, error) => { report(message, messageOf(error)) },
     clock: options.clock,
     newId: () => `chk-${randomId().replaceAll("-", "").slice(0, 16)}`,
   })
