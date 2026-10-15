@@ -14,12 +14,14 @@ import type {
   ActionCaller,
   MessageAuthor,
   MessageMeta,
+  MessageParty,
   MessageTag,
   MessageVia,
   SessionAwaitAnswer,
   SessionAwaitState,
   SessionMessage,
   SessionMessagesAnswer,
+  SessionRelayInput,
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
@@ -53,7 +55,9 @@ export type MailCaller = Caller
 export type MailSender =
   | { readonly kind: "user" }
   | { readonly kind: "agent"; readonly sessionId: string }
-  | { readonly kind: "station"; readonly stationId: string; readonly running: StationMailRun }
+  | StationMailSender
+
+export type StationMailSender = { readonly kind: "station"; readonly stationId: string; readonly running: StationMailRun }
 
 export type StationMailRun =
   | { readonly kind: "closure" }
@@ -71,6 +75,9 @@ export type MailRelations = (stationId: string, sender: string, recipient: strin
 export const MAIL_TAGS_FROM_WIRE_MESSAGE =
   "Message tags come from a station's configuration; a send over the wire names none."
 
+export const RELAY_SAID_MESSAGE =
+  'A relay names whose words it passes on: said is { kind: "user" } or { kind: "agent", session } by its id or callsign.'
+
 export class PreCommitSnapshotStaleError extends Error {
   readonly name = "PreCommitSnapshotStaleError"
 }
@@ -80,6 +87,11 @@ export type SessionMail = {
     input: SessionSendInput,
     sender: MailSender,
     options?: { assertLive?: () => void; onCommitted?: () => void },
+  ): Promise<SessionSendAnswer>
+  relay(
+    input: SessionRelayInput,
+    sender: StationMailSender,
+    options?: { assertLive?: () => void },
   ): Promise<SessionSendAnswer>
   messages(
     input: unknown,
@@ -123,9 +135,17 @@ const copyAuthor = (from: MessageAuthor): MessageAuthor =>
       ? { kind: "station", stationId: from.stationId }
       : { kind: "user" }
 
+const copyParty = (party: MessageParty): MessageParty =>
+  party.kind === "agent" ? { kind: "agent", sessionId: party.sessionId } : { kind: "user" }
+
+const copyVia = (via: MessageVia): MessageVia =>
+  via.action === undefined
+    ? { stationId: via.stationId }
+    : { stationId: via.stationId, action: via.action, pressedBy: copyParty(via.pressedBy) }
+
 const copyMeta = (meta: MessageMeta): MessageMeta => ({
   delivery: meta.delivery,
-  ...(meta.via === undefined ? {} : { via: { ...meta.via } }),
+  ...(meta.via === undefined ? {} : { via: copyVia(meta.via) }),
   ...(meta.tags === undefined ? {} : { tags: [...meta.tags] }),
 })
 
@@ -140,18 +160,31 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   meta: copyMeta(message.meta),
 })
 
-const authorOf = (sender: MailSender): MessageAuthor => {
-  if (sender.kind !== "station") return sender
-  if (sender.running.kind === "closure") return { kind: "station", stationId: sender.stationId }
-  const { caller } = sender.running
-  return caller.kind === "agent" ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" }
-}
+/** Station code signs what it sends, whoever pressed the action it ran
+ *  in; only a relay signs somebody else's words as theirs. */
+const authorOf = (sender: MailSender): MessageAuthor =>
+  sender.kind === "station" ? { kind: "station", stationId: sender.stationId } : sender
 
-const sameMeta = (left: MessageMeta, right: MessageMeta): boolean =>
+const pressedByOf = (caller: ActionCaller): MessageParty =>
+  caller.kind === "agent" ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" }
+
+const sameParty = (left: MessageParty | undefined, right: MessageParty | undefined): boolean =>
+  left?.kind === right?.kind &&
+  (left?.kind !== "agent" || (right?.kind === "agent" && left.sessionId === right.sessionId))
+
+const sameRun = (left: MessageVia | undefined, right: MessageVia | undefined): boolean =>
+  left?.action === right?.action && sameParty(left?.pressedBy, right?.pressedBy)
+
+const sameTags = (left: MessageMeta, right: MessageMeta): boolean =>
+  (left.tags ?? []).join(" ") === (right.tags ?? []).join(" ")
+
+/** A retry from the same run must stamp the same tags. A station's retry
+ *  from another run — a pass that went again inside somebody else's press —
+ *  is the same mail: the run that committed it first keeps its stamp. */
+const sameMeta = (left: MessageMeta, right: MessageMeta, author: MessageAuthor): boolean =>
   left.delivery === right.delivery &&
   left.via?.stationId === right.via?.stationId &&
-  left.via?.action === right.via?.action &&
-  (left.tags ?? []).join(" ") === (right.tags ?? []).join(" ")
+  (sameRun(left.via, right.via) ? sameTags(left, right) : author.kind === "station")
 
 const stableMessageId = (
   recipientId: string,
@@ -176,7 +209,7 @@ const isSameSend = (
   previous.to?.kind === next.to?.kind &&
   previous.expectedInputRevision === next.expectedInputRevision &&
   previous.advanceInputRevision === next.advanceInputRevision &&
-  sameMeta(previous.meta, next.meta)
+  sameMeta(previous.meta, next.meta, next.from)
 
 export const appendToMailbox = (
   mailbox: MailboxRecord | undefined,
@@ -301,7 +334,7 @@ export const createSessionMail = (options: {
     }
     const related = author.kind === "agent" ? relations(stationId, author.sessionId, recipient) : []
     return {
-      via: { stationId, action: running.action },
+      via: { stationId, action: running.action, pressedBy: pressedByOf(running.caller) },
       tags: joinMessageTags([running.tags, related, inline], `The action "${stationId}.${running.action}" mail`),
     }
   }
@@ -309,8 +342,39 @@ export const createSessionMail = (options: {
   const answerOf = (id: string, delivery: SessionSendInput["delivery"]): SessionSendAnswer =>
     ({ delivery: delivery === "steer" && canSteer(id) ? "steer" : "queue" })
 
-  const send: SessionMail["send"] = async (input, sender, callOptions) => {
-    const author = authorOf(sender)
+  const relayedAuthorOf = (said: unknown): MessageAuthor => {
+    if (typeof said !== "object" || said === null) speakably(RELAY_SAID_MESSAGE)
+    const record = said as Record<string, unknown>
+    if (record.kind === "user" && Object.keys(record).length === 1) return { kind: "user" }
+    if (record.kind !== "agent" || typeof record.session !== "string" || Object.keys(record).length !== 2) {
+      speakably(RELAY_SAID_MESSAGE)
+    }
+    const named = record.session as string
+    const document = writer.current()
+    const speaker = [
+      ...document.stations.flatMap((station) => station.sessions),
+      ...document.archived.map((entry) => entry.session),
+    ].find((session) => session.id === named || session.callsign === named)
+    if (speaker === undefined) {
+      speakably(`A relay passes on a session's words; "${named}" is no session on this daemon.`)
+    }
+    return { kind: "agent", sessionId: speaker.id }
+  }
+
+  const send: SessionMail["send"] = (input, sender, callOptions) =>
+    commit(input, authorOf(sender), sender, callOptions)
+
+  const relay: SessionMail["relay"] = async (input, sender, callOptions) => {
+    const { said, ...words } = input
+    return commit(words, relayedAuthorOf(said), sender, callOptions)
+  }
+
+  const commit = async (
+    input: unknown,
+    author: MessageAuthor,
+    sender: MailSender,
+    callOptions: { assertLive?: () => void; onCommitted?: () => void } | undefined,
+  ): Promise<SessionSendAnswer> => {
     const decoded = decodeTendToolInput("sessions.send", input)
     if (decoded.tags !== undefined && sender.kind !== "station") {
       speakably(MAIL_TAGS_FROM_WIRE_MESSAGE)
@@ -561,6 +625,7 @@ export const createSessionMail = (options: {
 
   return {
     send,
+    relay,
     messages,
     await: awaitChange,
     parkedWaiters: () => waiters.size,

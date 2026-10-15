@@ -3477,6 +3477,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     verbsFor: (stationId, lease): SessionVerbs => ({
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),
+      relay: (input, running) =>
+        mail.relay(input, { kind: "station", stationId, running }, lease),
       patchBoard: (input) =>
         boards.patch(input, { kind: "station", stationId }, lease),
       readBoard: (input) => boards.read(input, { kind: "station", stationId }),

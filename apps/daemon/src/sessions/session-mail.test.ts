@@ -32,6 +32,7 @@ import {
   MAIL_MAX_BODY_BYTES,
   MAIL_MAX_MESSAGES,
   STATION_CLOSURE,
+  type StationMailRun,
 } from "./session-mail"
 import { projectSnapshot, withConversationRun, type StationRecord } from "../state/state-document"
 import { openStateWriter, type StateWriter } from "../state/state-writer"
@@ -1033,18 +1034,18 @@ describe("metadata is stamped from the send's path, never its input", () => {
     expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "day" }, tags: ["double-claim"] })
   })
 
-  test("an action the person pressed signs its mail as the person, naming the station and action", async () => {
+  test("a station's brief during the person's press is the station's, stamped with the press", async () => {
     const world = await openWorld()
     const id = await spawn(world)
 
-    await world.host.verbsFor("workers").send({ requestId: nextKey(), id, delivery: "queue", body: "Yes, ship it" }, userAction(["answer"]))
+    await world.host.verbsFor("workers").send({ requestId: nextKey(), id, delivery: "queue", body: "Rebase #3902 onto origin/main" }, userAction(["answer"]))
 
     const message = sessionRecord(world, id)!.mail!.messages[0]!
-    expect(message.from).toEqual({ kind: "user" })
-    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply" }, tags: ["answer"] })
+    expect(message.from).toEqual({ kind: "station", stationId: "workers" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply", pressedBy: { kind: "user" } }, tags: ["answer"] })
   })
 
-  test("an action an agent invoked signs its mail as that agent, with the station's relation tags joined", async () => {
+  test("a station's mail during an agent's action is the station's, naming the agent that pressed it and asking no relation", async () => {
     const world = await openWorld()
     const supervisor = await spawn(world, "Supervisor")
     const worker = await spawn(world, "Worker")
@@ -1054,12 +1055,95 @@ describe("metadata is stamped from the send's path, never its input", () => {
       return ["report"]
     }))
 
-    await world.host.verbsFor("workers").send({ requestId: nextKey(), id: supervisor, delivery: "queue", body: "Done" }, agentAction(worker, ["answer"]))
+    await world.host.verbsFor("workers").send({ requestId: nextKey(), id: supervisor, delivery: "queue", body: "Launch failed" }, agentAction(worker, ["answer"]))
+
+    const message = sessionRecord(world, supervisor)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "station", stationId: "workers" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent", sessionId: worker } }, tags: ["answer"] })
+    expect(asked).toEqual([])
+  })
+
+  test("the person's words a station relays stay the person's, with the press beside them", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+
+    await world.host.verbsFor("workers").relay({ requestId: nextKey(), id, delivery: "queue", body: "Yes, ship it", said: { kind: "user" } }, userAction(["answer"]))
+
+    const message = sessionRecord(world, id)!.mail!.messages[0]!
+    expect(message.from).toEqual({ kind: "user" })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply", pressedBy: { kind: "user" } }, tags: ["answer"] })
+  })
+
+  test("an agent's words a station relays stay the agent's, with the station's relation tags joined", async () => {
+    const world = await openWorld()
+    const supervisor = await spawn(world, "Supervisor")
+    const worker = await spawn(world, "Worker")
+    const asked: string[][] = []
+    world.host.wireHosting(hostingWith((stationId, sender, recipient) => {
+      asked.push([stationId, sender, recipient])
+      return ["report"]
+    }))
+
+    await world.host.verbsFor("workers").relay({ requestId: nextKey(), id: supervisor, delivery: "queue", body: "Done", said: { kind: "agent", session: worker } }, agentAction(worker, ["answer"]))
 
     const message = sessionRecord(world, supervisor)!.mail!.messages[0]!
     expect(message.from).toEqual({ kind: "agent", sessionId: worker })
-    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply" }, tags: ["answer", "report"] })
+    expect(message.meta).toEqual({ delivery: "queue", via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent", sessionId: worker } }, tags: ["answer", "report"] })
     expect(asked).toEqual([["workers", worker, supervisor]])
+  })
+
+  test("a relay may name the agent by its callsign; the message is signed with its id", async () => {
+    const world = await openWorld()
+    const supervisor = await spawn(world, "Supervisor")
+    const worker = await spawn(world, "Worker")
+
+    await world.host.verbsFor("workers").relay({ requestId: nextKey(), id: supervisor, delivery: "queue", body: "Look at the flake", said: { kind: "agent", session: sessionRecord(world, worker)!.callsign } }, STATION_CLOSURE)
+
+    expect(sessionRecord(world, supervisor)!.mail!.messages[0]!.from).toEqual({ kind: "agent", sessionId: worker })
+  })
+
+  test("a relay names whose words they are, and only a session on this daemon", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const relay = (said: unknown) =>
+      world.host.verbsFor("workers").relay({ requestId: nextKey(), id, delivery: "queue", body: "x", said } as never, STATION_CLOSURE)
+
+    await expect(relay(undefined)).rejects.toThrow("A relay names whose words it passes on")
+    await expect(relay({ kind: "station", stationId: "workers" })).rejects.toThrow("A relay names whose words it passes on")
+    await expect(relay({ kind: "agent", session: "sess-nobody" })).rejects.toThrow('"sess-nobody" is no session on this daemon')
+
+    expect(sessionRecord(world, id)!.mail).toBeUndefined()
+  })
+
+  test("a station pass that goes again inside an agent's action is the same message, signed by the station", async () => {
+    const world = await openWorld()
+    const supervisor = await spawn(world, "Supervisor")
+    const worker = await spawn(world, "Worker")
+    const input = { id: supervisor, delivery: "queue" as const, body: "Your Worker failed to launch.", requestId: "launch-failure-1", tags: ["launch-failure"] }
+
+    await world.host.verbsFor("workers").send(input, STATION_CLOSURE)
+    await world.host.verbsFor("workers").send(input, agentAction(worker, []))
+    await world.host.verbsFor("workers").send(input, userAction(["answer"]))
+
+    const messages = sessionRecord(world, supervisor)!.mail!.messages
+    expect(messages).toHaveLength(1)
+    expect(messages[0]!.from).toEqual({ kind: "station", stationId: "workers" })
+    expect(messages[0]!.meta).toEqual({ delivery: "queue", via: { stationId: "workers" }, tags: ["launch-failure"] })
+    await expect(world.host.verbsFor("workers").send({ ...input, body: "Something else" }, agentAction(worker, []))).rejects.toThrow("changed on retry")
+  })
+
+  test("the message id of a pass's mail is the same whoever pressed the action it ran inside", async () => {
+    const world = await openWorld()
+    const recipients = [await spawn(world, "First"), await spawn(world, "Second"), await spawn(world, "Third")]
+    const runs: readonly StationMailRun[] = [STATION_CLOSURE, agentAction("sess-a", []), userAction([])]
+    const stationDigest = (recipient: string) => `msg-req-${createHash("sha256")
+      .update(JSON.stringify([recipient, { kind: "context", contextId: "workers" }, "rest-1"])).digest("hex")}`
+
+    for (const [index, recipient] of recipients.entries()) {
+      await world.host.verbsFor("workers").send({ id: recipient, delivery: "queue", body: "Rest notice", requestId: "rest-1" }, runs[index]!)
+    }
+
+    expect(recipients.map((recipient) => sessionRecord(world, recipient)!.mail!.messages[0]!.id)).toEqual(recipients.map(stationDigest))
   })
 
   test("an agent's direct send carries its own station's relation tags, with that station as via", async () => {
@@ -1110,7 +1194,7 @@ describe("metadata is stamped from the send's path, never its input", () => {
 
     const page = await world.host.mail.messages({ id }, asUser)
 
-    expect(page.messages[0]!.meta).toEqual({ delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer"] })
+    expect(page.messages[0]!.meta).toEqual({ delivery: "steer", via: { stationId: "workers", action: "reply", pressedBy: { kind: "user" } }, tags: ["answer"] })
     expect(page.messages[0]!.requestId).toBe("stop-1")
     expect(page.messages[1]!.requestId).toBe("double-claim-1")
   })

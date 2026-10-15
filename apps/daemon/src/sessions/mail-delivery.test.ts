@@ -87,7 +87,7 @@ describe("mailDeliveryMessage", () => {
         delivery: "queue", via: { stationId: "workers" }, tags: ["report"],
       }),
       stamped(8, { kind: "user" }, "Yes", {
-        delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["answer", "brief"],
+        delivery: "steer", via: { stationId: "workers", action: "reply", pressedBy: { kind: "user" } }, tags: ["answer", "brief"],
       }),
     ], callsignOf)
 

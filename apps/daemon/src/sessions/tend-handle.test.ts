@@ -55,6 +55,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     show: refuse,
     rest: refuse,
     send: refuse,
+    relay: refuse,
     messages: refuse,
     await: refuse,
     prompt: refuse,

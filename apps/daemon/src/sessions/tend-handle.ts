@@ -38,6 +38,7 @@ import type {
   RequestListInput,
   RequestOpenInput,
   RequestSettleInput,
+  SessionRelayInput,
   SessionSendAnswer,
   SessionSendInput,
   StationHostInput,
@@ -110,6 +111,7 @@ export type SessionVerbs = {
   show(id: string): Promise<void>
   rest(id: string): Promise<void>
   send(input: SessionSendInput, running: StationMailRun): Promise<SessionSendAnswer>
+  relay(input: SessionRelayInput, running: StationMailRun): Promise<SessionSendAnswer>
   messages(input?: SessionMessagesInput): Promise<SessionMessagesAnswer>
   await(
     input: SessionAwaitInput,
@@ -172,6 +174,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   show: () => notBuilt("show"),
   rest: () => notBuilt("rest"),
   send: () => notBuilt("send"),
+  relay: () => notBuilt("relay"),
   messages: () => notBuilt("messages"),
   await: () => notBuilt("await"),
   openRequest: () => Promise.reject(new Error("The verb requests.open is not built yet.")),
@@ -555,6 +558,10 @@ export const makeTendHandle = (options: {
       send: async (input) => {
         assertLive()
         return sessionVerbs.send(input, options.running)
+      },
+      relay: async (input) => {
+        assertLive()
+        return sessionVerbs.relay(input, options.running)
       },
       messages: async (input) => {
         assertLive()

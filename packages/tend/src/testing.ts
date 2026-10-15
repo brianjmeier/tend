@@ -24,6 +24,7 @@ import type {
   ConversationSpawnDetails,
   MessageAuthor,
   MessageDelivery,
+  RelayedSpeaker,
   MessageTag,
   ReviveThen,
   SessionSendAnswer,
@@ -82,7 +83,7 @@ export type TestConversation = {
     | { message: string; recall: null }
     | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
   )[]
-  sends: { body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }[]
+  sends: { body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said?: RelayedSpeaker }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -125,6 +126,9 @@ export type ConversationTestKit = {
      *  every time, as the daemon requires; the answer is the delivery
      *  asked, since the fake program steers. */
     send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+    /** The daemon's relay: recorded on the lane as a send, with whose words
+     *  they are beside it. */
+    relay(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[]; said: RelayedSpeaker }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
      *  one refused; `expectedInputRevision` refuses a moved revision. Answers
      *  what the daemon answers: a turn starts, or the words already went. */
@@ -207,6 +211,18 @@ export const conversationTestKit = (): ConversationTestKit => {
     lane.alive = true
     lane.glance.epoch += 1
     lane.glance.status = "idle"
+  }
+
+  const mail = (id: string, message: TestConversation["sends"][number]): SessionSendAnswer => {
+    if ((message as { delivery?: unknown }).delivery === undefined) {
+      speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
+    }
+    const lane = get(id)
+    if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
+    lane.sends.push(message)
+    if (message.to === undefined) lane.inputRevision += 1
+    reviveLane(lane, "continue")
+    return { delivery: message.delivery }
   }
 
   const routeOf = (details: ConversationSpawnDetails): string | undefined =>
@@ -293,17 +309,8 @@ export const conversationTestKit = (): ConversationTestKit => {
         lane.glance.revision += 1
         return { turn: "started" }
       },
-      send: async ({ id, ...message }) => {
-        if ((message as { delivery?: unknown }).delivery === undefined) {
-          speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
-        }
-        const lane = get(id)
-        if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
-        lane.sends.push(message)
-        if (message.to === undefined) lane.inputRevision += 1
-        reviveLane(lane, "continue")
-        return { delivery: message.delivery }
-      },
+      send: async ({ id, ...message }) => mail(id, message),
+      relay: async ({ id, ...message }) => mail(id, message),
       fork: async ({ id, entryId }) => {
         const lane = get(id)
         if (!lane.alive) speakably(`The conversation "${id}" is resting.`)

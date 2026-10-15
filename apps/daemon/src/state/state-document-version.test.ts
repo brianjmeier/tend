@@ -1308,7 +1308,7 @@ describe("the mail-spoken rung", () => {
   })
 
   test("comes just before the session-reveals rung", () => {
-    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
+    expect(spokenRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 3)
   })
 
   test("mail written before it counts as spoken, live and archived alike, so a restart never repeats it", () => {
@@ -1334,13 +1334,50 @@ describe("the mail-spoken rung", () => {
 describe("the session-reveals rung", () => {
   const revealRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("a session remembers the last thing it revealed"))
 
-  test("is the newest rung, and a document from before it climbs unchanged", () => {
-    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  test("comes just before the mail-pressed-by rung, and a document from before it climbs unchanged", () => {
+    expect(revealRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 2)
     const legacy = documentOf([configuredSession("talk")])
     const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
     raw.schemaVersion = revealRung
     const restored = restore(raw)
     expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(revealRung))
     expect(restored.document.stations[0]).toEqual(legacy.stations[0])
+  })
+})
+
+describe("the mail-pressed-by rung", () => {
+  const pressedRung = STATE_DOCUMENT_MIGRATIONS.findIndex((step) => step.summary.startsWith("mail an action sent names who pressed it"))
+  const message = (revision: number, from: unknown, via?: unknown) =>
+    ({ id: `m${revision}`, revision, from, body: "x", createdAt: "2026-10-14T10:00:00Z", meta: { delivery: "queue", ...(via === undefined ? {} : { via }) } })
+  const mailbox = (messages: readonly unknown[]) => ({ revision: messages.length, bytes: messages.length, spoken: messages.length, messages })
+
+  test("is the newest rung", () => {
+    expect(pressedRung).toBe(STATE_DOCUMENT_SCHEMA_VERSION - 1)
+  })
+
+  test("an action's mail from before it was signed by whoever pressed, so that hand becomes the press, live and archived alike", () => {
+    const legacy = { ...documentOf([session("lane")]), archived: [{ stationId: "workers", session: session("shelved") }] }
+    const raw = JSON.parse(encodeStateDocumentFile(legacy, BUILD))
+    raw.stations[0].sessions[0].mail = mailbox([
+      message(1, { kind: "user" }, { stationId: "prs", action: "squash" }),
+      message(2, { kind: "station", stationId: "prs" }, { stationId: "prs" }),
+      message(3, { kind: "agent", sessionId: "sess-a" }),
+    ])
+    raw.archived[0].session.mail = mailbox([message(1, { kind: "agent", sessionId: "sess-b" }, { stationId: "prs", action: "report" })])
+    raw.schemaVersion = pressedRung
+    const restored = restore(raw)
+    expect(restored.migrations.map((step) => step.from)).toEqual(versionsFrom(pressedRung))
+    expect(restored.document.stations[0]!.sessions[0]!.mail!.messages.map((entry) => entry.meta.via)).toEqual([
+      { stationId: "prs", action: "squash", pressedBy: { kind: "user" } },
+      { stationId: "prs" },
+      undefined,
+    ])
+    expect(restored.document.archived[0]!.session.mail!.messages[0]!.meta.via).toEqual({ stationId: "prs", action: "report", pressedBy: { kind: "agent", sessionId: "sess-b" } })
+  })
+
+  test("at the current schema an action's mail that names no presser is refused", () => {
+    const raw = JSON.parse(encodeStateDocumentFile(documentOf([session("lane")]), BUILD))
+    raw.stations[0].sessions[0].mail = mailbox([message(1, { kind: "user" }, { stationId: "prs", action: "squash" })])
+    expect(() => restore(raw)).toThrow(/pressedBy/)
   })
 })

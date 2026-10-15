@@ -29,7 +29,7 @@ import {
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
-import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
@@ -633,6 +633,12 @@ const decodeAuthor = (value: unknown, where: string): MessageAuthor => {
   refuse(`${where}.kind must be "user", "agent", or "station"`)
 }
 
+const decodeParty = (value: unknown, where: string): MessageParty => {
+  const author = decodeAuthor(value, where)
+  if (author.kind === "station") refuse(`${where}.kind must be "user" or "agent"`)
+  return author
+}
+
 const decodeMeta = (value: unknown, where: string): MessageMeta => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   expectKeys(value, ["delivery"], ["via", "tags"], where)
@@ -641,10 +647,13 @@ const decodeMeta = (value: unknown, where: string): MessageMeta => {
   let via: MessageMeta["via"]
   if (Object.hasOwn(value, "via")) {
     if (!isRecord(value.via)) refuse(`${where}.via must be an object`)
-    expectKeys(value.via, ["stationId"], ["action"], `${where}.via`)
-    via = {
-      stationId: expectString(value.via.stationId, `${where}.via.stationId`),
-      ...(Object.hasOwn(value.via, "action") ? { action: expectString(value.via.action, `${where}.via.action`) } : {}),
+    const stationId = expectString(value.via.stationId, `${where}.via.stationId`)
+    if (Object.hasOwn(value.via, "action")) {
+      expectExactKeys(value.via, ["stationId", "action", "pressedBy"], `${where}.via`)
+      via = { stationId, action: expectString(value.via.action, `${where}.via.action`), pressedBy: decodeParty(value.via.pressedBy, `${where}.via.pressedBy`) }
+    } else {
+      expectExactKeys(value.via, ["stationId"], `${where}.via`)
+      via = { stationId }
     }
   }
   let tags: string[] | undefined

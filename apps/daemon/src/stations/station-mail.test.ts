@@ -35,11 +35,18 @@ export default defineStation({
   },
   actions: {
     answer: {
-      description: "Answer a session as the person who pressed it.",
+      description: "Pass the person's words on to a session.",
       input: { id: "string", words: "string" },
       mail: { tags: ["answer"] },
       async run(tend, input: { id: string; words: string }) {
-        return tend.sessions.send({ id: input.id, body: input.words, delivery: "queue", requestId: "answer-" + input.id })
+        return tend.sessions.relay({ id: input.id, body: input.words, delivery: "queue", requestId: "answer-" + input.id, said: { kind: "user" } })
+      },
+    },
+    brief: {
+      description: "Brief a session in the station's own words.",
+      input: { id: "string" },
+      async run(tend, input: { id: string }) {
+        return tend.sessions.send({ id: input.id, body: "Rebase onto main.", delivery: "queue", requestId: "brief-" + input.id })
       },
     },
   },
@@ -82,7 +89,7 @@ const bootDaemon = async () => {
 }
 
 describe("a hosted station stamps the mail it carries", () => {
-  test("an action the person pressed signs as the person, with the action's tags and the station as via", async () => {
+  test("the person's words an action relays are the person's, with the action's tags and the press as via", async () => {
     const daemon = await bootDaemon()
     const recipient = await daemon.seat("Recipient")
 
@@ -91,7 +98,20 @@ describe("a hosted station stamps the mail it carries", () => {
     expect(daemon.mailOf(recipient)).toMatchObject([{
       from: { kind: "user" },
       body: "Yes, ship it",
-      meta: { delivery: "queue", via: { stationId: "courier", action: "answer" }, tags: ["answer"] },
+      meta: { delivery: "queue", via: { stationId: "courier", action: "answer", pressedBy: { kind: "user" } }, tags: ["answer"] },
+    }])
+  })
+
+  test("what the station composes during the person's press is signed by the station, stamped with the press", async () => {
+    const daemon = await bootDaemon()
+    const recipient = await daemon.seat("Recipient")
+
+    await daemon.host.invokeAction("courier", "brief", { id: recipient })
+
+    expect(daemon.mailOf(recipient)).toMatchObject([{
+      from: { kind: "station", stationId: "courier" },
+      body: "Rebase onto main.",
+      meta: { delivery: "queue", via: { stationId: "courier", action: "brief", pressedBy: { kind: "user" } } },
     }])
   })
 

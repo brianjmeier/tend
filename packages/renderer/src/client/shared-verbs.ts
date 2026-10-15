@@ -270,17 +270,22 @@ const decodeRequestList = (value: unknown): readonly TendStationRequest[] => {
 
 const isMessageTag = (tag: unknown): tag is string => typeof tag === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(tag)
 
+const decodeMessageVia = (via: unknown): NonNullable<TendMessageMeta["via"]> => {
+  if (!isObject(via) || typeof via.stationId !== "string") return malformedMailbox()
+  if (via.action === undefined) return { stationId: via.stationId }
+  if (typeof via.action !== "string") return malformedMailbox()
+  const pressedBy = decodeMessageAuthor(via.pressedBy)
+  if (pressedBy.kind === "station") return malformedMailbox()
+  return { stationId: via.stationId, action: via.action, pressedBy }
+}
+
 const decodeMessageMeta = (value: unknown): TendMessageMeta => {
   if (!isObject(value) || (value.delivery !== "queue" && value.delivery !== "steer")) return malformedMailbox()
-  const via = value.via
-  if (via !== undefined && (!isObject(via) || typeof via.stationId !== "string" || (via.action !== undefined && typeof via.action !== "string"))) {
-    return malformedMailbox()
-  }
   const tags = value.tags
   if (tags !== undefined && (!Array.isArray(tags) || !tags.every(isMessageTag))) return malformedMailbox()
   return {
     delivery: value.delivery,
-    ...(via === undefined ? {} : { via: { stationId: via.stationId as string, ...(via.action === undefined ? {} : { action: via.action as string }) } }),
+    ...(value.via === undefined ? {} : { via: decodeMessageVia(value.via) }),
     ...(tags === undefined ? {} : { tags: [...tags] }),
   }
 }

@@ -94,8 +94,15 @@ export type MessageMeta = {
   tags?: MessageTag[]
 }
 
-/** The station a send went through, and the action when an action ran it. */
-export type MessageVia = { stationId: string; action?: string }
+/** The station a send went through, and, when an action ran it, the
+ *  action and who pressed it — the person, or the agent that invoked it. */
+export type MessageVia =
+  | { stationId: string; action?: never; pressedBy?: never }
+  | { stationId: string; action: string; pressedBy: MessageParty }
+
+/** Somebody who presses actions and types words: the person or an agent.
+ *  A station is neither; its own words are signed by the station. */
+export type MessageParty = { kind: "user" } | { kind: "agent"; sessionId: string }
 
 /** A station-declared label: `^[a-z][a-z0-9-]{0,31}$`, at most eight to a
  *  message. Opaque to core. */
@@ -121,6 +128,12 @@ export type SessionSendInput = {
    *  inline. An agent's and the person's sends carry none of their own. */
   tags?: MessageTag[]
 }
+
+/** Words a station passes on as somebody else's: `said` is whoever typed
+ *  them — the person, or an agent named by its session id or callsign. */
+export type SessionRelayInput = SessionSendInput & { said: RelayedSpeaker }
+
+export type RelayedSpeaker = { kind: "user" } | { kind: "agent"; session: string }
 
 /** The delivery the recipient's program offers: a steer asked of a program
  *  that declares no steering mode is queued instead, and says so here. */
@@ -1149,8 +1162,13 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  `"queue"` waits for a running turn to end, `"steer"` asks the daemon
      *  to speak into it now; the answer is the delivery the recipient's
      *  program offers. The daemon stamps `meta` — the delivery, the station
-     *  an action ran in, that station's declared tags — never the body. */
+     *  an action ran in and who pressed it, that station's declared tags —
+     *  never the body. What station code sends is signed by the station,
+     *  whoever pressed the action it ran in. */
     send(input: SessionSendInput): Promise<SessionSendAnswer>
+    /** Verb: pass on words somebody else typed, signed as them — `said`
+     *  names the person or the agent. Everything else is `send`'s. */
+    relay(input: SessionRelayInput): Promise<SessionSendAnswer>
     /** Read: a page of coordination messages in revision order. An agent
      *  reads only its own mailbox (its `id` is implied and another is
      *  refused); the user and station code may address any session. */

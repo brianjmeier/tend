@@ -500,6 +500,40 @@ const mailSpoken: StateDocumentRung = {
   },
 }
 
+const mailPressedBy: StateDocumentRung = {
+  summary: "mail an action sent names who pressed it; before, the presser was the mail's author",
+  apply: (raw) => {
+    const stamped = ifRecord((message) => ({
+      ...message,
+      ...mapped(message, "meta", ifRecord((meta) => ({
+        ...meta,
+        ...mapped(meta, "via", ifRecord((via) =>
+          Object.hasOwn(via, "action") && !Object.hasOwn(via, "pressedBy") && isRecord(message.from) && message.from.kind !== "station"
+            ? { ...via, pressedBy: message.from }
+            : via)),
+      }))),
+    }))
+    const pressedSession = ifRecord((session) => ({
+      ...session,
+      ...mapped(session, "mail", ifRecord((mail) => ({
+        ...mail,
+        ...mapped(mail, "messages", (messages) => mapArray(messages, stamped)),
+      }))),
+    }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, pressedSession)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", pressedSession),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -523,6 +557,7 @@ const LADDER: readonly StateDocumentRung[] = [
   readyVersionsActivate,
   mailSpoken,
   sessionReveals,
+  mailPressedBy,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

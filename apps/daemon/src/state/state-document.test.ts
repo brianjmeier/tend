@@ -458,7 +458,7 @@ describe("decodeStateDocument", () => {
                 body: "hi",
                 createdAt: "2026-08-12T09:01:00.000Z",
                 requestId: "reply-7",
-                meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply" }, tags: ["answer"] },
+                meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
               },
             ],
           },

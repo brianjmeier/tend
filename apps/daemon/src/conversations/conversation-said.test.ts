@@ -19,7 +19,7 @@ const callsignOf = (sessionId: string): string => CALLSIGNS[sessionId] ?? sessio
 
 const MAIL = mailDeliveryMessage([
   letter(2, { kind: "agent", sessionId: "sess-lead" }, "Rebase onto main.\n\nThen run the gates.", {
-    delivery: "steer", via: { stationId: "workers", action: "reply" }, tags: ["brief"],
+    delivery: "steer", via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent", sessionId: "sess-lead" } }, tags: ["brief"],
   }),
   letter(3, { kind: "station", stationId: "prs" }, "PR #12 is green."),
 ], callsignOf)
