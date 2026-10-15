@@ -493,7 +493,11 @@ export const createWorkersStation = (
 			return [key, worker === undefined ? GONE_WORKER : workerFactsOf(worker)] as const;
 		}));
 	};
-	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, read: workerFacts }, now: stamp, newId: profile.execution.newId });
+	const heldWorkers = async (ids: readonly string[]) => {
+		const workers = standing?.workers ?? [];
+		return ids.filter((key) => workerKeyed(workers, key) !== undefined);
+	};
+	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, held: heldWorkers, read: workerFacts }, now: stamp, newId: profile.execution.newId });
 	const leadRepository = profile.repositories.default;
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");

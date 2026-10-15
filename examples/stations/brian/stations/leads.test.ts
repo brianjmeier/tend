@@ -5,7 +5,7 @@ import type { Lead, Subject } from "../lib/lead"
 import { PR_FACTS, prsLead, prSubject } from "./prs/lead"
 import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
 
-const watchOf = (subject: string, facts: Readonly<Record<string, { means: string; values: readonly string[] }>>) => ({ root: "/no-watches", facts: { subject, facts, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" })
+const watchOf = (subject: string, facts: Readonly<Record<string, { means: string; values: readonly string[] }>>) => ({ root: "/no-watches", facts: { subject, facts, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" })
 
 type Configured = { station: string; lead: Lead; subject: Subject; word: string }
 

@@ -6,7 +6,7 @@ import { BOARD_HELPERS, createLead, handOn, leadPolicyOf, namesSubject, readSess
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
 
-const DESK_WATCH = { root: "/no-watches", facts: { subject: "card", facts: { side: { means: "which side is up", values: ["up", "down"] } }, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
+const DESK_WATCH = { root: "/no-watches", facts: { subject: "card", facts: { side: { means: "which side is up", values: ["up", "down"] } }, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
 const DESK = { station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], extraActions: [], skill: { who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [] }, watch: DESK_WATCH };
 const lead = createLead(DESK);
 const SKILL = lead.skill;

@@ -15,6 +15,8 @@ export type WatchedFact = { means: string; values: readonly string[] };
 export type LeadFacts = {
 	subject: string;
 	facts: Readonly<Record<string, WatchedFact>>;
+	/** Which of these ids name a subject the station holds now. */
+	held(ids: readonly string[]): Promise<readonly string[]>;
 	read(ids: readonly string[]): Promise<ReadonlyMap<string, Readonly<Record<string, string>>>>;
 };
 
@@ -134,6 +136,9 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 		const lead = leadCalling(ctx);
 		const refusal = refusalOf(facts, input.subjects, input.when);
 		if (refusal !== null) throw new Error(refusal);
+		const held = new Set(await facts.held(input.subjects));
+		const unknown = input.subjects.filter((subject) => !held.has(subject));
+		if (unknown.length > 0) throw new Error(`This station holds no ${facts.subject} ${unknown.join(", ")}.`);
 		const record: LeadWatchRecord = { id: newId(), lead, subjects: [...new Set(input.subjects)], when: input.when.map((clause) => ({ fact: clause.fact, in: [...clause.in] })), at: now() };
 		await list.mutate((watches) => {
 			if (watches.filter((each) => each.lead === lead).length >= WATCHES_PER_LEAD) throw new Error(`You already hold ${WATCHES_PER_LEAD} watches; drop one with unwatch first.`);

@@ -6,7 +6,7 @@ import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
 
-const WATCH = { root: "/no-watches", facts: { subject: "pull request", facts: PR_FACTS, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
+const WATCH = { root: "/no-watches", facts: { subject: "pull request", facts: PR_FACTS, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
 
 const stands: Tend[] = [];
 afterEach(() => {

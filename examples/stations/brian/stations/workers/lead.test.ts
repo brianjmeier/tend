@@ -4,7 +4,7 @@ import { handOn } from "./lib/lead";
 import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead, WORKER_FACTS } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
 
-const WATCH = { root: "/no-watches", facts: { subject: "Worker", facts: WORKER_FACTS, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
+const WATCH = { root: "/no-watches", facts: { subject: "Worker", facts: WORKER_FACTS, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
 
 const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word]);
 

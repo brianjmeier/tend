@@ -19,7 +19,11 @@ const FACTS = {
 const world = (root = realpathSync(mkdtempSync(join(tmpdir(), "tend-lead-watch-")))) => {
   roots.push(root)
   const standing = new Map<string, Record<string, string>>()
-  const facts: LeadFacts = { subject: "pull request", facts: FACTS, read: async (ids) => new Map(ids.map((id) => [id, standing.get(id) ?? { fixer: "none", gaveUp: "no" }])) }
+  const facts: LeadFacts = {
+    subject: "pull request", facts: FACTS,
+    held: async (ids) => ids.filter((id) => standing.has(id)),
+    read: async (ids) => new Map(ids.map((id) => [id, standing.get(id) ?? { fixer: "none", gaveUp: "no" }])),
+  }
   let ids = 0
   const watches = createLeadWatches({
     root, facts, now: () => "2026-10-15T12:00:00.000Z", newId: () => `watch-${++ids}`,
@@ -100,6 +104,7 @@ test("a watch whose lead left the board is let go, met or not, rather than retri
 
 test("only the lead arms a watch, on facts the station declares, with values those facts take; it can drop its own", async () => {
   const w = world()
+  w.standing.set("412", { fixer: "working", gaveUp: "no" })
   await expect(w.watches.actions.watch.run(undefined, { subjects: ["412"], when: FINISHED }, w.ctx("sess-worker"))).rejects.toThrow("Only the station's lead arms a watch")
   await expect(w.watches.actions.watch.run(undefined, { subjects: ["412"], when: FINISHED }, w.ctx("user"))).rejects.toThrow("Only the station's lead arms a watch")
   await expect(w.arm(["412"], [{ fact: "merged", in: ["yes"] }])).rejects.toThrow('There is no fact "merged" to watch; the facts are fixer, gaveUp.')
@@ -137,4 +142,13 @@ for (const at of ["before", "after"] as const) test(`a station that dies ${at} a
   await again.watches.pass(async (input) => { commit(input) }, again.ctx("sess-lead").sessions)
   await again.watches.pass(async (input) => { commit(input) }, again.ctx("sess-lead").sessions)
   expect(delivered).toEqual(["sess-lead"])
+})
+
+test("arming refuses a subject the station does not hold, and arms nothing", async () => {
+  const w = world()
+  w.standing.set("412", { fixer: "working", gaveUp: "no" })
+  await expect(w.arm(["412", "999"], FINISHED)).rejects.toThrow("This station holds no pull request 999.")
+  w.standing.set("412", { fixer: "resting", gaveUp: "no" })
+  await w.pass()
+  expect(w.sent).toEqual([])
 })

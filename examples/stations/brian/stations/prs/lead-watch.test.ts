@@ -79,7 +79,7 @@ test("the PRs lead arms one watch on two PRs' fixers and is mailed exactly once,
 test("a PR the station gave up on, or one that left the page, meets the lead's watch too", async () => {
   const read = (standing: Record<string, Readonly<Record<string, string>>>) => async (ids: readonly string[]) => new Map(ids.map((id) => [id, standing[id]!]))
   const mailed: string[] = []
-  const lead = prsLead("prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, read: read({
+  const lead = prsLead("prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, held: async (ids) => ids, read: read({
     "1": prFactsOf({ fixer: { running: true }, gaveUp: true, plate: "needsYou" }),
     "2": UNLISTED_PR,
   }) }, now: () => NOW, newId: () => "watch-1" })

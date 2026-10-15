@@ -160,7 +160,7 @@ test("Workers' archive takes a required Worker list, each with a required name a
 
 type LeadOf = (station: string, watch: LeadWatchConfig) => { userGrant(sessionId: string): { operations: readonly string[] } }
 
-const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
+const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, held: async (ids: readonly string[]) => ids, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
 const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
 	const module = await import(`./stations/${station}/lead.ts`)
 	return (station === "prs" ? module.prsLead : module.workersLead) as LeadOf
