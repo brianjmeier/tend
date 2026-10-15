@@ -51,6 +51,7 @@ export type TendReadName =
   | "sessions.await"
   | "sessions.transcript"
   | "sessions.peers"
+  | "sessions.mailAmong"
   | "sessions.identity"
   | "sessions.agentInfo"
   | "sessions.programs"
@@ -134,7 +135,7 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
  *  any session on its daemon, Tend's update line, and the sessions that
  *  share a ref with it — their list and their transcripts. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.transcript", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.mailAmong", "sessions.transcript", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
@@ -266,6 +267,9 @@ export const REQUEST_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/
 export const REQUEST_KIND_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** A refusal is one line of at most this many characters. */
 export const REQUEST_REFUSAL_MAX_LENGTH = 1000
+
+/** The most messages one page of mail answers. */
+export const MAIL_MAX_PAGE = 32
 
 export const MESSAGE_DELIVERIES = ["queue", "steer"] as const satisfies readonly MessageDelivery[]
 
@@ -928,6 +932,32 @@ export const TEND_TOOL_DEFINITIONS = [
     user: false,
   },
   {
+    name: "sessions.mailAmong",
+    kind: "read",
+    description:
+      `Read the mail the sessions carrying a ref sent one another: the sessions sessions.peers lists for it, you among them. Ask with a ref you carry yourself; any other is refused. A message counts when its sender and its recipient both carry the ref; mail from or to anyone else is left out. Answers the newest limit messages (1 to ${MAIL_MAX_PAGE}) before the cursor in before, or the newest when before is null, oldest first — each with id, at, from and to ({id, callsign}), delivery, body, tags, via, spoken, and revision, its number in the recipient's mailbox — and older, the cursor for the page before, null at the oldest message kept. A mailbox keeps its newest delivered messages, so the oldest mail falls away.`,
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ref", "before", "limit"],
+      properties: {
+        ref: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "id"],
+          properties: {
+            kind: sessionRefToolSchema.properties.kind,
+            id: sessionRefToolSchema.properties.id,
+          },
+        },
+        before: { type: ["string", "null"], minLength: 1, maxLength: 4096 },
+        limit: { type: "number" },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
+  },
+  {
     name: "sessions.agentInfo",
     kind: "read",
     description:
@@ -1377,6 +1407,12 @@ const expectGrantRevokeInput = (decoded: Record<string, unknown>): void => {
   }
 }
 
+const expectMailAmongInput = (decoded: Record<string, unknown>): void => {
+  if (!isSafeIntegerAtLeast(decoded.limit, 1) || (decoded.limit as number) > MAIL_MAX_PAGE) {
+    throw new Error(`A mail page holds 1 to ${MAIL_MAX_PAGE} messages.`)
+  }
+}
+
 const expectTranscriptReadInput = (decoded: Record<string, unknown>): void => {
   const mode = decoded.read === undefined ? "recent" : (decoded.read as TranscriptRead)
   const allowed = TRANSCRIPT_FIELDS_BY_READ[mode]
@@ -1398,6 +1434,7 @@ export const decodeTendToolInput = (
   if (name === "stations.load") expectStationLoadInput(decoded)
   if (name === "stations.history") expectStationHistoryInput(decoded)
   if (name === "sessions.transcript") expectTranscriptReadInput(decoded)
+  if (name === "sessions.mailAmong") expectMailAmongInput(decoded)
   if (name === "requests.settle") expectRequestSettleInput(decoded)
   if (name === "grants.mint") expectGrantMintInput(decoded)
   if (name === "grants.revoke") expectGrantRevokeInput(decoded)

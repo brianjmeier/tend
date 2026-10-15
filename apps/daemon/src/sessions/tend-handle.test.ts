@@ -70,6 +70,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     configure: refuse,
     transcript: refuse,
     peers: refuse,
+    mailAmong: refuse,
     agentInfo: refuse,
     programs: refuse,
     models: refuse,

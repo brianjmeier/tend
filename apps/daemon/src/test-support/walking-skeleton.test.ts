@@ -54,6 +54,7 @@ const AGENT_DIRECT_REACH = [
   "sessions.send",
   "sessions.transcript",
   "sessions.peers",
+  "sessions.mailAmong",
   "sessions.messages",
   "sessions.await",
   "stations.models",

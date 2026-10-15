@@ -23,4 +23,29 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
     const found = await expectOk(world, "sessions.peers", { ref: { kind: "project", id: "p-namer" } }, sessionById(world, peer.id).token)
     expect(found.sessions).toMatchObject([{ id: builder.id, refs: [ticket, project], station: { id: "answerer" }, archived: false }])
   }, TEST_TIMEOUT_MS)
+
+  test("mail between two sessions on a project is read back by either, and mail from a session off the project is not", async () => {
+    const world = await openWorld()
+    for (const station of ["asker", "answerer"] as const) await installStation(world, station)
+    const launch = { executable: world.dependencies.runtimeExecutable, args: [join(import.meta.dir, "fixtures/idle-process.ts")] }
+    const project = { kind: "project", id: "p-thread", target: { station: "backlog", desk: "project:p-thread" } }
+    const builder = await expectOk(world, "sessions.spawn", { stationId: "asker", displayName: "Build THE-1", refs: [project], launch })
+    const spec = await expectOk(world, "sessions.spawn", { stationId: "answerer", displayName: "Spec THE-2", refs: [project], launch })
+    const stranger = await expectOk(world, "sessions.spawn", { stationId: "answerer", displayName: "Elsewhere", launch })
+    const tokenOf = (id: string) => sessionById(world, id).token
+
+    await expectOk(world, "sessions.send", { id: spec.id, body: "THE-2 assumes the old schema", delivery: "steer" }, tokenOf(builder.id))
+    await expectOk(world, "sessions.send", { id: builder.id, body: "revised, thanks", delivery: "queue" }, tokenOf(spec.id))
+    await expectOk(world, "sessions.send", { id: spec.id, body: "not on the project", delivery: "queue" }, tokenOf(stranger.id))
+
+    const ask = { ref: { kind: "project", id: "p-thread" }, before: null, limit: 32 }
+    const thread = await expectOk(world, "sessions.mailAmong", ask, tokenOf(spec.id))
+    expect(thread.older).toBeNull()
+    expect(thread.messages).toHaveLength(2)
+    expect(thread.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ from: { id: builder.id, callsign: expect.any(String) }, to: { id: spec.id, callsign: expect.any(String) }, delivery: "steer", body: "THE-2 assumes the old schema" }),
+      expect.objectContaining({ from: { id: spec.id, callsign: expect.any(String) }, to: { id: builder.id, callsign: expect.any(String) }, delivery: "queue", body: "revised, thanks" }),
+    ]))
+    expect(await expectOk(world, "sessions.mailAmong", ask, tokenOf(builder.id))).toMatchObject({ messages: thread.messages.map(({ id }: { id: string }) => ({ id })) })
+  }, TEST_TIMEOUT_MS)
 }

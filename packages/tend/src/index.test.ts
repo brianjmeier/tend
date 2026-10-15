@@ -221,6 +221,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "sessions.transcript",
     "sessions.identity",
     "sessions.peers",
+    "sessions.mailAmong",
     "sessions.agentInfo",
     "sessions.programs",
     "sessions.messages",
@@ -257,7 +258,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-seven writes and twenty reads, each wearing its kind", () => {
+test("the catalogue is thirty-seven writes and twenty-one reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -273,6 +274,7 @@ test("the catalogue is thirty-seven writes and twenty reads, each wearing its ki
     "sessions.transcript",
     "sessions.identity",
     "sessions.peers",
+    "sessions.mailAmong",
     "sessions.agentInfo",
     "sessions.programs",
     "sessions.messages",
@@ -289,6 +291,21 @@ test("the catalogue is thirty-seven writes and twenty reads, each wearing its ki
     "logs.groups",
     "memory.machines",
   ])
+})
+
+test("a read of the mail among a ref's sessions names its ref, its page and a bound of at most thirty-two", () => {
+  const ref = { kind: "epic", id: "atlas" }
+  expect(decodeTendToolInput("sessions.mailAmong", { ref, before: null, limit: 32 })).toEqual({ ref, before: null, limit: 32 })
+  expect(decodeTendToolInput("sessions.mailAmong", { ref, before: "page", limit: 1 })).toEqual({ ref, before: "page", limit: 1 })
+  expect(() => decodeTendToolInput("sessions.mailAmong", { ref, limit: 8 })).toThrow(/before/)
+  expect(() => decodeTendToolInput("sessions.mailAmong", { ref, before: null })).toThrow(/limit/)
+  for (const limit of [0, 33, 1.5]) {
+    expect(() => decodeTendToolInput("sessions.mailAmong", { ref, before: null, limit })).toThrow("A mail page holds 1 to 32 messages.")
+  }
+  expect(() => decodeTendToolInput("sessions.mailAmong", { ref: { ...ref, url: "https://example.test" }, before: null, limit: 8 })).toThrow(/url/)
+  const definition = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "sessions.mailAmong")!
+  expect(definition).toMatchObject({ kind: "read", agent: { omit: [] }, user: false })
+  expect(AGENT_BASE_TOOLS).toContain("sessions.mailAmong")
 })
 
 test("generic grant calls are station-only and carry exact opaque scopes", () => {

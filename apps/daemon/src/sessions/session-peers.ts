@@ -1,5 +1,5 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
-import type { SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
+import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMessage, SessionMailEnd, SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
 
@@ -29,21 +29,21 @@ const placedSessions = (document: StateDocument): PlacedSession[] => [
 const isPeer = ({ session }: PlacedSession, ref: SessionPeerRef, askerId: string | null): boolean =>
   session.unlisted !== true && session.id !== askerId && carries(session, ref)
 
-const askerIdOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): string | null => {
+const requireReach = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): void => {
   if (asker.kind === "agent") {
     if (!carries(standingSession(document, asker.sessionId), ref)) {
       speakably(`You do not carry the ref ${spoken(ref)}: ask with a ref you carry.`)
     }
-    return asker.sessionId
+    return
   }
   if (!asker.own.some((session) => carries(session, ref)) && !placedSessions(document).some(({ session }) => pointsAt(session, ref, asker.stationId))) {
     speakably(`A station asks only for a ref its sessions carry or one that points at it: no session of "${asker.stationId}" carries the ref ${spoken(ref)}, and none points it at "${asker.stationId}".`)
   }
-  return null
 }
 
 export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): SessionPeersAnswer => {
-  const askerId = askerIdOf(document, ref, asker)
+  requireReach(document, ref, asker)
+  const askerId = asker.kind === "agent" ? asker.sessionId : null
   const titleOf = stationTitlesOf(() => document)
   return {
     sessions: placedSessions(document)
@@ -66,4 +66,66 @@ export const requirePeer = (document: StateDocument, readerId: string, targetId:
   return placedSessions(document).find((placed) =>
     placed.session.id === targetId && refs.some((ref) => isPeer(placed, ref, readerId)))
     ?? speakably(`The session "${targetId}" is not your peer: a session reads only the transcripts sessions.peers lists for a ref it carries.`)
+}
+
+type MailKey = { readonly at: string; readonly to: string; readonly revision: number }
+
+const keyOf = (message: SessionMailAmongMessage): MailKey => ({ at: message.at, to: message.to.id, revision: message.revision })
+
+const order = (left: string, right: string): number => Number(left > right) - Number(left < right)
+
+const compareKeys = (left: MailKey, right: MailKey): number =>
+  order(left.at, right.at) || order(left.to, right.to) || left.revision - right.revision
+
+const cursorOf = (key: MailKey): string => JSON.stringify([key.at, key.to, key.revision])
+
+const parsedCursor = (cursor: string): unknown => {
+  try {
+    return JSON.parse(cursor)
+  } catch {
+    return null
+  }
+}
+
+const keyOfCursor = (cursor: string): MailKey => {
+  const parsed = parsedCursor(cursor)
+  if (!Array.isArray(parsed) || parsed.length !== 3 || typeof parsed[0] !== "string" || typeof parsed[1] !== "string" || !Number.isSafeInteger(parsed[2])) {
+    speakably("The mail cursor is not one a page of sessions.mailAmong answered: pass its older cursor unchanged.")
+  }
+  return { at: parsed[0], to: parsed[1], revision: parsed[2] }
+}
+
+const endOf = (session: SessionRecord): SessionMailEnd => ({ id: session.id, callsign: session.callsign })
+
+const mailTo = (recipient: SessionRecord, members: ReadonlyMap<string, SessionRecord>): SessionMailAmongMessage[] =>
+  (recipient.mail?.messages ?? []).flatMap((message) => {
+    const sender = message.from.kind === "agent" ? members.get(message.from.sessionId) : undefined
+    if (sender === undefined || sender.id === recipient.id || message.to !== undefined) return []
+    return [{
+      id: message.id,
+      revision: message.revision,
+      at: message.createdAt,
+      from: endOf(sender),
+      to: endOf(recipient),
+      delivery: message.meta.delivery,
+      body: message.body,
+      tags: [...(message.meta.tags ?? [])],
+      via: message.meta.via === undefined ? null : { ...message.meta.via },
+      spoken: message.revision <= (recipient.mail?.spoken ?? 0),
+    }]
+  })
+
+export const mailAmongOf = (document: StateDocument, input: SessionMailAmongInput, asker: PeerAsker): SessionMailAmongAnswer => {
+  requireReach(document, input.ref, asker)
+  const members = new Map(placedSessions(document)
+    .filter((placed) => isPeer(placed, input.ref, null))
+    .map(({ session }) => [session.id, session]))
+  const before = input.before === null ? null : keyOfCursor(input.before)
+  const held = [...members.values()]
+    .flatMap((recipient) => mailTo(recipient, members))
+    .filter((message) => before === null || compareKeys(keyOf(message), before) < 0)
+    .sort((left, right) => compareKeys(keyOf(left), keyOf(right)))
+  const messages = held.slice(Math.max(0, held.length - input.limit))
+  const oldest = messages[0]
+  return { messages, older: oldest === undefined || held.length === messages.length ? null : cursorOf(keyOf(oldest)) }
 }

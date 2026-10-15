@@ -1269,6 +1269,12 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  (`target.station`); an agent asks for a ref it carries itself and
      *  is not its own peer. Tend compares refs; it never reads a kind. */
     peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
+    /** Read: a page of the mail the sessions `peers` lists for `ref` sent
+     *  one another — sender and recipient both listed and carrying it,
+     *  archived ones included — as their mailboxes hold it. The newest
+     *  `limit` messages before `before` (null: the newest), oldest first;
+     *  `older` reads the page before. Reach is `peers`'s. */
+    mailAmong(input: SessionMailAmongInput): Promise<SessionMailAmongAnswer>
     /** Read: the live agent's palette, or an authored model catalog while
      *  resting if the program declares one. `program` targets another offered
      *  program through its authored catalog or a same-program live session;
@@ -1490,6 +1496,36 @@ export type SessionPeer = {
 }
 
 export type SessionPeersAnswer = { sessions: SessionPeer[] }
+
+export type SessionMailAmongInput = {
+  ref: SessionPeerRef
+  before: string | null
+  limit: number
+}
+
+/** One end of a message among peers. */
+export type SessionMailEnd = { id: string; callsign: string }
+
+/** A message one session sent another, both carrying the asked ref.
+ *  `revision` is its number in the recipient's mailbox, the number the
+ *  recipient's transcript row stamps on the letter it heard; `spoken` says
+ *  the recipient's program has been handed it. */
+export type SessionMailAmongMessage = {
+  id: string
+  revision: number
+  at: string
+  from: SessionMailEnd
+  to: SessionMailEnd
+  delivery: MessageDelivery
+  body: string
+  tags: MessageTag[]
+  via: MessageVia | null
+  spoken: boolean
+}
+
+/** `older` reads the page before this one; null when this page holds the
+ *  oldest message the mailboxes keep. */
+export type SessionMailAmongAnswer = { messages: SessionMailAmongMessage[]; older: string | null }
 
 /** Rename's identity object: what a session says about itself. */
 export type SessionIdentity = {

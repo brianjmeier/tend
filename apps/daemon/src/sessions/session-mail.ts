@@ -27,14 +27,13 @@ import type {
   SessionSendAnswer,
   SessionSendInput,
 } from "../../../../packages/tend/src/index"
-import { decodeTendToolInput, joinMessageTags } from "../../../../packages/tend/src/index"
+import { decodeTendToolInput, joinMessageTags, MAIL_MAX_PAGE } from "../../../../packages/tend/src/index"
 import { reporterOf, type Report } from "../runtime/report"
 import { speakably } from "../../../../packages/protocol/src/errors"
 
 export const MAIL_MAX_BODY_BYTES = 16 * 1024
 export const MAIL_MAX_MESSAGES = 1_000
 export const MAIL_MAX_BYTES = 1024 * 1024
-export const MAIL_MAX_PAGE = 32
 export const MAIL_DEFAULT_TIMEOUT_MS = 10 * 60 * 1000
 export const MAIL_MAX_TIMEOUT_MS = 2 * 60 * 60 * 1000
 

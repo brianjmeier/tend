@@ -25,7 +25,7 @@ import {
 } from "./session-boards"
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
-import { peersOf, requirePeer } from "./session-peers"
+import { mailAmongOf, peersOf, requirePeer } from "./session-peers"
 import type {
   RunRecord,
   SessionRecord,
@@ -97,6 +97,8 @@ import type {
   SessionRef,
   SessionPeerRef,
   SessionPeersAnswer,
+  SessionMailAmongAnswer,
+  SessionMailAmongInput,
   SessionRemovalReason,
   SessionReviveOptions,
   ReviveThen,
@@ -523,6 +525,7 @@ export type PreparedAgentMail = {
 
 export type SessionPeers = {
   list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
+  mailAmong(input: SessionMailAmongInput, readerId: string): SessionMailAmongAnswer
   transcript(input: ConversationTranscriptInput, readerId: string): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
   refsOf(sessionId: string): readonly SessionRef[]
 }
@@ -3640,6 +3643,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const peers: SessionPeers = {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
+    mailAmong: (input, readerId) => mailAmongOf(writer.current(), input, { kind: "agent", sessionId: readerId }),
     transcript: (input, readerId) => conversationTranscript(input, peerConversationOf(readerId)),
     refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
   }
@@ -3656,6 +3660,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       peers: async (ref) => {
         const document = writer.current()
         return peersOf(document, peerRefOf(ref), { kind: "station", stationId, own: ownSessionsOf(document, stationId) })
+      },
+      mailAmong: async (input) => {
+        const decoded = decodeTendToolInput("sessions.mailAmong", input) as SessionMailAmongInput
+        const document = writer.current()
+        return mailAmongOf(document, decoded, { kind: "station", stationId, own: ownSessionsOf(document, stationId) })
       },
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),

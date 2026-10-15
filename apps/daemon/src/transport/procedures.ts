@@ -57,6 +57,7 @@ import {
   type MessageDelivery,
   type SessionRef,
   type SessionPeerRef,
+  type SessionMailAmongInput,
   type SpawnLink,
   type TendReadName,
   type TendToolName,
@@ -719,6 +720,11 @@ export const buildProcedures = (options: {
       if (caller?.kind !== "agent") speakably("A session asks for the peers of a ref it carries; station code asks through tend.sessions.peers.")
       return options.sessions.peers.list((input as { ref: SessionPeerRef }).ref, caller.sessionId)
     },
+    "sessions.mailAmong": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent") speakably("A session reads the mail among the sessions of a ref it carries; station code reads it through tend.sessions.mailAmong.")
+      return options.sessions.peers.mailAmong(input as SessionMailAmongInput, caller.sessionId)
+    },
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
       return user.agentInfo(input as { id: string; program?: string })
@@ -781,7 +787,7 @@ export const buildProcedures = (options: {
   }
 
   const callerWordsFor = (name: TendToolName, sessionId: string): string => {
-    if (name === "sessions.peers") {
+    if (name === "sessions.peers" || name === "sessions.mailAmong") {
       const refs = options.sessions.peers.refsOf(sessionId)
       return refs.length === 0
         ? " You carry no refs, so no session is your peer."
