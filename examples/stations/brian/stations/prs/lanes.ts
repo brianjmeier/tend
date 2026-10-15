@@ -40,8 +40,8 @@ export type Io = LaneIo<Report> & {
   /** Pushes the commit a held fix prepared, from the fixer's own clone. */
   git: {
     pushPrepared: (prepared: Prepared) => Promise<void>
-    /** Rebases the PR's branch onto its base in the station's own clone, squashes it to one commit and force-pushes it. */
-    squash: (number: number, target: SquashTarget) => Promise<Squashed>
+    /** Squashes the PR's own commits to one carrying its title and body, rebases that onto its base in the station's own clone and force-pushes it. */
+    squash: (number: number, target: Omit<SquashTarget, "body">) => Promise<Squashed>
   }
   /** Files a report as the session it names would. */
   fileReport: (session: Session, report: Report) => Promise<void>

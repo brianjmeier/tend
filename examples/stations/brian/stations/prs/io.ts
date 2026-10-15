@@ -152,7 +152,10 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 					local: (argv: readonly string[]) => runChecked(world.localRunnerOf(current().tend), argv, options),
 					remote: (argv: readonly string[]) => runChecked(world.githubRunnerOf(current()), argv, options),
 				};
-				const task = squashing.then(async () => squashBranch(runs, await world.squashCheckout(), number, target));
+				const task = squashing.then(async () => {
+					const body = await gh(current(), ["pr", "view", String(number), "--repo", repository, "--json", "body", "--jq", ".body"]);
+					return squashBranch(runs, await world.squashCheckout(), number, { ...target, body });
+				});
 				squashing = task.catch(() => {});
 				return task;
 			},

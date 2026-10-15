@@ -423,9 +423,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   pass's aborts when the loop stops, an action's with its activation. There
   is no shared "latest" activation.
 - **squash.ts** — Squash from a PR's ⋯, done by the station itself in its own
-  clone (slot `<station>:squash`): fetch, rebase the branch onto its base,
-  squash it to one commit titled `<PR title> (#n)` and force-push it, leased
-  on the head it fetched. A conflicting rebase is aborted and answers
+  clone (slot `<station>:squash`): fetch, soft-reset to the merge base with
+  the base branch (only the branch's own changes stay staged; never onto the
+  base itself, which would undo what the base gained), commit them as one
+  commit with the PR's title `(#n)` and body, rebase that one commit onto the
+  base, so a conflict is met once, and force-push it, leased on the head it
+  fetched. A conflicting rebase is aborted and answers
   `conflict`; the store then presses Fix with the words to rebase and squash
   by hand. Rebase is GitHub's own (`gh pr update-branch --rebase`) and falls
   back to a fixer the same way. Both stamp `actedAt`, so no lane acts on the

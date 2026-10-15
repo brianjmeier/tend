@@ -24,7 +24,7 @@ const commit = async (cwd: string, file: string, text: string, message: string) 
 };
 
 const BRANCH = "me/the-1";
-const target = { branch: BRANCH, base: "main", title: "EXAMPLE-1 keep work visible" };
+const target = { branch: BRANCH, base: "main", title: "EXAMPLE-1 keep work visible", body: "Keeps the work on the board.\n\nCloses EXAMPLE-1." };
 
 const world = async (theirs: { file: string; text: string }) => {
 	const seed = join(scratch, "seed");
@@ -43,13 +43,13 @@ const world = async (theirs: { file: string; text: string }) => {
 	return { origin, station, onOrigin };
 };
 
-test("the branch is rebased onto its base, squashed to one commit titled for the PR that keeps every co-author, and force-pushed", async () => {
+test("the branch is squashed to one commit carrying the PR's title and body and every co-author, rebased onto its base, and force-pushed", async () => {
 	const w = await world({ file: "c.ts", text: "theirs\n" });
 	const squashed = await squashBranch({ local: run, remote: run }, w.station, 1, target);
 	const head = await w.onOrigin(`refs/heads/${BRANCH}`);
 	expect(squashed).toEqual({ kind: "squashed", head });
 	expect(await w.onOrigin(`${head}^`)).toBe(await w.onOrigin("refs/heads/main"));
-	expect((await git(w.origin, "log", "-1", "--format=%B", head)).trim()).toBe("EXAMPLE-1 keep work visible (#1)\n\n* two\n* fix two\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nCo-Authored-By: A Teammate <teammate@example.com>");
+	expect((await git(w.origin, "log", "-1", "--format=%B", head)).trim()).toBe("EXAMPLE-1 keep work visible (#1)\n\nKeeps the work on the board.\n\nCloses EXAMPLE-1.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nCo-Authored-By: A Teammate <teammate@example.com>");
 	expect(await git(w.origin, "show", `${head}:b.ts`)).toBe("two, fixed\n");
 	expect(await git(w.origin, "show", `${head}:c.ts`)).toBe("theirs\n");
 });
@@ -78,4 +78,48 @@ test("a branch with nothing on top of its base is refused, and stays where it is
 	const before = await w.onOrigin(`refs/heads/${BRANCH}`);
 	await expect(squashBranch({ local: run, remote: run }, w.station, 1, target)).rejects.toThrow("no commits on top of main");
 	expect(await w.onOrigin(`refs/heads/${BRANCH}`)).toBe(before);
+});
+
+const fresh = async () => {
+	const seed = join(scratch, "seed");
+	const origin = join(scratch, "origin.git");
+	const station = join(scratch, "station");
+	await run(["git", "init", "-q", "-b", "main", seed]);
+	await commit(seed, "a.ts", "top\nmiddle\nbottom\n", "one");
+	return { seed, origin, station };
+};
+const published = async (w: Awaited<ReturnType<typeof fresh>>) => {
+	await git(w.seed, "checkout", "-q", "main");
+	await run(["git", "clone", "-q", "--bare", w.seed, w.origin]);
+	await run(["git", "clone", "-q", w.origin, w.station]);
+	return (ref: string) => git(w.origin, "show", ref);
+};
+
+test("a branch behind its base, whose base changed the same files since, squashes without undoing the base's changes", async () => {
+	const w = await fresh();
+	await git(w.seed, "checkout", "-q", "-b", BRANCH);
+	await commit(w.seed, "a.ts", "top\nmiddle\nbottom, mine\n", "mine");
+	await git(w.seed, "checkout", "-q", "main");
+	await commit(w.seed, "a.ts", "top, theirs\nmiddle\nbottom\n", "theirs");
+	await commit(w.seed, "d.ts", "theirs too\n", "theirs too");
+	const show = await published(w);
+	expect(await squashBranch({ local: run, remote: run }, w.station, 1, target)).toMatchObject({ kind: "squashed" });
+	expect(await show(`refs/heads/${BRANCH}:a.ts`)).toBe("top, theirs\nmiddle\nbottom, mine\n");
+	expect(await show(`refs/heads/${BRANCH}:d.ts`)).toBe("theirs too\n");
+	expect(await show(`refs/heads/${BRANCH}^:a.ts`)).toBe(await show("refs/heads/main:a.ts"));
+});
+
+test("a migration re-dated across the branch's commits, while its base took the old date, squashes once without a commit-by-commit conflict", async () => {
+	const w = await fresh();
+	await git(w.seed, "checkout", "-q", "-b", BRANCH);
+	await commit(w.seed, "20261001_add.sql", "create table mine;\n", "add migration");
+	await git(w.seed, "mv", "20261001_add.sql", "20261003_add.sql");
+	await git(w.seed, "commit", "-q", "-m", "re-date migration");
+	await commit(w.seed, "20261003_add.sql", "create table mine (id int);\n", "fix migration");
+	await git(w.seed, "checkout", "-q", "main");
+	await commit(w.seed, "20261001_add.sql", "create table theirs;\n", "their migration");
+	const show = await published(w);
+	expect(await squashBranch({ local: run, remote: run }, w.station, 1, target)).toMatchObject({ kind: "squashed" });
+	expect(await show(`refs/heads/${BRANCH}:20261003_add.sql`)).toBe("create table mine (id int);\n");
+	expect(await show(`refs/heads/${BRANCH}:20261001_add.sql`)).toBe("create table theirs;\n");
 });
