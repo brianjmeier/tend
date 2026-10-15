@@ -1321,6 +1321,7 @@ export const createConversationHost = (options: {
   const warnedWindows = new Map<string, Set<string>>()
   const movedOnWarning = new Set<string>()
   const returnsTried = new Set<string>()
+  const returnFailures = new Map<string, number>()
   const responds = new Map<string, Promise<void>>()
 
   const withGate = async <Value>(
@@ -4310,13 +4311,22 @@ export const createConversationHost = (options: {
       isReturning: true,
       rules: fallback.rules,
     })
+    if (!hasStood) {
+      const failures = (returnFailures.get(tried) ?? 0) + 1
+      returnFailures.set(tried, failures)
+      armReturnAfter(entry, Math.min(RETURN_RETRY_LONGEST_MS, RETURN_RETRY_FIRST_MS * 2 ** (failures - 1)), tried)
+      return
+    }
+    returnFailures.delete(tried)
     const landed = running.get(id)
     const refusal = landed?.state.limit
-    if (!hasStood || landed === undefined || refusal?.exhausted !== true) return
+    if (landed === undefined || refusal?.exhausted !== true) return
     await moveOnLimit(agentPolicy, landed, refusal, false, choiceOfRun(run))
   }
 
   const LONGEST_WAIT_MS = 2_147_483_647
+  const RETURN_RETRY_FIRST_MS = 60_000
+  const RETURN_RETRY_LONGEST_MS = 30 * 60_000
 
   const candidatesOf = (agentPolicy: ConversationPolicy, stationId: string, current: AgentChoice): readonly AgentChoice[] => {
     const offered = fallbackLadderOf(writer.current().agents).filter(rung => agentPolicy.programOf(stationId, rung.program) !== undefined)
@@ -4402,12 +4412,24 @@ export const createConversationHost = (options: {
 
   const armReturn = (entry: Running): void => {
     const from = conversationRunOf(entry.sessionId)?.fallbackFrom
-    if (from === undefined || policy === undefined || !entry.scope.accepting) return
-    const delay = Math.min(LONGEST_WAIT_MS, Math.max(0, returnDueAt(from, ledgerOf(policy.accounts)) - now()))
+    if (from === undefined || policy === undefined) return
+    armReturnAfter(entry, Math.min(LONGEST_WAIT_MS, Math.max(0, returnDueAt(from, ledgerOf(policy.accounts)) - now())), null)
+  }
+
+  const armReturnAfter = (entry: Running, delay: number, retried: string | null): void => {
+    const untry = (): void => { if (retried !== null) returnsTried.delete(retried) }
+    if (policy === undefined || !entry.scope.accepting) {
+      untry()
+      return
+    }
     entry.scope.runFork(foreignCallback<void>((settle) => {
       const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
-      return () => { timers.clearTimeout(timer) }
+      return () => {
+        timers.clearTimeout(timer)
+        untry()
+      }
     }).pipe(Effect.andThen(Effect.sync(() => {
+      untry()
       report(operations, () => returnWhenDue(policy, entry, true),
         `[tend] the conversation "${entry.sessionId}" could not go back to the agent it came from:`)
     }))))

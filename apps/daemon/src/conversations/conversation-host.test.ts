@@ -9466,7 +9466,8 @@ describe("a usage limit", () => {
     const movedBeforeReset = async (source: AgentProgram = limitedAgent("fake-a", SPENT)) => {
       const clock = manualTimers({ startsAt: 0 })
       const target = plainAgent("fake-b")
-      const { policy, marks } = policyOf([source, target])
+      const programs = [source, target]
+      const { policy, marks } = policyOf(programs)
       const childExits: Promise<number>[] = []
       const reports: [string, unknown][] = []
       const { host, writer, runtime } = await world({ policy, ...turnedBy(clock, RESET_AT - HOUR),
@@ -9489,7 +9490,7 @@ describe("a usage limit", () => {
         await Promise.all(childExits.slice(0, -1))
         await clock.advance(HOUR + 1_000)
       }
-      return { host, writer, runtime, id, target, marks, passReset, clock, reports, childExits }
+      return { host, writer, runtime, id, target, marks, passReset, clock, reports, childExits, programs }
     }
 
     const notesSaying = (host: ConversationHost, id: string, words: string) =>
@@ -9565,6 +9566,26 @@ describe("a usage limit", () => {
       expect(notesSaying(host, id, "seven_day limit has reset")).toHaveLength(1)
       await host.rest(id)
     }, 30_000)
+
+    test("a return that does not stand is tried again on a growing wait, and stands once the agent it came from can take it", async () => {
+      const MINUTE = 60_000
+      const { host, writer, id, passReset, clock, programs } = await movedBeforeReset()
+      const home = programs[0]!
+      programs[0] = { ...fakeAgent({ executable: "/nonexistent/tend-fake-a" }), id: "fake-a" }
+      await passReset()
+      await until(() => notesSaying(host, id, "did not finish").length > 0 ? true : undefined, "the failed return")
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await clock.whenPending(pending => pending.includes(MINUTE))
+      await clock.advance(MINUTE)
+      await clock.whenPending(pending => pending.includes(2 * MINUTE))
+      expect(clock.pending()).toEqual([2 * MINUTE])
+      expect(runOf(writer, id).program).toBe("fake-b")
+      programs[0] = home
+      await clock.advance(2 * MINUTE)
+      await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the return that stood")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      await host.rest(id)
+    }, 20_000)
 
     test("a resting conversation revived after the reset comes back on the agent it came from, once, and its first prompt runs there", async () => {
       const { host, writer, id, target, passReset, childExits } = await movedBeforeReset()
