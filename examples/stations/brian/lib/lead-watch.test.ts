@@ -27,7 +27,7 @@ const world = (root = realpathSync(mkdtempSync(join(tmpdir(), "tend-lead-watch-"
   })
   const sent: { id: string; body: string; tags: string[] }[] = []
   let refusing = false
-  const send = async (input: { id: string; body: string; tags: string[] }) => {
+  const send = async (input: { id: string; body: string; requestId: string; tags: string[] }) => {
     if (refusing) throw new Error("The daemon is busy.")
     sent.push(input)
   }
@@ -110,4 +110,31 @@ test("only the lead arms a watch, on facts the station declares, with values tho
   w.standing.set("412", { fixer: "resting", gaveUp: "no" })
   await w.pass()
   expect(w.sent).toEqual([])
+})
+
+for (const at of ["before", "after"] as const) test(`a station that dies ${at} a met watch's mail is committed mails its lead exactly once when it runs again`, async () => {
+  const w = world()
+  w.standing.set("412", { fixer: "working", gaveUp: "no" })
+  await w.arm(["412"], FINISHED)
+  w.standing.set("412", { fixer: "resting", gaveUp: "no" })
+  const delivered: string[] = []
+  const keys = new Set<string>()
+  const commit = (input: { id: string; requestId: string }): void => {
+    if (keys.has(input.requestId)) return
+    keys.add(input.requestId)
+    delivered.push(input.id)
+  }
+  const reached = Promise.withResolvers<void>()
+  const dying = (input: { id: string; requestId: string }): Promise<never> => {
+    if (at === "after") commit(input)
+    reached.resolve()
+    return new Promise<never>(() => {})
+  }
+  void w.watches.pass(dying, w.ctx("sess-lead").sessions)
+  await reached.promise
+  const again = world(w.root)
+  again.standing.set("412", { fixer: "resting", gaveUp: "no" })
+  await again.watches.pass(async (input) => { commit(input) }, again.ctx("sess-lead").sessions)
+  await again.watches.pass(async (input) => { commit(input) }, again.ctx("sess-lead").sessions)
+  expect(delivered).toEqual(["sess-lead"])
 })

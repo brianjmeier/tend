@@ -28,6 +28,9 @@ import {
   type SessionVerbs,
 } from "./tend-handle"
 
+let sentKeys = 0
+const nextKey = (): string => `send-${++sentKeys}`
+
 const managedRuntimes: DaemonRuntime[] = []
 afterEach(async () => { for (const runtime of managedRuntimes.splice(0)) await runtime.dispose() })
 const managedScope = () => {
@@ -689,7 +692,7 @@ describe("session verbs before sessions land", () => {
     await expect(tend.sessions.draw("s", {})).rejects.toThrow(/not built/)
     await expect(tend.sessions.delete("s")).rejects.toThrow(/not built/)
     await expect(tend.sessions.deleteArchived()).rejects.toThrow(/not built/)
-    await expect(tend.sessions.send({ id: "s", delivery: "queue", body: "hi" })).rejects.toThrow(
+    await expect(tend.sessions.send({ requestId: nextKey(), id: "s", delivery: "queue", body: "hi" })).rejects.toThrow(
       /not built/,
     )
     await expect(tend.sessions.messages()).rejects.toThrow(/not built/)
@@ -760,7 +763,7 @@ describe("the mail reads on the handle", () => {
       /retired activation/,
     )
     await expect(
-      tend.sessions.send({ id: "s", delivery: "queue", body: "hi" }),
+      tend.sessions.send({ requestId: nextKey(), id: "s", delivery: "queue", body: "hi" }),
     ).rejects.toThrow(/retired activation/)
     await expect(
       tend.sessions.await({ session: { id: "s", until: "gone" } }),

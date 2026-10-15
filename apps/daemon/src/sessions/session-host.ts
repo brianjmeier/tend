@@ -647,7 +647,6 @@ export const createSessionHost = (options: {
     scope,
     writer,
     clock: options.clock,
-    mintId: () => `msg-${randomId().slice(0, 13)}`,
     report,
     canSteer: (id) => conversationCustody !== undefined && conversationCustody.canSteer(id),
     relations: (stationId, sender, recipient) => hostingPort === undefined ? [] : hostingPort.mailRelations(stationId, sender, recipient),
@@ -1188,7 +1187,7 @@ export const createSessionHost = (options: {
   const allowOnce = async (input: PermissionAllowOnceInput): Promise<PermissionCheck> => {
     const decoded = decodeTendToolInput("permissions.allowOnce", input)
     const check = gate.allowOnce(decoded.checkId as string)
-    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue" }, { kind: "user" })
+    await mail.send({ id: check.sessionId, body: `The person allowed \`${check.tool} ${check.subject}\` once. Run it again if you still need it.`, delivery: "queue", requestId: `allow-once-${check.id}` }, { kind: "user" })
     return { ...check }
   }
 

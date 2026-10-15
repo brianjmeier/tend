@@ -58,7 +58,7 @@ export interface WorkerTend extends ManagedCommandHost {
 			session: { id: string; until: "resting" };
 			timeoutMs?: number;
 		}): Promise<unknown>;
-		send(input: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }): Promise<unknown>;
+		send(input: { id: string; body: string; delivery: "queue" | "steer"; requestId: string; tags?: string[] }): Promise<unknown>;
 		messages(input: { id?: string; afterRevision?: number; limit?: number }): Promise<{
 			messages: Array<{
 				id: string;

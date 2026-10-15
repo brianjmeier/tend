@@ -2,6 +2,9 @@ import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
 import { rm as removeTemporaryDirectory } from "node:fs/promises"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
+let sentKeys = 0
+const nextKey = (): string => `send-${++sentKeys}`
+
 const createdTemporaryDirectories: string[] = []
 const mkdtemp = async (prefix: string): Promise<string> => {
   const directory = await createTemporaryDirectory(prefix)
@@ -1720,7 +1723,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
       })),
     }))
 
-    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
       delivery: "queue", body: "back to work",
     })
@@ -1743,7 +1746,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     const speaker = await spawnAgent(world, "Speaker")
     const listener = await spawnAgent(world, "Listener")
 
-    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+    const sent = await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
       delivery: "queue", body: "take PR #15",
     })
@@ -1765,6 +1768,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
           body: "take PR #15",
           createdAt: expect.any(String),
           meta: { delivery: "queue" },
+          requestId: expect.any(String),
         },
       ],
       nextRevision: 1,
@@ -1783,7 +1787,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
     const parked = rawRpc(world.socketPath, listener.token, "sessions.await", {
       message: { afterRevision: 1 },
     })
-    await rawRpc(world.socketPath, speaker.token, "sessions.send", {
+    await rawRpc(world.socketPath, speaker.token, "sessions.send", { requestId: nextKey(),
       id: listener.id,
       delivery: "queue", body: "and #16",
     })
@@ -1792,7 +1796,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
       body: { kind: "message", revision: 2 },
     })
 
-    const retried = { id: listener.id, body: "once", delivery: "queue", invocationId: "inv-mail" }
+    const retried = { id: listener.id, body: "once", delivery: "queue", requestId: "once-1", invocationId: "inv-mail" }
     const first = await rawRpc(
       world.socketPath,
       speaker.token,

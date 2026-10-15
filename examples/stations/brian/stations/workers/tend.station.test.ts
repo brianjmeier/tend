@@ -60,10 +60,10 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
   const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("workers")), catalog: EXAMPLE_REPOSITORIES })
   const draws: WorkerRegion[] = []
   const cards = new Map<string, WorkerCard>()
-  const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }[] = []
+  const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId: string }[] = []
   const transcriptReads: unknown[] = []
   const heard = new Map<string, string>()
-  const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId?: string }) => {
+  const send = async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId: string }) => {
     mail.push(input)
     await kit.sessions.send(input)
   }
@@ -1018,7 +1018,7 @@ test("message: the retired action refuses for one alpha, saying what replaced it
     await expect(f.invoke("message", input, agentCaller(f.isolated.id))).rejects.toThrow(MESSAGE_GONE)
   }
   await expect(f.invoke("message", { to: sub.id, body: "From Brian.", delivery: "queue" })).rejects.toThrow(MESSAGE_GONE)
-  expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery }")
+  expect(MESSAGE_GONE).toContain("sessions.send { id, body, delivery, requestId }")
   expect(f.mail).toEqual([])
   expect(f.kit.get(sub.id).prompts).toEqual([])
 })

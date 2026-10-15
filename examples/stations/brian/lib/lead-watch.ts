@@ -26,6 +26,9 @@ export type LeadWatchRecord = {
 	subjects: readonly string[];
 	when: readonly WatchClause[];
 	at: string;
+	/** Set once the watch is met: the mail as worded then, kept until it is
+	 *  sent under the watch's own key, so a re-run after a crash sends it once. */
+	met?: { body: string };
 };
 
 /** Where a lead's watches live and what its station lets them watch. */
@@ -59,10 +62,12 @@ const exactClause = (value: unknown): WatchClause => {
 	return { fact: text(clause.fact), in: isStringArray(clause.in) ? clause.in : shape() };
 };
 
+const exactMet = (value: unknown): { body: string } => ({ body: text(exactly(value, ["body"]).body) });
+
 const exactWatch = (value: unknown): LeadWatchRecord => {
-	const watch = exactly(value, ["id", "lead", "subjects", "when", "at"]);
+	const watch = isRecord(value) && exactKeys(value, ["id", "lead", "subjects", "when", "at"], ["met"]) ? value : shape();
 	if (!isStringArray(watch.subjects) || !Array.isArray(watch.when) || !isTimestamp(watch.at)) return shape();
-	return { id: text(watch.id), lead: text(watch.lead), subjects: watch.subjects, when: watch.when.map(exactClause), at: watch.at };
+	return { id: text(watch.id), lead: text(watch.lead), subjects: watch.subjects, when: watch.when.map(exactClause), at: watch.at, ...(watch.met === undefined ? {} : { met: exactMet(watch.met) }) };
 };
 
 /** A subject meets a watch when any one clause holds for it; a watch fires
@@ -145,12 +150,15 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 		});
 	};
 
-	const claim = async (standing: ReadonlyMap<string, Readonly<Record<string, string>>>, leads: ReadonlySet<string>): Promise<LeadWatchRecord[]> =>
-		list.mutate((watches) => {
-			const held = watches.filter((each) => leads.has(each.lead));
-			const due = held.filter((each) => isDue(each, standing));
-			return { items: held.filter((each) => !due.includes(each)), result: due };
-		});
+	/** Marks each watch now met with its mail, worded from the facts as they
+	 *  stand; a watch whose lead left the board is let go. */
+	const claim = async (standing: ReadonlyMap<string, Readonly<Record<string, string>>>, leads: ReadonlySet<string>): Promise<void> =>
+		list.mutate((watches) => ({
+			items: watches.filter((each) => leads.has(each.lead)).map((each) => (each.met === undefined && isDue(each, standing) ? { ...each, met: { body: bodyOf(facts, each, standing) } } : each)),
+			result: undefined,
+		}));
+
+	const sent = (id: string): Promise<void> => list.mutate((watches) => ({ items: watches.filter((each) => each.id !== id), result: undefined }));
 
 	return {
 		actions: {
@@ -166,19 +174,20 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatch
 			},
 		},
 		/** One station pass: every watch whose subjects all meet it mails its
-		 *  lead, once. A mail that cannot be sent puts its watch back. A watch
-		 *  whose lead no longer stands on the station's board is let go. */
-		pass: async (send: (input: { id: string; body: string; delivery: "queue"; tags: string[] }) => Promise<unknown>, sessions: readonly { id: string }[]): Promise<WatchFailure[]> => {
+		 *  lead exactly once, under the watch's own key, and is then gone. A
+		 *  mail that cannot be sent is sent again on the next pass under the
+		 *  same key. A watch whose lead no longer stands on the board is let go. */
+		pass: async (send: (input: { id: string; body: string; delivery: "queue"; requestId: string; tags: string[] }) => Promise<unknown>, sessions: readonly { id: string }[]): Promise<WatchFailure[]> => {
 			const watches = await list.read();
 			if (watches.length === 0) return [];
 			const leads = new Set(sessions.map((session) => session.id));
-			const standing = await facts.read([...new Set(watches.filter((each) => leads.has(each.lead)).flatMap((each) => each.subjects))]);
+			await claim(await facts.read([...new Set(watches.filter((each) => leads.has(each.lead) && each.met === undefined).flatMap((each) => each.subjects))]), leads);
 			const failures: WatchFailure[] = [];
-			for (const due of await claim(standing, leads)) {
+			for (const due of (await list.read()).filter((each): each is LeadWatchRecord & { met: { body: string } } => each.met !== undefined)) {
 				try {
-					await send({ id: due.lead, body: bodyOf(facts, due, standing), delivery: "queue", tags: [WATCH_TAG] });
+					await send({ id: due.lead, body: due.met.body, delivery: "queue", requestId: `watch-${due.id}`, tags: [WATCH_TAG] });
+					await sent(due.id);
 				} catch (error) {
-					await list.mutate((watches) => ({ items: [...watches, due], result: undefined }));
 					failures.push({ id: due.id, message: messageOf(error) });
 				}
 			}

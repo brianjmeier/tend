@@ -110,7 +110,9 @@ export type SessionSendInput = {
   id: string
   body: string
   to?: "user"
-  requestId?: string
+  /** The send's idempotency key: a repeat under the same key is the same
+   *  send, a no-op answering as the first did. Required. */
+  requestId: string
   expectedInputRevision?: number
   advanceInputRevision?: true
   /** Named on every send; there is no default. */

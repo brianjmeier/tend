@@ -200,6 +200,7 @@ export const appendToMailbox = (
     bytes: standing.bytes + bytes,
     spoken: standing.spoken,
     messages: [...standing.messages, { ...message, revision }],
+    ...(standing.forgotten === undefined ? {} : { forgotten: standing.forgotten }),
   }
 }
 
@@ -247,7 +248,6 @@ export const createSessionMail = (options: {
   scope: DaemonScope
   writer: StateWriter
   clock: OwnerClock
-  mintId: () => string
   report?: Report
   canSteer?: (id: string) => boolean
   relations: MailRelations
@@ -305,6 +305,9 @@ export const createSessionMail = (options: {
     }
   }
 
+  const answerOf = (id: string, delivery: SessionSendInput["delivery"]): SessionSendAnswer =>
+    ({ delivery: delivery === "steer" && canSteer(id) ? "steer" : "queue" })
+
   const send: SessionMail["send"] = async (input, sender, callOptions) => {
     const author = authorOf(sender)
     const decoded = decodeTendToolInput("sessions.send", input)
@@ -321,6 +324,7 @@ export const createSessionMail = (options: {
     if (decoded.advanceInputRevision === true && sender.kind !== "station") {
       speakably("Only trusted station code can advance a session's input revision through sessions.send.")
     }
+    const requestId = decoded.requestId as string
     const id = decoded.id as string
     const body = decoded.body as string
     const bytes = messageBodyBytes(body)
@@ -332,14 +336,12 @@ export const createSessionMail = (options: {
     const delivery = decoded.delivery as SessionSendInput["delivery"]
     const { via, tags } = provenanceOf(sender, author, id, (decoded.tags ?? []) as readonly unknown[])
     const message = {
-      id: decoded.requestId === undefined
-        ? options.mintId()
-        : stableMessageId(id, author, decoded.requestId as string),
+      id: stableMessageId(id, author, requestId),
       from: author,
       body,
       createdAt: now().toISOString(),
       ...(decoded.to === "user" ? { to: { kind: "user" as const } } : {}),
-      ...(decoded.requestId === undefined ? {} : { requestId: decoded.requestId as string }),
+      requestId,
       ...(decoded.expectedInputRevision === undefined ? {} : { expectedInputRevision: decoded.expectedInputRevision as number }),
       ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }
@@ -350,6 +352,7 @@ export const createSessionMail = (options: {
         ...(tags.length === 0 ? {} : { tags }),
       },
     }
+    let repeated: SessionSendAnswer | null = null
     await writer.writeIfChanged((document: StateDocument) => {
       callOptions?.assertLive?.()
       const session = findLive(document, id)
@@ -366,6 +369,11 @@ export const createSessionMail = (options: {
         if (!isSameSend(previous, message)) {
           speakably("The sessions.send request changed on retry.")
         }
+        repeated = answerOf(id, previous.meta.delivery)
+        return undefined
+      }
+      if (session.mail?.forgotten?.includes(message.id) === true) {
+        repeated = answerOf(id, delivery)
         return undefined
       }
       const current = session.inputRevision ?? 0
@@ -388,8 +396,7 @@ export const createSessionMail = (options: {
       }
     })
     callOptions?.onCommitted?.()
-    const isSteered = delivery === "steer" && canSteer(id)
-    return { delivery: isSteered ? "steer" : "queue" }
+    return repeated ?? answerOf(id, delivery)
   }
 
   const messages: SessionMail["messages"] = async (input, caller) => {

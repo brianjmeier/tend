@@ -289,9 +289,11 @@ branch, machine and no grouping are unchanged.
 ## Messages between sessions: sessions.send, the delivery chosen every time
 
 Every message between sessions is the daemon's `sessions.send { id, body,
-delivery }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker reaches any
-session on its daemon without a grant, and there is no Workers verb to
-remember. `delivery` is required and has no default:
+delivery, requestId }` (ADR `docs/adr/2026-10-01-mail-metadata.md`): a Worker
+reaches any session on its daemon without a grant, and there is no Workers verb
+to remember. `requestId` is the send's idempotency key: required, a fresh one
+per message, and a repeat under it is the same send, a no-op. `delivery` is
+required and has no default:
 
 - `"queue"` — committed as mail; the recipient reads it at its next turn
   boundary, and a resting one is woken. For anything that can wait for a

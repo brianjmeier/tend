@@ -3,10 +3,10 @@ type SessionReviver = { revive(id: string, options: { then: "words" }): Promise<
 type Continuation = { id: string };
 
 export const sendSessionContinuation = async (
-	sessions: { send(input: { id: string; body: string; delivery: "queue"; tags?: string[] }): Promise<unknown> },
-	input: Continuation & { body: string; tags: string[] },
+	sessions: { send(input: { id: string; body: string; delivery: "queue"; requestId: string; tags?: string[] }): Promise<unknown> },
+	input: Continuation & { body: string; tags: string[]; requestId: string },
 ): Promise<void> => {
-	await sessions.send({ id: input.id, body: input.body, delivery: "queue", ...(input.tags.length === 0 ? {} : { tags: input.tags }) });
+	await sessions.send({ id: input.id, body: input.body, delivery: "queue", requestId: input.requestId, ...(input.tags.length === 0 ? {} : { tags: input.tags }) });
 };
 
 export type MessageDelivery = "queue" | "steer";

@@ -76,7 +76,7 @@ const fixture = () => {
     sessions: {
       ...kit.sessions,
       spawn,
-      send: async (input: { id: string; body: string; delivery: "queue" }) => { mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
+      send: async (input: { id: string; body: string; delivery: "queue"; requestId: string }) => { mail.push({ id: input.id, body: input.body }); if (input.id.startsWith("sess-test")) await kit.sessions.send(input) },
       rest: async (id: string) => { rested.push(id); kit.rest(id) },
       restore: async (id: string) => { kit.get(id) },
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),

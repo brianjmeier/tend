@@ -65,6 +65,9 @@ import { createDaemonRuntime, type DaemonRuntime, type DaemonScope } from "../ru
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
+let sentKeys = 0
+const nextKey = (): string => `send-${++sentKeys}`
+
 const PLENTY_OF_FREE_STORAGE = async (): Promise<number> => 1024 ** 4
 
 const temporary = temporaryDirectories()
@@ -1341,7 +1344,7 @@ describe("the conversation host", () => {
       await entered.promise
       const message = `human ${kind} during refresh`
       const input = kind === "mail"
-        ? sessions.mail.send({ id, body: message, delivery: "queue" }, { kind: "user" })
+        ? sessions.mail.send({ requestId: nextKey(), id, body: message, delivery: "queue" }, { kind: "user" })
         : sessions.userVerbs().prompt({ id, message, delivery: "queue", recall: null })
       void input.catch(() => {})
       await until(() => (recordOf(writer, id)?.inputRevision ?? 0) > (before.inputRevision ?? 0) + (when === "after" ? 1 : 0) ? true : undefined, "the input admission")
@@ -10032,7 +10035,7 @@ describe("mail held behind a turn is never lost", () => {
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Supervisor", program })
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
-    await sessions.mail.send({ id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
+    await sessions.mail.send({ requestId: nextKey(), id, body: "your lane failed", delivery: "queue" }, { kind: "user" })
     await until(() => host.transcript(id)?.queue.length === 1 ? true : undefined, "the held mail")
     return { host, writer, sessions, id }
   }

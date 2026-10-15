@@ -133,7 +133,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const reports = mailboxOf<Report>(join(dirname(settings.statePath), "backlog.reports.json"), { next: profile.execution.newId, file: mailboxFiles })
   const ticketsOf = (tend: BacklogTend): TicketSource => (seams.tickets === undefined ? linearSource({ runner: profile.execution.commands(tend), team: settings.team, now }) : seams.tickets(tend))
 
-  const store: Store = makeStore(backlogIo({ settings, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
+  const store: Store = makeStore(backlogIo({ settings, newId: profile.execution.newId, catalog: profile.repositories.catalog, now, environment, stationId, current, tickets: ticketsOf, filters, asks, builders, delegation, reports }))
   let loaded = false
   const standingOf = async (): Promise<{ kind: "readable" } | { kind: "unreadable"; why: string }> => {
     if (loaded) return { kind: "readable" }
@@ -236,7 +236,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
     const provided = await findOrCreateSession(tend.sessions, standing?.id ?? null, spawn)
     const isAlive = provided.how === "created" || standing?.alive === true
-    if (seed.notes.length > 0) await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: seed.notes, by: "user" })
+    if (seed.notes.length > 0) await relaySaid(tend.sessions, { id: provided.id, isAlive }, { text: seed.notes, by: "user" }, `seed-notes-${profile.execution.newId()}`)
     return { sessionId: provided.id }
   }
   const ticketNamed = async (standing: Store, id: string): Promise<ConversationTicket> => conversationTicketOf(standing.subjectOf(id)?.ticket ?? (await standing.io.tickets.read(id)))

@@ -1123,7 +1123,7 @@ describe("the mail routes", () => {
     expect(request.path).toBe("/v1/rpc/sessions.send")
     expect(
       JSON.parse(new TextDecoder().decode(Uint8Array.from(request.body))),
-    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue", invocationId: "inv-1" })
+    ).toEqual({ id: "sess-15", body: "use the 3px ring", delivery: "queue", invocationId: "inv-1", requestId: "inv-1" })
   })
 
   test("messages rides the read with its cursor and decodes the page", async () => {

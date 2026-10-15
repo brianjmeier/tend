@@ -29,6 +29,10 @@ const daemon = (entries: RosterEntry[]) => {
   const glances = new Map<string, WorkerSession>()
   const inputs = new Map<string, number>()
   const sent: { id: string; body: string; tags?: string[] }[] = []
+  const keys = new Set<string>()
+  let crash: "before" | "after" | null = null
+  let dead = false
+  const alive = (): void => { if (dead) throw new Error("The station is gone.") }
   const mail = (to: string, from: MailAuthor, body: string, tags: readonly string[] = []) => {
     const box = mailboxes.get(to) ?? []
     const revision = box.length + 1
@@ -47,21 +51,28 @@ const daemon = (entries: RosterEntry[]) => {
         const shown = transcripts.get(id) ?? { revision: 0, rows: [] }
         return { revision: shown.revision, items: shown.rows.map(({ role, text }) => ({ item: { role, parts: [{ kind: "text", text }] } })) }
       },
-      send: async (input: { id: string; body: string; tags?: string[] }) => {
+      send: async (input: { id: string; body: string; requestId: string; tags?: string[] }) => {
         if (!glances.has(input.id)) throw new Error(`The session "${input.id}" is archived; mail is only delivered to a session on the board.`)
-        sent.push(input)
-        mail(input.id, { kind: "station", stationId: "workers" }, input.body, input.tags ?? [])
+        if (crash === "before") { dead = true; throw new Error("The station stopped before the mail was committed.") }
+        if (!keys.has(`${input.id}:${input.requestId}`)) {
+          keys.add(`${input.id}:${input.requestId}`)
+          sent.push(input)
+          mail(input.id, { kind: "station", stationId: "workers" }, input.body, input.tags ?? [])
+        }
+        if (crash === "after") { dead = true; throw new Error("The station stopped after the mail was committed.") }
       },
     },
   } as unknown as WorkerTend
   const rosterStore = {
     entries: async () => roster,
     mutate: async (change: (current: RosterEntry[]) => { entries: RosterEntry[]; result: unknown }) => {
+      alive()
       const next = change(roster)
       roster = next.entries
       return next.result
     },
     patch: async (slot: string, change: (entry: RosterEntry) => RosterEntry) => {
+      alive()
       roster = roster.map((entry) => (entry.slot === slot ? change(entry) : entry))
     },
   }
@@ -72,7 +83,7 @@ const daemon = (entries: RosterEntry[]) => {
   const leaves = (id: string) => glances.delete(id)
   const pass = () => talkBack.pass(tend, new Map([...glances].map(([id, glance]) => [id, { ...glance, inputRevision: inputs.get(id) ?? 0 }])), roster)
   const toward = (id: string) => sent.filter((each) => each.id === id && each.tags?.includes(TALK_BACK_TAG))
-  return { mail, session, leaves, shows, pass, toward, read: () => roster }
+  return { mail, session, leaves, shows, pass, toward, read: () => roster, crashes: (at: "before" | "after" | null) => { crash = at; dead = false } }
 }
 
 test("an agent mails a Worker, and the Worker's reply reaches that agent once, when it rests", async () => {
@@ -271,4 +282,21 @@ test("talk-back's reach is one rule: a peer on this station's board may hear a W
   expect(mayHearReply("sess-lead", worker, peers)).toBe(true)
   expect(mayHearReply("sess-worker", worker, peers)).toBe(false)
   expect(mayHearReply("sess-elsewhere", worker, peers)).toBe(false)
+})
+
+for (const at of ["before", "after"] as const) test(`a crash ${at} the claimed talk-back is committed, then a re-run, mails the sender exactly once`, async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const asked = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
+  await d.pass()
+  d.session("sess-worker", "idle", 8)
+  d.shows("sess-worker", 8, [deliveryOf("asker", asked, "Status?"), { role: "agent", text: "Green." }])
+  d.crashes(at)
+  await d.pass().catch(() => [])
+  d.crashes(null)
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-asker")).toHaveLength(1)
+  expect(d.toward("sess-asker")[0]!.body).toContain("Green.")
 })

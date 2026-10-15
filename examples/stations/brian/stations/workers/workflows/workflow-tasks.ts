@@ -100,7 +100,7 @@ export const workflowTasks = <Region, Card>({
 
 	const hold = async (tend: Handle, owner: string, id: string, reason: string): Promise<boolean> => {
 		const held = await transition(owner, id, (status) => phaseOf(status).isPending, withStatus(id, { state: "held", reason }));
-		if (held) await tend.sessions.send({ id: owner, body: `Task "${id}" holds: ${reason}. ${waysOut(id)}`, delivery: "queue", tags: ["held"] });
+		if (held) await tend.sessions.send({ id: owner, body: `Task "${id}" holds: ${reason}. ${waysOut(id)}`, delivery: "queue", tags: ["held"], requestId: `task-held-${id}-${now()}` });
 		return held;
 	};
 

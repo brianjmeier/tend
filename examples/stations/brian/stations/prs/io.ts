@@ -79,6 +79,7 @@ export type PrsWorld = {
 	readonly workersStationId: string;
 	readonly squashCheckout: () => Promise<string>;
 	readonly localRunnerOf: (tend: PrsTend) => ManagedCommandRunner;
+	readonly newId: () => string;
 };
 
 const SQUASH_TIMEOUT_MS = 120_000;
@@ -212,13 +213,13 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 			send: async (session, body, tags) => {
 				const { sessions } = current().tend;
 				if (session.offBoard === true) await sessions.restore(session.id);
-				await continueSession(sessions, session, body, tags);
+				await continueSession(sessions, session, body, tags, `prs-${world.newId()}`);
 			},
 			relay: async (session, said) => {
 				const { tend, ctx } = current();
 				if (session.offBoard === true) await tend.sessions.restore(session.id);
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
-				await relaySaid(tend.sessions, { id: session.id, isAlive }, said);
+				await relaySaid(tend.sessions, { id: session.id, isAlive }, said, `prs-${world.newId()}`);
 			},
 			stop: (session) => current().tend.sessions.archive(session.id),
 			abort: (session) => current().tend.sessions.abort(session.id),

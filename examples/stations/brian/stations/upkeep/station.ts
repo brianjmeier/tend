@@ -114,7 +114,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   const isRunning = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   const tell = (tend: UpkeepTend, ctx: StationProps, id: string, words: string): Promise<void> =>
-    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [])
+    continueSession(tend.sessions, { id, running: isRunning(ctx, id) }, words, [], `upkeep-${profile.execution.newId()}`)
 
   const briefOf = (held: Case): string => {
     const report = reportOfCase(listing, held)
@@ -173,7 +173,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
     const told: string[] = []
     for (const session of sessions.filter((candidate) => !held.told.includes(candidate))) {
       try {
-        await tend.sessions.send({ id: session, body: words, delivery: "queue" })
+        await tend.sessions.send({ id: session, body: words, delivery: "queue", requestId: `upkeep-told-${held.id}-${session}` })
         told.push(session)
       } catch (error) {
         console.error(`[upkeep] ${held.id}: could not tell ${session}:`, error)

@@ -246,7 +246,7 @@ describe("the credential and the replay key", () => {
     expect(
       await runTendCli(["send", "sess-1", "hi", "--delivery", "steer", "--invocation-id", "call-42"], it.io),
     ).toBe(EXIT_OK)
-    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", delivery: "steer", invocationId: "call-42" })
+    expect(it.rpcCalls().at(-1)?.body).toEqual({ id: "sess-1", body: "hi", delivery: "steer", requestId: "call-42", invocationId: "call-42" })
     expect(
       await runTendCli(["call", "sessions.await", "id=sess-1", "--deadline", "60000"], it.io),
     ).toBe(EXIT_OK)
@@ -305,9 +305,9 @@ describe("the commands", () => {
     ).toBe(EXIT_OK)
 
     expect(it.rpcCalls().map((call) => call.body)).toEqual([
-      { id: "sess-1", body: "look at the diff", delivery: "queue", invocationId: "inv-1" },
+      { id: "sess-1", body: "look at the diff", delivery: "queue", requestId: "inv-1", invocationId: "inv-2" },
       { id: "sess-1" },
-      { role: "frontline", goal: "Fix it", invocationId: "inv-2" },
+      { role: "frontline", goal: "Fix it", invocationId: "inv-3" },
     ])
     expect(it.rpcCalls().filter((call) => call.path.endsWith("/tools"))).toHaveLength(0)
   })
@@ -429,7 +429,7 @@ describe("the commands", () => {
 
     const usage = world()
     expect(await runTendCli(["send"], usage.io)).toBe(EXIT_USAGE)
-    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|steer <body…>")
+    expect(usage.stderr()).toStartWith("tend: tend send <session> --delivery queue|steer [--request-id <key>] <body…>")
     const undelivered = world()
     expect(await runTendCli(["send", "sess-1", "whenever"], undelivered.io)).toBe(EXIT_USAGE)
     expect(undelivered.stderr()).toContain("delivery is required: queue or steer.")

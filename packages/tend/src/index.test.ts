@@ -491,7 +491,7 @@ test("coordination messages are served to agents with nothing implied away", () 
   expect(messageEntries[0]!.description).toContain("delivery is required")
   expect(messageEntries[0]!.description).toContain("never write headers or labels into the body")
   expect(messageEntries[0]!.description).not.toContain("grant")
-  expect("required" in messageEntries[0]!.input && messageEntries[0]!.input.required).toEqual(["id", "body", "delivery"])
+  expect("required" in messageEntries[0]!.input && messageEntries[0]!.input.required).toEqual(["id", "body", "delivery", "requestId"])
   expect(messageEntries[0]!.description).toContain(
     "a resting recipient is revived",
   )

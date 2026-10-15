@@ -494,7 +494,7 @@ export const buildProcedures = (options: {
         id: body.id as string,
         body: body.body as string,
         ...(body.to === undefined ? {} : { to: body.to as "user" }),
-        ...(body.requestId === undefined ? {} : { requestId: body.requestId as string }),
+        requestId: body.requestId as string,
         ...(body.expectedInputRevision === undefined ? {} : { expectedInputRevision: body.expectedInputRevision as number }),
         ...(body.advanceInputRevision === undefined ? {} : { advanceInputRevision: body.advanceInputRevision as true }),
         delivery: body.delivery as MessageDelivery,

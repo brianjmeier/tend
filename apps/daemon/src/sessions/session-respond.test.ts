@@ -11,6 +11,9 @@ import type { ConversationAnswer } from "../../../../packages/tend/src/index"
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
+let sentKeys = 0
+const nextKey = (): string => `send-${++sentKeys}`
+
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
   for (const close of cleanup.splice(0).reverse()) await close()
@@ -66,7 +69,7 @@ test("a dialog answer advances input revision before crossing the program bounda
   host.wireConversations({
     respond: async () => {
       observed = writer.current().stations[0]!.sessions[0]!.inputRevision ?? 0
-      await expect(host.mail.send({
+      await expect(host.mail.send({ requestId: nextKey(),
         id: "sess-conversation", delivery: "queue", body: "stale fallback", expectedInputRevision: 0,
       }, { kind: "station", stationId: "workers", running: STATION_CLOSURE })).rejects.toThrow("input revision changed")
     },

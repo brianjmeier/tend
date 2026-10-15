@@ -27,6 +27,9 @@ import {
   type CoordinatorPlan,
 } from "./world"
 
+let sentKeys = 0
+const nextKey = (): string => `send-${++sentKeys}`
+
 if (process.env.TEND_ACCEPTANCE !== "1") {
   test.skip("acceptance suite: set TEND_ACCEPTANCE=1", () => {})
 } else {
@@ -93,11 +96,11 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
       await waitForAgent(world, "alpha", "start")
       await waitForAgent(world, "beta", "start")
 
-      await expectOk(world, "sessions.send", {
+      await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: alpha.sessionId,
         delivery: "queue", body: `peer:${beta.sessionId}`,
       })
-      await expectOk(world, "sessions.send", {
+      await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: beta.sessionId,
         delivery: "queue", body: `peer:${alpha.sessionId}`,
       })
@@ -124,7 +127,7 @@ if (process.env.TEND_ACCEPTANCE !== "1") {
 
       const parked = await waitForAgent(world, "alpha", "parked")
       await Bun.sleep(400)
-      await expectOk(world, "sessions.send", {
+      await expectOk(world, "sessions.send", { requestId: nextKey(),
         id: alpha.sessionId,
         delivery: "queue", body: "the report landed",
       })

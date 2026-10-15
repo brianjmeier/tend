@@ -55,7 +55,7 @@ const fixture = async () => {
     manage: () => ({ retire: async () => {} }),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string; delivery: "queue" }) => { mail.push(input); await kit.sessions.send(input) },
+      send: async (input: { id: string; body: string; delivery: "queue"; requestId: string }) => { mail.push(input); await kit.sessions.send(input) },
       restore: async (id: string) => { kit.get(id); archived.delete(id) },
       archive: async (id: string) => { kit.rest(id); archived.add(id) },
       await: async ({ session }: { session: { id: string } }) => (onBoard().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),

@@ -3,6 +3,7 @@ import { exactKeys, isRecord, opt, renamedKey } from "./decode";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type {
 	CleanupIntent,
+	Answering,
 	Owed,
 	RosterEntry,
 	WorkerLaunch,
@@ -239,6 +240,11 @@ const exactHeard = (value: unknown): NonNullable<RosterEntry["heard"]> => {
 	return { input: count(heard.input), mail: count(heard.mail) };
 };
 
+const exactAnswering = (value: unknown): Answering => {
+	const claim = exactly(value, ["from", "mail", "key", "body"], []);
+	return { from: text(claim.from), mail: count(claim.mail), key: text(claim.key), body: text(claim.body) };
+};
+
 const exactOwed = (value: unknown): Owed => {
 	const relay = exactly(value, ["from", "mail", "revision", "at"], []);
 	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), at: text(relay.at) };
@@ -307,6 +313,7 @@ const NESTED_FIELDS = [
 	"done",
 	"leaving",
 	"owed",
+	"answering",
 	"heard",
 ] as const;
 
@@ -342,6 +349,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "done", exactDone),
 		...optional(record, "leaving", exactLeaving),
 		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactOwed) : shape())),
+		...optional(record, "answering", (value) => (Array.isArray(value) ? value.map(exactAnswering) : shape())),
 		...optional(record, "heard", exactHeard),
 		...optional(record, "named", exactNamed),
 	};

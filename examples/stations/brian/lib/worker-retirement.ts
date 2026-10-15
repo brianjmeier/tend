@@ -8,7 +8,7 @@ import type { WorkerOrigin, WorkerRole, WorkerRoster } from "./worker-roster";
 import type { WorkerStation, WorkerTend } from "./worker-tend";
 
 export const BACKGROUND_DONE_REFUSAL =
-	'A background Worker reports to its supervisor with sessions.send { delivery: "queue" }, not done; done is the frontline Worker\'s word to the person.';
+	'A background Worker reports to its supervisor with sessions.send { delivery: "queue", requestId }, not done; done is the frontline Worker\'s word to the person.';
 
 type ArchiveName = { workerId?: string; sessionId?: string; slot?: string };
 type ArchiveReach = "worker" | "tree";

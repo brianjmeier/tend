@@ -56,7 +56,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
   const isAlive = (ctx: StationProps, provided: ProvidedSession): boolean =>
     provided.how === "created" || (provided.how === "found" && ctx.sessions.some((session) => session.id === provided.id && session.alive))
   const tell = (tend: RetrospectiveTend, ctx: StationProps, provided: ProvidedSession, words: string): Promise<void> =>
-    continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words, [])
+    continueSession(tend.sessions, { id: provided.id, running: provided.how === "found" && isWorking(ctx, provided.id) }, words, [], `retrospective-${profile.execution.newId()}`)
 
   let state: State | null = null
   const load = async (): Promise<State> => {
@@ -104,7 +104,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
     const { run: target, finding, index } = named
     const provided = await findOrCreateSession(tend.sessions, discussionOf(target, index), () => spawnDiscussion(tend, ctx, target, finding))
     if (provided.how === "created") await save(withRun(standing, target, discussing(target, index, provided.id)))
-    await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { ...speakerOf(ctx.caller), text: message })
+    await relaySaid(tend.sessions, { id: provided.id, isAlive: isAlive(ctx, provided) }, { ...speakerOf(ctx.caller), text: message }, `retrospective-${profile.execution.newId()}`)
     return { session: provided.id, how: provided.how, spawned: provided.how === "found" ? [] : [provided.id] }
   }
 

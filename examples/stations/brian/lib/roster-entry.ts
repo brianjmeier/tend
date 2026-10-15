@@ -49,6 +49,11 @@ export type WorkerLaunch = {
  *  Worker's conversation revision when that message was heard. */
 export type Owed = { from: string; mail: number; revision: number; at: string };
 
+/** A reply claimed for its sender and not yet known to be sent: the words
+ *  as claimed and the send's idempotency key, so a re-run after a crash sends
+ *  them once. */
+export type Answering = { from: string; mail: number; key: string; body: string };
+
 export type RosterEntry = {
 	slot: string;
 	role: WorkerRole;
@@ -83,6 +88,8 @@ export type RosterEntry = {
 	 *  when that message was heard. A sender leaves the list once its reply
 	 *  is carried back. */
 	owed?: readonly Owed[];
+	/** Replies claimed for their senders, kept until their mail is sent. */
+	answering?: readonly Answering[];
 	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
 	/** Why this Worker's archive did not land, and when. */
 	leavingFailure?: { at: string; message: string };

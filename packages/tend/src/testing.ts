@@ -82,7 +82,7 @@ export type TestConversation = {
     | { message: string; recall: null }
     | { message: string; attachments?: UploadedFile[]; delivery: MessageDelivery; recall: string | null }
   )[]
-  sends: { body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }[]
+  sends: { body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }[]
   configures: TestConversationConfigure[]
   responses: { requestId: string; answer: ConversationAnswer }[]
   forks: { entryId: string }[]
@@ -124,7 +124,7 @@ export type ConversationTestKit = {
      *  revived to hear it, exactly as `revive` would. Delivery is named
      *  every time, as the daemon requires; the answer is the delivery
      *  asked, since the fake program steers. */
-    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; tags?: MessageTag[] }): Promise<SessionSendAnswer>
+    send(input: { id: string; body: string; to?: "user"; delivery: MessageDelivery; requestId: string; tags?: MessageTag[] }): Promise<SessionSendAnswer>
     /** The daemon's prompt: an exact `requestId` retry is a no-op, a changed
      *  one refused; `expectedInputRevision` refuses a moved revision. Answers
      *  what the daemon answers: a turn starts, or the words already went. */
@@ -298,6 +298,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           speakably('sessions.send needs delivery: "queue" or "steer"; there is no default.')
         }
         const lane = get(id)
+        if (lane.sends.some((sent) => sent.requestId === message.requestId)) return { delivery: message.delivery }
         lane.sends.push(message)
         if (message.to === undefined) lane.inputRevision += 1
         reviveLane(lane, "continue")

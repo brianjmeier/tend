@@ -26,6 +26,7 @@ export { slotFromDisplayName, workerIdentity } from "./worker-identity";
 export { isRetired } from "./roster-entry";
 export type {
 	CleanupIntent,
+	Answering,
 	Owed,
 	RosterEntry,
 	WorkerLaunch,

@@ -43,6 +43,7 @@ const isGone = (state: WorkerSummary["state"]) => state === "archived" || state 
 
 export type IoWorld = {
   settings: Settings
+  newId: () => string
   catalog: ManagedRepositories
   now: () => number
   environment: Readonly<Record<string, string | undefined>>
@@ -148,10 +149,10 @@ export const backlogIo = (world: IoWorld): Io => {
         const provided = await findOrCreateSession(tend.sessions, remembered?.id ?? null, delegate)
         return sessionOfProvided(provided, remembered, now())
       },
-      send: (session, body, tags) => continueSession(current().tend.sessions, session, body, tags),
+      send: (session, body, tags) => continueSession(current().tend.sessions, session, body, tags, `backlog-${world.newId()}`),
       relay: (session, said) => {
         const { tend, ctx } = current()
-        return relaySaid(tend.sessions, { id: session.id, isAlive: ctx.sessions.some((entry) => entry.id === session.id && entry.alive) }, said)
+        return relaySaid(tend.sessions, { id: session.id, isAlive: ctx.sessions.some((entry) => entry.id === session.id && entry.alive) }, said, `backlog-${world.newId()}`)
       },
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {

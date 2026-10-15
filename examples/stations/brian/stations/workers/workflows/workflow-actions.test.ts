@@ -29,7 +29,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 	const hosted: { directory: string; owner: { session: string; stationId: string }; expectedStationId: string }[] = [];
 	const released: string[] = [];
 	const moves: { id: string; to: string }[] = [];
-	const mail: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }[] = [];
+	const mail: { id: string; body: string; delivery: "queue" | "steer"; requestId: string; tags?: string[] }[] = [];
 	const patches: BoardOp[] = [];
 	const boards = new Map<string, BoardShape[]>([["plan", shapes]]);
 	const on = (board: string): BoardShape[] => boards.get(board) ?? boards.set(board, []).get(board)!;
@@ -50,7 +50,7 @@ const fakeTend = (shapes: BoardShape[]) => {
 		},
 		sessions: {
 			move: async (id: string, to: string) => { moves.push({ id, to }); },
-			send: async (input: { id: string; body: string; delivery: "queue" | "steer"; tags?: string[] }) => { mail.push(input); },
+			send: async (input: { id: string; body: string; delivery: "queue" | "steer"; requestId: string; tags?: string[] }) => { mail.push(input); },
 		},
 		stations: {
 			host: async (input: (typeof hosted)[number]) => { hosted.push(input); return { stationId: input.expectedStationId, fingerprint: "fp", revision: hosted.length }; },
@@ -322,7 +322,7 @@ test("next moves a Worker along an arrow with what the arrow carries, closes its
 
 	await f.actions.leave.run(f.tend, { outcome: "failed: the wheel still stutters" } as never, props("sess-r"));
 	expect(f.moves.at(-1)).toEqual({ id: "sess-r", to: "workers" });
-	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Build": failed: the wheel still stutters', delivery: "queue", tags: ["left"] });
+	expect(f.mail.at(-1)).toEqual({ id: OWNER, body: 'sess-r left "Build": failed: the wheel still stutters', delivery: "queue", tags: ["left"], requestId: expect.stringMatching(/^left-sess-r-/) });
 	expect(stageShape(f, "build")?.color).toBe("brick");
 });
 

@@ -6,7 +6,7 @@ import { laneTitleOf } from "./supervisor-mail";
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./worker-diagnostics";
 import { mailboxAfter } from "./worker-mailbox";
 import { laneAtRest } from "./worker-projection";
-import type { Owed, RosterEntry, WorkerRoster } from "./worker-roster";
+import type { Answering, Owed, RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerTend } from "./worker-tend";
 
 export type TalkBackFailure = { slot: string; message: string };
@@ -57,6 +57,8 @@ const owedAfter = (owed: readonly Owed[], asked: readonly Owed[]): Owed[] =>
 	[...new Map([...owed, ...asked].map((relay) => [relay.from, relay])).values()];
 
 const withOwed = (entry: RosterEntry, owed: readonly Owed[]): RosterEntry => (owed.length === 0 ? omit(entry, "owed") : { ...entry, owed });
+
+const withAnswering = (entry: RosterEntry, answering: readonly Answering[]): RosterEntry => (answering.length === 0 ? omit(entry, "answering") : { ...entry, answering });
 
 const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.sessionId !== undefined &&
@@ -152,37 +154,40 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 
 	const isTheRelay = (relay: Owed, carry: Carry): boolean => relay.from === carry.relay.from && relay.mail === carry.relay.mail;
 
-	const claim = async (carries: readonly Carry[]): Promise<Carry[]> => {
-		if (carries.length === 0) return [];
-		return roster.mutate((current) => {
-			const claimed: Carry[] = [];
-			const entries = current.map((entry) => {
+	/** Claims each carry: its relay leaves `owed` and its reply, worded now,
+	 *  waits in `answering` under a key of its own until its mail is sent. */
+	const claim = async (carries: readonly Carry[]): Promise<void> => {
+		if (carries.length === 0) return;
+		await roster.mutate((current) => ({
+			entries: current.map((entry) => {
 				const mine = carries.filter((carry) => carry.slot === entry.slot && (entry.owed ?? []).some((relay) => isTheRelay(relay, carry)));
 				if (mine.length === 0) return entry;
-				claimed.push(...mine);
 				const owed = (entry.owed ?? []).filter((relay) => !mine.some((carry) => isTheRelay(relay, carry)));
-				return withOwed(entry, owed);
-			});
-			return { entries, result: claimed };
-		});
+				const claimed = mine.map((carry): Answering => ({ from: carry.relay.from, mail: carry.relay.mail, key: `talk-back-${carry.slot}-${carry.relay.from}-${carry.relay.mail}`, body: bodyOf(carry) }));
+				return withAnswering(withOwed(entry, owed), [...(entry.answering ?? []), ...claimed]);
+			}),
+			result: undefined,
+		}));
 	};
 
-	const rolledBack = async (carry: Carry, message: string): Promise<string> => {
-		try {
-			await roster.patch(carry.slot, (entry) => ({ ...entry, owed: owedAfter(entry.owed ?? [], [carry.relay]) }));
-			return message;
-		} catch (rollbackError) {
-			return `${message}; claim rollback failed: ${messageOf(rollbackError)}`;
-		}
-	};
+	const sent = (slot: string, key: string): Promise<void> =>
+		roster.patch(slot, (entry) => withAnswering(entry, (entry.answering ?? []).filter((claimed) => claimed.key !== key)));
 
-	const mailOne = async (tend: WorkerTend, carry: Carry): Promise<TalkBackFailure | null> => {
-		try {
-			await tend.sessions.send({ id: carry.relay.from, body: bodyOf(carry), delivery: "queue", tags: [TALK_BACK_TAG] });
-			return null;
-		} catch (error) {
-			return { slot: carry.slot, message: await rolledBack(carry, messageOf(error)) };
+	/** Sends every claimed reply under its key, so a send repeated after a
+	 *  crash is the same send. One whose sender left reach is let go. */
+	const answer = async (tend: WorkerTend, sessions: Seen): Promise<TalkBackFailure[]> => {
+		const failures: TalkBackFailure[] = [];
+		for (const entry of await roster.entries()) {
+			for (const claimed of entry.answering ?? []) {
+				try {
+					if (mayHearReply(claimed.from, entry, sessions)) await tend.sessions.send({ id: claimed.from, body: claimed.body, delivery: "queue", requestId: claimed.key, tags: [TALK_BACK_TAG] });
+					await sent(entry.slot, claimed.key);
+				} catch (error) {
+					failures.push({ slot: entry.slot, message: messageOf(error) });
+				}
+			}
 		}
+		return failures;
 	};
 
 	return {
@@ -191,12 +196,8 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		 *  archived. */
 		pass: async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<TalkBackFailure[]> => {
 			await record(await hear(tend, sessions, entries), sessions, entries);
-			const failures: TalkBackFailure[] = [];
-			for (const carry of await claim(await carriesOf(tend, sessions))) {
-				const failure = await mailOne(tend, carry);
-				if (failure !== null) failures.push(failure);
-			}
-			return failures;
+			await claim(await carriesOf(tend, sessions));
+			return answer(tend, sessions);
 		},
 	};
 };

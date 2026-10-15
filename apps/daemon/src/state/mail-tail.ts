@@ -2,6 +2,7 @@ import type { MailboxRecord, SessionRecord, StateDocument } from "./state-docume
 
 export const MAIL_SETTLED_KEPT = 8
 export const MAIL_SETTLED_KEPT_BYTES = 32 * 1024
+export const MAIL_FORGOTTEN_KEPT = 256
 
 const bodyBytes = (body: string): number => Buffer.byteLength(body, "utf8")
 
@@ -23,6 +24,7 @@ export const settledMailKept = (mailbox: MailboxRecord): MailboxRecord => {
     bytes: messages.reduce((sum, message) => sum + bodyBytes(message.body), 0),
     spoken: mailbox.spoken,
     messages,
+    forgotten: [...(mailbox.forgotten ?? []), ...[...dropped].map((message) => message.id)].slice(-MAIL_FORGOTTEN_KEPT),
   }
 }
 

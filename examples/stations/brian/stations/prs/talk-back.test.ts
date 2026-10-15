@@ -76,7 +76,7 @@ test("a PR worker the PRs lead mailed through a press answers the lead once, whe
   await s.pass(station)
   await station.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
   s.stampedBy(s.lead.id)
-  expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "queue" }])
+  expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "queue", requestId: expect.stringMatching(/^prs-/) }])
   expect(s.kit.get(s.worker.id).prompts).toEqual([])
   await s.pass(station)
   expect(s.carried()).toEqual([])
