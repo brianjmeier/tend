@@ -68,6 +68,13 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
     await kit.sessions.send(input)
   }
   const invoked: { as: string; operation: string; input: Record<string, unknown> }[] = []
+  const prompt = async (input: Parameters<typeof kit.sessions.prompt>[0]) => {
+    await kit.sessions.prompt(input)
+    const session = kit.props().find((candidate) => candidate.id === input.id)
+    if (input.recall === null || session === undefined) return
+    const sessions = kit.props().map((held) => ({ ...held, machine: sessionMachine }))
+    await station.prompted!.run(tend, { session: { id: session.id, displayName: session.displayName, alive: session.alive }, words: input.message }, { machine, id: "workers", title: "Workers", sessions, requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+  }
   const managed = new Set<Promise<unknown>>()
   const tend = { draw: async (draw: WorkerRegion) => { draws.push(draw) }, manage: (start: () => { result: Promise<unknown> }) => {
     const result = start().result
@@ -79,7 +86,7 @@ const fixture = async (profile: WorkflowProfile = work(), machine = "brian@dev.i
       invoke: async (call: { as: string; operation: string; input: Record<string, unknown> }) => { invoked.push(call); return {} },
       check: async (call: { operation: string }) => (call.operation.startsWith("actions.workers.") ? { ok: true } : { ok: false, refusal: "The Tend session credential has no current grant for that procedure." }),
     },
-    sessions: { ...kit.sessions, send,
+    sessions: { ...kit.sessions, send, prompt,
     messages: async () => ({ messages: [], revision: 0 }),
     draw: async (id: string, card: WorkerCard) => { cards.set(id, card) },
     transcript: async (input: { id: string }) => { transcriptReads.push(input); const word = heard.get(input.id); return { items: word === undefined ? [] : [{ item: { role: "user", parts: [{ kind: "text", text: word }] } }] } },
@@ -1175,7 +1182,7 @@ test("a first-message refusal still lets the person discard the draft", async ()
   expect((await f.roster.entries()).some((entry) => entry.slot === slot)).toBe(false)
 })
 
-test("an uncertain first-message answer can be retried without sending the Worker two copies", async () => {
+test("an uncertain first-message answer can be retried without sending the Worker two copies; the accepted words already listed it", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
@@ -1189,11 +1196,10 @@ test("an uncertain first-message answer can be retried without sending the Worke
   } })
   const input = { workerId: lane.id, text: "Fix the flaky test", requestId: "first-draft-uncertain" }
   await expect(f.invoke("replyToWorker", input)).rejects.toThrow("The delivery answer was lost.")
-  expect(lane.unlisted).toBe(true)
+  expect(lane.unlisted).toBeUndefined()
   Object.assign(f.tend.sessions, { prompt })
   await f.invoke("replyToWorker", input)
   expect(lane.prompts).toEqual([{ message: "Fix the flaky test", delivery: "queue", recall: "Fix the flaky test" }])
-  expect(lane.unlisted).toBeUndefined()
 })
 
 test("words typed during a first send stay in the same Worker's composer after that send lists it", async () => {
@@ -1323,39 +1329,40 @@ test("a draft stepped away from rests and stands again when its screen is back; 
   expect(fresh.slot).not.toBe(slot)
 })
 
-test("New worker after a draft the person spoke to in its chat opens a fresh draft; the spoken one is neither reopened nor let go", async () => {
+test("New worker after the person spoke in a draft's chat opens a fresh draft; the Worker his words made is neither reopened nor let go", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
   const sent = await f.invoke("prestart", { requestId: "draft-sent", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  f.heard.set(lane.id, "Fix the flaky login test")
-  const spoken = () => f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(session.id === lane.id ? { lastPromptAt: "2026-10-15T20:21:58.183Z" } : {}) }))
-  const fresh = await f.invoke("newWorker", { requestId: "draft-next", workspace: { mode: "conversation" } }, { kind: "user" }, spoken()) as { slot: string; sessionId?: string }
+  await f.tend.sessions.prompt({ id: lane.id, message: "Fix the flaky login test", delivery: "queue", recall: "Fix the flaky login test" })
+  const fresh = await f.invoke("newWorker", { requestId: "draft-next", workspace: { mode: "conversation" } }) as { slot: string; sessionId?: string }
   await launched
   expect(fresh.slot).not.toBe(sent.slot)
   expect(fresh.sessionId).not.toBe(lane.id)
-  await f.invoke("discardDraft", { slot: sent.slot }, { kind: "user" }, spoken())
+  await f.invoke("discardDraft", { slot: sent.slot })
   expect(f.kit.props().some((session) => session.id === lane.id)).toBe(true)
-  const unsent = await f.invoke("newWorker", { requestId: "draft-again", workspace: { mode: "conversation" } }, { kind: "user" }, spoken()) as { slot: string }
+  const unsent = await f.invoke("newWorker", { requestId: "draft-again", workspace: { mode: "conversation" } }) as { slot: string }
   expect(unsent.slot).toBe(fresh.slot)
 })
 
-test("the loop lists a draft the person spoke to in its chat under his words, and its reap keeps it", async () => {
+test("the person's first words in a draft's chat list it under them at once, and the loop's reap keeps it", async () => {
   const f = await fixture()
   let launched: Promise<unknown> = Promise.resolve()
   Object.assign(f.tend, { manage: (make: () => { result: Promise<unknown> }) => { launched = make().result; return launched } })
   const { slot } = await f.invoke("prestart", { requestId: "draft-loop", workspace: { mode: "conversation" } }) as { slot: string }
   await launched
   const lane = f.kit.conversations.at(-1)!
-  f.heard.set(lane.id, "Rewrite the worker prompt")
-  const sessions = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine, ...(session.id === lane.id ? { lastPromptAt: "2026-10-15T20:21:58.183Z" } : {}) }))
+  await f.tend.sessions.prompt({ id: lane.id, message: "Rewrite the worker prompt", delivery: "queue", recall: "Rewrite the worker prompt" })
+  expect(lane.unlisted).toBeUndefined()
+  expect(lane.displayName).toBe(`worker:${slot} · Rewrite the worker prompt`)
+  expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ goal: "Rewrite the worker prompt" })
+  expect(f.draws.at(-1)!.workers.some((worker) => worker.slot === slot)).toBe(true)
+  const sessions = f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine }))
   const requests = requestTestKit({ stations: ["workers"] })
   const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requests.handle("workers") } as unknown as Tend<WorkerRegion, WorkerCard>
   await f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions, ...requests.props("workers"), fallback: null, signal: new AbortController().signal })
-  expect(lane.unlisted).toBeUndefined()
-  expect((await f.roster.entries()).find((entry) => entry.slot === slot)).toMatchObject({ goal: "Rewrite the worker prompt" })
   expect(f.kit.props().some((session) => session.id === lane.id)).toBe(true)
 })
 

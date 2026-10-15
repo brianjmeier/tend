@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from "react";
-import { Composer, Press, ProgramMark, sessionKey, useMintId, useStationView, UserTurn, type DeskProps } from "tend/kit";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { Composer, Press, ProgramMark, sessionKey, useMintId, useStationView, UserTurn, type DeskProps, type IntakePrefill } from "tend/kit";
 import type { AgentLaunchPreview } from "../../../../../packages/protocol/src/agents-wire";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
@@ -24,7 +24,7 @@ export type PendingDraft = {
 	readonly sent: string | null;
 	readonly slot: string | null;
 	readonly sessionId: string | null;
-	readonly handoff: "waiting" | "sending" | "refused-send" | "refused-hold";
+	readonly handoff: "waiting" | "sending" | "held" | "refused-send" | "refused-hold";
 	readonly refusal: string | null;
 };
 
@@ -65,8 +65,12 @@ const standingDraftOf = (draw: WorkerRegion | null, sessions: Sessions): { reado
 	return { slot: draft.slot, workspace: draftWorkspaceOf(draft.workspace), preview: draftLaunchPreview(draft.launchPreview, session?.conversation) ?? null };
 };
 
-const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: string, workspace: DraftWorkspace): void => {
-	void dispatch(action, { requestId, workspace: workspaceWire(workspace) }).then(
+type DraftLink = NonNullable<IntakePrefill["link"]>;
+
+export type DraftOpening = { readonly kind: "reopen" } | { readonly kind: "shaped"; readonly words: string; readonly link: DraftLink | null };
+
+const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: string, workspace: DraftWorkspace, link: DraftLink | null): void => {
+	void dispatch(action, { requestId, workspace: workspaceWire(workspace), ...(link === null ? {} : { link }) }).then(
 		(answer) => {
 			const slot = slotOf(answer);
 			if (discarded.has(requestId)) {
@@ -86,18 +90,26 @@ const ask = (dispatch: Dispatch, action: "newWorker" | "prestart", requestId: st
 	);
 };
 
-export const beginNewWorker = ({ dispatch, draw, sessions, requestId, preview }: {
+export const beginNewWorker = ({ dispatch, draw, sessions, requestId, preview, opening }: {
 	readonly dispatch: Dispatch;
 	readonly draw: WorkerRegion | null;
 	readonly sessions: Sessions;
 	readonly requestId: string;
 	readonly preview: AgentLaunchPreview | null;
+	readonly opening: DraftOpening;
 }): void => {
+	if (opening.kind === "shaped") {
+		if (pending !== null && pending.slot !== null) letDraftGo(dispatch, pending.slot);
+		const workspace = defaultWorkspaceOf(draw);
+		publish({ requestId, preview, workspace, chosen: workspace, words: opening.words, sent: null, slot: null, sessionId: null, handoff: "waiting", refusal: null });
+		ask(dispatch, "prestart", requestId, workspace, opening.link);
+		return;
+	}
 	if (pending !== null && pending.refusal === null) return;
 	const standing = standingDraftOf(draw, sessions);
 	const workspace = standing?.workspace ?? defaultWorkspaceOf(draw);
 	publish({ requestId, preview: standing === undefined ? preview : standing.preview, workspace, chosen: workspace, words: pending?.words ?? "", sent: null, slot: standing?.slot ?? null, sessionId: null, handoff: "waiting", refusal: null });
-	ask(dispatch, "newWorker", requestId, workspace);
+	ask(dispatch, "newWorker", requestId, workspace, null);
 };
 
 const landedOf = (draft: PendingDraft, sessions: Sessions): Sessions[number] | undefined =>
@@ -107,13 +119,13 @@ const landedOf = (draft: PendingDraft, sessions: Sessions): Sessions[number] | u
 const failureOf = (draft: PendingDraft, draw: WorkerRegion | null): string | undefined =>
 	draft.slot === null ? undefined : draw?.drafts?.find((candidate) => candidate.slot === draft.slot)?.failure;
 
-const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions, dispatch: Dispatch, stage: Stage, requestId: () => string, preview: AgentLaunchPreview | null): void => {
+const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions, dispatch: Dispatch, requestId: () => string, preview: AgentLaunchPreview | null): void => {
 	const slot = slotFromDisplayName(session.displayName) ?? draft.slot;
 	if (!sameWorkspace(draft.chosen, draft.workspace)) {
 		const next = requestId();
 		publish({ ...draft, requestId: next, preview, workspace: draft.chosen, slot: null, sessionId: null, handoff: "waiting" });
 		if (slot !== null) letDraftGo(dispatch, slot);
-		ask(dispatch, "prestart", next, draft.chosen);
+		ask(dispatch, "prestart", next, draft.chosen, null);
 		return;
 	}
 	if (draft.handoff !== "waiting") return;
@@ -132,8 +144,7 @@ const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions
 			change(draft.requestId, { handoff: "waiting" });
 			return;
 		}
-		publish(null);
-		stage.open(sessionKey(session.id), "replace");
+		change(draft.requestId, { handoff: "held", sessionId: session.id, words: "", sent: null });
 		for (const other of sessions) {
 			const otherSlot = isOpenDraft(other) ? slotFromDisplayName(other.displayName) : undefined;
 			if (otherSlot !== undefined && otherSlot !== slot) letDraftGo(dispatch, otherSlot);
@@ -158,20 +169,61 @@ const discard = (draft: PendingDraft, dispatch: Dispatch, stage: Stage): void =>
 	stage.close();
 };
 
+const showings = new Map<string, number>();
+
+const useDraftPresence = (dispatch: Dispatch, slot: string | null, shown: boolean, landed: Sessions[number] | undefined): void => {
+	const latest = useRef({ dispatch, landed });
+	latest.current = { dispatch, landed };
+	useEffect(() => {
+		if (slot === null || !shown) return;
+		const before = showings.get(slot) ?? 0;
+		showings.set(slot, before + 1);
+		if (before === 0 && latest.current.landed?.alive === false) void dispatch("reviveDraft", { slot }).catch(() => {});
+		return () => {
+			showings.set(slot, (showings.get(slot) ?? 1) - 1);
+			queueMicrotask(() => {
+				if ((showings.get(slot) ?? 0) > 0) return;
+				showings.delete(slot);
+				const left = latest.current.landed;
+				if (left !== undefined && isOpenDraft(left)) void latest.current.dispatch("restDraft", { slot }).catch(() => {});
+			});
+		};
+	}, [slot, shown]);
+};
+
 export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {
-	const { draw, sessions, dispatch, stage } = props;
+	const { draw, sessions, dispatch, stage, Conversation } = props;
 	const requestId = useMintId();
 	const station = useStationView();
 	const draft = usePendingDraft();
 	const landed = draft === null ? undefined : landedOf(draft, sessions);
 	const failure = draft === null ? undefined : failureOf(draft, draw);
+	useDraftPresence(dispatch, draft?.slot ?? null, props.active !== false, landed);
 	useEffect(() => {
-		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId(), preview: station.launchPreview ?? null });
+		if (draft === null) beginNewWorker({ dispatch, draw, sessions, requestId: requestId(), preview: station.launchPreview ?? null, opening: { kind: "reopen" } });
 	}, []);
 	useEffect(() => {
-		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, stage, requestId, station.launchPreview ?? null);
+		if (draft !== null && landed !== undefined && failure === undefined) land(draft, landed, sessions, dispatch, requestId, station.launchPreview ?? null);
 	}, [draft?.requestId, landed?.id, draft?.chosen, draft?.handoff, draft?.sent, failure]);
+	useEffect(() => {
+		if (draft?.handoff !== "held" || landed === undefined || isOpenDraft(landed)) return;
+		publish(null);
+		stage.open(sessionKey(landed.id), "replace");
+	}, [draft?.handoff, landed?.id, landed?.unlisted]);
 	if (draft === null) return null;
+	const refusal = draft.refusal ?? failure ?? null;
+	const bar = <DraftBar
+		workspace={draft.chosen}
+		repositories={draw?.repositories ?? []}
+		onChoose={(workspace) => change(draft.requestId, { chosen: workspace })}
+		onDiscard={() => discard(draft, dispatch, stage)}
+		refusal={refusal}
+	/>;
+	if (draft.handoff === "held" && landed !== undefined) {
+		return <section aria-label="New worker draft" data-new-worker="" className="flex min-h-0 min-w-0 flex-1 flex-col">
+			<Conversation sessionId={landed.id} head={bar} />
+		</section>;
+	}
 	const preview = draftLaunchPreview(draft.preview ?? undefined, landed?.conversation) ?? null;
 	let model = "Model not known yet";
 	if (preview?.model.kind === "named") model = preview.model.name;
@@ -179,20 +231,13 @@ export function NewWorkerDesk(props: DeskProps<WorkerRegion, WorkerCard>) {
 	let effort = "Effort not known yet";
 	if (preview?.effort.kind === "named") effort = preview.effort.name;
 	if (preview?.effort.kind === "not-offered") effort = "";
-	const refusal = draft.refusal ?? failure ?? null;
 	const send = () => {
 		const text = draft.words.trim();
 		if (text === "" || draft.sent !== null) return;
 		change(draft.requestId, { sent: text, words: "", handoff: "waiting", refusal: null });
 	};
 	return <section aria-label="New worker draft" data-new-worker="" className="flex min-h-0 min-w-0 flex-1 flex-col">
-		<DraftBar
-			workspace={draft.chosen}
-			repositories={draw?.repositories ?? []}
-			onChoose={(workspace) => change(draft.requestId, { chosen: workspace })}
-			onDiscard={() => discard(draft, dispatch, stage)}
-			refusal={refusal}
-		/>
+		{bar}
 		{draft.handoff !== "refused-hold" || draft.words === "" || landed === undefined ? null : (
 			<div className="mx-auto w-full max-w-[680px] px-4"><Press kind="ghost" size="sm" icon="send" onClick={() => change(draft.requestId, { handoff: "waiting", refusal: null })}>Keep draft and open Worker</Press></div>
 		)}

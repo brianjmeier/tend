@@ -26,16 +26,12 @@ import {
 	useMintId,
 	useRuntime,
 	type IntakePrefill,
-	refusalOf,
 } from "tend/kit";
 import { isLeadSession, LeadSlot } from "./lib/lead-slot";
 import { LEAD_REF } from "./lead-ref";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
-import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
-import { isOpenDraft } from "./lib/draft-session";
-import { slotFromDisplayName } from "./lib/worker-identity";
-import { beginNewWorker, NEW_WORKER_DESK } from "./new-worker";
+import { beginNewWorker, NEW_WORKER_DESK, type DraftOpening } from "./new-worker";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
 import { messageOf } from "./lib/errors";
 import { useSessionRename } from "./lib/session-rename";
@@ -307,49 +303,12 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			clearSelection();
 		}
 	};
-	const [awaited, setAwaited] = useState<{ readonly slot: string; readonly words?: string; readonly replaces: readonly string[] } | null>(null);
-	const openDesk = (sessionId: string, words: string | undefined, replaces: readonly string[]) => {
-		if (words !== undefined && words !== "") void dispatch("holdDraftWords", { workerId: sessionId, words }).catch(() => {});
-		stage.open(sessionKey(sessionId));
-		for (const slot of replaces) letDraftGo(dispatch, slot);
-	};
-	const newWorker = async (prefill?: IntakePrefill) => {
+	const newWorker = (prefill?: IntakePrefill) => {
 		const isShaped = prefill?.prompt !== undefined || prefill?.link !== undefined;
-		if (!isShaped) {
-			beginNewWorker({ dispatch, draw, sessions, requestId: mintId(), preview: station.launchPreview ?? null });
-			stage.open(NEW_WORKER_DESK);
-			return;
-		}
-		const standing = sessions.flatMap((session) => {
-			const slot = isOpenDraft(session) ? slotFromDisplayName(session.displayName) : undefined;
-			return slot === undefined ? [] : [slot];
-		});
-		try {
-			const answer = await dispatch("prestart", {
-				requestId: mintId(),
-				workspace: workspaceWire(defaultWorkspaceOf(draw)),
-				...(prefill?.link === undefined ? {} : { link: prefill.link }),
-			});
-			const slot = slotOf(answer);
-			const sessionId = sessionIdOf(answer);
-			const replaces = standing.filter((held) => held !== slot);
-			if (sessionId !== null) openDesk(sessionId, prefill?.prompt, replaces);
-			else if (slot !== null) setAwaited({ slot, words: prefill?.prompt, replaces });
-		} catch (error) {
-			setClearError(refusalOf(error));
-		}
+		const opening: DraftOpening = isShaped ? { kind: "shaped", words: prefill?.prompt ?? "", link: prefill?.link ?? null } : { kind: "reopen" };
+		beginNewWorker({ dispatch, draw, sessions, requestId: mintId(), preview: station.launchPreview ?? null, opening });
+		stage.open(NEW_WORKER_DESK);
 	};
-	useEffect(() => {
-		const standing = draftSessionOf(sessions, awaited?.slot ?? null);
-		const failure = draw?.drafts?.find((draft) => draft.slot === awaited?.slot)?.failure;
-		if (failure !== undefined) {
-			setAwaited(null);
-			setClearError(failure);
-		}
-		if (standing === undefined) return;
-		setAwaited(null);
-		openDesk(standing.id, awaited?.words, awaited?.replaces ?? []);
-	}, [awaited, sessions, draw?.drafts]);
 	const handledIntake = useRef<number | null>(null);
 	useEffect(() => {
 		if (intakeRequest === undefined) {
@@ -358,7 +317,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 		}
 		if (handledIntake.current === intakeRequest.id) return;
 		handledIntake.current = intakeRequest.id;
-		void newWorker(intakeRequest.prefill);
+		newWorker(intakeRequest.prefill);
 		consumeIntake?.();
 	}, [intakeRequest, consumeIntake]);
 
@@ -472,7 +431,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 	return (
 		<>
 			<RegionActions>
-				<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>New worker</Press>
+				<Press kind="primary" size="comfortable" icon="plus" onClick={() => newWorker()}>New worker</Press>
 				{failedSlots.length > 0 ? <Press kind="ghost" size="comfortable" icon="x" onClick={() => void archiveSlots(failedSlots)}>Clear failed ({failedSlots.length})</Press> : null}
 				{foldered ? (
 					<>
@@ -585,7 +544,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 					<EmptyState
 						icon="users"
 						verb={
-							<Press kind="primary" size="comfortable" icon="plus" onClick={() => void newWorker()}>
+							<Press kind="primary" size="comfortable" icon="plus" onClick={() => newWorker()}>
 								New worker
 							</Press>
 						}

@@ -10,7 +10,7 @@ const draft = (slot: string, sessionId?: string): RosterEntry => ({
 	...(sessionId === undefined ? {} : { sessionId }),
 });
 
-const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
+const world = (seed: RosterEntry[]) => {
 	let entries = seed;
 	const calls: string[] = [];
 	const discardedPending: string[] = [];
@@ -21,7 +21,6 @@ const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
-			transcript: async ({ id }) => ({ items: heard[id] === undefined ? [] : [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready." }] } }, { item: { role: "user", parts: [{ kind: "text", text: heard[id] }] } }] }),
 		},
 	};
 	const drafts = createWorkerDrafts({
@@ -123,26 +122,12 @@ test("a draft whose launch failed is never reopened and is let go by the reap; a
 	expect(await world([failed]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
 });
 
-test("a draft the person spoke to in its chat is a Worker: never reopened, never discarded, and locked under his first words", async () => {
-	const w = world([draft("spoken", "sess-spoken"), draft("quiet", "sess-quiet")], { "sess-spoken": "Fix the flaky login test" });
-	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
+test("a draft shown under the person's first words is a Worker before its entry stops being a draft: never reopened, rested or discarded", async () => {
+	const w = world([draft("shown", "sess-shown"), draft("quiet", "sess-quiet")]);
+	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-shown", "worker:shown · Fix the flaky login test", { unlisted: undefined })] };
 	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
-	await w.drafts.discard(w.tend, ctx, "spoken");
+	await w.drafts.rest(w.tend, ctx, "shown");
+	await w.drafts.discard(w.tend, ctx, "shown");
 	expect(w.calls).toEqual([]);
-	await w.drafts.lockSpoken(w.tend, ctx);
-	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
-	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([
-		["spoken", undefined, "Fix the flaky login test"],
-		["quiet", true, "New worker"],
-	]);
-	await w.drafts.lockSpoken(w.tend, ctx);
-	expect(w.calls).toHaveLength(2);
-});
-
-test("the pass that locks a spoken draft reaps after it and leaves the new Worker standing, though its sessions still read it unlisted", async () => {
-	const w = world([draft("spoken", "sess-spoken")], { "sess-spoken": "Fix the flaky login test" });
-	const ctx = { sessions: [w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
-	await w.drafts.lockSpoken(w.tend, ctx);
-	await w.drafts.reap(w.tend, ctx);
-	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
+	expect(w.entries().map((entry) => entry.slot)).toEqual(["shown", "quiet"]);
 });

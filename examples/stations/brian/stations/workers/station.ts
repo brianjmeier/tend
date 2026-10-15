@@ -37,7 +37,6 @@ import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
 import { opt } from "./lib/decode";
-import { isOpenDraft } from "./lib/draft-session";
 import { quietly } from "./lib/errors";
 
 import { recoverGitHubRequests } from "./lib/github-requests";
@@ -570,7 +569,6 @@ export const createWorkersStation = (
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
-				await quietly(workerController.drafts.lockSpoken(tend, ctx));
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
@@ -586,6 +584,11 @@ export const createWorkersStation = (
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
 				await publish(tend, ctx, projection);
 				await lead.passWatches(tend, ctx.sessions);
+			},
+		},
+		prompted: {
+			run: async (tend, { session, words }, ctx) => {
+				if (await workerController.drafts.lock(tend, session.id, words)) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 			},
 		},
 		arrival: {
@@ -717,13 +720,7 @@ export const createWorkersStation = (
 				input: replyToWorkerInput,
 				access: "user",
 				delegable: true,
-				run: async (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => {
-					const isDraft = ctx.caller.kind === "user" && ctx.sessions.some((session) => session.id === input.workerId && isOpenDraft(session));
-					const answered = await interactionFor(ctx).reply(tend, input);
-					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
-					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
-					return answered;
-				},
+				run: (tend, input: InferActionInput<typeof replyToWorkerInput>, ctx) => interactionFor(ctx).reply(tend, input),
 			},
 			newWorker: {
 				description: "New worker: the draft the person stepped away from, its program standing again, or else a new one on the chosen workspace. Answers the draft's slot, and its session once one stands. User only.",
