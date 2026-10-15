@@ -78,7 +78,7 @@ export const postedSpecOf = (subject: Subject): PostedSpec | null => {
   return comment === undefined ? null : { body: specBodyOf(comment.body), at: comment.at }
 }
 export const hasChangedSinceSpec = (facts: Facts) => facts.isSpecced && hasCaughtUp(facts) && specStampOf(facts) !== stampOf(facts)
-export const hasBuilder = (subject: Subject) => subject.memory.sessions.start !== undefined
+export const hasBuilder = (subject: Subject) => isRunning(subject.memory.sessions.start)
 export const isSpeccing = (subject: Subject) => isRunning(subject.memory.sessions.spec)
 
 const NOW: readonly Status[] = ["inProgress", "inReview"]
@@ -94,4 +94,4 @@ export const ME = "me"
 export const isMine       = rule("isMine",       "not yours",            (s) => s.ticket.assignee === ME)
 export const isUnblocked  = rule("isUnblocked",  "blocked",              (s) => s.ticket.blockedBy.length === 0)
 export const hasBuildFailedHere = (s: Subject) => s.buildsOnceSpecced === true && !isRunning(s.memory.sessions.start) && s.memory.failedAt === stampOf(s)
-export const hasNoBuilder = rule("hasNoBuilder", "a builder is on it",   (s) => !hasBuilder(s) || hasBuildFailedHere(s))
+export const hasNoBuilder = rule("hasNoBuilder", "a builder is on it",   (s) => !hasBuilder(s))

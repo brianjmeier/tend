@@ -197,6 +197,11 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
       return id
     },
     workersDismiss: (session: string) => { roster.delete(session) },
+    workersEnd: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined) throw new Error(`No session ${session} stands.`)
+      roster.set(session, { ...live, running: false })
+    },
     subWorkerHolds: (session: string, child: string | null) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No session ${session} stands.`)
@@ -460,6 +465,19 @@ describe("speccing", () => {
       expect(tend.row("THE-1")).toMatchObject({ isSpecced: true })
       expect(tend.row("THE-1").whyNot.start).not.toContain("no spec")
       expect(started(tend)).toEqual([])
+    })
+
+    test("a failed builder is no builder on the ticket: the row stops reading Building and Start is not refused for a builder on it", async () => {
+      const tend = await specOnTicket()
+      await tend.store.actions.start("THE-1", { text: "start with the API", by: "user" })
+      await tend.tick()
+      const [builder] = delegated(tend).map((event) => tend.workersLaunch(event.handle))
+      expect(tend.row("THE-1").headline).toBe("Building")
+      tend.report(builder!, { kind: "failed", reason: "no access" })
+      tend.workersEnd(builder!)
+      await tend.tick()
+      expect(tend.row("THE-1").headline).not.toBe("Building")
+      expect(tend.row("THE-1").whyNot.start).not.toContain("a builder is on it")
     })
   })
 
