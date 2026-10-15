@@ -109,7 +109,7 @@ export const backlogIo = (world: IoWorld): Io => {
   const stacks = stacksOf(stored.ok ? stored.value : {}, (held) => saveDurableFile(stacksFile, held), now)
   const buildsFile = join(dirname(settings.statePath), BUILDS_FILE)
   const storedBuilds = loadDurableFileSync(buildsFile, { decode: decodeBuilds, missing: () => [] })
-  const builds = buildsOf(storedBuilds.ok ? storedBuilds.value : [], (held) => saveDurableFile(buildsFile, held))
+  const builds = buildsOf(storedBuilds.ok ? storedBuilds.value : [], (held) => saveDurableFile(buildsFile, held), now)
   const owedFile = join(dirname(settings.statePath), OWED_SPECS_FILE)
   const storedOwed = loadDurableFileSync(owedFile, { decode: decodeOwedSpecs, missing: () => [] })
   const owedSpecs = owedSpecsOf(storedOwed.ok ? storedOwed.value : [], (held) => saveDurableFile(owedFile, held), now)

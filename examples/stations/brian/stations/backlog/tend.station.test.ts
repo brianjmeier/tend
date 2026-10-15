@@ -9,6 +9,7 @@ import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
+import { hoverVerbsOf } from "./verbs"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
@@ -956,6 +957,37 @@ test("a ticket Linear no longer has reads gone once three reads in a row find no
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toBeUndefined()
 })
 
+const buildRecordsOf = (f: Awaited<ReturnType<typeof fixture>>): unknown => {
+  try { return JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.builds-once-specced.json"), "utf8")) } catch { return [] }
+}
+
+test("build once specced is turned on and off from a ticket's row with a glyph, an agent can set it too, and the row shows it", async () => {
+  const f = await fixture()
+  await f.loop()
+  const rowOf = () => f.lastDraw().rows.find((row) => row.id === "THE-1")!
+  expect(rowOf().buildsOnceSpecced).toBe(false)
+  const on = hoverVerbsOf(rowOf()).find((verb) => verb.action === "buildOnceSpecced")!
+  expect(on).toMatchObject({ label: "Build once specced", icon: "wrench", input: { id: "THE-1", on: true } })
+  await f.invoke(on.action, on.input)
+  expect(rowOf().buildsOnceSpecced).toBe(true)
+  expect(buildRecordsOf(f)).toEqual([{ ticket: "THE-1", since: NOW, by: "person" }])
+  const off = hoverVerbsOf(rowOf()).find((verb) => verb.action === "buildOnceSpecced")!
+  expect(off).toMatchObject({ label: "Don't build once specced", icon: "x", input: { id: "THE-1", on: false } })
+  await f.invoke(off.action, off.input)
+  expect(rowOf().buildsOnceSpecced).toBe(false)
+  expect(buildRecordsOf(f)).toEqual([])
+  await f.invoke("buildOnceSpecced", { id: "THE-1", on: true }, agentCaller(f.worker.id))
+  expect(buildRecordsOf(f)).toEqual([{ ticket: "THE-1", since: NOW, by: "agent" }])
+})
+
+test("a flake filed to build carries build once specced on its row without anyone setting it", async () => {
+  const f = await builtFlake("spec-flake-mark")
+  f.pass(1)
+  await f.loop()
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ buildsOnceSpecced: true })
+  expect(buildRecordsOf(f)).toEqual([{ ticket: "THE-100", since: expect.any(Number), by: "filing" }])
+})
+
 test("a build intent outlives a builder that failed: Workers refusing the builder leaves the ticket to build, and a new builder is asked for it", async () => {
   const f = await builtFlake("spec-retry-1")
   f.pass(1)
@@ -1033,6 +1065,53 @@ test("a spec that never starts is tried a bounded number of times, further apart
   }
   expect(tries).toBe(5)
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ state: "needs", headline: expect.stringContaining("Linear is down") })
+})
+
+const stalledFlake = async (refusal: () => string | null) => {
+  const f = await fixture(undefined, { beforeUpdate: async (_id, patch) => { const why = refusal(); if (patch.status === "inProgress" && why !== null) throw new Error(why) } })
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-stalled-1" })
+  for (let passes = 0; passes < 40; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  return f
+}
+
+test("Retry on a spec that did not start tries the owed flow again from the start, and a later give-up shows its own reason", async () => {
+  let why: string | null = "Linear is down"
+  const f = await stalledFlake(() => why)
+  const rowOf = () => f.lastDraw().rows.find((row) => row.id === "THE-100")!
+  expect(rowOf()).toMatchObject({ state: "needs", press: "retry", headline: expect.stringContaining("Linear is down") })
+  why = "Linear refused the status"
+  await f.invoke("retry", { id: "THE-100" })
+  for (let passes = 0; passes < 40; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(rowOf()).toMatchObject({ state: "needs", press: "retry", headline: "Spec did not start · Linear refused the status" })
+})
+
+test("Retry on a spec that did not start resumes the build flow: the ticket goes to In progress, keeps build once specced, and a builder follows its spec", async () => {
+  let why: string | null = "Linear is down"
+  const f = await stalledFlake(() => why)
+  why = null
+  await f.invoke("retry", { id: "THE-100" })
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  expect(f.happened.filter((event) => event.kind === "updated").map((event) => event.kind === "updated" && event.patch)).toContainEqual(expect.objectContaining({ status: "inProgress" }))
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ buildsOnceSpecced: true })
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  f.kit.rest(spec.id)
+  for (let passes = 0; passes < 3; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  const delegated = f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
+  expect(delegated).toEqual(["THE-100"])
 })
 
 test("an interview whose session opened but did not take the notes is not opened twice when Backlog tries again", async () => {

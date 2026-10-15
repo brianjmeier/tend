@@ -12,7 +12,7 @@ import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
-import type { Builds } from "./builds"
+import type { Builds, BuildSetter } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
@@ -32,14 +32,18 @@ const withStacks = (subjects: Subject[], stacks: ReadonlyMap<string, readonly St
     return standing === undefined ? rest : { ...rest, stacked: standing }
   })
 
-const withBuilds = (subjects: Subject[], builds: Builds): Subject[] =>
-  subjects.map((subject) => (builds.has(subject.ticket.id) ? { ...subject, buildsOnceSpecced: true } : subject))
+const withBuild = (builds: Builds) => (subject: Subject): Subject => {
+  const { buildsOnceSpecced: _, ...rest } = subject
+  return builds.has(subject.ticket.id) ? { ...rest, buildsOnceSpecced: true } : rest
+}
+const withBuilds = (subjects: Subject[], builds: Builds): Subject[] => subjects.map(withBuild(builds))
 
-const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] =>
-  subjects.map((subject) => {
-    const stalled = owed.stalledOf(subject.ticket.id)
-    return stalled === null ? subject : { ...subject, specStalled: stalled }
-  })
+const withOwedSpec = (owed: OwedSpecs) => (subject: Subject): Subject => {
+  const { specStalled: _, ...rest } = subject
+  const stalled = owed.stalledOf(subject.ticket.id)
+  return stalled === null ? rest : { ...rest, specStalled: stalled }
+}
+const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] => subjects.map(withOwedSpec(owed))
 
 export const LANE_DRAFT = "draft"
 export const NOT_FOUND_READS = 3
@@ -297,6 +301,15 @@ export const makeStore = (outer: Io) => {
     },
     answer:  core.actions.answer,
     notNow:  (id: string) => core.actions.mute(id, "*"),
+    buildOnceSpecced: async (id: string, isOn: boolean, by: BuildSetter) => {
+      if (isOn) await io.builds.add(id, by)
+      else await io.builds.remove([id])
+      core.amend(id, withBuild(io.builds))
+    },
+    retry: async (id: string) => {
+      await io.owedSpecs.retry(id)
+      core.amend(id, withOwedSpec(io.owedSpecs))
+    },
     unmute:  core.actions.unmute,
     stop:    core.actions.stop,
     propose: async (id: string, proposal: StackInput): Promise<Stacked> => {

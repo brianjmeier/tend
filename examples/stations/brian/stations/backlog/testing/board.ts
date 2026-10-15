@@ -121,7 +121,7 @@ const drawnOf = (given: WorldTicket, subject: Subject, world: World): DrawnRow =
 export const rowsOf = (world: World): DrawnRow[] =>
   world.tickets.map((given) => {
     const ticket = ticketOf(given, world)
-    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world) }, world)
+    return drawnOf(given, { ticket, memory: memoryOf(given, ticket, world), ...(given.remembered?.buildsOnceSpecced === true ? { buildsOnceSpecced: true as const } : {}) }, world)
   })
 
 const DEFAULT_CLAUSES: readonly FilterClause[] = [{ assignee: "me", status: NOT_DONE }, { cycle: "current", status: NOT_DONE }]

@@ -27,6 +27,7 @@ export type Remembered = {
   pr?: { id: string; url?: string }
   wait?: string
   spec?: { body: string; hoursAgo?: number }
+  buildsOnceSpecced?: boolean
 }
 
 export type Ticket = {

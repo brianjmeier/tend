@@ -158,6 +158,11 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
       id: `needs:${row.id}`, title: ticketName(row), subtitle: row.headline, icon: "list" as const, onSelect: () => open(row.id),
     }))
 
+  const buildRows = (terms: readonly string[]): CommandCenterItem[] =>
+    draw.rows.filter((row) => row.buildsOnceSpecced && (terms.length === 0 || matches(`${ticketName(row)} ${row.headline}`, terms))).map((row) => ({
+      id: `builds:${row.id}`, title: ticketName(row), subtitle: row.headline, icon: "wrench" as const, onSelect: () => open(row.id),
+    }))
+
   const jumpRows = (terms: readonly string[]): CommandCenterItem[] =>
     draw.rows.filter((row) => terms.length === 0 || matches(`${ticketName(row)} ${row.project?.name ?? ""} ${PLATE_LABEL[row.plate]}`, terms)).map((row) => ({
       id: `jump:${row.id}`, title: ticketName(row), subtitle: `${PLATE_LABEL[row.plate]} · ${row.headline}`, icon: "list" as const, onSelect: () => open(row.id),
@@ -192,8 +197,10 @@ export function backlogCommandCenter(options: CommandCenterOptions): CommandCent
         { label: "Filter settings", rows: pageRows(terms).filter((row) => row.id.startsWith("filters:")) },
       ]
       const needs = needsRows(terms)
+      const builds = buildRows(terms)
       const sections: CommandCenterSection[] = [
         ...(needs.length === 0 ? [] : [{ label: "Needs you", rows: needs }]),
+        ...(builds.length === 0 ? [] : [{ label: "Builds once specced", rows: builds }]),
         ...filterSections(terms, text),
         ...(highlighted === null ? [] : [{ label: "This ticket", rows: ticketRows(highlighted, terms, { dispatch, open, openPr, openOutside, copy }) }]),
         { label: "Page", rows: pageRows(terms) },

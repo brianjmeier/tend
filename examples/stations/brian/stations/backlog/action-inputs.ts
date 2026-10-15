@@ -2,6 +2,7 @@
 export const idInput = { id: { type: "string", description: "The ticket's id, as the source names it: THE-4335." } } as const
 export const proposalInput = { ...idInput, proposal: { type: "string", optional: true, description: "Which waiting proposal, by its id; the first waiting when absent." } } as const
 export const wordsInput ={ ...idInput, instruction: { type: "string", optional: true, description: "Your words for the worker, from the desk composer." } } as const
+export const buildOnceSpeccedInput = { ...idInput, on: { type: "boolean", description: "true: build once specced; false: wait for Start." } } as const
 export const modeInput = { name: { type: "string", enum: ["speccing", "starting"], description: "Which lane." }, mode: { type: "string", enum: ["off", "on"], description: "off: nothing starts by itself. on: the lane starts on its own, and its worker decides whether the spec or the pull request lands or holds for your eyes, saying why." } } as const
 export const clauseInput = {
   type: "object",

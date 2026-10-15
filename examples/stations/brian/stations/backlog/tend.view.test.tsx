@@ -311,7 +311,13 @@ describe("the Backlog page", () => {
 		const { view } = mount(drawOf(world));
 		const line = lineOf(view, "THE-1");
 		openMenu(within(line).getByRole("button", { name: "More on THE-1" }));
-		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Not now", "Open in Linear", "Copy id"]);
+		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Build once specced", "Not now", "Open in Linear", "Copy id"]);
+	});
+
+	test("a ticket that builds once specced carries the wrench beside its title; the others do not", () => {
+		const { view } = mount(drawOf({ ...world, tickets: world.tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, buildsOnceSpecced: true } } : ticket)) }));
+		expect(within(lineOf(view, "THE-1")).getByRole("img", { name: "Builds once specced" })).toBeDefined();
+		expect(view.getAllByRole("img", { name: "Builds once specced" })).toHaveLength(1);
 	});
 });
 

@@ -36,6 +36,7 @@ export type Row = {
   headlineTone: Tone
   press: Press
   isSpecced: boolean; changedSinceSpec: boolean
+  buildsOnceSpecced: boolean
   landing: Landed<LaneName> | null
   question: string | null; draft: Proposal | null; stacked: readonly Stacked[]; instruction: string | null
   sessions: Partial<Record<LaneName, Session>>
@@ -101,7 +102,7 @@ export const SITUATIONS: Situation[] = [
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
-  { holds: hasSpecStalled,                   press: "spec",   headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
+  { holds: hasSpecStalled,                   press: "retry",   headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
   { holds: (f) => hasGivenUp(f) && !f.isSpecced,      press: "spec", headline: gaveUpHeadline,                    tone: "bad",  state: "needs" },
   { holds: hasGivenUp,                       press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },
@@ -151,6 +152,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     pending: memory.pending, actionError: notice.text, canVerifyOutcome: notice.canVerifyOutcome,
     headline: situation.headline(subject, me, ledger), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
+    buildsOnceSpecced: subject.buildsOnceSpecced === true,
     landing: memory.landing,
     question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction === null ? null : memory.instruction.text,
     sessions: memory.sessions, session: currentSession(memory),

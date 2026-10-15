@@ -21,6 +21,7 @@ export type OwedSpecs = {
   stalledOf: (ticket: string) => string | null
   owe: (spec: Owing) => Promise<void>
   failed: (ticket: string, why: string) => Promise<void>
+  retry: (ticket: string) => Promise<void>
   remove: (tickets: readonly string[]) => Promise<void>
   tickets: () => readonly string[]
 }
@@ -55,6 +56,12 @@ export const owedSpecsOf = (initial: readonly OwedSpec[], save: OwedSave, now: (
       if (spec === undefined) return
       const attempts = spec.attempts + 1
       held.set(ticket, { ...spec, attempts, nextAt: now() + FIRST_RETRY_MS * 2 ** (attempts - 1), why })
+      await saved()
+    },
+    retry: async (ticket) => {
+      const spec = held.get(ticket)
+      if (spec === undefined) throw new Error(`No spec is owed on ${ticket}.`)
+      held.set(ticket, { ...spec, attempts: 0, nextAt: now(), why: "" })
       await saved()
     },
     remove: async (tickets) => {

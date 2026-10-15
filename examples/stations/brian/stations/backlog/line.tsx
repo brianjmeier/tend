@@ -39,7 +39,15 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 	);
 }
 
-const contains = (node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
+function BuildsOnceSpeccedMark() {
+	return (
+		<Tip text="Builds once specced">
+			<span role="img" aria-label="Builds once specced" className="ml-2 inline-flex flex-none text-muted"><Icon name="wrench" size={11} /></span>
+		</Tip>
+	);
+}
+
+const contains =(node: Node): number => node.children.reduce((sum, child) => sum + 1 + contains(child), 0);
 
 const COLUMNS = cx(
 	"grid gap-x-[10px] pl-[10px] pr-2",
@@ -131,6 +139,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
 					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
+					{row.buildsOnceSpecced ? <BuildsOnceSpeccedMark /> : null}
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{pr === null ? null : <span data-refs="" className={cx("ml-2 flex-none", NARROW.refs)} onClick={(event) => event.stopPropagation()}><RefChip reference={pr} onOpen={() => hands.openPr(row)} /></span>}
 				</span>

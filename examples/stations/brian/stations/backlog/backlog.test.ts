@@ -81,7 +81,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}), owedSpecs: owedSpecsOf([], async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",
@@ -445,7 +445,7 @@ describe("speccing", () => {
 
     test("a ticket that builds once specced asks Workers for a new builder after one fails, Starting off, while the intent stands", async () => {
       const tend = await specOnTicket()
-      await tend.io.builds.add("THE-1")
+      await tend.io.builds.add("THE-1", "filing")
       await tend.tick()
       const [first] = delegated(tend).map((event) => tend.workersLaunch(event.handle))
       expect(first).toBeDefined()
@@ -457,7 +457,7 @@ describe("speccing", () => {
 
     test("a build intent on a ticket Linear no longer has drops once three reads in a row find nothing", async () => {
       const tend = await specOnTicket()
-      await tend.io.builds.add("THE-9")
+      await tend.io.builds.add("THE-9", "filing")
       for (let reads = 0; reads < 2; reads += 1) {
         await tend.tick(5)
         await tend.store.pruneIntents()

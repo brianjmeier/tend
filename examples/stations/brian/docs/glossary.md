@@ -180,8 +180,18 @@ still different questions asked at different moments.
   lane's, in the rules ledger.
 - **Spec did not start** — the Backlog row for an owed spec that failed all
   five tries, under **Needs you**: `Spec did not start · <reason>`, the
-  reason being Linear's or Tend's last refusal. Its press is **Spec**. It
-  stands until the ticket is specced, done or gone.
+  reason being Linear's or Tend's last refusal. Its press is **Retry**: the
+  same flow from its first try, the build intent kept; a later give-up shows
+  its own reason. It stands until the ticket is specced, done or gone.
+- **Builds once specced** (`stations/backlog/builds.ts`) — a per-ticket
+  setting in `backlog.builds-once-specced.json`, `{ticket, since, by}` with
+  `by` one of `person`, `agent` or `filing`: once the ticket's spec lands, a
+  builder starts on it even with Starting off, and a failed builder is asked
+  again. A `file-and-spec` request in the build flow (a flake filing) sets
+  it; Brian turns it on or off from the row (wrench / x), an agent through
+  the `buildOnceSpecced` action. The row carries a wrench beside the title,
+  and ⌘K lists the tickets under **Builds once specced**. It drops once the
+  ticket is done or gone.
 - **Turn end** (`TurnEnd`, core: `packages/protocol/src/wire-vocabulary.ts`;
   read by `lib/lanes/memory.ts`) — how a conversation's last turn ended, on
   its glance: `ended` (by itself), `interrupted` with `by: "person"` (the

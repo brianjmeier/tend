@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -65,6 +65,8 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   discard: "Discard what waits on a ticket",
   stop: "Stop the spec worker",
   notNow: "Not now",
+  buildOnceSpecced: "Build a ticket once specced",
+  retry: "Retry a spec that did not start",
   unmute: "Unmute a ticket",
   retry: "Retry archiving all spec workers that could not leave",
   setSwitch: "Set a lane switch",
@@ -260,7 +262,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     },
     build: async (standing, _tend, _ctx, { ticket, notes, project }) => {
       await standing.actions.update(ticket.id, { ...(project === null ? {} : { project }), ...(notes === "" ? {} : { body: notes }), status: "inProgress" })
-      await standing.io.builds.add(ticket.id)
+      await standing.io.builds.add(ticket.id, "filing")
       return { kind: "build" }
     },
   }
@@ -419,6 +421,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         description: "Stop the spec worker on this ticket. A builder is Workers' and stays.",
         input: idInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.stop(input.id)),
+      },
+      buildOnceSpecced: {
+        description: "Whether the ticket builds once specced: on, a builder starts on it as soon as its spec lands, even with Starting off; off, it waits for Start like any other.",
+        input: buildOnceSpeccedInput, access: "all",
+        run: press<InferActionInput<typeof buildOnceSpeccedInput>>((standing, input, ctx) => standing.actions.buildOnceSpecced(input.id, input.on, ctx.caller.kind === "agent" ? "agent" : "person")),
+      },
+      retry: {
+        description: "Try a spec that did not start again: the same flow, from its first try.",
+        input: idInput, access: "user", delegable: true,
+        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.retry(input.id)),
       },
       notNow: {
         description: "Not now: the ticket leaves the page until Unmute; the source keeps it.",

@@ -37,6 +37,15 @@ const standing = (over: Partial<World> = {}, highlighted: string | null = null, 
 }
 
 describe("the sections", () => {
+  test("Builds once specced lists exactly the tickets that build once specced, and opens each one's desk", () => {
+    const tend = standing({ tickets: [...world.tickets, { id: "THE-4", title: "Flaky: e2e", status: "inProgress", remembered: { buildsOnceSpecced: true } }, { id: "THE-5", title: "Retry the flake", status: "backlog", remembered: { buildsOnceSpecced: true } }] })
+    const section = tend.sections().find((candidate) => candidate.label === "Builds once specced")!
+    expect(section.rows.map((row) => row.title)).toEqual(["THE-4 Flaky: e2e", "THE-5 Retry the flake"])
+    section.rows[0]!.onSelect()
+    expect(tend.happened).toEqual([{ kind: "opened", id: "THE-4" }])
+    expect(standing().sections().map((candidate) => candidate.label)).not.toContain("Builds once specced")
+  })
+
   test("stand in the ruled order, Needs you first while something needs Brian", () => {
     expect(standing().sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "Page", "Jump to"])
     expect(standing({}, "THE-1").sections().map((section) => section.label)).toEqual(["Needs you", "Filters", "or", "This ticket", "Page", "Jump to"])

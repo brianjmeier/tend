@@ -1803,7 +1803,7 @@ const RELAY_PROJECT = { id: "p-relay", name: "Relay" }
 const backlogRow = (over: Partial<DrawnRow> & Pick<DrawnRow, "id" | "title" | "status" | "plate" | "headline">): DrawnRow => ({
   url: `https://linear.app/the/issue/${over.id}`, project: TEND_PROJECT, parent: null, priority: "medium", state: "resting", stacked: [],
   isMine: true, isMuted: false, isBlocked: false, blockedBy: [], ageHours: 5, pending: null, actionError: null, canVerifyOutcome: false,
-  headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, landing: null,
+  headlineTone: "none", press: null, isSpecced: true, changedSinceSpec: false, buildsOnceSpecced: false, landing: null,
   question: null, draft: null, instruction: null, sessions: {}, session: null, whyNot: { spec: [], start: [] },
   refs: [], ask: null, wait: null, body: "", cycle: 42, spec: null,
   ...over,
