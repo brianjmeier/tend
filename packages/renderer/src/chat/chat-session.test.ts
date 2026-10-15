@@ -822,6 +822,27 @@ describe("the chat controller", () => {
     expect(w.prompts).toHaveLength(1)
   })
 
+  test("attempts that each hang for minutes count toward the sustained window, so the send stands failed instead of sending for as long as the machine stalls", async () => {
+    let attempts = 0
+    const stall = { clock: undefined as TestClock | undefined }
+    const w = world({
+      deliveryRetryDelayMs: 1_000,
+      prompt: async () => {
+        attempts += 1
+        if (attempts > 4) return
+        await new Promise<void>(resolve => { stall.clock!.setTimeout(resolve, 3 * 60_000) })
+        throw new TransientFailure('The machine "dev-brian" is unreachable. (deadline) the channel request timed out')
+      },
+    })
+    stall.clock = w.clock
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("unreachable")
+    expect(attempts).toBe(1)
+    expect(userRows(w)[0]).toMatchObject({ delivery: "failed", deliveryError: expect.stringContaining("unreachable") })
+    w.controller.stop()
+  })
+
   test("a machine away past the sustained window stands failed with its reason; Retry walks it again under the same id", async () => {
     let reachable = false
     const w = world({

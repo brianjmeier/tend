@@ -1030,14 +1030,14 @@ export const createChatController = (
   const isSettled = (message: OutgoingMessage): boolean =>
     stopped || message.observed || message.delivery === "failed"
   const deliver = async (message: OutgoingMessage): Promise<void> => {
-    let waited = 0
+    const startedAt = timers.now()
     for (let rung = 0; ; rung += 1) {
       try {
         await sendOnce(message)
         return
       } catch (error) {
         if (isSettled(message)) return
-        if (message.prepared === undefined || !isTransientFailure(error) || isSustainedAway(waited)) {
+        if (message.prepared === undefined || !isTransientFailure(error) || isSustainedAway(timers.now() - startedAt)) {
           outgoing.failed(message, error)
           throw error
         }
@@ -1046,7 +1046,6 @@ export const createChatController = (
         publishNow()
       }
       const delay = rungDelay(rung)
-      waited += delay
       await sleep(delay, () => isSettled(message))
       if (isSettled(message)) return
     }
