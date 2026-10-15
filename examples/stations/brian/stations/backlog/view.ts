@@ -56,6 +56,7 @@ const isBlocked: Holds   = (s) => s.ticket.blockedBy.length > 0
 const isInReview: Holds  = (s) => s.ticket.status === "inReview"
 const isBackToSpec = (f: Facts) => !f.isSpecced && f.memory.instruction !== null && !f.memory.pressed
 const isBuildHeld: Holds = (s) => isHeldAt(s.memory, stampOf(s), "start")
+const hasSpecStalled = (f: Facts) => f.specStalled !== undefined && !f.isSpecced
 const hasBuildLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "start")
 const hasSpecLanded: Holds = (s) => hasLandedAt(s.memory, stampOf(s), "spec")
 const heldHeadline = (word: string, s: Subject) => heldWordOf(word, wordOf(s.memory))
@@ -100,6 +101,7 @@ export const SITUATIONS: Situation[] = [
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
+  { holds: hasSpecStalled,                   press: "spec",   headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
   { holds: (f) => hasGivenUp(f) && !f.isSpecced,      press: "spec", headline: gaveUpHeadline,                    tone: "bad",  state: "needs" },
   { holds: hasGivenUp,                       press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },

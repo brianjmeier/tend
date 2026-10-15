@@ -8,6 +8,7 @@ import { DEFAULT_FILTER, type Patch, type Ticket, type TicketComment } from "./s
 import { makeStore } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
+import { owedSpecsOf } from "./owed-specs"
 
 const ME = "me"
 const NOW = Date.parse("2026-09-15T10:00:00Z")
@@ -48,7 +49,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async () => {} },
     tickets: {
       name: "Linear · THE",

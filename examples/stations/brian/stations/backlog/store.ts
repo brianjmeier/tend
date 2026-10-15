@@ -13,6 +13,7 @@ import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, 
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
 import type { Build, Builds } from "./builds"
+import type { OwedSpecs } from "./owed-specs"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 const fingerprintOf = (subjects: Subject[]) =>
@@ -33,6 +34,12 @@ const withStacks = (subjects: Subject[], stacks: ReadonlyMap<string, readonly St
 
 const withBuilds = (subjects: Subject[], builds: Builds): Subject[] =>
   subjects.map((subject) => (builds.has(subject.ticket.id) ? { ...subject, buildsOnceSpecced: true } : subject))
+
+const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] =>
+  subjects.map((subject) => {
+    const stalled = owed.stalledOf(subject.ticket.id)
+    return stalled === null ? subject : { ...subject, specStalled: stalled }
+  })
 
 export const LANE_DRAFT = "draft"
 
@@ -81,7 +88,7 @@ export const makeStore = (outer: Io) => {
   const heldOutside = (tickets: readonly Ticket[]): string[] => {
     const inFilter = new Set(tickets.map((ticket) => ticket.id))
     const withSessions = [...core.read().memories].filter(([, memory]) => sessionsOf(memory).length > 0).map(([id]) => id)
-    return [...new Set([...io.builds.all().map((build) => build.ticket), ...withSessions])].filter((id) => !inFilter.has(id))
+    return [...new Set([...io.builds.all().map((build) => build.ticket), ...io.owedSpecs.tickets(), ...withSessions])].filter((id) => !inFilter.has(id))
   }
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: async () => {
@@ -89,7 +96,7 @@ export const makeStore = (outer: Io) => {
       const outside = await Promise.all(heldOutside(tickets).map(readOutside))
       return [...tickets, ...outside.flat()]
     },
-    build: (tickets, memories) => withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()), io.builds),
+    build: (tickets, memories) => withOwedSpecs(withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()), io.builds), io.owedSpecs),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
@@ -320,14 +327,15 @@ export const makeStore = (outer: Io) => {
     setSwitch: core.actions.setSwitch,
   }
 
-  const isFinished = (build: Build) => {
-    const subject = core.subjectOf(build.ticket)
+  const isFinished = (ticket: string) => {
+    const subject = core.subjectOf(ticket)
     if (subject === undefined) return false
     return subject.ticket.isGone || subject.ticket.status === "done"
   }
-  const pruneBuilds = async () => {
-    await io.builds.remove(io.builds.all().filter(isFinished).map((build) => build.ticket))
+  const pruneIntents = async () => {
+    await io.builds.remove(io.builds.all().map((build) => build.ticket).filter(isFinished))
+    await io.owedSpecs.remove(io.owedSpecs.tickets().filter(isFinished))
   }
 
-  return { io, read: core.read, rows, listed, pruneBuilds, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
+  return { io, read: core.read, rows, listed, pruneIntents, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
 }

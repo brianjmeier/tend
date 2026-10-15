@@ -11,6 +11,7 @@ import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
+import type { OwedSpecs } from "./owed-specs"
 
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: Ref[]; assignmentId: string }) => Promise<Session> }
@@ -29,6 +30,7 @@ export type Io = LaneIo<Report> & {
   builders: Builders
   stacks: Stacks
   builds: Builds
+  owedSpecs: OwedSpecs
 }
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>

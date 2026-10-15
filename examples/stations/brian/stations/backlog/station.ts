@@ -37,7 +37,8 @@ import type { BacklogDrawLike, FilterClause } from "./presentation"
 import { fileTicket, itemsOf, resolveName, specsOf } from "./published"
 import { reportInput, reportOf, type ReportInput } from "./report"
 import type { Settings } from "./settings"
-import type { Facets, Patch, Ticket, TicketSource } from "./sources/contract"
+import type { Facets, Ticket, TicketSource } from "./sources/contract"
+import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
 import type { ActionEffect } from "tend"
@@ -248,34 +249,33 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
     if (asked.placement.kind === "project" && asked.placement.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.placement.team}.` }
     const filing = await fileFor(standing, asked.title, repository)
-    const ticket = { id: filing.item.id, title: filing.item.title, body: "", url: null }
-    const notes = asked.notes ?? ""
-    const placed: Patch = asked.placement.kind === "project" ? { project: asked.placement.project } : {}
-    const SPECCED: Readonly<Record<SpecFlow["kind"], () => Promise<Speccing>>> = {
-      interview: async () => {
-        if (asked.placement.kind === "project") await standing.actions.update(ticket.id, placed)
-        return { kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket, notes }, repository)).sessionId }
-      },
-      build: async () => {
-        await standing.actions.update(ticket.id, { ...placed, ...(notes === "" ? {} : { body: notes }), status: "inProgress" })
-        await standing.io.builds.add(ticket.id)
-        return { kind: "build" }
-      },
-    }
-    const specced = SPECCED[asked.flow.kind]
+    const owing: Owing = { ticket: { id: filing.item.id, title: filing.item.title }, flow: asked.flow.kind, repository, notes: asked.notes ?? "", project: asked.placement.kind === "project" ? asked.placement.project : null }
+    await standing.io.owedSpecs.owe(owing)
+    return { result: { ...filing, spec: await specOwed(standing, tend, ctx, owing) } }
+  }
+  const SPECCED: Readonly<Record<SpecFlow["kind"], (standing: Store, tend: BacklogTend, ctx: StationProps, owing: Owing) => Promise<Speccing>>> = {
+    interview: async (standing, tend, ctx, { ticket, notes, repository, project }) => {
+      if (project !== null) await standing.actions.update(ticket.id, { project })
+      return { kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket: { ...ticket, body: "", url: null }, notes }, repository)).sessionId }
+    },
+    build: async (standing, _tend, _ctx, { ticket, notes, project }) => {
+      await standing.actions.update(ticket.id, { ...(project === null ? {} : { project }), ...(notes === "" ? {} : { body: notes }), status: "inProgress" })
+      await standing.io.builds.add(ticket.id)
+      return { kind: "build" }
+    },
+  }
+  const specOwed = async (standing: Store, tend: BacklogTend, ctx: StationProps, owing: Owing): Promise<Speccing> => {
     try {
-      return { result: { ...filing, spec: await specced() } }
+      const started = await SPECCED[owing.flow](standing, tend, ctx, owing)
+      await standing.io.owedSpecs.remove([owing.ticket.id])
+      return started
     } catch (error) {
-      unstarted.set(ticket.id, specced)
-      return { result: { ...filing, spec: { kind: "not-started", why: `Filed ${ticket.id} on ${standing.io.tickets.name}, but its spec did not start: ${messageOf(error)}` } } }
+      await standing.io.owedSpecs.failed(owing.ticket.id, messageOf(error))
+      return { kind: "not-started", why: `Filed ${owing.ticket.id} on ${standing.io.tickets.name}, but its spec did not start: ${messageOf(error)}` }
     }
   }
-  const unstarted = new Map<string, () => Promise<Speccing>>()
-  const startUnstarted = async () => {
-    for (const [id, specced] of unstarted) {
-      const started = await quietly(specced())
-      if (started !== undefined) unstarted.delete(id)
-    }
+  const specOwedSpecs = async (standing: Store, tend: BacklogTend, ctx: StationProps) => {
+    for (const owed of standing.io.owedSpecs.due()) await specOwed(standing, tend, ctx, owed)
   }
   const settleFileAndSpecs = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {
     for (const request of waiting(pass, FILE_AND_SPEC, carried)) {
@@ -353,9 +353,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           const standing = store
           await refreshFacets()
           await refreshIndex()
-          await startUnstarted()
+          await specOwedSpecs(standing, tend as BacklogTend, ctx)
           await standing.tick()
-          await standing.pruneBuilds()
+          await standing.pruneIntents()
           await publish(standing, ctx)
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()

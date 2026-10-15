@@ -54,13 +54,14 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const filteredOut = new Set<string>()
   const trashed = new Set<string>()
   let loseCommentReceipt = false
+  let refusedPrompts = 0
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
   const readied: string[] = []
   const warmed: string[] = []
   const checkouts: SharedCheckouts = { ready: async (repository) => { readied.push(repository); return reading.checkout }, warm: async (repository) => { warmed.push(repository) }, settled: async () => {} }
-  const station = createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
+  const make = () => createBacklogStation(profile, { me: "me", capacity: 5, statePath: join(state, "tend", "backlog", "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" }, {
     now: () => clock,
     environment: { XDG_STATE_HOME: state },
     workers: { workspacesFor: () => workspaces },
@@ -95,6 +96,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       update: async (id, patch) => { await source.beforeUpdate?.(id, patch); listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
   })
+  let station = make()
   const kit = conversationTestKit()
   const requests = requestTestKit({ stations: ["backlog", "asker", "workers"] })
   const draws: BacklogDraw[] = []
@@ -106,6 +108,13 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     sessions: {
       ...kit.sessions,
       send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      prompt: async (input: Parameters<typeof kit.sessions.prompt>[0]) => {
+        if (refusedPrompts > 0) {
+          refusedPrompts -= 1
+          throw new Error("the session did not take the words")
+        }
+        return kit.sessions.prompt(input)
+      },
       await: async ({ session }: { session: { id: string } }) => (kit.props().some((standing) => standing.id === session.id) ? { kind: "timeout" } : { kind: "session", state: "gone" }),
     },
   } as unknown as Tend<BacklogDraw, WorkerCard>
@@ -127,6 +136,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
+    restart: () => { station = make() },
+    refuseNextPrompt: () => { refusedPrompts += 1 },
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
@@ -946,6 +957,59 @@ test("once the ticket is created a file-and-spec request is settled with it: a l
   expect(f.happened.filter((event) => event.kind === "created")).toHaveLength(1)
   expect(f.happened.filter((event) => event.kind === "updated").map((event) => event.kind === "updated" && event.patch)).toContainEqual(expect.objectContaining({ project: "Deadlines", status: "inProgress" }))
   expect(f.kit.props().filter((session) => session.displayName.includes("Spec ticket THE-100"))).toHaveLength(1)
+})
+
+test("a spec that did not start is owed durably: a restarted Backlog still specs the ticket it filed", async () => {
+  let failing = true
+  const f = await fixture(undefined, { beforeUpdate: async () => { if (failing) throw new Error("Linear is down") } })
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-restart-1" })
+  f.pass(1)
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-restart-1")!.outcome).toMatchObject({ result: { spec: { kind: "not-started" } } })
+  f.restart()
+  failing = false
+  for (let passes = 0; passes < 3; passes += 1) {
+    f.pass(5)
+    await f.loop()
+  }
+  expect(f.happened.filter((event) => event.kind === "updated").map((event) => event.kind === "updated" && event.patch)).toContainEqual(expect.objectContaining({ status: "inProgress" }))
+  expect(buildsOf(f)).toEqual(["THE-100"])
+})
+
+test("a spec that never starts is tried a bounded number of times, further apart each time, then the ticket needs you with the reason", async () => {
+  let tries = 0
+  const f = await fixture(undefined, { beforeUpdate: async (_id, patch) => { if (patch.status === "inProgress") { tries += 1; throw new Error("Linear is down") } } })
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-stuck-1" })
+  f.pass(1)
+  await f.loop()
+  expect(tries).toBe(1)
+  f.pass(0.5)
+  await f.loop()
+  expect(tries).toBe(1)
+  for (let passes = 0; passes < 40; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(tries).toBe(5)
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ state: "needs", headline: expect.stringContaining("Linear is down") })
+})
+
+test("an interview whose session opened but did not take the notes is not opened twice when Backlog tries again", async () => {
+  const f = await fixture()
+  await f.loop()
+  f.refuseNextPrompt()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", notes: "It passed on rerun.", placement: { kind: "backlog-default" }, flow: { kind: "interview" } }, id: "spec-interview-1" })
+  f.pass(1)
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-interview-1")!.outcome).toMatchObject({ result: { spec: { kind: "not-started" } } })
+  for (let passes = 0; passes < 4; passes += 1) {
+    f.pass(5)
+    await f.loop()
+  }
+  const interviews = f.kit.props().filter((session) => session.displayName.includes("THE-100") && !session.displayName.includes("Spec ticket"))
+  expect(interviews).toHaveLength(1)
 })
 
 test("a file-and-spec request for another team is refused before anything is filed: Backlog files in its own team", async () => {
