@@ -972,6 +972,26 @@ test("the log names the first refusal of a send or a comment, and names it again
   ])
 })
 
+test("the log names each session's first refused send, so a second session failing the same way is not hidden", async () => {
+  const reports: { message: string; detail: unknown }[] = []
+  const first = "a".repeat(32)
+  const second = "b".repeat(32)
+  const identities: Record<string, { sessionId: string; stationId: string; callsign: string }> = {
+    [first]: { sessionId: "sess-a", stationId: "workers", callsign: "amber-fox" },
+    [second]: { sessionId: "sess-b", stationId: "workers", callsign: "blue-owl" },
+  }
+  const { socketPath } = await startTestDaemon({
+    "sessions.send": async () => { throw new Error("The session mail authority changed before admission. Retry the send.") },
+  }, undefined, { resolveAgent: (token) => identities[token] }, undefined, { report: (message, detail) => { reports.push({ message, detail }) } })
+  await agentRpc(socketPath, first, "sessions.send", {})
+  await agentRpc(socketPath, first, "sessions.send", {})
+  await agentRpc(socketPath, second, "sessions.send", {})
+  expect(reports.map((line) => line.message)).toEqual([
+    "[tend] sessions.send from session \"sess-a\" refused:",
+    "[tend] sessions.send from session \"sess-b\" refused:",
+  ])
+})
+
 describe("POST /v1/rpc/<name>", () => {
   test("failed attachment retirement still joins an admitted gateway RPC before shutdown rejects", async () => {
     const failingRuntime = createDaemonRuntime()

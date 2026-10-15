@@ -805,11 +805,11 @@ export const startDaemonServer = async (options: {
   }
 
   const failureNotes = new Map<string, StateReport>()
-  const failureNoteOf = (name: string): StateReport => {
-    const standing = failureNotes.get(name)
+  const failureNoteOf = (key: string): StateReport => {
+    const standing = failureNotes.get(key)
     if (standing !== undefined) return standing
     const fresh = reportOnChange(report)
-    failureNotes.set(name, fresh)
+    failureNotes.set(key, fresh)
     return fresh
   }
   const runProcedure = async (
@@ -819,14 +819,16 @@ export const startDaemonServer = async (options: {
     execution?: ProcedureExecutionContext,
   ): Promise<StoredInvocationAnswer> => {
     if (!WATCHED_FAILURES.test(name)) return answerOf(procedure, input, execution)
-    const note = failureNoteOf(name)
+    const caller = execution?.caller
+    const call = caller?.kind === "agent" ? `${name} from session "${caller.sessionId}"` : name
+    const note = failureNoteOf(call)
     try {
       const answer = await answerOf(procedure, input, execution)
-      if (answer.outcome === "error") note.note(`[tend] ${name} refused:`, answer.message)
-      else note.settled()
+      if (answer.outcome === "error") note.note(`[tend] ${call} refused:`, answer.message)
+      else failureNotes.delete(call)
       return answer
     } catch (error) {
-      note.note(`[tend] ${name} failed:`, error)
+      note.note(`[tend] ${call} failed:`, error)
       throw error
     }
   }
