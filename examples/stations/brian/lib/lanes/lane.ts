@@ -2,6 +2,7 @@
 import { asReadBy, hasGivenUp, unheardBy, isBusy, isHandledBy, isHandledFor, isMutedAt, isRunning, isStopping, sessionsOf, type LedgerRecord, type Mode, type Outcome, type Ref, type Remembered, type Session, type Stamp } from "./memory"
 import { doesPass, rule, wait, type Rule, type Skip } from "../rules-engine/rules"
 import type { Execution } from "./bridge"
+import type { Assignment } from "../rules-engine"
 
 export type CallerKind = "user" | "agent"
 export type Speaker = { by: "user" } | { by: "agent"; callsign: string } | { by: "station" }
@@ -47,6 +48,8 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string,
   readonly rules: readonly Rule<S>[]
   readonly work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
   readonly ownsSessions?: boolean
+  /** The one short message a press with words sends, in place of the brief, to this lane's worker already briefed at the subject's stamp: the words when they are not the person's own, the new assignment and how to report it. */
+  readonly rebrief?: (subject: S, said: Said | null, assignment: Assignment) => string
 }
 
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false
@@ -108,7 +111,7 @@ export const startWorker = async <S extends Remembered<D, L, C>, D = DraftOf<S>,
   const relayed = unheardBy(subject.memory, session.id, personsWords(instruction))
   if (relayed !== null) await io.workers.relay(session, relayed)
   const now = io.now()
-  return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now }, stamp, relayed, ...(wake.from === undefined ? {} : { from: wake.from }) }
+  return { kind: "started", session: { ...session, running: true, reported: false, startedAt: now, lastActiveAt: now, briefedAt: stamp }, stamp, relayed, ...(wake.from === undefined ? {} : { from: wake.from }) }
 }
 
 export const candidates = <S extends Remembered<unknown>, D, Io>(lane: Lane<S, D, Io>, subjects: S[], me: string, order: (subjects: S[]) => S[] = (same) => same) =>

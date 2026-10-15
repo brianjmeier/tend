@@ -557,7 +557,7 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "working" });
 	});
 
-	test("a worded Fix is done once its fixer reports; the next one needs new words", async () => {
+	test("a worded Fix is done once its fixer reports; the next one needs new words, and reaches the fixer briefed at this head as his words and one short station message", async () => {
 		const tend = await standing({ prs: [mine(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260, "rebase onto main and squash the fixups");
 		await tend.tick();
@@ -571,8 +571,8 @@ describe("a pressed Fix", () => {
 		await tend.press.fix(3260, "now squash to one commit");
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
-		expect(spoken(tend)[1]!.words).not.toContain("rebase onto main and squash the fixups");
-		expect(spoken(tend)).toMatchObject([first, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }, { session: "sess-1", words: "now squash to one commit", from: "user" }]);
+		expect(spoken(tend)).toMatchObject([first, { session: "sess-1", words: "now squash to one commit", from: "user" }, { session: "sess-1", words: expect.stringContaining("This is new work on #3260 at the same head"), from: "station" }]);
+		expect(spoken(tend)).toHaveLength(3);
 	});
 
 	test("words the PRs lead speaks for Brian on Fix start a fix, and ride the brief under the lead's own callsign", async () => {

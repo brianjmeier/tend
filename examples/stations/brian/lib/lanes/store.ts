@@ -809,7 +809,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const press = (key: K, laneName: L, said: Said | null = null, how: { undoes?: boolean; asks?: boolean; reopen?: { route: string; relay: (session: Session, said: Said, assignment: Assignment, io: Io) => Promise<void> } } = {}): Promise<void> => exclusive(key, async () => {
     const lane = laneNamed(laneName)
-    const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
+    const result = await commit<{ kind: "relay"; session: Session } | { kind: "startedWithWords"; previous: Memory<D, L, C>; subject: S; session: Session; isOwn: boolean; assignment: Assignment; said: Said } | { kind: "reopenedRelay"; session: Session; assignment: Assignment; said: Said } | { kind: "ignored" } | { kind: "pressed"; previous: Memory<D, L, C>; admitted: boolean }>((current) => {
       const memory = memoryIn(current, key)
       const uncertain = unresolvedEffect(memory)
       if (uncertain !== null) throw new UncertainEffect(key, laneName, uncertain)
@@ -853,7 +853,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
                 const nextMemory = bindExecution({ ...pressedMemory, sessions, reserved: { ...memory.reserved, [laneName]: begun.assignment.id }, refusal: null }, laneName, begun.assignment, session)
                 const next = withSubjectMemory({ ...current, engine: begun.engine }, key, nextMemory)
                 const briefMemory = { ...nextMemory, instruction: memory.instruction }
-                return { next, result: { kind: "startedWithWords" as const, previous: memory, subject: withMemory(subject, briefMemory), assignment: begun.assignment, said } }
+                return { next, result: { kind: "startedWithWords" as const, previous: memory, subject: withMemory(subject, briefMemory), session: toWake, isOwn: wake?.from === undefined, assignment: begun.assignment, said } }
               }
             }
           }
@@ -878,6 +878,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (result.kind === "startedWithWords") {
       beforePress.set(key, result.previous)
       let started: Outcome<D, L, C>
+      const stamp = source.stampOf(result.subject)
+      const rebrief = result.isOwn && result.session.briefedAt === stamp ? lane.rebrief : undefined
+      if (rebrief !== undefined) {
+        const now = io.now()
+        const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
+        const persons = personsWords(result.said)
+        if (persons !== null) await io.workers.relay(session, persons)
+        await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"])
+        await recordOutcome(key, laneName, { kind: "started", session, stamp, relayed: persons }, { kind: "assignment", assignment: result.assignment })
+        beforePress.delete(key)
+        await update(key, (memory) => heardBy(memory, session.id, persons))
+        return
+      }
       try {
         started = await lane.work(result.subject, io, handoff, { kind: "assignment", assignment: result.assignment })
         if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")

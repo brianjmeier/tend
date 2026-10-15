@@ -6,7 +6,8 @@ import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, shor
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
 import type { Settings } from "./lib/prs-settings"
-import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
+import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
+import type { Assignment } from "./lib/rules-engine"
 import { failedWhyOf } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
@@ -64,6 +65,12 @@ export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
 const assignmentBrief = (brief: string, execution: Execution): string =>
   execution.kind === "assignment" ? `${brief}\nFile this work's reports with \`assignmentId: "${execution.assignment.id}"\`. Do not use a later assignment's ID for this work.` : brief
+
+const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): string => lines([
+  othersWords(said),
+  `This is new work on #${pr.gh.number} at the same head ${short(pr.gh.head)}; the brief you have stands.`,
+  `File this work's reports with \`assignmentId: "${assignment.id}"\`. Do not use the earlier assignment's ID for this work.`,
+])
 
 export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
@@ -226,6 +233,7 @@ export const fixLane: Lane = {
   needsWorker: true,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), pr.memory.instruction, handoff, execution),
+  rebrief: rebriefOf,
 }
 
 const ejectedOf = (pr: PullRequest) => {
