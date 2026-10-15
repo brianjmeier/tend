@@ -26,6 +26,7 @@ import {
 } from "./phone-gateway"
 import {
   LINE_AUDIENCE_HEADER,
+  pairingProofMessage,
   sessionProofMessage,
   type LineAudience,
 } from "../../../../packages/protocol/src/phone-gateway-wire"
@@ -159,7 +160,8 @@ const deviceKey = async () => {
     ts,
     signature: await signOver(`${nonce}.${deviceId}.${ts}`),
   })
-  return { publicKey, sign, signFirstVersion }
+  const provePairing = (code: string, fingerprint: string) => signOver(pairingProofMessage(code, fingerprint))
+  return { publicKey, sign, signFirstVersion, provePairing }
 }
 
 const cookieOf = (response: Response): string => {
@@ -176,7 +178,7 @@ const pairPhone = async (it: Awaited<ReturnType<typeof world>>, line: SealedLine
   const pairing = await line.fetch("/v1/pair", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, name: "Brian's phone", publicKey: key.publicKey }),
+    body: JSON.stringify({ code, name: "Brian's phone", publicKey: key.publicKey, proof: await key.provePairing(code, it.gateway.status().fingerprint!) }),
   })
   expect(pairing.status).toBe(200)
   const paired = (await pairing.json()) as { deviceId: string }
@@ -263,7 +265,7 @@ describe("the gateway arm", () => {
     const wrong = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "AAAA-AAAA", name: "someone", publicKey: key.publicKey }),
+      body: JSON.stringify({ code: "AAAA-AAAA", name: "someone", publicKey: key.publicKey, proof: await key.provePairing("AAAA-AAAA", it.gateway.status().fingerprint!) }),
     })
     expect(wrong.status).toBe(403)
     expect(await wrong.json()).toEqual({
@@ -273,7 +275,7 @@ describe("the gateway arm", () => {
     const pairing = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: code.code, name: "Brian's phone", publicKey: key.publicKey }),
+      body: JSON.stringify({ code: code.code, name: "Brian's phone", publicKey: key.publicKey, proof: await key.provePairing(code.code, it.gateway.status().fingerprint!) }),
     })
     expect(pairing.status).toBe(200)
     const paired = (await pairing.json()) as { deviceId: string }
@@ -286,9 +288,36 @@ describe("the gateway arm", () => {
     const replay = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: code.code, name: "again", publicKey: key.publicKey }),
+      body: JSON.stringify({ code: code.code, name: "again", publicKey: key.publicKey, proof: await key.provePairing(code.code, it.gateway.status().fingerprint!) }),
     })
     expect(replay.status).toBe(403)
+  })
+
+  test("pairing refuses a public key its sender did not sign the code with, and spends no code", async () => {
+    const it = await world()
+    await it.enable()
+    const line = await sealedArm(it)
+    const { body: minted } = await it.socketRpc("devices.pair")
+    const code = (minted.code as { code: string }).code
+    const key = await deviceKey()
+    const thief = await deviceKey()
+    const fingerprint = it.gateway.status().fingerprint!
+    for (const proof of [undefined, await thief.provePairing(code, fingerprint), await key.provePairing(code, "a".repeat(32))]) {
+      const refused = await line.fetch("/v1/pair", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code, name: "Brian's phone", publicKey: key.publicKey, ...(proof === undefined ? {} : { proof }) }),
+      })
+      expect(refused.status).toBe(403)
+      expect(it.gateway.status().code?.code).toBe(code)
+    }
+    expect(it.gateway.status().devices).toEqual([])
+    const paired = await line.fetch("/v1/pair", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ code, name: "Brian's phone", publicKey: key.publicKey, proof: await key.provePairing(code, fingerprint) }),
+    })
+    expect(paired.status).toBe(200)
   })
 
   test("five wrong codes burn the desk: 429 until a new code is minted", async () => {
@@ -297,11 +326,11 @@ describe("the gateway arm", () => {
     const line = await sealedArm(it)
     await it.socketRpc("devices.pair")
     const key = await deviceKey()
-    const guess = () =>
+    const guess = async () =>
       line.fetch("/v1/pair", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey }),
+        body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey, proof: await key.provePairing("AAAA-AAAA", it.gateway.status().fingerprint!) }),
       })
     for (let attempt = 0; attempt < 4; attempt += 1) expect((await guess()).status).toBe(403)
     const burnt = await guess()
@@ -352,7 +381,7 @@ describe("the gateway arm", () => {
     const guess = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey }),
+      body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey, proof: await key.provePairing("AAAA-AAAA", it.gateway.status().fingerprint!) }),
     })
     expect(guess.status).toBe(403)
   })
@@ -493,7 +522,7 @@ describe("the gateway arm", () => {
     const pairing = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name: "Brian's iPad", publicKey: key.publicKey }),
+      body: JSON.stringify({ code, name: "Brian's iPad", publicKey: key.publicKey, proof: await key.provePairing(code, it.gateway.status().fingerprint!) }),
     })
     expect(pairing.status).toBe(200)
     const paired = (await pairing.json()) as { deviceId: string }
@@ -576,7 +605,7 @@ describe("the gateway arm", () => {
     const foreignPair = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json", origin: "https://evil.example" },
-      body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey }),
+      body: JSON.stringify({ code: "AAAA-AAAA", name: "x", publicKey: key.publicKey, proof: await key.provePairing("AAAA-AAAA", it.gateway.status().fingerprint!) }),
     })
     expect(foreignPair.status).toBe(403)
   })
@@ -627,7 +656,7 @@ describe("the gateway arm", () => {
     const keyed = await line.fetch("/v1/pair", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name: "Keyed phone", publicKey: key.publicKey }),
+      body: JSON.stringify({ code, name: "Keyed phone", publicKey: key.publicKey, proof: await key.provePairing(code, it.gateway.status().fingerprint!) }),
     })
     expect(keyed.status).toBe(200)
     expect(await keyed.json()).toEqual({ deviceId: expect.any(String) })

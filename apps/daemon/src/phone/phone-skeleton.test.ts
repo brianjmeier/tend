@@ -47,7 +47,7 @@ import type { DaemonServer } from "../transport/daemon-server"
 import { createPhoneGateway, gatewayDocumentAt, type PhoneGateway } from "./phone-gateway"
 import { openSealedLine, type SealedLine, type SealSocket } from "./seal-client"
 import { realClock } from "../runtime/timers"
-import { LINE_AUDIENCE_HEADER } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { LINE_AUDIENCE_HEADER, pairingProofMessage } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { SessionHost } from "../sessions/session-host"
 import type { StateWriter } from "../state/state-writer"
 import { bootTestHosting, serveTestDaemon, testProcedures } from "../test-support/test-daemon"
@@ -227,7 +227,7 @@ const openPairedPhone = async (world: World, clock: ManualTimers) => {
   const paired = await network.fetch("/v1/pair", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ code, name: "the skeleton's phone", publicKey: enrolment.publicKey }),
+    body: JSON.stringify({ code, name: "the skeleton's phone", publicKey: enrolment.publicKey, proof: await enrolment.prove(pairingProofMessage(code, fingerprint)) }),
   })
   expect(paired.status).toBe(200)
   const answer = (await paired.json()) as { deviceId: string }

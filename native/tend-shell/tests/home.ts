@@ -7,7 +7,8 @@ import { realClock } from "../../../packages/protocol/src/timers"
  */
 import { REQUEST_FRAME_BOUND } from "../../../packages/protocol/src/request-limits"
 import { mintSealKey, sealFingerprint } from "../../../apps/daemon/src/phone/seal"
-import { openSealedDoor } from "../../../apps/daemon/src/phone/sealed-door"
+import { openSealedDoor, SEALED_DOOR_LIMITS } from "../../../apps/daemon/src/phone/sealed-door"
+import { parsePipeAck } from "../../../packages/protocol/src/route-relay-wire"
 import { createDaemonRuntime } from "../../../apps/daemon/src/runtime/daemon-runtime"
 
 if (process.argv.includes("--browser-acceptance")) {
@@ -156,7 +157,7 @@ const server = Bun.serve<Data>({
     open(ws) {
       if (!scope.accepting) return ws.close(1001, "the home is stopping")
       ws.data.door = openSealedDoor({
-        now: realClock.now, timers: realClock, scope,
+        now: realClock.now, timers: realClock, scope, limits: SEALED_DOOR_LIMITS, sealed: () => {},
         key,
         answer,
         send: (bytes) => {
@@ -171,7 +172,7 @@ const server = Bun.serve<Data>({
       })
     },
     message(ws, message) {
-      if (typeof message === "string") ws.close(4400, "a pipe carries bytes")
+      if (typeof message === "string") { if (parsePipeAck(message) === undefined) ws.close(4400, "a pipe carries bytes and acknowledgements") }
       else ws.data.door?.receive(new Uint8Array(message))
     },
     close(ws) {
@@ -199,7 +200,8 @@ async function browserAcceptance(): Promise<void> {
   const { join, resolve } = await import("node:path")
   const { chromium } = await import("playwright")
   const { createPhoneGateway } = await import("../../../apps/daemon/src/phone/phone-gateway")
-  const { createRouteLink } = await import("../../../apps/daemon/src/phone/relay-link")
+  const { createRouteLink, dialWebSocket } = await import("../../../apps/daemon/src/phone/relay-link")
+  const { writeOwnerFile } = await import("../../../apps/daemon/src/state/owner-file")
   const { startRelay } = await import("../../../apps/relay/relay")
   const { realClock } = await import("../../../packages/protocol/src/timers")
   const { createMachineGrantOwner, machineGrantProjectionOf } = await import("../../../apps/daemon/src/machines/machine-device-grants")
@@ -226,7 +228,7 @@ async function browserAcceptance(): Promise<void> {
   const peerKey = await mintRelayKey(crypto.subtle)
   const peerRoute = await routeIdOf(crypto.subtle, peerKey.publicJwk)
   const otherMachineKey = await mintRelayKey(crypto.subtle)
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
   const endpoints: Array<{ stop(): Promise<void> }> = []
   const documents = new Map<string, any>()
@@ -244,7 +246,7 @@ async function browserAcceptance(): Promise<void> {
     let document = initial ?? { enabled: true, port: 7420, devices: [], ...(home ? { home: { id: home, secret: "e".repeat(64) } } : {}) }
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: realClock.now, timers: realClock, random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(), scope, placement: "relay-only",
       document: { load: async () => document, save: async next => { document = next; documents.set(name, document) } },
-      ...(home ? { relay: { timers: realClock, url: relayUrl } } : { machineRoute }),
+      ...(home ? { relay: { timers: realClock, url: relayUrl, dial: dialWebSocket, log: { info: () => {} } } } : { machineRoute }),
       ...(home ? { machineLines: async () => [...sources.values()].filter(source => source.installationId === home).map(({ installationId: _installation, ...source }) => source) } : {}),
       phoneApp: { file: async path => {
         gatewayAssetReads.push({ endpoint: name, path })
@@ -258,7 +260,7 @@ async function browserAcceptance(): Promise<void> {
       await mkdir(stateDirectory, { recursive: true, mode: 0o700 })
       const capability = "1".repeat(64)
       const machineId = `fixture@${name}.test`
-      grants = await createMachineGrantOwner({ scope, stateDirectory, machineId, installationId: machineInstallation,
+      grants = await createMachineGrantOwner({ scope, stateDirectory, machineId, installationId: machineInstallation, write: (path, text) => writeOwnerFile(path, text, 0o600),
         capabilityDigest: await sha256Hex(capability), onCommitted: projection => gateway.replaceMachineGrantVerifier(projection) })
       gateway.replaceMachineGrantVerifier(grants.current())
       await grants.apply(machineGrantProjectionOf(documents.get(machineInstallation === installation ? "home" : "other") ?? { devices: [] }, machineId, machineInstallation), capability)
@@ -318,7 +320,7 @@ async function browserAcceptance(): Promise<void> {
     } })
     let link: ReturnType<typeof createRouteLink> | undefined
     if (!home) {
-      link = createRouteLink({ subtle: crypto.subtle, timers: realClock, now: realClock.now, scope, relayUrl, key: endpointKey, route: machineRoute, endpointKind: "machine", answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe })
+      link = createRouteLink({ subtle: crypto.subtle, timers: realClock, now: realClock.now, scope, relayUrl, key: endpointKey, route: machineRoute, endpointKind: "machine", answer: gateway.answerFromAway, openSealedPipe: gateway.openSealedPipe, dial: dialWebSocket, log: { info: () => {} } })
       link.connect()
     }
     const ready = Date.now() + 5_000
@@ -373,7 +375,7 @@ async function browserAcceptance(): Promise<void> {
           pair: async (code: string, fingerprint: string) => {
             const enrol = await credential.enrol()
             const response = await read("/v1/pair", undefined, { method: "POST", headers: { "content-type": "application/json" },
-              body: JSON.stringify({ code, name: "Browser phone", publicKey: enrol.publicKey }) })
+              body: JSON.stringify({ code, name: "Browser phone", publicKey: enrol.publicKey, proof: await enrol.prove(`tend-pair/1.${code.toUpperCase().replace(/[^A-Z0-9]/g, "")}.${fingerprint}`) }) })
             if (!response.ok) throw Error(await response.text())
             const value = await response.json()
             await enrol.remember(value.deviceId, { fingerprint })

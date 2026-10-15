@@ -130,6 +130,7 @@ describe("the exchange", () => {
         code: "7KQ4-M2XD",
         name: "Android phone",
         publicKey,
+        proof: "signed",
       })
       return response()
     }
@@ -142,12 +143,14 @@ describe("the exchange", () => {
           code: "7KQ4-M2XD",
           name: "iPad",
           publicKey,
+          proof: "signed",
         })
         return Response.json({ deviceId: "dev-9" })
       },
       code: "7KQ4-M2XD",
       name: "iPad",
       publicKey,
+      proof: "signed",
     })
     expect(outcome).toEqual({ kind: "paired", device: { deviceId: "dev-9" } })
     const odd = await pairWithCode({
@@ -155,6 +158,7 @@ describe("the exchange", () => {
       code: "7KQ4-M2XD",
       name: "iPad",
       publicKey,
+      proof: "signed",
     })
     expect(odd.kind).toBe("unreachable")
   })
@@ -168,6 +172,7 @@ describe("the exchange", () => {
         code: "7KQ4-M2XD",
         name: "Android phone",
         publicKey,
+        proof: "signed",
       })
       expect(outcome).toEqual({ kind: "refused", message: REFUSED_SENTENCE })
     }
@@ -184,6 +189,7 @@ describe("the exchange", () => {
         code: "7KQ4-M2XD",
         name: "Android phone",
         publicKey,
+        proof: "signed",
       })
       expect(outcome).toEqual({ kind: "unreachable", message: UNREACHABLE_SENTENCE })
     }
@@ -192,6 +198,7 @@ describe("the exchange", () => {
       code: "7KQ4-M2XD",
       name: "Android phone",
       publicKey,
+      proof: "signed",
     })
     expect(thrown).toEqual({ kind: "unreachable", message: UNREACHABLE_SENTENCE })
   })

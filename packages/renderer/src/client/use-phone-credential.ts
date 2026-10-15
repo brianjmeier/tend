@@ -24,6 +24,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import type { TendClientPort } from "../../../protocol/src/client"
 import type { DeviceCredentialPort, StoredDevice } from "../shell/device-credential"
 import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
+import { pairingProofMessage } from "../../../protocol/src/phone-gateway-wire"
 import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode } from "../shell/pairing"
 
 export type PairingState =
@@ -117,7 +118,7 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     else setState({ phase: "paired", device: working, client: openClient(working), refusal })
   }, [unpair])
 
-  const exchange = useCallback(async (code: string, fingerprint: string | null) => {
+  const exchange = useCallback(async (code: string, fingerprint: string) => {
     try {
       const { fetch: doFetch, credential, userAgent, maxTouchPoints, openClient } = portsRef.current
       const enrolment = await credential.enrol()
@@ -126,12 +127,10 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
         code,
         name: deviceNameGuess(userAgent, maxTouchPoints),
         publicKey: enrolment.publicKey,
+        proof: await enrolment.prove(pairingProofMessage(code, fingerprint)),
       })
       if (outcome.kind === "paired") {
-        const device = await enrolment.remember(
-          outcome.device.deviceId,
-          fingerprint === null ? undefined : { fingerprint },
-        )
+        const device = await enrolment.remember(outcome.device.deviceId, { fingerprint })
         setState({ phase: "paired", device, client: openClient(device), refusal: null })
       } else {
         exchangeFailed(outcome.message)

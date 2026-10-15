@@ -2024,8 +2024,10 @@ a cold launch without another URL.
 
 **Decision:** No daemon listener answers a phone outside a sealed `/pipe`, and
 that LAN listener ships switched off. A phone holds one kind of credential: a
-non-extractable P-256 key it proved at pairing, and a refused session makes it
-forget every saved trust and show the QR. The phone reaches HOME and every
+non-extractable P-256 key it proved at pairing — the pairing request carries
+the key's signature over the one-use code and the home's seal fingerprint, and
+a key whose sender did not sign is refused without spending the code — and a
+refused session makes it forget every saved trust and show the QR. The phone reaches HOME and every
 machine only through a route relay, which knows each endpoint only as a route
 id derived from that endpoint's own signing key. Each endpoint owns one P-256
 ECDSA relay key: HOME mints its own at first boot into `gateway.json`
@@ -2062,8 +2064,9 @@ is refused", "a replayed claim is refused", "the endpoint door's transitions are
 exact", "nothing the relay receives or keeps names an installation or links two
 machines", and "a fresh relay knows no route until its key holder claims again".
 `apps/daemon/src/phone/phone-gateway-arm.test.ts` — "every arm listener answers
-no plaintext, loopback included" and "a canary through the arm's sealed line
-never crosses in plaintext". `apps/daemon/src/phone/phone-gateway.test.ts` —
+no plaintext, loopback included", "a canary through the arm's sealed line
+never crosses in plaintext", and "pairing refuses a public key its sender did
+not sign the code with, and spends no code". `apps/daemon/src/phone/phone-gateway.test.ts` —
 "with the LAN line off, enabling opens no listener and names only the relay
 line", "pairing without a P-256 key is refused on every door and spends no
 code", and "the first boot past the cutover drops every pre-cutover phone

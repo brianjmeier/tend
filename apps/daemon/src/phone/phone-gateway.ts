@@ -22,6 +22,7 @@ import {
   decodeSessionProof,
   sessionCookieLine,
   sessionCookieOf,
+  verifySignedProof,
 } from "./device-sessions"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import type { RelayLinkLog } from "./relay-link"
@@ -46,6 +47,7 @@ import {
   ORIGIN_REFUSED_CODE,
   PAIR_BURNT_CODE,
   PAIR_REFUSED_CODE,
+  pairingProofMessage,
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_OUTDATED_SENTENCE,
@@ -848,6 +850,10 @@ export const createPhoneGateway = async (options: {
     }
     if (publicKey === undefined) {
       return errorResponse("A secure phone connection requires a P-256 public key.", { status: 403, code: PAIR_REFUSED_CODE })
+    }
+    if (typeof body.proof !== "string" || fingerprint === null ||
+        !(await verifySignedProof(publicKey, pairingProofMessage(body.code, fingerprint), body.proof))) {
+      return errorResponse("The phone did not prove it holds that key.", { status: 403, code: PAIR_REFUSED_CODE })
     }
     const outcome = await pair(body.code, body.name.trim().slice(0, 80), publicKey)
     switch (outcome.kind) {

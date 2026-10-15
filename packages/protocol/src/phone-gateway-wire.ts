@@ -3,6 +3,7 @@ import { decodeConnectionState, type ConnectionState } from "./connection-state"
 import { RELAY_DOORS, type RelayDoor } from "./relay-routes"
 import { isRecord,
   isIsoStamp,
+  normalizePairingCode,
 } from "./wire-vocabulary"
 
 export { REQUEST_BODY_BOUND as GATEWAY_REQUEST_BODY_BOUND } from "./request-limits"
@@ -128,6 +129,9 @@ export const sessionProofMessage = (
   audience: LineAudience,
 ): string =>
   `tend-session/${SESSION_PROOF_VERSION}.${nonce}.${deviceId}.${ts}.${audience.route}.${audience.fingerprint}`
+
+export const pairingProofMessage = (code: string, fingerprint: string): string =>
+  `tend-pair/1.${normalizePairingCode(code)}.${fingerprint}`
 
 export type SessionProof = {
   readonly kind: "signature"

@@ -136,6 +136,7 @@ export interface DeviceCredentialPorts {
 
 export interface Enrolment {
   readonly publicKey: JsonWebKey
+  readonly prove: (message: string) => Promise<string>
   readonly remember: (
     deviceId: string,
     home?: { readonly fingerprint: string },
@@ -159,6 +160,11 @@ export const createDeviceCredentialPort = (ports: DeviceCredentialPorts): Device
     const exported = await ports.subtle.exportKey("jwk", pair.publicKey)
     return {
       publicKey: { kty: "EC", crv: "P-256", x: exported.x, y: exported.y },
+      prove: async (message) => base64url(await ports.subtle.sign(
+        { name: "ECDSA", hash: "SHA-256" },
+        pair.privateKey,
+        new TextEncoder().encode(message),
+      )),
       remember: async (deviceId, home) => {
         await ports.vault.save(deviceId, pair)
         const device: StoredDevice = {

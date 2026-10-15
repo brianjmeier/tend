@@ -195,6 +195,7 @@ describe("the phone's credential at boot", () => {
     const subtle = {
       generateKey: async () => ({ privateKey, publicKey }),
       exportKey: async () => ({ kty: "EC", crv: "P-256", x: "X", y: "Y", ext: true }),
+      sign: async () => new ArrayBuffer(64),
     } as unknown as SubtleCrypto
     const vault: KeyVault = {
       save: async () => {

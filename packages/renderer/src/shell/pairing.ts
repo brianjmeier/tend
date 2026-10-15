@@ -71,11 +71,13 @@ export const pairWithCode = async ({
   code,
   name,
   publicKey,
+  proof,
 }: {
   readonly fetch: FetchLike
   readonly code: string
   readonly name: string
   readonly publicKey: JsonWebKey
+  readonly proof: string
 }): Promise<PairOutcome> => {
   let response: Response
   try {
@@ -83,7 +85,7 @@ export const pairWithCode = async ({
       method: "POST",
       credentials: "include",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ code, name, publicKey }),
+      body: JSON.stringify({ code, name, publicKey, proof }),
     })
   } catch {
     return { kind: "unreachable", message: UNREACHABLE_SENTENCE }
