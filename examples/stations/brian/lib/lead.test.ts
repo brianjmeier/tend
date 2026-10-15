@@ -199,7 +199,7 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 	type Input = { id: string; text: string };
 	const seen: { input: Input; caller: unknown }[] = [];
 	const run = async (_tend: unknown, input: Input, ctx: { caller: unknown }) => { seen.push({ input, caller: ctx.caller }); return "ran"; };
-	const subjectOf = (input: Input) => named(`@${input.id}`, input.id);
+	const subjectOf = (input: Input) => [named(`@${input.id}`, input.id)];
 	const ctxOf = (caller: unknown, checked: { reason: string } | null = null) => ({ caller, sessions: board, checked }) as never;
 
 	test("anyone but the lead reaches the press untouched, its input and caller as they came", async () => {

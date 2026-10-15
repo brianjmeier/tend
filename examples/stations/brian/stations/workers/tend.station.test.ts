@@ -706,6 +706,18 @@ test("the person's own reply records no relay mark", async () => {
   expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
 })
 
+test("the Lead Worker archives a batch only when Brian named every Worker in it", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  f.heard.set(lead.id, `archive @called-${f.isolated.id}`)
+  const batch = { workers: [{ by: "sessionId", id: f.isolated.id, reach: "worker" }, { by: "sessionId", id: f.shared.id, reach: "worker" }] }
+  await expect(f.invoke("archive", batch, lead.caller)).rejects.toThrow("Brian has not named")
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined)).toEqual([])
+  f.heard.set(lead.id, `archive @called-${f.isolated.id} and @called-${f.shared.id}`)
+  await f.invoke("archive", batch, lead.caller)
+  expect((await f.roster.entries()).filter((entry) => entry.leaving !== undefined).map((entry) => entry.slot).sort()).toEqual(["iso", "shr"])
+})
+
 test("the Lead Worker answers a Worker's question as the person, on Brian's word", async () => {
   const f = await fixture()
   const lead = await leadOf(f)

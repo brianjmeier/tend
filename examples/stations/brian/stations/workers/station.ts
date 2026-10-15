@@ -510,11 +510,11 @@ export const createWorkersStation = (
 	};
 	const monitorSlotOf = async (monitorId: string): Promise<string> => (await monitorStore.list()).find((record) => record.id === monitorId)?.slot ?? monitorId;
 	type Input = Record<string, unknown>;
-	const field = (name: string) => (input: Input): string => String(input[name] ?? "");
-	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => string | Promise<string>> = {
-		answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id?: string }> | undefined)?.[0]?.id ?? "", delete: field("workerId"),
+	const field = (name: string) => (input: Input): readonly string[] => [String(input[name] ?? "")];
+	const PRESS_KEYS: Record<(typeof PRESSES)[number], (input: Input) => readonly string[] | Promise<readonly string[]>> = {
+		answer: field("sessionId"), closeDone: field("sessionId"), archive: (input) => (input.workers as Array<{ id: string }>).map((worker) => worker.id), delete: field("workerId"),
 		"to-prs": field("sessionId"), retry: field("workerId"), cancel: field("workerId"), stopTree: field("root"),
-		setMonitor: (input) => monitorSlotOf(String(input.monitorId)), removeMonitor: (input) => monitorSlotOf(String(input.monitorId)),
+		setMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))], removeMonitor: async (input) => [await monitorSlotOf(String(input.monitorId))],
 	};
 	const isPress = (name: string): name is (typeof PRESSES)[number] => (PRESSES as readonly string[]).includes(name);
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
@@ -524,7 +524,7 @@ export const createWorkersStation = (
 		const run = section.run as Run;
 		if (isPress(name)) {
 			const key = PRESS_KEYS[name];
-			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => subjectFor(await key(input), ctx)) } as Section];
+			return [name, { ...section, run: lead.press(run, async (input: Input, ctx: ActionProps) => Promise.all((await key(input)).map((named) => subjectFor(named, ctx)))) } as Section];
 		}
 		return [name, isPersonal(name) ? ({ ...section, run: lead.asPerson(run) } as Section) : section];
 	}));

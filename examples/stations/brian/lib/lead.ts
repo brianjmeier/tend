@@ -100,11 +100,13 @@ export const createLead = (spec: LeadConfig) => {
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
-	const handOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subject: Subject): Promise<Hand> => {
-		if (checked !== null && checked !== undefined) return handFor(subject);
-		const { items } = await sessions.transcript({ id: lead });
-		return handOn(subject, wordsOf(items));
+	const handsOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subjects: readonly Subject[]): Promise<Hand[]> => {
+		if (checked !== null && checked !== undefined) return subjects.map(handFor);
+		const words = wordsOf((await sessions.transcript({ id: lead })).items);
+		return subjects.map((subject) => handOn(subject, words));
 	};
+	const handOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subject: Subject): Promise<Hand> =>
+		(await handsOfLead(sessions, lead, checked, [subject]))[0]!;
 	const operations = [...spec.actions.map((action) => `actions.${spec.station}.${action}`), ...spec.extraActions];
 	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
 	const userGrant = (sessionId: string) => ({ sessionId, for: "user" as const, resources: ["@action"], operations: [...operations], epoch });
@@ -156,12 +158,12 @@ export const createLead = (spec: LeadConfig) => {
 		},
 		press: <T extends { sessions: Reader }, I, C extends Called, R>(
 			run: (tend: T, input: I, ctx: C) => R,
-			subjectOf: (input: I, ctx: C) => Subject | Promise<Subject>,
+			subjectsOf: (input: I, ctx: C) => readonly Subject[] | Promise<readonly Subject[]>,
 		) => async (tend: T, input: I, ctx: C): Promise<Awaited<R>> => {
 			const lead = leadOf(ctx.caller, ctx.sessions);
 			if (lead === null) return await run(tend, input, ctx);
-			const hand = await handOfLead(tend.sessions, lead, ctx.checked, await subjectOf(input, ctx));
-			return await run(tend, input, hand.kind === "user" ? asPersonCtx(ctx) : ctx);
+			const hands = await handsOfLead(tend.sessions, lead, ctx.checked, await subjectsOf(input, ctx));
+			return await run(tend, input, hands.every((hand) => hand.kind === "user") ? asPersonCtx(ctx) : ctx);
 		},
 		asPerson: <T, I, C extends Called, R>(run: (tend: T, input: I, ctx: C) => R) => (tend: T, input: I, ctx: C): R =>
 			run(tend, input, leadOf(ctx.caller, ctx.sessions) === null ? ctx : asPersonCtx(ctx)),
