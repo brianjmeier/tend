@@ -36,7 +36,8 @@ export type OutgoingMessage = {
   isQueued: boolean
   hasLeftQueue: boolean
   readonly recall: string | null
-  readonly invocationId: string
+  invocationId: string
+  isRefused: boolean
   delivery: Delivery
   error?: string
   observed: boolean
@@ -67,7 +68,7 @@ export class OutgoingMessages {
   constructor(private readonly mint: () => string) {}
 
   add(key: string, text: string, recall: string | null, attachments: readonly TendUploadedFile[], asked: TendMessageDelivery, isQueued: boolean, facts: SendFacts): OutgoingMessage {
-    const message: OrderedMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), delivery: facts.held ? "accepted" : "sending", observed: false, epoch: this.epoch, order: this.nextOrder++, anchor: facts.anchor, at: facts.at, wakes: facts.wakes }
+    const message: OrderedMessage = { key, text, attachments: [...attachments], asked, isQueued, hasLeftQueue: false, recall, invocationId: this.mint(), isRefused: false, delivery: facts.held ? "accepted" : "sending", observed: false, epoch: this.epoch, order: this.nextOrder++, anchor: facts.anchor, at: facts.at, wakes: facts.wakes }
     this.pending.set(key, message)
     this.order.set(key, message.order)
     return message
@@ -157,10 +158,21 @@ export class OutgoingMessages {
     message.error = reasonOf(error)
   }
 
+  refused(message: OutgoingMessage, error: unknown): void {
+    if (message.observed) return
+    this.failed(message, error)
+    message.isRefused = true
+  }
+
   retry(key: string): OutgoingMessage | undefined {
     const message = this.pending.get(key)
     if (message === undefined || message.delivery !== "failed") return undefined
     message.delivery = "sending"
+    if (message.isRefused) {
+      message.isRefused = false
+      message.invocationId = this.mint()
+      if (message.prepared !== undefined) message.prepared = { ...message.prepared, invocationId: message.invocationId }
+    }
     delete message.error
     return message
   }

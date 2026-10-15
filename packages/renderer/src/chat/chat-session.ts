@@ -1037,7 +1037,11 @@ export const createChatController = (
         return
       } catch (error) {
         if (isSettled(message)) return
-        if (message.prepared === undefined || !isTransientFailure(error) || isSustainedAway(timers.now() - startedAt)) {
+        if (!isTransientFailure(error)) {
+          outgoing.refused(message, error)
+          throw error
+        }
+        if (message.prepared === undefined || isSustainedAway(timers.now() - startedAt)) {
           outgoing.failed(message, error)
           throw error
         }

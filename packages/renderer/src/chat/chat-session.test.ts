@@ -2481,9 +2481,7 @@ describe("a send stands in the transcript the moment it is pressed", () => {
     const failed = userRows(w)[0]!
     await w.until(w.controller.retryDelivery(failed.key))
     await w.until(second)
-    expect(w.promptInputs.map(input => [input.message, input.invocationId])).toEqual([
-      ["first", w.promptInputs[0]!.invocationId], ["first", w.promptInputs[0]!.invocationId], ["second", w.promptInputs[2]!.invocationId],
-    ])
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "first", "second"])
     w.controller.stop()
   })
 
@@ -2518,6 +2516,35 @@ describe("a send stands in the transcript the moment it is pressed", () => {
     await w.until(w.controller.retryDelivery(row.key))
     expect(w.promptInputs).toHaveLength(1)
     expect(userRows(w).map(row => [row.text, row.local])).toEqual([["keep my words", false]])
+    w.controller.stop()
+  })
+
+  test("a Retry after a refusal sends under a fresh invocation id, so the daemon does not answer it with the refusal it stored", async () => {
+    let isRefusing = true
+    const w = world({ prompt: async () => { if (isRefusing) throw new Error("The session is archived.") } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("archived")
+    isRefusing = false
+    await w.until(w.controller.retryDelivery(userRows(w)[0]!.key))
+    const [refused, retried] = w.promptInputs.map(input => input.invocationId)
+    expect(retried).not.toBe(refused)
+    w.controller.stop()
+  })
+
+  test("a Retry after the machine stayed away keeps the send's invocation id, so an attempt that landed unanswered applies once", async () => {
+    let isAway = true
+    const w = world({
+      deliveryRetryDelayMs: UNREACHABLE_AFTER_MS,
+      prompt: async () => { if (isAway) throw new TransientFailure('The machine "dev-brian" is unreachable.') },
+    })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("unreachable")
+    expect(userRows(w)[0]).toMatchObject({ delivery: "failed" })
+    isAway = false
+    await w.until(w.controller.retryDelivery(userRows(w)[0]!.key))
+    expect(new Set(w.promptInputs.map(input => input.invocationId)).size).toBe(1)
     w.controller.stop()
   })
 })
