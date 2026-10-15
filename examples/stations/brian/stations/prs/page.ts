@@ -57,7 +57,7 @@ export const pageOf = (rows: Row[], projects: readonly Project[] = []): Page => 
     return base === undefined || isCut(row, base) ? { ...row, parent: null } : row
   })
   const trees = forestOf(standing, { keyOf: (row) => row.number, parentOf: (row) => row.parent })
-  return inboxOf(trees, { membersOf: nodesUnder, attentionOf: (node) => attentionOf(node.row), ticketOf: (node) => node.row.ticket, within, leadsPage: (node) => PLATE[plateOf(node)].leadsPage, index: indexOf(standing, projects) })
+  return inboxOf(trees, { membersOf: nodesUnder, attentionOf: (node) => attentionOf(node.row), ticketOf: (node) => node.row.ticket, within, leadsPage: (node) => PLATE[node.row.plate].leadsPage, index: indexOf(standing, projects) })
 }
 
 export const nodesOf = (page: Page, attention: Attention): Node[] =>

@@ -121,6 +121,15 @@ describe("inside a tier, PRs file under their Linear project, Backlog's order", 
 		]);
 	});
 
+	test("a stack leads the page by its root: a ready child under a root that owes a fix stays in its project's cell", () => {
+		const stacked: World = { ...filed(), prs: [...filed().prs, mine(7, { ci: "failing", branch: "brian/the-80-root" }), mine(8, { isApproved: true, branch: "brian/the-80-child", base: "brian/the-80-root" })] };
+		expect(cells(stacked).needs).toEqual([
+			{ project: "Worker namer", headed: true, prs: [3, 4] },
+			{ project: "Inbox", headed: true, prs: [7, 2] },
+			{ project: null, headed: false, prs: [1, 5] },
+		]);
+	});
+
 	test("the branch names the ticket, then the title; the row carries both, resolved", () => {
 		const rows = new Map(rowsOf(filed()).map((row) => [row.number, row]));
 		expect(rows.get(4)).toMatchObject({ ticket: "THE-4932", project: { id: "namer", name: "Worker namer" } });
