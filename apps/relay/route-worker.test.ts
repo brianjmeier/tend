@@ -101,6 +101,11 @@ const closedWith = (socket: WebSocket, timeoutMs = 3_000): Promise<{ code: numbe
     socket.addEventListener("close", onClose)
   })
 
+test("the deployed Worker names the public origin Tend and the phone dial, so its routes answer without a dashboard variable", async () => {
+  const deployed = Bun.TOML.parse(await Bun.file(new URL("./wrangler.toml", import.meta.url)).text()) as { vars?: Record<string, unknown> }
+  expect(deployed.vars?.TEND_RELAY_PUBLIC_URL).toBe("https://tend-door.tend-relay.workers.dev")
+})
+
 await withLocalWorker("route worker", runtime, () => {
   test("a minted route's endpoint claims and a phone exchanges a byte frame", async () => {
     const relay = runtime.relay()

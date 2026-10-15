@@ -3,6 +3,9 @@ main = "route-worker.ts"
 compatibility_date = "2026-08-01"
 compatibility_flags = ["enable_request_signal", "request_signal_passthrough"]
 
+[vars]
+TEND_RELAY_PUBLIC_URL = "https://tend-door.tend-relay.workers.dev"
+
 [[durable_objects.bindings]]
 name = "ROUTES"
 class_name = "TendRouteDoor"
