@@ -851,7 +851,7 @@ export const createWorkersStation = (
 			watch: {
 				...lead.watches.actions.watch,
 				run: async (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => {
-					standing ??= await projectionNow(ctx);
+					standing = projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []);
 					return lead.watches.actions.watch.run(tend, input, ctx);
 				},
 			},

@@ -732,6 +732,15 @@ test("the Lead Worker starts a Worker through the normal delegate path as the pe
   expect(entries.at(-1)).toMatchObject({ role: "frontline", goal: "Check the focused reveal fix", origin: { kind: "user" } })
 })
 
+test("the Lead Worker watches a Worker it delegated a moment ago, before the station's next pass draws it", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  expect(await f.invoke("watch", { subjects: [f.isolated.id], when: [{ fact: "done", in: ["yes"] }] }, lead.caller)).toMatchObject({ met: false })
+  const { slot } = (await f.invoke("delegate", { role: "frontline", goal: "Check the focused reveal fix", workspace: { mode: "conversation" } }, lead.caller)) as { slot: string }
+  expect(await f.invoke("watch", { subjects: [slot], when: [{ fact: "done", in: ["yes"] }] }, lead.caller)).toMatchObject({ met: false })
+})
+
 test("the Lead Worker's overview is every Worker by callsign, never the lead itself", async () => {
   const f = await fixture()
   const lead = await leadOf(f)
