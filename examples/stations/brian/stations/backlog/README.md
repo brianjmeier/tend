@@ -196,8 +196,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   that already has the note is never mailed again. The note settles `mailed`
   with every holder that was handed it (`to`, a list, archived ones
   included) only once every live holder's program was handed it (`spoken`).
-  Until then the request stays pending and the action answers `held` with the
-  live holders that have not heard it (`for`). A holder that rests, idles,
+  Until then the request stays pending. The action answers `sent` with the
+  holders whose mailboxes took the steer in this call (`to`): the note is in
+  them and not yet heard. When none took it, it answers `held` with the live
+  holders that have not heard it (`for`). A holder that rests, idles,
   waits or compacts between turns is mailed when it next runs on its own;
   mail to a session that is not running would start a turn, so nothing is
   sent early and nothing is woken, and Linear is not read while live

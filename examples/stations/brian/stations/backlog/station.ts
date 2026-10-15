@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type NoteStanding, type NoteWorld } from "./ticket-note"
+import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -253,8 +253,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     },
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
-    mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then(() => {}, (error: unknown) => {
+    mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then((): Mailing => "sent", (error: unknown): Mailing => {
       if (!isTurnNotRunning(error)) throw error
+      return "refused"
     }),
     hearing: (holder, requestId) => hearingOf(tend, holder.id, requestId, 0),
   })
@@ -268,6 +269,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const noted = (standing: NoteStanding) => {
     if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }
     if (standing.kind === "held") return { outcome: "held", for: standing.for }
+    if (standing.kind === "sent") return { outcome: "sent", to: standing.to }
     if ("refusal" in standing.answer) throw new Error(standing.answer.refusal)
     return standing.answer.result
   }
@@ -612,7 +614,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         }),
       },
       ticketNote: {
-        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`). When the sessions on it all rest, idle, wait or compact, the note is held for them (`for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
+        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now is sent it as a steer, and the result names the ones it was sent to (`sent`, `to`): it is in their mailboxes and they hear it on their turn. When the sessions on it all rest, idle, wait or compact, or their turns end before it is sent, the note is held for them (`held`, `for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
         input: noteInput, access: "all",
         run: ticketNote,
       },
