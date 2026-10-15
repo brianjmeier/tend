@@ -75,7 +75,7 @@ export const withConversations = (subjects: readonly Subject[], conversations: R
   })
 
 export const conversationGrants = (sessionId: string, station: string) => [
-  { operations: ["read", "search", "writeSpec", "update"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
+  { operations: ["read", "search", "writeSpec", "update", "ticketNote"].map((action) => `actions.${station}.${action}`), resources: ["@action"] },
   { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
   { operations: ["sessions.await"], resources: ["@tool"] },
 ]

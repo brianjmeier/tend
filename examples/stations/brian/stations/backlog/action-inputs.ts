@@ -34,6 +34,7 @@ export const patchInput = {
     },
   },
 } as const
+export const noteInput = { ticket: { type: "string", description: "The ticket's id, as the source names it: THE-4335." }, body: { type: "string", description: "The note, in markdown: what you learned that changes this ticket." } } as const
 export const searchInput = { words: { type: "string", description: "What to search for: a few words from the title or the body." } } as const
 export const commentInput = { ...idInput, text: { type: "string", description: "The comment, in markdown." }, ...holdInput } as const
 export const createInput = {

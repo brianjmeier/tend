@@ -178,6 +178,21 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   names the session; Workers' `done` rests it and gives it the `#PR` ref;
   a dismissed builder is forgotten; a refusal or a failed launch is the
   builder's `failed` report, filed once.
+- **ticket-note.ts** — words for a ticket the sender does not hold, a
+  durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
+  one table, no model involved: a comment already carrying the note's
+  marker settles `commented`; a session working on the ticket now (a peer of
+  its `ticket` ref, running or compacting, not archived, not the sender)
+  hears it as a steer and it settles `mailed` with that callsign; otherwise
+  it is a comment on the ticket signed with the sender's callsign and the
+  ticket's project, settled `commented`; a ticket the source cannot read is
+  refused with the source's reason. A resting or idle session is never mailed,
+  so nothing is woken, and nothing is started. A failed write leaves the
+  request pending for the next pass. Agents send one through the `ticketNote`
+  action (`access: "all"`, granted to every lane, Worker and spec
+  conversation), which opens the request in Backlog's own name with an id
+  hashed from the caller, ticket and words, settles it at once, and forgets
+  it; the marker and the send's `requestId` keep a repeat from saying it twice.
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·

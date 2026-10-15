@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import type { ActionProps, Tend } from "tend"
+import type { ActionProps, SessionPeer, SessionPeerRef, Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -22,6 +22,7 @@ import { launchRequested } from "./lib/delegate-requests"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
+import { TICKET_NOTE } from "./ticket-note"
 import { specBodyOf } from "./rules"
 import { DEFAULT_FILTER, TicketNotFound, type Draft, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
@@ -106,14 +107,27 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const kit = conversationTestKit()
   const requests = requestTestKit({ stations: ["backlog", "asker", "workers"] })
   const draws: BacklogDraw[] = []
-  const mail: { id: string; body: string }[] = []
+  const mail: { id: string; body: string; delivery?: string }[] = []
+  const elsewhere: SessionPeer[] = []
+  const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
+  const peers = async (ref: SessionPeerRef) => {
+    if (!kit.conversations.some((lane) => carries(lane.refs, ref))) throw new Error(`A station asks only for a ref its sessions carry: no session of "backlog" carries the ref ${ref.kind} "${ref.id}".`)
+    const standing = new Set(kit.props().map((session) => session.id))
+    const own = kit.conversations.filter((lane) => carries(lane.refs, ref)).map((lane): SessionPeer => ({ id: lane.id, callsign: `called-${lane.id}`, displayName: lane.displayName, subtitle: null, refs: lane.refs ?? [], station: { id: "backlog", name: "Backlog" }, archived: !standing.has(lane.id), glance: { ...lane.glance } }))
+    return { sessions: [...own, ...elsewhere.filter((peer) => carries(peer.refs, ref))] }
+  }
   const tend = {
     draw: async (draw: BacklogDraw) => { draws.push(draw) },
     manage: () => ({ retire: async () => {} }),
     requests: requests.handle("backlog"),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string }) => { kit.get(input.id); mail.push(input) },
+      send: async (input: { id: string; body: string }) => {
+        if (!elsewhere.some((peer) => peer.id === input.id)) kit.get(input.id)
+        mail.push(input)
+        return { delivery: "steer" }
+      },
+      peers,
       prompt: async (input: Parameters<typeof kit.sessions.prompt>[0]) => {
         if (refusedPrompts > 0) {
           refusedPrompts -= 1
@@ -134,7 +148,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const loop = () => station.loop!.run(tend, ctx({ kind: "user" }))
   const worker = await kit.sessions.spawn({ displayName: "worker:spc · Spec THE-1", conversation: { keepAlive: false } })
   return {
-    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx,
+    station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx, elsewhere,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
@@ -185,7 +199,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
   expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer", "buildOnceSpecced", "retrySpec", "retry"])).toEqual(Array(18).fill("user"))
   expect([actions.start?.delegable, actions.buildOnceSpecced?.delegable]).toEqual([true, true])
-  expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all" })
+  expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask", "ticketNote"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all", ticketNote: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
   expect(f.station.machine.transport).toBe("ssh")
@@ -861,14 +875,14 @@ test("a spec conversation changes the ticket's body and project when the person 
   expect(f.happened).toContainEqual({ kind: "updated", ticket: "THE-1", patch: { body: "## Spec", project: "Roles for Managing Widgets" } })
 })
 
-test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields and its own session, and nothing else; every other session is left to the delegation", async () => {
+test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields, notes for other tickets and its own session, and nothing else; every other session is left to the delegation", async () => {
   const f = await fixture()
   await f.loop()
   const { sessionId } = await f.invoke("newTicket", {}) as { sessionId: string }
   const glance = (id: string) => ({ ...f.kit.props().find((session) => session.id === id)!, machine: "m" })
   const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
   expect(await f.station.sessionCapabilities!.forSession(glance(sessionId), ctx)).toEqual([
-    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update"], resources: ["@action"] },
+    { operations: ["actions.backlog.read", "actions.backlog.search", "actions.backlog.writeSpec", "actions.backlog.update", "actions.backlog.ticketNote"], resources: ["@action"] },
     { operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
     { operations: ["sessions.await"], resources: ["@tool"] },
   ])
@@ -1268,4 +1282,91 @@ test("a session on Backlog's board whose ticket ref a project holds wears it on 
   await f.loop()
   expect(f.kit.get(late.id).refs).toEqual([{ kind: "ticket", id: "THE-80" }, { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
   expect(f.kit.get(loose.id).refs).toEqual([{ kind: "ticket", id: "THE-2" }])
+})
+
+const SENDER = agentCaller("s-sender")
+const NOTE = "The deadline payload moved to ISO dates; parse them as such."
+const onTicket = (id: string) => [{ kind: "ticket", id }, DEADLINES]
+const workerOn = (id: string, ticket: string, status: "running" | "idle"): SessionPeer => ({
+  id, callsign: `called-${id}`, displayName: `Build ${ticket}`, subtitle: null, refs: onTicket(ticket), station: { id: "workers", name: "Workers" }, archived: false,
+  glance: { program: "pi", status, revision: 1, epoch: 1, pendingRequests: 0 },
+})
+
+test("a note for a ticket a working session holds reaches it as a steer in the sender's name, and no comment is written", async () => {
+  const f = await fixture()
+  const { id } = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: `called-${id}` })
+  expect(f.mail).toEqual([expect.objectContaining({ id, delivery: "steer", body: expect.stringContaining(NOTE) })])
+  expect(f.mail[0]!.body).toContain("called-s-sender")
+  expect(f.happened.filter((event) => event.kind === "commented")).toEqual([])
+})
+
+test("a Worker building the ticket holds it: the note reaches the Worker, not the spec session that rests", async () => {
+  const f = await fixture()
+  const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
+  await f.kit.sessions.archive(spec.id)
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
+  expect(await f.invoke("ticketNote", { ticket: "the-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: "called-w-builder" })
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
+})
+
+test("a note for a ticket nobody holds lands on it in Linear, signed with the sender's callsign and project", async () => {
+  const f = await fixture()
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  const comments = f.happened.filter((event) => event.kind === "commented")
+  expect(comments).toEqual([{ kind: "commented", ticket: "THE-1", body: expect.stringContaining(NOTE) }])
+  expect(comments[0]!.kind === "commented" && comments[0]!.body).toContain("called-s-sender, on Deadlines")
+  expect(f.mail).toEqual([])
+})
+
+test("a resting lane on the ticket is never woken: the note lands on the ticket instead", async () => {
+  const f = await fixture()
+  const rested = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
+  f.kit.rest(rested.id)
+  const idle = await f.kit.sessions.spawn({ displayName: "Spec with me · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
+  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  expect(f.mail).toEqual([])
+  expect([f.kit.get(rested.id).revives, f.kit.get(idle.id).revives]).toEqual([[], []])
+  expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(1)
+})
+
+test("a ticket-note request for a ticket the source does not know is refused with the reason, and nothing is written", async () => {
+  const f = await fixture()
+  await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-9", from: "brave-heron", body: NOTE }, id: "note-unknown" })
+  await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-1", body: NOTE }, id: "note-shapeless" })
+  await f.loop()
+  const outcomeOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
+  expect(outcomeOf("note-unknown")).toMatchObject({ state: "refused", refusal: "THE-9 is not a ticket Backlog can read on Linear · THE: Entity not found: Issue THE-9" })
+  expect(outcomeOf("note-shapeless")).toMatchObject({ state: "refused", refusal: "A ticket-note carries the ticket, who it is from, and the note." })
+  expect(f.happened.filter((event) => event.kind === "commented")).toEqual([])
+  await expect(f.invoke("ticketNote", { ticket: "THE-9", body: NOTE }, SENDER)).rejects.toThrow("THE-9 is not a ticket Backlog can read")
+})
+
+test("a note is said once: the same note again, or a request whose comment landed but whose answer was lost, settles without a second comment", async () => {
+  const f = await fixture()
+  f.loseNextCommentReceipt()
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toMatchObject({ outcome: "pending" })
+  await f.loop()
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  const asker = f.requests.handle("asker")
+  const input = { ticket: "THE-1", from: "brave-heron", body: "Second thought." }
+  await asker.open({ to: "backlog", kind: TICKET_NOTE, input, id: "note-twice" })
+  await asker.open({ to: "backlog", kind: TICKET_NOTE, input, id: "note-twice" })
+  await f.loop()
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "note-twice")?.outcome).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
+  expect(f.happened.filter((event) => event.kind === "commented").map((event) => event.kind === "commented" && event.body.split("\n")[0])).toEqual([NOTE, "Second thought."])
+  expect(f.requests.props("backlog").asked).toEqual([])
+})
+
+test("a note never starts work: no worker is asked for, no lane starts, nothing is ranked", async () => {
+  const f = await fixture([{ id: "THE-1", status: "backlog" }])
+  await f.loop()
+  const before = f.kit.conversations.length
+  await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)
+  await f.loop()
+  expect(f.kit.conversations.length).toBe(before)
+  expect(f.requests.standing.filter((request) => request.kind !== TICKET_NOTE)).toEqual([])
+  expect(f.happened.filter((event) => event.kind !== "commented")).toEqual([])
 })

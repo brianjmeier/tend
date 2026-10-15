@@ -3,7 +3,7 @@ import { dirname, join } from "node:path"
 
 import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
-import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
+import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
@@ -42,6 +42,7 @@ import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
+import { forgetAnsweredNotes, noteIdOf, noteOnce, TICKET_NOTE, ticketKeyOf, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -85,6 +86,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   split: "Split a ticket",
   report: "Report on a ticket",
   ask: "Ask a question",
+  ticketNote: "Leave a note on a ticket",
   answer: "Answer an ask",
 }
 
@@ -226,6 +228,36 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       }
     }
   }
+
+  const noteWorldOf = (standing: Store, tend: BacklogTend): NoteWorld => ({
+    source: standing.io.tickets.name,
+    holders: async (ticket) => (await quietly(tend.sessions.peers({ kind: "ticket", id: ticket })))?.sessions ?? [],
+    read: (id) => standing.io.tickets.read(id),
+    comment: (id, text) => standing.io.tickets.comment(id, text),
+    mail: async (to, body, requestId) => { await tend.sessions.send({ id: to.id, body, delivery: "steer", requestId }) },
+  })
+  const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
+    for (const request of waiting(pass, TICKET_NOTE, carried)) {
+      if (await isStillPending(pass.tend.requests, request.id)) await noteOnce(pass, request, noteWorldOf(standing, pass.tend as BacklogTend))
+    }
+    await forgetAnsweredNotes(pass)
+  }
+  const noted = (standing: NoteStanding) => {
+    if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }
+    if ("refusal" in standing.answer) throw new Error(standing.answer.refusal)
+    return standing.answer.result
+  }
+  const ticketNote = (tend: Tend<BacklogDraw, WorkerCard>, input: InferActionInput<typeof noteInput>, ctx: ActionProps) => within({ tend: tend as BacklogTend, ctx }, async () => {
+    if (ctx.caller.kind !== "agent") throw new Error("A ticket note is an agent's word; comment on the ticket yourself.")
+    const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body }
+    const id = noteIdOf(ctx.caller.sessionId, note)
+    await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
+    const [request] = (await tend.requests.list({ id })).requests
+    if (request === undefined) throw new Error(`Backlog lost the note ${id} it just opened.`)
+    if (request.outcome.state === "settled") return request.outcome.result
+    if (request.outcome.state === "refused") throw new Error(request.outcome.refusal)
+    return noted(await noteOnce({ tend, ctx }, request, noteWorldOf(await storeOf(), tend as BacklogTend)))
+  })
 
   const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => profile.execution.commands(current().tend), repositories: profile.repositories.catalog, now })
 
@@ -369,7 +401,8 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await settleFiles(standing, pass, carried)
           await settleFileAndSpecs(standing, pass, ctx, carried)
           await settleReportApplies(standing, pass, ctx, carried)
-          await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT], "Backlog"))
+          await settleNotes(standing, pass, carried)
+          await quietly(refuseUnread({ tend, ctx: { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) } }, [RESOLVE_NAME, FILE_TICKET, FILE_AND_SPEC, APPLY_REPORT, TICKET_NOTE], "Backlog"))
           await quietly(checkouts.warm(settings.workspaceRepo))
           await tend.draw(drawOf(standing))
         })
@@ -555,6 +588,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await reports.file(caller.sessionId, report)
           return { accepted: true }
         }),
+      },
+      ticketNote: {
+        description: "Leave a note for whoever works a ticket you do not hold. A session working on it now hears it as a steer; otherwise it lands on the ticket as a comment signed with your callsign and project, for whoever Brian starts on it. A session resting on the ticket is not woken. Nothing is started.",
+        input: noteInput, access: "all",
+        run: ticketNote,
       },
       ask: redrawn(askVerbs.ask),
       answer: redrawn(askVerbs.answer),

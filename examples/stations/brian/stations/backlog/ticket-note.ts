@@ -1,0 +1,118 @@
+import { createHash } from "node:crypto"
+
+import type { SessionPeer, StationRequest } from "tend"
+
+import { isRecord, isString } from "./lib/decode"
+import { messageOf } from "./lib/errors"
+import { settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
+import { engineFor } from "./lib/rules-engine/table"
+import type { Ticket } from "./sources/contract"
+
+export const TICKET_NOTE = "ticket-note"
+
+export type TicketNote = { ticket: string; from: string; body: string }
+
+export type Noted = { outcome: "mailed"; to: string } | { outcome: "commented"; ticket: string }
+
+export type NoteStanding = { kind: "answered"; answer: Answer<Noted> } | { kind: "pending"; why: string }
+
+export type NoteWorld = {
+  source: string
+  holders: (ticket: string) => Promise<readonly SessionPeer[]>
+  read: (ticket: string) => Promise<Ticket>
+  comment: (ticket: string, text: string) => Promise<string>
+  mail: (to: SessionPeer, body: string, requestId: string) => Promise<void>
+}
+
+const isWords = (value: unknown): value is string => isString(value) && value.trim() !== ""
+
+export const ticketKeyOf = (ticket: string): string => ticket.trim().toUpperCase()
+
+export const decodeTicketNote = (input: unknown): TicketNote | null =>
+  isRecord(input) && isWords(input.ticket) && isWords(input.from) && isWords(input.body)
+    ? { ticket: ticketKeyOf(input.ticket), from: input.from, body: input.body }
+    : null
+
+export const noteIdOf = (sessionId: string, note: TicketNote): string =>
+  `note-${createHash("sha256").update(JSON.stringify([sessionId, note.ticket, note.body])).digest("hex").slice(0, 32)}`
+
+const markerOf = (id: string) => `<!-- tend-backlog-note:${id} -->`
+
+const signatureOf = (from: string, ticket: Ticket) => (ticket.project === null ? `— ${from}, through Tend` : `— ${from}, on ${ticket.project.name}, through Tend`)
+
+const commentOf = (id: string, note: TicketNote, ticket: Ticket) => [note.body, "", signatureOf(note.from, ticket), "", markerOf(id)].join("\n")
+
+const mailOf = (note: TicketNote) => `${note.from} left a note on ${note.ticket}, which you hold:\n\n${note.body}`
+
+type Read = { kind: "read"; ticket: Ticket } | { kind: "unread"; why: string }
+
+type Facts = { id: string; note: TicketNote; source: string; holder: SessionPeer | null; read: Read }
+
+type Step =
+  | { kind: "answer"; noted: Noted }
+  | { kind: "mail"; to: SessionPeer }
+  | { kind: "comment"; ticket: Ticket }
+  | { kind: "refuse"; why: string }
+
+const WORKING: readonly string[] = ["running", "compacting"]
+
+const isWorkingHolder = (peer: SessionPeer, from: string): boolean =>
+  !peer.archived && peer.callsign !== from && peer.glance !== null && WORKING.includes(peer.glance.status)
+
+const isNoted = (f: Facts): boolean => f.read.kind === "read" && (f.read.ticket.comments ?? []).some((comment) => comment.body.includes(markerOf(f.id)))
+
+const whyUnread = (read: Read): string => (read.kind === "unread" ? read.why : "")
+
+const notes = engineFor<Facts>()
+
+const NOTE = notes.table<Step>([
+  notes.branch("noted", [notes.check("isNoted", "no comment on the ticket carries this note", isNoted)], (f) => ({ kind: "answer", noted: { outcome: "commented", ticket: f.note.ticket } })),
+  notes.branch("held", [notes.guard("isHeld", "no working session holds the ticket", (f): f is Facts & { holder: SessionPeer } => f.holder !== null)], (f) => ({ kind: "mail", to: f.holder })),
+  notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
+], notes.otherwise("unknown", (f) => ({ kind: "refuse", why: `${f.note.ticket} is not a ticket Backlog can read on ${f.source}: ${whyUnread(f.read)}` })))
+
+const readOf = async (world: NoteWorld, ticket: string): Promise<Read> => {
+  try { return { kind: "read", ticket: await world.read(ticket) } }
+  catch (error) { return { kind: "unread", why: messageOf(error) } }
+}
+
+const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
+  const holders = await world.holders(note.ticket)
+  return { id, note, source: world.source, holder: holders.find((peer) => isWorkingHolder(peer, note.from)) ?? null, read: await readOf(world, note.ticket) }
+}
+
+const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {
+  switch (step.kind) {
+    case "answer": return { kind: "answered", answer: { result: step.noted } }
+    case "refuse": return { kind: "answered", answer: { refusal: step.why } }
+    case "mail":
+      await world.mail(step.to, mailOf(note), id)
+      return { kind: "answered", answer: { result: { outcome: "mailed", to: step.to.callsign } } }
+    case "comment":
+      await world.comment(step.ticket.id, commentOf(id, note, step.ticket))
+      return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
+  }
+}
+
+const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" | "input">): Promise<NoteStanding> => {
+  const note = decodeTicketNote(request.input)
+  if (note === null) return { kind: "answered", answer: { refusal: "A ticket-note carries the ticket, who it is from, and the note." } }
+  try { return await run(world, request.id, note, notes.show(NOTE, await factsOf(world, request.id, note)).value) }
+  catch (error) { return { kind: "pending", why: messageOf(error) } }
+}
+
+const isSelfOpened = (request: StationRequest, me: string) => request.from.kind === "station" && request.from.stationId === me
+
+export const noteOnce = async (pass: RequestPass, request: StationRequest, world: NoteWorld): Promise<NoteStanding> => {
+  const standing = await standingOf(world, request)
+  if (standing.kind === "pending") return standing
+  await settleOnce(pass.tend.requests, request.id, standing.answer)
+  if (isSelfOpened(request, pass.ctx.id)) await pass.tend.requests.forget({ id: request.id })
+  return standing
+}
+
+export const forgetAnsweredNotes = async (pass: RequestPass): Promise<void> => {
+  for (const request of pass.ctx.asked.filter((asked) => asked.kind === TICKET_NOTE && asked.outcome.state !== "pending" && isSelfOpened(asked, pass.ctx.id))) {
+    await pass.tend.requests.forget({ id: request.id })
+  }
+}

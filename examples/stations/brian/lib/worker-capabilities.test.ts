@@ -37,6 +37,12 @@ test("every Worker can create follow-up work through Backlog collaboration witho
 	expect(pr).not.toContain("actions.backlog.start");
 });
 
+test("a lane of any station, and a Worker, may leave a note on a ticket through Backlog, its own Backlog's", () => {
+	for (const owner of ["workers", "prs", "backlog"]) expect(actionsOf(owner)).toContain("actions.backlog.ticketNote");
+	const named = workerCapabilityProfile(entry("workers"), "workers", "workers", { backlog: "my-backlog", prs: "my-prs", retrospective: "my-retrospective" })[0]!.operations;
+	expect(named).toContain("actions.my-backlog.ticketNote");
+});
+
 const background = (owner: string): RosterEntry & { sessionId: string } => ({
 	...entry(owner), role: "background", origin: { kind: "session", sessionId: "s-parent" }, supervisor: "s-parent",
 });
