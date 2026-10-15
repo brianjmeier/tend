@@ -39,6 +39,7 @@ import type { OwnerClock, Timers } from "../runtime/timers"
 import { testClock, type TestClock } from "../../../../packages/protocol/src/test-clock"
 import { makeTendHandle } from "./tend-handle"
 import { openSessionGrantStore } from "./grant-store"
+import { writeOwnerFile } from "../state/owner-file"
 import { openGrantJournal } from "./grant-journal"
 import { fakeTerminalSpawn, gatedTerminalSpawn } from "../test-support/test-terminal"
 import type { Report } from "../runtime/report"
@@ -134,6 +135,7 @@ const openWorld = async (
     clock?: OwnerClock
     grants?: boolean
     grantReadWork?: (kind: "visited" | "cloned") => void
+    grantWrite?: (writer: StateWriter) => typeof writeOwnerFile
   } = {},
 ) => {
   const directory = await mkdtemp(join(tmpdir(), "tend-sessions-"))
@@ -144,9 +146,9 @@ const openWorld = async (
     stations: [bareStation("workers"), bareStation("planner")],
   }))
   const fake = fakeTerminal()
-  const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json") }) : undefined
+  const grantStore = options.grants ? await openSessionGrantStore({ id: testIds(0), path: join(directory, "grants.json"), ...(options.grantWrite === undefined ? {} : { write: options.grantWrite(writer) }) }) : undefined
   const grantJournal = options.grants ? await openGrantJournal({ id: testIds(0), path: join(directory, "grant-calls.json"), observeRead: options.grantReadWork }) : undefined
-  const { grants: _grants, grantReadWork: _grantReadWork, ...hostOptions } = options
+  const { grants: _grants, grantReadWork: _grantReadWork, grantWrite: _grantWrite, ...hostOptions } = options
   const host = sessionHost({
     writer,
     report: reports.report,
@@ -549,7 +551,7 @@ test("board churn that changes the declaration every round refuses bounded reeva
   expect(await grantStore!.list()).toEqual([])
 })
 
-test("snapshot churn during mint revokes the new partial scope before admission can proceed", async () => {
+test("snapshot churn during mint revokes the new partial scope, and the round that repeats it commits while the session's own summary holds", async () => {
   const { host, writer, grantStore } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Mint race", launch: { executable: "sh" } })
   let calls = 0, writes = 0, invoked = false
@@ -568,14 +570,14 @@ test("snapshot churn during mint revokes the new partial scope before admission 
       station.id === "planner" ? { ...station, draw: { writes } } : station) }))
     return minted
   }
-  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("snapshot kept changing")
-  expect(calls).toBe(4)
-  expect((await grantStore!.list()).filter(grant => grant.state === "active")).toEqual([])
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).resolves.toBe("base")
+  expect(calls).toBe(2)
+  const grants = await grantStore!.list()
+  expect(grants.filter(grant => grant.state === "revoked").map(grant => grant.resources)).toEqual([["first"]])
+  expect(grants.filter(grant => grant.state === "active").map(grant => grant.resources)).toEqual([["first"], ["second"]])
   const use = { issuer: "workers", sessionId: session.id, for: "session" as const, policy: null, operation: "sessions.send", resource: "first" }
-  expect(await grantStore!.authorize(use)).toBe(false)
-  await expect(host.admitGrantedCall({ ...use, input: {} }, async () => { invoked = true })).rejects.toThrow("snapshot kept changing")
-  expect(invoked).toBe(false)
-  expect((await grantStore!.list()).filter(grant => grant.state === "active")).toEqual([])
+  await host.admitGrantedCall({ ...use, input: {} }, async () => { invoked = true })
+  expect(invoked).toBe(true)
 })
 
 test("a rolled-back declaration reevaluates both callbacks and activates only the new snapshot", async () => {
@@ -686,6 +688,34 @@ test("session mail policy follows the current owner and is re-evaluated after re
   expect(revived.token).not.toBe(restingToken)
   expect(await host.ensureAgentCapabilities(session.id, "planner")).toBe("base")
   expect(policies).toEqual(["workers:true", "planner:true", "planner:true"])
+})
+
+test("a burst of declarations while the board changes under every grant write ends with the session holding its declared grants, declared once at a time", async () => {
+  let churning = false
+  const { host, grantStore } = await openWorld({
+    grants: true,
+    grantWrite: (writer) => async (path, text, mode) => {
+      if (churning) await writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "planner" ? { ...station, updatedRevision: station.updatedRevision + 1 } : station) }))
+      await writeOwnerFile(path, text, mode)
+    },
+  })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Revived fixer", launch: { executable: "sh" } })
+  const declared = [
+    { resources: ["@action"], operations: ["actions.workers.delegate", "actions.workers.ask"] },
+    { resources: [session.id], operations: ["sessions.draw", "sessions.messages"] },
+    { resources: ["@tool"], operations: ["board.read"] },
+  ]
+  let declarations = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => { declarations += 1; return declared },
+  }))
+  churning = true
+  const burst = await Promise.all(Array.from({ length: 8 }, () => host.ensureAgentCapabilities(session.id, "workers")))
+  expect(burst).toEqual(Array.from({ length: 8 }, () => "base"))
+  const held = (await grantStore!.list()).filter((grant) => grant.sessionId === session.id && grant.state === "active" && grant.epoch.startsWith("declared:"))
+  expect(held.map((grant) => grant.operations).sort()).toEqual(declared.map((scope) => scope.operations).sort())
+  expect(declarations).toBeLessThanOrEqual(4)
 })
 
 test("a token or activation change while mail policy is evaluated fails closed", async () => {

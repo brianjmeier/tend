@@ -912,11 +912,12 @@ export const createSessionHost = (options: {
         grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
         grant.state === "active" && grant.epoch.startsWith("declared:"))
       assertOwnerLive()
-      if (writer.current() !== snapshot) continue
+      const isHeld = (): boolean => isRepeatOnHeldSummary ? ownSummaryNow() === summaryFingerprint : writer.current() === snapshot
+      if (!isHeld()) continue
       const stale = new PreCommitSnapshotStaleError("The session capability snapshot changed before admission.")
       const assertDeclarationLive = (): void => {
         assertOwnerLive()
-        if (writer.current() !== snapshot) throw stale
+        if (!isHeld()) throw stale
       }
       const minted: string[] = []
       try {
@@ -950,8 +951,38 @@ export const createSessionHost = (options: {
     throw new CapabilitiesUnsettled()
   }))
 
+  const rerunsOwed = new Map<string, { again: boolean }>()
+  const declarations = new Map<string, Promise<EvaluatedAgentCapabilities>>()
+  const declareLatest = (sessionId: string, issuer: string): Promise<EvaluatedAgentCapabilities> => {
+    const key = JSON.stringify([issuer, sessionId])
+    const standing = declarations.get(key)
+    const owed = rerunsOwed.get(key)
+    if (standing !== undefined && owed !== undefined) {
+      owed.again = true
+      return standing
+    }
+    const rerun = { again: false }
+    rerunsOwed.set(key, rerun)
+    const run = async (): Promise<EvaluatedAgentCapabilities> => {
+      try {
+        let evaluated = await evaluateAgentCapabilities(sessionId, issuer)
+        while (rerun.again) {
+          rerun.again = false
+          evaluated = await evaluateAgentCapabilities(sessionId, issuer)
+        }
+        return evaluated
+      } finally {
+        rerunsOwed.delete(key)
+        declarations.delete(key)
+      }
+    }
+    const latest = run()
+    declarations.set(key, latest)
+    return latest
+  }
+
   const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> =>
-    (await evaluateAgentCapabilities(sessionId, issuer)).policy
+    (await declareLatest(sessionId, issuer)).policy
 
   const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {
     const current = requireSession(sessionId)
