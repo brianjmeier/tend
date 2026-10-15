@@ -125,7 +125,7 @@ export function resultFromTranscript(
 	return base;
 }
 const FINAL_MESSAGE_MAX = 8_000;
-const textOf = (parts: unknown): string =>
+export const textOf = (parts: unknown): string =>
 	Array.isArray(parts)
 		? parts
 				.flatMap((part) => {

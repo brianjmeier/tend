@@ -66,6 +66,7 @@ export interface WorkerTend extends ManagedCommandHost {
 				from: MailAuthor;
 				body: string;
 				createdAt: string;
+				meta?: { tags?: readonly string[] };
 			}>;
 			nextRevision: number;
 		}>;

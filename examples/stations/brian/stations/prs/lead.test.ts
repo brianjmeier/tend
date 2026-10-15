@@ -6,8 +6,6 @@ import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
 
-const NO_RELAYS = { note: async () => {} };
-
 const stands: Tend[] = [];
 afterEach(() => {
 	for (const tend of stands.splice(0)) tend.dispose();
@@ -21,15 +19,15 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
-		expect(prsLead("prs", NO_RELAYS).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
+		expect(prsLead("prs").refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
 		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "rebase", "reconcile", "refresh", "review", "reviewing", "send", "set-draft", "squash", "stop", "to-workers", "unmute"]);
-		expect(prsLead("prs", NO_RELAYS).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 
 	test("its skill names every read and press", () => {
-		for (const action of LEAD_ACTIONS) expect(prsLead("prs", NO_RELAYS).skill).toContain(`actions.prs.${action}`);
-		expect(prsLead("prs", NO_RELAYS).skill).toContain("actions.backlog.collaborate");
-		expect(prsLead("prs", NO_RELAYS).skill).toContain("use your program's own Slack plugin or MCP tool directly");
+		for (const action of LEAD_ACTIONS) expect(prsLead("prs").skill).toContain(`actions.prs.${action}`);
+		expect(prsLead("prs").skill).toContain("actions.backlog.collaborate");
+		expect(prsLead("prs").skill).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {

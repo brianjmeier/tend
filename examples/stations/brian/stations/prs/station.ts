@@ -25,7 +25,7 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
-import { LEAD_REF, overviewOf, prsLead, prSubject } from "./lead";
+import { overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
@@ -86,7 +86,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
-	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", leadRef: LEAD_REF, environment, now, ...seams });
+	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
@@ -102,7 +102,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), lead, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -148,7 +148,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
 		...pageInput,
 	} as const;
-	const lead = prsLead(stationId, delegation.leadRelays);
+	const lead = prsLead(stationId);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
 		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);
@@ -156,9 +156,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	};
 	const leadClone = (tend: PrsTend) => () => stationClone(tend, "lead");
 
-	const activationOf = (tend: Tend<PrsDraw, WorkerCard>, ctx: ActionProps): Activation => ({ tend: tend as PrsTend, ctx, lead: lead.leadOf(ctx.caller, ctx.sessions) });
-
-	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+	const pressing = <I,>(act: (standing: Store, input: I, ctx: ActionProps) => Promise<unknown>) => (tend: Tend<PrsDraw, WorkerCard>, input: I, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 		const standing = await storeOf();
 		const result = await act(standing, input, ctx);
 		await tend.draw(drawOf(standing));
@@ -188,7 +186,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		machine: profile.execution.machine(),
 		loop: {
 			every: "30s",
-			run: (tend, ctx) => within({ tend: tend as PrsTend, ctx, lead: null }, async () => {
+			run: (tend, ctx) => within({ tend: tend as PrsTend, ctx }, async () => {
 				const opened = await standingOf();
 				if (opened.kind === "unreadable") return tend.draw(unreadableDraw(opened.why));
 				const standing = opened.store;
@@ -246,7 +244,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			explain: {
 				description: "Read the pull request's current work, checks and receipts, plus the smallest sets of switch changes or presses that would start each lane.",
 				input: prInput, access: "all",
-				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+				run: (tend, input: InferActionInput<typeof prInput>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 					const standing = await storeOf();
 					return standing.explain(input.pr);
 				}),
@@ -352,7 +350,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			lead: {
 				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
 				input: {}, access: "user", delegable: true,
-				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 					await storeOf();
 					return lead.open(tend, ctx.sessions, leadClone(tend as PrsTend));
 				}),
@@ -360,7 +358,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			resetLead: {
 				description: "Start the PRs lead afresh: its conversation starts over with nothing said yet, keeping its board, clone and grants; with none standing, a new one opens in the lead's clone.",
 				input: {}, access: "user", delegable: true,
-				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 					await storeOf();
 					return lead.reset(tend, ctx.sessions, leadClone(tend as PrsTend));
 				}),
@@ -368,12 +366,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 			overview: {
 				description: "Read every pull request as the page shows it: attention tier, ticket and project, headline, the press it waits on, its held reason, draft, and the workers on it.",
 				input: {}, access: "user", delegable: true,
-				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => ({ prs: overviewOn(await storeOf()) })),
+				run: (tend, _input: Record<string, never>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => ({ prs: overviewOn(await storeOf()) })),
 			},
 			inspectPr: {
 				description: "Inspect one pull request: its row, its workers, a worker's boards and a page of that worker's transcript.",
 				input: inspectInput, access: "user", delegable: true,
-				run: (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => within(activationOf(tend, ctx), async () => {
+				run: (tend, input: InferActionInput<typeof inspectInput>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, async () => {
 					const standing = await storeOf();
 					const pr = overviewOn(standing, standing.rows().filter((row) => row.number === input.pr))[0];
 					if (pr === undefined) throw new Error(`#${input.pr} is not on the Pull Requests page.`);
@@ -385,7 +383,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 					return { pr, worker, ...(await readSession(tend, worker, input)) };
 				}),
 			},
-			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within(activationOf(tend, ctx), () => reporting.run(tend, input, ctx)) },
+			report: { ...reporting, run: (tend, input, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, () => reporting.run(tend, input, ctx)) },
 			babysit: {
 				description: "After opening your own PR, compact this calling session after this turn and watch the PR using the same session and checkout. End your turn after acceptance.",
 				input: prInput, access: "station",

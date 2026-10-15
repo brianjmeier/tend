@@ -5,7 +5,7 @@ import { messageOf, quietly } from "./errors";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
-import { createLeadTalkBack } from "./lead-talk-back";
+import { createTalkBack } from "./talk-back";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
@@ -56,7 +56,6 @@ export const createWorkerDelegation = ({
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
-	leadRef,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
@@ -73,7 +72,6 @@ export const createWorkerDelegation = ({
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
-	leadRef: string | null;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -85,7 +83,7 @@ export const createWorkerDelegation = ({
 		now,
 	});
 	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
-	const talkBack = createLeadTalkBack({ roster, now, leadRef });
+	const talkBack = createTalkBack({ roster, now });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({
@@ -152,7 +150,7 @@ export const createWorkerDelegation = ({
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
-		const leadCarryFailures = await talkBack.pass(tend, ctx, sessions, repairedAtStart);
+		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
@@ -160,7 +158,7 @@ export const createWorkerDelegation = ({
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker leaving failure notifications failed", leavingFailures),
 			...report("Worker completion notifications failed", notificationFailures),
-			...report("Worker lead carries failed", leadCarryFailures),
+			...report("Worker talk-back failed", talkBackFailures),
 		];
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;
@@ -229,7 +227,6 @@ export const createWorkerDelegation = ({
 		wait: recovery.wait,
 		retry: recovery.retry,
 		reconcile,
-		leadRelays: { note: talkBack.note },
 		settle,
 		capabilitiesFor,
 		archiveMany: retirement.archiveMany,

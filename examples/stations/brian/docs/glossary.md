@@ -194,12 +194,14 @@ still different questions asked at different moments.
 - **Lead** — the one agent conversation a station stands to see all of it and
   press on Brian's word (the Lead Worker, the PRs lead). One module
   (`lib/lead.ts`) configured per station (name, ref, actions, skill,
-  subjects); never station-specific code. A lead presses with Brian's hand
-  but speaks as itself. ADR: `docs/adr/2026-10-15-the-lead.md`.
-- **Relay** — a lead's words reaching a Worker: mail in the lead's own name,
-  never the person's prompt, recorded on the Worker's roster entry
-  (`leadRelay`, with the Worker's conversation revision). Not the person's reply, which is his own turn.
-- **Talk-back** (`lead-carry`) — when a relayed Worker next rests, its last
-  message is mailed to the standing lead, once per relay, across restarts
-  (`lib/lead-talk-back.ts`). Not the supervisor's rest notice, which goes to
-  the session that delegated a background Worker.
+  subjects); never station-specific code. Its presses are fenced to what
+  Brian named and act with his hand; its mail is just mail, as any agent's.
+  ADR: `docs/adr/2026-10-15-the-lead.md`.
+- **Relay** — an agent's mail reaching a Worker, as the roster records it
+  (`relay`: sender, message, the Worker's conversation revision). Any agent's,
+  lead or coworker; never the person's prompt or a station's mail.
+- **Talk-back** (`talk-back`) — when a Worker an agent mailed next rests, or is
+  archived, its reply goes back to that agent, once per relay, across restarts
+  (`lib/talk-back.ts`). Never answers the person or a station, and a
+  talk-back never asks for another. Not the supervisor's rest notice, which
+  goes to the session that delegated a background Worker.

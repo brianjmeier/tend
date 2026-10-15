@@ -1,4 +1,4 @@
-import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, SessionSendAnswer, Tend } from "tend";
+import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
 
@@ -14,13 +14,6 @@ export type Subject = { label: string; names: readonly string[]; reserved: strin
  *  reads, what it presses, and the station's own rules. */
 export type LeadSkill = { who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
 
-/** Where the lead's relays are recorded, so a Worker it spoke to talks back
- *  when it rests. */
-/** A Worker the lead spoke to, with its conversation revision when it did. */
-export type RelayTarget = { id: string; revision: number };
-
-export type LeadRelays = { note(target: RelayTarget): Promise<void> };
-
 /** A lead is the same code on every station: this is all a station gives it. */
 export type LeadConfig = {
 	station: string;
@@ -29,19 +22,11 @@ export type LeadConfig = {
 	actions: readonly string[];
 	extraActions: readonly string[];
 	skill: LeadSkill;
-	relays: LeadRelays;
 };
 
-type Worn = { id: string; refs?: readonly { kind: string }[]; conversation?: { revision: number } };
-
-/** The Worker as the board shows it now: a session with no conversation
- *  glance has said nothing yet, so any later reply counts. */
-export const relayTargetOf = (sessions: readonly Worn[], workerId: string): RelayTarget =>
-	({ id: workerId, revision: sessions.find((session) => session.id === workerId)?.conversation?.revision ?? 0 });
+type Worn = { id: string; refs?: readonly { kind: string }[] };
 
 type Reader = { transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }> };
-
-type Sender = { send(input: { id: string; body: string; delivery: "queue" }): Promise<SessionSendAnswer> };
 
 const MAIL = "[tend mail]";
 
@@ -126,29 +111,11 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
-	const deliver = async (sessions: Sender, target: RelayTarget, text: string): Promise<SessionSendAnswer> => {
-		if (text.trim() === "") throw new Error("Words to a Worker need words.");
-		const answer = await sessions.send({ id: target.id, body: text, delivery: "queue" });
-		await spec.relays.note(target);
-		return answer;
-	};
 	return {
 		spec,
 		skill,
 		isLead,
 		leadOf,
-		/** The lead's words to a Worker, already past its station's fence: mail
-		 *  in its own name, recorded so the Worker talks back when it rests. */
-		deliver,
-		/** Words to a Worker. From the lead they need Brian's word on the
-		 *  Worker and go as mail in the lead's own name, recorded for talk-back;
-		 *  anyone else's go as their own mail. The answer says how the Worker's
-		 *  program took them. */
-		message: async (tend: { sessions: Reader & Sender }, ctx: Called, subject: Subject, workerId: string, text: string): Promise<SessionSendAnswer> => {
-			const lead = leadOf(ctx.caller, ctx.sessions);
-			if (lead === null) return tend.sessions.send({ id: workerId, body: text, delivery: "queue" });
-			return deliver(tend.sessions, relayTargetOf(ctx.sessions, workerId), speakable(await handOfLead(tend.sessions, lead, ctx.checked, subject), text));
-		},
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
@@ -239,6 +206,9 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"",
 	"## Prioritize",
 	"When he asks, propose an order to finish the work, one line each on why. If you cannot tell what he values most today, ask him which rule to use — quickest to finish first, oldest first, what unblocks others first, or his own — and keep his rule for this conversation.",
+	"",
+	"## Speak to a Worker yourself",
+	"Words of your own to a Worker are ordinary mail: `sessions.send` with `{id, body, delivery: \"queue\"}`. Tend stamps you as the sender, as it does any agent, and a resting Worker is revived to read it. Mail is you speaking, not his hand, so it needs no word from Brian. When that Worker next rests, Tend mails you its last message (tagged `talk-back`): wait for that mail instead of reading its transcript.",
 	"",
 	"## Act only on his word",
 	"Act only when Brian tells you to, and only on what he has named in this conversation. Each press is the same one his own hand makes on the page:",

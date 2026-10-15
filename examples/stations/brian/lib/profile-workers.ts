@@ -54,8 +54,6 @@ export type ProfileWorkersOptions = {
 	machine?: ProfileMachine;
 	roster?: WorkerRoster;
 	cleanup?: CleanupQueue;
-	/** The ref a station's lead wears, or null for a station that stands none. */
-	leadRef: string | null;
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 };
 
@@ -145,7 +143,6 @@ export const createProfileWorkers = (
 			settleHandovers: async () => settleHandovers(roster, cloneNamespace, await peersOf()),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),
-			leadRef: options.leadRef,
 		}),
 	};
 };

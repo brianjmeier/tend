@@ -71,12 +71,13 @@ export type RosterEntry = {
 	restNotifiedRevision?: number;
 	completionReported?: boolean;
 	completionMailedAt?: string;
-	/** When a lead last relayed words to this Worker, and the Worker's
-	 *  conversation revision then: only a reply from a later revision is
-	 *  carried back. */
-	leadRelay?: { at: string; revision: number };
-	/** When this Worker's last message was carried back to the Lead for that relay. */
-	leadCarriedAt?: string;
+	/** How far talk-back has read this Worker: the input revision it last
+	 *  saw on the board, and the mailbox revision it read up to then. */
+	heard?: { input: number; mail: number };
+	/** The newest agent mail this Worker owes a reply to: its sender, its
+	 *  mailbox revision, and the Worker's conversation revision when it was
+	 *  heard. Cleared once the reply is carried back. */
+	relay?: { from: string; mail: number; revision: number; at: string };
 	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
 	/** Why this Worker's archive did not land, and when. */
 	leavingFailure?: { at: string; message: string };

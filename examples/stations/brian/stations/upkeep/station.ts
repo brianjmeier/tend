@@ -83,7 +83,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
   const skills = { [skillNameOf(upkeepSkill)!]: upkeepSkill }
   const programs = agentProgramsFor(base).map((program) => withSkills(program, skills))
   const machine = local({ terminal: zellij(), agent: programs[0]!, agents: programs.slice(1) })
-  const { delegation } = createProfileWorkers(profile, { namespace: "upkeep", leadRef: null, environment: seams.environment, now: seams.now, machine, ...seams.workers })
+  const { delegation } = createProfileWorkers(profile, { namespace: "upkeep", environment: seams.environment, now: seams.now, machine, ...seams.workers })
   const { now } = seams
 
   let state: State | null = null

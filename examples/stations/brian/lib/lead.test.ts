@@ -6,8 +6,7 @@ import { BOARD_HELPERS, createLead, handOn, leadPolicyOf, namesSubject, readSess
 const said = (role: "user" | "agent", text: string) => ({ item: { role, parts: [{ kind: "text" as const, text }] } });
 const mail = (text: string) => said("user", `[tend mail]\nfrom station prs · message 3\n\n${text}`);
 
-const NO_RELAYS = { note: async () => {} };
-const DESK = { station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], extraActions: [], skill: { who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [] }, relays: NO_RELAYS };
+const DESK = { station: "desk", name: "Desk lead", ref: "desk-lead", actions: ["poke", "tidy"], extraActions: [], skill: { who: "his desk", reads: ["`actions.desk.look`"], presses: ["`actions.desk.poke`"], rules: [] } };
 const lead = createLead(DESK);
 const SKILL = lead.skill;
 
@@ -245,54 +244,5 @@ describe("a press the lead makes runs the station's own press, as Brian", () => 
 		await lead.asPerson(run)(tendSaying(""), { id: "folder", text: "" }, ctxOf(agentCaller("lead-1")));
 		await lead.asPerson(run)(tendSaying(""), { id: "folder", text: "" }, ctxOf(agentCaller("worker")));
 		expect(seen.map((entry) => entry.caller)).toEqual([{ kind: "user" }, agentCaller("worker")]);
-	});
-});
-
-describe("the lead speaks to a Worker by mail, as itself", () => {
-	const board = [{ id: "lead-1", refs: lead.refs() }, { id: "worker" }];
-	const world = (...words: string[]) => {
-		const sent: { id: string; body: string; delivery: string }[] = [];
-		const noted: string[] = [];
-		const relaying = createLead({ ...DESK, relays: { note: async (target) => { noted.push(target.id); } } });
-		const sessions = {
-			transcript: async () => ({ items: words.map((word) => said("user", word)) }),
-			send: async (input: { id: string; body: string; delivery: "queue" }) => { sent.push(input); return { delivery: "queue" as const }; },
-		};
-		return { relaying, tend: { sessions } as never, sessions, sent, noted };
-	};
-	const ctxOf = (caller: unknown) => ({ caller, sessions: board, checked: null }) as never;
-
-	test("on Brian's word the lead's words go as its own mail, unmarked, and are recorded for talk-back", async () => {
-		const w = world("tell amber to push");
-		expect(await w.relaying.message(w.tend, ctxOf(agentCaller("lead-1")), named("@amber", "amber"), "worker", "push it")).toEqual({ delivery: "queue" });
-		expect(w.sent).toEqual([{ id: "worker", body: "push it", delivery: "queue" }]);
-		expect(w.noted).toEqual(["worker"]);
-	});
-
-	test("without his word nothing is sent and nothing recorded", async () => {
-		const w = world("look at the board");
-		await expect(w.relaying.message(w.tend, ctxOf(agentCaller("lead-1")), named("@amber", "amber"), "worker", "push it")).rejects.toThrow("Brian has not named @amber");
-		expect(w.sent).toEqual([]);
-		expect(w.noted).toEqual([]);
-	});
-
-	test("on a subject the station reserves, the lead may not speak", async () => {
-		const w = world("tell #7 to push");
-		await expect(w.relaying.message(w.tend, ctxOf(agentCaller("lead-1")), { label: "#7", names: ["7"], reserved: "#7 is an ADR." }, "worker", "push it")).rejects.toThrow("#7 is an ADR.");
-		expect(w.sent).toEqual([]);
-	});
-
-	test("anyone else's words go as their own mail, with no relay recorded", async () => {
-		const w = world();
-		await w.relaying.message(w.tend, ctxOf({ kind: "user" }), named("@amber", "amber"), "worker", "hello");
-		expect(w.sent).toEqual([{ id: "worker", body: "hello", delivery: "queue" }]);
-		expect(w.noted).toEqual([]);
-	});
-
-	test("words past the station's own fence are delivered and recorded; empty words are refused", async () => {
-		const w = world();
-		await w.relaying.deliver(w.sessions, { id: "worker", revision: 0 }, "rebase onto main");
-		expect(w.noted).toEqual(["worker"]);
-		await expect(w.relaying.deliver(w.sessions, { id: "worker", revision: 0 }, "  ")).rejects.toThrow("need words");
 	});
 });

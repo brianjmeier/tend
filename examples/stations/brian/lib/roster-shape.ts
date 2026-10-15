@@ -233,9 +233,14 @@ const exactLeaving = (value: unknown): NonNullable<RosterEntry["leaving"]> => {
 	return { at: text(leaving.at), reach: leaving.reach, ...optional(leaving, "by", exactLeavingBy) };
 };
 
-const exactLeadRelay = (value: unknown): NonNullable<RosterEntry["leadRelay"]> => {
-	const relay = exactly(value, ["at", "revision"], []);
-	return { at: text(relay.at), revision: count(relay.revision) };
+const exactHeard = (value: unknown): NonNullable<RosterEntry["heard"]> => {
+	const heard = exactly(value, ["input", "mail"], []);
+	return { input: count(heard.input), mail: count(heard.mail) };
+};
+
+const exactRelay = (value: unknown): NonNullable<RosterEntry["relay"]> => {
+	const relay = exactly(value, ["from", "mail", "revision", "at"], []);
+	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), at: text(relay.at) };
 };
 
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
@@ -273,7 +278,6 @@ const TEXT_FIELDS = [
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"completionMailedAt",
-	"leadCarriedAt",
 ] as const;
 const RETIRED_FIELDS = [
 	"launchFailureWakeFailedAt",
@@ -282,6 +286,8 @@ const RETIRED_FIELDS = [
 	"discardClone",
 	"reportedToSupervisorAt",
 	"leadRelayAt",
+	"leadRelay",
+	"leadCarriedAt",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
 const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;
@@ -298,7 +304,8 @@ const NESTED_FIELDS = [
 	"serviceData",
 	"done",
 	"leaving",
-	"leadRelay",
+	"relay",
+	"heard",
 ] as const;
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
@@ -332,7 +339,8 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
 		...optional(record, "leaving", exactLeaving),
-		...optional(record, "leadRelay", exactLeadRelay),
+		...optional(record, "relay", exactRelay),
+		...optional(record, "heard", exactHeard),
 		...optional(record, "named", exactNamed),
 	};
 };

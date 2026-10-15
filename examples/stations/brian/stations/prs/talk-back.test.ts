@@ -50,25 +50,32 @@ const standing = async () => {
     result: undefined,
   }))
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const mailbox: { id: string; revision: number; from: { kind: "agent"; sessionId: string }; body: string; createdAt: string }[] = []
+  const delivered = (text: string) => ({ item: { role: "user", parts: [{ kind: "text", text }] } })
   const transcript = async ({ id }: { id: string }) => ({
     revision: 99,
     items: id === lead.id
-      ? [{ item: { role: "user", parts: [{ kind: "text", text: "tell #1 to rebase onto main" }] } }]
-      : [{ item: { role: "agent", parts: [{ kind: "text", text: LAST_WORDS }] } }],
+      ? [delivered("tell #1 to rebase onto main")]
+      : [...mailbox.map((mail) => delivered(`[tend mail] Coordination messages delivered to this session — not ordinary human chat in this conversation.\n\nfrom session called-lead · via prs/send · message ${mail.revision}\n${mail.body}`)), { item: { role: "agent", parts: [{ kind: "text", text: LAST_WORDS }] } }],
   })
-  const tend = { sessions: { ...kit.sessions, transcript, messages: async () => ({ messages: [], revision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const messages = async (input: { id: string; afterRevision?: number }) => ({ messages: input.id === worker.id ? mailbox.filter((mail) => mail.revision > (input.afterRevision ?? 0)) : [], nextRevision: mailbox.length })
+  const stampedBy = (sender: string) => {
+    for (const sent of kit.get(worker.id).sends.slice(mailbox.length)) mailbox.push({ id: `m-${mailbox.length + 1}`, revision: mailbox.length + 1, from: { kind: "agent", sessionId: sender }, body: sent.body, createdAt: NOW })
+  }
+  const tend = { sessions: { ...kit.sessions, transcript, messages, draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
   const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
   const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
   const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
-  const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("lead-carry"))
-  return { kit, worker, lead, open, pass, ctx, tend, carried }
+  const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("talk-back"))
+  return { kit, worker, lead, open, pass, ctx, tend, carried, stampedBy }
 }
 
-test("a Worker the PRs lead relayed to mails its last message back to the lead once, when it rests", async () => {
+test("a PR worker the PRs lead mailed through a press answers the lead once, when it rests", async () => {
   const s = await standing()
   const station = s.open()
   await s.pass(station)
   await station.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
+  s.stampedBy(s.lead.id)
   expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "queue" }])
   expect(s.kit.get(s.worker.id).prompts).toEqual([])
   await s.pass(station)
@@ -91,11 +98,13 @@ test("a Worker that rests after only Brian's own words, in his own voice, mails 
   expect(s.carried()).toEqual([])
 })
 
-test("a relay the PRs lead made before a restart still comes back when the Worker rests after it", async () => {
+test("mail the PRs lead sent before a restart is still answered when the worker rests after it", async () => {
   const s = await standing()
   const before = s.open()
   await s.pass(before)
   await before.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
+  s.stampedBy(s.lead.id)
+  await s.pass(before)
   const after = s.open()
   s.kit.rest(s.worker.id)
   await s.pass(after)

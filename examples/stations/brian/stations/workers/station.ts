@@ -15,7 +15,6 @@ import {
 	workspaceChoice,
 	workerTranscriptInput,
 	replyToWorkerInput,
-	messageWorkerInput,
 	renameWorkerInput,
 	workerBoardsInput,
 	prestartInput,
@@ -127,7 +126,6 @@ const WORKERS_TITLES: Readonly<Record<string, string>> = {
 	answer: "Answer an ask",
 	readWorkerTranscript: "Read a Worker's conversation",
 	replyToWorker: "Reply to a Worker",
-	messageWorker: "Send a Worker a coordinated message from its sender",
 	stationSource: "Copy a station's source",
 	replaceStation: "Stage a station change",
 	landReplacement: "Land a station change",
@@ -212,7 +210,6 @@ export const createWorkersStation = (
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
-		leadRef: LEAD_REF,
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
@@ -486,7 +483,7 @@ export const createWorkersStation = (
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
-	const lead = workersLead(id, workerController.leadRelays);
+	const lead = workersLead(id);
 	const leadRepository = profile.repositories.default;
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
@@ -711,15 +708,6 @@ export const createWorkersStation = (
 					const isLocked = isDraft && (await workerController.drafts.lock(tend, input.workerId, input.text));
 					if (isLocked) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
 					return answered;
-				},
-			},
-			messageWorker: {
-				description: "Message a Worker: it receives the words as a coordination message that names its sender and the action it came through, and a resting Worker is revived to take them. The answer's delivery says how its program took them: queue waits for a running turn to finish.",
-				input: messageWorkerInput,
-				access: "all",
-				run: async (tend: Tend<WorkerRegion, WorkerCard>, input: InferActionInput<typeof messageWorkerInput>, ctx) => {
-					if (!ctx.sessions.some((session) => session.id === input.workerId)) throw new Error("That Worker session is not on Workers' board.");
-					return lead.message(tend, ctx, await subjectFor(input.workerId, ctx), input.workerId, input.text);
 				},
 			},
 			newWorker: {

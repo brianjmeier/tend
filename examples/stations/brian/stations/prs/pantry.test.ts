@@ -27,8 +27,6 @@ import type { PrsDraw } from "./view";
 import type { Report } from "./memory";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 
-const NO_LEAD = { deliver: async () => ({ delivery: "queue" as const }) };
-
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
@@ -61,7 +59,7 @@ const cardWorld = async () => {
 	const kit = conversationTestKit();
 	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
-	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", leadRef: null, environment, now: clock.now });
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, now: clock.now });
 	const checkout = join(scratch, "checkout");
 	await mkdir(checkout);
 	await writeFile(join(checkout, ".env"), "OTHER=1\n");
@@ -90,8 +88,8 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx(), lead: null }), {
-		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers", lead: NO_LEAD, squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); },
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx() }), {
+		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); },
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
 	let minted = 0;
@@ -104,7 +102,7 @@ test("cloneFor prepares at the given branch and at the repository's default with
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
 	const prepared: unknown[] = [];
 	const workspaces = { prepare: async (input: unknown) => { prepared.push(input); return { checkout: "/clones/prepared" }; } };
-	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", leadRef: null, environment, now: Date.now, workspacesFor: () => workspaces as never });
+	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now: Date.now, workspacesFor: () => workspaces as never });
 	expect(await cloneFor({} as never, "slot-1", "monorepo", "feat/x")).toBe("/clones/prepared");
 	await cloneFor({} as never, "slot-1", "monorepo");
 	expect(prepared).toEqual([
