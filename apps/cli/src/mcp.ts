@@ -4,7 +4,7 @@ import { McpServer, ProtocolError, ProtocolErrorCode, type Transport } from "@mo
 import { serveStdio } from "@modelcontextprotocol/server/stdio"
 
 import { cappedExponentialDelay } from "../../../packages/protocol/src/backoff"
-import { CapabilitiesUnsettled } from "../../../packages/protocol/src/station-refusals"
+import { isCredentialRefusal } from "../../../packages/protocol/src/station-refusals"
 import { TEND_BUILD_ID } from "../../../packages/protocol/src/wire-vocabulary"
 import { TEND_PRESENCE } from "../../../packages/tend/src/agent-guidance"
 
@@ -53,10 +53,9 @@ const resultOf = (answer: unknown) => {
 }
 
 
-/* The daemon is booting or the session's capabilities are settling: the
-   program sees the server as still connecting, never as failed. */
-const isNotYet = (api: TendApi, error: unknown): boolean =>
-  error instanceof CapabilitiesUnsettled || refusalOf(error, api.socketPath).isUnreachable
+/* Only a refused credential is final: the daemon booting, capabilities
+   settling or their owner changing mid-declaration all read again. */
+const isNotYet = (error: unknown): boolean => !isCredentialRefusal(error)
 
 /* A list asked while the daemon is not ready waits for it. */
 const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) => {
@@ -64,7 +63,7 @@ const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) =>
     try {
       return await api.catalogue(signal)
     } catch (error) {
-      if (!isNotYet(api, error) || signal.aborted) throw error
+      if (!isNotYet(error) || signal.aborted) throw error
     }
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => {
@@ -87,7 +86,7 @@ const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | unde
   try {
     return scopeText(await api.catalogue(signal))
   } catch (error) {
-    if (isNotYet(api, error)) return undefined
+    if (isNotYet(error)) return undefined
     return scopeText([])
   }
 }
@@ -154,7 +153,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   try {
     known = scopeText(await api.catalogue())
   } catch (error) {
-    if (!isNotYet(api, error)) {
+    if (!isNotYet(error)) {
       io.stderr(`tend mcp: ${refusalOf(error, io.socketPath).sentence}\n`)
       return EXIT_REFUSED
     }

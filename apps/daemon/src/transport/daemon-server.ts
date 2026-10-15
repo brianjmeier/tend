@@ -9,7 +9,7 @@ import { createConversationPager } from "../conversations/conversation-pages"
 import { ConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { messageOf } from "../../../../packages/protocol/src/errors"
 import { refusalSentenceOf } from "../../../../packages/protocol/src/refusal-sentence"
-import { isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID, isStationRefusal } from "../../../../packages/protocol/src/station-refusals"
 import { STREAM_BOARD_MAX_BYTES, STREAM_CHAT_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError } from "../../../../packages/protocol/src/stream-objects"
 import { createLatestObjectStream, createObjectEncodingRuntime } from "./object-encoding"
 import { encodeConversationEvents, encodeFiniteObject } from "./encoded-events"
@@ -364,7 +364,7 @@ export const startDaemonServer = async (options: {
     if (authorization === null) return { kind: "user" }
     const match = /^Bearer ([0-9a-f]{32})$/.exec(authorization)
     if (match === null) {
-      throw new Error("The Tend session credential is invalid.")
+      throw new Error(CREDENTIAL_INVALID)
     }
     const token = match[1]!
     const credentialEpoch = needsCredentialEpoch
@@ -962,12 +962,12 @@ export const startDaemonServer = async (options: {
       const caller = await callerForUnstoredCall(authorization)
       if (caller === undefined) {
         trace?.stage("authorization", "refused")
-        return errorResponse("The Tend session credential is invalid.")
+        return errorResponse(CREDENTIAL_INVALID)
       }
       if (!agentMayCall(name, caller)) {
         trace?.stage("authorization", "refused")
         return errorResponse(
-          "The Tend session credential cannot reach that procedure.",
+          CREDENTIAL_CANNOT_REACH,
         )
       }
       trace?.stage("authorization", "ok", { caller: callerKind(caller) })
@@ -1005,11 +1005,11 @@ export const startDaemonServer = async (options: {
       const caller = activeCallerFor(authorization)
       if (caller === undefined) {
         trace?.stage("authorization", "refused")
-        return errorResponse("The Tend session credential is invalid.")
+        return errorResponse(CREDENTIAL_INVALID)
       }
       if (!agentMayCall(name, caller)) {
         trace?.stage("authorization", "refused")
-        return errorResponse("The Tend session credential cannot reach that procedure.")
+        return errorResponse(CREDENTIAL_CANNOT_REACH)
       }
       trace?.stage("authorization", "ok", { caller: callerKind(caller) })
       admitDiagnostics()
@@ -1053,12 +1053,12 @@ export const startDaemonServer = async (options: {
     const caller = activeCallerFor(authorization)
     if (caller === undefined) {
       trace?.stage("authorization", "refused")
-      return errorResponse("The Tend session credential is invalid.")
+      return errorResponse(CREDENTIAL_INVALID)
     }
     if (!agentMayCall(name, caller)) {
       trace?.stage("authorization", "refused")
       return errorResponse(
-        "The Tend session credential cannot reach that procedure.",
+        CREDENTIAL_CANNOT_REACH,
       )
     }
     trace?.stage("authorization", "ok", { caller: callerKind(caller) })
@@ -1269,7 +1269,7 @@ export const startDaemonServer = async (options: {
         authorization = authorizationFor(name, request, hasInvocationId)
       } catch {
         trace?.stage("authorization", "refused")
-        return errorResponse("The Tend session credential is invalid.")
+        return errorResponse(CREDENTIAL_INVALID)
       }
     }
     return callProcedure(

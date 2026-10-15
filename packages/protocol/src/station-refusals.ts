@@ -41,3 +41,9 @@ export const decodeStationRefusal = (code: unknown, message: string): StationRef
   if (code === "capabilities-unsettled") return new CapabilitiesUnsettled()
   return undefined
 }
+
+export const CREDENTIAL_INVALID = "The Tend session credential is invalid."
+export const CREDENTIAL_CANNOT_REACH = "The Tend session credential cannot reach that procedure."
+
+export const isCredentialRefusal = (error: unknown): boolean =>
+  error instanceof Error && (error.message === CREDENTIAL_INVALID || error.message === CREDENTIAL_CANNOT_REACH)

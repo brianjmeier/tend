@@ -325,30 +325,24 @@ describe("tend mcp", () => {
     expect(names).toContain("actions.workers.delegate")
   })
 
-  test("a first list refused while the session's capabilities are declared keeps the program connected: no tools now, the catalogue announced when it reads again", async () => {
-    const { socketPath, writer } = await daemon()
+  test("a session whose capability owner changes while the bridge starts is served, not exited: its first read and its first list read again until the declaration commits", async () => {
+    const { socketPath } = await daemon()
     const owner = "The session capability owner changed during declaration."
-    let refusing = false
+    let refusals = 0
     const served = serve(socketPath, { TEND_SOCKET: socketPath, TEND_SESSION_TOKEN: TOKEN }, (input, init) =>
-      refusing && String(input).endsWith("/v1/rpc/tools")
-        ? Promise.resolve(Response.json({ error: { message: owner } }, { status: 400 }))
+      refusals < 3 && String(input).endsWith("/v1/rpc/tools")
+        ? (refusals += 1, Promise.resolve(Response.json({ error: { message: owner } }, { status: 400 })))
         : fetch(input, init))
     await served.client.request("initialize", { protocolVersion: LEGACY, capabilities: {}, clientInfo: { name: "pi", version: "1" } })
     await served.client.notify("notifications/initialized", {})
-    refusing = true
-    const first = await served.client.request("tools/list", {})
-    expect(first.error).toBeUndefined()
-    expect(first.result?.tools).toEqual([])
-    expect(served.stderr()).toContain(owner)
-
-    refusing = false
-    await writer.write((document) => ({
-      ...document,
-      stations: document.stations.map((candidate) => ({ ...candidate, updatedRevision: candidate.updatedRevision + 1 })),
-    }))
-    await served.client.notice("notifications/tools/list_changed")
-    const names = ((await served.client.request("tools/list", {})).result?.tools as { name: string }[]).map(({ name }) => name)
-    expect(names).toContain("actions.workers.delegate")
+    let listed: JsonRpc | undefined
+    void served.client.request("tools/list", {}).then((answer) => { listed = answer })
+    while (listed === undefined) {
+      served.timers.runShorterThan(5_000)
+      await new Promise((resolve) => setImmediate(resolve))
+    }
+    expect(refusals).toBe(3)
+    expect((listed.result?.tools as { name: string }[]).map(({ name }) => name)).toContain("actions.workers.delegate")
   })
 
   test("a list still waiting on settling capabilities ends when the client gives up on it", async () => {
