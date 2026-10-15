@@ -25,21 +25,21 @@ export const readCodemodeResult = (text: string): CodemodeResult => {
   }
 }
 
-export type CodemodeCall = {
+export type CountedCall = {
   readonly tool: string
   readonly count: number
 }
 
-type Json = Record<string, unknown>
-const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
+export type Json = Record<string, unknown>
+export const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
 const isString = (value: unknown): value is string => typeof value === "string"
 
-const countedCallOf = (value: unknown): CodemodeCall[] => {
+const countedCallOf = (value: unknown): CountedCall[] => {
   const call = record(value)
   return call !== null && isString(call.tool) && typeof call.count === "number" ? [{ tool: call.tool, count: call.count }] : []
 }
 
-const countedByName = (names: readonly string[]): CodemodeCall[] =>
+const countedByName = (names: readonly string[]): CountedCall[] =>
   [...new Set(names)].map(tool => ({ tool, count: names.filter(name => name === tool).length }))
 
 const nameOf = (value: unknown): string[] => {
@@ -47,7 +47,7 @@ const nameOf = (value: unknown): string[] => {
   return isString(name) ? [name] : []
 }
 
-export const readCodemodeCalls = (details: unknown): readonly CodemodeCall[] => {
+export const readCodemodeCalls = (details: unknown): readonly CountedCall[] => {
   const codeMode = record(record(details)?.codeMode)
   if (codeMode !== null && Array.isArray(codeMode.calls)) return codeMode.calls.flatMap(countedCallOf)
   const nested = record(record(details)?.nestedCalls)

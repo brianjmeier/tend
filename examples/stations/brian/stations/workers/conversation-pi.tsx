@@ -1,10 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { CodePreview, Icon, IconButton, Press, StateDot, ToolOutput, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
-import { readCodemodeCalls, readCodemodeOutcome, readCodemodeResult, type CodemodeCall } from "./codemode-result"
+import { readCodemodeCalls, readCodemodeOutcome, readCodemodeResult, record, type CountedCall, type Json } from "./codemode-result"
 
-type Json = Record<string, unknown>
-const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
 const word = (value: unknown): string | null => typeof value === "string" && value !== "" ? value : null
 
 const textBlockOf = (item: unknown): string | null => {
@@ -149,7 +147,7 @@ function CodemodeHeader({ state, wallTime, original }: { readonly state: Codemod
   </div>
 }
 
-type CodemodeRun = { readonly output: string; readonly wallTime: string | null; readonly failed: boolean; readonly calls: readonly CodemodeCall[] }
+type CodemodeRun = { readonly output: string; readonly wallTime: string | null; readonly failed: boolean; readonly calls: readonly CountedCall[] }
 const runOf = (tool: ConversationToolBodyProps["tool"]): CodemodeRun => {
   const details = tool.result === null ? null : tool.result.details
   const read = readCodemodeOutcome(details) ?? readCodemodeResult(codemodeTextOf(tool) ?? "")
@@ -164,8 +162,16 @@ function CodemodeBody({ tool, run }: { readonly tool: ConversationToolBodyProps[
   return <>
     <CodePreview source={String(codeOf(tool))} streaming={tool.inputCompleteness === "preview" && tool.result === null} />
     {run.output === "" ? null : <ToolOutput text={run.output} tone={run.failed ? "error" : "plain"} />}
-    {run.calls.length === 0 ? null : <ul data-codemode-calls="" className="my-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-fact text-faint">{run.calls.map(call => <li key={call.tool} className="inline-flex items-center gap-1"><Icon name="wrench" size={11} />{call.count === 1 ? call.tool : `${call.tool} ×${String(call.count)}`}</li>)}</ul>}
+    {run.calls.length === 0 ? null : <CodemodeCalls calls={run.calls} />}
   </>
+}
+
+const callLabel = (call: CountedCall): string => call.count === 1 ? call.tool : `${call.tool} ×${String(call.count)}`
+
+function CodemodeCalls({ calls }: { readonly calls: readonly CountedCall[] }) {
+  return <ul data-codemode-calls="" className="my-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-fact text-faint">
+    {calls.map(call => <li key={call.tool} className="inline-flex items-center gap-1"><Icon name="wrench" size={11} />{callLabel(call)}</li>)}
+  </ul>
 }
 
 function CodemodeCall({ tool, original }: { readonly tool: ConversationToolBodyProps["tool"]; readonly original: ReactNode }) {

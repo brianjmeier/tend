@@ -426,7 +426,7 @@ export type ClaudeMemo = {
 
 /** Whether the session can run a code mode program, read from the tools the
  *  program reported when it started. */
-export type CodeModeOffer =
+type CodeModeOffer =
   | { readonly isOffered: true; readonly tool: string }
   | { readonly isOffered: false; readonly reason: string }
 
@@ -574,7 +574,7 @@ const userPartsOf = (message: Record<string, unknown>): { role: ConversationItem
 
 /** A code mode run as its report reads: the returned value or the failure,
  *  the program's log lines, and the calls it made, counted by tool. */
-export type CodeModeRun = {
+type CodeModeRun = {
   readonly outcome: { readonly kind: "returned"; readonly text: string } | { readonly kind: "failed"; readonly reason: string }
   readonly logs: readonly string[]
   readonly calls: readonly { readonly tool: string; readonly count: number }[]

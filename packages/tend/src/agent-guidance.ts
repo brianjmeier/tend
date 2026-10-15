@@ -37,9 +37,10 @@ offered, make them in one \`${tool}\` program and return only what you need.
 Call a tool directly for one or two calls, or when you must judge each result
 yourself.`
 
-export const PI_CODE_MODE: CodeMode = Object.freeze({
-  tool: "codemode",
-  section: `${CATALOGUE} Discover
+const codeModeOf = (tool: string, sectionOf: (rule: string) => string): CodeMode =>
+  Object.freeze({ tool, section: sectionOf(codeModeRule(tool)) })
+
+export const PI_CODE_MODE = codeModeOf("codemode", rule => `${CATALOGUE} Discover
 inside codemode when offered; Pi has deferred tools even when they are absent
 from the initial list. Start with:
 
@@ -52,7 +53,7 @@ Read the schema with \`text(await describeTool(name))\`, then await
 \`tools[name](args)\`. ${STATION_ACTIONS}
 Use the exact discovered member, such as \`tools.mcp__tend__sessions_messages({})\`.
 
-${codeModeRule("codemode")}
+${rule}
 
 Use codemode to gather, transform, and publish coherent work. Await every call
 and inspect content, structuredContent and isError: a resolved refusal is a
@@ -83,17 +84,14 @@ results.forEach((result, i) => text(result.status === "fulfilled"
 ${BOUNDED}
 In Pi, store/load keeps scratch IDs and cursors; re-read before acting.
 If a member is missing, discover again. "No tool calls" means no Tend change.
-${NOT_A_TRANSACTION}`,
-})
+${NOT_A_TRANSACTION}`)
 
-export const CLAUDE_CODE_MODE: CodeMode = Object.freeze({
-  tool: "mcp__codemode__run",
-  section: `${CATALOGUE} Each
+export const CLAUDE_CODE_MODE = codeModeOf("mcp__codemode__run", rule => `${CATALOGUE} Each
 operation is a tool named \`mcp__tend__\` and its name with dots as underscores:
 \`sessions.messages\` is \`mcp__tend__sessions_messages\`. They may wait behind
 tool search. ${STATION_ACTIONS}
 
-${codeModeRule("mcp__codemode__run")}
+${rule}
 
 Inside a program, \`await listTools()\` lists what it can call and
 \`await tool(name, args)\` calls one, resolving \`{ text, result, isError }\`.
@@ -123,8 +121,7 @@ return results.map((result, i) => result.status === "fulfilled"
 \`\`\`
 
 ${BOUNDED}
-${NOT_A_TRANSACTION}`,
-})
+${NOT_A_TRANSACTION}`)
 
 /** The presence a program's launch carries: Tend's, then its code mode rule. */
 export const presenceFor = (codeMode: CodeMode): string => `${TEND_PRESENCE}
