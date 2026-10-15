@@ -91,6 +91,7 @@ export type Outcome<D, L extends string = string, C extends string = string> =
   | { kind: "drafted"; session: Session; stamp: Stamp; draft: D; landing?: Landing<C> }
   | { kind: "question"; session: Session; question: Question; draft: D | null }
   | { kind: "failed"; session: Session | null; stamp: Stamp; error?: FailureError | null; why?: string }
+  | { kind: "noted"; session: Session; why: string }
   | { kind: "retired"; session: null }
   | { kind: "acted"; stamp?: Stamp }
   | { kind: "cleared"; session: Session; clears: L; instruction: Said }
@@ -130,13 +131,20 @@ const retired = <D, L extends string, C extends string>({ handled, handledSource
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
+const turnEndWordOf = (session: Session | null): string | null => {
+  const ended = session?.turnEnd
+  if (ended?.kind === "interrupted") return "its turn was interrupted"
+  if (ended?.kind === "exited" && ended.code !== 0) return `its program exited with code ${ended.code ?? "unknown"}`
+  return null
+}
 const failedWhyOfOutcome = (outcome: Extract<Outcome<unknown, string>, { kind: "failed" }>): string =>
-  (outcome.why ?? outcome.error?.message ?? (outcome.session === null ? STALLED_WITHOUT_A_WORD : QUIT_WITHOUT_REPORTING)).slice(0, 160)
+  (outcome.why ?? outcome.error?.message ?? turnEndWordOf(outcome.session) ?? (outcome.session === null ? STALLED_WITHOUT_A_WORD : QUIT_WITHOUT_REPORTING)).slice(0, 160)
 export const failedWhyOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string => memory.failedWhy ?? QUIT_WITHOUT_REPORTING
 
 export const remember = <D, L extends string, C extends string>(memory: Memory<D, L, C>, outcome: Outcome<D, L, C>, lane: L): Memory<D, L, C> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "retired") return retired(memory)
+  if (outcome.kind === "noted") return { ...memory, released: releaseAfter(memory.released, lane) }
   const sessions = withSession(memory.sessions, lane, outcome.session)
   const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, heardWords: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
   switch (outcome.kind) {
@@ -159,7 +167,7 @@ export const endedTurn = <D, L extends string, C extends string>(memory: Memory<
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
 
 export const asReported = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>): Outcome<D, L, C> => {
-  if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.session === null) return outcome
+  if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.kind === "noted" || outcome.session === null) return outcome
   return { ...outcome, session: { ...outcome.session, reported: true } }
 }
 

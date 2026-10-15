@@ -21,6 +21,13 @@ import { explainRow, rowOf, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
+const PUSH_DID_NOT_FINISH = "the push did not finish"
+const pushWordOf = (outcome: Outcome): string | null => {
+  if (outcome.kind === "noted") return outcome.why || PUSH_DID_NOT_FINISH
+  if (outcome.kind === "failed") return outcome.why || outcome.error?.message || PUSH_DID_NOT_FINISH
+  return null
+}
+
 const isApproval = (lane: LaneName, outcome: Outcome): boolean => lane === "self-review" && outcome.kind === "handled" && outcome.landing?.land === true
 
 export const BUDGET_SHARE = 0.5
@@ -541,7 +548,8 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     handoff: wokenOnItsSide,
     keepsConversations: true,
     afterSettle: async (n, lane, outcome) => {
-      if (lane === "fix" && outcome.kind === "failed") {
+      const pushWord = pushWordOf(outcome)
+      if (lane === "fix" && pushWord !== null) {
         const current = core.memoryOf(n)
         const heldBinding = current.heldBindings.fix
         const binding = current.bindings.fix
@@ -551,8 +559,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
           if (held?.by !== "fix" || held.land) return memory
           if (!activeHold) return { ...memory, landing: null }
           if (binding !== undefined && heldBinding.assignmentId !== binding.assignmentId) return memory
-          const why = outcome.why || outcome.error?.message || "the push did not finish"
-          return { ...memory, landing: { ...held, why } }
+          return { ...memory, landing: { ...held, why: pushWord } }
         })
       }
       if (lane === "fix" && outcome.kind === "handled" && outcome.acted === true && core.subjectOf(n)?.gh.promoteFrom != null) {

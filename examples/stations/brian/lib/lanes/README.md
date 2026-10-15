@@ -59,7 +59,12 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   store lets its assignment go and the obligations table decides from the
   facts whether work is still owed. An interrupted turn, a non-zero exit, an
   error, a stall or a worker gone from the roster is a failure and counts
-  toward giving up. A report is the worker's word; it never decides this.
+  toward giving up, named by how it ended (`its program exited with code 1`,
+  `its turn was interrupted`). A report is the worker's word; it never
+  decides this. A station that reads a worker's "I failed" as a word only
+  settles it as `noted`: memory, ledger and bindings stay as they were (a
+  Push held for the person ends its release), and the turn end that follows
+  is settled as if no report had come.
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject

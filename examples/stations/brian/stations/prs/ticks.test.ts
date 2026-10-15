@@ -231,7 +231,21 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "failed 5 times at this head · the program exited" });
 	});
 
-	test("a worker that fails is woken again too, in its checkout; a new head starts the count over", async () => {
+	test("a failed report decides nothing: a worker that files one and whose turn then ends by itself is woken as ordinary work while the fix is owed, and is never given up for it", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		for (let wakes = 1; wakes <= 5; wakes += 1) {
+			await tend.reports.fix("sess-1", { pr: 3260, verdict: "blocked", summary: "tests hang" });
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(spoken(tend)).toHaveLength(wakes);
+		}
+		expect((await tend.remembered(3260)).failedAt).toBeNull();
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+	});
+
+	test("a worker whose program fails after filing failed is woken again too, in its checkout: the turn end counts, not the report; a new head starts the count over", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
@@ -246,7 +260,7 @@ describe("a pressed Fix", () => {
 		tend.worker("sess-1", "failed");
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · tests hang" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · its program exited with code 1" });
 		tend.github(3260, { head: PUSHED });
 		await tend.press.fix(3260);
 		await tend.tick();

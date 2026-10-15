@@ -215,7 +215,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         }
       }
       if (didAct(outcome)) memory = withAct(memory)
-      if (assignment !== null && spec.accounting.kind === "obligations") {
+      if (assignment !== null && spec.accounting.kind === "obligations" && outcome.kind !== "noted") {
         const subject = subjectIn(current, key)
         if (subject === undefined) throw new Error(`Cannot settle ${source.label(key)} without its subject`)
         const decision = spec.accounting.outcome(subject, outcome, assignment)
@@ -393,7 +393,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
         })
         throw error
       }
-      stoppedNow.get(key)?.delete(lane)
+      if (settled.kind !== "noted") stoppedNow.get(key)?.delete(lane)
       await remembered(key, asReported(settled), lane, (memory) => {
         const next = heard(memory)
         if (envelopeId === null) return next

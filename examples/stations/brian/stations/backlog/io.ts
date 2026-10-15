@@ -73,15 +73,20 @@ export const backlogIo = (world: IoWorld): Io => {
     const projection = await delegation.reconcile(tend, ctx)
     const activeAt = new Map(ctx.sessions.map((session) => [session.id, session.lastActiveAt === undefined ? undefined : Date.parse(session.lastActiveAt)]))
     const waitingForMemory = new Set(ctx.sessions.filter((session) => session.conversation?.waitingForMemory !== undefined).map((session) => session.id))
+    const turnEnds = new Map(ctx.sessions.flatMap((session) => (session.conversation?.turnEnd === undefined ? [] : [[session.id, session.conversation.turnEnd] as const])))
+    const withTurnEnd = <T extends { id: string }>(session: T) => {
+      const turnEnd = turnEnds.get(session.id)
+      return turnEnd === undefined ? session : { ...session, turnEnd }
+    }
     const held = heldByChildren(projection.workers, (id) => activeAt.get(id))
     const own = projection.workers.flatMap((worker) => {
       if (worker.sessionId === null || isGone(worker.state)) return []
       const startedAt = worker.createdAt === undefined ? 0 : Date.parse(worker.createdAt)
       const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : ""
       const heldBy = held.get(worker.sessionId)
-      return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}) }]
+      return [withTurnEnd({ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: activeAt.get(worker.sessionId) ?? startedAt, ...(waitingForMemory.has(worker.sessionId) ? { waitingForMemory: true } : {}) })]
     })
-    return { sessions: [...own, ...(await builders.roster())], unarchived: unarchivedOf(projection.workers) }
+    return { sessions: [...own, ...(await builders.roster()).map(withTurnEnd)], unarchived: unarchivedOf(projection.workers) }
   }
 
   const sources = new WeakMap<object, TicketSource>()

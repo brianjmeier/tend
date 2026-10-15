@@ -405,6 +405,22 @@ test("Brian's words on Start are not the builder's brief: the delegation carries
   expect(input.instruction).toBe("Start on the decoder first.")
 })
 
+test("a spec worker whose turn ends by itself without a report failed nothing: Backlog's roster carries the turn end, and the row never counts it as a failure", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("spec", { id: "THE-1" })
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
+  for (let turns = 1; turns <= 5; turns += 1) {
+    f.kit.rest(spec.id)
+    const lane = f.kit.get(spec.id)
+    lane.glance = { ...lane.glance, turnEnd: { kind: "ended" } }
+    f.pass(1)
+    await f.loop()
+  }
+  expect(f.lastDraw().rows[0]?.headline).not.toMatch(/^Failed/)
+})
+
 test("a spec worker that gave up needs Brian only once it has failed four times, as the row says it", async () => {
   const f = await fixture()
   await f.loop()

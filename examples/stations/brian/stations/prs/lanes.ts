@@ -368,7 +368,7 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
     case "ready":    return { kind: "handled", session, stamp: pr.gh.head, by: "fix", sourceVersion: pr.gh.baseHead, landing: { land: false, why: report.why, heldFor: report.heldFor }, keepDraft }
     case "question": return { kind: "question", session, question: { text: report.question, options: report.options }, draft: preparedReviewOf(report.prepared, report.question) }
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
-    case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
+    case "failed":   return { kind: "noted", session: filed.session, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report))
     case "ejection": return settleEjection(report, session)
   }
