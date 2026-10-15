@@ -1,3 +1,4 @@
+import { messageOf } from "../../packages/protocol/src/errors"
 import { decodeChunk, encodeChunk } from "../../packages/protocol/src/frames"
 import {
   encodeRouteControl,
@@ -172,13 +173,11 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   const endpoints = new Map<string, Endpoint>()
   const claimTimers = new Set<unknown>()
 
-  const describe = (error: unknown): string => error instanceof Error ? error.message : String(error)
-
   const hangUp = (socket: RouteSocket, code: number, reason: string): void => {
     try {
       socket.close(code, reason)
     } catch (error) {
-      options.report(`a route socket was already gone when it was closed ${code} (${reason}): ${describe(error)}`)
+      options.report(`a route socket was already gone when it was closed ${code} (${reason}): ${messageOf(error)}`)
     }
   }
 
@@ -186,7 +185,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     try {
       socket.send(frame)
     } catch (error) {
-      options.report(`a route socket stopped taking frames: ${describe(error)}`)
+      options.report(`a route socket stopped taking frames: ${messageOf(error)}`)
       lost()
     }
   }
@@ -205,6 +204,15 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     hangUp(pipe.socket, code, reason)
     tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: endpointReason })
   }
+
+  const phoneLeft = (endpoint: Endpoint, id: number, pipe: Pipe): void => {
+    if (endpoint.pipes.get(id) !== pipe) return
+    endpoint.pipes.delete(id)
+    tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
+  }
+
+  const claimedFacts = (endpoint: Endpoint): RouteSocketFacts =>
+    ({ role: "endpoint", route: endpoint.route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
 
   const pipeSession = (endpoint: Endpoint, id: number, pipe: Pipe): PipeSession => ({
     bytes: (message) => {
@@ -226,11 +234,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       pipe.toPhone = Math.max(0, pipe.toPhone - acknowledged)
       tellEndpoint(endpoint, { t: "pipe-ack", id, bytes: acknowledged })
     },
-    closed: () => {
-      if (endpoint.pipes.get(id) !== pipe) return
-      endpoint.pipes.delete(id)
-      tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
-    },
+    closed: () => phoneLeft(endpoint, id, pipe),
   })
 
   const classify: RouteRelayCore["classify"] = (request) => {
@@ -304,7 +308,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     } else {
       endpoint = { route, socket, pipes: new Map(), nextPipe: start.nextPipeId, lastHeard: start.heardAt }
       endpoints.set(route, endpoint)
-      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
+      rememberFacts(claimedFacts(endpoint))
     }
 
     const refuse = (reason: string, code: number) => {
@@ -332,7 +336,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       const registered: Endpoint = { route, socket, pipes: new Map(), nextPipe: 1, lastHeard: options.now() }
       endpoint = registered
       endpoints.set(route, registered)
-      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: registered.nextPipe, heardAt: registered.lastHeard })
+      rememberFacts(claimedFacts(registered))
       return registered
     }
 
@@ -380,7 +384,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         return
       }
       if (control.t === "ping") {
-        rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: current.nextPipe, heardAt: current.lastHeard })
+        rememberFacts(claimedFacts(current))
         tellEndpoint(current, { t: "pong", nonce: control.nonce })
         return
       }
@@ -428,11 +432,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           return
         }
         pipe.toPhone += chunk.data.byteLength
-        deliver(pipe.socket, chunk.data, () => {
-          if (current.pipes.get(chunk.id) !== pipe) return
-          current.pipes.delete(chunk.id)
-          tellEndpoint(current, { t: "pipe-close", id: chunk.id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
-        })
+        deliver(pipe.socket, chunk.data, () => phoneLeft(current, chunk.id, pipe))
       },
       heard: () => {
         const current = endpoint
@@ -499,7 +499,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0, sealed: false }
     endpoint.pipes.set(id, pipe)
     options.remember(socket, { role: "pipe", route, id, sealed: false })
-    options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
+    options.remember(endpoint.socket, claimedFacts(endpoint))
     tellEndpoint(endpoint, { t: "pipe-open", id })
     return pipeSession(endpoint, id, pipe)
   }
@@ -520,7 +520,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           try {
             endpoint.socket.ping?.()
           } catch (error) {
-            options.report(`a route endpoint could not be pinged: ${describe(error)}`)
+            options.report(`a route endpoint could not be pinged: ${messageOf(error)}`)
             loseEndpoint(endpoint)
           }
         }
