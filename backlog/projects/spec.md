@@ -94,7 +94,7 @@ sessions.peers({ ref: { kind: string; id: string } }) → {
   refs, the way `sessions.send` names the caller's callsign.
 - **Stations:** `tend.sessions.peers(ref)`. A station may ask for any ref one
   of its own sessions carries, standing or archived. Since Brian's 2026-10-15
-  ruling it may also ask for a ref that some session on the daemon carries with
+  ruling it may also ask for a ref that some listed session on the daemon carries with
   that exact `kind` and `id` and with `target.station` naming the asking
   station. Ticket refs point at Backlog through `target`, but Backlog holds no
   session on many tickets, for example one a builder started without a spec.

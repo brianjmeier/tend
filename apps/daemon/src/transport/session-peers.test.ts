@@ -29,9 +29,10 @@ const LYRA: SessionRef = { kind: "epic", id: "lyra" }
 const RESTING = new Set(["finished", "retired", "orphan", "shelved"])
 const TICKET_A: SessionRef = { kind: "ticket", id: "THE-1" }
 const POINTS_AT_BACKLOG: SessionRef = { kind: "ticket", id: "THE-9", target: { station: "backlog", desk: "THE-9" } }
+const UNLISTED_POINTS_AT_BACKLOG: SessionRef = { kind: "ticket", id: "THE-7", target: { station: "backlog", desk: "THE-7" } }
 
 const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<SessionRecord> = {}): SessionRecord => ({
-  id, callsign: `called-${id}`, displayName: `Session ${id}`, alive: true, machine: "local",
+  id, callsign: `called-${id}`, identityRevision: 0, displayName: `Session ${id}`, alive: true, machine: "local",
   terminal: "conversation", terminalSessionId: null, token: `token-${id}`,
   launch: { executable: "test" }, card: { station: null, agent: null },
   run: { kind: "conversation", program: "pi", sessionFile: `/unused/${id}.jsonl`,
@@ -65,7 +66,9 @@ const openWorld = async () => {
       station("prs", "PRs", [
         conversation("reviewer", [POINTS_AT_BACKLOG]),
         conversation("untargeted", [{ kind: "ticket", id: "THE-9" }]),
+        conversation("seven", [{ kind: "ticket", id: "THE-7" }]),
       ]),
+      station("safety", "Safety", [conversation("reviewing", [UNLISTED_POINTS_AT_BACKLOG], { unlisted: true })]),
     ],
     archived: [
       { stationId: "workers", session: conversation("finished", [ATLAS], { alive: false }) },
@@ -208,4 +211,18 @@ test("an agent's reach is unchanged: a ref pointing at its station is not one it
   const { peers } = await openWorld()
   await expect(peers("spec", "backlog", { kind: "ticket", id: "THE-9" })).rejects.toThrow(/carry the ref ticket "THE-9"/)
   expect(ids(await peers("reviewer", "prs", { kind: "ticket", id: "THE-9" }))).toEqual(["untargeted"])
+})
+
+test("an unlisted session pointing a ref at a station grants it no reach: peers leave unlisted sessions out", async () => {
+  const { tendOf } = await openWorld()
+  await expect(tendOf("backlog").sessions.peers({ kind: "ticket", id: "THE-7" })).rejects.toThrow(/none points it at "backlog"/)
+})
+
+test("station code reads the identity of its own standing sessions only, and the person has no such read", async () => {
+  const { tendOf, procedures } = await openWorld()
+  expect(await tendOf("workers").sessions.identity("builder")).toEqual({ identityRevision: 0, displayName: "Session builder", subtitle: null, refs: [ATLAS] })
+  expect(await tendOf("workers").sessions.identity("child")).toMatchObject({ displayName: "Session child" })
+  await expect(tendOf("prs").sessions.identity("builder")).rejects.toThrow(/reads only its own sessions' identity/)
+  await expect(tendOf("workers").sessions.identity("finished")).rejects.toThrow(/does not exist/)
+  await expect(procedures["sessions.identity"]!({ id: "builder" })).rejects.toThrow(/read only by trusted station code/)
 })

@@ -138,7 +138,7 @@ every session working on a ticket. Ticket refs point at Backlog through
 builder started without a spec. Under decision 2 it could ask for none of them.
 
 - Station code may also ask `tend.sessions.peers({kind, id})` for a ref that
-  some session on the daemon carries, standing or archived, with that exact
+  some listed session on the daemon carries, standing or archived, with that exact
   `kind` and `id` and with `target.station` naming the asking station. It
   still may ask for any ref its own sessions carry.
 - Core still never reads a kind. It reads `target.station`, the field it

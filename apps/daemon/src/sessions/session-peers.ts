@@ -12,8 +12,8 @@ type PlacedSession = { readonly session: SessionRecord; readonly stationId: stri
 const carries = (session: Pick<SessionRecord, "refs">, ref: SessionPeerRef): boolean =>
   (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
 
-const pointsAt = (session: Pick<SessionRecord, "refs">, ref: SessionPeerRef, stationId: string): boolean =>
-  (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === stationId)
+const pointsAt = (session: Pick<SessionRecord, "refs" | "unlisted">, ref: SessionPeerRef, stationId: string): boolean =>
+  session.unlisted !== true && (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === stationId)
 
 const spoken = (ref: SessionPeerRef): string => `${ref.kind} "${ref.id}"`
 
