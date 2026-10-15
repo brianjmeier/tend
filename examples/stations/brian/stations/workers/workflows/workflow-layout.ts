@@ -21,15 +21,12 @@ export const LAYOUT = {
 	column: 224,
 	gutter: 72,
 	pad: 24,
-	header: 40,
 	stage: 88,
 	chip: 56,
-	chipGap: 12,
+	chipGap: 24,
 	lane: 14,
-	channelPad: 16,
+	channelPad: 28,
 	corner: 6,
-	captionInset: { x: 12, y: 10 },
-	captionChar: 7,
 } as const;
 
 const COLOUR_OF: Record<NodeState, BoardColor> = { working: "accent", failed: "brick", done: "green", pending: "muted" };
@@ -41,7 +38,6 @@ export const shapePrefix = (record: Pick<WorkflowRecord, "owner">): string => `w
 const idOf = (record: Pick<WorkflowRecord, "owner">, ...parts: string[]): string => [shapePrefix(record), ...parts].join("-");
 
 export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => idOf(record, "frame");
-export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string => idOf(record, "caption");
 export const rootShapeId = (record: Pick<WorkflowRecord, "owner">): string => idOf(record, "root");
 export const stageShapeId = (record: Pick<WorkflowRecord, "owner">, node: string): string => idOf(record, "n", node);
 export const edgeShapeId = (record: Pick<WorkflowRecord, "owner">, edge: Pick<WorkflowEdge, "from" | "to">): string => idOf(record, "e", edge.from, edge.to);
@@ -133,7 +129,7 @@ export const layoutWorkflow = (record: WorkflowRecord, at: Point): WorkflowLayou
 	const backHeight = backEdges.length === 0 ? L.channelPad : backEdges.length * L.lane + 2 * L.channelPad;
 	const lowerLanes = channelEdges.length + laneArrows.length;
 	const lowerHeight = Math.max(1, lowerLanes) * L.lane + 2 * L.channelPad;
-	const backTop = at.y + L.header;
+	const backTop = at.y + L.pad;
 	const stageY = backTop + backHeight;
 	const lowerTop = stageY + L.stage;
 	const membersTop = lowerTop + lowerHeight;
@@ -141,7 +137,7 @@ export const layoutWorkflow = (record: WorkflowRecord, at: Point): WorkflowLayou
 	const lowerLane = (index: number): number => lowerTop + L.channelPad + index * L.lane + L.lane / 2;
 	const chipY = (row: number): number => membersTop + row * (L.chip + L.chipGap);
 
-	const rootCard: Card = { id: rootShapeId(record), kind: "rect", x: columnX(0), y: stageY, w: L.column, h: L.stage, text: ROOT, color: "muted", link: { session: record.owner } };
+	const rootCard: Card = { id: rootShapeId(record), kind: "rect", x: columnX(0), y: stageY, w: L.column, h: L.stage, text: workflowName(record), color: "muted", link: { session: record.owner } };
 	const stageCards = ordered.map((id): Card => ({ id: stageShapeId(record, id), kind: "rect", x: columnX(columnOf.get(id)!), y: stageY, w: L.column, h: L.stage, text: nodes.get(id)!.title, color: COLOUR_OF[nodeState(nodes.get(id)!)] }));
 	const chipCards = ordered.flatMap((id) =>
 		chips.get(id)!.map((chip, row): Card => {
@@ -202,11 +198,9 @@ export const layoutWorkflow = (record: WorkflowRecord, at: Point): WorkflowLayou
 
 	const arrows = [...stageArrows, ...chipArrows].map((arrow) => ({ ...arrow, points: withoutRepeats(padCorners(arrow.points, L.corner)) }));
 	const cards = [rootCard, ...stageCards, ...chipCards];
-	const name = workflowName(record);
 	const bottom = Math.max(lowerTop + lowerHeight, ...chipCards.map((card) => card.y + card.h)) + L.pad;
-	const width = Math.max(L.pad + columns * L.column + columns * L.gutter, 2 * L.captionInset.x + name.length * L.captionChar);
+	const width = L.pad + columns * L.column + columns * L.gutter;
 	const frame: Box = { x: at.x, y: at.y, w: width, h: bottom - at.y };
-	const caption: BoardShape = { id: captionShapeId(record), kind: "text", x: at.x + L.captionInset.x, y: at.y + L.captionInset.y, text: name, color: "muted", size: "s" };
 	const frameShape: BoardShape = { id: frameShapeId(record), kind: "rect", ...frame, color: "muted" };
-	return { frame, cards, arrows, shapes: [frameShape, caption, ...cards, ...arrows] };
+	return { frame, cards, arrows, shapes: [frameShape, ...cards, ...arrows] };
 };

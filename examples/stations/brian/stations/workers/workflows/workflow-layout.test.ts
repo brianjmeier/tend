@@ -162,7 +162,7 @@ test("the orchestrator's card sits top-left inside the frame, stages follow in a
 	};
 	const layout = layoutWorkflow(record, { x: 0, y: 0 });
 	const at = (id: string) => layout.cards.find((card) => card.id === id)!;
-	expect(at(rootShapeId(record))).toMatchObject({ x: 24, text: "orchestrator", link: { session: "sess-owner" } });
+	expect(at(rootShapeId(record))).toMatchObject({ x: 24, text: "workflow", link: { session: "sess-owner" } });
 	expect(at(stageShapeId(record, "build")).x).toBeLessThan(at(stageShapeId(record, "review")).x);
 	const column = layout.cards.filter((card) => card.x === at(stageShapeId(record, "build")).x && card.id !== stageShapeId(record, "build"));
 	expect(column.map((card) => [card.id, card.text, card.color])).toEqual([

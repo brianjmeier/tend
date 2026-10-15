@@ -36,7 +36,7 @@ const handoffInput = {
 
 const defineInput = {
 	board: { type: "string" as const, description: "Your board Workers draws the workflow on, for you; it creates the board when you have none by that id. The rest of the board stays yours." },
-	name: { type: "string" as const, optional: true, description: "The workflow's name, written over its drawing." },
+	name: { type: "string" as const, optional: true, description: "The workflow's name, one line of at most 60 characters; it heads your card at the root of the drawing." },
 	nodes: {
 		type: "array" as const,
 		description: "One entry per stage, at most twelve. `prompt` is the stage's standing brief, never one task's specifics.",
@@ -158,6 +158,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const owner = agentOf(ctx);
 			if ((await stays.standingAnywhere(owner)) !== null) throw new Error("You stand in a node; define from Workers, where you orchestrate.");
 			requireDistinct(input.nodes);
+			if (input.name !== undefined && (input.name.trim() === "" || input.name.length > 60 || input.name.includes("\n"))) throw new Error("A workflow's name is one line of 1–60 characters: it heads your card at the root of the drawing.");
 			for (const node of input.nodes) {
 				if (node.program !== undefined && !offered.has(node.program)) throw new Error(`Node "${node.id}" names the program "${node.program}"; Workers offers ${[...offered].join(", ")}.`);
 				boundedProse(node.prompt, `node "${node.id}"'s prompt`, 4000);

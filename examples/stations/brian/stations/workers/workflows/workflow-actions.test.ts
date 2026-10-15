@@ -14,7 +14,7 @@ import type { RosterEntry } from "../lib/roster-entry";
 import { workflowActions } from "./workflow-actions";
 import type { NodeSpawn, SpawnLaunch } from "./workflow-launch";
 import { handoffStore } from "./workflow-handoff";
-import { captionShapeId, chipShapeId, edgeShapeId, frameShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape } from "./workflow-layout";
+import { chipShapeId, edgeShapeId, frameShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape } from "./workflow-layout";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
@@ -136,7 +136,7 @@ const land = async (f: ReturnType<typeof fixture>, slot: string, session: string
 	return { spawn };
 };
 
-test("defineWorkflow takes structure only, hosts one station per node for its orchestrator, and draws the workflow on its board for it: frame, caption, the orchestrator's card, muted stages and every edge with its kind, all marked as drawn by Workers", async () => {
+test("defineWorkflow takes structure only, hosts one station per node for its orchestrator, and draws the workflow on its board for it: frame, the orchestrator's card under the workflow's name, muted stages and every edge with its kind, all marked as drawn by Workers", async () => {
 	const f = fixture();
 	const define = (input: unknown) => f.actions.defineWorkflow.run(f.tend, input as never, props(OWNER));
 	await expect(f.actions.defineWorkflow.run(f.tend, stages as never, props(null))).rejects.toThrow("Only an agent's session");
@@ -144,6 +144,7 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	await expect(define({ board: "plan", nodes: [{ id: "a", title: "A", prompt: "x", program: "gemini" }], edges: [] })).rejects.toThrow('names the program "gemini"');
 	await expect(define({ board: "plan", nodes: [{ id: "a", prompt: "x" }], edges: [] })).rejects.toThrow('Node "a" needs a title');
 	await expect(define({ board: "plan", nodes: [{ id: "orchestrator", title: "Me", prompt: "x" }], edges: [] })).rejects.toThrow("names you");
+	await expect(define({ ...stages, name: "n".repeat(61) })).rejects.toThrow("1–60 characters");
 	await expect(define({ ...stages, edges: [...stages.edges, { from: "research", to: "deploy", kind: "move" }] })).rejects.toThrow('reaches "deploy", which is not a node');
 	await expect(define({ ...stages, edges: [{ from: "build", to: "review", kind: "move", handoff: { name: "diff" } }, ...ROOTED] })).rejects.toThrow('produces no "diff"');
 	await expect(define({ ...stages, edges: [{ from: "research", to: "build" }, ...ROOTED] })).rejects.toThrow("needs a kind: move or spawn");
@@ -165,8 +166,7 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	const record = await f.record();
 	expect(record.edges.map((edge) => [edge.from, edge.to, edge.kind, edge.handoff?.name])).toEqual([["research", "build", "move", "findings"], ["build", "review", "move", undefined], ["orchestrator", "research", "spawn", undefined], ["orchestrator", "build", "spawn", undefined], ["orchestrator", "review", "spawn", undefined]]);
 	expect(f.shapes[0]!.id).toBe(frameShapeId(record));
-	expect(f.shape(captionShapeId(record))).toMatchObject({ text: "wheel fix" });
-	expect(f.shape(rootShapeId(record))).toMatchObject({ text: "orchestrator", link: { session: OWNER } });
+	expect(f.shape(rootShapeId(record))).toMatchObject({ text: "wheel fix", link: { session: OWNER } });
 	expect(["research", "build", "review"].map((id) => stageShape(f, id))).toMatchObject([{ text: "Research", color: "muted" }, { text: "Build", color: "muted" }, { text: "Review", color: "muted" }]);
 	expect(["research", "build", "review"].map((id) => stageShape(f, id)?.link)).toEqual([undefined, undefined, undefined]);
 	expect([edgeShape(f, "research", "build"), edgeShape(f, "orchestrator", "review")]).toMatchObject([{ kind: "arrow", text: "move", from: stageShapeId(record, "research"), to: stageShapeId(record, "build") }, { text: "spawn", from: rootShapeId(record) }]);
