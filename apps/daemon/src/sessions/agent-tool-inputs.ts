@@ -12,7 +12,7 @@ export const agentToolInputsOf = (io: {
     const seen = stationSourcesSeen.get(snapshot)
     if (seen !== undefined) return seen
     const sources = JSON.stringify(snapshot.stations.map((station) =>
-      [station.id, station.actions ?? null, station.frame?.kind ?? null, station.view?.fingerprint ?? null]))
+      [station.id, station.actions ?? null, station.actionsFingerprint ?? null, station.frame?.kind ?? null, station.view?.fingerprint ?? null]))
     stationSourcesSeen.set(snapshot, sources)
     return sources
   }

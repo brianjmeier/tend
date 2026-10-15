@@ -280,7 +280,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
       "sessions",
       "frame",
     ],
-    ["defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests"],
+    ["defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId", "requests"],
     where,
   )
   let defaults: TendBoardStation["defaults"]
@@ -346,6 +346,7 @@ const decodeStation = (value: unknown, where: string): TendBoardStation => {
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId, `${where}.ownerSessionId`) } : {}),
     ...(Object.hasOwn(record, "requests") ? { requests: decodeRequestCounts(record.requests, `${where}.requests`, refuse) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeStationActions(record.actions, `${where}.actions`) } : {}),
+    ...(Object.hasOwn(record, "actionsFingerprint") ? { actionsFingerprint: expectString(record.actionsFingerprint, `${where}.actionsFingerprint`) } : {}),
     ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
   }

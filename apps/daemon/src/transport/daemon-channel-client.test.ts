@@ -820,6 +820,32 @@ test("a station's defaults ride the wire exactly, and a stray key inside them re
   await expect(read({ thinking: "high" })).rejects.toThrow(/unreachable/)
 })
 
+test("a remote station's action schema fingerprint rides the wire beside its actions, and refuses as anything but a string", async () => {
+  const read = async (fingerprint: unknown) => {
+    const seen: unknown[] = []
+    const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+      socketPath: "/tmp/remote.sock",
+      machineId: "brian@dev.internal",
+      fetch: async () => ndjson([
+        envelope(0, { type: "hello", buildId: TEND_BUILD_ID, daemonInstanceId: "daemon-1", streamId: "stream-1" }),
+        envelope(1, { type: "status", status: "ready" }),
+        envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
+          id: "prs", title: "PRs", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null,
+          actions: [{ name: "refresh", title: "Refresh", takesInput: false }], actionsFingerprint: fingerprint,
+        }] } }),
+      ]),
+    })
+    await client.readSnapshots({
+      onOpen: () => {},
+      onSnapshot: (snapshot) => { seen.push(snapshot.stations[0]?.actionsFingerprint) },
+      onClosed: () => {},
+    })
+    return seen
+  }
+  expect(await read("schemas-b")).toEqual(["schemas-b"])
+  await expect(read(7)).rejects.toThrow()
+})
+
 test("a remote station's declared agent rides the wire as a program id with its face beside it, and refuses as anything else (AG-03)", async () => {
   const station = (declared: Record<string, unknown>) => ({
     id: "chats",

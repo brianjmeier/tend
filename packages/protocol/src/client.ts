@@ -201,6 +201,7 @@ export interface TendBoardStation {
   readonly icon?: string
   /** The definition's titled actions, for ⌘K and the +. */
   readonly actions?: readonly TendStationAction[]
+  readonly actionsFingerprint?: string
   /** The catalog id of the agent program the definition declares (AG-03):
    *  what a new conversation starts on, and the start picker's default.
    *  Absent when the station declares no agent, so nothing here offers one. */

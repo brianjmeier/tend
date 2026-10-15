@@ -76,6 +76,7 @@ export type WireStation = {
   defaults?: WireStationDefaults
   icon?: string
   actions?: StationActionFacts[]
+  actionsFingerprint?: string
   agent?: string
   agentLabel?: string
   agentIcon?: string

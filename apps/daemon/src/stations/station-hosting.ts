@@ -1,4 +1,5 @@
 import type { ReplacementRejection, ReplacementRejectionReason } from "./station-source-journal-format"
+import { createHash } from "node:crypto"
 import { shippableStationHistory, type StationChangeLog, type StampedStationChange } from "./station-change-log"
 import type { ActionCheckAnswer, ActionInvokeInput, HandoffStrategy, StationActionListing, StationChange, StationChangeAuthor } from "../../../../packages/tend/src/index"
 import type { DaemonRuntime, DaemonScope } from "../runtime/daemon-runtime"
@@ -548,6 +549,10 @@ export type StationHost = {
 const interruptedOnly = (error: unknown): boolean =>
   Cause.isInterruptedException(error) ||
   (Runtime.isFiberFailure(error) && Cause.isInterruptedOnly(error[Runtime.FiberFailureCauseId]))
+
+const actionSchemasFingerprint = (config: Pick<StationConfig, "actions">): string =>
+  createHash("sha256").update(JSON.stringify(Object.entries(config.actions ?? {}).map(([name, action]) =>
+    [name, action.description, expandToJsonSchema(action.input)]))).digest("hex")
 
 export const startStationHosting = (options: {
   readonly runtime: DaemonRuntime
@@ -1511,6 +1516,7 @@ export const startStationHosting = (options: {
     title: string
     icon?: string
     actions?: StationActionFacts[]
+    actionsFingerprint?: string
     agent?: string
     agentLabel?: string
     agentIcon?: string
@@ -1811,6 +1817,7 @@ export const startStationHosting = (options: {
             title: running.title,
             ...(running.icon === undefined ? {} : { icon: running.icon }),
             actions: stationActionFacts(running),
+            actionsFingerprint: actionSchemasFingerprint(running),
             ...publishedAgentOf(state, running),
             conditions,
             real: true,
@@ -1849,6 +1856,7 @@ export const startStationHosting = (options: {
           title: willRun.title,
           ...(willRun.icon === undefined ? {} : { icon: willRun.icon }),
           actions: stationActionFacts(willRun),
+          actionsFingerprint: actionSchemasFingerprint(willRun),
           ...publishedAgentOf(state, willRun),
           conditions,
           real: true,
@@ -1990,12 +1998,14 @@ export const startStationHosting = (options: {
             )
             const icon = entry.real ? entry.icon : record?.icon
             const actions = entry.real ? entry.actions : record?.actions
+            const actionsFingerprint = entry.real ? entry.actionsFingerprint : record?.actionsFingerprint
             const launchPreview = entry.real ? entry.launchPreview : record?.launchPreview
             return {
               id: entry.id,
               title: entry.real ? entry.title : (record?.title ?? entry.title),
               ...(icon === undefined ? {} : { icon }),
               ...(actions === undefined ? {} : { actions }),
+              ...(actionsFingerprint === undefined ? {} : { actionsFingerprint }),
               ...declaredAgentFieldsOf(entry.real ? entry : record),
               ...(launchPreview === undefined ? {} : { launchPreview }),
               updatedRevision: record?.updatedRevision ?? 0,

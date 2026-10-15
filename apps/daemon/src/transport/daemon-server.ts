@@ -68,7 +68,6 @@ import { watchToolList, type ToolListFeed } from "./tool-list-feed"
 const MAX_STORED_INVOCATIONS = 512
 const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 type WireArm = "socket" | "gateway"
-export const AGENT_TOOLS_REFRESH_MS = 60_000
 const WATCHED_FAILURES = /^(?:sessions\.(?:send|prompt)|board\.comments\.[a-z]+|tools)$/u
 
 export type { PairedPhone } from "./caller"
@@ -660,7 +659,7 @@ export const startDaemonServer = async (options: {
       return createHash("sha256").update(JSON.stringify(answer)).digest("hex")
     }
     return (changed) => watchToolList({
-      readList, inputs: () => inputsOf(identity.sessionId), clock: options.clock, refreshMs: AGENT_TOOLS_REFRESH_MS, changed, report,
+      readList, inputs: () => inputsOf(identity.sessionId), changed, report,
     })
   }
 

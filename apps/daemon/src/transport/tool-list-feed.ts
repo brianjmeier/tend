@@ -1,5 +1,3 @@
-import type { Clock } from "../../../../packages/protocol/src/clock"
-
 export type ToolListFeed = {
   readonly poke: () => void
   readonly stop: () => void
@@ -8,8 +6,6 @@ export type ToolListFeed = {
 export const watchToolList = (io: {
   readonly readList: (signal: AbortSignal) => Promise<string>
   readonly inputs: () => string | undefined
-  readonly clock: Pick<Clock, "setTimeout" | "clearTimeout">
-  readonly refreshMs: number
   readonly changed: () => void
   readonly report: (message: string, error: unknown) => void
 }): ToolListFeed => {
@@ -18,7 +14,6 @@ export const watchToolList = (io: {
   let heldList: string | undefined
   let isReading = false
   let isDirty = false
-  let refresh: unknown
   const read = (): void => {
     if (abort.signal.aborted) return
     if (isReading) {
@@ -42,14 +37,7 @@ export const watchToolList = (io: {
         read()
       })
   }
-  const arm = (): void => {
-    refresh = io.clock.setTimeout(() => {
-      read()
-      arm()
-    }, io.refreshMs)
-  }
   read()
-  arm()
   return {
     poke: () => {
       const inputs = io.inputs()
@@ -57,9 +45,6 @@ export const watchToolList = (io: {
       heldInputs = inputs
       read()
     },
-    stop: () => {
-      abort.abort()
-      io.clock.clearTimeout(refresh)
-    },
+    stop: () => abort.abort(),
   }
 }

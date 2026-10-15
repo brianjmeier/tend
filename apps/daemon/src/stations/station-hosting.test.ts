@@ -470,6 +470,49 @@ const repairSession = (id: string): SessionRecord => ({
   },
 })
 
+const schemaStationSource = (field: string, answer: string) => `
+import { defineStation, local, type Terminal } from "tend"
+const terminal: Terminal = {
+  id: "fake",
+  spawn: () => ({ result: Promise.resolve("t-1"), retire: async () => {} }),
+  alive: async () => true,
+  kill: async () => {},
+  attach: () => ({ argv: ["fake"] }),
+}
+export default defineStation({
+  id: "schemas",
+  title: "Schemas",
+  machine: local({ terminal }),
+  actions: {
+    ask: {
+      title: "Ask",
+      description: "Ask a question",
+      input: { ${field}: { type: "string", optional: true } },
+      async run() { return { answer: ${JSON.stringify(answer)} } },
+    },
+  },
+})
+`
+
+test("a station publishes a fingerprint of its action schemas that moves when a reload changes only an input schema, and stays when only the code behind it changes", async () => {
+  const { host, writer, stationsRoot } = await openWorld()
+  await writeStationDirectory(stationsRoot, "schemas", schemaStationSource("question", "one"))
+  await host.reconcileBeforeServing()
+  await host.tick()
+  const published = () => stationsOf(writer).find((station) => station.id === "schemas")
+  const first = published()!.actionsFingerprint
+  expect(first).toEqual(expect.any(String))
+  await writeStationDirectory(stationsRoot, "schemas", schemaStationSource("question", "two"))
+  await host.tick()
+  await host.reload("schemas")
+  expect(published()!.actionsFingerprint).toBe(first)
+  await writeStationDirectory(stationsRoot, "schemas", schemaStationSource("topic", "two"))
+  await host.tick()
+  await host.reload("schemas")
+  expect(published()!.actions).toEqual([{ name: "ask", title: "Ask", takesInput: false }])
+  expect(published()!.actionsFingerprint).not.toBe(first)
+})
+
 test("a refused transfer graph is isolated at boot and after activation, then recovers", async () => {
   const { host, writer, stationsRoot, sessions } = await openWorld()
   await writeFile(join(stationsRoot, "outside.ts"), "export const value = 1")

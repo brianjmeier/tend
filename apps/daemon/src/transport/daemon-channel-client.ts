@@ -285,6 +285,7 @@ const decodeStation = (value: unknown): WireStation => {
       key !== "boards" &&
       key !== "icon" &&
       key !== "actions" &&
+      key !== "actionsFingerprint" &&
       key !== "agent" &&
       !(STATION_AGENT_FACE_KEYS as readonly string[]).includes(key) &&
       key !== "launchPreview" &&
@@ -324,6 +325,7 @@ const decodeStation = (value: unknown): WireStation => {
       : {}),
     ...(Object.hasOwn(record, "icon") ? { icon: expectString(record.icon) } : {}),
     ...(Object.hasOwn(record, "actions") ? { actions: decodeActions(record.actions) } : {}),
+    ...(Object.hasOwn(record, "actionsFingerprint") ? { actionsFingerprint: expectString(record.actionsFingerprint) } : {}),
     ...decodeDeclaredAgent(record, "station", refuse),
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, "station.launchPreview", refuse) } : {}),
     ...(Object.hasOwn(record, "ownerSessionId") ? { ownerSessionId: expectString(record.ownerSessionId) } : {}),

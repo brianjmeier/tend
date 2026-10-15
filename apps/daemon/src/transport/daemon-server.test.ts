@@ -1,4 +1,5 @@
 import { createSessionFiles, launchedFolderOf, nodeSessionFilesIo } from "../sessions/session-files"
+import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { testIds } from "../test-support/ids"
 const TEST_IDS = testIds(0)
 import { afterAll as removeTemporaryDirectoriesAfterAll } from "bun:test"
@@ -11,7 +12,7 @@ const mkdtemp = async (prefix: string): Promise<string> => {
   return directory
 }
 
-import { AGENT_TOOLS_REFRESH_MS, objectProcedure, type UpdateHolds, type UpdateWaiting } from "./daemon-server"
+import { objectProcedure, type UpdateHolds, type UpdateWaiting } from "./daemon-server"
 import { bootTestHosting, testFingerprinter, testProcedures } from "../test-support/test-daemon"
 import { beforeEach as beforeRuntime, afterEach as afterRuntime } from "bun:test"
 import { createDaemonRuntime, type DaemonRuntime } from "../runtime/daemon-runtime"
@@ -2778,7 +2779,10 @@ test("server stop removes the board subscription and heartbeat on both arms", as
 const agentToolFeedWorld = async () => {
   const token = "0123456789abcdef0123456789abcdef"
   const clock = testClock({ startsAt: 0 })
-  let current = { revision: 7, stations: [{ id: "workers", sessions: [], draw: { note: "one" }, actions: [{ name: "ask" }] }] } as unknown as ReturnType<SnapshotSource["current"]>
+  let current = { revision: 7, stations: [
+    { id: "workers", sessions: [], draw: { note: "one" }, actions: [{ name: "ask" }], actionsFingerprint: "workers-a", frame: null, view: null },
+    { id: "prs", sessions: [], draw: null, actions: [{ name: "refresh" }], actionsFingerprint: "prs-a", frame: null, view: null },
+  ] } as unknown as ReturnType<SnapshotSource["current"]>
   const snapshotListeners = new Set<(snapshot: typeof current) => void>()
   const toolListeners = new Set<() => void>()
   const inputs = new Map([["sess-own", "grants-1"]])
@@ -2792,9 +2796,8 @@ const agentToolFeedWorld = async () => {
     resolveAgent: (presented) => presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
   }, undefined, {
     clock,
-    keepaliveMs: 10 * AGENT_TOOLS_REFRESH_MS,
     subscribeToolChanges(listener) { toolListeners.add(listener); return () => { toolListeners.delete(listener) } },
-    agentToolInputs: (sessionId) => inputs.get(sessionId),
+    agentToolInputs: agentToolInputsOf({ surfaceOf: (sessionId) => inputs.get(sessionId), actionToolsRevision: () => "local", snapshots: source }),
   })
   const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
   const settle = async () => { for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve)) }
@@ -2804,7 +2807,11 @@ const agentToolFeedWorld = async () => {
     opened: changes.lines[2]!.sequence as number,
     reads: () => reads,
     move: (draw: string) => {
-      current = { ...current, revision: current.revision + 1, stations: [{ ...current.stations[0]!, draw: { note: draw } }] } as unknown as typeof current
+      current = { ...current, revision: current.revision + 1, stations: [{ ...current.stations[0]!, draw: { note: draw } }, current.stations[1]!] } as unknown as typeof current
+      for (const listener of snapshotListeners) listener(current)
+    },
+    remoteReloads: (actionsFingerprint: string) => {
+      current = { ...current, revision: current.revision + 1, stations: [current.stations[0]!, { ...current.stations[1]!, actionsFingerprint }] } as unknown as typeof current
       for (const listener of snapshotListeners) listener(current)
     },
     grantsMove: (to: string) => { inputs.set("sess-own", to); for (const listener of toolListeners) listener() },
@@ -2826,19 +2833,15 @@ test("a session's changes feed says changed when its own tool list changes, and 
   await world.changes.cancel()
 })
 
-test("a session's changes feed hears a tool whose input schema changed with nothing on the board to say so, read again on its own clock", async () => {
+test("a reload on another machine that changes only an action's input schema is heard at once, through the station's published action fingerprint", async () => {
   const world = await agentToolFeedWorld()
-  let hasHeard = false
-  const heard = world.changes.read(1).then((lines) => { hasHeard = true; return lines })
+  const heard = world.changes.read(1)
   const readsBefore = world.reads()
   world.move("two")
   await world.settle()
   expect(world.reads()).toBe(readsBefore)
-  await world.clock.advance(AGENT_TOOLS_REFRESH_MS)
-  await world.settle()
-  expect(hasHeard).toBe(false)
   world.toolsBecome([{ name: "sessions.send", input: { type: "object", required: ["id"] } }])
-  await world.clock.advance(AGENT_TOOLS_REFRESH_MS)
+  world.remoteReloads("prs-b")
   expect((await heard)[0]).toMatchObject({ type: "changed", sequence: world.opened + 1 })
   await world.changes.cancel()
 })

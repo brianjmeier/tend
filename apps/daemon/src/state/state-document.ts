@@ -277,6 +277,7 @@ export type StationRecord = {
   defaults?: StationDefaults
   icon?: string
   actions?: StationActionFacts[]
+  actionsFingerprint?: string
   agent?: string
   agentLabel?: string
   agentIcon?: string
@@ -433,6 +434,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
   ...(station.actions === undefined
     ? {}
     : { actions: station.actions.map((action) => ({ ...action })) }),
+  ...(station.actionsFingerprint === undefined ? {} : { actionsFingerprint: station.actionsFingerprint }),
   ...declaredAgentFieldsOf(station),
   ...(station.launchPreview === undefined ? {} : { launchPreview: station.launchPreview }),
   draw: station.draw,
@@ -1341,7 +1343,7 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       "conditions",
       "sessions",
     ],
-    ["updatedRevision", "defaults", "boards", "icon", "actions", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId"],
+    ["updatedRevision", "defaults", "boards", "icon", "actions", "actionsFingerprint", "agent", ...STATION_AGENT_FACE_KEYS, "launchPreview", "ownerSessionId"],
     where,
   )
   if (!Array.isArray(record.conditions)) {
@@ -1365,6 +1367,9 @@ const decodeStation = (value: unknown, where: string): StationRecord => {
       : {}),
     ...(Object.hasOwn(record, "actions")
       ? { actions: decodeStationActions(record.actions, `${where}.actions`) }
+      : {}),
+    ...(Object.hasOwn(record, "actionsFingerprint")
+      ? { actionsFingerprint: expectString(record.actionsFingerprint, `${where}.actionsFingerprint`) }
       : {}),
     ...decodeDeclaredAgent(record, where, refuse),
     ...(Object.hasOwn(record, "launchPreview") ? { launchPreview: decodeLaunchPreview(record.launchPreview, `${where}.launchPreview`, refuse) } : {}),
