@@ -182,6 +182,23 @@ test("a second mint and a read report the same route and leave the key untouched
   } finally { await rm(root, { recursive: true, force: true }) }
 })
 
+test("a key minted under a strict umask is still the owner's private file, so a later read and re-enrollment find it", async () => {
+  const root = await mkdtemp("/tmp/tend-maintenance-endpoint-key-umask-")
+  const state = join(root, "state")
+  await mkdir(state, { mode: 0o700 })
+  const uid = String(process.getuid!())
+  try {
+    await writeMarker(root)
+    const strict = Bun.spawn(["/bin/sh", "-c", 'umask 0377; exec "$0" "$@"', process.execPath, launcher, "--managed-phone-maintenance-v1", "endpoint-key", state, uid, MACHINE, INSTALLATION, "mint"], {
+      stdin: "ignore", stdout: "pipe", stderr: "pipe",
+    })
+    const [code, minted] = await Promise.all([strict.exited, new Response(strict.stdout).text()])
+    expect(code).toBe(0)
+    expect((await lstat(join(state, "machine-endpoint-v2.json"))).mode & 0o777).toBe(0o600)
+    expect((await command("endpoint-key", [state, uid, MACHINE, INSTALLATION, "read"])).stdout).toBe(minted)
+  } finally { await rm(root, { recursive: true, force: true }) }
+})
+
 const preCutoverState = async (): Promise<{ root: string; state: string }> => {
   const root = await mkdtemp("/tmp/tend-maintenance-pre-cutover-")
   await chmod(root, 0o700)

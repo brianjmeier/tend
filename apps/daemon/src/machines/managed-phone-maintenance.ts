@@ -159,6 +159,7 @@ const gatewayPublish = async (args: readonly string[], subtle: SubtleCrypto): Pr
   if (Buffer.byteLength(next) > 1_048_576) refused()
   const stage = `${path}.incoming-${crypto.randomUUID()}`
   const handle = await open(stage, "wx", 0o600)
+  await handle.chmod(0o600)
   const staged = await handle.stat()
   try {
     try { await handle.writeFile(next); await handle.sync() } finally { await handle.close() }
@@ -399,7 +400,7 @@ const endpointKey = async (args: readonly string[], subtle: SubtleCrypto): Promi
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error }
   const key: MachineEndpointKey = { version: 2, machineId, installationId, relayKey: await mintRelayKey(subtle) }
   const handle = await open(incoming, "wx", 0o600)
-  try { await handle.writeFile(encodeMachineEndpointKey(key)); await handle.sync() } finally { await handle.close() }
+  try { await handle.chmod(0o600); await handle.writeFile(encodeMachineEndpointKey(key)); await handle.sync() } finally { await handle.close() }
   await rename(incoming, path)
   const directory = await open(state, "r")
   try { await directory.sync() } finally { await directory.close() }
