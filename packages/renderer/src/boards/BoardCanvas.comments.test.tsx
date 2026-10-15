@@ -15,6 +15,8 @@ import { bridgedPages, type PageLayout } from "../../test-support/page-frames"
 
 afterEach(cleanup)
 
+const targetOf = (input: BoardCommentDraftInput | undefined) => input !== undefined && "target" in input ? input.target : undefined
+
 const NOW = 0
 const ago = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString()
 
@@ -60,7 +62,7 @@ const world = (refuse?: string) => {
   let minted = 0
   const boardComments: TendBoardCommentsClient = {
     mintCommentId: () => `bc-new-${++minted}`,
-    draft: (input) => { calls.drafts.push(input); return answer({ comment: input.comment ?? input.id ?? "bc-new" }) },
+    draft: (input) => { calls.drafts.push(input); return answer({ comment: "comment" in input ? input.comment : input.id }) },
     send: (input) => { calls.sends.push(input); return answer({ sent: ["bc-1"] }) },
     reply: (input) => { calls.replies.push(input); return answer(undefined) },
     resolve: (input) => { calls.resolves.push(input); return answer(undefined) },
@@ -615,7 +617,7 @@ describe("an HTML page on the board (D4)", () => {
     const dialog = view.getByRole("dialog", { name: "New comment" })
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "The whole page." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts.at(-1)?.target).toEqual({ shape: "page", at: { x: 396, y: 100 }, box: { x: 400, y: 0, w: 600, h: 400 } })
+    expect(targetOf(it.calls.drafts.at(-1))).toEqual({ shape: "page", at: { x: 396, y: 100 }, box: { x: 400, y: 0, w: 600, h: 400 } })
   })
 
   test("drawing tools draw over a page: its frame takes no pointer under any of them", async () => {
@@ -658,7 +660,7 @@ describe("an HTML page on the board (D4)", () => {
     const dialog = view.getByRole("dialog", { name: "New comment" })
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Merge these." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts[0]?.target).toEqual({ shape: "page-1", at: { x: 720, y: 10 }, box: { x: 700, y: 0, w: 600, h: 400 } })
+    expect(targetOf(it.calls.drafts[0])).toEqual({ shape: "page-1", at: { x: 720, y: 10 }, box: { x: 700, y: 0, w: 600, h: 400 } })
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
 
     fireEvent.click(view.getByRole("button", { name: "Zoom to 100%" }))
@@ -687,7 +689,7 @@ describe("an HTML page on the board (D4)", () => {
     const dialog = view.getByRole("dialog", { name: "New comment" })
     fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "Below the fold." } })
     fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-    expect(it.calls.drafts[0]?.target).toEqual({ shape: "page", at: { x: 500, y: 600 }, box: { x: 400, y: 0, w: 600, h: 640 } })
+    expect(targetOf(it.calls.drafts[0])).toEqual({ shape: "page", at: { x: 500, y: 600 }, box: { x: 400, y: 0, w: 600, h: 640 } })
     await waitFor(() => expect(view.queryByRole("dialog")).toBeNull())
     act(() => pages.latest().report(120))
     await waitFor(() => expect(object().getAttribute("height")).toBe("120"))
@@ -777,5 +779,5 @@ test("a comment on an anchored drawing keeps the drawing's id and its element's 
   expect(dialog.textContent).toContain("#flow")
   fireEvent.change(within(dialog).getByRole("textbox", { name: "Comment" }), { target: { value: "About this box." } })
   fireEvent.click(within(dialog).getByRole("button", { name: "Add" }))
-  expect(it.calls.drafts[0]?.target).toMatchObject({ shape: "parse", element: { selector: "#flow" } })
+  expect(targetOf(it.calls.drafts[0])).toMatchObject({ shape: "parse", element: { selector: "#flow" } })
 })

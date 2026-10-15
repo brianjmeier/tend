@@ -3777,9 +3777,9 @@ describe("board comments over the wire", () => {
 
   test("the person's stream carries a draft to every device; a session credential's stream never does", async () => {
     const { socketPath, asPerson } = await commentWorld()
-    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "page", at: { x: 10, y: 10 } }, body: "sent words" })
+    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", id: "bc-sent", target: { shape: "page", at: { x: 10, y: 10 } }, body: "sent words" })
     await asPerson("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })
-    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", target: { shape: "page", element: { selector: "#t", text: "Hi" }, at: { x: 20, y: 12 } }, body: "UNSENT WORDS" })
+    await asPerson("board.comments.draft", { session: "sess-plan", board: "review", id: "bc-unsent", target: { shape: "page", element: { selector: "#t", text: "Hi" }, at: { x: 20, y: 12 } }, body: "UNSENT WORDS" })
 
     const person = boardOf(await readStreamLines(await call(socketPath, "/v1/board/stream"), 3))
     expect(person.comments?.map(({ body, state }) => ({ body, state }))).toEqual([
@@ -3797,10 +3797,10 @@ describe("board comments over the wire", () => {
   test("a session credential lists, replies and resolves; drafting, sending and deleting are the person's alone", async () => {
     const { asPerson, asAgent, heard, sessions } = await commentWorld()
     const { comment } = await asPerson("board.comments.draft", {
-      session: "sess-plan", board: "review", target: { shape: "page", at: { x: 10, y: 10 } }, body: "Bigger",
+      session: "sess-plan", board: "review", id: "bc-bigger", target: { shape: "page", at: { x: 10, y: 10 } }, body: "Bigger",
     }) as { comment: string }
     await asPerson("board.comments.draft", {
-      session: "sess-plan", board: "review", target: { shape: "page", at: { x: 30, y: 10 } }, body: "Bolder",
+      session: "sess-plan", board: "review", id: "bc-bolder", target: { shape: "page", at: { x: 30, y: 10 } }, body: "Bolder",
     })
     expect(await asAgent("board.comments.list", {})).toEqual({ owner: { session: "sess-plan" }, boards: {} })
     await asPerson("board.comments.send", { session: "sess-plan", board: "review", to: "sess-plan" })

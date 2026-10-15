@@ -106,12 +106,10 @@ const authorOf = (caller: BoardCaller): BoardCommentAuthor =>
 export const createBoardComments = (options: {
   writer: StateWriter
   instant: () => string
-  mintId: () => string
   mintMessageId: () => string
 }): BoardComments => {
   const { writer } = options
   const instant = options.instant
-  const mintId = options.mintId
   const mintMessageId = options.mintMessageId
 
   const holderIn = (
@@ -176,6 +174,9 @@ export const createBoardComments = (options: {
     if (chosen !== undefined && rewriting !== undefined) {
       speakably("A rewrite names its draft by `comment`; `id` names a new draft.")
     }
+    if (chosen === undefined && rewriting === undefined) {
+      speakably("A new draft carries the id its client chose for it, so a retry finds the draft it already made.")
+    }
     if (chosen !== undefined && !CLIENT_COMMENT_ID.test(chosen)) {
       speakably(`A comment id is letters, digits, _ and -, starting with a letter or digit, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters.`)
     }
@@ -228,10 +229,7 @@ export const createBoardComments = (options: {
           `The board "${boardId}" already holds ${BOARD_MAX_COMMENTS} comments; delete resolved ones before adding another.`,
         )
       }
-      id = chosen ?? mintId()
-      if (standing.some((comment) => comment.id === id)) {
-        speakably(`The comment id "${id}" is already on the board "${boardId}"; try again.`)
-      }
+      id = chosen!
       const box = boardShapeBox(shape)
       const comment: BoardComment = {
         id,

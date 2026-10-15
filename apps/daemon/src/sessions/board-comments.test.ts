@@ -75,12 +75,19 @@ type World = {
   writer: StateWriter
   boards: SessionBoards
   comments: BoardComments
+  daemonComments: BoardComments
   board: (id?: string) => BoardRecord
   mail: (id: string) => readonly { from: unknown; body: string }[]
   tick: () => void
 }
 
 const at = (minute: number) => new Date(Date.UTC(2026, 8, 23, 10, minute, 0))
+
+const clientChosenId = (input: unknown, mintId: () => string): unknown => {
+  const draft = input as Record<string, unknown>
+  const isNew = Object.hasOwn(draft, "target") && !Object.hasOwn(draft, "id") && !Object.hasOwn(draft, "comment")
+  return isNew ? { ...draft, id: mintId() } : input
+}
 
 const openWorld = async (directory?: string): Promise<World> => {
   const fresh = directory === undefined
@@ -90,12 +97,15 @@ const openWorld = async (directory?: string): Promise<World> => {
   let minted = 0
   const mintId = () => `bc-${++minted}`
   const boards = createSessionBoards({ writer, now: () => at(minute), mintId })
-  const comments = createBoardComments({
+  const daemonComments = createBoardComments({
     writer,
     instant: () => at(minute).toISOString(),
-    mintId,
     mintMessageId: () => `msg-${minted}`,
   })
+  const comments: typeof daemonComments = {
+    ...daemonComments,
+    draft: (input, caller, options) => daemonComments.draft(clientChosenId(input, mintId), caller, options),
+  }
   if (fresh) {
     await writer.write((document: StateDocument) => ({
       ...document,
@@ -108,6 +118,7 @@ const openWorld = async (directory?: string): Promise<World> => {
   }
   const find = (id: string) => writer.current().stations.flatMap((station) => station.sessions).find((candidate) => candidate.id === id)
   return {
+    daemonComments,
     directory: home,
     writer,
     boards,
@@ -225,6 +236,7 @@ describe("the person's drafts", () => {
     ])
     expect(await refusal(world.comments.draft({ ...review, comment: "bc-1", target: onTitle, body: "Move" }, person))).toContain("keeps the target")
     expect(await refusal(world.comments.draft({ ...review, body: "Nowhere" }, person))).toContain("needs its target")
+    expect(await refusal(world.daemonComments.draft({ ...review, target: onTitle, body: "No id" }, person))).toContain("id its client chose")
     await world.writer.close()
   })
 

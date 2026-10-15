@@ -7966,7 +7966,7 @@ test("station code never holds the person's draft: not in its props' glance, not
           input: {},
           async run(tend) {
             try {
-              await tend.board.comments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 1, y: 1 } }, body: "mine" })
+              await tend.board.comments.draft({ session: "sess-plan", board: "review", id: "bc-mine", target: { shape: "note", at: { x: 1, y: 1 } }, body: "mine" })
               return { refused: false }
             } catch (error) {
               return { refused: (error as Error).message }
@@ -7988,9 +7988,9 @@ test("station code never holds the person's draft: not in its props' glance, not
   const person = { kind: "user" } as const
   sessions.wireConversations({ deliverMail: async () => {} } as never)
   await sessions.boards.patch({ session: "sess-plan", board: "review", create: true, ops: [{ op: "add", shape: { id: "note", kind: "rect", x: 0, y: 0, w: 100, h: 40 } }] }, person)
-  await sessions.boardComments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" }, person)
+  await sessions.boardComments.draft({ session: "sess-plan", board: "review", id: "bc-sent", target: { shape: "note", at: { x: 5, y: 5 } }, body: "sent words" }, person)
   await sessions.boardComments.send({ session: "sess-plan", board: "review", to: "sess-plan" }, person)
-  await sessions.boardComments.draft({ session: "sess-plan", board: "review", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" }, person)
+  await sessions.boardComments.draft({ session: "sess-plan", board: "review", id: "bc-unsent", target: { shape: "note", at: { x: 9, y: 9 } }, body: "UNSENT WORDS" }, person)
 
   const seen = JSON.stringify(await host.invokeAction("workers", "look", {}))
   expect(seen).toContain("sent words")

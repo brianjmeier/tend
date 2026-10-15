@@ -2991,14 +2991,13 @@ export function visualBoardCommentsPort(): TendBoardCommentsClient {
   return {
   mintCommentId: mintVisualCommentId,
   draft: async (input) => {
-    const id = input.comment ?? input.id ?? mintVisualCommentId()
+    const id = "comment" in input ? input.comment : input.id
     rewriteBoard(input, (board) => {
       const held = board.comments ?? []
-      if (input.comment !== undefined) {
+      if ("comment" in input) {
         return withComments(board, held.map((comment) => (comment.id === input.comment ? { ...comment, body: input.body.trim() } : comment)))
       }
       const target = input.target
-      if (target === undefined) throw new Error("A new draft needs its target: {shape, at}, and an element for a place inside an HTML shape.")
       const shape = board.shapes.find((candidate) => candidate.id === target.shape)
       if (shape === undefined) throw new Error(`The board "${input.board}" holds no shape "${target.shape}".`)
       const box = boxOf(shape)

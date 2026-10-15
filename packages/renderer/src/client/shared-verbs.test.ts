@@ -149,13 +149,13 @@ describe("the person's board comments port", () => {
     })
     const at = { session: "sess-plan", board: "review" }
     const target = { shape: "page", element: { selector: "#title", text: "Hi" }, at: { x: 12, y: 30 } }
-    expect(await ports.boardComments.draft({ ...at, target, body: "Bigger" })).toEqual({ comment: "bc-1" })
+    expect(await ports.boardComments.draft({ ...at, id: "bc-1", target, body: "Bigger" })).toEqual({ comment: "bc-1" })
     expect(await ports.boardComments.send({ ...at, to: "sess-plan" })).toEqual({ sent: ["bc-1"] })
     await ports.boardComments.reply({ ...at, comment: "bc-1", body: "Thanks" })
     await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false })
     await ports.boardComments.delete({ ...at, comment: "bc-1" })
     expect(calls).toEqual([
-      { name: "board.comments.draft", body: { ...at, target, body: "Bigger", invocationId: "inv-1" } },
+      { name: "board.comments.draft", body: { ...at, id: "bc-1", target, body: "Bigger", invocationId: "inv-1" } },
       { name: "board.comments.send", body: { ...at, to: "sess-plan", invocationId: "inv-1" } },
       { name: "board.comments.reply", body: { ...at, comment: "bc-1", body: "Thanks", invocationId: "inv-1" } },
       { name: "board.comments.resolve", body: { ...at, comment: "bc-1", resolved: false, invocationId: "inv-1" } },
@@ -174,7 +174,7 @@ describe("the person's board comments port", () => {
       return { comment: "bc-1" }
     }, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
     const at = { session: "sess-plan", board: "review" }
-    const comment = { ...at, target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
+    const comment = { ...at, id: "bc-1", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
     let isSettled = false
     const first = ports.boardComments.draft(comment).finally(() => { isSettled = true })
     first.catch(() => undefined)
@@ -200,7 +200,7 @@ describe("the person's board comments port", () => {
       if (isRefusing) throw new Error("The board \"review\" holds no shape \"page\".")
       return { comment: "bc-1" }
     }, createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => `inv-${++minted}` }))
-    const comment = { session: "sess-plan", board: "review", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
+    const comment = { session: "sess-plan", board: "review", id: "bc-1", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
     await expect(ports.boardComments.draft(comment)).rejects.toThrow("holds no shape")
     isRefusing = false
     await ports.boardComments.draft(comment)
@@ -210,7 +210,7 @@ describe("the person's board comments port", () => {
   test("refuses an answer it cannot read rather than guessing an id", async () => {
     const ports = wireVerbs(async () => ({ comment: 7, sent: "bc-1" }))
     const at = { session: "sess-plan", board: "review" }
-    await expect(ports.boardComments.draft({ ...at, target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" })).rejects.toThrow(/board\.comments\.draft/)
+    await expect(ports.boardComments.draft({ ...at, id: "bc-1", target: { shape: "a", at: { x: 0, y: 0 } }, body: "x" })).rejects.toThrow(/board\.comments\.draft/)
     await expect(ports.boardComments.send({ ...at, to: "sess-plan" })).rejects.toThrow(/board\.comments\.send/)
   })
 })
