@@ -1228,6 +1228,19 @@ test("a discarded draft leaves no Worker and no session behind", async () => {
   expect((await f.roster.entries()).some((entry) => entry.slot === slot)).toBe(false)
 })
 
+test("inspect, its brief and a Worker's logs only read: the roster stands as it was and no mail is sent", async () => {
+  const f = await fixture()
+  Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })
+  await f.roster.mutate((entries) => ({ entries: [...entries, f.entry("lost", "sess-gone", { mode: "conversation" })], result: undefined }))
+  const before = JSON.stringify(await f.roster.entries())
+  await f.invoke("inspect", {})
+  await f.invoke("inspect", { workerId: "iso" })
+  await f.invoke("inspect", { root: "iso" })
+  await f.invoke("logs", { workerId: "iso" })
+  expect(JSON.stringify(await f.roster.entries())).toBe(before)
+  expect(f.mail).toEqual([])
+})
+
 test("a Worker inspects itself to learn who it reports to; the person cannot inspect a self", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { messages: async () => ({ messages: [], nextRevision: 0 }) })

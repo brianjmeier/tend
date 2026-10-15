@@ -9,7 +9,7 @@ import { createTalkBack } from "./talk-back";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
-import { createWorkerLifecycle, supervisedDescendants } from "./worker-lifecycle";
+import { createWorkerLifecycle, supervisedDescendants, type CleanupFailure } from "./worker-lifecycle";
 import { endLanded, type Descendant, type DescendantEnd } from "./supervised-descendants";
 import { projectWorkers, reconciledEntries, type WorkersProjection } from "./worker-projection";
 import { createWorkerDrafts } from "./worker-drafts";
@@ -153,6 +153,7 @@ export const createWorkerDelegation = ({
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
+		cleanupFailuresSeen = cleanupFailures;
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
 		const failures = [
 			...report("Worker launch failure notifications failed", launchFailures),
@@ -163,6 +164,10 @@ export const createWorkerDelegation = ({
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;
 	};
+
+	let cleanupFailuresSeen: readonly CleanupFailure[] = [];
+	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> =>
+		projectWorkers(await roster.entries(), ctx.sessions, cleanupFailuresSeen);
 
 	let reconcileQueue: Promise<void> = Promise.resolve();
 	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
@@ -207,7 +212,7 @@ export const createWorkerDelegation = ({
 	): Promise<WorkersProjection> =>
 		standing === undefined ? settle(tend, ctx) : Promise.resolve(standing);
 
-	const recovery = createWorkerRecovery({ roster, now, projectionFor, launches });
+	const recovery = createWorkerRecovery({ roster, now, standingProjection, launches });
 	const drafts = createWorkerDrafts({ roster, discardPending: (tend, slot) => discardPending(tend as unknown as WorkerTend, slot) });
 	const retirement = createWorkerRetirement({ roster, now, end, projectionFor, recovery });
 

@@ -85,12 +85,12 @@ const lastChangeOf = (worker: WorkerSummary): string | null => {
 export const createWorkerRecovery = ({
 	roster,
 	now,
-	projectionFor,
+	standingProjection,
 	launches: { admitted, scheduleLaunch },
 }: {
 	roster: WorkerRoster;
 	now: () => string;
-	projectionFor(tend: WorkerTend, ctx: WorkerStation, standing: WorkersProjection | undefined): Promise<WorkersProjection>;
+	standingProjection(ctx: WorkerStation): Promise<WorkersProjection>;
 	launches: Pick<WorkerLaunches, "admitted" | "scheduleLaunch">;
 }) => {
 	const inspect = async (
@@ -99,7 +99,7 @@ export const createWorkerRecovery = ({
 		input: { workerId?: string; slot?: string; sessionId?: string; root?: string } = {},
 		standing?: WorkersProjection,
 	): Promise<{ workers: WorkerSummary[]; ungrouped: string[] }> => {
-		const projection = await projectionFor(tend, ctx, standing);
+		const projection = standing ?? await standingProjection(ctx);
 		const visible = new Set(ctx.sessions.map((session) => session.id));
 		const selected = projection.workers.filter(
 			(worker) =>
@@ -130,7 +130,7 @@ export const createWorkerRecovery = ({
 	};
 
 	const rosterBrief = async (tend: WorkerTend, ctx: WorkerStation, root: string | null): Promise<RosterBrief> => {
-		const projection = await projectionFor(tend, ctx, undefined);
+		const projection = await standingProjection(ctx);
 		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const members = projection.workers.filter((worker) => root === null || worker.root === root);
 		const standing = members.filter((worker) => worker.state !== "archived");
