@@ -444,6 +444,7 @@ test("an endpoint restored after hibernation keeps its pipes and its claim state
   const session = restored.restoreEndpoint(endpoint.socket, route, {
     phase: "claimed",
     nextPipeId: claimed.nextPipeId,
+    heardAt: claimed.heardAt,
   })
   const restoredPipe = restored.restorePipe(phone, route, id)
   if ("refused" in restoredPipe) throw new Error("the restored pipe was refused")
@@ -579,7 +580,7 @@ test("a restored pipe whose id is taken or not yet issued is refused", () => {
   const core = coreFor(clock)
   const route = "c".repeat(26)
   const endpointSocket = fakeSocket()
-  const session = core.restoreEndpoint(endpointSocket, route, { phase: "claimed", nextPipeId: 3 })
+  const session = core.restoreEndpoint(endpointSocket, route, { phase: "claimed", nextPipeId: 3, heardAt: 0 })
 
   const socketA = fakeSocket()
   const free = core.restorePipe(socketA, route, 1)
@@ -819,4 +820,32 @@ describe("what the relay says it is", () => {
     expect(() => stampRelayBuild(full, "x")).toThrow(`${full} is ${full.length} characters, so a relay stamp would carry it past 64`)
     expect(stampRelayBuild(full, undefined)).toBe(full)
   })
+})
+
+test("an endpoint restored after a nap keeps the silence it had before it, so a dead one is swept on the first wake", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const remembered: RememberedFact[] = []
+  const live = factsCore(clock, remembered)
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(live, route, machine)
+  await clock.advance(10_000)
+  await endpoint.session.text(encodeRouteControl({ t: "ping", nonce: 1 }))
+  const heard = lastFactFor(remembered, endpoint.socket)
+  if (heard === undefined || heard.role !== "endpoint" || heard.phase !== "claimed") throw new Error("no claimed fact was remembered")
+  expect(heard.heardAt).toBe(10_000)
+
+  const woken = testClock({ startsAt: 10_000 + ROUTE_PONG_GRACE_MS + 1 })
+  const restored = coreFor(woken)
+  restored.restoreEndpoint(endpoint.socket, route, { phase: "claimed", nextPipeId: heard.nextPipeId, heardAt: heard.heardAt })
+  restored.sweep()
+  expect(endpoint.socket.closes.map((close) => close.code)).toEqual([4408])
+  expect(restored.liveRoutes()).toEqual([])
+
+  const fresh = fakeSocket()
+  const kept = coreFor(testClock({ startsAt: 10_000 + ROUTE_PONG_GRACE_MS - 1 }))
+  kept.restoreEndpoint(fresh, route, { phase: "claimed", nextPipeId: 1, heardAt: 10_000 })
+  kept.sweep()
+  expect(fresh.closes).toEqual([])
+  expect(kept.liveRoutes()).toEqual([route])
 })

@@ -5,7 +5,7 @@ import {
   ROUTE_MALFORMED_CODE,
   ROUTE_PING_INTERVAL_MS,
 } from "../../packages/protocol/src/route-relay-wire"
-import type { Timers } from "../../packages/protocol/src/timers"
+import { AlarmTimers } from "./route-alarm"
 import {
   createRouteRelayCore,
   hostOfRequest,
@@ -28,53 +28,6 @@ type Env = {
 
 type AttachedSocket = WebSocket & { readonly bufferedAmount?: number }
 
-type Scheduled = { readonly at: number; run: () => void }
-
-class AlarmTimers implements Timers {
-  private nextId = 1
-  private readonly scheduled = new Map<number, Scheduled>()
-
-  constructor(
-    private readonly storage: DurableObjectStorage,
-    private readonly now: () => number,
-  ) {}
-
-  setTimeout(callback: () => void, delayMs: number): unknown {
-    const id = this.nextId
-    this.nextId += 1
-    this.scheduled.set(id, { at: this.now() + delayMs, run: callback })
-    this.arm()
-    return id
-  }
-
-  clearTimeout(handle: unknown): void {
-    if (typeof handle === "number") this.scheduled.delete(handle)
-    this.arm()
-  }
-
-  async fire(): Promise<void> {
-    const at = this.now()
-    const due = [...this.scheduled.entries()].filter(([, entry]) => entry.at <= at)
-    for (const [id, entry] of due) {
-      this.scheduled.delete(id)
-      entry.run()
-    }
-    this.arm()
-  }
-
-  private arm(): void {
-    let earliest: number | undefined
-    for (const entry of this.scheduled.values()) {
-      if (earliest === undefined || entry.at < earliest) earliest = entry.at
-    }
-    if (earliest === undefined) {
-      void this.storage.deleteAlarm()
-      return
-    }
-    void this.storage.setAlarm(earliest)
-  }
-}
-
 export class TendRouteDoor extends DurableObject<Env> {
   private readonly core: RouteRelayCore
   private readonly timers: AlarmTimers
@@ -90,7 +43,9 @@ export class TendRouteDoor extends DurableObject<Env> {
       throw new Error("TEND_RELAY_PUBLIC_URL must name this relay's public origin")
     }
     const now = (): number => Date.now()
-    this.timers = new AlarmTimers(ctx.storage, now)
+    this.timers = new AlarmTimers(ctx.storage, now, () => { this.core.sweep() }, (error) => {
+      console.error(`[tend relay] the route's alarm could not be scheduled: ${error instanceof Error ? error.message : String(error)}`)
+    })
     this.core = createRouteRelayCore({
       now,
       timers: this.timers,
@@ -149,7 +104,7 @@ export class TendRouteDoor extends DurableObject<Env> {
     for (const held of endpoints) {
       const state = held.facts.phase === "challenged"
         ? { phase: "challenged" as const, nonce: held.facts.nonce, deadline: held.facts.deadline, host: held.facts.host }
-        : { phase: "claimed" as const, nextPipeId: held.facts.nextPipeId }
+        : { phase: "claimed" as const, nextPipeId: held.facts.nextPipeId, heardAt: held.facts.heardAt }
       this.sessions.set(held.ws, this.core.restoreEndpoint(this.routeSocket(held.ws), held.facts.route, state))
     }
     for (const held of pipes) {
@@ -218,7 +173,7 @@ export class TendRouteDoor extends DurableObject<Env> {
   }
 
   override async alarm(): Promise<void> {
-    await this.timers.fire()
+    await this.timers.alarm()
   }
 
   override webSocketClose(ws: WebSocket): void {

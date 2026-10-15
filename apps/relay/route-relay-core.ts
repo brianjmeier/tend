@@ -61,6 +61,7 @@ export type RouteEndpointFacts =
     readonly route: string
     readonly phase: "claimed"
     readonly nextPipeId: number
+    readonly heardAt: number
   }
 
 export type RoutePipeFacts = { readonly role: "pipe"; readonly route: string; readonly id: number }
@@ -71,7 +72,7 @@ export type RouteSocketFacts = RouteEndpointFacts | RoutePipeFacts | RouteRetire
 
 export type RestoredEndpointState =
   | { readonly phase: "challenged"; readonly nonce: string; readonly deadline: number; readonly host: string }
-  | { readonly phase: "claimed"; readonly nextPipeId: number }
+  | { readonly phase: "claimed"; readonly nextPipeId: number; readonly heardAt: number }
 
 export type RouteRelayCoreOptions = {
   readonly now: () => number
@@ -206,7 +207,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       readonly announce: boolean
       readonly host: string
     }
-    | { readonly phase: "claimed"; readonly nextPipeId: number }
+    | { readonly phase: "claimed"; readonly nextPipeId: number; readonly heardAt: number }
 
   const restoredRequest = (route: string): Request => new Request(`https://route.invalid/r/${route}/endpoint`)
 
@@ -255,9 +256,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       rememberFacts({ role: "endpoint", route, phase: "challenged", nonce: start.nonce, deadline: start.deadline, host: start.host })
       armClaim(Math.max(0, start.deadline - options.now()))
     } else {
-      endpoint = { route, socket, pipes: new Map(), nextPipe: start.nextPipeId, lastHeard: options.now() }
+      endpoint = { route, socket, pipes: new Map(), nextPipe: start.nextPipeId, lastHeard: start.heardAt }
       endpoints.set(route, endpoint)
-      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
+      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
     }
 
     const refuse = (reason: string, code: number) => {
@@ -299,7 +300,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       }
       endpoint = { route, socket, pipes: new Map(), nextPipe: 1, lastHeard: options.now() }
       endpoints.set(route, endpoint)
-      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
+      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
     }
 
     const receiveText = async (message: string): Promise<void> => {
@@ -351,6 +352,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         return
       }
       if (control.t === "ping") {
+        rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: current.nextPipe, heardAt: current.lastHeard })
         try {
           socket.send(encodeRouteControl({ t: "pong", nonce: control.nonce }))
         } catch {
@@ -441,7 +443,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         host: state.host,
       })
     }
-    return buildEndpoint(socket, route, request, { phase: "claimed", nextPipeId: state.nextPipeId })
+    return buildEndpoint(socket, route, request, { phase: "claimed", nextPipeId: state.nextPipeId, heardAt: state.heardAt })
   }
 
   const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id) => {
@@ -464,7 +466,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     endpoint.nextPipe += 1
     endpoint.pipes.set(id, socket)
     options.remember(socket, { role: "pipe", route, id })
-    options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe })
+    options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
     try {
       endpoint.socket.send(encodeRouteControl({ t: "pipe-open", id }))
     } catch {
