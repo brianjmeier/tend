@@ -125,6 +125,7 @@ import type { ConversationStatus, TurnStopper } from "../../../../packages/proto
 import type { StartedBy } from "../machines/memory-admission"
 
 const startedBy = (withinStationId: string | undefined): StartedBy => withinStationId === undefined ? "person" : "automatic"
+const stopperOf = (withinStationId: string | undefined): TurnStopper => withinStationId === undefined ? "person" : "tend"
 
 const LOCAL_MACHINE_ID = "local"
 
@@ -437,7 +438,7 @@ export type ConversationCustody = {
     },
   ): Promise<{ id: string }>
   revive(id: string, options: ProgramAtHand & SessionReviveOptions & { by: StartedBy }): Promise<void>
-  rest(id: string): Promise<void>
+  rest(id: string, by: TurnStopper): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
@@ -466,6 +467,7 @@ export type ConversationCustody = {
   restart(
     id: string,
     program: AgentProgram,
+    by: TurnStopper,
     options?: { guard?: (record: SessionRecord, ownerStationId: string) => void },
   ): Promise<void>
   abort(id: string, by: TurnStopper): Promise<void>
@@ -1667,7 +1669,7 @@ export const createSessionHost = (options: {
     const { program } = programAtHand(found.stationId, found.run.program)
     if (program === undefined) speakably(`The program "${found.run.program}" is not at hand; load its station/adapter to start the conversation over.`)
     await advanceInputRevision(id, withinStationId, clause)
-    await conversationsOr().restart(id, program, {
+    await conversationsOr().restart(id, program, stopperOf(withinStationId), {
       guard: (_record, ownerStationId) => {
         lease?.assertLive()
         requireOwnership(id, ownerStationId, withinStationId, clause)
@@ -1684,7 +1686,7 @@ export const createSessionHost = (options: {
       withinStationId,
       "a station aborts only its own sessions",
     )
-    await conversationsOr().abort(id, withinStationId === undefined ? "person" : "tend")
+    await conversationsOr().abort(id, stopperOf(withinStationId))
   }
 
   const conversationWithdraw = async (
@@ -2831,7 +2833,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       lifecycleOwner === undefined ? () => {} : holdForRemoval(id, reason)
     try {
       if (found.session.run?.kind === "conversation" && found.session.alive) {
-        await conversationsOr().rest(id)
+        await conversationsOr().rest(id, stopperOf(withinStationId))
       }
       const adapter = adapterFor(found.stationId, found.session.terminal)
       const terminalSessionId = found.session.terminalSessionId
@@ -3188,7 +3190,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
     requireOwnedConversation(id, withinStationId, "a station rests only its own sessions")
     lease?.assertLive()
-    await conversationsOr().rest(id)
+    await conversationsOr().rest(id, stopperOf(withinStationId))
   }
 
   const showSession = (id: string, withinStationId?: string, lease?: MutationLease) =>

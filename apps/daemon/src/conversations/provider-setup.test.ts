@@ -145,7 +145,7 @@ for (const [from, to] of RING) {
     await promptSettled(host, id, `hello ${from}`)
     await host.switchProgram(id, shipped[to]())
     await promptSettled(host, id, `hello ${to}`)
-    await host.rest(id)
+    await host.rest(id, "person")
     await host.bootReconcile()
 
     const after = treeOf(homes)

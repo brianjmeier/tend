@@ -224,7 +224,7 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
 export type AgentWait = { readonly until: string | null }
 
 /** Who stopped a turn while it ran: the person, or Tend on anyone else's
- *  behalf (a station, a watchdog, a checker, a rest). */
+ *  behalf (a station, a watchdog, a checker, an idle rest). */
 export type TurnStopper = "person" | "tend"
 
 /** How a conversation's last turn ended: by itself, stopped while it ran and

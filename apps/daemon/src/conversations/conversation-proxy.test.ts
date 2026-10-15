@@ -187,12 +187,12 @@ describe("the conversation stream relay (S10)", () => {
     }
     try {
       await readUntil(() => nextBytes.includes('"type":"snapshot"'))
-      await hosting.host.rest(hosting.sessionId)
+      await hosting.host.rest(hosting.sessionId, "person")
       await hosting.host.revive(hosting.sessionId, { by: "person", then: "continue", program: hosting.program })
       await readUntil(() => nextBytes.includes('"type":"hello","epoch":2'))
       const run = hosting.writer.current().stations.flatMap(station => station.sessions).find(session => session.id === hosting.sessionId)?.run
       if (run?.kind !== "conversation") throw new Error("unreachable")
-      await hosting.host.rest(hosting.sessionId)
+      await hosting.host.rest(hosting.sessionId, "person")
       await hosting.host.deleteArchived(hosting.sessionId, run)
       await readUntil(() => nextBytes.includes('"type":"end"'))
       expect((await nextReader.read()).done).toBe(true)

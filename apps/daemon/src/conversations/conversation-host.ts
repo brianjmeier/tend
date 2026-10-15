@@ -960,7 +960,7 @@ export type ConversationHost = {
     input: ConversationSpawnInput,
   ): Promise<{ id: string }>
   revive(id: string, options: ReviveOptions): Promise<void>
-  rest(id: string): Promise<void>
+  rest(id: string, by: TurnStopper): Promise<void>
   deleteArchived(id: string, source: TranscriptSource): Promise<void>
   prompt(
     id: string,
@@ -993,7 +993,7 @@ export type ConversationHost = {
    *  session with nothing carried, the history kept on screen above a
    *  Started over note. A running turn is stopped first; a resting
    *  conversation stands again. */
-  restart(id: string, program: AgentProgram, options?: { guard?: RelaunchOptions["guard"] }): Promise<void>
+  restart(id: string, program: AgentProgram, by: TurnStopper, options?: { guard?: RelaunchOptions["guard"] }): Promise<void>
   agentInfo(id: string): Promise<ConversationAgentInfoAnswer>
   programs(id: string, programs: readonly AgentProgram[]): Promise<ConversationProgramsAnswer>
   stationPrograms(programs: readonly AgentProgram[], defaultProgram: string): Promise<ConversationProgramsAnswer>
@@ -2367,24 +2367,25 @@ export const createConversationHost = (options: {
     return undefined
   }
 
-  const stopResting = async (id: string, entry: Running, cause: "person" | "idle"): Promise<void> => {
+  const stopResting = async (id: string, entry: Running, cause: TurnStopper | "idle"): Promise<void> => {
+    const isTurnCut = entry.state.status === "running"
     running.delete(id)
     dropHeld(id, "it was put to rest")
     entry.stop = "child"
     entry.stoppedBy = cause === "person" ? "person" : "tend"
     await writeSummary(entry)
     await takeChild(entry)
-    entry.state = withRest(entry.state)
+    entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry, { kind: "ended" }) } : withRest(entry.state)
     broadcast(id, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false, cause === "idle" ? true : undefined)
   }
 
-  const rest = async (id: string): Promise<void> =>
+  const rest = async (id: string, by: TurnStopper): Promise<void> =>
     withGate(id, async () => {
       requireConversation(id)
       const entry = running.get(id)
       if (entry === undefined) return
-      await stopResting(id, entry, "person")
+      await stopResting(id, entry, by)
     })
 
   const isReleasable = (entry: Running): boolean =>
@@ -4020,9 +4021,9 @@ export const createConversationHost = (options: {
     await relaunch(id, program, options)
   }
 
-  const restart = async (id: string, program: AgentProgram, options?: { guard?: RelaunchOptions["guard"] }): Promise<void> => {
+  const restart = async (id: string, program: AgentProgram, by: TurnStopper, options?: { guard?: RelaunchOptions["guard"] }): Promise<void> => {
     const entry = running.get(id)
-    if (entry !== undefined && !isSettledState(entry.state)) await rest(id)
+    if (entry !== undefined && !isSettledState(entry.state)) await rest(id, by)
     await relaunch(id, program, { source: program, restart: true, ...(options?.guard === undefined ? {} : { guard: options.guard }) })
   }
 

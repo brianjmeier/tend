@@ -173,7 +173,7 @@ still different questions asked at different moments.
   read by `lib/lanes/memory.ts`) — how a conversation's last turn ended, on
   its glance: `ended` (by itself), `interrupted` with `by: "person"` (the
   person stopped it from the chat) or `by: "tend"` (anything else: a station,
-  a watchdog, the permission checker, a rest), or `exited` with the program's
+  a watchdog, the permission checker, an idle rest), or `exited` with the program's
   exit code. Core carries no workflow word; the lanes decide from it. A
   worker's report never decides failure: an `ended` turn that moved the
   subject's facts, or a person's `interrupted`, is no failure; a `tend`
