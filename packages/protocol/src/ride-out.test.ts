@@ -7,7 +7,7 @@ import { testClock } from "./test-clock"
 const rideOutOn = () => {
   const clock = testClock({ startsAt: 0 })
   let minted = 0
-  const rideOut = createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` })
+  const rideOut = createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` })
   const drive = async <T>(running: Promise<T>): Promise<T> => {
     let settled = false
     const outcome = running.finally(() => { settled = true })
@@ -64,5 +64,19 @@ describe("an action rides a machine's absence out under one invocation id", () =
     expect(isTransientFailure(failure)).toBe(false)
     expect((failure as Error).message).toBe('The machine "dev-brian" is unreachable.')
     expect(attempts).toBeGreaterThan(5)
+  })
+
+  test("attempts that each hang for minutes count toward the window, so the action fails within it instead of riding out for as long as the machine stalls", async () => {
+    const { clock, drive, rideOut } = rideOutOn()
+    let attempts = 0
+    const pressed = rideOut(async () => {
+      attempts += 1
+      await clock.wait(60_000)
+      throw new TransientFailure('The machine "dev-brian" is unreachable.')
+    })
+    const failure = await drive(pressed).catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(SustainedAway)
+    expect(attempts).toBe(2)
+    expect(clock.now()).toBeLessThan(UNREACHABLE_AFTER_MS + 60_000)
   })
 })

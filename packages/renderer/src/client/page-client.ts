@@ -304,7 +304,7 @@ export const createPageTendClient = (
     return text === "" ? {} : (JSON.parse(text) as unknown)
   }
 
-  const ports = wireVerbs(rpc, createRideOut({ timers, mintInvocationId: options.leaseId }))
+  const ports = wireVerbs(rpc, createRideOut({ clock: { ...timers, now: options.now }, mintInvocationId: options.leaseId }))
 
   const attachmentRequest = async (path: string, body: object, signal?: AbortSignal, renewed = false): Promise<Response> => {
     const epoch = generation

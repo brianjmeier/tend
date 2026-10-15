@@ -39,7 +39,7 @@ export const useArchive = (client: TendClientPort, snapshot: TendBoardSnapshot |
   const request = useRef(0)
   const timers = useTimers()
   const mintId = useMintId()
-  const rideOut = useMemo(() => createRideOut({ timers, mintInvocationId: mintId }), [timers, mintId])
+  const rideOut = useMemo(() => createRideOut({ clock: timers, mintInvocationId: mintId }), [timers, mintId])
   const owners = (snapshot?.stations ?? []).flatMap((station) =>
     station.sessions
       .filter((session) => session.conversation !== undefined)

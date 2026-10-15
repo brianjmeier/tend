@@ -955,7 +955,7 @@ export const createTauriTendClient = (
 
   const ports = wireVerbs((name, body, signal) =>
     callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
-  createRideOut({ timers: options.timers, mintInvocationId: options.mintInvocationId }))
+  createRideOut({ clock: { ...options.timers, now }, mintInvocationId: options.mintInvocationId }))
   return {
     getState: () => state,
     subscribe: (listener) => {

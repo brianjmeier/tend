@@ -128,7 +128,7 @@ export const createPairedInstallationClient = (ports: PairedRootPorts, device: S
       return refreshing
   }
   return createInstallationTendClient({ machines, isolatedViews: ports.isolatedViews,
-    rideOut: createRideOut({ timers: ports.timers, mintInvocationId: ports.leaseId }),
+    rideOut: createRideOut({ clock: { ...ports.timers, now: ports.now }, mintInvocationId: ports.leaseId }),
     mintCommentId: () => `bc-${ports.leaseId()}`,
     onReady: refresh, onHeartbeat: refresh,
   })

@@ -8,7 +8,7 @@ import type { TendStation } from "../../../protocol/src/client"
 import { WORKERS_SETTINGS } from "../../../../examples/stations/brian/stations/workers/settings"
 
 const wireVerbs = (call: ProcedureCall) =>
-  wireVerbsWith(call, createRideOut({ timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv-1" }))
+  wireVerbsWith(call, createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => "inv-1" }))
 
 describe("an action a person takes carries one invocation id and rides a machine's absence out", () => {
   test("a station press refused transiently is pressed again under the same id until the machine answers", async () => {
@@ -19,7 +19,7 @@ describe("an action a person takes carries one invocation id and rides a machine
       calls.push({ name, body })
       if (calls.length < 3) throw new TransientFailure('The machine "dev-brian" is unreachable.')
       return { pressed: true }
-    }, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
+    }, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
     const pressed = ports.pressAction("prs", "refresh", {}, "PRs")
     await clock.whenPending(pending => pending.length > 0)
     await clock.next()
@@ -127,7 +127,7 @@ describe("the person's board comments port", () => {
       calls.push({ name, body: body as Record<string, unknown> })
       if (isAway) throw new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.')
       return { comment: "bc-1" }
-    }, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
+    }, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
     const at = { session: "sess-plan", board: "review" }
     const comment = { ...at, target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
     let isSettled = false
@@ -154,7 +154,7 @@ describe("the person's board comments port", () => {
       calls.push(body as Record<string, unknown>)
       if (isRefusing) throw new Error("The board \"review\" holds no shape \"page\".")
       return { comment: "bc-1" }
-    }, createRideOut({ timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => `inv-${++minted}` }))
+    }, createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => `inv-${++minted}` }))
     const comment = { session: "sess-plan", board: "review", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
     await expect(ports.boardComments.draft(comment)).rejects.toThrow("holds no shape")
     isRefusing = false
@@ -210,7 +210,7 @@ describe("the machine file upload", () => {
         throw new TransientFailure('The machine "dev@host" is unreachable.')
       }
       return answerUpload(name)
-    }, createRideOut({ timers: clock.timers, mintInvocationId: () => "inv-1" }))
+    }, createRideOut({ clock, mintInvocationId: () => "inv-1" }))
     const uploading = ports.machineFiles.upload("dev@host", { name: "notes.txt", mimeType: "text/plain", content: new Blob(["notes"]), note: null })
     await clock.whenPending(pending => pending.length > 0)
     await clock.next()

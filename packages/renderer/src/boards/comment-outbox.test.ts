@@ -137,7 +137,7 @@ test("a comment that failed while its first attempt landed late is shown once, a
     if (isAway) throw new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.')
     return { comment: (body as { id: string }).id }
   }
-  const ports = wireVerbs(call, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
+  const ports = wireVerbs(call, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
   const { outbox } = outboxOver({ ...ports.boardComments, mintCommentId: () => `bc-${++comments}` })
   const key = outbox.add(HOLDER, { ...at, target, body: "Late" }, 3)
   for (let rung = 0; rung < 40 && outbox.shown(HOLDER, []).marks.get("bc-1")?.phase === "going"; rung += 1) {

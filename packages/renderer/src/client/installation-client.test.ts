@@ -5,7 +5,7 @@ import { createInstallationTendClient } from "./installation-client"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { testClock } from "../../../protocol/src/test-clock"
 
-const immediate = createRideOut({ timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
+const immediate = createRideOut({ clock: testClock({ startsAt: 0 }), mintInvocationId: () => "inv" })
 
 const settings = { appearance: "system" as const, stationsDirectory: "stations" }
 const snapshot = (station: string, session = `${station}-session`): TendBoardSnapshot => ({ revision: 1, stations: [{

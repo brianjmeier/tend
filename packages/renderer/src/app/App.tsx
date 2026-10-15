@@ -338,7 +338,7 @@ export function TendApp({
   )
   const reach = useMemo(() => createMachineReach(timers), [timers])
   const mintId = useMintId()
-  const rideOut = useMemo(() => createRideOut({ timers, mintInvocationId: mintId }), [timers, mintId])
+  const rideOut = useMemo(() => createRideOut({ clock: timers, mintInvocationId: mintId }), [timers, mintId])
   const pinnedMachines = state.snapshot?.machinePins
   const machineOf = useMemo(() => machineOfPins(pinnedMachines), [pinnedMachines])
   const reachedStations = useReachedStations(reach, state.snapshot?.stations, machineOf)
