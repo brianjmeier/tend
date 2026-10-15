@@ -132,6 +132,10 @@ export const createWorkerDelegation = ({
 		].map(({ resources, operations }) => ({ resources, operations }));
 	};
 
+	let cleanupFailuresSeen: readonly CleanupFailure[] = [];
+	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> =>
+		projectWorkers(await roster.entries(), ctx.sessions, cleanupFailuresSeen);
+
 	const reconcileOnce = async (
 		tend: WorkerTend,
 		ctx: WorkerStation,
@@ -152,9 +156,8 @@ export const createWorkerDelegation = ({
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
 		const talkBackFailures = await talkBack.pass(tend, sessions, repairedAtStart);
 		const entries = await roster.entries();
-		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
-		cleanupFailuresSeen = cleanupFailures;
-		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
+		cleanupFailuresSeen = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
+		const projection = await standingProjection(ctx);
 		const failures = [
 			...report("Worker launch failure notifications failed", launchFailures),
 			...report("Worker leaving failure notifications failed", leavingFailures),
@@ -164,10 +167,6 @@ export const createWorkerDelegation = ({
 		if (failures.length > 0) throw new Error(failures.join("; "));
 		return projection;
 	};
-
-	let cleanupFailuresSeen: readonly CleanupFailure[] = [];
-	const standingProjection = async (ctx: WorkerStation): Promise<WorkersProjection> =>
-		projectWorkers(await roster.entries(), ctx.sessions, cleanupFailuresSeen);
 
 	let reconcileQueue: Promise<void> = Promise.resolve();
 	const settle = (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {

@@ -1681,16 +1681,13 @@ export const startStationHosting = (options: {
       left.name.localeCompare(right.name),
     )
 
-    const readyToRun = (state: DirectoryState): ReadyVersion | undefined =>
-      sourceReservations.has(state.name) && installingReservedSource !== state.name
-        ? undefined
-        : state === reloadTarget?.state
-        ? reloadTarget.ready
-        : state === restart?.state
-        ? restart.ready
-        : state.activation === undefined
-          ? state.restored ?? state.ready
-          : undefined
+    const readyToRun = (state: DirectoryState): ReadyVersion | undefined => {
+      if (sourceReservations.has(state.name) && installingReservedSource !== state.name) return undefined
+      if (state === reloadTarget?.state) return reloadTarget.ready
+      if (state === restart?.state) return restart.ready
+      if (state.activation === undefined) return state.restored ?? state.ready
+      return undefined
+    }
     const willRunOf = (state: DirectoryState): StationConfig | undefined =>
       readyToRun(state)?.config ?? state.activation?.config
     const isRemote = (state: DirectoryState): boolean => {
@@ -1867,14 +1864,8 @@ export const startStationHosting = (options: {
         continue
       }
 
-      if (
-        ready !== undefined &&
-        (state.activation?.versionFingerprint !== ready.versionFingerprint || state === restart?.state)
-      ) {
-        actions.push({
-          state,
-          ready,
-        })
+      if (ready !== undefined && (state.activation?.versionFingerprint !== ready.versionFingerprint || state === restart?.state)) {
+        actions.push({ state, ready })
       }
       if (!seenIds.has(willRun.id)) {
         seenIds.add(willRun.id)

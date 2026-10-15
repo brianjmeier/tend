@@ -129,7 +129,7 @@ export const createWorkerRecovery = ({
 		return { workers, ungrouped: projection.ungrouped };
 	};
 
-	const rosterBrief = async (tend: WorkerTend, ctx: WorkerStation, root: string | null): Promise<RosterBrief> => {
+	const rosterBrief = async (ctx: WorkerStation, root: string | null): Promise<RosterBrief> => {
 		const projection = await standingProjection(ctx);
 		const sessions = new Map(ctx.sessions.map((session) => [session.id, session]));
 		const members = projection.workers.filter((worker) => root === null || worker.root === root);

@@ -144,10 +144,13 @@ let evaluationCounter = 0
 const bundleOwners = new Map<string, string>()
 
 export const stationOwningFailure = (reason: unknown): string | null => {
-  const stack = reason instanceof Error && typeof reason.stack === "string" ? reason.stack : ""
-  const found = [...bundleOwners].map(([path, stationId]) => ({ at: stack.indexOf(path), stationId })).filter(({ at }) => at >= 0)
-  const [nearest] = found.sort((left, right) => left.at - right.at)
-  return nearest === undefined ? null : nearest.stationId
+  const stack = reason instanceof Error ? reason.stack ?? "" : ""
+  let nearest: { at: number; stationId: string } | null = null
+  for (const [path, stationId] of bundleOwners) {
+    const at = stack.indexOf(path)
+    if (at >= 0 && (nearest === null || at < nearest.at)) nearest = { at, stationId }
+  }
+  return nearest?.stationId ?? null
 }
 
 export const loadStationBundle = async (options: {

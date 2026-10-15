@@ -1182,21 +1182,21 @@ export const createSessionHost = (options: {
   }
 
   const toolsListed = new Set<string>()
-  const toolListingWaiters = new Map<string, () => void>()
+  const toolListingWaiters = new Map<string, (isListed: boolean) => void>()
   const noteToolsListed = (sessionId: string): void => {
     const waiter = toolListingWaiters.get(sessionId)
-    if (waiter === undefined) {
-      toolsListed.add(sessionId)
-      const [oldest] = toolsListed
-      if (toolsListed.size > TOOLS_LISTED_KEPT && oldest !== undefined) toolsListed.delete(oldest)
+    if (waiter !== undefined) {
+      waiter(true)
       return
     }
-    waiter()
+    toolsListed.add(sessionId)
+    const [oldest] = toolsListed
+    if (toolsListed.size > TOOLS_LISTED_KEPT && oldest !== undefined) toolsListed.delete(oldest)
   }
   const whenToolsListed = async (sessionId: string): Promise<void> => {
     if (toolsListed.delete(sessionId)) return
     const listed = Promise.withResolvers<boolean>()
-    toolListingWaiters.set(sessionId, () => listed.resolve(true))
+    toolListingWaiters.set(sessionId, listed.resolve)
     try {
       const isListed = await withDeadline(listed.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => false })
       if (!isListed) report(`[tend] the session "${sessionId}" had not listed its Tend tools after ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds; its first turn starts without waiting longer.`)

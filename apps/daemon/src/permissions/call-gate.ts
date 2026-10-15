@@ -1,4 +1,5 @@
 import { CHECK_PATIENCE_MS, type AgentPermissions, type GatedCall, type PermissionCheck, type PermissionDecider, type PermissionVerdict } from "../../../../packages/tend/src/permissions"
+import { messageOf } from "../../../../packages/protocol/src/errors"
 import { withDeadline } from "../runtime/deadline"
 import type { Clock } from "../runtime/timers"
 
@@ -157,7 +158,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return fresh
   }
 
-  const settleLate = async (call: GatedCall, checker: string, decision: Decision): Promise<void> => {
+  const settleLate = async (call: GatedCall, key: string, checker: string, decision: Decision): Promise<void> => {
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
       await options.tell(checker, call.sessionId, unavailableText(call, decision.reason))
@@ -168,19 +169,18 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       await options.tell(checker, call.sessionId, lateRefusedText(call, decision.reason))
       return
     }
-    passOf(call.sessionId).set(keyOf(call), { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
+    passOf(call.sessionId).set(key, { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
     await options.tell(checker, call.sessionId, lateAllowedText(call, decision.reason))
   }
 
-  const decidingOf = (call: GatedCall, checker: string): Deciding => {
-    const id = `${call.sessionId}\u0000${keyOf(call)}`
+  const decidingOf = (call: GatedCall, key: string, checker: string): Deciding => {
+    const id = `${call.sessionId}\u0000${key}`
     const standing = decidings.get(id)
     if (standing !== undefined) return standing
     const deciding: Deciding = { waiter: null }
     decidings.set(id, deciding)
-    const missed = new Error(PATIENCE_MISSED)
-    withDeadline(() => options.check(checker, call), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: () => { throw missed } })
-      .then(decisionOf, (error: unknown): Decision => ({ kind: "unavailable", reason: clamp(error instanceof Error ? error.message : String(error), MAX_REASON_LENGTH) }))
+    withDeadline(() => options.check(checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
+      .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
         decidings.delete(id)
         const waiter = deciding.waiter
@@ -188,7 +188,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
           waiter(decision)
           return
         }
-        await settleLate(call, checker, decision)
+        await settleLate(call, key, checker, decision)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
@@ -212,18 +212,17 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
 
   const ask = async (call: GatedCall, permissions: AgentPermissions, until: number): Promise<GateAnswer> => {
     const key = keyOf(call)
-    const held = passes.get(call.sessionId)
+    const held = passes.get(call.sessionId) ?? new Map<string, Pass>()
     const now = options.clock.now()
-    const lapsed = [...(held?.entries() ?? [])].filter(([, candidate]) => candidate.until <= now).map(([heldKey]) => heldKey)
-    for (const heldKey of lapsed) held!.delete(heldKey)
-    const pass = held?.get(key)
+    for (const [heldKey, candidate] of held) if (candidate.until <= now) held.delete(heldKey)
+    const pass = held.get(key)
     if (pass !== undefined) {
-      held!.delete(key)
+      held.delete(key)
       record(call, "allowed", pass.reason, pass.by)
       return { verdict: "allowed", reason: pass.reason }
     }
     if (turnOf(call.sessionId).refused.includes(key)) return refuse(call, permissions, REPEATED, "repeat")
-    const decision = await heardWithin(decidingOf(call, permissions.checker), Math.max(0, until - options.clock.now()))
+    const decision = await heardWithin(decidingOf(call, key, permissions.checker), until - options.clock.now())
     if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
     if (!decision.allow) return refuse(call, permissions, decision.reason, "checker")
