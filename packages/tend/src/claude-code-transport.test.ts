@@ -26,7 +26,7 @@ import {
   CLAUDE_SESSION_LINES,
   CLAUDE_TAPE,
 } from "./claude-code-transport.fixtures"
-import { CLAUDE_CODE_MODE, presenceFor, TEND_SKILL_NAME, tendSkillFor } from "./agent-guidance"
+import { CLAUDE_CODE_MODE, DIRECT_CALLS, presenceFor, TEND_SKILL_NAME, tendSkillFor } from "./agent-guidance"
 import { decodeConversationAskRequest } from "../../protocol/src/conversation-wire"
 import { playFakeProgram } from "./test-support/play-fake-program"
 import type { ChildTransport, ConversationAnswer, ConversationEvent } from "./index"
@@ -982,6 +982,12 @@ describe("claudeCode() is a whole program with its transport", () => {
     expect(program.skills?.[TEND_SKILL_NAME]).toBe(tendSkillFor(CLAUDE_CODE_MODE))
   })
 
+  test("a bare launch loads no code mode plugin, so it teaches direct calls", () => {
+    const program = claudeCode({ bare: true })
+    expect(program.files).toEqual({ "tend-claude-code.md": presenceFor(DIRECT_CALLS) })
+    expect(program.skills?.[TEND_SKILL_NAME]).toBe(tendSkillFor(DIRECT_CALLS))
+  })
+
   test("the launch: stream-json both ways, approvals over stdio, the guidance appended, no config override, a fresh session id or the resume", () => {
     const program = claudeCode({ model: "opus", permissionMode: "acceptEdits", effort: "high", args: ["--add-dir", "/src"] })
     const first = program.command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/launch/tend-claude-code.md" }, environment: home })
@@ -1293,6 +1299,18 @@ describe("code mode in a Claude Code session", () => {
     expect(previews.length).toBeLessThan(pieces.length)
     expect(JSON.stringify(written.memo).length).toBeLessThan(64 * 1024)
     expect(fold([stream({ type: "content_block_stop", index: 1 })], written.memo).events).toEqual([{ kind: "delta", delta: { part: 1, op: "close" } }])
+  })
+
+  test("a new message forgets every open part, a half-written input with it", () => {
+    const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
+    const start = stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } })
+    const opened = fold([
+      start,
+      stream({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: {} } }),
+      stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"code": "ret' } }),
+    ])
+    const after = fold([start, stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: 'urn 1"}' } }), stream({ type: "content_block_stop", index: 1 })], opened.memo)
+    expect(after.events.filter(event => event.kind === "delta")).toEqual([])
   })
 
   test("the resting transcript reads a run the same way", () => {

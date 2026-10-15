@@ -397,16 +397,17 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
 }
 
 
-type PartKind = "text" | "thinking" | "tool"
-
-/** A tool call's input as the stream has written it so far. */
-type ToolInputDraft = { readonly callId: string; readonly name: string; readonly json: string }
+/** A part the stream has opened and not yet closed; a tool's carries its
+ *  input as written so far, or null once that outgrows the preview. */
+type OpenPart =
+  | { readonly kind: "text" }
+  | { readonly kind: "thinking" }
+  | { readonly kind: "tool"; readonly callId: string; readonly name: string; readonly json: string | null }
 
 export type ClaudeMemo = {
   readonly status: "idle" | "running"
   readonly busy?: string
-  readonly parts: Readonly<Record<string, PartKind>>
-  readonly inputs: Readonly<Record<string, ToolInputDraft>>
+  readonly parts: Readonly<Record<string, OpenPart>>
   readonly tools: Readonly<Record<string, string>>
   readonly compacted: boolean
   readonly statusLine: string | null
@@ -432,7 +433,6 @@ export type ClaudeMemo = {
 export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   status: "idle",
   parts: {},
-  inputs: {},
   tools: {},
   compacted: false,
   statusLine: null,
@@ -440,7 +440,7 @@ export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   facts: {},
 })
 
-const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) && isRecord(memo.inputs) ? (memo as ClaudeMemo) : memo0)
+const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) && Object.values(memo.parts).every(isRecord) ? (memo as ClaudeMemo) : memo0)
 
 type Fold = { events: ConversationEvent[]; memo: ClaudeMemo; reply?: readonly unknown[] }
 const nothing = (memo: ClaudeMemo): Fold => ({ events: [], memo })
@@ -878,11 +878,12 @@ const contextOf = (usage: Record<string, unknown>): number =>
 
 const inputWritten = (memo: ClaudeMemo, index: number, piece: string): Fold => {
   const key = String(index)
-  const draft = memo.inputs[key]
-  if (draft === undefined || piece === "") return nothing(memo)
-  const json = draft.json + piece
-  if (json.length > PREVIEWED_INPUT_MAX_CHARS) return nothing({ ...memo, inputs: withoutKey(memo.inputs, key) })
-  const next = { ...memo, inputs: { ...memo.inputs, [key]: { ...draft, json } } }
+  const draft = memo.parts[key]
+  if (draft?.kind !== "tool" || draft.json === null || piece === "") return nothing(memo)
+  const written = draft.json + piece
+  const json = written.length > PREVIEWED_INPUT_MAX_CHARS ? null : written
+  const next = { ...memo, parts: { ...memo.parts, [key]: { ...draft, json } } }
+  if (json === null) return nothing(next)
   const input = partialJsonOf(json)
   if (!isRecord(input)) return nothing(next)
   const body = { ...claudeTool(draft.callId, draft.name, input, "running"), inputCompleteness: "preview" as const }
@@ -901,7 +902,6 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
         ...memo,
         status: "running",
         parts: {},
-        inputs: {},
         statusLine: null,
         facts: { ...memo.facts, ...(context > 0 ? { contextTokens: context } : {}), ...(typeof message.model === "string" ? { contextModel: message.model } : {}) },
       }
@@ -916,17 +916,16 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
     case "content_block_start": {
       const block = isRecord(event.content_block) ? event.content_block : undefined
       if (index === undefined || key === undefined || block === undefined) return nothing(memo)
-      const open = (kind: PartKind, body: ConversationPart, opened: Partial<ClaudeMemo> = {}): Fold => ({
+      const open = (part: OpenPart, body: ConversationPart, opened: Partial<ClaudeMemo> = {}): Fold => ({
         events: [{ kind: "delta", delta: { part: index, op: "open", body } }],
-        memo: { ...memo, parts: { ...memo.parts, [key]: kind }, ...opened },
+        memo: { ...memo, parts: { ...memo.parts, [key]: part }, ...opened },
       })
-      if (block.type === "text") return open("text", { kind: "text", text: stringOf(block.text) ?? "" })
-      if (block.type === "thinking") return open("thinking", { kind: "thinking", text: stringOf(block.thinking) ?? "" })
+      if (block.type === "text") return open({ kind: "text" }, { kind: "text", text: stringOf(block.text) ?? "" })
+      if (block.type === "thinking") return open({ kind: "thinking" }, { kind: "thinking", text: stringOf(block.thinking) ?? "" })
       if (block.type === "tool_use" && typeof block.id === "string") {
         const name = stringOf(block.name) ?? "tool"
-        return open("tool", claudeTool(block.id, name, undefined, "running"), {
+        return open({ kind: "tool", callId: block.id, name, json: "" }, claudeTool(block.id, name, undefined, "running"), {
           tools: { ...memo.tools, [block.id]: name },
-          inputs: { ...memo.inputs, [key]: { callId: block.id, name, json: "" } },
         })
       }
       return nothing(memo)
@@ -935,14 +934,14 @@ const decodeStream = (memo: ClaudeMemo, event: Record<string, unknown>): Fold =>
       const delta = isRecord(event.delta) ? event.delta : undefined
       if (index === undefined || key === undefined || delta === undefined) return nothing(memo)
       if (delta.type === "input_json_delta") return inputWritten(memo, index, stringOf(delta.partial_json) ?? "")
-      const kind = memo.parts[key]
+      const kind = memo.parts[key]?.kind
       const text = delta.type === "text_delta" ? stringOf(delta.text) : delta.type === "thinking_delta" ? stringOf(delta.thinking) : undefined
       if (text === undefined || text === "" || kind === undefined || kind === "tool") return nothing(memo)
       return { events: [{ kind: "delta", delta: { part: index, op: "append", text } }], memo }
     }
     case "content_block_stop":
       if (index === undefined || key === undefined || memo.parts[key] === undefined) return nothing(memo)
-      return { events: [{ kind: "delta", delta: { part: index, op: "close" } }], memo: { ...memo, parts: withoutKey(memo.parts, key), inputs: withoutKey(memo.inputs, key) } }
+      return { events: [{ kind: "delta", delta: { part: index, op: "close" } }], memo: { ...memo, parts: withoutKey(memo.parts, key) } }
     case "message_delta": {
       const usage = isRecord(event.usage) ? event.usage : {}
       const context = contextOf(usage)
@@ -968,7 +967,7 @@ const decodeAssistant = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold
   const parts = agentPartsOf(message.content)
   const tools = blocks.reduce<Record<string, string>>((named, block) =>
     block.type === "tool_use" && typeof block.id === "string" ? { ...named, [block.id]: stringOf(block.name) ?? "tool" } : named, { ...next.tools })
-  next = { ...next, tools, ...(blocks.length > 0 ? { parts: {}, inputs: {} } : {}) }
+  next = { ...next, tools, ...(blocks.length > 0 ? { parts: {} } : {}) }
   if (parts.length > 0) {
     events.push({ kind: "item", item: { role: "agent", parts, ...at(frame), detail: message }, ...cursorOf(frame) })
   }
@@ -1015,7 +1014,6 @@ const decodeResult = (memo: ClaudeMemo, frame: Record<string, unknown>): Fold =>
     status: "idle",
     busy: undefined,
     parts: {},
-    inputs: {},
     facts: { ...memo.facts, windows, ...(cost === undefined ? {} : { cost }) },
   }
   const events: ConversationEvent[] = []

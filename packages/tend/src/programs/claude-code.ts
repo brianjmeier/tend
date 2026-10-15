@@ -1,7 +1,7 @@
 import { isAbsolute } from "node:path"
 import type { AgentProgram, AgentWear, ProgramEffort } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
-import { CLAUDE_CODE_MODE, presenceFor, tendSkillFor } from "../agent-guidance"
+import { CLAUDE_CODE_MODE, DIRECT_CALLS, presenceFor, tendSkillFor } from "../agent-guidance"
 import { claudeCodeMcpConfig } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { skillsOf } from "./instructions"
@@ -48,7 +48,8 @@ const NO_WEAR: AgentWear = Object.freeze({})
  *   load is named in the program's report, and the session starts without it.
  * - `bare`: `--bare` — no hooks, no CLAUDE.md discovery, no keychain: the
  *   program then authenticates strictly through `ANTHROPIC_API_KEY`
- *   (verified: a subscription login is not read). Default false.
+ *   (verified: a subscription login is not read). No plugin loads either,
+ *   so Tend's skill teaches calling each tool directly. Default false.
  * - `guidance`: `{ source }` adds an authored skill beside Tend's required
  *   skill; `false` leaves only Tend's skill.
  *
@@ -90,9 +91,10 @@ export const claudeCode = (options?: {
   const pluginArgs = plugins.flatMap(plugin => ["--plugin-dir", plugin])
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
-  const skills = Object.freeze(skillsOf("claudeCode", options?.guidance, tendSkillFor(CLAUDE_CODE_MODE)))
+  const dialect = bare ? DIRECT_CALLS : CLAUDE_CODE_MODE
+  const skills = Object.freeze(skillsOf("claudeCode", options?.guidance, tendSkillFor(dialect)))
   const modeArgs = permissionMode === undefined ? [] : ["--permission-mode", permissionMode]
-  const files = Object.freeze({ "tend-claude-code.md": presenceFor(CLAUDE_CODE_MODE) })
+  const files = Object.freeze({ "tend-claude-code.md": presenceFor(dialect) })
   return Object.freeze({
     id: "claude-code",
     label: "Claude Code",
