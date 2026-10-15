@@ -89,7 +89,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolInputs" | "agentBridgeClosed" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "clock" | "randomId" | "listen" | "updates" | "report"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "views" | "gatewayViews" | "subscribeToolChanges" | "agentToolInputs" | "agentBridgeClosed" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "clock" | "randomId" | "listen" | "updates" | "report"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -616,6 +616,16 @@ describe("/v1/board/stream", () => {
       snapshot: { revision: 8 },
     })
     await Promise.all([desktopOpening.cancel(), phoneOpening.cancel()])
+  })
+
+  test("the phone arm serves only this machine's own view bundles; a peer's bundle reaches the desktop alone", async () => {
+    const own = { get: (stationId: string, fingerprint: string) => stationId === "tunnels" && fingerprint === "abc" ? "own source" : undefined }
+    const all = { get: (stationId: string, fingerprint: string) => own.get(stationId, fingerprint) ?? (stationId === "workers" && fingerprint === "abc" ? "peer source" : undefined) }
+    const { server, socketPath } = await startTestDaemon({}, undefined, {}, undefined, { views: all, gatewayViews: own })
+    const phone = (path: string) => server.arm.wire(new Request(`http://tend.local${path}`), path, { deviceId: "phone-1", name: "Brian's phone" })
+    expect(await (await call(socketPath, "/v1/views/workers/abc")).text()).toBe("peer source")
+    expect(await (await phone("/v1/views/tunnels/abc")).text()).toBe("own source")
+    expect((await phone("/v1/views/workers/abc")).status).toBe(404)
   })
 
   test("omitting a phone projection keeps both arms on the same live source", async () => {

@@ -858,6 +858,10 @@ const boot = bootDaemonWithRollback({
           )
         },
       },
+      gatewayViews: {
+        get: (stationId, fingerprint) =>
+          mergedSnapshots?.stationIsAmbiguous(stationId) ? undefined : hosting.views.get(stationId, fingerprint),
+      },
       conversations,
       updates,
       ...(mergedSnapshots !== undefined && remoteStations !== undefined

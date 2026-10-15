@@ -262,6 +262,7 @@ export const startDaemonServer = async (options: {
   listen?: DaemonListen
   attachmentBackend: AttachmentBackend
   views?: ViewStore
+  gatewayViews?: ViewStore
   resolveProcedure?: (name: string) => Procedure | undefined
   conversations?: {
     subscribe(
@@ -1523,7 +1524,7 @@ export const startDaemonServer = async (options: {
       if (pathname === "/v1/health") return healthResponse(arm)
       const viewMatch = pathname.match(stationViewRoutePattern)
       if (viewMatch !== null) {
-        const source = options.views?.get(viewMatch[1]!, viewMatch[2]!)
+        const source = (arm === "gateway" ? options.gatewayViews : options.views)?.get(viewMatch[1]!, viewMatch[2]!)
         if (source === undefined) return new Response(null, { status: 404 })
         return new Response(source, {
           headers: {
