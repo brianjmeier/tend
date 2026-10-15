@@ -2,7 +2,7 @@
 use std::collections::HashMap;
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -18,6 +18,8 @@ use tokio_tungstenite::tungstenite::{protocol::CloseFrame, Message};
 
 use crate::connection::seal::{decode_plain, encode_control, PhoneHello, Plain, SealBroken};
 use crate::connection::state::{ConnectionState, FailureReason, HeartbeatPolicy};
+
+pub const PIPE_ACK_BYTES: usize = 64 * 1024;
 
 /// How long one request waits for the home's response head before the
 /// line answers for it — `RELAY_HEAD_DEADLINE_MS` on the relay, so a phone
@@ -207,6 +209,8 @@ struct LineShared {
     unanswered_pings: AtomicU32,
     pong_seen: AtomicBool,
     timed_out: AtomicBool,
+    unacknowledged: AtomicUsize,
+    acknowledge: tokio::sync::Notify,
     policy: HeartbeatPolicy,
     deadlines: LineDeadlines,
 }
@@ -221,8 +225,16 @@ impl LineShared {
             unanswered_pings: AtomicU32::new(0),
             pong_seen: AtomicBool::new(false),
             timed_out: AtomicBool::new(false),
+            unacknowledged: AtomicUsize::new(0),
+            acknowledge: tokio::sync::Notify::new(),
             policy,
             deadlines,
+        }
+    }
+
+    fn read(&self, bytes: usize) {
+        if self.unacknowledged.fetch_add(bytes, Ordering::SeqCst) + bytes >= PIPE_ACK_BYTES {
+            self.acknowledge.notify_one();
         }
     }
 
@@ -358,6 +370,12 @@ impl SealedLine {
                                 break;
                             }
                         }
+                        _ = shared.acknowledge.notified() => {
+                            let bytes = shared.unacknowledged.swap(0, Ordering::SeqCst);
+                            if bytes > 0 && sink.send(Message::Text(format!("{{\"t\":\"ack\",\"bytes\":{bytes}}}").into())).await.is_err() {
+                                break;
+                            }
+                        }
                         _ = ticker.tick() => {
                             if shared.heartbeat_dead() {
                                 shared.ended(4408, format!(
@@ -387,6 +405,7 @@ impl SealedLine {
                 while let Some(next) = stream.next().await {
                     match next {
                         Ok(Message::Binary(bytes)) => {
+                            shared.read(bytes.len());
                             let plain = match opener.open(&bytes) {
                                 Ok(plain) => plain,
                                 Err(broken) => {
@@ -787,6 +806,48 @@ mod tests {
         assert_eq!(head_deadline_for("GET", "/v1/rpc/machines.upload.append", 16 * 1024 * 1024), Duration::from_secs(30));
         assert_eq!(LineDeadlines::DEFAULT.body_idle, Duration::from_secs(300));
         assert_eq!(LineDeadlines::DEFAULT.handshake, Duration::from_secs(10));
+    }
+
+    #[tokio::test]
+    async fn a_line_acknowledges_what_it_reads_so_the_relay_can_count_its_backlog() {
+        use crate::connection::seal::HomeSeal;
+        let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let home = HomeSeal::new();
+        let fingerprint = home.fingerprint();
+        let served = tokio::spawn(async move {
+            let (tcp, _) = listener.accept().await.unwrap();
+            let mut socket = tokio_tungstenite::accept_async(tcp).await.unwrap();
+            let Some(Ok(Message::Binary(hello))) = socket.next().await else { panic!("no hello") };
+            let (welcome, mut sealer, _) = home.welcome(&hello).unwrap();
+            socket.send(Message::Binary(Bytes::from(welcome))).await.unwrap();
+            let mut sent = 0usize;
+            while sent < PIPE_ACK_BYTES {
+                let mut chunk = vec![1u8, 0, 0, 0, 9];
+                chunk.extend(std::iter::repeat_n(7u8, 16 * 1024));
+                let sealed = sealer.seal(&chunk).unwrap();
+                sent += sealed.len();
+                socket.send(Message::Binary(Bytes::from(sealed))).await.unwrap();
+            }
+            loop {
+                match socket.next().await {
+                    Some(Ok(Message::Text(text))) => return (sent, text.to_string()),
+                    Some(Ok(_)) => continue,
+                    other => panic!("the line ended without acknowledging: {other:?}"),
+                }
+            }
+        });
+        let line = SealedLine::connect(&format!("ws://{address}/pipe"), &fingerprint).await.unwrap();
+        let (sent, ack) = tokio::time::timeout(Duration::from_secs(5), served).await.unwrap().unwrap();
+        assert_eq!(ack, format!("{{\"t\":\"ack\",\"bytes\":{sent}}}"));
+        line.close();
+    }
+
+    #[test]
+    fn the_acknowledgement_step_is_the_relay_wire_s() {
+        let wire = include_str!("../../../../packages/protocol/src/route-relay-wire.ts");
+        assert!(wire.contains("export const ROUTE_PIPE_ACK_BYTES = 64 * 1024\n"));
+        assert_eq!(PIPE_ACK_BYTES, 64 * 1024);
     }
 
     #[test]

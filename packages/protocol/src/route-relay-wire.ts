@@ -1,4 +1,5 @@
 import { hasExactKeys, isRecord } from "./wire-vocabulary"
+import { REQUEST_FRAME_BOUND } from "./request-limits"
 
 export const ROUTE_ID_PATTERN = /^[a-z2-7]{26}$/
 export const ROUTE_NONCE_PATTERN = /^[A-Za-z0-9_-]{43}$/
@@ -11,7 +12,8 @@ export const ROUTE_ENDPOINT_AWAY_CODE = 4502
 export const ROUTE_PIPES_FULL_CODE = 4429
 export const ROUTE_PIPE_BACKLOG_CODE = 4413
 export const ROUTE_PIPES_PER_ROUTE = 32
-export const ROUTE_PIPE_BUFFER_BOUND = 4 * 1024 * 1024
+export const ROUTE_PIPE_BACKLOG_BOUND = 2 * REQUEST_FRAME_BOUND
+export const ROUTE_PIPE_ACK_BYTES = 64 * 1024
 export const ROUTE_PING_INTERVAL_MS = 30_000
 export const ROUTE_PONG_GRACE_MS = 60_000
 export const ROUTE_CONTROL_FRAME_BOUND = 64 * 1024
@@ -59,6 +61,7 @@ export type RouteControl =
   | { t: "pong"; nonce: number }
   | { t: "pipe-open"; id: number }
   | { t: "pipe-close"; id: number; code: number; reason: string }
+  | { t: "pipe-ack"; id: number; bytes: number }
   | { t: "refused"; reason: string }
 
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
@@ -113,6 +116,8 @@ const isSafeInteger = (value: unknown): value is number => typeof value === "num
 
 const isPipeId = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0 && value < PIPE_ID_LIMIT
+
+const isAckBytes = (value: unknown): value is number => isSafeInteger(value) && value > 0 && value <= ROUTE_PIPE_BACKLOG_BOUND
 
 const isCloseCode = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 1000 && value <= 4999
@@ -265,6 +270,11 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
       if (!isCloseCode(control.code)) return undefined
       if (!isBoundedString(control.reason)) return undefined
       return { t: "pipe-close", id: control.id, code: control.code, reason: control.reason }
+    case "pipe-ack":
+      if (!hasExactKeys(control, ["t", "id", "bytes"])) return undefined
+      if (!isPipeId(control.id)) return undefined
+      if (!isAckBytes(control.bytes)) return undefined
+      return { t: "pipe-ack", id: control.id, bytes: control.bytes }
     case "refused":
       if (!hasExactKeys(control, ["t", "reason"])) return undefined
       if (!isBoundedString(control.reason)) return undefined
@@ -272,4 +282,18 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
     default:
       return undefined
   }
+}
+
+export const encodePipeAck = (bytes: number): string => JSON.stringify({ t: "ack", bytes })
+
+export const parsePipeAck = (text: string): number | undefined => {
+  if (text.length > ROUTE_CONTROL_FRAME_BOUND) return undefined
+  let value: unknown
+  try {
+    value = JSON.parse(text)
+  } catch {
+    return undefined
+  }
+  if (!isRecord(value) || !hasExactKeys(value, ["t", "bytes"]) || value.t !== "ack" || !isAckBytes(value.bytes)) return undefined
+  return value.bytes
 }

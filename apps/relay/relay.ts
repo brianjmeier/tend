@@ -1,5 +1,5 @@
 import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
-import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
+import { ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createRouteRelayCore,
@@ -63,7 +63,6 @@ export const startRelay = (options: RelayOptions): Relay => {
     close: (code, reason) => {
       ws.close(code, reason)
     },
-    buffered: () => ws.getBufferedAmount(),
     ping: () => {
       ws.ping()
     },
@@ -114,7 +113,7 @@ export const startRelay = (options: RelayOptions): Relay => {
       message(ws, message) {
         const data = ws.data
         if (data.kind === "route-pipe") {
-          if (typeof message === "string") ws.close(ROUTE_MALFORMED_CODE, "a route pipe carries bytes")
+          if (typeof message === "string") data.session?.text(message)
           else data.session?.bytes(new Uint8Array(message))
           return
         }

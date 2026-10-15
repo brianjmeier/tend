@@ -2,7 +2,6 @@ import { DurableObject } from "cloudflare:workers"
 
 import {
   parseRoutePath,
-  ROUTE_MALFORMED_CODE,
   ROUTE_PING_INTERVAL_MS,
 } from "../../packages/protocol/src/route-relay-wire"
 import { AlarmTimers } from "./route-alarm"
@@ -25,8 +24,6 @@ type Env = {
   TEND_RELAY_PUBLIC_URL?: string
   TEND_RELAY_BUILD?: string
 }
-
-type AttachedSocket = WebSocket & { readonly bufferedAmount?: number }
 
 export class TendRouteDoor extends DurableObject<Env> {
   private readonly core: RouteRelayCore
@@ -80,10 +77,6 @@ export class TendRouteDoor extends DurableObject<Env> {
       },
       close: (code, reason) => {
         ws.close(code, reason)
-      },
-      buffered: () => {
-        const amount = (ws as AttachedSocket).bufferedAmount
-        return typeof amount === "number" ? amount : 0
       },
     }
     this.raws.set(socket, ws)
@@ -156,11 +149,8 @@ export class TendRouteDoor extends DurableObject<Env> {
   override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
     const pipe = this.pipes.get(ws)
     if (pipe !== undefined) {
-      if (typeof message === "string") {
-        ws.close(ROUTE_MALFORMED_CODE, "a route pipe carries bytes")
-        return
-      }
-      pipe.bytes(new Uint8Array(message))
+      if (typeof message === "string") pipe.text(message)
+      else pipe.bytes(new Uint8Array(message))
       return
     }
     const session = this.sessions.get(ws)

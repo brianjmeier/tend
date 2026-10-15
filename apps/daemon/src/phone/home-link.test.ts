@@ -5,8 +5,9 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import type { Timers } from "../runtime/timers"
 import { startRelay, type Relay } from "../../../relay/relay"
-import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf } from "./relay-link"
-import { mintRelayKey, ROUTE_MALFORMED_CODE, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
+import { RELAY_LINK_HELLO_DEADLINE_MS, relayFactsOf, type SealedPipeFactory } from "./relay-link"
+import { encodeChunk } from "../../../../packages/protocol/src/frames"
+import { mintRelayKey, ROUTE_MALFORMED_CODE, ROUTE_PIPE_ACK_BYTES, ROUTE_PIPE_BACKLOG_BOUND, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { openSealedLine, LineClosed, type SealSocket } from "./seal-client"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { SEAL_REFUSED_CODE } from "./sealed-door"
@@ -183,6 +184,46 @@ describe("the home link", () => {
     expect(hello(31)).toEqual({ doors: ["pipe"] })
   })
 
+  test("a pipe's answer counts as held until the phone acknowledges it through the relay, and the home acknowledges what it reads", async () => {
+    const { key, route } = await mintedKey()
+    const fake = routeRelaySocket({ base: `/r/${route}`, doors: ["pipe"] })
+    const received: number[] = []
+    let carrier: Parameters<SealedPipeFactory>[0] | undefined
+    const link = createHomeLink({ subtle: crypto.subtle, now: testClock({ startsAt: 0 }).now,
+      scope: fixtureScope(),
+      relayUrl: "wss://relay.test",
+      key,
+      route,
+      timers: testClock({ startsAt: 0 }).timers,
+      dial: () => fake.socket,
+      answer: async () => new Response("unused"),
+      openSealedPipe: (given) => {
+        carrier = given
+        return { receive: (bytes) => { received.push(bytes.byteLength) }, close: async () => {}, sealed: true }
+      },
+    })
+    running.push(link)
+    link.connect()
+    fake.emit("open")
+    fake.challenge()
+    await until(() => link.status().state === "connected")
+    fake.emit("message", { data: JSON.stringify({ t: "pipe-open", id: 1 }) })
+    if (carrier === undefined) throw new Error("the pipe was not opened")
+    const opened = carrier
+
+    expect(opened.send(new Uint8Array(1_000))).toBe(true)
+    expect(opened.buffered()).toBe(1_000)
+    fake.emit("message", { data: JSON.stringify({ t: "pipe-ack", id: 1, bytes: 600 }) })
+    expect(opened.buffered()).toBe(400)
+
+    fake.emit("message", { data: encodeChunk(1, new Uint8Array(ROUTE_PIPE_ACK_BYTES - 1)).buffer })
+    expect(fake.sent.filter((frame) => typeof frame === "string" && frame.includes("pipe-ack"))).toEqual([])
+    fake.emit("message", { data: encodeChunk(1, new Uint8Array(1)).buffer })
+    expect(received).toEqual([ROUTE_PIPE_ACK_BYTES - 1, 1])
+    expect(fake.sent.filter((frame) => typeof frame === "string" && frame.includes("pipe-ack")).map((frame) => JSON.parse(frame as string)))
+      .toEqual([{ t: "pipe-ack", id: 1, bytes: ROUTE_PIPE_ACK_BYTES }])
+  })
+
   test("a challenge whose nonce is not the relay's shape is never signed", async () => {
     const clock = manualTimers()
     const { key, route } = await mintedKey()
@@ -259,6 +300,29 @@ describe("the home link", () => {
       "sealed answer",
     )
     expect(seen).toEqual(["sealed request"])
+    line.close()
+    await line.closed
+  })
+
+  test("a phone line acknowledges what it reads, so an answer larger than the relay's backlog bound arrives whole", async () => {
+    const relay = relayOn()
+    const sealKey = await mintSealKey(crypto.subtle)
+    const { key, route } = await mintedKey()
+    const size = ROUTE_PIPE_BACKLOG_BOUND + 8 * 1024 * 1024
+    const link = createHomeLink({ subtle: crypto.subtle, timers: realClock, now: realClock.now,
+      scope: fixtureScope(),
+      relayUrl: `ws://127.0.0.1:${relay.port}`,
+      key,
+      route,
+      sealKey,
+      answer: async () => new Response(new Uint8Array(size)),
+    })
+    running.push(link)
+    link.connect()
+    await until(() => link.status().state === "connected")
+    const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket
+    const line = await openSealedLine({ timers: realClock, socket, fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk) })
+    expect((await (await line.fetch("/v1/large")).arrayBuffer()).byteLength).toBe(size)
     line.close()
     await line.closed
   })

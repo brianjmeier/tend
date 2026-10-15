@@ -2,13 +2,14 @@
 import { encodeBase64, parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 
 import { encodePlainControl, phoneHello, readSealed, type Seal } from "./seal"
+import { encodePipeAck, ROUTE_PIPE_ACK_BYTES } from "../../../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../runtime/timers"
 
 export const SEAL_HANDSHAKE_TIMEOUT_MS = 10_000
 
 export type SealSocket = {
   binaryType: string
-  send(data: Uint8Array): void
+  send(data: string | Uint8Array): void
   close(code?: number, reason?: string): void
   addEventListener(type: "open", listener: () => void): void
   addEventListener(type: "close", listener: (event: { code: number; reason: string }) => void): void
@@ -210,13 +211,21 @@ export const openSealedLine = async (options: {
     }
   }
 
+  let unacknowledged = 0
+  const acknowledge = (bytes: number) => {
+    unacknowledged += bytes
+    if (ended !== undefined || unacknowledged < ROUTE_PIPE_ACK_BYTES) return
+    socket.send(encodePipeAck(unacknowledged))
+    unacknowledged = 0
+  }
+
   socket.addEventListener("message", (event) => {
     const bytes = bytesOf(event.data)
     if (bytes === undefined) {
       hangUp(4400, "a pipe carries bytes")
       return
     }
-    receiving = receiving.then(() => open(bytes)).catch(() => {})
+    receiving = receiving.then(() => open(bytes)).then(() => acknowledge(bytes.byteLength)).catch(() => {})
   })
 
   const hello = await phoneHello(subtle, options.fingerprint)

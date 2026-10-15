@@ -16,7 +16,8 @@ import {
   ROUTE_MALFORMED_CODE,
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
-  ROUTE_PIPE_BUFFER_BOUND,
+  ROUTE_PIPE_BACKLOG_BOUND,
+  encodePipeAck,
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
@@ -43,7 +44,6 @@ type Core = ReturnType<typeof createRouteRelayCore>
 type FakeSocket = RouteSocket & {
   readonly sent: Array<string | Uint8Array>
   readonly closes: Array<{ code: number; reason: string }>
-  bufferedAmount: number
   pinged(): number
 }
 
@@ -54,7 +54,6 @@ const fakeSocket = (): FakeSocket => {
   const socket: FakeSocket = {
     sent,
     closes,
-    bufferedAmount: 0,
     pinged: () => pings,
     send: (data) => {
       sent.push(data)
@@ -62,7 +61,6 @@ const fakeSocket = (): FakeSocket => {
     close: (code, reason) => {
       closes.push({ code, reason })
     },
-    buffered: () => socket.bufferedAmount,
     ping: () => {
       pings += 1
     },
@@ -411,17 +409,66 @@ test("pipes are bounded", async () => {
   const overflow = core.pipeOpened(fakeSocket(), route)
   expect("refused" in overflow).toBe(true)
   if ("refused" in overflow) expect(overflow.refused).toBe(ROUTE_PIPES_FULL_CODE)
+})
 
-  const other = await mintRelayKey(subtle)
-  const otherRoute = await routeOfKey(other)
-  const otherEnd = await openEndpoint(core, otherRoute, other)
+const MIB = 1024 * 1024
+const piecesOf = (total: number): Uint8Array[] => {
+  const pieces: Uint8Array[] = []
+  for (let left = total; left > 0; left -= MIB) pieces.push(new Uint8Array(Math.min(MIB, left)))
+  return pieces
+}
+
+test("a pipe's backlog toward the phone is counted by the relay, and the phone's acknowledgements make room and reach the endpoint", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
   const phone = fakeSocket()
-  phone.bufferedAmount = ROUTE_PIPE_BUFFER_BOUND + 1
-  const pipe = core.pipeOpened(phone, otherRoute)
-  if ("refused" in pipe) throw new Error("the backlog pipe was refused")
-  const id = lastPipeOpenId(otherEnd.socket)
-  otherEnd.session.bytes(encodeChunk(id, new Uint8Array([5, 6])))
+  const pipe = core.pipeOpened(phone, route)
+  if ("refused" in pipe) throw new Error("the pipe was refused")
+  const id = lastPipeOpenId(endpoint.socket)
+
+  for (const piece of piecesOf(ROUTE_PIPE_BACKLOG_BOUND)) endpoint.session.bytes(encodeChunk(id, piece))
+  expect(phone.closes).toEqual([])
+  pipe.text(encodePipeAck(MIB))
+  expect(controls(endpoint.socket).at(-1)).toEqual({ t: "pipe-ack", id, bytes: MIB })
+  endpoint.session.bytes(encodeChunk(id, new Uint8Array(MIB)))
+  expect(phone.closes).toEqual([])
+  endpoint.session.bytes(encodeChunk(id, new Uint8Array(1)))
   expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_PIPE_BACKLOG_CODE])
+  expect(controls(endpoint.socket).at(-1)).toEqual({ t: "pipe-close", id, code: 1000, reason: "the phone stopped reading" })
+})
+
+test("a pipe's backlog toward the endpoint is counted by the relay, and the endpoint's acknowledgements make room", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+  const phone = fakeSocket()
+  const pipe = core.pipeOpened(phone, route)
+  if ("refused" in pipe) throw new Error("the pipe was refused")
+  const id = lastPipeOpenId(endpoint.socket)
+
+  for (const piece of piecesOf(ROUTE_PIPE_BACKLOG_BOUND)) pipe.bytes(piece)
+  expect(phone.closes).toEqual([])
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-ack", id, bytes: MIB }))
+  pipe.bytes(new Uint8Array(MIB))
+  expect(phone.closes).toEqual([])
+  pipe.bytes(new Uint8Array(1))
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_PIPE_BACKLOG_CODE])
+  expect(controls(endpoint.socket).at(-1)).toEqual({ t: "pipe-close", id, code: 1000, reason: "the endpoint stopped reading" })
+})
+
+test("a phone's text on a pipe is only ever an acknowledgement", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  await openEndpoint(core, route, machine)
+  const phone = fakeSocket()
+  const pipe = core.pipeOpened(phone, route)
+  if ("refused" in pipe) throw new Error("the pipe was refused")
+  pipe.text("hello")
+  expect(phone.closes.map((close) => close.code)).toEqual([ROUTE_MALFORMED_CODE])
 })
 
 test("an endpoint restored after hibernation keeps its pipes and its claim state", async () => {
@@ -550,7 +597,6 @@ test("a socket that dies before hello is not thrown at", async () => {
       socket.send(data)
     },
     close: (code, reason) => socket.close(code, reason),
-    buffered: () => socket.buffered(),
     ping: () => socket.ping?.(),
   }
   const session = core.endpointOpened(dyingSocket, route, new Request(`https://relay.test/r/${route}/endpoint`))

@@ -13,7 +13,8 @@ import {
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPES_PER_ROUTE,
-  ROUTE_PIPE_BUFFER_BOUND,
+  ROUTE_PIPE_BACKLOG_BOUND,
+  parsePipeAck,
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
@@ -43,7 +44,6 @@ export const relayBuildOf = (stamp: string | undefined): string => stampRelayBui
 export type RouteSocket = {
   send(data: string | Uint8Array): void
   close(code: number, reason: string): void
-  buffered(): number
   ping?(): void
 }
 
@@ -94,6 +94,7 @@ export type EndpointSession = {
 
 export type PipeSession = {
   bytes(message: Uint8Array): void
+  text(message: string): void
   closed(): void
 }
 
@@ -150,29 +151,63 @@ export const routeBrowserGuidance = (method: string): Response => {
 
 export const hostOfRequest = (request: Request): string => request.headers.get("host") ?? new URL(request.url).host
 
+type Pipe = {
+  readonly socket: RouteSocket
+  toPhone: number
+  toEndpoint: number
+}
+
 type Endpoint = {
   readonly route: string
   readonly socket: RouteSocket
-  readonly pipes: Map<number, RouteSocket>
+  readonly pipes: Map<number, Pipe>
   nextPipe: number
   lastHeard: number
 }
 
-const pipeSession = (endpoint: Endpoint, id: number, socket: RouteSocket): PipeSession => ({
+const tellEndpoint = (endpoint: Endpoint, control: Parameters<typeof encodeRouteControl>[0]): void => {
+  try {
+    endpoint.socket.send(encodeRouteControl(control))
+  } catch {
+  }
+}
+
+const dropPipe = (endpoint: Endpoint, id: number, pipe: Pipe, code: number, reason: string, endpointReason: string): void => {
+  endpoint.pipes.delete(id)
+  try {
+    pipe.socket.close(code, reason)
+  } catch {
+  }
+  tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: endpointReason })
+}
+
+const pipeSession = (endpoint: Endpoint, id: number, pipe: Pipe): PipeSession => ({
   bytes: (message) => {
-    if (endpoint.pipes.get(id) !== socket) return
+    if (endpoint.pipes.get(id) !== pipe) return
+    if (pipe.toEndpoint + message.byteLength > ROUTE_PIPE_BACKLOG_BOUND) {
+      dropPipe(endpoint, id, pipe, ROUTE_PIPE_BACKLOG_CODE, "the endpoint stopped reading", "the endpoint stopped reading")
+      return
+    }
+    pipe.toEndpoint += message.byteLength
     try {
       endpoint.socket.send(encodeChunk(id, message))
     } catch {
     }
   },
-  closed: () => {
-    if (endpoint.pipes.get(id) !== socket) return
-    endpoint.pipes.delete(id)
-    try {
-      endpoint.socket.send(encodeRouteControl({ t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" }))
-    } catch {
+  text: (message) => {
+    if (endpoint.pipes.get(id) !== pipe) return
+    const acknowledged = parsePipeAck(message)
+    if (acknowledged === undefined) {
+      dropPipe(endpoint, id, pipe, ROUTE_MALFORMED_CODE, "a route pipe carries bytes and acknowledgements", "the phone spoke out of turn")
+      return
     }
+    pipe.toPhone = Math.max(0, pipe.toPhone - acknowledged)
+    tellEndpoint(endpoint, { t: "pipe-ack", id, bytes: acknowledged })
+  },
+  closed: () => {
+    if (endpoint.pipes.get(id) !== pipe) return
+    endpoint.pipes.delete(id)
+    tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
   },
 })
 
@@ -191,7 +226,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     if (endpoints.get(endpoint.route) === endpoint) endpoints.delete(endpoint.route)
     for (const pipe of endpoint.pipes.values()) {
       try {
-        pipe.close(ROUTE_ENDPOINT_AWAY_CODE, "the endpoint left")
+        pipe.socket.close(ROUTE_ENDPOINT_AWAY_CODE, "the endpoint left")
       } catch {
       }
     }
@@ -364,9 +399,14 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         if (pipe === undefined) return
         current.pipes.delete(control.id)
         try {
-          pipe.close(control.code, control.reason)
+          pipe.socket.close(control.code, control.reason)
         } catch {
         }
+        return
+      }
+      if (control.t === "pipe-ack") {
+        const pipe = current.pipes.get(control.id)
+        if (pipe !== undefined) pipe.toEndpoint = Math.max(0, pipe.toEndpoint - control.bytes)
         return
       }
       malformed("a route endpoint speaks controls")
@@ -389,22 +429,13 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         if (chunk === undefined) return
         const pipe = current.pipes.get(chunk.id)
         if (pipe === undefined) return
-        if (pipe.buffered() > ROUTE_PIPE_BUFFER_BOUND) {
-          current.pipes.delete(chunk.id)
-          try {
-            pipe.close(ROUTE_PIPE_BACKLOG_CODE, "the phone stopped reading")
-          } catch {
-          }
-          try {
-            current.socket.send(
-              encodeRouteControl({ t: "pipe-close", id: chunk.id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone stopped reading" }),
-            )
-          } catch {
-          }
+        if (pipe.toPhone + chunk.data.byteLength > ROUTE_PIPE_BACKLOG_BOUND) {
+          dropPipe(current, chunk.id, pipe, ROUTE_PIPE_BACKLOG_CODE, "the phone stopped reading", "the phone stopped reading")
           return
         }
+        pipe.toPhone += chunk.data.byteLength
         try {
-          pipe.send(chunk.data)
+          pipe.socket.send(chunk.data)
         } catch {
         }
       },
@@ -452,8 +483,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     if (endpoint.pipes.has(id) || id >= endpoint.nextPipe) {
       return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "that pipe is not this route's" }
     }
-    endpoint.pipes.set(id, socket)
-    return pipeSession(endpoint, id, socket)
+    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0 }
+    endpoint.pipes.set(id, pipe)
+    return pipeSession(endpoint, id, pipe)
   }
 
   const pipeOpened: RouteRelayCore["pipeOpened"] = (socket, route) => {
@@ -464,14 +496,15 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     }
     const id = endpoint.nextPipe
     endpoint.nextPipe += 1
-    endpoint.pipes.set(id, socket)
+    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0 }
+    endpoint.pipes.set(id, pipe)
     options.remember(socket, { role: "pipe", route, id })
     options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
     try {
       endpoint.socket.send(encodeRouteControl({ t: "pipe-open", id }))
     } catch {
     }
-    return pipeSession(endpoint, id, socket)
+    return pipeSession(endpoint, id, pipe)
   }
 
   return {
@@ -504,7 +537,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       for (const endpoint of [...endpoints.values()]) {
         for (const pipe of endpoint.pipes.values()) {
           try {
-            pipe.close(ROUTE_STOP_CODE, "relay stopping")
+            pipe.socket.close(ROUTE_STOP_CODE, "relay stopping")
           } catch {
           }
         }

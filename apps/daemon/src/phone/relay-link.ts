@@ -5,6 +5,7 @@ import {
   parseRouteControl,
   routePath,
   ROUTE_MALFORMED_CODE,
+  ROUTE_PIPE_ACK_BYTES,
   signClaim,
   type RelayKey,
   type RouteControl,
@@ -111,7 +112,11 @@ export type RelayLink = {
 export type RelayLinkGreeting =
   { readonly kind: "claim"; readonly key: RelayKey; readonly route: string; readonly subtle: SubtleCrypto }
 
-export type SealedPipeFactory = (carrier: Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "buffered" | "headers">) => SealedDoor
+export type PipeCarrier = Pick<Parameters<typeof openSealedDoor>[0], "send" | "close" | "headers"> & { readonly buffered: () => number }
+
+export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
+
+type PipeFlow = { toPhone: number; unacknowledged: number }
 
 const createRelayLink = (options: {
   scope: DaemonScope
@@ -164,6 +169,7 @@ const createRelayLink = (options: {
   type Generation = {
     owner: DaemonScope
     pipes: Map<number, SealedDoor>
+    flows: Map<number, PipeFlow>
     requestClose(code: number, reason: string): void
   }
   let generation: Generation | undefined
@@ -300,15 +306,22 @@ const createRelayLink = (options: {
     void previous?.close().catch(reportCleanup(`pipe ${String(id)}`))
     const mine = new Map<number, SealedDoor>()
     let pipeClosed = false
-    const carrier: Parameters<SealedPipeFactory>[0] = {
-      send: (bytes) => send(live, encodeChunk(id, bytes)),
+    const flow: PipeFlow = { toPhone: 0, unacknowledged: 0 }
+    current.flows.set(id, flow)
+    const carrier: PipeCarrier = {
+      send: (bytes) => {
+        if (!send(live, encodeChunk(id, bytes))) return false
+        flow.toPhone += bytes.byteLength
+        return true
+      },
       close: (code, reason) => {
         if (pipeClosed || (mine.size > 0 && pipes.get(id) !== mine.get(id))) return
         pipeClosed = true
         if (pipes.get(id) === mine.get(id)) pipes.delete(id)
+        if (current.flows.get(id) === flow) current.flows.delete(id)
         send(live, { t: "pipe-close", id, code, reason })
       },
-      buffered: () => live.bufferedAmount,
+      buffered: () => (live.bufferedAmount ?? 0) + flow.toPhone,
       headers: {
         "x-forwarded-proto": "https",
         ...(origin === undefined ? {} : { "x-forwarded-host": new URL(origin).host }),
@@ -354,7 +367,7 @@ const createRelayLink = (options: {
     }
     const owner = scope.child(() => requestClose(1001, "the relay link is retiring"))
     const current: Generation = {
-      owner, requestClose, pipes: new Map(),
+      owner, requestClose, pipes: new Map(), flows: new Map(),
     }
     generation = current
     let closingFor: ConnectionFailureReason | undefined
@@ -433,7 +446,13 @@ const createRelayLink = (options: {
           case "pipe-close": {
             const door = current.pipes.get(control.id)
             current.pipes.delete(control.id)
+            current.flows.delete(control.id)
             void door?.close().catch(reportCleanup(`pipe ${String(control.id)}`))
+            return
+          }
+          case "pipe-ack": {
+            const flow = current.flows.get(control.id)
+            if (flow !== undefined) flow.toPhone = Math.max(0, flow.toPhone - control.bytes)
             return
           }
           case "refused":
@@ -456,7 +475,14 @@ const createRelayLink = (options: {
       if (bytes === undefined) return
       const chunk = decodeChunk(bytes)
       if (chunk === undefined) return
-      current.pipes.get(chunk.id)?.receive(chunk.data)
+      const door = current.pipes.get(chunk.id)
+      const flow = current.flows.get(chunk.id)
+      if (door === undefined || flow === undefined) return
+      door.receive(chunk.data)
+      flow.unacknowledged += chunk.data.byteLength
+      if (flow.unacknowledged < ROUTE_PIPE_ACK_BYTES) return
+      send(live, { t: "pipe-ack", id: chunk.id, bytes: flow.unacknowledged })
+      flow.unacknowledged = 0
     }
     const onError = () => {
     }

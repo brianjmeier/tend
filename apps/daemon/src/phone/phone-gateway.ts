@@ -33,6 +33,7 @@ import { decodeSealKey, mintSealKey, sealFingerprint, type SealKey } from "./sea
 import {
   decodeRelayKey,
   mintRelayKey,
+  parsePipeAck,
   routeIdOf,
   type RelayKey,
 } from "../../../../packages/protocol/src/route-relay-wire"
@@ -431,7 +432,7 @@ const bunListen: ArmListen = ({ hostname, port, fetch, pipe, timers }) => {
       },
       message(ws, message) {
         if (typeof message === "string") {
-          closeHere(ws, 4400, "a pipe carries bytes")
+          if (parsePipeAck(message) === undefined) closeHere(ws, 4400, "a pipe carries bytes and acknowledgements")
           return
         }
         ws.data.door?.receive(new Uint8Array(message))

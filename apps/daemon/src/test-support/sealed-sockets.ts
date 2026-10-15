@@ -16,6 +16,7 @@ export const sealedSocketPair = (): { phone: SealedSocketSide; home: SealedSocke
         binaryType: "arraybuffer",
         readyState: 1,
         send: (data) => {
+          if (typeof data === "string") return
           side.sent.push(data)
           const other = side === a ? b : a
           queueMicrotask(() => {

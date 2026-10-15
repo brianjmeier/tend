@@ -17,6 +17,9 @@ import {
   verifyClaim,
   type RouteClaim,
   type RouteControl,
+  encodePipeAck,
+  parsePipeAck,
+  ROUTE_PIPE_BACKLOG_BOUND,
 } from "./route-relay-wire"
 
 const subtle = crypto.subtle
@@ -202,4 +205,14 @@ test("a relay key round-trips through its decoder and a mismatched pair is refus
   expect(decodeRelayKey({ privateJwk: key.privateJwk })).toBeUndefined()
   expect(decodeRelayKey(null)).toBeUndefined()
   expect(decodeRelayKey({})).toBeUndefined()
+})
+
+test("a pipe acknowledgement is one positive count within the backlog bound, in either key order", () => {
+  expect(parsePipeAck(encodePipeAck(65_620))).toBe(65_620)
+  expect(parsePipeAck('{"bytes":65620,"t":"ack"}')).toBe(65_620)
+  for (const text of ['{"t":"ack","bytes":0}', `{"t":"ack","bytes":${ROUTE_PIPE_BACKLOG_BOUND + 1}}`, '{"t":"ack","bytes":1,"id":2}', '{"t":"nak","bytes":1}', "ack", '{"t":"ack","bytes":1.5}']) {
+    expect(parsePipeAck(text)).toBeUndefined()
+  }
+  expect(parseRouteControl(encodeRouteControl({ t: "pipe-ack", id: 3, bytes: 10 }))).toEqual({ t: "pipe-ack", id: 3, bytes: 10 })
+  expect(parseRouteControl('{"t":"pipe-ack","id":3,"bytes":0}')).toBeUndefined()
 })
