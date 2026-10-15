@@ -96,11 +96,11 @@ export const nodeOf = (pull: WorldPull, world: World, now: number, committedAt: 
     latestReviews: { pageInfo: { hasNextPage: false }, nodes: [...headChanges, ...olderChanges, ...laterReviews] },
     reviewHistory: { pageInfo: { hasPreviousPage: false }, nodes: [...olderChanges, ...headChanges, ...laterReviews].map(historyOf(bots)) },
     comments: { pageInfo: { hasPreviousPage: false }, nodes: [
-      ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
+      ...(pull.hasNudgedThisHead ? [{ id: `${pull.number}-nudge-${head}`, author: { __typename: "User", login: dev }, body: `@${bot} I pushed, please rereview`, createdAt: iso(committedAt + MINUTE_MS) }] : []),
       ...claimCommentsOf(pull, head, dev, fixtureNow),
       ...rereviewAsksOf(pull, dev, fixtureNow, myReviewedAt),
-      ...(pull.comments ?? []).map((comment) => ({ id: comment.id, author: { login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging.", createdAt: iso(comment.at) })),
-      ...(pull.heldNoticeAt === undefined ? [] : [{ id: `${pull.number}-held-${pull.heldNoticeAt}`, author: { login: dev }, body: `<!-- tend:held head=${head} -->`, createdAt: iso(pull.heldNoticeAt) }]),
+      ...(pull.comments ?? []).map((comment) => ({ id: comment.id, author: { __typename: comment.isBot === true ? "Bot" : "User", login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging.", createdAt: iso(comment.at) })),
+      ...(pull.heldNoticeAt === undefined ? [] : [{ id: `${pull.number}-held-${pull.heldNoticeAt}`, author: { __typename: "User", login: dev }, body: `<!-- tend:held head=${head} -->`, createdAt: iso(pull.heldNoticeAt) }]),
     ] },
     reviewThreads: {
       pageInfo: { hasNextPage: false },
@@ -173,9 +173,9 @@ const claimCommentsOf = (pull: WorldPull, head: string, dev: string, now: number
   const by = loginOf(claim.by, dev)
   const claimedAt = now - (claim.hoursAgo ?? 1) * HOUR_MS
   return [
-    { id: `${pull.number}-claim-${claimedAt}`, author: { login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
-    ...(claim.isClosed ? [{ id: `${pull.number}-claim-close-${claimedAt}`, author: { login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
-    ...(claim.closedBy === undefined ? [] : [{ id: `${pull.number}-claim-close-other-${claimedAt}`, author: { login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
+    { id: `${pull.number}-claim-${claimedAt}`, author: { __typename: "User", login: by }, body: `<!-- ${agent}:claim head=${at} -->\n🤖 Automated review by ${agent} started at head ${at.slice(0, 7)}.`, createdAt: iso(claimedAt) },
+    ...(claim.isClosed ? [{ id: `${pull.number}-claim-close-${claimedAt}`, author: { __typename: "User", login: by }, body: `<!-- ${agent}:close head=${at} -->\n🤖 ${agent}'s review is posted.`, createdAt: iso(claimedAt + MINUTE_MS) }] : []),
+    ...(claim.closedBy === undefined ? [] : [{ id: `${pull.number}-claim-close-other-${claimedAt}`, author: { __typename: "User", login: claim.closedBy }, body: `<!-- ${claim.closedBy}:close head=${at} -->`, createdAt: iso(claimedAt + MINUTE_MS) }]),
   ]
 }
 
@@ -191,11 +191,11 @@ const rereviewAsksOf = (pull: WorldPull, dev: string, now: number, myReviewedAt:
   const ask = pull.rereviewAsk
   const original = ask === undefined ? [] : [{
     id: `${pull.number}-ask-${ask.at ?? (ask.beforeMyReview ? myReviewedAt - MINUTE_MS : now - 5 * MINUTE_MS)}`,
-    author: { login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) },
+    author: { __typename: "User", login: loginOf(ask.by ?? pull.author ?? "reviewer-alpha", dev) },
     body: ask.words ?? `@${dev} re-review`,
     createdAt: iso(ask.beforeMyReview ? myReviewedAt - MINUTE_MS : ask.at ?? now - 5 * MINUTE_MS),
   }]
-  return [...original, ...(pull.rereviewAsks ?? []).map((additional) => ({ id: additional.id, author: { login: loginOf(additional.by ?? pull.author ?? "reviewer-alpha", dev) }, body: additional.words ?? `@${dev} re-review`, createdAt: iso(additional.at) }))]
+  return [...original, ...(pull.rereviewAsks ?? []).map((additional) => ({ id: additional.id, author: { __typename: "User", login: loginOf(additional.by ?? pull.author ?? "reviewer-alpha", dev) }, body: additional.words ?? `@${dev} re-review`, createdAt: iso(additional.at) }))]
 }
 
 const checksAnswerOf = (pull: WorldPull): string => {
@@ -363,7 +363,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     const node = nodeOf(candidate, world, nowMs, committedAtOf(candidate))
     const own = said.get(candidate.number) ?? []
     if (own.length === 0) return node
-    return { ...node, comments: { ...node.comments, nodes: [...node.comments.nodes, ...own.map((comment) => ({ id: comment.id, author: { login: dev }, body: comment.body, createdAt: comment.at }))] } }
+    return { ...node, comments: { ...node.comments, nodes: [...node.comments.nodes, ...own.map((comment) => ({ id: comment.id, author: { __typename: "User", login: dev }, body: comment.body, createdAt: comment.at }))] } }
   }
   const reviewNodeForQuery = (node: PullNode, query: string): PullNode => {
     const fixture = options.reviewConnections?.get(node.number)

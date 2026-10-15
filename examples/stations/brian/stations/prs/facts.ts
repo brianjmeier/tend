@@ -94,7 +94,7 @@ export const PULLS_QUERY = `
           botReviews: reviews(author: $bot, last: 1) { nodes { commit { oid } } }
           latestReviews(first: 100) { pageInfo { hasNextPage endCursor } nodes { id author { login } state body commit { oid } submittedAt } }
           reviewHistory: reviews(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } state body commit { oid } } }
-          comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { login } body createdAt } }
+          comments(last: 100) { pageInfo { hasPreviousPage startCursor } nodes { id author { __typename login } body createdAt } }
           reviewThreads(first: 100) { pageInfo { hasNextPage endCursor } nodes {
             id isResolved
             opening: comments(first: 1) { nodes { author { __typename login } body pullRequestReview { state } } }
@@ -115,7 +115,7 @@ export const NESTED_QUERY = `
         number headRefOid
         comments(last: 100, before: $commentsBefore) @include(if: $withComments) {
           pageInfo { hasPreviousPage startCursor }
-          nodes { id author { login } body createdAt }
+          nodes { id author { __typename login } body createdAt }
         }
         reviewRequestEvents: timelineItems(last: 100, before: $eventsBefore, itemTypes: [REVIEW_REQUESTED_EVENT]) @include(if: $withEvents) {
           pageInfo { hasPreviousPage startCursor }
@@ -166,7 +166,7 @@ export type PullNode = {
   botReviews: { nodes: { commit: { oid: string } | null }[] }
   latestReviews: { pageInfo: ForwardPage; nodes: { id: string; author: { login: string } | null; state: ReviewState; body?: string | null; commit: { oid: string } | null; submittedAt: string | null }[] }
   reviewHistory: { pageInfo: BackwardPage; nodes: HistoryReview[] }
-  comments: { pageInfo: BackwardPage; nodes: { id: string; author: { login: string }; body: string; createdAt: string }[] }
+  comments: { pageInfo: BackwardPage; nodes: { id: string; author: { __typename: string; login: string }; body: string; createdAt: string }[] }
   reviewThreads: { pageInfo: ForwardPage; nodes: ThreadNode[] }
 }
 export type HistoryReview = { id: string; author: { __typename: string; login: string } | null; state: ReviewState; body: string; commit: { oid: string } | null }
@@ -208,7 +208,7 @@ export const factsOf = (node: PullNode, who: Who): GitHubFacts => {
     ...node.comments.nodes.filter(isRelevantRereviewComment(node.author.login, who.me)).map((comment) => ({ id: comment.id, createdAt: Date.parse(comment.createdAt), kind: "comment" as const })),
     ...node.reviewRequestEvents.nodes.filter((event) => event.actor?.login === node.author.login && event.requestedReviewer?.login === who.me).map((event) => ({ id: event.id, createdAt: Date.parse(event.createdAt), kind: "requested" as const })),
   ]
-  const standaloneReviewCommentsAtHead = node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who.me, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login }))
+  const standaloneReviewCommentsAtHead = node.comments.nodes.filter(isStandaloneReviewCommentAtHead(node.author.login, who, committedAt)).map((comment) => ({ id: comment.id, by: comment.author.login }))
   if (reviewAsks.some((ask) => !ask.id || !Number.isFinite(ask.createdAt))) throw new Error(`PR #${node.number} has a missing review ask identity`)
   if (standaloneReviewCommentsAtHead.some((comment) => !comment.id || !comment.by)) throw new Error(`PR #${node.number} has a missing standalone comment identity`)
   if (submittedAt != null && !Number.isFinite(Date.parse(submittedAt))) throw new Error(`PR #${node.number} has an invalid review submission time`)
@@ -283,8 +283,13 @@ const isRelevantRereviewComment = (author: string, me: string) => {
   const mentionsMe = new RegExp(`@${me}\\b`, "i")
   return (comment: Comment) => comment.author.login === author && mentionsMe.test(comment.body) && REREVIEW.test(comment.body)
 }
-const isStandaloneReviewCommentAtHead = (author: string, me: string, committedAt: number) => (comment: Comment) =>
-  comment.author.login !== me && comment.author.login !== author && Date.parse(comment.createdAt) > committedAt
+const HTML_COMMENTS = /<!--[\s\S]*?-->/g
+const isAgentNote = (body: string) => MARKER.test(body) || body.replace(HTML_COMMENTS, "").trim() === ""
+const isBot = (author: Comment["author"]) => author.__typename === "Bot" || author.login.endsWith("[bot]")
+export const isReviewFeedbackComment = (reviewBot: string) => (comment: Pick<Comment, "author" | "body">) =>
+  (!isBot(comment.author) || comment.author.login === reviewBotLoginOf(reviewBot)) && !isAgentNote(comment.body)
+const isStandaloneReviewCommentAtHead = (author: string, who: Pick<Who, "me" | "reviewBot">, committedAt: number) => (comment: Comment) =>
+  comment.author.login !== who.me && comment.author.login !== author && Date.parse(comment.createdAt) > committedAt && isReviewFeedbackComment(who.reviewBot)(comment)
 const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
   const relevant = isRelevantRereviewComment(author, me)
   const reviewedAt = Date.parse(myLastReviewedAt)

@@ -63,7 +63,7 @@ export type Pull = {
 	threads?: Thread[];
 	reviewRequestEvents?: { id: string; at: number; by?: string; reviewer?: string }[];
 	rereviewAsks?: { id: string; at: number; by?: string; words?: string }[];
-	comments?: { id: string; at: number; by?: string; words?: string }[];
+	comments?: { id: string; at: number; by?: string; isBot?: boolean; words?: string }[];
 	heldNoticeAt?: number;
 };
 

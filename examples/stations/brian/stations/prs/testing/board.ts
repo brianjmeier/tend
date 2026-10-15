@@ -1,5 +1,5 @@
 
-import { owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
+import { isReviewFeedbackComment, owesCommentedReview, rereviewOwedByOf, type GitHubFacts, type Queue, type Thread as Fact } from "../facts"
 import { MAX_ATTEMPTS } from "../lib/lanes/memory"
 import { EMPTY_MEMORY, type Memory, type PullRequest, type Session } from "../memory"
 import { ATTENTION_ORDER, builtTicketsOf, projectIndexOf, type Attention } from "../lib/inbox"
@@ -50,6 +50,7 @@ export const factsOf = (pull: WorldPull, world: World): GitHubFacts => {
   const committedAt = now - (pull.headAgeMinutes ?? 60) * 60_000
   const standaloneReviewCommentsAtHead = (pull.comments ?? [])
     .filter((comment) => loginOf(comment.by ?? "reviewer-alpha", dev) !== dev && loginOf(comment.by ?? "reviewer-alpha", dev) !== author && comment.at > committedAt)
+    .filter((comment) => isReviewFeedbackComment(world.reviewBot ?? "coderabbitai")({ author: { __typename: comment.isBot === true ? "Bot" : "User", login: loginOf(comment.by ?? "reviewer-alpha", dev) }, body: comment.words ?? "Please check this before merging." }))
     .map((comment) => ({ id: comment.id, by: loginOf(comment.by ?? "reviewer-alpha", dev) }))
   return {
     number: pull.number,

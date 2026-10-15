@@ -57,7 +57,7 @@ test("source freshness changes when the same head gains a new native ask or repl
   const who = { me: "brian", reviewBot: "bot", now: Date.parse("2026-09-25T12:00:00Z") };
   const first = factsOf(node, who);
   const updated = factsOf({ ...node,
-    comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
+    comments: { ...node.comments, nodes: [...node.comments.nodes, { id: "ask-2", author: { __typename: "User", login: first.author }, body: "@brian re-review", createdAt: "2026-09-25T11:57:00Z" }] },
     reviewThreads: { ...node.reviewThreads, nodes: node.reviewThreads.nodes.map((thread) => ({ ...thread, latest: { nodes: [{ id: "comment-2", author: { login: "reviewer-alpha" } }] } })) },
   }, who);
   expect(fingerprintOf([{ gh: first, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }])).not.toBe(fingerprintOf([{ gh: updated, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }]));

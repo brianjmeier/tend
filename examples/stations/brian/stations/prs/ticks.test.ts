@@ -285,6 +285,23 @@ describe("a pressed Fix", () => {
 		expect(tend.seen().map((seen) => seen.number)[0]).toBe(3938);
 	});
 
+	test("bot summaries and other agents' markers after his head start no fixer; the review bot's words with content do", async () => {
+		const afterHead = Date.parse(NOW) - 5 * 60_000;
+		const noise = [
+			{ id: "gate-summary", at: afterHead, by: "github-actions", isBot: true, words: "## Observability Gate\n**Decision:** PASS_NO_OBSERVABILITY_NEEDED" },
+			{ id: "codex-summary", at: afterHead, by: "chatgpt-codex-connector", isBot: true, words: "<!-- codex-pull-request-review-summary -->\n## Codex Review Summary" },
+			{ id: "claim", at: afterHead, by: "alanpog", words: `<!-- prra:claim head=${headOf(3940)} -->\n\n🤖 pr-review-agent (running as @alanpog) started at head ${headOf(3940).slice(0, 7)}` },
+			{ id: "bare-marker", at: afterHead, by: "alanpog", words: "<!-- linear-linkback -->" },
+		];
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3940, { reviewBot: "reviewedHead", comments: noise, remembered: { selfReviewedAtHead: true } })] });
+		await tend.tick();
+		await tend.tick();
+		expect(started(tend)).toEqual([]);
+		tend.github(3940, { comments: [...noise, { id: "bot-finding", at: afterHead, by: "coderabbitai", isBot: true, words: "The retry never backs off." }] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3940 }]);
+	});
+
 	test("a ready-to-land PR of his owes no fix for what is said on it after its head, Fixing on", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3939, { isApproved: true, reviewBot: "reviewedHead", comments: [{ id: "note", at: Date.parse(NOW) - 5 * 60_000, by: "reviewer-alpha", words: "Nice one." }], threads: [{ by: "reviewer-alpha", in: "COMMENTED" }], remembered: { selfReviewedAtHead: true } })] });
 		await tend.tick();
