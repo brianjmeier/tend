@@ -3,7 +3,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, rm } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
-import { openRemoteForcedUpdateHold, openRemoteUpdateHold } from "./remote-update-hold"
+import { openRemoteForcedUpdateHold, openRemoteUpdateHold, runtimeHoldFetch, type HoldFetch } from "./remote-update-hold"
 
 const lease = "00000000-0000-4000-8000-000000000000"
 
@@ -33,7 +33,7 @@ test("a remote hold remains socket-owned through commit and releases on close", 
     },
   })
   try {
-    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, clock.timers)
+    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, clock.timers, runtimeHoldFetch)
     expect(hold.alive()).toBe(true)
     expect(clock.armed()).toBe(0)
     await clock.advance(35_000)
@@ -56,7 +56,7 @@ test("a remote without the update route is refused before replacement", async ()
   const socket = join(directory, "daemon.sock")
   const server = Bun.serve({ unix: socket, fetch: () => new Response(null, { status: 404 }) })
   try {
-    await expect(openRemoteUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers)).rejects.toThrow(/left running/)
+    await expect(openRemoteUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers, runtimeHoldFetch)).rejects.toThrow(/left running/)
   } finally {
     server.stop(true)
     await rm(directory, { recursive: true, force: true })
@@ -82,7 +82,7 @@ test("a forced remote hold uses its separate socket route and has no commit oper
     },
   })
   try {
-    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers)
+    const hold = await openRemoteForcedUpdateHold(socket, new AbortController().signal, testClock({ startsAt: 0 }).timers, runtimeHoldFetch)
     expect(hold.alive()).toBe(true)
     expect(hold).not.toHaveProperty("commit")
     expect(requests).toEqual(["/v1/update/force-hold"])
@@ -90,6 +90,43 @@ test("a forced remote hold uses its separate socket route and has no commit oper
     await didRelease.promise
     expect(hold.alive()).toBe(false)
     expect(released).toBe(true)
+  } finally {
+    server.stop(true)
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("a hold and its commit run with the runtime's fetch clock off, and a commit the remote never answers is refused at its own deadline", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "tend-remote-update-"))
+  const socket = join(directory, "daemon.sock")
+  const clock = testClock({ startsAt: 0 })
+  const server = Bun.serve({
+    unix: socket,
+    fetch(request) {
+      if (new URL(request.url).pathname === "/v1/update/hold") {
+        return new Response(new ReadableStream<Uint8Array>({
+          start(controller) { controller.enqueue(new TextEncoder().encode(`ready ${lease}\n`)) },
+        }), { headers: { "content-type": "application/x-tend-update-hold" } })
+      }
+      return new Promise<Response>(() => {})
+    },
+  })
+  const timeouts: unknown[] = []
+  const recording: HoldFetch = (url, init) => {
+    timeouts.push(init.timeout)
+    return runtimeHoldFetch(url, init)
+  }
+  try {
+    const hold = await openRemoteUpdateHold(socket, new AbortController().signal, clock.timers, recording)
+    const committing = hold.commit()
+    committing.catch(() => undefined)
+    await clock.whenPending((pending) => pending.length > 0)
+    await clock.advance(4_999)
+    expect(hold.alive()).toBe(true)
+    await clock.advance(1)
+    await expect(committing).rejects.toThrow(/left running/)
+    expect(timeouts).toEqual([false, false])
+    await hold.close()
   } finally {
     server.stop(true)
     await rm(directory, { recursive: true, force: true })

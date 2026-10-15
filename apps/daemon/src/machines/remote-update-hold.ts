@@ -10,13 +10,18 @@ export type RemoteForcedUpdateHold = Pick<RemoteUpdateHold, "alive" | "close">
 
 const unavailable = () => new Error("The remote Tend daemon could not hold active conversations for an update; its service was left running.")
 const leaseLine = /^ready ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\n$/
-const unixFetch = fetch as typeof fetch & ((url: string, init: RequestInit & { readonly unix: string }) => Promise<Response>)
+const COMMIT_DEADLINE_MS = 5_000
+
+export type HoldFetch = (url: string, init: RequestInit & { readonly unix: string; readonly timeout: false }) => Promise<Response>
+
+export const runtimeHoldFetch: HoldFetch = (url, init) => fetch(url, init)
 
 const openHold = async (
   socketPath: string,
   signal: AbortSignal,
   timers: Timers,
   route: "/v1/update/hold" | "/v1/update/force-hold",
+  unixFetch: HoldFetch,
 ): Promise<RemoteUpdateHold> => {
   const controller = new AbortController()
   const abort = () => controller.abort()
@@ -40,6 +45,7 @@ const openHold = async (
     const response = await unixFetch(`http://tend.local${route}`, {
       unix: socketPath,
       signal: controller.signal,
+      timeout: false,
     })
     if (response.status !== 200 || response.headers.get("content-type") !== "application/x-tend-update-hold") {
       await response.body?.cancel().catch(() => undefined)
@@ -65,15 +71,22 @@ const openHold = async (
       alive: () => !closed && !lost && !controller.signal.aborted,
       commit: async () => {
         if (closed || lost || controller.signal.aborted) throw unavailable()
-        const answer = await unixFetch("http://tend.local/v1/rpc/updates.commit", {
-          unix: socketPath,
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ lease }),
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5_000)]),
-        }).catch(() => { throw unavailable() })
-        await answer.body?.cancel().catch(() => undefined)
-        if (answer.status !== 200 || lost || controller.signal.aborted) throw unavailable()
+        const deadline = new AbortController()
+        const expiry = timers.setTimeout(() => deadline.abort(), COMMIT_DEADLINE_MS)
+        try {
+          const answer = await unixFetch("http://tend.local/v1/rpc/updates.commit", {
+            unix: socketPath,
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ lease }),
+            signal: AbortSignal.any([controller.signal, deadline.signal]),
+            timeout: false,
+          }).catch(() => { throw unavailable() })
+          await answer.body?.cancel().catch(() => undefined)
+          if (answer.status !== 200 || lost || controller.signal.aborted) throw unavailable()
+        } finally {
+          timers.clearTimeout(expiry)
+        }
       },
       close,
     }
@@ -87,13 +100,15 @@ export const openRemoteUpdateHold = (
   socketPath: string,
   signal: AbortSignal,
   timers: Timers,
-): Promise<RemoteUpdateHold> => openHold(socketPath, signal, timers, "/v1/update/hold")
+  unixFetch: HoldFetch,
+): Promise<RemoteUpdateHold> => openHold(socketPath, signal, timers, "/v1/update/hold", unixFetch)
 
 export const openRemoteForcedUpdateHold = async (
   socketPath: string,
   signal: AbortSignal,
   timers: Timers,
+  unixFetch: HoldFetch,
 ): Promise<RemoteForcedUpdateHold> => {
-  const hold = await openHold(socketPath, signal, timers, "/v1/update/force-hold")
+  const hold = await openHold(socketPath, signal, timers, "/v1/update/force-hold", unixFetch)
   return { alive: hold.alive, close: hold.close }
 }

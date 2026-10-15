@@ -106,7 +106,7 @@ import { encodeMachineEndpointCredential } from "./machine-endpoint-credential"
 import { managedPhoneFilesCommand } from "./managed-phone-files"
 import { report } from "../runtime/report"
 import { throwFailures } from "../../../../packages/protocol/src/errors"
-import { openRemoteForcedUpdateHold, type RemoteForcedUpdateHold } from "./remote-update-hold"
+import { openRemoteForcedUpdateHold, runtimeHoldFetch, type RemoteForcedUpdateHold } from "./remote-update-hold"
 import { createRemoteDowngrade, type DowngradeAttempt, type DowngradeChoice } from "./remote-downgrade"
 
 export type RemoteDaemonChannel = {
@@ -2289,6 +2289,7 @@ export const createRemoteDaemonProvisioner = (options: {
             options.localSocketPath,
             AbortSignal.any([lockSignal, lifetimeAbort.signal]),
             options.timers,
+            runtimeHoldFetch,
           )
           checkpoint()
           if (!updateHold.alive()) throw unavailable(options.connection.id)
