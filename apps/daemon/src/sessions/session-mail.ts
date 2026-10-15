@@ -7,6 +7,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
+import { sendFingerprintOf } from "../state/mail-tail"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import type { OwnerClock } from "../runtime/timers"
 import type {
@@ -372,7 +373,11 @@ export const createSessionMail = (options: {
         repeated = answerOf(id, previous.meta.delivery)
         return undefined
       }
-      if (session.mail?.forgotten?.includes(message.id) === true) {
+      const forgotten = session.mail?.forgotten?.find((entry) => entry.id === message.id)
+      if (forgotten !== undefined) {
+        if (forgotten.send !== sendFingerprintOf(message)) {
+          speakably("The sessions.send request changed on retry.")
+        }
         repeated = answerOf(id, delivery)
         return undefined
       }

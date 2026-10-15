@@ -81,10 +81,14 @@ export type MailboxRecord = {
   bytes: number
   spoken: number
   messages: SessionMessage[]
-  /** Ids of spoken messages the kept tail let go, newest last and bounded,
-   *  so a send repeated under its key stays a no-op after its message went. */
-  forgotten?: string[]
+  /** Spoken messages the kept tail let go, newest last and bounded: each
+   *  one's id and a fingerprint of what was sent, so a send repeated under
+   *  its key stays a no-op after its message went, and one with other words
+   *  is still refused. */
+  forgotten?: ForgottenSend[]
 }
+
+export type ForgottenSend = { id: string; send: string }
 
 export type ConversationConfigured = {
   model?: AgentModel
@@ -715,9 +719,14 @@ const decodePromptRequests = (value: unknown, where: string): PromptRequestRecor
   })
 }
 
-const expectStringArray = (value: unknown, where: string): string[] => {
+const decodeForgotten = (value: unknown, where: string): ForgottenSend[] => {
   if (!Array.isArray(value)) refuse(`${where} must be an array`)
-  return value.map((item: unknown, index: number) => expectString(item, `${where}[${index}]`))
+  return value.map((item: unknown, index: number) => {
+    const at = `${where}[${index}]`
+    if (!isRecord(item)) refuse(`${at} must be an object`)
+    expectExactKeys(item, ["id", "send"], at)
+    return { id: expectString(item.id, `${at}.id`), send: expectString(item.send, `${at}.send`) }
+  })
 }
 
 const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
@@ -747,7 +756,7 @@ const decodeMailbox = (value: unknown, where: string): MailboxRecord => {
     bytes: expectRevision(record.bytes, `${where}.bytes`),
     spoken,
     messages,
-    ...(Object.hasOwn(record, "forgotten") ? { forgotten: expectStringArray(record.forgotten, `${where}.forgotten`) } : {}),
+    ...(Object.hasOwn(record, "forgotten") ? { forgotten: decodeForgotten(record.forgotten, `${where}.forgotten`) } : {}),
   }
 }
 

@@ -1,10 +1,28 @@
-import type { MailboxRecord, SessionRecord, StateDocument } from "./state-document"
+import type { SessionMessage } from "../../../../packages/tend/src/index"
+import { preRenameDigest } from "./pre-rename-spelling"
+import type { ForgottenSend, MailboxRecord, SessionRecord, StateDocument } from "./state-document"
 
 export const MAIL_SETTLED_KEPT = 8
 export const MAIL_SETTLED_KEPT_BYTES = 32 * 1024
 export const MAIL_FORGOTTEN_KEPT = 256
 
 const bodyBytes = (body: string): number => Buffer.byteLength(body, "utf8")
+
+/** What a send said, apart from who sent it (its id names the sender) and
+ *  when: two sends under one key are the same send when these agree. */
+export const sendFingerprintOf = (message: Omit<SessionMessage, "revision">): string =>
+  preRenameDigest([
+    message.body,
+    message.to?.kind ?? null,
+    message.expectedInputRevision ?? null,
+    message.advanceInputRevision ?? null,
+    message.meta.delivery,
+    message.meta.via?.stationId ?? null,
+    message.meta.via?.action ?? null,
+    message.meta.tags ?? [],
+  ])
+
+const forgottenOf = (message: SessionMessage): ForgottenSend => ({ id: message.id, send: sendFingerprintOf(message) })
 
 export const settledMailKept = (mailbox: MailboxRecord): MailboxRecord => {
   const settled = mailbox.messages.filter((message) => message.revision <= mailbox.spoken)
@@ -24,7 +42,7 @@ export const settledMailKept = (mailbox: MailboxRecord): MailboxRecord => {
     bytes: messages.reduce((sum, message) => sum + bodyBytes(message.body), 0),
     spoken: mailbox.spoken,
     messages,
-    forgotten: [...(mailbox.forgotten ?? []), ...[...dropped].map((message) => message.id)].slice(-MAIL_FORGOTTEN_KEPT),
+    forgotten: [...(mailbox.forgotten ?? []), ...[...dropped].map(forgottenOf)].slice(-MAIL_FORGOTTEN_KEPT),
   }
 }
 

@@ -491,6 +491,23 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(sessionRecord(world, id)!.mail!.revision).toBe(before)
   })
 
+  test("a key reused with other words is refused after the tail let the first go, as it is while the first stands", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    world.host.wireConversations({ revive: async () => {}, deliverMail: async () => ({ spoken: Promise.resolve() }) } as never)
+    const agent = { kind: "agent" as const, sessionId: "session-peer" }
+    await world.host.mail.send({ id, delivery: "queue", body: "First status.", requestId: "status" }, agent)
+    await world.host.mailDelivery.settled()
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "Second status.", requestId: "status" }, agent)).rejects.toThrow("The sessions.send request changed on retry.")
+    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+      await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
+      await world.host.mailDelivery.settled()
+    }
+    expect(sessionRecord(world, id)!.mail!.messages.map((message) => message.body)).not.toContain("First status.")
+    await expect(world.host.mail.send({ id, delivery: "queue", body: "Second status.", requestId: "status" }, agent)).rejects.toThrow("The sessions.send request changed on retry.")
+  })
+
   test("a session's own note to the person is not spoken back to it", async () => {
     const world = await openWorld()
     const id = await spawn(world)
