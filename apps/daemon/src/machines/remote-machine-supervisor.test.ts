@@ -1221,6 +1221,51 @@ test("a deploy judged converge reads updating while it deploys and live once the
   await supervisor.stop()
 })
 
+test("an updated machine counts the stations it is still building while its live stations and calls go through, and reads connected once all are built", async () => {
+  const built = Promise.withResolvers<void>()
+  const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
+  const row = (id: string, frame: WireSnapshot["stations"][number]["frame"]) => ({ id, title: id, updatedRevision: 1, draw: null, view: null, sessions: [], frame })
+  const client: DaemonChannelClient = {
+    ...streamingClient(),
+    readSnapshots: async (handlers) => {
+      handlers.onOpen({ daemonInstanceId: "daemon", streamId: "stream" })
+      await handlers.onSnapshot({ revision: 1, stations: [row("workers", null), row("pantry", building)] })
+      await built.promise
+      await handlers.onSnapshot({ revision: 2, stations: [row("workers", null), row("pantry", null)] })
+      await new Promise<void>((resolve) => handlers.signal?.addEventListener("abort", () => resolve(), { once: true }))
+    },
+  }
+  const merger = createSnapshotMerger({ local: empty })
+  const snapshots = merger.machine(machineId, "dev-brian")
+  snapshots.registerStation("workers", "workers")
+  snapshots.registerStation("pantry", "pantry")
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
+      id: machineId,
+      deployDaemon: async (converging) => {
+        converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+        return client
+      },
+    },
+    snapshots,
+    prepareSnapshot: async () => {},
+  })
+
+  await supervisor.connect()
+  await waitFor(() => { const state = snapshots.connectionState(); return state.kind === "updating" && state.loading !== null })
+  expect(snapshots.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 1, of: 2 } })
+  expect(supervisor.updatingTo()).toBeNull()
+  expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([
+    ["workers", null],
+    ["pantry", { kind: "provisioning", detail: "dev-brian · alpha.86 · loading 1 of 2 stations" }],
+  ])
+
+  built.resolve()
+  await waitFor(() => snapshots.connectionState().kind === "connected")
+  expect(merger.current().stations.map(({ frame }) => frame)).toEqual([null, null])
+  await supervisor.stop()
+})
+
 test("adopting a machine already on this build never says updating", async () => {
   const client = streamingClient()
   const merger = createSnapshotMerger({ local: empty })

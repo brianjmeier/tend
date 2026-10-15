@@ -11,7 +11,7 @@ import { ForwardNotListening, isMachineUnavailable, MachineUnavailable } from ".
 import { convergenceBackoff } from "../runtime/backoff-schedules"
 import { RECONNECT_GRACE_MS, type ConnectionFailureReason, type ConnectionState } from "../../../../packages/protocol/src/connection-state"
 import { reporterOf, type Report } from "../runtime/report"
-import type { RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
+import type { MachineSettling, RemoteSnapshotMachine } from "../../../../packages/protocol/src/snapshot-merge"
 import type { WireSnapshot } from "../state/state-document"
 import type { Convergence } from "./machine-provisioner"
 import { createMachineUpdate } from "./machine-update"
@@ -134,7 +134,7 @@ export const createRemoteMachineSupervisor = (options: {
   const setState = (state: ConnectionState | "reconnecting"): void => {
     if (!stopped && update.to() === null) options.snapshots.setState(state)
   }
-  const publishUpdate = (state: ConnectionState | null): void => {
+  const publishUpdate = (state: ConnectionState | MachineSettling | null): void => {
     if (!stopped && state !== null) options.snapshots.setState(state)
   }
   const reasonOf = (error: unknown): ConnectionFailureReason =>

@@ -1291,16 +1291,21 @@ the same failure reads as `exhausted{attempts}` while the redial keeps its
 cap — the redial never stops; a deployment whose daemon never came up reads
 `daemon-not-running`. A deployment the provisioner judges `converge` (the
 machine runs another build) reads `updating{from, to, loading}` instead:
-`dev-brian · updating to alpha.86` while it deploys, and live once the new
-remote has published its first snapshot (`machine-update.ts`). The new remote
-serves before its own first station pass, so a station it is still building
-says so in its own row, and a stamped call to it answers as an infrastructure
-failure the caller retries under the same invocation id, as it would while the
-machine was updating; the machine is not held for the Mac's re-sync of each
-station it owns. A first pass that fails retries on a 1 s → 30 s backoff and
-stops waiting as soon as any pass (the Mac's poll, a re-sync, or the retry)
-brings the stations live. The wire keeps `loading` (always `null` from this build) so
-older phones still decode the state. While the update stands
+`dev-brian · updating to alpha.86` while it deploys. Once the new remote has
+published its first snapshot the update no longer stands (`machine-update.ts`):
+the merger settles the machine, reading
+`dev-brian · alpha.86 · loading 3 of 7 stations` while any station it owns
+still reports `building` in that machine's snapshots, framing only those rows
+with it, and `connected` once none does (`snapshot-merge.ts`). Its live rows
+read live and take calls from the first snapshot on. The new remote serves
+before its own first station pass, so a stamped call to a station it is still
+building answers as an infrastructure failure the caller retries under the
+same invocation id, as it would while the machine was updating; nothing waits
+for the Mac's re-sync of each station. A first pass that fails retries on a
+1 s → 30 s backoff and stops waiting as soon as any pass (the Mac's poll, a
+re-sync, or the retry) brings the stations live; from its third failure each
+station still building reads `reload-failing` with the latest error instead,
+which counts as loaded. While the update stands
 the supervisor keeps those words against any reconnect a call meets; a failed
 deployment or a lost stream drops it for the failure's own state. The merger
 keeps the machine's last snapshot under the updating frame, and routing

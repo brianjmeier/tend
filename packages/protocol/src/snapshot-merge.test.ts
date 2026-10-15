@@ -921,6 +921,45 @@ test("an updating machine keeps its last rows, frozen under the updating words, 
   expect(machine.connectionState()).toEqual({ kind: "connected" })
 })
 
+test("a machine settling after its update counts the stations still building, frames only those rows, and reads connected once none is", () => {
+  const local = mutableSource({ revision: 0, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  for (const id of ["workers", "pantry", "notes"]) machine.registerStation(id, id)
+  const building = { kind: "building", detail: "Building this station; it goes live when its build finishes." } as const
+  const remote = (id: string, frame: WireStation["frame"]) => ({ ...station(id, id, "brian@dev.internal"), sessions: [], frame })
+  const stream = machine.beginStream("daemon-2", "stream-1")
+  machine.setState(updatingTo86)
+  stream.publish({ revision: 1, stations: [remote("workers", null), remote("pantry", building), remote("notes", building)] })
+  machine.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+
+  const loading = (count: number) => ({ kind: "provisioning" as const, detail: `dev-brian · alpha.86 · loading ${count} of 3 stations` })
+  expect(machine.connectionState()).toEqual({ ...updatingTo86, loading: { activated: 1, of: 3 } })
+  expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", loading(1)], ["notes", loading(1)]])
+
+  const failed = { kind: "reload-failing", detail: "This station's build failed: The disk is full. Tend keeps retrying it." } as const
+  stream.publish({ revision: 2, stations: [remote("workers", null), remote("pantry", failed), remote("notes", building)] })
+  expect(machine.connectionState()).toEqual({ ...updatingTo86, loading: { activated: 2, of: 3 } })
+  expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", failed], ["notes", loading(2)]])
+
+  stream.publish({ revision: 3, stations: [remote("workers", null), remote("pantry", failed), remote("notes", null)] })
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+  expect(merger.current().stations.map(({ id, frame }) => [id, frame])).toEqual([["workers", null], ["pantry", failed], ["notes", null]])
+})
+
+test("a machine whose stations are all live when its update answers reads connected at once", () => {
+  const local = mutableSource({ revision: 0, stations: [] })
+  const merger = createSnapshotMerger({ local: local.source })
+  const machine = merger.machine("brian@dev.internal", "dev-brian")
+  machine.registerStation("workers", "Workers")
+  const stream = machine.beginStream("daemon-2", "stream-1")
+  machine.setState(updatingTo86)
+  stream.publish({ revision: 1, stations: [{ ...station("workers", "Workers", "brian@dev.internal"), sessions: [] }] })
+  machine.setState({ kind: "settling", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
+  expect(machine.connectionState()).toEqual({ kind: "connected" })
+  expect(merger.current().stations[0]?.frame).toBeNull()
+})
+
 test("a fresh merger seeded with a machine's retained snapshot shows its rows before any stream opens", () => {
   const local = mutableSource({ revision: 0, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })

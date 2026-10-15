@@ -31,6 +31,8 @@ export type RemoteSnapshotStream = {
   publish(snapshot: WireSnapshot): void
 }
 
+export type MachineSettling = { readonly kind: "settling"; readonly from: string; readonly to: string }
+
 export type RemoteSnapshotMachine = {
   registerStation(stationId: string, title: string): void
   unregisterStation(stationId: string): void
@@ -40,7 +42,7 @@ export type RemoteSnapshotMachine = {
     kind: "duplicate-id" | "reload-failing" | CarryFrameKind | CarryApplyFrameKind,
     detail: string | null,
   ): void
-  setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState): void
+  setState(state: "provisioning" | "ready" | "reconnecting" | ConnectionState | MachineSettling): void
   connectionState(): ConnectionState
   setSkew(skew: BuildSkew | null): void
   referencedViewFingerprints(stationId: string): readonly string[]
@@ -72,7 +74,7 @@ type MachineState = {
   readonly id: string
   readonly ownsSnapshot: boolean
   label: string
-  state: "provisioning" | "ready" | "reconnecting" | "updating"
+  state: "provisioning" | "ready" | "reconnecting" | "updating" | "settling"
   connection: ConnectionState
   skew: BuildSkew | null
   readonly declarations: Map<string, string>
@@ -151,6 +153,19 @@ const sameStations = (
     )
   })
 
+const settleProgress = (state: MachineState): void => {
+  if (state.state !== "settling" || state.connection.kind !== "updating") return
+  const declared = (state.snapshot?.stations ?? []).filter((station) => state.declarations.has(station.id))
+  const building = declared.filter((station) => station.frame?.kind === "building").length
+  if (building === 0) {
+    state.state = "ready"
+    state.connection = { kind: "connected" }
+    return
+  }
+  const { from, to } = state.connection
+  state.connection = { kind: "updating", from, to, loading: { activated: declared.length - building, of: declared.length } }
+}
+
 const sameConnection = (left: ConnectionState, right: ConnectionState): boolean =>
   JSON.stringify(left) === JSON.stringify(right)
 
@@ -189,7 +204,12 @@ export const createSnapshotMerger = (options: {
   const subscribers = new Set<(snapshot: WireSnapshot) => void>()
   let stopped = false
 
-  const stationFrame = (machine: MachineState): FrameCondition | null => {
+  const stationFrame = (machine: MachineState, own: FrameCondition | null): FrameCondition | null => {
+    if (machine.state === "settling") {
+      return own?.kind === "building"
+        ? { kind: "provisioning", detail: describeConnectionState(machine.connection, machine.label) }
+        : null
+    }
     if (machine.state === "provisioning") {
       return {
         kind: "provisioning",
@@ -237,7 +257,7 @@ export const createSnapshotMerger = (options: {
               frame: null,
             }
           : cloneStation(remote)
-      projected.frame = standingFrame(projected.frame, stationFrame(machine))
+      projected.frame = standingFrame(projected.frame, stationFrame(machine, projected.frame))
       for (const [kind, detail] of machine.conditions.get(stationId) ?? []) {
         projected.frame = standingFrame(projected.frame, { kind, detail })
       }
@@ -254,7 +274,7 @@ export const createSnapshotMerger = (options: {
           detail: `The station "${remote.id}" is retained on ${machine.label}.`,
         }
       }
-      projected.frame = standingFrame(projected.frame, stationFrame(machine))
+      projected.frame = standingFrame(projected.frame, stationFrame(machine, projected.frame))
       stations.push(projected)
     }
     return stations
@@ -587,6 +607,9 @@ export const createSnapshotMerger = (options: {
           } else if (nextState.kind === "updating") {
             connection = nextState
             standing = "updating"
+          } else if (nextState.kind === "settling") {
+            connection = { kind: "updating", from: nextState.from, to: nextState.to, loading: null }
+            standing = "settling"
           } else {
             connection = nextState
             standing = isDisconnectedState(nextState)
@@ -596,6 +619,7 @@ export const createSnapshotMerger = (options: {
           if (state.state === standing && sameConnection(state.connection, connection)) return
           state.state = standing
           state.connection = connection
+          settleProgress(state)
           publishIfChanged()
         },
         connectionState: () => state.connection,
@@ -651,7 +675,9 @@ export const createSnapshotMerger = (options: {
               }
               state.latestRevision = snapshot.revision
               state.snapshot = snapshot
-              if (state.state !== "updating") {
+              if (state.state === "settling") {
+                settleProgress(state)
+              } else if (state.state !== "updating") {
                 state.state = "ready"
                 state.connection = { kind: "connected" }
               }
