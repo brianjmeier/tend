@@ -134,6 +134,30 @@ page probing has a three-second deadline; native handoff preparation has an
 eight-second deadline. Navigation reports an error after fifteen seconds if
 the launcher has not departed. Retry remains available after these failures.
 
+## Admission and flow control on a pipe
+
+A pipe earns its place twice. The sealed door closes a pipe that has not
+sealed within ten seconds (`SEAL_OPEN_DEADLINE_MS`), and a sealed pipe that
+has not opened an authenticated device session within thirty seconds of its
+seal (`SEAL_ADMISSION_DEADLINE_MS`); both close `4408`. An authenticated
+session is a `/v1/session` the gateway opens or a request it accepts under a
+live session cookie; health, a nonce or a refused proof do not count. At that
+first session the endpoint tells the relay `pipe-admitted`. The relay keeps at
+most eight pipes per route that are not admitted (`ROUTE_UNADMITTED_PIPES`) —
+a newer one makes the oldest give way (`4429`) and an admitted pipe never
+does — so sockets that seal and never sign in cannot lock a paired phone out.
+
+The relay bounds each pipe's backlog in bytes, both ways, because a Worker's
+socket reports none. The phone's line acknowledges every 64 KiB it reads
+(`ROUTE_PIPE_ACK_BYTES`) with an `{"t":"ack","bytes":n}` text frame on its
+pipe, which the relay forwards to the endpoint as `pipe-ack`; the endpoint
+acknowledges what it reads from the phone with its own `pipe-ack`. A pipe
+whose unacknowledged bytes either way pass `ROUTE_PIPE_BACKLOG_BOUND` (two
+request frames) is closed `4413`. The endpoint counts what the phone has not
+acknowledged as held, so its answers pause at the sealed door's 4 MiB ceiling
+long before the relay's bound. A relay that predates these controls refuses
+them as malformed, so the relay cannot be rolled back past them.
+
 ## Connection states and heartbeats
 
 Every line a phone or a home keeps reports one of the named states in

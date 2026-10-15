@@ -1891,14 +1891,44 @@ they live, sees no installation id, and the core has no storage port.
 | `https://<relay>/r/<route>` | browser | install-the-app and scan-the-QR guidance; no app, asset, API or conversation forwarding |
 
 Frames on an endpoint's socket are `pipe-open`/`pipe-close{code,reason}` plus
-ciphertext chunks under the pipe id, the claim handshake, `ping`/`pong`, and
-`refused`. A pipe control before the claim, a second claim, or a text frame on
-a pipe closes the socket. Request framing, response streaming and cancellation
-live inside each sealed door.
+ciphertext chunks under the pipe id, the claim handshake, `ping`/`pong`,
+`refused`, and the two flow controls below: `pipe-ack{id, bytes}` and
+`pipe-admitted{id}`. A pipe carries ciphertext and one kind of text frame, the
+phone's acknowledgement `{"t":"ack","bytes":n}`; any other text on a pipe, a
+pipe control before the claim, or a second claim closes the socket. Request
+framing, response streaming and cancellation live inside each sealed door.
 
-Bounds: the 33rd pipe on one route is refused (`4429`); a phone that stops
-reading is dropped at 4 MiB buffered (`4413`); an unavailable endpoint closes a
-pipe at once (`4502`); an endpoint silent for a minute is closed (`4408`).
+**Backlog, counted in bytes.** Cloudflare's WebSocket exposes no
+`bufferedAmount`, so the relay counts each pipe's backlog itself, both ways:
+bytes it forwarded toward the phone that the phone has not acknowledged, and
+bytes toward the endpoint that the endpoint has not. Each receiver acknowledges
+what it has read every `ROUTE_PIPE_ACK_BYTES` (64 KiB): the phone's sealed line
+(`line.rs`, and `seal-client.ts` where a daemon stands in for a phone) sends an
+`ack` text frame on its pipe, which the relay passes to the endpoint as
+`pipe-ack`; the endpoint sends `pipe-ack` for what it read from the phone. A
+pipe whose backlog either way passes `ROUTE_PIPE_BACKLOG_BOUND` (two request
+frames, about 29 MiB) is closed (`4413`) and the endpoint is told
+`pipe-close`. The endpoint counts its own unacknowledged bytes toward the
+phone as held, so the sealed door's 4 MiB send ceiling and 30 s stall cutoff
+pace an answer end to end and a well-behaved home never meets the bound. A
+direct LAN door ignores a phone's acknowledgements.
+
+**Admission.** A sealed door closes a pipe that has not sealed within
+`SEAL_OPEN_DEADLINE_MS` (10 s), and a sealed pipe that has not opened an
+authenticated device session — a new `/v1/session`, or a request under a live
+session cookie — within `SEAL_ADMISSION_DEADLINE_MS` (30 s) of its seal
+(`4408` both). Sealing proves nothing about the phone, since anyone with the
+home's fingerprint can seal, so only that first authenticated session makes the
+door tell the relay `pipe-admitted`. The relay keeps at most
+`ROUTE_UNADMITTED_PIPES` (8) pipes on a route that are not admitted: a newer
+one makes the oldest give way (`4429`), and an admitted pipe never does, so
+silent or sessionless sockets cannot hold every place a real phone needs.
+
+Bounds: the 33rd pipe on one route is refused (`4429`); a pipe whose backlog
+passes `ROUTE_PIPE_BACKLOG_BOUND` is dropped (`4413`); an unavailable endpoint
+closes a pipe at once (`4502`); an endpoint silent for a minute is closed
+(`4408`), measured from the last ping the relay remembered before a nap, so a
+Durable Object that wakes from hibernation still sweeps a dead endpoint.
 Request bodies inside the seal retain the shared 64 KiB ordinary / 16 MiB
 upload route budgets described in §2, with control-frame and ciphertext overhead
 allowances. The relay sees route ids, claim outcomes, connection metadata,
@@ -1953,10 +1983,11 @@ dead await the same attempt, and answers `state()` — the same union, which the
 `line_state` command hands the launcher. A reconnect on any of these lines
 restarts the stream whole (a new hello and a complete snapshot); nothing is
 replayed. The relay's route doors and the arm's own `/pipe` (when unit 5 turns
-it on) honour buffered bytes: the answer loop pauses at a 4 MiB ceiling, and
-the sealed door counts the bytes it has accepted but not yet sealed, so the
-ceiling holds against the seal chain and no socket runs into a runtime's
-backpressure limit.
+it on) honour held bytes: the answer loop pauses at a 4 MiB ceiling, the
+sealed door counts the bytes it has accepted but not yet sealed, and behind the
+relay the carrier adds the bytes the phone has not acknowledged, so the
+ceiling holds against the seal chain and the far end's reading, and no socket
+runs into a runtime's backpressure limit.
 
 **Where to change it.** A new thing the phone may do is a daemon route
 first (the arm answers the daemon's own routes as a paired phone — no
