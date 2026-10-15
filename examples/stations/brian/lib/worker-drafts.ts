@@ -1,4 +1,4 @@
-import type { AgentChoice, AgentLaunchPreview } from "tend";
+import type { AgentChoice, AgentLaunchPreview, ConversationItem } from "tend";
 import { boundedDisplayName } from "./display-name";
 import { validGoal } from "./delegation-admission";
 import { parseModelRoute } from "./model-route";
@@ -18,11 +18,19 @@ export interface DraftTend {
 		revive(id: string, options: { then: "words" }): Promise<unknown>;
 		show(id: string): Promise<void>;
 		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
+		transcript(input: { id: string }): Promise<{ items: readonly { item: ConversationItem }[] }>;
 	};
 }
 
 const isDraftEntry = (entry: RosterEntry): boolean => entry.provisional === true;
 const isSpentDraft = (entry: RosterEntry): boolean => isDraftEntry(entry) && entry.launchFailure !== undefined;
+const isSpoken = (session: WorkerSession | undefined): boolean => session?.lastPromptAt !== undefined;
+const isUnspoken = (session: WorkerSession | undefined): boolean => session !== undefined && session.lastPromptAt === undefined;
+
+const firstWordsOf = (items: readonly { item: ConversationItem }[]): string => {
+	const first = items.find(({ item }) => item.role === "user");
+	return (first?.item.parts ?? []).flatMap((part) => (part.kind === "text" ? [part.text] : [])).join("\n");
+};
 
 const acceptedChoiceOf = (launch: WorkerLaunch | undefined): AgentChoice | undefined => {
 	if (launch?.program === undefined) return undefined;
@@ -49,7 +57,7 @@ export const createWorkerDrafts = ({
 
 	const reopen = async (tend: DraftTend, ctx: WorkerStation): Promise<{ slot: string; sessionId?: string; agentChoice?: AgentChoice; launchPreview?: AgentLaunchPreview } | undefined> => {
 		const drafts = (await roster.entries()).filter((entry) => isDraftEntry(entry) && !isSpentDraft(entry)).reverse();
-		const entry = drafts.find((candidate) => candidate.sessionId === undefined || sessionOf(ctx, candidate) !== undefined);
+		const entry = drafts.find((candidate) => candidate.sessionId === undefined || isUnspoken(sessionOf(ctx, candidate)));
 		const session = entry === undefined ? undefined : sessionOf(ctx, entry);
 		if (entry === undefined) return undefined;
 		if (session !== undefined && !session.alive) void quietly(tend.sessions.revive(session.id, { then: "words" }));
@@ -85,6 +93,7 @@ export const createWorkerDrafts = ({
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined || !isDraftEntry(entry)) return;
 		const session = sessionOf(ctx, entry);
+		if (isSpoken(session)) return;
 		if (entry.sessionId === undefined) await quietly(discardPending(tend, slot));
 		else if (session !== undefined) await tend.sessions.delete(session.id);
 		await roster.mutate((entries) => ({ entries: entries.filter((candidate) => candidate.slot !== slot), result: undefined }));
@@ -103,6 +112,18 @@ export const createWorkerDrafts = ({
 		return true;
 	};
 
+	const lockSpoken = async (tend: DraftTend, ctx: WorkerStation): Promise<boolean> => {
+		const spoken = (await roster.entries()).flatMap((entry) => {
+			const session = isDraftEntry(entry) ? sessionOf(ctx, entry) : undefined;
+			return session !== undefined && isSpoken(session) ? [session.id] : [];
+		});
+		for (const sessionId of spoken) {
+			const page = await quietly(tend.sessions.transcript({ id: sessionId }));
+			await lock(tend, sessionId, page === undefined ? "" : firstWordsOf(page.items));
+		}
+		return spoken.length > 0;
+	};
+
 	const reap = async (tend: DraftTend, ctx: WorkerStation): Promise<void> => {
 		const unlisted = ctx.sessions.filter((session) => session.unlisted === true);
 		const standing = await roster.entries();
@@ -114,7 +135,7 @@ export const createWorkerDrafts = ({
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(tend.sessions.delete(session.id))));
 	};
 
-	return { discard, lock, reap, reopen, rest, revive };
+	return { discard, lock, lockSpoken, reap, reopen, rest, revive };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;

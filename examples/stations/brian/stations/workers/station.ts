@@ -568,6 +568,7 @@ export const createWorkersStation = (
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
 				for (const stray of unwanted) console.error(`[${id}] ${stray.id} was ${stray.refusal === null ? "dropped" : `refused ("${stray.refusal}")`} while its Worker was launched; the Worker stands in ${stray.slot} as Workers' own — archive it here if it should not run.`);
+				await quietly(workerController.drafts.lockSpoken(tend, ctx));
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
@@ -726,8 +727,10 @@ export const createWorkersStation = (
 				input: prestartInput(profile),
 				access: "user",
 				delegable: true,
-				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) =>
-					(await workerController.drafts.reopen(tend, ctx)) ?? prestart(tend, input, ctx),
+				run: async (tend, input: InferActionInput<ReturnType<typeof prestartInput>>, ctx) => {
+					if (await workerController.drafts.lockSpoken(tend, ctx)) await publish(tend, ctx, projectWorkers(await roster.entries(), ctx.sessions, standing?.cleanupFailures ?? []));
+					return (await workerController.drafts.reopen(tend, ctx)) ?? prestart(tend, input, ctx);
+				},
 			},
 			prestart: {
 				description: "Start a New worker draft before its first word: a waiting conversation on the chosen workspace, kept off the lists until the person's first message. User only.",

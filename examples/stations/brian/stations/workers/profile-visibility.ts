@@ -7,6 +7,7 @@ import { workersScreen } from "./view-model";
 import { ageOf, attentionOf, dotOf, topRowsOf, workInboxOf, type WorkerRow } from "./view-model-rows";
 import { navigationOf, type Filed, type NavigationRow, type Project } from "./lib/inbox";
 import { isLeadSession } from "./lib/lead-slot";
+import { isOpenDraft } from "./lib/draft-session";
 import { LEAD_REF } from "./lead-ref";
 
 const SEARCH_LINE_LIMIT = 72;
@@ -53,7 +54,7 @@ export function presentProfileWorkers(
 }
 
 const newWorkerRow = (sessions: Parameters<StationPresenter<WorkerRegion | null>>[0]["sessions"]): StationSearchRow => {
-	const draft = [...sessions].reverse().find((session) => session.unlisted === true);
+	const draft = [...sessions].reverse().find(isOpenDraft);
 	return { id: NEW_WORKER_DESK, title: NEW_WORKER_DESK, keywords: ["draft", "start"], target: { desk: draft === undefined ? NEW_WORKER_DESK : sessionKey(draft.id) } };
 };
 

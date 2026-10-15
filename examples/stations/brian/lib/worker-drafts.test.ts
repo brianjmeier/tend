@@ -10,7 +10,7 @@ const draft = (slot: string, sessionId?: string): RosterEntry => ({
 	...(sessionId === undefined ? {} : { sessionId }),
 });
 
-const world = (seed: RosterEntry[]) => {
+const world = (seed: RosterEntry[], heard: Record<string, string> = {}) => {
 	let entries = seed;
 	const calls: string[] = [];
 	const discardedPending: string[] = [];
@@ -21,6 +21,7 @@ const world = (seed: RosterEntry[]) => {
 			revive: async (id) => { calls.push(`revive ${id}`); },
 			show: async (id) => { calls.push(`show ${id}`); },
 			rename: async (id, identity) => { calls.push(`rename ${id} ${identity.displayName} | ${identity.subtitle}`); },
+			transcript: async ({ id }) => ({ items: heard[id] === undefined ? [] : [{ item: { role: "agent", parts: [{ kind: "text", text: "Ready." }] } }, { item: { role: "user", parts: [{ kind: "text", text: heard[id] }] } }] }),
 		},
 	};
 	const drafts = createWorkerDrafts({
@@ -120,4 +121,19 @@ test("a draft whose launch failed is never reopened and is let go by the reap; a
 	expect(w.discardedPending).toEqual(["failed"]);
 	expect(w.calls).toEqual([]);
 	expect(await world([failed]).drafts.reopen(w.tend, { sessions: [] })).toBeUndefined();
+});
+
+test("a draft the person spoke to in its chat is a Worker: never reopened, never discarded, and locked under his first words", async () => {
+	const w = world([draft("spoken", "sess-spoken"), draft("quiet", "sess-quiet")], { "sess-spoken": "Fix the flaky login test" });
+	const ctx = { sessions: [w.session("sess-quiet", "worker:quiet · New worker"), w.session("sess-spoken", "worker:spoken · New worker", { lastPromptAt: "2026-10-15T20:21:58.183Z" })] };
+	expect(await w.drafts.reopen(w.tend, ctx)).toEqual({ slot: "quiet", sessionId: "sess-quiet" });
+	await w.drafts.discard(w.tend, ctx, "spoken");
+	expect(w.calls).toEqual([]);
+	expect(await w.drafts.lockSpoken(w.tend, ctx)).toBe(true);
+	expect(w.calls).toEqual(["rename sess-spoken worker:spoken · Fix the flaky login test | Fix the flaky login test", "show sess-spoken"]);
+	expect(w.entries().map((entry) => [entry.slot, entry.provisional, entry.goal])).toEqual([
+		["spoken", undefined, "Fix the flaky login test"],
+		["quiet", true, "New worker"],
+	]);
+	expect(await w.drafts.lockSpoken(w.tend, ctx)).toBe(false);
 });

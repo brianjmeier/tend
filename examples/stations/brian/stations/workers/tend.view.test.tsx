@@ -1737,6 +1737,25 @@ describe("New worker at the press", () => {
     await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-kept"), how: "replace" }]))
   })
 
+  test("a draft the person already spoke to is never opened as the new draft, and is not let go", async () => {
+    const d = slowDaemon()
+    const opened: Array<{ key: string; how: string | undefined }> = []
+    const spoken = { ...session("w-spoken", "worker:spoken · New worker"), unlisted: true as const, lastPromptAt: "2026-10-15T20:21:58.183Z" }
+    const fresh = { ...session("w-fresh", "worker:fresh · New worker"), unlisted: true as const }
+    const drafted = { ...region, drafts: [{ slot: "spoken", workspace: { mode: "isolated" as const, repository: "brian/tend", branch: "main" } }] }
+    const view = render(<TendViewProvider runtime={stationWith([newest, spoken])}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={drafted} sessions={[newest, spoken]} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(opened).toEqual([])
+    act(() => d.answer({ slot: "fresh", sessionId: "w-fresh" }))
+    view.rerender(<TendViewProvider runtime={stationWith([newest, spoken, fresh])}>
+      <Desk {...deskProps(NEW_WORKER_DESK, daemon(), opened)} draw={drafted} sessions={[newest, spoken, fresh]} dispatch={d.dispatch} Conversation={HeadConversation} />
+    </TendViewProvider>)
+    await waitFor(() => expect(opened).toEqual([{ key: sessionKey("w-fresh"), how: "replace" }]))
+    expect(d.calls.some(({ action, input }) => action === "discardDraft" && (input as { slot: string }).slot === "spoken")).toBe(false)
+  })
+
   test("a workspace chosen before the session stands starts the draft over there once it does", async () => {
     const d = slowDaemon()
     const opened: Array<{ key: string; how: string | undefined }> = []

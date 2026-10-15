@@ -33,6 +33,7 @@ import { LEAD_REF } from "./lead-ref";
 
 import type { WorkerCard, WorkerRegion } from "./controller";
 import { defaultWorkspaceOf, draftSessionOf, letDraftGo, sessionIdOf, slotOf, workspaceWire } from "./intake";
+import { isOpenDraft } from "./lib/draft-session";
 import { slotFromDisplayName } from "./lib/worker-identity";
 import { beginNewWorker, NEW_WORKER_DESK } from "./new-worker";
 import { AskAnswer, useAskSettlementDraw } from "./lib/ask-answer";
@@ -302,7 +303,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 			return;
 		}
 		const standing = sessions.flatMap((session) => {
-			const slot = session.unlisted === true ? slotFromDisplayName(session.displayName) : undefined;
+			const slot = isOpenDraft(session) ? slotFromDisplayName(session.displayName) : undefined;
 			return slot === undefined ? [] : [slot];
 		});
 		try {

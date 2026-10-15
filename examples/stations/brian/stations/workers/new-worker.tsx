@@ -6,6 +6,7 @@ import type { WorkerCard, WorkerRegion } from "./controller";
 import { DraftBar, defaultWorkspaceOf, draftWorkspaceOf, letDraftGo, sessionIdOf, slotOf, workspaceWire, type DraftWorkspace } from "./intake";
 import { messageOf } from "./lib/errors";
 import { draftLaunchPreview } from "./lib/roster-entry";
+import { isOpenDraft } from "./lib/draft-session";
 import { slotFromDisplayName } from "./lib/worker-identity";
 
 export const NEW_WORKER_DESK = "New worker";
@@ -58,9 +59,9 @@ const sameWorkspace = (a: DraftWorkspace, b: DraftWorkspace): boolean =>
 
 const standingDraftOf = (draw: WorkerRegion | null, sessions: Sessions): { readonly slot: string; readonly workspace: DraftWorkspace; readonly preview: AgentLaunchPreview | null } | undefined => {
 	const drafts = (draw?.drafts ?? []).filter((draft) => draft.failure === undefined);
-	const draft = [...drafts].reverse().find((candidate) => candidate.sessionId === undefined || sessions.some((session) => session.id === candidate.sessionId && session.unlisted === true));
+	const draft = [...drafts].reverse().find((candidate) => candidate.sessionId === undefined || sessions.some((session) => session.id === candidate.sessionId && isOpenDraft(session)));
 	if (draft === undefined) return undefined;
-	const session = sessions.find((candidate) => candidate.id === draft.sessionId) ?? sessions.find((candidate) => candidate.unlisted === true && slotFromDisplayName(candidate.displayName) === draft.slot);
+	const session = sessions.find((candidate) => candidate.id === draft.sessionId) ?? sessions.find((candidate) => isOpenDraft(candidate) && slotFromDisplayName(candidate.displayName) === draft.slot);
 	return { slot: draft.slot, workspace: draftWorkspaceOf(draft.workspace), preview: draftLaunchPreview(draft.launchPreview, session?.conversation) ?? null };
 };
 
@@ -101,7 +102,7 @@ export const beginNewWorker = ({ dispatch, draw, sessions, requestId, preview }:
 
 const landedOf = (draft: PendingDraft, sessions: Sessions): Sessions[number] | undefined =>
 	sessions.find((session) => session.id === draft.sessionId) ??
-	(draft.slot === null ? undefined : sessions.find((session) => session.unlisted === true && slotFromDisplayName(session.displayName) === draft.slot));
+	(draft.slot === null ? undefined : sessions.find((session) => isOpenDraft(session) && slotFromDisplayName(session.displayName) === draft.slot));
 
 const failureOf = (draft: PendingDraft, draw: WorkerRegion | null): string | undefined =>
 	draft.slot === null ? undefined : draw?.drafts?.find((candidate) => candidate.slot === draft.slot)?.failure;
@@ -134,7 +135,7 @@ const land = (draft: PendingDraft, session: Sessions[number], sessions: Sessions
 		publish(null);
 		stage.open(sessionKey(session.id), "replace");
 		for (const other of sessions) {
-			const otherSlot = other.unlisted === true ? slotFromDisplayName(other.displayName) : undefined;
+			const otherSlot = isOpenDraft(other) ? slotFromDisplayName(other.displayName) : undefined;
 			if (otherSlot !== undefined && otherSlot !== slot) letDraftGo(dispatch, otherSlot);
 		}
 	}, (error: unknown) => {
