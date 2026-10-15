@@ -116,6 +116,7 @@ export const backlogIo = (world: IoWorld): Io => {
 
   return {
     settings,
+    station: stationId,
     now,
     stacks,
     builds,

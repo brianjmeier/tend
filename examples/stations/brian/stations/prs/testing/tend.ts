@@ -18,6 +18,7 @@ import type { TicketRequestOutcome } from "../filings"
 import { prMonitor, tickStation } from "../checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
+import type { Ref } from "../lib/lanes/memory"
 import type { Speaker } from "../lib/lanes/lane"
 import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
@@ -363,6 +364,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     happened.push({ kind: "restored", session: session.id })
   }
 
+  const spawnedRefs = new Map<string, readonly Ref[]>()
   const rememberBrief = (session: string, brief: string) => {
     const assignmentId = /assignmentId: "([^"]+)"/.exec(brief)?.[1]
     if (assignmentId !== undefined) assignmentBySession.set(session, assignmentId)
@@ -400,6 +402,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
       forget: async (id) => { ticketRequests.delete(id) },
     },
+    backlogStation: "backlog",
     sessionRefs: async () => new Map(Object.entries(world.refs ?? {})),
     file: {
       read: async (path) => files.get(path) ?? null,
@@ -529,7 +532,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     },
     roster: async () => [...roster.values()].filter((session) => !shelved.has(session.id) && !lost.has(session.id)),
     workers: {
-      findOrCreate: async (remembered, { goal, branch, model, thinkingLevel, checkout }) => {
+      findOrCreate: async (remembered, { goal, branch, refs = [], model, thinkingLevel, checkout }) => {
         const create = async () => {
           if (daemonRefusal !== null) throw new Error(daemonRefusal)
           const meanwhile = whileStarting
@@ -538,6 +541,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           spawns += 1
           const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
+          spawnedRefs.set(session.id, refs)
           rememberBrief(session.id, goal)
           happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
           return { id: session.id }
@@ -704,6 +708,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     happened,
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],
+    spawnedRefs: (session: string) => spawnedRefs.get(session),
     githubQueries,
     ledger,
     now: () => nowMs,

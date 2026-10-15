@@ -3,7 +3,7 @@ import { omit } from "./decode";
 import { messageOf } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
-import type { CleanupIntent, RosterEntry } from "./roster-entry";
+import type { CleanupIntent, RosterEntry, WorkerLaunchRef } from "./roster-entry";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
 export { isRetired } from "./roster-entry";
@@ -32,6 +32,7 @@ export type LifecycleSession = {
 	lastPromptAt?: string;
 	conversation?: LifecycleConversationGlance;
 	unlisted?: true;
+	refs?: readonly WorkerLaunchRef[];
 };
 
 type RemovalReason = "archive" | "delete";

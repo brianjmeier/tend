@@ -10,6 +10,8 @@ import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
+import { projectIndexOf, stampArrival, type ProjectIndex } from "./lib/projects";
+import { itemsPath, readItems } from "./lib/published-items";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -93,6 +95,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
+	const backlogStationId = profile.state.stationId("backlog");
 	const babysitting = babysittingOf(settings, { me: stationId, prs: stationId }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
 	const repository = `${settings.owner}/${settings.repo}`;
 	const mailbox = mailboxOf<Report>(join(dirname(settings.statePath), "prs.reports.json"), { next: profile.execution.newId, file: mailboxFiles });
@@ -105,7 +108,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	let store: Store | null = null;
 	let loaded = false;
 	const standingOf = async (): Promise<{ kind: "readable"; store: Store } | { kind: "unreadable"; why: string }> => {
-		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId: profile.state.stationId("backlog"), squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId }));
+		store ??= makeStore(tendIoOf(settings, delegation, mailbox, current, { now, environment, gate, githubRunnerOf, databaseWrites, workersStationId: profile.state.stationId("workers"), backlogStationId, squashCheckout: () => stationClone(current().tend, "squash"), localRunnerOf: profile.execution.commands, newId: profile.execution.newId }));
 		if (!loaded) {
 			try { await store.load(); }
 			catch (error) { return { kind: "unreadable", why: messageOf(error) }; }
@@ -113,6 +116,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		}
 		return { kind: "readable", store };
 	};
+	const projectIndexNow = async (): Promise<ProjectIndex> => store?.projectIndex() ?? projectIndexOf(await readItems(itemsPath(environment, "backlog")));
 	const storeOf = async (): Promise<Store> => {
 		const standing = await standingOf();
 		if (standing.kind === "unreadable") throw new Error(standing.why);
@@ -236,6 +240,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				});
 				await tend.draw(drawOf(standing));
 			}),
+		},
+		arrival: {
+			run: async (tend, session) => {
+				await quietly(projectIndexNow().then((index) => stampArrival(tend.sessions, session, index, backlogStationId)));
+			},
 		},
 		sessionLifecycle: {
 			remove: async (tend, event, ctx) => {

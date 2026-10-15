@@ -22,6 +22,7 @@ import type { PrExplanation } from "./store"
 import { DEV, headOf, ME, NOW, type World } from "./testing/world"
 import type { Io } from "./lanes"
 import { NO_ITEMS } from "./lib/item-shapes"
+import { itemsPath, publishItems } from "./lib/published-items"
 
 test("a review the reviewer holds waits for Post, whatever the switch", async () => {
   const tend = await tendOf({ switches: { reviewing: "on" }, prs: [{ number: 1, requestedReviewers: [ME] }] })
@@ -57,6 +58,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
     sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
@@ -91,6 +93,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
     sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
@@ -117,6 +120,7 @@ test("a prs.json an older Tend wrote without a rules ledger is refused with the 
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
     backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
+    backlogStation: "backlog",
     sessionRefs: async () => new Map(),
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
@@ -334,6 +338,30 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
     const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, flakeFiling: null }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
+  } finally {
+    await rm(scratch, { recursive: true, force: true })
+  }
+})
+
+test("a session moved into PRs wearing a ticket of a project is stamped with it on arrival, every ref kept; the PRs lead and a session on no ticket are left as they are", async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-arrival-")))
+  try {
+    const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+    await publishItems(itemsPath(environment, "backlog"), { source: "Linear · THE", publishedAt: 0, items: [], index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }], tickets: [{ key: "THE-1", project: "p-namer" }] } })
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), { now: () => 100, environment, sleep: async () => {}, random: () => 0 })
+    const kit = conversationTestKit()
+    const tend = { sessions: kit.sessions } as unknown as Tend<PrsDraw, WorkerCard>
+    const ctx = { id: "prs", title: "Pull Requests", machine: "local", sessions: [], requests: [], asked: [], fallback: null } as unknown as StationProps
+    const arrive = async (refs: { kind: string; id: string }[]) => {
+      const { id } = await kit.sessions.spawn({ displayName: "Moved in", refs, conversation: { keepAlive: false } })
+      await station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)
+      return kit.get(id).refs
+    }
+    const namer = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } }
+    expect(await arrive([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }])).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }, namer])
+    expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
+    expect(await arrive([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
   } finally {
     await rm(scratch, { recursive: true, force: true })
   }

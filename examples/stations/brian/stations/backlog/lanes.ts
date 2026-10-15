@@ -12,14 +12,17 @@ import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
 import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
+import { ticketProjectRef, wearingProject } from "./lib/projects"
 
 
-export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: Ref[]; assignmentId: string }) => Promise<Session> }
+export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: WornRef[]; assignmentId: string }) => Promise<Session> }
 
 export type RosterRead = { sessions: Session[]; unarchived: ReadonlyMap<string, string> }
 
 export type Io = LaneIo<Report> & {
   settings: Settings
+  /** This station's id: the desk a ticket's project ref opens. */
+  station: string
   tickets: TicketSource
   filter: () => Filter
   asks: () => readonly Ask[]
@@ -35,7 +38,8 @@ export type Io = LaneIo<Report> & {
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
 
-const refOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
+const ticketRefOf = (subject: Subject): Ref => ({ kind: "ticket", id: subject.ticket.id, ...(subject.ticket.url === null ? {} : { url: subject.ticket.url }) })
+const refsOf = (subject: Subject, io: Io): WornRef[] => wearingProject<WornRef>([ticketRefOf(subject)], ticketProjectRef(subject.ticket.project, io.station))
 
 const assignmentIdOf = (execution: Execution): string => {
   if (execution.kind !== "assignment") throw new Error("Backlog work needs a captured assignment")
@@ -45,7 +49,7 @@ const assignmentIdOf = (execution: Execution): string => {
 const delegateBuilder: Lane["work"] = async (subject, io, _handoff, execution) => {
   const assignmentId = assignmentIdOf(execution)
   const { goal, instruction } = buildBrief(subject, io.settings, assignmentId)
-  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: [refOf(subject)], assignmentId })
+  const session = await io.builders.delegate({ ticket: subject.ticket.id, goal, instruction, refs: refsOf(subject, io), assignmentId })
   const now = io.now()
   return { kind: "started", session: { ...session, running: true, startedAt: now, lastActiveAt: now }, stamp: stampOf(subject), relayed: null }
 }
@@ -59,7 +63,7 @@ export const specLane: Lane = {
   needsWorker: true,
   rebrief: null,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
-  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
+  work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: refsOf(subject, io) }),
 }
 
 export const startLane: Lane = {

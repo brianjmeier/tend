@@ -1592,3 +1592,76 @@ test("the Lead Worker's watch for a Worker to be gone stays quiet on a reloaded 
   await requestPass(f, requestTestKit({ stations: ["workers"] }), createWorkersStation(work(), io()))
   expect(f.mail.filter((sent) => (sent as { tags?: string[] }).tags?.includes("watch"))).toEqual([])
 })
+
+const NAMER = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } }
+const INBOX = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } }
+const publishProjects = () => publishItems(itemsPath(environment, "backlog"), {
+  source: "Linear · ENG",
+  publishedAt: START,
+  items: [],
+  index: { prefixes: ["THE"], projects: [{ id: "p-namer", name: "Namer" }, { id: "p-inbox", name: "Inbox" }], tickets: [{ key: "THE-1", project: "p-namer" }, { key: "THE-3", project: "p-inbox" }] },
+})
+const launchedRefs = async (f: Awaited<ReturnType<typeof fixture>>, slot: string) => (await f.roster.entries()).find((entry) => entry.slot === slot)?.launch?.refs
+
+test("a Worker delegated on a ticket wears the ticket's project, by its ticket ref or the ticket its goal names; a Worker on no ticket joins nothing", async () => {
+  const f = await fixture()
+  await publishProjects()
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  const delegate = async (input: object) => ((await f.invoke("delegate", { role: "frontline", workspace: { mode: "conversation" }, ...input })) as { slot: string }).slot
+  expect(await launchedRefs(f, await delegate({ goal: "Fix THE-1: the namer drops the ticket" }))).toEqual([NAMER])
+  expect(await launchedRefs(f, await delegate({ goal: "Finish it", refs: [{ kind: "ticket", id: "THE-3" }] }))).toEqual([{ kind: "ticket", id: "THE-3" }, INBOX])
+  expect(await launchedRefs(f, await delegate({ goal: "Fix THE-99, a ticket no project holds" }))).toBeUndefined()
+  expect(await launchedRefs(f, await delegate({ goal: "Tidy the docs" }))).toBeUndefined()
+})
+
+test("a builder Backlog asked for keeps the project Backlog stamped, worn once", async () => {
+  const f = await fixture()
+  await publishProjects()
+  const requests = requestTestKit({ stations: ["backlog", "workers"] })
+  const ticket = { kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }
+  await requests.handle("backlog").open({ to: "workers", kind: "delegate", input: { role: "frontline", goal: "Build ticket THE-1: the thing.", refs: [ticket, NAMER], workspace: { mode: "conversation" } }, id: "start-the-1-a" })
+  await requestPass(f, requests)
+  const { slot } = (requests.props("backlog").asked[0]!.outcome as { result: { slot: string } }).result
+  expect(await launchedRefs(f, slot)).toEqual([ticket, NAMER])
+})
+
+test("a sub-Worker wears its parent's project, whatever ticket its goal names; a parent in no project passes none on", async () => {
+  const f = await fixture()
+  await publishProjects()
+  Object.assign(f.tend, { manage: () => Promise.resolve() })
+  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
+  const delegated = (await f.invoke("delegate", { role: "background", goal: "Check THE-3's fixture too", workspace: { mode: "conversation" } }, agentCaller(f.isolated.id))) as { slot: string }
+  expect(await launchedRefs(f, delegated.slot)).toEqual([NAMER])
+  const loose = (await f.invoke("delegate", { role: "background", goal: "Check THE-3's fixture too", workspace: { mode: "conversation" } }, agentCaller(f.shared.id))) as { slot: string }
+  expect(await launchedRefs(f, loose.slot)).toBeUndefined()
+})
+
+test("a session moved into Workers wearing a ticket of a project is stamped with it on arrival, every ref kept; one on no ticket, and the Lead Worker, are left as they are", async () => {
+  const f = await fixture()
+  await publishProjects()
+  const arrive = async (session: { id: string }) => {
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((each) => ({ ...each, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
+    const standing = f.kit.get(session.id)
+    await f.station.arrival!.run(f.tend, { id: session.id, displayName: standing.displayName, alive: true, ...(standing.refs === undefined ? {} : { refs: standing.refs }) }, ctx as never)
+    return f.kit.get(session.id).refs
+  }
+  const ticketed = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-1", refs: [{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }], conversation: { keepAlive: false } })
+  expect(await arrive(ticketed)).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }, NAMER])
+  expect(await arrive(ticketed)).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }, NAMER])
+  const bare = await f.kit.sessions.spawn({ displayName: "Fix THE-1 by hand", conversation: { keepAlive: false } })
+  expect(await arrive(bare)).toBeUndefined()
+  const lead = await leadOf(f)
+  await f.kit.sessions.rename(lead.id, { displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
+  expect(await arrive(lead)).toEqual([{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
+})
+
+test("a Worker on a project that hands its PR to babysitting wears the PR after its ticket and project, keeping both", async () => {
+  environment = { ...environment, PRS_REPOSITORY: "acme/repo" }
+  const base = work()
+  const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
+  const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
+  Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
+  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
+  expect(await f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
+  expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
+})

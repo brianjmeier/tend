@@ -9,7 +9,8 @@ import type { SessionPeerRef } from "tend"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
-import { failedWhyOf } from "./lib/lanes/memory"
+import { failedWhyOf, type Ref } from "./lib/lanes/memory"
+import { wearingProject, type ProjectRef } from "./lib/projects"
 import { quietly } from "./lib/errors"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
@@ -27,7 +28,8 @@ export type Io = LaneIo<Report> & {
   backlog: () => Promise<Items>
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
-
+  /** Backlog's station id: the desk a PR's project ref opens. */
+  backlogStation: string
   /** The refs each of the daemon's sessions wears, by session id. */
   sessionRefs: () => Promise<ReadonlyMap<string, readonly SessionPeerRef[]>>
   github: {
@@ -58,12 +60,16 @@ export type Io = LaneIo<Report> & {
 
 export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 
-export type Lane = LaneOf<PullRequest, Review, Io, SwitchName, LaneName, HeldFor>
+/** What the store hands its lanes: the station's Io, and the project a PR's
+ *  lane sessions wear, from Backlog's index as the store last read it. */
+export type LaneWorld = Io & { projectOf: (pr: PullRequest) => ProjectRef | null }
+
+export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
 /** Whether a fixer reached Workers: `gone` is a session the daemon no longer has anywhere. */
 export type HandoffSent = "sent" | "gone"
 
-const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url })
+const refsOf = (pr: PullRequest, io: LaneWorld): Ref[] => wearingProject<Ref>([{ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url }], io.projectOf(pr))
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
@@ -83,7 +89,7 @@ const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): 
   reportCallOf(pr, { kind: "assignment", assignment }),
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsOf(pr, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"
@@ -210,7 +216,7 @@ const inTend: ReviewRoute = {
 export const routeOfLane = (lane: LaneName): ReviewRoute => (lane === inTend.lane ? inTend : onGitHub)
 export const routeOf = (pr: PullRequest, me: string): ReviewRoute => (isAuthor(pr, me) ? inTend : onGitHub)
 
-export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: Io, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
+export const startReviewer = (route: ReviewRoute, pr: PullRequest, io: LaneWorld, brief: string, handoff: Handoff<PullRequest, LaneName>, execution: Execution): Promise<Outcome> => {
   const start = () => startWorker(pr, route.lane, io, brief, pr.memory.instruction, handoff, execution, route.launch(io.settings))
   return route.isPublic ? underClaim(pr, io, start) : start()
 }
@@ -222,7 +228,7 @@ const withNewReviewer = async (pr: PullRequest, io: Io, execution: Execution): P
   await quietly(io.workers.retire(previous))
   return { ...pr, memory: { ...pr.memory, sessions: others } }
 }
-const selfReview = async (pr: PullRequest, io: Io, execution: Execution): Promise<Outcome> =>
+const selfReview = async (pr: PullRequest, io: LaneWorld, execution: Execution): Promise<Outcome> =>
   startReviewer(inTend, await withNewReviewer(pr, io, execution), io, inTend.brief(pr, io.settings), fresh(), execution)
 
 export const giveUpComment = (pr: PullRequest, outcome: Outcome): string => {

@@ -2,10 +2,11 @@
 import { lines } from "./briefs"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 import type { Ref, Subject } from "./memory"
+import { ticketProjectRef, wearingProject, type Project } from "./lib/projects"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 
-export type ConversationTicket = { id: string; title: string; body: string; url: string | null }
+export type ConversationTicket = { id: string; title: string; body: string; url: string | null; project: Project | null }
 
 export type Seed = { ticket: ConversationTicket | null; notes: string }
 
@@ -45,10 +46,10 @@ export const conversationBrief = (ticket: ConversationTicket | null, reading: Re
   "Never write code, never ask for a builder or offer to build it, and never change the ticket through Linear yourself: the Backlog writes.",
 ])
 
-export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url"> | null, station: string, stamp: string): WornRef[] => {
+export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url" | "project"> | null, station: string, stamp: string): WornRef[] => {
   if (ticket === null) return [{ kind: SPEC_CONVERSATION, id: `${NEW}${stamp}` }]
   const ticketRef: Ref = { kind: "ticket", id: ticket.id, ...(ticket.url === null ? {} : { url: ticket.url }) }
-  return [{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { station, desk: ticket.id } }]
+  return wearingProject<WornRef>([{ kind: SPEC_CONVERSATION, id: ticket.id }, { ...ticketRef, target: { station, desk: ticket.id } }], ticketProjectRef(ticket.project, station))
 }
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)

@@ -1,4 +1,4 @@
-import type { SessionPeerRef } from "tend";
+import type { SessionPeerRef, SessionRef, SessionSummary } from "tend";
 
 import { ticketFinder } from "../conversation-naming";
 import { groupBy } from "../group-by";
@@ -93,16 +93,44 @@ export const projectDeskOf = (project: Pick<Project, "id">): string => `project:
 
 /** The ref a session on `ticket` wears for its project, opening the project's
  *  desk on the Backlog station `backlog`. */
-export const projectRefOf = (index: ProjectIndex, ticket: TicketKey, backlog: string): ProjectRef | null => {
-	const project = index.projectOf(ticket);
-	return project === null ? null : { kind: PROJECT_REF_KIND, id: project.id, target: { station: backlog, desk: projectDeskOf(project) } };
-};
+export const projectRefOf = (index: ProjectIndex, ticket: TicketKey, backlog: string): ProjectRef | null =>
+	ticketProjectRef(index.projectOf(ticket), backlog);
+
+/** The ref a session on a ticket wears when the ticket names its own
+ *  project, as Backlog's source does. */
+export const ticketProjectRef = (project: Project | null, backlog: string): ProjectRef | null =>
+	project === null ? null : { kind: PROJECT_REF_KIND, id: project.id, target: { station: backlog, desk: projectDeskOf(project) } };
 
 const isProjectRef = (ref: SessionPeerRef): boolean => ref.kind === PROJECT_REF_KIND;
 
 /** The project ref a session wears, as it wears it. */
 export const projectOfSession = <R extends SessionPeerRef>(refs: readonly R[]): R | null =>
 	refs.find(isProjectRef) ?? null;
+
+const TICKET_REF_KIND = "ticket";
+
+const isLeadRef = (ref: SessionPeerRef): boolean => ref.kind.endsWith("-lead");
+
+/** `refs` wearing `project` once, after what they carry. A station lead's
+ *  refs never wear one. */
+export const wearingProject = <R extends SessionPeerRef>(refs: readonly R[], project: R | null): R[] =>
+	project === null || refs.some(isLeadRef) || refs.some((ref) => ref.kind === project.kind && ref.id === project.id) ? [...refs] : [...refs, project];
+
+/** The ticket a session's ticket ref names. */
+export const ticketOfRefs = (refs: readonly SessionPeerRef[]): TicketKey | null => refs.find((ref) => ref.kind === TICKET_REF_KIND)?.id ?? null;
+
+type Arrived = Pick<SessionSummary, "id" | "displayName" | "refs">;
+type Renaming = { rename(id: string, identity: { displayName: string; refs: SessionRef[] }): Promise<unknown> };
+
+/** A session moved in without a project wears its ticket ref's project, every
+ *  ref it carries kept. */
+export const stampArrival = async (sessions: Renaming, session: Arrived, index: ProjectIndex, backlog: string): Promise<void> => {
+	const worn = session.refs ?? [];
+	const ticket = ticketOfRefs(worn);
+	if (ticket === null || projectOfSession(worn) !== null) return;
+	const refs = wearingProject<SessionRef>(worn, projectRefOf(index, ticket, backlog));
+	if (refs.length > worn.length) await sessions.rename(session.id, { displayName: session.displayName, refs });
+};
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
 

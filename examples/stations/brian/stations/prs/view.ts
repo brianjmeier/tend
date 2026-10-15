@@ -489,9 +489,13 @@ export type PrFiling = {
 
 export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, refs: new Map() }
 
+/** A PR's ticket: its branch, then its title, then the builder Backlog says opened it. */
+export const prTicketOf = (filing: PrFiling, gh: Pick<GitHubFacts, "headRef" | "title" | "number">): TicketKey | null =>
+  ticketKeyOf(filing.index.prefixes, gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
+
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, filing: PrFiling, departure: Departure | null): Row => {
   const { gh, memory } = bare
-  const ticket = ticketKeyOf(filing.index.prefixes, gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
+  const ticket = prTicketOf(filing, gh)
   const refs = Object.values(memory.sessions).flatMap((session) => (session === undefined ? [] : filing.refs.get(session.id) ?? []))
   const facts = factsOfRow(bare, me, switches, ledger)
   const { pr, fix, review } = facts

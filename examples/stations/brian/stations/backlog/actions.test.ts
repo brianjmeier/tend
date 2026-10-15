@@ -42,6 +42,7 @@ const standing = async (tickets: Given[], switches: Partial<Record<SwitchName, M
   let file: string | null = null
   const io: Io = {
     settings: { me: ME, capacity: 10, statePath: "backlog.json", branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+    station: "backlog",
     now: () => now,
     file: { read: async () => file, write: async (_path, text) => { file = text } },
     roster: async () => [...roster.values()],

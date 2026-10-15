@@ -48,6 +48,7 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
 }
 
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
+const DEADLINES = { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } }
 const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
 
 const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: (draft: Draft) => Promise<string>; beforeUpdate?: (id: string, patch: Patch) => Promise<void> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
@@ -199,7 +200,7 @@ test("an agent can collaborate with Backlog: file a ticket, start speccing it, a
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
   expect(spec).toBeDefined()
-  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }])
+  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }, DEADLINES])
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ headline: "Speccing", sessions: { spec: { id: spec.id } } })
 })
 
@@ -404,8 +405,23 @@ test("the spec session Brian presses for is spawned wearing its ticket — THE-1
   await f.invoke("spec", { id: "THE-1" })
   await f.loop()
   const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-1"))!
-  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } }])
+  expect(spec.refs).toEqual([{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES])
   expect(f.lastDraw().rows[0]).toMatchObject({ id: "THE-1", headline: "Speccing", sessions: { spec: { id: spec.id } } })
+})
+
+test("a builder Backlog asks Workers for wears its ticket's project beside the ticket, opening the project's desk here; a ticket in no project joins none", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Loose end", project: null }])
+  await f.loop()
+  for (const id of ["THE-1", "THE-2"]) {
+    await f.invoke("keep", { id })
+    await f.invoke("start", { id })
+  }
+  await f.loop()
+  const asked = f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: unknown[] }).refs)
+  expect(asked).toEqual([
+    [{ kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES],
+    [{ kind: "ticket", id: "THE-2", url: "https://linear.app/the/issue/THE-2", target: { station: "backlog", desk: "THE-2" } }],
+  ])
 })
 
 test("Brian's words on Spec are not the station's brief: the spec worker is briefed by Backlog, then hears his words as his own turn", async () => {
@@ -691,7 +707,7 @@ test("a started ticket files under the project its builder's session wears; an u
   await station.actions!.start!.run(tend, { id: "THE-1" } as never, ctx())
   await station.loop!.run(tend, ctx())
   await launchRequested({ tend: { requests: daemon.handle("workers") }, ctx: { id: "workers", ...daemon.props("workers") } }, async (request) => {
-    entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline", supervisor: null, root: "slot-1", origin: { kind: "station", stationId: "backlog", goal: request.input.goal }, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: [...request.input.refs ?? [], { kind: "project", id: "p0" }] } }]
+    entries = [{ slot: "slot-1", sessionId: "sess-builder", role: "frontline", supervisor: null, root: "slot-1", origin: { kind: "station", stationId: "backlog", goal: request.input.goal }, goal: request.input.goal, launch: { workspace: request.input.workspace as WorkerLaunch["workspace"], refs: [...(request.input.refs ?? []).filter((ref) => ref.kind !== "project"), { kind: "project", id: "p0" }] } }]
     return { slot: "slot-1" }
   })
   await station.loop!.run(tend, ctx())
@@ -736,6 +752,7 @@ test("Spec with me opens the conversation on the ticket, wearing it so the sideb
   expect(conversation.refs).toEqual([
     { kind: "spec-conversation", id: "THE-1" },
     { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1", target: { station: "backlog", desk: "THE-1" } },
+    DEADLINES,
   ])
   expect(conversation.details.prompt).toContain("The ticket is THE-1: Emit Deadline events.")
   expect(conversation.details.prompt).toContain("Deadlines never fire.")
@@ -753,7 +770,7 @@ test("the conversation's one write, once Brian agreed, files the ticket and post
   const written = await f.invoke("writeSpec", { title: "A calmer header", body: "The header shouts.", spec: "## The spec\nQuieter." }, agentCaller(sessionId))
   expect(written).toMatchObject({ id: "THE-100", specced: true })
   expect(visibleHappened(f)).toContainEqual({ kind: "commented", ticket: "THE-100", body: "## The spec\nQuieter." })
-  expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }] })
+  expect(conversationOf(f, sessionId)).toMatchObject({ displayName: "Spec · THE-100", subtitle: "A calmer header", refs: [{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", url: "https://linear.app/the/issue/THE-100", target: { station: "backlog", desk: "THE-100" } }, DEADLINES] })
   f.pass(1)
   await f.loop()
   expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ isSpecced: true })
@@ -1226,4 +1243,19 @@ test("a spec worker that could not be archived shows on its ticket with Retry, a
   expect(archived).toEqual([f.worker.id])
   expect((await roster.entries())[0]).toMatchObject({ archived: true })
   expect(f.lastDraw().rows.find((row) => row.id === "THE-1")?.press).not.toBe("retry")
+})
+
+test("a session moved into Backlog wearing a ticket of a project is stamped with it on arrival, every ref kept; one on no ticket is left as it is", async () => {
+  const f = await fixture()
+  await f.loop()
+  const tend = { sessions: f.kit.sessions } as unknown as Tend<BacklogDraw, WorkerCard>
+  const ctx = { machine: "m", id: "backlog", title: "Backlog", sessions: [], requests: [], asked: [], fallback: null, signal: new AbortController().signal }
+  const arrive = async (refs: { kind: string; id: string }[]) => {
+    const { id } = await f.kit.sessions.spawn({ displayName: "Moved in", refs, conversation: {} })
+    await f.station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)
+    return f.kit.get(id).refs
+  }
+  expect(await arrive([{ kind: "ticket", id: "THE-80" }])).toEqual([{ kind: "ticket", id: "THE-80" }, { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
+  expect(await arrive([{ kind: "ticket", id: "THE-1" }, DEADLINES])).toEqual([{ kind: "ticket", id: "THE-1" }, DEADLINES])
+  expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
 })

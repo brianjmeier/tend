@@ -23,12 +23,13 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type Speccing, type SpecFlow, type TicketIndex } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, readItems, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type Speccing, type SpecFlow, type TicketIndex } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
+import { projectIndexOf, stampArrival, type ProjectIndex } from "./lib/projects"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -107,7 +108,7 @@ const RESOLVES_PER_TICK = 10
 
 const wordsOf = (input: unknown): string | null => (isRecord(input) && isString(input.words) ? input.words : null)
 const titleOf = (input: unknown): string => (isRecord(input) && isString(input.title) ? input.title : "")
-const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url })
+const conversationTicketOf = (ticket: Ticket): ConversationTicket => ({ id: ticket.id, title: ticket.title, body: ticket.body, url: ticket.url, project: ticket.project })
 const sessionIdOf = (caller: ActionProps["caller"]): string | null => (caller.kind === "agent" ? caller.sessionId : null)
 const RESTING: readonly string[] = ["idle", "waiting"]
 const restingOf = (sessions: StationProps["sessions"]): ReadonlySet<string> => new Set(sessions.flatMap((session) => (session.conversation !== undefined && RESTING.includes(session.conversation.status) ? [session.id] : [])))
@@ -167,9 +168,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const itemsHeld = (standing: Store, ctx: StationProps) =>
     itemsOf(withConversations(standing.listed(), conversationsOf(ctx.sessions)).map(standing.factsOf), projects(), standing.io.tickets.name, standing.read().refreshedAt, settings.workspaceRepo, restingOf(ctx.sessions))
   const indexed = (held: Items): Items => (index === null ? held : { ...held, index })
+  let published: ProjectIndex | null = null
+  const projectIndexNow = async (): Promise<ProjectIndex> => published ?? projectIndexOf(await readItems(itemsFile))
   const publish = async (standing: Store, ctx: StationProps) => {
     if (standing.read().refreshedAt === 0) return
-    await publishItems(itemsFile, indexed(itemsHeld(standing, ctx)))
+    const items = indexed(itemsHeld(standing, ctx))
+    await publishItems(itemsFile, items)
+    published = projectIndexOf(items)
     await publishSpecs(specsFile, specsOf(standing.listed().map(standing.factsOf)))
   }
   const waiting = (pass: RequestPass, kind: string, carried: ReadonlySet<string>) =>
@@ -258,7 +263,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const SPECCED: Readonly<Record<SpecFlow["kind"], (standing: Store, tend: BacklogTend, ctx: StationProps, owing: Owing) => Promise<Speccing>>> = {
     interview: async (standing, tend, ctx, { ticket, notes, repository, project }) => {
       if (project !== null) await standing.actions.update(ticket.id, { project })
-      return { kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket: { ...ticket, body: "", url: null }, notes }, repository)).sessionId }
+      return { kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket: { ...ticket, body: "", url: null, project: null }, notes }, repository)).sessionId }
     },
     build: async (standing, _tend, _ctx, { ticket, notes, project }) => {
       await standing.actions.update(ticket.id, { ...(project === null ? {} : { project }), ...(notes === "" ? {} : { body: notes }), status: "inProgress" })
@@ -372,6 +377,11 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
     },
     sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
+    arrival: {
+      run: async (tend, session) => {
+        await quietly(projectIndexNow().then((projects) => stampArrival(tend.sessions, session, projects, stationId)))
+      },
+    },
     sessionLifecycle: {
       remove: (tend, event, ctx) => delegation.remove(tend as BacklogTend, event, ctx),
       restore: (tend, session) => delegation.restore(tend as BacklogTend, session),

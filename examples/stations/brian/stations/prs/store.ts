@@ -1,10 +1,10 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectsNamed, type Project } from "./lib/projects"
+import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, type Project, type ProjectIndex, type ProjectRef } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
-import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
+import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
 import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
@@ -16,7 +16,7 @@ import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { explainRow, NO_FILING, rowOf, type PrFiling, type Row } from "./view"
+import { explainRow, NO_FILING, prTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
@@ -256,6 +256,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   let wallUntil = 0
   let budget: Budget | null = initial.budget ?? null
   let filing: PrFiling = NO_FILING
+  let hasReadBacklog = false
   let stackWatches = new Map<number, StackWatch>()
   let pushApprovals = new Map<number, PushApproval>()
   let preparedPushes = new Map<number, PreparedPush>()
@@ -341,7 +342,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  const stamped = (acting: Acting<number>): Io => ({ ...outer, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const projectOf = (pr: PullRequest): ProjectRef | null => {
+    const ticket = prTicketOf(filing, pr.gh)
+    return ticket === null ? null : projectRefOf(filing.index, ticket, outer.backlogStation)
+  }
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, projectOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -511,7 +516,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return settleFiled(pr, report, { ...filed, session: { ...guiding.fixer, running: false } }, io)
   }
 
-  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, Io, HeldFor>({
+  const core = makeLaneStore<GitHubFacts, PullRequest, Review, LaneName, SwitchName, number, Report, LaneWorld, HeldFor>({
     io: stamped,
     source,
     lanes,
@@ -626,10 +631,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
   const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
+  const projectIndex = (): ProjectIndex | null => (hasReadBacklog ? filing.index : null)
   const tick = async () => {
     await reconcileSelfReviews()
     const [published, refs] = await Promise.all([io.backlog(), io.sessionRefs()])
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs }
+    hasReadBacklog = true
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }
@@ -1117,7 +1124,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     flakeFilings = readFlakeFilings(await io.file.read(flakeFilingsPath(io.settings.statePath)))
     await core.load()
   }
-  return { read, rows, explain, projectsOf, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
+  return { read, rows, explain, projectsOf, projectIndex, canGuide: io.settings.guided !== null, listed: openPrs, load, refresh: core.refresh, quicken: core.quicken, tick, restingUntil: core.restingUntil, subjectOfSession, reportAdmission, actions }
 }
 
 export type PrExplanation = ReturnType<ReturnType<typeof makeStore>["explain"]>

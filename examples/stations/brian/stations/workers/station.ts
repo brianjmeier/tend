@@ -57,7 +57,8 @@ import { answerCarryConflicts, CARRY_CONFLICT, carryConflictsPath, carryConflict
 import { replacementActions, replacementsPath, replacementsRecord } from "./replacement/station-replacement";
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
-import type { DelegateWorkerInput } from "./lib/delegation-admission";
+import type { DelegateWorkerInput, WorkspaceChoice } from "./lib/delegation-admission";
+import type { WorkerLaunchRef } from "./lib/roster-entry";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry } from "./lib/worker-roster";
@@ -84,7 +85,7 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectIndexOf } from "./lib/projects";
+import { projectIndexOf, projectRefOf, stampArrival, ticketKeyOf, ticketOfRefs, wearingProject, type ProjectIndex } from "./lib/projects";
 import { itemsPath, readItems } from "./lib/published-items";
 import { workersFiled } from "./worker-filing";
 
@@ -170,6 +171,8 @@ const needOf = (needs: unknown): Need => {
 	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
 	return needs;
 };
+const branchOf = (workspace: WorkspaceChoice | undefined): string | undefined =>
+	workspace !== undefined && "branch" in workspace ? workspace.branch : undefined;
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
 	if (caller.kind === "agent") return caller.sessionId;
@@ -239,8 +242,25 @@ export const createWorkersStation = (
 
 	const carryConflicts = carryConflictsRecord({ path: carryConflictsPath(environment) });
 	const replacement = replacementActions<WorkerRegion, WorkerCard>({ asks, environment, askIdFor: () => `ask:${profile.execution.newId()}`, record: replacementsRecord({ path: replacementsPath(environment), now: stamp }), conflicts: carryConflicts });
+	const backlogId = profile.state.stationId("backlog");
+	let standingIndex: ProjectIndex | null = null;
+	const readIndex = async (): Promise<ProjectIndex> => {
+		standingIndex = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
+		return standingIndex;
+	};
+	const indexNow = async (): Promise<ProjectIndex> => standingIndex ?? readIndex();
+	const withTicketProject = async (input: DelegateWorkerInput): Promise<DelegateWorkerInput> => {
+		if (input.role === "background" && input.origin.kind === "session") return input;
+		const index = await indexNow();
+		const refs = input.refs ?? [];
+		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace), input.goal);
+		const worn = wearingProject<WorkerLaunchRef>(refs, ticket === null ? null : projectRefOf(index, ticket, backlogId));
+		return worn.length === refs.length ? input : { ...input, refs: worn };
+	};
+	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
+		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
 	const launchWorker = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput) =>
-		workerController.enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
+		enqueue(tend, ctx, input, await workerController.validateSelection(tend, ctx, { program: input.program, model: input.model, thinkingLevel: input.thinkingLevel }));
 	const workflows = workflowActions<WorkerRegion, WorkerCard>({ home: id, authoring: profile.execution.authoring, offeredPrograms: admissionPolicyOf(profile, machine).offeredPrograms, records: workflowRecords({ root: stateRoot(environment, "workflows") }), roster, now: stamp, newId: profile.execution.newId,
 		launch: (tend, ctx, spawn) => {
 			const workspace = spawn.workspace.mode === "isolated" ? { workspace: { mode: "isolated" as const, repository: repositoryOf(spawn.workspace.repository), branch: spawn.workspace.branch } } : {};
@@ -366,7 +386,7 @@ export const createWorkersStation = (
 		const open = openAsksOrNone();
 		const folders = await foldersOrNone();
 		const defaultRepository = profile.repositories.default;
-		const index = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
+		const index = await readIndex();
 		return {
 			...projection,
 			...workersFiled(projection.workers, ctx.sessions, index),
@@ -394,7 +414,7 @@ export const createWorkersStation = (
 		const model = choice.model === undefined ? undefined : modelValueOf(choice.model);
 		const selection = { program: choice.program, ...opt("model", model), ...opt("thinkingLevel", choice.effort) };
 		const selected = workerController.policySelection(selection);
-		const accepted = await workerController.enqueue(tend, ctx, {
+		const accepted = await enqueue(tend, ctx, {
 			role: "frontline",
 			goal: DRAFT_GOAL,
 			origin: originOf(ctx.caller),
@@ -430,7 +450,7 @@ export const createWorkersStation = (
 
 	const launchRequests = (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps) =>
 		launchRequested({ tend, ctx }, async (request) => {
-			const accepted = await workerController.enqueue(tend, ctx, {
+			const accepted = await enqueue(tend, ctx, {
 				role: request.input.role,
 				goal: request.input.goal,
 				...opt("instruction", request.input.instruction),
@@ -566,7 +586,7 @@ export const createWorkersStation = (
 				const uncarried = { ...ctx, requests: ctx.requests.filter((request) => !carried.has(request.id)) };
 				const unwanted = (await quietly(launchRequests(tend, uncarried))) ?? [];
 				await quietly(answerCarryConflicts({ tend, ctx: uncarried }, { record: carryConflicts, workers: id, now: stamp,
-					launch: async (conflict, brief) => ({ slot: (await workerController.enqueue(tend, uncarried, {
+					launch: async (conflict, brief) => ({ slot: (await enqueue(tend, uncarried, {
 						role: "frontline", goal: brief, origin: { kind: "station", stationId: conflict.stationId, goal: brief.split("\n")[0] ?? brief },
 						workspace: { mode: "conversation" }, refs: [], requestId: conflict.requestId,
 					})).slot }) }));
@@ -600,6 +620,7 @@ export const createWorkersStation = (
 		},
 		arrival: {
 			run: async (tend, session, ctx) => {
+				await quietly(indexNow().then((index) => stampArrival(tend.sessions, session, index, backlogId)));
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
 				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));
