@@ -44,7 +44,7 @@ export const createReviewer = (options: ReviewerOptions) => {
 			await sessions.prompt({ id: standing.id, message: isFound ? `${options.preamble()}\n\n${words}` : words, delivery: "queue", recall: null });
 			return;
 		}
-		const retired = standing
+		const retired = standing;
 		starting = (async () => {
 			if (retired !== null) await sessions.archive(retired.id);
 			const { id } = await sessions.spawn({ displayName: "Safety reviewer", unlisted: true, refs: [REVIEWER_REF], conversation: { prompt: `${options.preamble()}\n\n${words}` } });
@@ -70,14 +70,14 @@ export const createReviewer = (options: ReviewerOptions) => {
 				pending.set(checkId, { resolve, reject, timer });
 			});
 			try {
-				await conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta));
+				const [, verdict] = await Promise.all([conversationFor(sessions, onBoard, checkPrompt(options.stationId, checkId, call, delta)), answer]);
+				return verdict;
 			} catch (error) {
 				const waiting = pending.get(checkId);
 				pending.delete(checkId);
 				if (waiting !== undefined) options.clock.clearTimeout(waiting.timer);
 				throw error;
 			}
-			return answer;
 		},
 		verdict: (sessionId: string, input: VerdictInput): void => {
 			if (current?.id !== sessionId) throw new Error("Only the Safety reviewer answers checks.");

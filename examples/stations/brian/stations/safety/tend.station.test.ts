@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { agentCaller } from "tend/testing";
 
-import { local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps } from "tend";
+import { CHECK_PATIENCE_MS, local, type ActionProps, type ConversationTranscriptRow, type GatedCall, type PermissionCheck, type StationProps } from "tend";
 
 import { zellij } from "tend/terminals";
 
@@ -35,9 +35,15 @@ const world = (files: Record<string, string>) => {
 	const drawn: unknown[] = [];
 	let ids = 0;
 	const checks: PermissionCheck[] = [];
-	const timers: { delayMs: number; run: () => void }[] = [];
+	let now = 0;
+	let timerIds = 0;
+	const timers = new Map<number, { at: number; run: () => void }>();
+	const advance = (ms: number) => {
+		now += ms;
+		for (const [id, timer] of [...timers]) if (timer.at <= now) { timers.delete(id); timer.run(); }
+	};
 	const station = createSafetyStation(local({ terminal: zellij() }), { rulesPath: RULES, policyPath: POLICY, home: HOME }, {
-		clock: { now: () => 0, setTimeout: (run: () => void, delayMs: number) => { timers.push({ delayMs, run }); return timers.length; }, clearTimeout: () => {} },
+		clock: { now: () => now, setTimeout: (run: () => void, delayMs: number) => { timerIds += 1; timers.set(timerIds, { at: now + delayMs, run }); return timerIds; }, clearTimeout: (handle: unknown) => { timers.delete(handle as number); } },
 		newId: () => `chk-${String(++ids)}`,
 		files: { read: async (path) => disk.get(path) ?? null, write: async (path, text) => { disk.set(path, text); } },
 	});
@@ -57,7 +63,8 @@ const world = (files: Record<string, string>) => {
 	const judge = (call: GatedCall, rows: readonly ConversationTranscriptRow[] = []) =>
 		Promise.resolve(station.checker!.check(tend, { call, transcript: async () => ({ items: rows }) as never }, ctx));
 	const act = (name: string, input: object) => station.actions![name]!.run(tend, input as never, { ...ctx, caller: { kind: "user" }, agentChoice: { kind: "not-requested" }, checked: null } as ActionProps);
-	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, timers };
+	const answer = (check: string, allow: boolean, reason: string) => station.actions!.verdict!.run(tend, { check, allow, reason } as never, { ...ctx, caller: agentCaller("reviewer-1"), agentChoice: { kind: "not-requested" }, checked: null });
+	return { station, judge, act, disk, prompts, spawned, allowed, checks, drawn, tend, ctx, advance, answer };
 };
 
 const PI_FILE = JSON.stringify({
@@ -147,13 +154,32 @@ describe("a lead's call", () => {
 		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
 	});
 
-	test("a reviewer that never answers is given up at 40 seconds, before the gate's own 45-second bound", async () => {
-		const { judge, timers } = world({ [RULES]: PI_FILE });
+	test("a verdict 41 seconds after the check still answers it", async () => {
+		const { judge, advance, answer } = world({ [RULES]: PI_FILE });
 		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
 		await new Promise((resolve) => setTimeout(resolve, 0));
-		expect(timers.map((timer) => timer.delayMs)).toEqual([40_000]);
-		timers[0]!.run();
-		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 40 seconds.");
+		advance(41_000);
+		await answer("chk-1", true, "He means #3846 from yesterday.");
+		expect(await pending).toEqual({ allow: true, reason: "He means #3846 from yesterday." });
+	});
+
+	test("a reviewer that never answers is given up only when the gate stops listening, and a verdict after that is refused with nothing left waiting", async () => {
+		const { judge, advance, answer } = world({ [RULES]: PI_FILE });
+		const pending = judge(leadCall, [said("user", "the one I mentioned yesterday")]);
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		advance(CHECK_PATIENCE_MS - 1);
+		advance(1);
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 300 seconds.");
+		await expect(answer("chk-1", false, "Too late.")).rejects.toThrow("No check chk-1 is waiting for a verdict.");
+	});
+
+	test("a reviewer still starting when the gate stops listening fails the check without a rejection nobody hears", async () => {
+		const { advance, station, tend, ctx } = world({ [RULES]: PI_FILE });
+		const stuck = { ...(tend as object), sessions: { spawn: () => new Promise(() => {}), prompt: async () => {}, archive: async () => {} } } as never;
+		const pending = Promise.resolve(station.checker!.check(stuck, { call: leadCall, transcript: async () => ({ items: [] }) as never }, ctx));
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		advance(CHECK_PATIENCE_MS);
+		await expect(pending).rejects.toThrow("The Safety reviewer did not answer within 300 seconds.");
 	});
 });
 

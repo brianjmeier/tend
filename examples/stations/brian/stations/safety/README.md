@@ -28,7 +28,9 @@ policy names it (`permissions.checker: "safety"`) and the doors it judges.
    - It reads Pi's `agents/permission-reviewer.md` as its policy, each call
      with who makes it, the station's policy, and the conversation since its
      last check of that session.
-   - It answers through `actions.safety.verdict`.
+   - It answers through `actions.safety.verdict`. A check waits for it as long
+     as the gate still listens (`CHECK_PATIENCE_MS`, five minutes), so a slow
+     reviewer's verdict still counts after the agent heard its call is pending.
    - After 50 checks it is replaced.
    - Every other call it tries is refused.
 

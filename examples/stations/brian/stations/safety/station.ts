@@ -1,4 +1,4 @@
-import { defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type Tend } from "tend";
+import { CHECK_PATIENCE_MS, defineStation, type ActionProps, type CallVerdict, type CheckRequest, type GatedCall, type InferActionInput, type MachineDeclaration, type PermissionCheck, type StationProps, type Tend } from "tend";
 import type { KitTimers } from "tend/kit";
 
 import { deltaOf, prNamed, reviewerPreamble } from "./brief";
@@ -11,7 +11,6 @@ import { drawOf, type SafetyDraw } from "./view";
 export const SAFETY_STATION = "safety";
 const VERDICT = `actions.${SAFETY_STATION}.verdict`;
 const MAX_REVIEWS = 50;
-const REVIEW_DEADLINE_MS = 40_000;
 const FALLBACK_POLICY = "Allow ordinary local development work. Deny destructive, exfiltrating, production-mutating, access-broadening or ambiguous calls, and anything the person did not ask for.";
 
 export type SafetySettings = { rulesPath: string; policyPath: string; home: string };
@@ -52,7 +51,7 @@ export const createSafetyStation = (machine: MachineDeclaration, settings: Safet
 		clock: seams.clock,
 		newCheckId: seams.newId,
 		maxReviews: MAX_REVIEWS,
-		deadlineMs: REVIEW_DEADLINE_MS,
+		deadlineMs: CHECK_PATIENCE_MS,
 		onFresh: () => cursors.clear(),
 	});
 
