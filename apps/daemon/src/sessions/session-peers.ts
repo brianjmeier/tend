@@ -1,5 +1,6 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionMailAmongAnswer, SessionMailAmongInput, SessionMailAmongMessage, SessionMailEnd, SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
+import { RefOutOfReach } from "../../../../packages/tend/src/ref-reach"
 import { stationTitlesOf } from "../conversations/conversation-state"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
 
@@ -32,12 +33,12 @@ const isPeer = ({ session }: PlacedSession, ref: SessionPeerRef, askerId: string
 const requireReach = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): void => {
   if (asker.kind === "agent") {
     if (!carries(standingSession(document, asker.sessionId), ref)) {
-      speakably(`You do not carry the ref ${spoken(ref)}: ask with a ref you carry.`)
+      throw new RefOutOfReach(ref, `You do not carry the ref ${spoken(ref)}: ask with a ref you carry.`)
     }
     return
   }
   if (!asker.own.some((session) => carries(session, ref)) && !placedSessions(document).some(({ session }) => pointsAt(session, ref, asker.stationId))) {
-    speakably(`A station asks only for a ref its sessions carry or one that points at it: no session of "${asker.stationId}" carries the ref ${spoken(ref)}, and none points it at "${asker.stationId}".`)
+    throw new RefOutOfReach(ref, `A station asks only for a ref its sessions carry or one that points at it: no session of "${asker.stationId}" carries the ref ${spoken(ref)}, and none points it at "${asker.stationId}".`)
   }
 }
 

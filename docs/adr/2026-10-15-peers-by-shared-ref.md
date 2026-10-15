@@ -148,3 +148,15 @@ builder started without a spec. Under decision 2 it could ask for none of them.
   ref that points at its station grants it nothing.
 - Pointing a ref at a station now hands that station reach. That station could
   already open the ref, and it is the desk the stamping station chose for it.
+
+## Amendment, 2026-10-15: a refusal for reach carries a code
+
+Ruling: Brian, 2026-10-15. Backlog reads a refusal from `sessions.peers` as
+"nobody I may see" and leaves a note on the ticket. Any failure read that way
+— a stopping daemon, a bug — turned into a Linear comment.
+
+- `sessions.peers` and `sessions.mailAmong` refuse a ref out of the caller's
+  reach with `RefOutOfReach` (code `ref-out-of-reach`), carrying the ref. The
+  message is unchanged. It follows `IdentityRevisionMoved`.
+- Station code treats only that code as an empty answer. Every other failure
+  is a failure.

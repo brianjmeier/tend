@@ -1267,7 +1267,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      *  left out. Station code asks for a ref one of its own sessions
      *  carries, or one some session carries pointing at this station
      *  (`target.station`); an agent asks for a ref it carries itself and
-     *  is not its own peer. Tend compares refs; it never reads a kind. */
+     *  is not its own peer. Tend compares refs; it never reads a kind.
+     *  Any other ref is refused with `RefOutOfReach`. */
     peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
     /** Read: a page of the mail the sessions `peers` lists for `ref` sent
      *  one another — sender and recipient both listed and carrying it,

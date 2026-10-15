@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import type { ActionProps, SessionPeer, SessionPeerRef, SessionRef, Tend } from "tend"
+import { RefOutOfReach, type ActionProps, type SessionPeer, type SessionPeerRef, type SessionRef, type Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -109,10 +109,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const draws: BacklogDraw[] = []
   const mail: { id: string; body: string; delivery?: string }[] = []
   const elsewhere: SessionPeer[] = []
+  let peersFailure: Error | null = null
   const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
   const pointsAtBacklog = (refs: readonly SessionRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === "backlog")
   const peers = async (ref: SessionPeerRef) => {
-    if (![...kit.conversations, ...elsewhere].some((session) => pointsAtBacklog(session.refs, ref)) && !kit.conversations.some((lane) => carries(lane.refs, ref))) throw new Error(`A station asks only for a ref its sessions carry or one that points at it: no session of "backlog" carries the ref ${ref.kind} "${ref.id}".`)
+    if (peersFailure !== null) throw peersFailure
+    if (![...kit.conversations, ...elsewhere].some((session) => pointsAtBacklog(session.refs, ref)) && !kit.conversations.some((lane) => carries(lane.refs, ref))) throw new RefOutOfReach(ref, `A station asks only for a ref its sessions carry or one that points at it: no session of "backlog" carries the ref ${ref.kind} "${ref.id}".`)
     const standing = new Set(kit.props().map((session) => session.id))
     const own = kit.conversations.filter((lane) => carries(lane.refs, ref)).map((lane): SessionPeer => ({ id: lane.id, callsign: `called-${lane.id}`, displayName: lane.displayName, subtitle: null, refs: lane.refs ?? [], station: { id: "backlog", name: "Backlog" }, archived: !standing.has(lane.id), glance: { ...lane.glance } }))
     return { sessions: [...own, ...elsewhere.filter((peer) => carries(peer.refs, ref))] }
@@ -162,6 +164,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     restart: () => { station = make() },
     refuseNextPrompt: () => { refusedPrompts += 1 },
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
+    failPeers: (failure: Error | null) => { peersFailure = failure },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
       const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
@@ -1350,6 +1353,17 @@ test("a resting lane on the ticket is never woken: the note lands on the ticket 
   expect(f.mail).toEqual([])
   expect([f.kit.get(rested.id).revives, f.kit.get(idle.id).revives]).toEqual([[], []])
   expect(f.happened.filter((event) => event.kind === "commented")).toHaveLength(1)
+})
+
+test("a peers read that fails for any reason but reach keeps the note pending and writes no comment; it lands once peers answer again", async () => {
+  const f = await fixture()
+  f.failPeers(new Error("The Tend daemon is stopping."))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "pending", why: "Backlog keeps the note and tries again on its next pass: The Tend daemon is stopping." })
+  await f.loop()
+  expect(commentBodies(f)).toEqual([])
+  f.failPeers(null)
+  await f.loop()
+  expect(commentBodies(f)).toHaveLength(1)
 })
 
 test("a ticket-note request for a ticket the source does not know is refused with the reason, and nothing is written", async () => {

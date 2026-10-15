@@ -13,7 +13,7 @@ import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { buildProcedures } from "./procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import type { SessionRef } from "../../../../packages/tend/src/index"
+import { isRefOutOfReach, type SessionRef } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -216,6 +216,18 @@ test("an agent's reach is unchanged: a ref pointing at its station is not one it
 test("an unlisted session pointing a ref at a station grants it no reach: peers leave unlisted sessions out", async () => {
   const { tendOf } = await openWorld()
   await expect(tendOf("backlog").sessions.peers({ kind: "ticket", id: "THE-7" })).rejects.toThrow(/none points it at "backlog"/)
+})
+
+test("a refusal for a ref out of reach carries its code and the ref; a failure of any other kind does not", async () => {
+  const { tendOf, peers } = await openWorld()
+  const refusalOf = (asked: Promise<unknown>) => asked.then(() => null, (error: unknown) => error)
+  const station = await refusalOf(tendOf("workers").sessions.peers({ kind: "epic", id: "zephyr" }))
+  expect(isRefOutOfReach(station)).toBe(true)
+  expect(station).toMatchObject({ code: "ref-out-of-reach", ref: { kind: "epic", id: "zephyr" } })
+  expect(isRefOutOfReach(await refusalOf(peers("loner", "workers", { kind: "epic", id: "atlas" })))).toBe(true)
+  const missing = await refusalOf(peers("nobody", "workers", { kind: "epic", id: "atlas" }))
+  expect(missing).toBeInstanceOf(Error)
+  expect(isRefOutOfReach(missing)).toBe(false)
 })
 
 test("station code reads the identity of its own standing sessions only, and the person has no such read", async () => {

@@ -1,7 +1,7 @@
 
 import { dirname, join } from "node:path"
 
-import { defineStation, type ActionProps, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
+import { defineStation, isRefOutOfReach, type ActionProps, type SessionPeerRef, type ActionSection, type StationRequest, type StationProps, type InferActionInput, type Tend } from "tend"
 
 import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, filtersInput, idInput, modeInput, noteInput, patchInput, proposalInput, searchInput, splitInput, wordsInput, writeSpecInput } from "./action-inputs"
 import * as verbs from "./actions"
@@ -230,7 +230,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
-  const peersOn = async (tend: BacklogTend, ref: { kind: string; id: string }) => (await quietly(tend.sessions.peers(ref)))?.sessions ?? []
+  const peersOn = (tend: BacklogTend, ref: SessionPeerRef) => tend.sessions.peers(ref).then((answer) => answer.sessions, (error: unknown) => {
+    if (isRefOutOfReach(error)) return []
+    throw error
+  })
   const noteWorldOf = (standing: Store, tend: BacklogTend): NoteWorld => ({
     source: standing.io.tickets.name,
     holders: (ticket) => peersOn(tend, { kind: "ticket", id: ticket }),

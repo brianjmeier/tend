@@ -12,7 +12,7 @@ import { testIds } from "../test-support/ids"
 import { temporaryDirectories } from "../test-support/temporary-directories"
 import { buildProcedures } from "./procedures"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
-import type { MessageAuthor, SessionMessage, SessionRef } from "../../../../packages/tend/src/index"
+import { isRefOutOfReach, type MessageAuthor, type SessionMessage, type SessionRef } from "../../../../packages/tend/src/index"
 
 let runtime: DaemonRuntime
 beforeEach(() => { runtime = createDaemonRuntime() })
@@ -188,4 +188,11 @@ test("a station reads the mail for a ref its sessions carry or one that points a
   await expect(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "epic", id: "zephyr" } })).rejects.toThrow(/no session of "workers" carries the ref epic "zephyr"/)
   await expect(tendOf("backlog").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "ticket", id: "THE-7" } })).rejects.toThrow(/none points it at "backlog"/)
   await expect(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, limit: 0 })).rejects.toThrow("A mail page holds 1 to 32 messages.")
+})
+
+test("mail out of reach is refused with the ref-out-of-reach code; a malformed page is not", async () => {
+  const { tendOf } = await openWorld()
+  const refusalOf = (asked: Promise<unknown>) => asked.then(() => null, (error: unknown) => error)
+  expect(isRefOutOfReach(await refusalOf(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, ref: { kind: "epic", id: "zephyr" } })))).toBe(true)
+  expect(isRefOutOfReach(await refusalOf(tendOf("workers").sessions.mailAmong({ ...ATLAS_ASK, limit: 0 })))).toBe(false)
 })
