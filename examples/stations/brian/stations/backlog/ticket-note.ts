@@ -78,7 +78,7 @@ const notes = engineFor<Facts>()
 
 const NOTE = notes.table<Step>([
   notes.branch("noted", [notes.check("isNoted", "no comment on the ticket carries this note", isNoted)], (f) => ({ kind: "answer", noted: { outcome: "commented", ticket: f.note.ticket } })),
-  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", isChecked)], (f) => ({ kind: "mail", to: f.working })),
+  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", isChecked)], (f) => ({ kind: "mail", to: [...f.working, ...f.waiting] })),
   notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyOf(f.read)}` })),
   notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.waiting.length > 0)], (f) => ({ kind: "hold", for: f.waiting })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
@@ -105,9 +105,9 @@ const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<
 const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: readonly SessionPeer[]): Promise<NoteStanding> => {
   const mailings = []
   for (const holder of to) mailings.push({ holder, mailing: await world.mail(holder, mailOf(note), id) })
-  const heard = mailings.filter((sent) => sent.mailing === "heard").map((sent) => sent.holder.callsign)
-  if (heard.length === 0) return { kind: "held", for: to.map((holder) => holder.callsign) }
-  return { kind: "answered", answer: { result: { outcome: "mailed", to: heard } } }
+  const unheard = mailings.filter((sent) => sent.mailing !== "heard").map((sent) => sent.holder.callsign)
+  if (unheard.length > 0) return { kind: "held", for: unheard }
+  return { kind: "answered", answer: { result: { outcome: "mailed", to: to.map((holder) => holder.callsign) } } }
 }
 
 const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {

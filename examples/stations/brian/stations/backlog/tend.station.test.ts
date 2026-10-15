@@ -114,7 +114,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const kit = conversationTestKit()
   const requests = requestTestKit({ stations: ["backlog", "asker", "workers"] })
   const draws: BacklogDraw[] = []
-  const mail: { id: string; body: string; delivery?: string }[] = []
+  const mail: { id: string; body: string; delivery?: string; requestId?: string }[] = []
   const elsewhere: SessionPeer[] = []
   let peersFailure: Error | null = null
   let beforeSend: (() => unknown) | null = null
@@ -133,10 +133,11 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     requests: requests.handle("backlog"),
     sessions: {
       ...kit.sessions,
-      send: async (input: { id: string; body: string; when: "now" | "running" }) => {
+      send: async (input: { id: string; body: string; when: "now" | "running"; requestId?: string }) => {
         const hook = beforeSend
         beforeSend = null
         await hook?.()
+        if (input.requestId !== undefined && mail.some((held) => held.id === input.id && held.requestId === input.requestId)) return { delivery: "steer" }
         const peer = elsewhere.find((candidate) => candidate.id === input.id)
         const isRunning = peer === undefined ? kit.get(input.id).alive && kit.get(input.id).glance.status === "running" : peer.glance?.status === "running"
         if (input.when === "running" && !isRunning) throw new TurnNotRunning(input.id)
@@ -1321,11 +1322,11 @@ test("a note for a ticket a working session holds reaches it as a steer in the s
   expect(f.happened.filter((event) => event.kind === "commented")).toEqual([])
 })
 
-test("every session working on the ticket hears the note, each once; the sender does not mail itself", async () => {
+test("every session working on the ticket hears the note, each once, and one compacting holds it; the sender does not mail itself", async () => {
   const f = await fixture()
   const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-reviewer", "THE-1", "running"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } }, workerOn("s-sender", "THE-1", "running"))
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${spec.id}`, "called-w-builder"] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-reviewer"] })
   await f.loop()
   expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder"])
   expect(commentBodies(f)).toEqual([])
@@ -1427,13 +1428,21 @@ test("a holder whose turn ends after Backlog last looked is not woken: the daemo
   expect(f.mail).toEqual([expect.objectContaining({ id: "w-builder", delivery: "steer", when: "running" })])
 })
 
-test("of two working holders, one whose turn ends before its send is not mailed; the other hears the note, and the note is settled with it alone", async () => {
+test("of two working holders, one whose turn ends before its send holds the whole note; when it next runs it hears the note, and each holder hears it exactly once", async () => {
   const f = await fixture()
   const holder = (id: string, status: "running" | "idle"): SessionPeer => ({ ...workerOn(id, "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
   f.elsewhere.push(holder("w-builder", "running"), holder("w-reviewer", "running"))
   f.onNextSend(() => { f.elsewhere.splice(0, 1, holder("w-builder", "idle")) })
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-reviewer"] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-builder"] })
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-reviewer"])
+  await f.loop()
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+  f.elsewhere.splice(0, 1, holder("w-builder", "running"))
+  await f.loop()
+  await f.loop()
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-reviewer", "w-builder"])
+  expect(commentBodies(f)).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })
 
 test("a note a pass takes up while the sender's call still works on it is said once", async () => {

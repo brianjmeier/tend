@@ -178,8 +178,11 @@ requests.open({ to: "backlog", kind: "ticket-note",
 Backlog settles deterministically, in this order. A holder is a session with
 a conversation; a terminal on the ticket holds nothing.
 
-1. live sessions hold the ticket → forward as mail (`steer`) to every one
-   working on it, settle `mailed` with their callsigns;
+1. live sessions hold the ticket and one is working on it → forward as mail
+   (`steer`) to every holder, settle `mailed` with their callsigns once every
+   one has it; while any holder refuses (its turn is not running), the whole
+   note is held, and each later pass mails every holder again, a holder that
+   already has it getting no second message (the send identity matches);
 2. sessions hold the ticket but none is running → the note
    is held (the action answers `held` with their callsigns): it is mailed
    when one next runs on its own, and becomes the comment below if they are

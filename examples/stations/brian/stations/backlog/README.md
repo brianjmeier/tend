@@ -196,8 +196,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   so a held note is never sent early and nothing is woken; Linear is not read
   while the note is held. The steer is sent `when: "running"`: a holder whose
   turn ended after Backlog last looked refuses it (`turn-not-running`) with
-  nothing written, and the note is held for it; if another holder heard it,
-  it settles `mailed` with those alone. Otherwise it is a comment on the ticket signed with
+  nothing written. A note reaches every holder or waits: while any holder
+  refuses, the whole note is held for the ones that refused, and each pass
+  mails every holder again once one runs; a holder that already has it is
+  not mailed twice, since the send's identity matches. It settles `mailed`
+  only when every holder has it. Otherwise it is a comment on the ticket signed with
   the sender's callsign and the project the sender wears (found among the
   peers of each project ref, which point at Backlog), settled `commented`.
   The source tells a ticket it does not have (`TicketNotFound`) from a read
