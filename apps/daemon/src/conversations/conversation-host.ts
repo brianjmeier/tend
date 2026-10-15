@@ -2562,7 +2562,38 @@ export const createConversationHost = (options: {
     }
   }
 
+  type HomeDue = { readonly program: AgentProgram; readonly choice: AgentChoice; readonly reason: string }
+
+  const homeDueOf = (id: string): HomeDue | undefined => {
+    const fallback = fallbackOf()
+    if (policy === undefined || fallback === undefined || !fallback.rules.returnOnReset || running.has(id)) return undefined
+    const found = requireConversation(id)
+    const from = found.session.run?.kind === "conversation" ? found.session.run.fallbackFrom : undefined
+    if (found.session.alive || from === undefined || now() < returnDueAt(from, ledgerOf(policy.accounts))) return undefined
+    const program = policy.programOf(found.stationId, from.choice.program)
+    if (program === undefined) return undefined
+    return { program, choice: from.choice, reason: resetReasonOf(program.label ?? program.id, from.window) }
+  }
+
+  const reviveHome = async (id: string, options: ReviveOptions, home: HomeDue): Promise<boolean> => {
+    const hasMoved = await relaunch(id, home.program, {
+      guard: (record) => { requireExpectedRevision(record, options.expectedInputRevision) },
+      ...(options.program === undefined ? {} : { source: options.program }),
+      ...(home.choice.model === undefined ? {} : { targetModel: { value: modelValueOf(home.choice.model) } }),
+      ...(home.choice.effort === undefined ? {} : { effort: home.choice.effort }),
+      account: home.choice.account ?? OWN_ACCOUNT,
+      reason: home.reason,
+    }).catch((error: unknown) => {
+      diagnose(`[tend] the conversation "${id}" could not revive on the agent it came from, so it revives where it rested:`, messageOf(error))
+      return false
+    })
+    if (hasMoved && options.then === "continue") await continueInterruptedTurn(id)
+    return hasMoved
+  }
+
   const revive = async (id: string, options: ReviveOptions): Promise<void> => {
+    const home = options.refresh === true ? undefined : homeDueOf(id)
+    if (home !== undefined && await reviveHome(id, options, home)) return
     const inherited = captureInherited()
     const ambientCwd = captureAmbientCwd()
     const inLine = Promise.withResolvers<void>()

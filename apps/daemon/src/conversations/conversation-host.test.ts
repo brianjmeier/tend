@@ -9489,7 +9489,7 @@ describe("a usage limit", () => {
         await Promise.all(childExits.slice(0, -1))
         await clock.advance(HOUR + 1_000)
       }
-      return { host, writer, runtime, id, target, marks, passReset, clock, reports }
+      return { host, writer, runtime, id, target, marks, passReset, clock, reports, childExits }
     }
 
     const notesSaying = (host: ConversationHost, id: string, words: string) =>
@@ -9565,6 +9565,34 @@ describe("a usage limit", () => {
       expect(notesSaying(host, id, "seven_day limit has reset")).toHaveLength(1)
       await host.rest(id)
     }, 30_000)
+
+    test("a resting conversation revived after the reset comes back on the agent it came from, once, and its first prompt runs there", async () => {
+      const { host, writer, id, target, passReset, childExits } = await movedBeforeReset()
+      await host.rest(id)
+      await passReset()
+      const launched = childExits.length
+      await host.revive(id, { by: "person", then: "continue", program: target })
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(childExits).toHaveLength(launched + 1)
+      await host.prompt(id, { delivery: "queue", recall: null, message: "home first" }, PERSON)
+      const lines = await sessionLinesOf(writer, id, "fake-a", 2)
+      expect(lines.map(line => line.who)).toEqual(["user", "agent"])
+      expect(lines[0]!.text.endsWith("home first")).toBe(true)
+      expect(lines[0]!.text).toContain("first attempt")
+      expect(runOf(writer, id).program).toBe("fake-a")
+      expect(childExits).toHaveLength(launched + 1)
+      await host.rest(id)
+    }, 20_000)
+
+    test("a resting conversation revived before the reset comes back on the fallback", async () => {
+      const { host, writer, id, target } = await movedBeforeReset()
+      await host.rest(id)
+      await host.revive(id, { by: "person", then: "continue", program: target })
+      expect(runOf(writer, id).program).toBe("fake-b")
+      expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
+      await host.rest(id)
+    }, 20_000)
 
     test("a resting conversation a fallback moved still goes back after it is revived", async () => {
       const { host, writer, id, target, passReset, clock } = await movedBeforeReset()
