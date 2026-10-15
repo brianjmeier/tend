@@ -783,7 +783,7 @@ export const buildProcedures = (options: {
       const refs = options.sessions.peers.refsOf(sessionId)
       return refs.length === 0
         ? " You carry no refs, so no session is your peer."
-        : ` You carry ${refs.map(({ kind, id }) => JSON.stringify({ kind, id })).join(", ")}: ask with one of them.`
+        : ` You carry ${unique(refs.map(({ kind, id }) => JSON.stringify({ kind, id }))).join(", ")}: ask with one of them.`
     }
     const callsign = name === "sessions.send" ? options.sessions.callsignOf(sessionId) : undefined
     return callsign === undefined ? "" : ` You are session ${callsign}: name that callsign when you ask to be mailed back.`

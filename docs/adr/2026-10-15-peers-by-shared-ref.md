@@ -38,9 +38,12 @@ stands and whether it is archived.
    whom.
 
 3. **A session reads a peer's transcript.** `sessions.transcript` gains an
-   agent projection: an agent reads, by id or callsign, a standing session that
-   shares a ref with it (equal kind and id), read-only. Every other session's
-   transcript stays closed to agents; station code still reads only its own
+   agent projection: an agent reads, by id or callsign, exactly the sessions
+   `sessions.peers` would list for a ref it carries — standing or archived,
+   never unlisted, never itself — read-only. An archived peer reads from its
+   resting history (the program's session file it kept when archived), even
+   when the station that archived it is gone. Every other session's transcript
+   stays closed to agents; station code still reads only its own standing
    sessions; the person's reach is unchanged.
 
 4. **Core compares refs, never reads them.** Matching is `{kind, id}`
@@ -74,8 +77,8 @@ stands and whether it is archived.
 - Stamping a ref now carries reach: whoever carries a ref can list and read
   everyone else carrying it. Stations choose refs with that in mind; a ref
   shared by accident shares transcripts.
-- An archived peer is listed but its transcript is not readable through
-  `sessions.transcript`, which reads standing sessions only.
+- An archived peer's transcript is readable until it is deleted from the
+  archive: deletion removes the history with the record.
 - Peers are found on one daemon. A ref shared across machines finds only the
   sessions of the daemon asked (R7).
 - The grants ADR's "direct agent calls to the transcript route remain closed"

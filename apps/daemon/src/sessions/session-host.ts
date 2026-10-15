@@ -24,7 +24,7 @@ import {
 } from "./session-boards"
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
-import { peersOf, requireSharedRef } from "./session-peers"
+import { peersOf, requirePeer } from "./session-peers"
 import type {
   RunRecord,
   SessionRecord,
@@ -1135,7 +1135,7 @@ export const createSessionHost = (options: {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
       return await port.runChecker(checker, call, (read) =>
-        conversationTranscript({ id: call.sessionId, ...read }) as Promise<ConversationTranscriptAnswer>)
+        conversationTranscript({ id: call.sessionId, ...read }, ownedConversationWithin(undefined)) as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
@@ -1542,22 +1542,34 @@ export const createSessionHost = (options: {
     return program !== undefined && program.id === programId ? program : undefined
   }
 
+  type FoundConversation = {
+    stationId: string
+    session: SessionRecord
+    run: Extract<RunRecord, { kind: "conversation" }>
+  }
+
+  const conversationOf = (found: { stationId: string; session: SessionRecord }): FoundConversation => {
+    if (found.session.run?.kind !== "conversation") {
+      speakably(`The session "${found.session.id}" is not a conversation.`)
+    }
+    return { ...found, run: found.session.run }
+  }
+
   const requireOwnedConversation = (
     id: string,
     withinStationId: string | undefined,
     clause: string,
-  ): {
-    stationId: string
-    session: SessionRecord
-    run: Extract<RunRecord, { kind: "conversation" }>
-  } => {
+  ): FoundConversation => {
     const found = requireSession(id)
     requireOwnership(id, found.stationId, withinStationId, clause)
-    if (found.session.run?.kind !== "conversation") {
-      speakably(`The session "${id}" is not a conversation.`)
-    }
-    return { ...found, run: found.session.run }
+    return conversationOf(found)
   }
+
+  const ownedConversationWithin = (withinStationId: string | undefined) => (id: string): FoundConversation =>
+    requireOwnedConversation(id, withinStationId, "a station reads only its own sessions")
+
+  const peerConversationOf = (readerId: string) => (id: string): FoundConversation =>
+    conversationOf(requirePeer(writer.current(), readerId, id))
 
   const advanceInputRevision = async (
     id: string,
@@ -1888,7 +1900,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const conversationTranscript = (
     input: ConversationTranscriptInput,
-    withinStationId?: string,
+    locate: (id: string) => FoundConversation,
   ): Promise<ConversationTranscriptAnswer | ConversationContentAnswer> => {
     if (!scope.accepting) return Promise.reject(new Error("The session host is closed."))
     if (waitingTranscriptReads.length >= CONVERSATION_MAX_QUEUED_READS) {
@@ -1902,7 +1914,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       try {
       if (!scope.accepting) throw new Error("The session host is closed.")
       decodeTendToolInput("sessions.transcript", input)
-      const owner = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions")
+      const owner = locate(input.id)
       const { run, stationId } = owner
       const inputRevision = owner.session.inputRevision ?? 0
       let source = conversationCustody?.transcript(input.id)
@@ -1919,7 +1931,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
           ])
         const rows = withSaidRows(saidReadingIn(turns, run.handoff, stationTitlesOf(() => writer.current())), read, run.handoff?.prefix.rows ?? 0)
         if (!scope.accepting) throw new Error("The session host is closed.")
-        const current = requireOwnedConversation(input.id, withinStationId, "a station reads only its own sessions").run
+        const current = locate(input.id).run
         source = conversationCustody?.transcript(input.id)
         held = source !== undefined
         if (source === undefined) {
@@ -3611,10 +3623,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const peers: SessionPeers = {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
-    transcript: async (input, readerId) => {
-      requireSharedRef(writer.current(), readerId, input.id)
-      return conversationTranscript(input)
-    },
+    transcript: (input, readerId) => conversationTranscript(input, peerConversationOf(readerId)),
     refsOf: (sessionId) => cloneRefs(everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? []),
   }
 
@@ -3696,7 +3705,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       withdraw: (input) => conversationWithdraw(input, stationId),
       respond: (input) => conversationRespond(input, stationId),
       configure: (input) => conversationConfigure(input, stationId, lease),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, stationId)) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(stationId))) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input, stationId),
       programs: (input) => conversationPrograms(input, stationId),
       models: (input) => stationModels(input, stationId),
@@ -3729,7 +3738,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>
         configureStationDefaults(stationId, change),
-      transcript: conversationTranscript as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(undefined))) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),

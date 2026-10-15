@@ -1253,8 +1253,8 @@ export interface Tend<Region = unknown, Card = unknown> {
      * earlier user-message cursor for editing, without changing workspace files. */
     configure(input: ConversationConfigureInput): Promise<void>
     /** Read: recent/older/newer history page or an exact content segment.
-     *  An agent reads a session that shares a ref with it (equal kind and
-     *  id); station code reads its own sessions. */
+     *  An agent reads a peer — a session `peers` lists for a ref it
+     *  carries, archived ones included; station code reads its own sessions. */
     transcript: ConversationTranscriptReader
     /** Read: every session on this daemon carrying `ref` (equal kind and
      *  id), wherever it stands, archived ones included and unlisted ones

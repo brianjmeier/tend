@@ -21,8 +21,12 @@ afterEach(() => runtime.dispose())
 
 const directories = temporaryDirectories()
 
-const PROJECT: SessionRef = { kind: "project", id: "atlas", url: "https://linear.example/atlas", target: { station: "backlog", desk: "atlas" } }
-const OTHER_PROJECT: SessionRef = { kind: "project", id: "zephyr" }
+const ATLAS: SessionRef = { kind: "epic", id: "atlas", url: "https://linear.example/atlas", target: { station: "backlog", desk: "atlas" } }
+const ZEPHYR: SessionRef = { kind: "epic", id: "zephyr" }
+const ORION: SessionRef = { kind: "epic", id: "orion" }
+const VEGA: SessionRef = { kind: "epic", id: "vega" }
+const LYRA: SessionRef = { kind: "epic", id: "lyra" }
+const RESTING = new Set(["finished", "retired", "orphan", "shelved"])
 const TICKET_A: SessionRef = { kind: "ticket", id: "THE-1" }
 
 const conversation = (id: string, refs: SessionRef[] | null, extra: Partial<SessionRecord> = {}): SessionRecord => ({
@@ -46,21 +50,31 @@ const openWorld = async () => {
     ...document,
     stations: [
       station("backlog", "Backlog", [
-        conversation("spec", [TICKET_A, PROJECT]),
-        conversation("draft", [PROJECT], { unlisted: true }),
-        conversation("elsewhere", [OTHER_PROJECT]),
+        conversation("spec", [TICKET_A, ATLAS]),
+        conversation("draft", [ATLAS], { unlisted: true }),
+        conversation("elsewhere", [ZEPHYR]),
       ]),
       station("workers", "Workers", [
-        conversation("builder", [PROJECT]),
+        conversation("builder", [ATLAS]),
         conversation("loner", null),
         conversation("namesake", [{ kind: "ticket", id: "atlas" }]),
+        conversation("doubled", [LYRA, { ...LYRA, url: "https://linear.example/lyra" }]),
       ]),
+      { ...station("sub", "Sub", [conversation("child", [ORION])]), ownerSessionId: "builder" },
     ],
-    archived: [{ stationId: "workers", session: conversation("finished", [PROJECT], { alive: false }) }],
+    archived: [
+      { stationId: "workers", session: conversation("finished", [ATLAS], { alive: false }) },
+      { stationId: "backlog", session: conversation("retired", [VEGA], { alive: false }) },
+      { stationId: "gone", session: conversation("orphan", [ATLAS], { alive: false }) },
+      { stationId: "backlog", session: conversation("shelved", [ATLAS], { alive: false, unlisted: true }) },
+    ],
   }))
   const sessions = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
   const state = { ...initialConversationState(1), revision: 3 }
-  sessions.wireConversations({ transcript: () => state } as unknown as ConversationCustody)
+  sessions.wireConversations({
+    transcript: (id: string) => RESTING.has(id) ? undefined : state,
+    readRestingTranscript: async () => [],
+  } as unknown as ConversationCustody)
   const procedures = buildProcedures({
     sessions,
     sessionFiles: createSessionFiles({ io: nodeSessionFilesIo, folderOf: launchedFolderOf(sessions, process.cwd()) }),
@@ -83,16 +97,16 @@ const ids = (answer: { sessions: Array<Record<string, unknown>> }) => answer.ses
 
 test("two stations carrying one ref find each other, and the caller is not its own peer", async () => {
   const { peers } = await openWorld()
-  const fromWorkers = await peers("builder", "workers", { kind: "project", id: "atlas" })
-  expect(ids(fromWorkers)).toEqual(["finished", "spec"])
-  const fromBacklog = await peers("spec", "backlog", { kind: "project", id: "atlas" })
-  expect(ids(fromBacklog)).toEqual(["builder", "finished"])
+  const fromWorkers = await peers("builder", "workers", { kind: "epic", id: "atlas" })
+  expect(ids(fromWorkers)).toEqual(["finished", "orphan", "spec"])
+  const fromBacklog = await peers("spec", "backlog", { kind: "epic", id: "atlas" })
+  expect(ids(fromBacklog)).toEqual(["builder", "finished", "orphan"])
   expect(fromBacklog.sessions.find((session) => session.id === "builder")).toEqual({
     id: "builder",
     callsign: "called-builder",
     displayName: "Session builder",
     subtitle: null,
-    refs: [PROJECT],
+    refs: [ATLAS],
     station: { id: "workers", name: "Workers" },
     archived: false,
     glance: { program: "pi", status: "idle", revision: 3, epoch: 1, pendingRequests: 0, statusLine: "working on builder" },
@@ -101,22 +115,24 @@ test("two stations carrying one ref find each other, and the caller is not its o
 
 test("archived peers are present and say so; unlisted ones are hidden", async () => {
   const { peers } = await openWorld()
-  const answer = await peers("builder", "workers", { kind: "project", id: "atlas" })
+  const answer = await peers("builder", "workers", { kind: "epic", id: "atlas" })
   expect(answer.sessions.find((session) => session.id === "finished")).toMatchObject({ archived: true, station: { id: "workers", name: "Workers" } })
+  expect(answer.sessions.find((session) => session.id === "orphan")).toMatchObject({ archived: true, station: { id: "gone", name: "gone" } })
   expect(ids(answer)).not.toContain("draft")
+  expect(ids(answer)).not.toContain("shelved")
 })
 
 test("a ref matches on kind and id together, never on the id alone", async () => {
   const { peers } = await openWorld()
   expect(ids(await peers("namesake", "workers", { kind: "ticket", id: "atlas" }))).toEqual([])
-  expect(ids(await peers("spec", "backlog", { kind: "project", id: "atlas" }))).not.toContain("namesake")
+  expect(ids(await peers("spec", "backlog", { kind: "epic", id: "atlas" }))).not.toContain("namesake")
 })
 
 test("an agent that does not carry the ref is refused, and the person carries none", async () => {
   const { peers, procedures } = await openWorld()
-  await expect(procedures["sessions.peers"]!({ ref: { kind: "project", id: "atlas" } })).rejects.toThrow(/a ref it carries/)
-  await expect(peers("loner", "workers", { kind: "project", id: "atlas" })).rejects.toThrow(/carry the ref project "atlas"/)
-  await expect(peers("elsewhere", "backlog", { kind: "project", id: "atlas" })).rejects.toThrow(/carry the ref project "atlas"/)
+  await expect(procedures["sessions.peers"]!({ ref: { kind: "epic", id: "atlas" } })).rejects.toThrow(/a ref it carries/)
+  await expect(peers("loner", "workers", { kind: "epic", id: "atlas" })).rejects.toThrow(/carry the ref epic "atlas"/)
+  await expect(peers("elsewhere", "backlog", { kind: "epic", id: "atlas" })).rejects.toThrow(/carry the ref epic "atlas"/)
 })
 
 test("an agent reaches peers without a grant, and its menu names the refs it carries", async () => {
@@ -125,17 +141,28 @@ test("an agent reaches peers without a grant, and its menu names the refs it car
   expect(tools.map((tool) => tool.name)).toContain("sessions.transcript")
   const description = tools.find((tool) => tool.name === "sessions.peers")!.description
   expect(description).toContain(`{"kind":"ticket","id":"THE-1"}`)
-  expect(description).toContain(`{"kind":"project","id":"atlas"}`)
+  expect(description).toContain(`{"kind":"epic","id":"atlas"}`)
   const lonely = (await procedures.tools!({}, agent("loner", "workers")) as { tools: Array<{ name: string; description: string }> }).tools
   expect(lonely.find((tool) => tool.name === "sessions.peers")!.description).toContain("You carry no refs")
+})
+
+test("a session carrying one ref twice is listed once and named once", async () => {
+  const { procedures, agent, tendOf } = await openWorld()
+  expect(ids(await tendOf("workers").sessions.peers(LYRA))).toEqual(["doubled"])
+  const tools = (await procedures.tools!({}, agent("doubled", "workers")) as { tools: Array<{ name: string; description: string }> }).tools
+  expect(tools.find((tool) => tool.name === "sessions.peers")!.description).toEndWith(` You carry {"kind":"epic","id":"lyra"}: ask with one of them.`)
 })
 
 test("a station asks for a ref one of its own sessions carries, and is refused for any other", async () => {
   const { tendOf } = await openWorld()
   const workers = tendOf("workers")
-  expect(ids(await workers.sessions.peers({ kind: "project", id: "atlas" }))).toEqual(["builder", "finished", "spec"])
-  await expect(workers.sessions.peers({ kind: "project", id: "zephyr" })).rejects.toThrow(/no session of "workers" carries the ref project "zephyr"/)
-  expect(ids(await tendOf("backlog").sessions.peers({ kind: "project", id: "zephyr" }))).toEqual(["elsewhere"])
+  expect(ids(await workers.sessions.peers({ kind: "epic", id: "atlas" }))).toEqual(["builder", "finished", "orphan", "spec"])
+  expect(ids(await workers.sessions.peers({ kind: "epic", id: "orion" }))).toEqual(["child"])
+  await expect(tendOf("backlog").sessions.peers({ kind: "epic", id: "orion" })).rejects.toThrow(/no session of "backlog" carries the ref epic "orion"/)
+  expect(ids(await tendOf("backlog").sessions.peers({ kind: "epic", id: "vega" }))).toEqual(["retired"])
+  await expect(workers.sessions.peers({ kind: "epic", id: "vega" })).rejects.toThrow(/no session of "workers"/)
+  await expect(workers.sessions.peers({ kind: "epic", id: "zephyr" })).rejects.toThrow(/no session of "workers" carries the ref epic "zephyr"/)
+  expect(ids(await tendOf("backlog").sessions.peers({ kind: "epic", id: "zephyr" }))).toEqual(["elsewhere"])
 })
 
 test("an agent reads a peer's transcript by id or callsign; an unrelated session stays closed", async () => {
@@ -144,9 +171,20 @@ test("an agent reads a peer's transcript by id or callsign; an unrelated session
     procedures["sessions.transcript"]!({ id }, agent(sessionId, stationId)) as Promise<{ revision: number }>
   expect((await read("spec", "builder", "workers")).revision).toBe(3)
   expect((await read("called-builder", "spec", "backlog")).revision).toBe(3)
-  await expect(read("elsewhere", "builder", "workers")).rejects.toThrow(/shares no ref/)
-  await expect(read("spec", "loner", "workers")).rejects.toThrow(/shares no ref/)
-  await expect(read("builder", "namesake", "workers")).rejects.toThrow(/shares no ref/)
+  await expect(read("elsewhere", "builder", "workers")).rejects.toThrow(/is not your peer/)
+  await expect(read("spec", "loner", "workers")).rejects.toThrow(/is not your peer/)
+  await expect(read("builder", "namesake", "workers")).rejects.toThrow(/is not your peer/)
+  await expect(read("retired", "builder", "workers")).rejects.toThrow(/is not your peer/)
+})
+
+test("an agent reads an archived peer's transcript, even from a station that is gone; an unlisted one stays closed", async () => {
+  const { procedures, agent } = await openWorld()
+  const read = (id: string, sessionId: string, stationId: string) =>
+    procedures["sessions.transcript"]!({ id }, agent(sessionId, stationId)) as Promise<{ revision: number; held: boolean }>
+  expect(await read("finished", "builder", "workers")).toMatchObject({ revision: 3, held: false })
+  expect(await read("called-orphan", "spec", "backlog")).toMatchObject({ revision: 3, held: false })
+  await expect(read("draft", "builder", "workers")).rejects.toThrow(/is not your peer/)
+  await expect(read("shelved", "builder", "workers")).rejects.toThrow(/is not your peer/)
 })
 
 test("the person and station code keep their transcript reach", async () => {
