@@ -1194,6 +1194,7 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
       causes.push(cause)
       return shutdown(cause)
     },
+    contain: () => false,
     exit: (code) => exits.push(code),
   })
 
@@ -1213,6 +1214,33 @@ test("one handler owns unhandled rejections and uncaught exceptions: log, drain 
   expect(exits).toEqual([1])
 })
 
+test("a failure a station's code leaked is contained by its station; one the daemon leaked still drains and exits", () => {
+  const emitter = new EventEmitter()
+  const lines: string[] = []
+  const exits: number[] = []
+  const contained: unknown[] = []
+  const stationFailure = new Error("a station timer rejected")
+  installFatalHandlers({
+    process: emitter as unknown as Pick<NodeJS.Process, "on">,
+    log: (message) => lines.push(message),
+    shutdown: () => undefined,
+    contain: (reason) => {
+      if (reason !== stationFailure) return false
+      contained.push(reason)
+      return true
+    },
+    exit: (code) => exits.push(code),
+  })
+  emitter.emit("unhandledRejection", stationFailure, Promise.resolve())
+  emitter.emit("uncaughtException", stationFailure, "uncaughtException")
+  expect(contained).toEqual([stationFailure, stationFailure])
+  expect(lines).toEqual([])
+  expect(exits).toEqual([])
+  emitter.emit("unhandledRejection", new Error("a daemon defect"), Promise.resolve())
+  expect(lines).toEqual(["Fatal unhandled rejection before the daemon could drain; exiting 1."])
+  expect(exits).toEqual([1])
+})
+
 test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", () => {
   const emitter = new EventEmitter()
   const lines: string[] = []
@@ -1221,6 +1249,7 @@ test("a fatal before bootstrap built the shutdown logs and exits 1 on its own", 
     process: emitter as unknown as Pick<NodeJS.Process, "on">,
     log: (message) => lines.push(message),
     shutdown: () => undefined,
+    contain: () => false,
     exit: (code) => exits.push(code),
   })
   emitter.emit("uncaughtException", new Error("argv"), "uncaughtException")
@@ -1256,7 +1285,7 @@ const spawnLoggedDaemon = (root: string, extra: string[] = [], env: Record<strin
   return { child, stateDirectory, stationsDirectory, socketPath, logPath, lockPath: `${socketPath}.lock` }
 }
 
-test("an injected rejection in admitted code drains the daemon, removes its endpoints and leaves a log line", async () => {
+test("a rejection no station's code can be traced to drains the daemon, removes its endpoints and leaves a log line", async () => {
   const root = await temporary.create("tend-daemon-fatal-")
   await mkdir(join(root, "state"), { mode: 0o700 })
   const stationDirectory = join(root, "stations", "faulty")
@@ -1280,8 +1309,7 @@ export default defineStation({
     every: "1m",
     async run(tend) {
       await tend.draw({ phase: "about-to-fail" })
-      /* A fire-and-forget the author forgot to catch: nobody handles it. */
-      void Promise.reject(new Error("injected fatal rejection"))
+      void Promise.reject("injected fatal rejection")
       await new Promise((resolve) => setTimeout(resolve, 50))
     },
   },

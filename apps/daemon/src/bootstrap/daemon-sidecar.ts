@@ -123,11 +123,13 @@ if (isDaemonPrepareInvocation(Bun.argv)) {
 }
 
 let shutdown: DaemonShutdown | undefined
+let containStationFailure: (reason: unknown) => boolean = () => false
 let draining: () => string = () => "draining."
 const fatal = installFatalHandlers({
   process,
   log: (message, detail) => daemonLog.error(message, detail),
   shutdown: () => shutdown,
+  contain: (reason) => containStationFailure(reason),
   exit: (code) => process.exit(code),
 })
 
@@ -573,6 +575,7 @@ const boot = bootDaemonWithRollback({
         : { pollIntervalMs: 0 }),
     })
     runtime.own(() => hosting.stop(), machineId === "local" ? "services" : "hosting")
+    containStationFailure = (reason) => hosting.containFailure(reason)
     if (machineId === "local") stationLoads = createStationLoadService({ timers: realTimers, runtime, stationsRoot, stateDirectory, hosting, changes: stationChanges,
       verifyPublication: publicationAuthority.verify, remoteExecution: remoteStations !== undefined })
     const publicationRelay = remoteStations && stationLoads ? createSourcePublicationRelay({ pollIntervalMs: 1000, idleIntervalMs: 15_000, runtime, authority: publicationAuthority,

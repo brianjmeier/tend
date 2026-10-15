@@ -119,6 +119,67 @@ test("an isolated daemon serves healthy work and actionable station failures, th
   } finally { await daemon.stop() }
 }, 60_000)
 
+const leakingSource = `
+import { defineStation, local } from "tend"
+const terminal = {
+  id: "isolated-test", spawn: () => ({ result: Promise.resolve("test"), retire: async () => {} }),
+  alive: async () => true, kill: async () => {}, attach: () => ({ argv: ["true"] }),
+}
+const started = crypto.randomUUID()
+export default defineStation({ id: "leaky", title: "Leaky", machine: local({ terminal }),
+  actions: {
+    leak: { description: "Arm a timer whose promise rejects with nobody listening", input: {}, run: () => {
+      setTimeout(() => { Promise.reject(new Error("The leaky timer failed with nobody listening.")) }, 0)
+      return { armed: true }
+    } },
+    started: { description: "When this activation's code was evaluated", input: {}, run: () => ({ started }) },
+  },
+})
+`
+
+test("a station whose timer rejects with nobody listening is reported and restarted alone; the daemon and the other stations keep serving", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-station-leak-"))
+  const stations = join(root, "stations")
+  for (const name of ["healthy", "leaky"]) await mkdir(join(stations, name), { recursive: true })
+  await writeFile(join(stations, "healthy", "tend.station.ts"), stationSource("healthy"))
+  await writeFile(join(stations, "leaky", "tend.station.ts"), leakingSource)
+  const daemon = launch(root)
+  try {
+    const health = await waitForHealth(daemon)
+    const identity = await health.json() as { daemonInstanceId: string }
+    const call = async (path: string) => {
+      const answer = await daemon.request(path, { method: "POST", body: "{}" })
+      expect(answer.ok).toBe(true)
+      return answer.json() as Promise<Record<string, unknown>>
+    }
+    for (;;) {
+      const board = await snapshot(daemon.request)
+      if (["healthy", "leaky"].every(id => board.stations.some(station => station.id === id && station.frame === null))) break
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+      await Bun.sleep(50)
+    }
+    const before = await call("/v1/rpc/actions.leaky.started")
+    expect(await call("/v1/rpc/actions.leaky.leak")).toEqual({ armed: true })
+    let board = await snapshot(daemon.request)
+    for (;;) {
+      if (board.stations.find(station => station.id === "leaky")?.frame?.kind === "restarted-after-failure") break
+      if (daemon.child.exitCode !== null) throw new Error(await daemon.stderr)
+      await Bun.sleep(50)
+      board = await snapshot(daemon.request)
+    }
+    expect(board.stations.find(station => station.id === "leaky")?.frame).toEqual({
+      kind: "restarted-after-failure", detail: expect.stringContaining("The leaky timer failed with nobody listening."),
+    })
+    expect(daemon.child.exitCode).toBeNull()
+    expect(await (await daemon.request("/v1/health")).json()).toMatchObject(identity)
+    expect(await call("/v1/rpc/actions.healthy.echo")).toEqual({ healthy: true })
+    expect((await call("/v1/rpc/actions.leaky.started")).started).not.toBe(before.started)
+    const log = await readFile(daemonLogPathFor(join(root, "state")), "utf8")
+    expect(log).toContain('the station "leaky" failed with nobody listening')
+    expect(log).not.toContain("Fatal unhandled rejection")
+  } finally { await daemon.stop() }
+}, 60_000)
+
 test("a local daemon answers health and logs ready while a station build waits, then publishes it live", async () => {
   const root = await mkdtemp(join(tmpdir(), "tend-station-serving-first-"))
   const release = join(root, "release")

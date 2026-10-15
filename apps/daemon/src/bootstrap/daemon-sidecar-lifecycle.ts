@@ -187,6 +187,7 @@ export const installFatalHandlers = (options: {
   readonly process: Pick<NodeJS.Process, "on">
   readonly log: (message: string, detail?: unknown) => void
   readonly shutdown: () => DaemonShutdown | undefined
+  readonly contain: (reason: unknown) => boolean
   readonly exit: (code: number) => void
 }): FatalReporter => {
   let draining = false
@@ -208,9 +209,11 @@ export const installFatalHandlers = (options: {
     })
   }
   options.process.on("uncaughtException", (error: unknown, origin: string) => {
+    if (options.contain(error)) return
     fatal(error, origin === "unhandledRejection" ? "unhandled rejection" : "uncaught exception")
   })
   options.process.on("unhandledRejection", (reason: unknown) => {
+    if (options.contain(reason)) return
     fatal(reason, "unhandled rejection")
   })
   return fatal

@@ -141,6 +141,14 @@ export type StationBundle = {
 }
 
 let evaluationCounter = 0
+const bundleOwners = new Map<string, string>()
+
+export const stationOwningFailure = (reason: unknown): string | null => {
+  const stack = reason instanceof Error && typeof reason.stack === "string" ? reason.stack : ""
+  const found = [...bundleOwners].map(([path, stationId]) => ({ at: stack.indexOf(path), stationId })).filter(({ at }) => at >= 0)
+  const [nearest] = found.sort((left, right) => left.at - right.at)
+  return nearest === undefined ? null : nearest.stationId
+}
 
 export const loadStationBundle = async (options: {
   bundlePath: string
@@ -170,7 +178,9 @@ export const loadStationBundle = async (options: {
     )
   }
   try {
-    return tendSdk.defineStation(module.default as tendSdk.StationConfig)
+    const config = tendSdk.defineStation(module.default as tendSdk.StationConfig)
+    bundleOwners.set(options.bundlePath, config.id)
+    return config
   } catch (error) {
     throw new Error(
       describeFailure("The station's exported value is invalid", error),

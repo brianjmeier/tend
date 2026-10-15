@@ -157,6 +157,7 @@ describe("frameOf", () => {
       "adapter-failing",
       "arrival-failing",
       "loop-failing",
+      "restarted-after-failure",
       "carry-refused",
       "carry-skipped",
       "carry-declared",
