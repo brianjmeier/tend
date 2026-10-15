@@ -359,7 +359,7 @@ describe("a spec worker that could not leave", () => {
     const tend = await standing([{ id: "THE-1" }, { id: "THE-2" }])
     await specced(tend, "THE-1")
     tend.linearNow([{ id: "THE-2" }])
-    await tend.tick()
+    for (let reads = 0; reads < NOT_FOUND_READS; reads += 1) await tend.tick(5)
     expect(tend.store.rows().map((row) => row.id)).toEqual(["THE-2"])
     await tend.cannotArchive("THE-1", "the clone was busy")
     expect(tend.row("THE-1")).toMatchObject({ press: "retry", state: "broken", headlineTone: "bad", headline: "Couldn't archive its spec worker · the clone was busy" })
