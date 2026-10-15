@@ -1595,6 +1595,7 @@ test("the Lead Worker's watch for a Worker to be gone stays quiet on a reloaded 
 
 const NAMER = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } }
 const INBOX = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } }
+const ON = (ticket: string) => ({ kind: "ticket", id: ticket, target: { station: "backlog", desk: ticket } })
 const publishProjects = () => publishItems(itemsPath(environment, "backlog"), {
   source: "Linear · ENG",
   publishedAt: START,
@@ -1603,19 +1604,19 @@ const publishProjects = () => publishItems(itemsPath(environment, "backlog"), {
 })
 const launchedRefs = async (f: Awaited<ReturnType<typeof fixture>>, slot: string) => (await f.roster.entries()).find((entry) => entry.slot === slot)?.launch?.refs
 
-test("a Worker delegated on a ticket wears the ticket's project, by its ticket ref or its branch; a goal is words, so one that names a ticket joins nothing", async () => {
+test("a Worker delegated on a ticket wears the ticket's ref pointing at Backlog and its project, by its ticket ref or its branch; a goal is words, so one that names a ticket joins nothing", async () => {
   const f = await fixture()
   await publishProjects()
   Object.assign(f.tend, { manage: () => Promise.resolve() })
   const delegate = async (input: object) => ((await f.invoke("delegate", { role: "frontline", workspace: { mode: "conversation" }, ...input })) as { slot: string }).slot
-  expect(await launchedRefs(f, await delegate({ goal: "Finish it", refs: [{ kind: "ticket", id: "THE-3" }] }))).toEqual([{ kind: "ticket", id: "THE-3" }, INBOX])
-  expect(await launchedRefs(f, await delegate({ goal: "Finish it", workspace: { mode: "isolated", repository: "tend", branch: "brian/the-1-namer" } }))).toEqual([NAMER])
+  expect(await launchedRefs(f, await delegate({ goal: "Finish it", refs: [{ kind: "ticket", id: "THE-3" }] }))).toEqual([ON("THE-3"), INBOX])
+  expect(await launchedRefs(f, await delegate({ goal: "Finish it", workspace: { mode: "isolated", repository: "tend", branch: "brian/the-1-namer" } }))).toEqual([ON("THE-1"), NAMER])
   expect(await launchedRefs(f, await delegate({ goal: "Fix THE-1: the namer drops the ticket" }))).toBeUndefined()
   expect(await launchedRefs(f, await delegate({ goal: "Unlike THE-3, tidy the docs" }))).toBeUndefined()
   expect(await launchedRefs(f, await delegate({ goal: "Tidy the docs" }))).toBeUndefined()
 })
 
-test("a Worker whose ticket the station learns after it started — a ticket ref worn later, a branch its clone takes — wears the ticket's project on the next pass, renamed once; a name that mentions a ticket and the Lead Worker are left as they are", async () => {
+test("a Worker whose ticket the station learns after it started — a ticket ref worn later, a branch its clone takes — wears the ticket's ref pointing at Backlog and its project on the next pass, renamed once; a name that mentions a ticket and the Lead Worker are left as they are", async () => {
   const f = await fixture()
   await publishProjects()
   const renamed: string[] = []
@@ -1630,11 +1631,26 @@ test("a Worker whose ticket the station learns after it started — a ticket ref
   await f.kit.sessions.rename(lead.id, { expectedIdentityRevision: f.kit.get(lead.id).identityRevision, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
   await pass()
   await pass()
-  expect(f.kit.get(f.shared.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER])
-  expect(f.kit.get(f.isolated.id).refs).toEqual([INBOX])
+  expect(f.kit.get(f.shared.id).refs).toEqual([ON("THE-1"), NAMER])
+  expect(f.kit.get(f.isolated.id).refs).toEqual([ON("THE-3"), INBOX])
   expect(f.kit.get(f.unrostered.id).refs).toBeUndefined()
   expect(f.kit.get(lead.id).refs).toEqual([{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
   expect(renamed).toEqual([f.isolated.id, f.shared.id])
+})
+
+test("a Worker the namer finds on a ticket wears the ticket's ref pointing at Backlog and its project on the next pass, renamed once, keeping the name the namer gave it", async () => {
+  const f = await fixture()
+  await publishProjects()
+  const renamed: string[] = []
+  const tend = { ...f.tend, manage: () => Promise.resolve(), requests: requestTestKit({ stations: ["workers"] }).handle("workers"), sessions: { ...f.tend.sessions, rename: async (id: string, identity: Parameters<typeof f.kit.sessions.rename>[1]) => { renamed.push(id); await f.kit.sessions.rename(id, identity) } } } as unknown as Tend<WorkerRegion, WorkerCard>
+  const pass = () => f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
+  await f.kit.sessions.rename(f.shared.id, { expectedIdentityRevision: f.kit.get(f.shared.id).identityRevision, displayName: "THE-1 Teach the namer tickets" })
+  const slot = (await f.roster.entries()).find((entry) => entry.sessionId === f.shared.id)!.slot
+  await f.roster.patch(slot, (entry) => ({ ...entry, named: { revision: 2, items: 3, at: "2026-10-02T12:00:00.000Z", title: "THE-1 Teach the namer tickets", ticket: "THE-1", settled: true } }))
+  await pass()
+  await pass()
+  expect(f.kit.get(f.shared.id)).toMatchObject({ displayName: "THE-1 Teach the namer tickets", refs: [ON("THE-1"), NAMER] })
+  expect(renamed).toEqual([f.shared.id])
 })
 
 test("a builder Backlog asked for keeps the project Backlog stamped, worn once", async () => {
@@ -1669,8 +1685,8 @@ test("a session moved into Workers wearing a ticket of a project is stamped with
     return f.kit.get(session.id).refs
   }
   const ticketed = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-1", refs: [{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }], conversation: { keepAlive: false } })
-  expect(await arrive(ticketed)).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }, NAMER])
-  expect(await arrive(ticketed)).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#212" }, NAMER])
+  expect(await arrive(ticketed)).toEqual([ON("THE-1"), { kind: "pr", id: "#212" }, NAMER])
+  expect(await arrive(ticketed)).toEqual([ON("THE-1"), { kind: "pr", id: "#212" }, NAMER])
   const bare = await f.kit.sessions.spawn({ displayName: "Fix THE-1 by hand", conversation: { keepAlive: false } })
   expect(await arrive(bare)).toBeUndefined()
   const lead = await leadOf(f)

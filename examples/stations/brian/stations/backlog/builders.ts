@@ -1,7 +1,8 @@
 
 import { delegations, type Standing } from "./lib/delegate-requests"
+import { withTarget } from "./lib/projects"
 import type { RequestPass } from "./lib/request-pass"
-import type { RosterEntry, WorkerLaunchRef } from "./lib/worker-roster"
+import type { RosterEntry } from "./lib/worker-roster"
 import type { Builders } from "./lanes"
 import type { Report, Session, WornRef } from "./memory"
 import { managedDefaultBranch, type ManagedRepositories, type ManagedRepository } from "./lib/managed-workspaces"
@@ -22,7 +23,7 @@ const isNamed = (entry: RosterEntry): entry is RosterEntry & { sessionId: string
 
 const requestIdOf = (ticket: string, now: number, assignmentId: string) => `start-${ticket.toLowerCase()}-${now.toString(36)}-a${assignmentId}`
 
-export const withTarget = (ref: WornRef, station: string): WorkerLaunchRef => ({ ...ref, target: ref.target ?? { station, desk: ref.id } })
+export { withTarget }
 
 type Read = { session: Session; failed: string | null } | null
 

@@ -339,7 +339,7 @@ export const projectWorkers = (
 	};
 };
 
-const launchTicketOf = (entry: RosterEntry): string | undefined =>
+export const launchTicketOf = (entry: RosterEntry): string | undefined =>
 	(entry.launch ?? entry.recipe)?.refs?.find((ref) => ref.kind === "ticket")?.id.toUpperCase();
 
 const stateOf = (entry: RosterEntry, session: WorkerSession | undefined): WorkerState => {

@@ -157,6 +157,15 @@ today's grouping is pinned by characterisation tests before the move.
 - **Arrival hooks** stamp a session moved in by hand whose ticket ref resolves
   to a project.
 - Nobody removes the ref.
+- **Ticket refs** (ruling 2026-10-15): whenever Workers or PRs know a
+  session's ticket — Workers by the launch's ticket ref, the branch, then the
+  namer's ticket (`workerWornTicketOf`); PRs by the PR's branch, then the
+  builder Backlog names (`prWornTicketOf`) — the session wears
+  `{kind: "ticket", id, target: {station: <backlog>, desk: id}}`, the shape
+  Backlog's builders wear (`ticketRefOf`, `lib/projects`), at start and on
+  every pass (`stampTickets`). A ticket ref without a target gains Backlog's;
+  one pointing elsewhere keeps its own. This is what lets Backlog's
+  `sessions.peers` reach them, so a ticket note finds them.
 
 ## 3. `ticket-note` — words for a ticket nobody holds
 

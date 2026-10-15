@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, NO_OTHER_TICKET, stampProjects, ticketKeyOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, NO_OTHER_TICKET, stampTickets, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";
@@ -146,31 +146,42 @@ describe("wearingProject", () => {
 
 const identityOf = ({ identityRevision, displayName, refs }: { identityRevision: number; displayName: string; refs?: SessionRef[] }) => ({ identityRevision, displayName, subtitle: null, refs: refs ?? [] });
 
-describe("stampProjects", () => {
+describe("stampTickets", () => {
 	const index = projectIndexOf(indexed);
 	const stamp = async (sessions: { id: string; identityRevision: number; displayName: string; refs?: SessionRef[] }[], ticketOf: (session: { id: string; refs?: readonly SessionRef[] }) => string | null = NO_OTHER_TICKET) => {
 		const renamed: { id: string; identity: unknown }[] = [];
-		await stampProjects({ identity: async (id) => identityOf(sessions.find((session) => session.id === id)!), rename: async (id, identity) => { renamed.push({ id, identity }); } }, sessions, index, "backlog", ticketOf);
+		await stampTickets({ identity: async (id) => identityOf(sessions.find((session) => session.id === id)!), rename: async (id, identity) => { renamed.push({ id, identity }); } }, sessions, index, "backlog", ticketOf);
 		return renamed;
 	};
 	const NAMER = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } };
+	const AT_BACKLOG = (id: string) => ({ station: "backlog", desk: id });
 
-	test("a session whose ticket a project holds wears it, keeping every ref and its name", async () => {
+	test("the ticket ref a session on a ticket wears points at Backlog's desk for it, the shape Backlog's builders wear", () => {
+		expect(ticketRefOf("THE-1", "backlog")).toEqual({ kind: "ticket", id: "THE-1", target: AT_BACKLOG("THE-1") });
+	});
+
+	test("a session whose ticket a project holds wears the project, and its ticket ref points at Backlog, keeping every ref, its url and its name", async () => {
 		const ticket = { kind: "ticket", id: "THE-1", url: "https://linear.app/the/issue/THE-1" };
 		const pr = { kind: "pr", id: "#12" };
-		expect(await stamp([{ id: "s1", identityRevision: 2, displayName: "Fix the namer", refs: [ticket, pr] }])).toEqual([{ id: "s1", identity: { displayName: "Fix the namer", subtitle: null, refs: [ticket, pr, NAMER], expectedIdentityRevision: 2 } }]);
+		expect(await stamp([{ id: "s1", identityRevision: 2, displayName: "Fix the namer", refs: [ticket, pr] }])).toEqual([{ id: "s1", identity: { displayName: "Fix the namer", subtitle: null, refs: [{ ...ticket, target: AT_BACKLOG("THE-1") }, pr, NAMER], expectedIdentityRevision: 2 } }]);
 	});
 
-	test("the ticket may come from what the station knows besides the refs", async () => {
-		expect(await stamp([{ id: "s1", identityRevision: 0, displayName: "On a branch" }], () => "THE-1")).toEqual([{ id: "s1", identity: { displayName: "On a branch", subtitle: null, refs: [NAMER], expectedIdentityRevision: 0 } }]);
+	test("a ticket the station knows besides the refs is worn as a ref pointing at Backlog, with its project", async () => {
+		expect(await stamp([{ id: "s1", identityRevision: 0, displayName: "On a branch" }], () => "THE-1")).toEqual([{ id: "s1", identity: { displayName: "On a branch", subtitle: null, refs: [ticketRefOf("THE-1", "backlog"), NAMER], expectedIdentityRevision: 0 } }]);
+		expect(await stamp([{ id: "s2", identityRevision: 0, displayName: "Off the index" }], () => "THE-99")).toEqual([{ id: "s2", identity: { displayName: "Off the index", subtitle: null, refs: [ticketRefOf("THE-99", "backlog")], expectedIdentityRevision: 0 } }]);
 	});
 
-	test("no ticket, an unknown ticket, a project already worn, or a lead: nothing is renamed", async () => {
+	test("a ticket ref already pointing somewhere keeps its target, and the ref worn wins over what the station knows", async () => {
+		const elsewhere = { kind: "ticket", id: "THE-3", target: { station: "prs", desk: "THE-3" } };
+		const inbox = { kind: "project", id: "p-inbox", target: { station: "backlog", desk: "project:p-inbox" } };
+		expect(await stamp([{ id: "s1", identityRevision: 0, displayName: "Elsewhere", refs: [elsewhere] }], () => "THE-1")).toEqual([{ id: "s1", identity: { displayName: "Elsewhere", subtitle: null, refs: [elsewhere, inbox], expectedIdentityRevision: 0 } }]);
+	});
+
+	test("no ticket, a ticket and project already worn as they should be, or a lead: nothing is renamed", async () => {
 		expect(await stamp([
 			{ id: "bare", identityRevision: 0, displayName: "Fix THE-1 by hand" },
 			{ id: "pr", identityRevision: 0, displayName: "PR", refs: [{ kind: "pr", id: "#12" }] },
-			{ id: "unknown", identityRevision: 0, displayName: "Unknown", refs: [{ kind: "ticket", id: "THE-99" }] },
-			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [{ kind: "ticket", id: "THE-1" }, { kind: "project", id: "p-inbox" }] },
+			{ id: "worn", identityRevision: 0, displayName: "Worn", refs: [ticketRefOf("THE-1", "backlog"), { kind: "project", id: "p-inbox" }] },
 			{ id: "lead", identityRevision: 0, displayName: "Lead", refs: [...createLead({ station: "desk", name: "Desk lead", ref: "desk-lead", actions: [], skill: "" }).refs(), { kind: "ticket", id: "THE-1" }] },
 		])).toEqual([]);
 	});
@@ -179,7 +190,7 @@ describe("stampProjects", () => {
 		const renamed: string[] = [];
 		const onBoard = [{ id: "gone", identityRevision: 0, displayName: "Gone", refs: [{ kind: "ticket", id: "THE-1" }] }, { id: "here", identityRevision: 0, displayName: "Here", refs: [{ kind: "ticket", id: "THE-3" }] }];
 		const sessions = { identity: async (id: string) => identityOf(onBoard.find((session) => session.id === id)!), rename: async (id: string) => { if (id === "gone") throw new Error("left the board"); renamed.push(id); } };
-		await stampProjects(sessions, onBoard, index, "backlog", NO_OTHER_TICKET);
+		await stampTickets(sessions, onBoard, index, "backlog", NO_OTHER_TICKET);
 		expect(renamed).toEqual(["here"]);
 	});
 
@@ -203,12 +214,12 @@ describe("stampProjects", () => {
 			const ticket = { kind: "ticket", id: "THE-1" };
 			const pr = { kind: "pr", id: "#12", target: { station: "prs", desk: "12" } };
 			const { id } = await kit.sessions.spawn({ displayName: "Builder", refs: [ticket], conversation: { prompt: "go" } });
-			const stamp = () => stampProjects(sessions, kit.props(), index, "backlog", NO_OTHER_TICKET);
+			const stamp = () => stampTickets(sessions, kit.props(), index, "backlog", NO_OTHER_TICKET);
 			const wearPr = () => renameSession(sessions, id, wearing(pr));
 			await Promise.all(order === "stamp first" ? [stamp(), wearPr()] : [wearPr(), stamp()]);
 			expect(refused).toEqual([id]);
 			expect(kit.props()[0]).toMatchObject({ identityRevision: 2 });
-			expect(new Set(kit.props()[0]!.refs)).toEqual(new Set([ticket, pr, NAMER]));
+			expect(new Set(kit.props()[0]!.refs)).toEqual(new Set([{ ...ticket, target: AT_BACKLOG("THE-1") }, pr, NAMER]));
 		}
 	});
 });

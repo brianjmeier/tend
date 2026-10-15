@@ -10,7 +10,6 @@ import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
 import { failedWhyOf, type Ref } from "./lib/lanes/memory"
-import { wearingProject, type ProjectRef } from "./lib/projects"
 import { quietly } from "./lib/errors"
 import type { Renaming } from "./lib/session-identity"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
@@ -67,16 +66,16 @@ export type BoardSession = { readonly id: string; readonly displayName: string; 
 
 export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 
-/** What the store hands its lanes: the station's Io, and the project a PR's
- *  lane sessions wear, from Backlog's index as the store last read it. */
-export type LaneWorld = Io & { projectOf: (pr: PullRequest) => ProjectRef | null }
+/** What the store hands its lanes: the station's Io, and the refs a PR's
+ *  lane sessions wear — the PR's, and its ticket's and the ticket's project
+ *  from Backlog's index as the store last read it. */
+export type LaneWorld = Io & { refsOf: (pr: PullRequest) => Ref[] }
 
 export type Lane = LaneOf<PullRequest, Review, LaneWorld, SwitchName, LaneName, HeldFor>
 
 /** Whether a fixer reached Workers: `gone` is a session the daemon no longer has anywhere. */
 export type HandoffSent = "sent" | "gone"
 
-const refsOf = (pr: PullRequest, io: LaneWorld): Ref[] => wearingProject<Ref>([{ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url }], io.projectOf(pr))
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
@@ -96,7 +95,7 @@ const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): 
   reportCallOf(pr, { kind: "assignment", assignment }),
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: refsOf(pr, io), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: LaneWorld, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: io.refsOf(pr), launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"

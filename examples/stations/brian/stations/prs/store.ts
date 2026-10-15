@@ -1,7 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, stampProjects, type Project, type ProjectRef, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, projectIndexOf, projectsNamed, stampTickets, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
@@ -9,7 +9,7 @@ import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFi
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
-import { isUnresolvedEffect, manualEffectId, type EffectIntent } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, type EffectIntent, type Ref } from "./lib/lanes/memory"
 import { currentSession, EMPTY_MEMORY, isHeldAt, isOptionPress, presses, remember, STATE, SWITCHES, type HeldFor, type LaneName, type Memory, type Outcome, type PullRequest, type Report, type Review, type Session, type Departure, type SwitchName, type OptionPress, type QuestionOption, type Verdict } from "./memory"
 import { assignmentOf, explainPr, isSelfReviewApprovedIn, routeOf as policyRouteOf, SELF_REVIEW_APPROVED, standingOf, wasDraftWhenAssigned } from "./policy"
 import { reportIdentityOf, reportRefusalOf } from "./report"
@@ -341,10 +341,12 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
 
-  const projectOf = (pr: PullRequest): ProjectRef | null => {
-    return projectRefOf(filing.index, prWornTicketOf(filing, pr.gh), outer.backlogStation)
+  const refsOf = (pr: PullRequest): Ref[] => {
+    const ticket = prWornTicketOf(filing, pr.gh)
+    const own = [{ kind: "pr", id: `#${pr.gh.number}`, url: pr.gh.url }]
+    return ticket === null ? own : wornOnTicket(own, ticket, filing.index, outer.backlogStation)
   }
-  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, projectOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
+  const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, refsOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
 
   let spent: Budget | null = null
   const account = (page: { rateLimit?: Page["rateLimit"] }) => {
@@ -633,7 +635,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await reconcileSelfReviews()
     const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
     filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
-    await stampProjects(io.sessions, sessions, filing.index, io.backlogStation, (session) => laneTicketOf(session.id))
+    await stampTickets(io.sessions, sessions, filing.index, io.backlogStation, (session) => laneTicketOf(session.id))
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }

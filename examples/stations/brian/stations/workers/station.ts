@@ -58,7 +58,6 @@ import { replacementActions, replacementsPath, replacementsRecord } from "./repl
 import { workflowActions } from "./workflows/workflow-actions";
 import type { NodeSpawn } from "./workflows/workflow-launch";
 import type { DelegateWorkerInput, WorkspaceChoice } from "./lib/delegation-admission";
-import type { WorkerLaunchRef } from "./lib/roster-entry";
 import { workflowRecords } from "./workflows/workflow-record";
 import { relationTagsOf } from "./mail-relations";
 import type { RosterEntry } from "./lib/worker-roster";
@@ -85,10 +84,11 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectRefOf, stampArrival, stampProjects, ticketKeyOf, ticketOfRefs, wearingProject } from "./lib/projects";
+import { stampArrival, stampTickets, ticketKeyOf, ticketOfRefs, wornOnTicket } from "./lib/projects";
 import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
-import { workersFiled } from "./worker-filing";
+import { workersFiled, workerWornTicketOf } from "./worker-filing";
+import { launchTicketOf } from "./lib/worker-projection";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 	archive: "deletes",
@@ -247,13 +247,13 @@ export const createWorkersStation = (
 		if (input.role === "background" && input.origin.kind === "session") return input;
 		const index = await readIndex();
 		const refs = input.refs ?? [];
-		const worn = wearingProject<WorkerLaunchRef>(refs, projectRefOf(index, ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace)), backlogId));
-		return worn.length === refs.length ? input : { ...input, refs: worn };
+		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
+		return ticket === null ? input : { ...input, refs: wornOnTicket(refs, ticket, index, backlogId) };
 	};
 	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"]) => {
 		const index = await readIndex();
-		const branches = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, branchOf(entry.workspace)] as const])));
-		await stampProjects(tend.sessions, sessions, index, backlogId, (session) => ticketKeyOf(index.prefixes, branches.get(session.id)));
+		const tickets = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, workerWornTicketOf(index.prefixes, { launchTicket: launchTicketOf(entry), workspace: entry.workspace, ticket: entry.named?.ticket })] as const])));
+		await stampTickets(tend.sessions, sessions, index, backlogId, (session) => tickets.get(session.id) ?? null);
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);

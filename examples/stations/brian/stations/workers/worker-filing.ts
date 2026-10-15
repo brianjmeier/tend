@@ -20,13 +20,18 @@ type FiledSession = { readonly id: string; readonly displayName?: string; readon
 const branchOf = (workspace: WorkerSummary["workspace"]): string | null =>
 	workspace !== undefined && "branch" in workspace ? workspace.branch : null;
 
-/** What a station or Brian said beats what a model read: the launch's ticket
- *  ref, then the branch, then the namer's ticket, then the goal. */
-export const workerTicketOf = (prefixes: readonly string[], worker: Ticketed): TicketKey | null =>
+/** The ticket a Worker's session wears. What a station or Brian said beats
+ *  what a model read: the launch's ticket ref, then the branch, then the
+ *  namer's ticket. */
+export const workerWornTicketOf = (prefixes: readonly string[], worker: Omit<Ticketed, "goal">): TicketKey | null =>
 	worker.launchTicket?.toUpperCase() ??
 	ticketKeyOf(prefixes, branchOf(worker.workspace)) ??
 	worker.ticket?.toUpperCase() ??
-	ticketKeyOf(prefixes, worker.goal);
+	null;
+
+/** The ticket a Worker files under: the one it wears, then its goal. */
+export const workerTicketOf = (prefixes: readonly string[], worker: Ticketed): TicketKey | null =>
+	workerWornTicketOf(prefixes, worker) ?? ticketKeyOf(prefixes, worker.goal);
 
 /** Every session on the station files by the project ref it wears, else by
  *  its ticket: a Worker's from its roster entry, a loose session's from its

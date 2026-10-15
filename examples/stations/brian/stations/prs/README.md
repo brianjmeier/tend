@@ -355,7 +355,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   then its title, then the listed ticket whose builder Backlog says opened
   the PR in PRs' workspace repository (a ticket item's `prs`); a project ref
   one of its sessions wears wins over the ticket's (`lib/projects`), and the
-  draw carries the projects its rows name. Two or
+  draw carries the projects its rows name. A lane session wears the ticket
+  of the PR's branch, else of the builder Backlog names (not the title), as
+  a ticket ref pointing at Backlog's desk for it, with the ticket's project:
+  at start, and on each tick once the ticket is learnt (`stampTickets`). Two or
   more rows of one project stand under its name; a lone row wears the
   project as a leading chip that opens the project filter; rows with no
   ticket, or one the index does not know, file last with neither. With

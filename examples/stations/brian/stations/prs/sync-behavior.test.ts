@@ -359,7 +359,7 @@ test("a session moved into PRs wearing a ticket of a project is stamped with it 
       return kit.get(id).refs
     }
     const namer = { kind: "project", id: "p-namer", target: { station: "backlog", desk: "project:p-namer" } }
-    expect(await arrive([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }])).toEqual([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }, namer])
+    expect(await arrive([{ kind: "ticket", id: "THE-1" }, { kind: "pr", id: "#7" }])).toEqual([{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, { kind: "pr", id: "#7" }, namer])
     expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
     expect(await arrive([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])).toEqual([{ kind: "prs-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
   } finally {

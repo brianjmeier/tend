@@ -110,43 +110,69 @@ const isProjectRef = (ref: SessionPeerRef): boolean => ref.kind === PROJECT_REF_
 export const projectOfSession = <R extends SessionPeerRef>(refs: readonly R[]): R | null =>
 	refs.find(isProjectRef) ?? null;
 
-const TICKET_REF_KIND = "ticket";
+export const TICKET_REF_KIND = "ticket";
 
 /** `refs` wearing `project` once, after what they carry. A station lead's
  *  refs never wear one. */
 export const wearingProject = <R extends SessionPeerRef>(refs: readonly R[], project: R | null): R[] =>
 	project === null || refs.some(isLeadRef) || refs.some((ref) => ref.kind === project.kind && ref.id === project.id) ? [...refs] : [...refs, project];
 
+/** A ref pointing at the Backlog station `backlog`, at the desk its id
+ *  names, unless it already points somewhere. */
+export const withTarget = <R extends SessionRef>(ref: R, backlog: string): R => ({ ...ref, target: ref.target ?? { station: backlog, desk: ref.id } });
+
+/** The ref a session on `ticket` wears, opening the ticket's desk on the
+ *  Backlog station `backlog`: the shape Backlog's own builders wear. */
+export const ticketRefOf = (ticket: TicketKey, backlog: string): SessionRef => withTarget({ kind: TICKET_REF_KIND, id: ticket }, backlog);
+
 /** The ticket a session's ticket ref names. */
 export const ticketOfRefs = (refs: readonly SessionPeerRef[]): TicketKey | null => refs.find((ref) => ref.kind === TICKET_REF_KIND)?.id ?? null;
 
 type Worn = { readonly id: string; readonly refs?: readonly SessionRef[] };
 
-const projectsToWear = <S extends Worn>(sessions: readonly S[], index: ProjectIndex, backlog: string, otherTicketOf: (session: S) => TicketKey | null): { session: S; project: ProjectRef }[] =>
+/** `refs` wearing `ticket`'s ref pointing at Backlog: the ref it carries
+ *  for that ticket gains a target it lacks, and one carrying no ticket ref
+ *  gains one. A ref for another ticket is left as it is. */
+const wearingTicket = (refs: readonly SessionRef[], ticket: TicketKey, backlog: string): SessionRef[] => {
+	const carried = ticketOfRefs(refs);
+	if (carried === null) return [...refs, ticketRefOf(ticket, backlog)];
+	return refs.map((ref) => (ref.kind === TICKET_REF_KIND && ref.id === ticket ? withTarget(ref, backlog) : ref));
+};
+
+/** `refs` of a session on `ticket`: its ticket ref pointing at Backlog and,
+ *  when they carry no project, the ticket's project. */
+export const wornOnTicket = (refs: readonly SessionRef[], ticket: TicketKey, index: ProjectIndex, backlog: string): SessionRef[] => {
+	const onTicket = wearingTicket(refs, ticket, backlog);
+	return projectOfSession(onTicket) === null ? wearingProject<SessionRef>(onTicket, projectRefOf(index, ticket, backlog)) : onTicket;
+};
+
+const isSameRefs = (a: readonly SessionRef[], b: readonly SessionRef[]): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+const ticketsToWear = <S extends Worn>(sessions: readonly S[], index: ProjectIndex, backlog: string, otherTicketOf: (session: S) => TicketKey | null): { session: S; ticket: TicketKey }[] =>
 	sessions.flatMap((session) => {
 		const worn = session.refs ?? [];
-		const ticket = projectOfSession(worn) === null ? ticketOfRefs(worn) ?? otherTicketOf(session) : null;
-		const project = projectRefOf(index, ticket, backlog);
-		return project === null || wearingProject<SessionRef>(worn, project).length === worn.length ? [] : [{ session, project }];
+		const ticket = worn.some(isLeadRef) ? null : ticketOfRefs(worn) ?? otherTicketOf(session);
+		return ticket === null || isSameRefs(worn, wornOnTicket(worn, ticket, index, backlog)) ? [] : [{ session, ticket }];
 	});
 
-const wearingProjectOnce =
-	(project: ProjectRef): IdentityChange =>
-	(identity) => (projectOfSession(identity.refs) === null ? { ...identity, refs: wearingProject<SessionRef>(identity.refs, project) } : identity);
+const wearingWork =
+	(ticket: TicketKey, index: ProjectIndex, backlog: string): IdentityChange =>
+	(identity) => ({ ...identity, refs: wornOnTicket(identity.refs, ticketOfRefs(identity.refs) ?? ticket, index, backlog) });
 
-/** Each session that wears no project yet is renamed to wear the one its
- *  ticket ref's ticket, else `otherTicketOf`'s, belongs to, every ref kept,
- *  over whatever another rename landed meanwhile; a refused rename waits
- *  for the next pass. */
-export const stampProjects = async <S extends Worn>(sessions: Renaming, onBoard: readonly S[], index: ProjectIndex, backlog: string, otherTicketOf: (session: S) => TicketKey | null): Promise<void> => {
-	for (const { session, project } of projectsToWear(onBoard, index, backlog, otherTicketOf)) await quietly(renameSession(sessions, session.id, wearingProjectOnce(project)));
+/** Each session on a ticket — its ticket ref's, else `otherTicketOf`'s —
+ *  is renamed to wear the ticket's ref pointing at Backlog and, when it
+ *  wears no project yet, the project the ticket belongs to, every ref kept,
+ *  over whatever another rename landed meanwhile. A lead is never stamped;
+ *  a refused rename waits for the next pass. */
+export const stampTickets = async <S extends Worn>(sessions: Renaming, onBoard: readonly S[], index: ProjectIndex, backlog: string, otherTicketOf: (session: S) => TicketKey | null): Promise<void> => {
+	for (const { session, ticket } of ticketsToWear(onBoard, index, backlog, otherTicketOf)) await quietly(renameSession(sessions, session.id, wearingWork(ticket, index, backlog)));
 };
 
 export const NO_OTHER_TICKET = (): null => null;
 
 /** Stamps a session as it arrives: by its ticket ref alone. */
 export const stampArrival = (sessions: Renaming, session: Worn, indexOf: () => Promise<ProjectIndex>, backlog: string): Promise<unknown> =>
-	quietly(indexOf().then((index) => stampProjects(sessions, [session], index, backlog, NO_OTHER_TICKET)));
+	quietly(indexOf().then((index) => stampTickets(sessions, [session], index, backlog, NO_OTHER_TICKET)));
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
 

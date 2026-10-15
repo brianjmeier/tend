@@ -17,7 +17,7 @@ import { createWorkflowProfile } from "./lib/workflow-profile"
 import { EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import { answerCarried, legacyQueue } from "./lib/legacy-requests"
 import { FILE_AND_SPEC, FILE_TICKET, NO_ITEMS, readItems, RESOLVE_NAME, type TicketIndex } from "./lib/published-items"
-import { NO_PROJECTS, projectIndexOf } from "./lib/projects"
+import { NO_PROJECTS, projectIndexOf, projectIndexOfTickets, wornOnTicket } from "./lib/projects"
 import { launchRequested } from "./lib/delegate-requests"
 import type { RosterEntry, WorkerLaunch } from "./lib/worker-roster"
 import type { SharedCheckouts } from "./lib/shared-checkout"
@@ -50,6 +50,7 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
 
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
 const DEADLINES = { kind: "project", id: "p1", target: { station: "backlog", desk: "project:p1" } }
+const AT_BACKLOG = (id: string) => ({ kind: "ticket", id, target: { station: "backlog", desk: id } })
 const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
 
 const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: (draft: Draft) => Promise<string>; beforeUpdate?: (id: string, patch: Patch) => Promise<void> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
@@ -1273,8 +1274,8 @@ test("a session moved into Backlog wearing a ticket of a project is stamped with
     await f.station.arrival!.run(tend, { id, displayName: "Moved in", refs, alive: true }, ctx)
     return f.kit.get(id).refs
   }
-  expect(await arrive([{ kind: "ticket", id: "THE-80" }])).toEqual([{ kind: "ticket", id: "THE-80" }, { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
-  expect(await arrive([{ kind: "ticket", id: "THE-1" }, DEADLINES])).toEqual([{ kind: "ticket", id: "THE-1" }, DEADLINES])
+  expect(await arrive([{ kind: "ticket", id: "THE-80" }])).toEqual([AT_BACKLOG("THE-80"), { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
+  expect(await arrive([{ kind: "ticket", id: "THE-1" }, DEADLINES])).toEqual([AT_BACKLOG("THE-1"), DEADLINES])
   expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
 })
 
@@ -1284,8 +1285,8 @@ test("a session on Backlog's board whose ticket ref a project holds wears it on 
   const loose = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-2", refs: [{ kind: "ticket", id: "THE-2" }], conversation: {} })
   await f.loop()
   await f.loop()
-  expect(f.kit.get(late.id).refs).toEqual([{ kind: "ticket", id: "THE-80" }, { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
-  expect(f.kit.get(loose.id).refs).toEqual([{ kind: "ticket", id: "THE-2" }])
+  expect(f.kit.get(late.id).refs).toEqual([AT_BACKLOG("THE-80"), { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
+  expect(f.kit.get(loose.id).refs).toEqual([AT_BACKLOG("THE-2")])
 })
 
 const SENDER = agentCaller("s-sender")
@@ -1312,6 +1313,17 @@ test("every session working on the ticket hears the note, each once; the sender 
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${spec.id}`, "called-w-builder", "called-w-reviewer"] })
   await f.loop()
   expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder", "w-reviewer"])
+  expect(commentBodies(f)).toEqual([])
+})
+
+test("a Worker Workers started on the ticket and a PR lane on it, wearing the ticket ref their stations stamp, each hear the note while running, with no Backlog session on the ticket", async () => {
+  const f = await fixture()
+  const index = projectIndexOfTickets([{ id: "p1", name: "Deadlines" }], [["THE-1", { id: "p1", name: "Deadlines" }]])
+  const worker = { ...workerOn("w-branch", "THE-1", "running"), refs: wornOnTicket([], "THE-1", index, "backlog") }
+  const lane = { ...workerOn("p-review", "THE-1", "running"), station: { id: "prs", name: "Pull Requests" }, refs: wornOnTicket([{ kind: "pr", id: "#7", url: "https://github.com/acme/repo/pull/7" }], "THE-1", index, "backlog") }
+  f.elsewhere.push(worker, lane)
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-branch", "called-p-review"] })
+  expect(f.mail.map((sent) => sent.id)).toEqual(["w-branch", "p-review"])
   expect(commentBodies(f)).toEqual([])
 })
 
