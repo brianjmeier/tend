@@ -62,7 +62,7 @@ type Step =
   | { kind: "comment"; ticket: Ticket }
   | { kind: "refuse"; why: string }
 
-const isOtherHolder = (peer: SessionPeer, from: string): boolean => !peer.archived && peer.callsign !== from
+const isOtherHolder = (peer: SessionPeer, from: string): boolean => !peer.archived && peer.glance !== null && peer.callsign !== from
 
 const isWorking = (peer: SessionPeer): boolean => peer.glance?.status === "running"
 

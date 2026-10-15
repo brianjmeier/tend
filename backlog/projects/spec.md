@@ -175,7 +175,8 @@ requests.open({ to: "backlog", kind: "ticket-note",
   input: { ticket: "THE-123", from: "<callsign>", body } })
 ```
 
-Backlog settles deterministically, in this order:
+Backlog settles deterministically, in this order. A holder is a session with
+a conversation; a terminal on the ticket holds nothing.
 
 1. live sessions hold the ticket → forward as mail (`steer`) to every one
    working on it, settle `mailed` with their callsigns;

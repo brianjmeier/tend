@@ -1395,6 +1395,14 @@ test("a note for a ticket whose holders all rest, idle or wait waits on them: th
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
 })
 
+test("a session with no conversation on the ticket, like a terminal, holds nothing: with no agent holding it the note lands on the ticket, and nobody is mailed", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("t-shell", "THE-1", "idle"), glance: null, refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(f.mail).toEqual([])
+})
+
 test("a holder that stops running while Backlog reads the ticket is not mailed: the note waits for it", async () => {
   const f = await fixture()
   const builder = (status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-builder", "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
