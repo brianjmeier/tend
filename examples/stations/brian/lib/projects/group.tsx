@@ -5,7 +5,7 @@ import { LIFE_OF_ATTENTION, type Attention } from "../inbox";
 import type { Project, ProjectCell } from "./index";
 
 /** What a project cell folds by inside its scope (a tier, or a plate's tier). */
-export const projectFoldOf = (scope: string, project: Pick<Project, "id">): string => `${scope}:${project.id}`;
+const projectFoldOf = (scope: string, project: Pick<Project, "id">): string => `${scope}:${project.id}`;
 
 const foldOfCell = (scope: string, cell: ProjectCell<unknown>): string | null =>
 	cell.headed && cell.project !== null ? projectFoldOf(scope, cell.project) : null;
@@ -18,7 +18,7 @@ export const isProjectCellOpen = (scope: string, cell: ProjectCell<unknown>, fol
 
 /** A headed project cell: chevron · its tier's dot · name · count, the rows
  *  under it only while open. Folded, the dot and count still say what waits. */
-export function ProjectGroup({ project, attention, count, open, onToggle, children }: {
+function ProjectGroup({ project, attention, count, open, onToggle, children }: {
 	readonly project: Project;
 	readonly attention: Attention;
 	readonly count: number;

@@ -136,6 +136,11 @@ describe("projectFiled", () => {
 		expect(projectFiled(NO_PROJECTS, { refs: [{ kind: "project", id: "p-inbox" }], ticket: "THE-3" })).toBeNull();
 	});
 
+	test("of two project refs, the first the index can name files the row", () => {
+		expect(projectFiled(index, { refs: [{ kind: "project", id: "p-gone" }, { kind: "project", id: "p-inbox" }], ticket: "THE-1" })).toEqual(INBOX);
+		expect(projectFiled(index, { refs: [{ kind: "project", id: "p-namer" }, { kind: "project", id: "p-inbox" }], ticket: null })).toEqual(NAMER);
+	});
+
 	test("a source that names each ticket's project files by it, and names a project it lists or a ticket carries", () => {
 		const shipped = { id: "p-shipped", name: "Shipped" };
 		const source = projectIndexOfTickets([INBOX], [["THE-7", shipped]]);

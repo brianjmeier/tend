@@ -33,7 +33,7 @@ export const workerTicketOf = (prefixes: readonly string[], worker: Ticketed): T
  *  name, which is all it says. */
 export const workersFiled = (workers: readonly Filable[], sessions: readonly FiledSession[], index: ProjectIndex): WorkersFiled => {
 	const byId = new Map(sessions.map((session) => [session.id, session]));
-	const refsOf = (sessionId: string | null | undefined) => (sessionId === null || sessionId === undefined ? [] : byId.get(sessionId)?.refs ?? []);
+	const refsOf = (sessionId: string | null) => (sessionId === null ? [] : byId.get(sessionId)?.refs ?? []);
 	const rostered = new Set(workers.map((worker) => worker.sessionId));
 	const facts = [
 		...workers.map((worker) => ({ slot: worker.slot, refs: refsOf(worker.sessionId), ticket: workerTicketOf(index.prefixes, worker) })),

@@ -103,13 +103,16 @@ export const projectOfSession = <R extends SessionPeerRef>(refs: readonly R[]): 
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
 
-/** A row's project: its session's project ref when the index can name it,
- *  else its ticket's. */
-export const projectFiled = (index: ProjectIndex, facts: ProjectFacts): Project | null => {
-	const ref = projectOfSession(facts.refs);
-	const named = ref === null ? null : index.projectWithId(ref.id);
-	return named ?? (facts.ticket === null ? null : index.projectOf(facts.ticket));
-};
+const projectsWorn = (index: ProjectIndex, refs: readonly SessionPeerRef[]): Project[] =>
+	refs.flatMap((ref) => {
+		const project = ref.kind === PROJECT_REF_KIND ? index.projectWithId(ref.id) : null;
+		return project === null ? [] : [project];
+	});
+
+/** A row's project: the first project ref its session wears that the index
+ *  can name, else its ticket's. */
+export const projectFiled = (index: ProjectIndex, { refs, ticket }: ProjectFacts): Project | null =>
+	projectsWorn(index, refs)[0] ?? (ticket === null ? null : index.projectOf(ticket));
 
 /** The projects some row files under, in `order`: what a draw carries. */
 export const projectsNamed = (order: readonly Project[], filed: readonly (Project | null)[]): Project[] => {

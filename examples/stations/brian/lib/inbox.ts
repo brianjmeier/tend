@@ -1,7 +1,7 @@
 import type { LifeState } from "tend/kit";
 
 import { groupBy } from "./group-by";
-import { projectCellsOf, type Project, type ProjectCell } from "./projects";
+import { projectCellsOf, projectDeskOf, type Project, type ProjectCell } from "./projects";
 
 /* One inbox for every station: what needs Brian first, then what runs, then
    the rest; inside a tier, one cell per Linear project in the index's order,
@@ -67,8 +67,6 @@ export type NavigationRow = NavigationRowSeed & { readonly state: LifeState; rea
 
 const SHOWN: readonly Attention[] = ["needs", "running"];
 
-export const projectRowId = (project: Project): string => `project:${project.id}`;
-
 /** Sidebar rows for what needs Brian or runs, one per tree root: a tree's
  *  other members nest by the session tree, never under a project. A project
  *  row stands only over two or more shown rows, in its most urgent child's
@@ -80,27 +78,20 @@ export const navigationOf = <T>(
 ): NavigationRow[] => {
 	const shown = inbox.flat.filter((filed) => SHOWN.includes(filed.attention));
 	const shared = groupBy(shown.filter((filed) => filed.project !== null), (filed) => filed.project!.id);
-	const rows: NavigationRow[] = [];
 	const placed = new Set<string>();
-	for (const filed of shown) {
+	return shown.flatMap((filed): NavigationRow[] => {
 		const seed = seedOf(filed);
 		const row = { ...seed, state: seed.state ?? LIFE_OF_ATTENTION[filed.attention] };
 		const siblings = filed.project === null ? [] : shared.get(filed.project.id) ?? [];
-		if (filed.project === null || siblings.length < 2) {
-			rows.push(row);
-			continue;
-		}
-		const parent = projectRowId(filed.project);
-		if (!placed.has(parent)) {
-			placed.add(parent);
-			rows.push({
-				id: parent,
-				title: filed.project.name,
-				state: LIFE_OF_ATTENTION[mostUrgent(siblings.map((sibling) => sibling.attention))],
-				target: projectTarget(filed.project, seed),
-			});
-		}
-		rows.push({ ...row, parent });
-	}
-	return rows;
+		if (filed.project === null || siblings.length < 2) return [row];
+		const parent = projectDeskOf(filed.project);
+		const header: NavigationRow[] = placed.has(parent) ? [] : [{
+			id: parent,
+			title: filed.project.name,
+			state: LIFE_OF_ATTENTION[mostUrgent(siblings.map((sibling) => sibling.attention))],
+			target: projectTarget(filed.project, seed),
+		}];
+		placed.add(parent);
+		return [...header, { ...row, parent }];
+	});
 };
