@@ -10,6 +10,7 @@ import { isRemoteMachineId } from "./machine-id"
 import { sealFingerprint } from "../phone/seal"
 import { isDaemonInstanceId } from "../../../../packages/protocol/src/daemon-identity"
 import { isRouteId, mintRelayKey } from "../../../../packages/protocol/src/route-relay-wire"
+import { isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   decodeMachineEndpointKey,
   encodeMachineEndpointKey,
@@ -322,8 +323,8 @@ const PRE_CUTOVER_PHONE_FILES = [
 const markerVersion = (source: Uint8Array): number | undefined => {
   let parsed: unknown
   try { parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(source)) } catch { return undefined }
-  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return undefined
-  const version = Reflect.get(parsed, "version")
+  if (!isRecord(parsed)) return undefined
+  const version = parsed.version
   return version === 1 || version === 2 ? version : undefined
 }
 
