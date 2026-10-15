@@ -354,7 +354,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.rebase(input.pr, hand.kind)),
 			},
 			squash: {
-				description: "Rebase this pull request of mine onto its base, squash its branch to one commit and force-push it. When the rebase conflicts, a fixer starts to rebase and squash it by hand.",
+				description: "Squash this pull request of mine to one commit with its title and body, rebase that commit onto its base and force-push it. When the rebase conflicts, a fixer starts to squash and rebase it by hand.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>, hand) => standing.actions.squash(input.pr, hand.kind)),
 			},

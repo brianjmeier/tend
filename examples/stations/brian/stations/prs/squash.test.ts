@@ -123,3 +123,16 @@ test("a migration re-dated across the branch's commits, while its base took the 
 	expect(await show(`refs/heads/${BRANCH}:20261003_add.sql`)).toBe("create table mine (id int);\n");
 	expect(await show(`refs/heads/${BRANCH}:20261001_add.sql`)).toBe("create table theirs;\n");
 });
+
+test("a branch whose changes its base already took is refused rather than pushed as the base, and stays where it is", async () => {
+	const w = await fresh();
+	await git(w.seed, "checkout", "-q", "-b", BRANCH);
+	await commit(w.seed, "a.ts", "top\nmiddle\nbottom, shared\n", "mine");
+	await git(w.seed, "checkout", "-q", "main");
+	await commit(w.seed, "a.ts", "top\nmiddle\nbottom, shared\n", "theirs, the same");
+	const show = await published(w);
+	const before = (await git(w.origin, "rev-parse", `refs/heads/${BRANCH}`)).trim();
+	await expect(squashBranch({ local: run, remote: run }, w.station, 1, target)).rejects.toThrow("already on main");
+	expect((await git(w.origin, "rev-parse", `refs/heads/${BRANCH}`)).trim()).toBe(before);
+	expect(await show(`refs/heads/${BRANCH}:a.ts`)).toBe("top\nmiddle\nbottom, shared\n");
+});

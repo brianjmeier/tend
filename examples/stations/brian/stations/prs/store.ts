@@ -1000,7 +1000,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const squashed = await io.git.squash(n, { branch: pr.gh.headRef, base: pr.gh.baseRef, title: pr.gh.title })
     if (squashed.kind === "conflict") {
       core.quicken()
-      return fixConflict(pr, `Squash #${n}: rebase it onto origin/${pr.gh.baseRef}, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.`, caller)
+      return fixConflict(pr, `Squash #${n}: soft-reset the branch to its merge base with origin/${pr.gh.baseRef} (never to origin/${pr.gh.baseRef} itself) and commit it once with the PR's title (#${n}), body and co-authors, then rebase that one commit onto origin/${pr.gh.baseRef}, resolving the conflicts, and push it with --force-with-lease.`, caller)
     }
     movedTo(n, squashed.head)
     core.quicken()

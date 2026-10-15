@@ -429,7 +429,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   commit with the PR's title `(#n)` and body, rebase that one commit onto the
   base, so a conflict is met once, and force-push it, leased on the head it
   fetched. A conflicting rebase is aborted and answers
-  `conflict`; the store then presses Fix with the words to rebase and squash
+  `conflict`; the store then presses Fix with the words to squash and rebase
   by hand. Rebase is GitHub's own (`gh pr update-branch --rebase`) and falls
   back to a fixer the same way. Both stamp `actedAt`, so no lane acts on the
   old head before GitHub is read again, and a fixer at work is told to move

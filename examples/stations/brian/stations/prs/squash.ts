@@ -33,6 +33,7 @@ export const squashBranch = async (runs: SquashRuns, checkout: string, number: n
 		return { kind: "conflict" };
 	}
 	const head = (await git("rev-parse", "HEAD")).trim();
+	if (head === (await git("rev-parse", base)).trim()) throw new Error(`${target.branch}'s changes are already on ${target.base}; there is nothing left to squash`);
 	await remote("push", "--quiet", `--force-with-lease=refs/heads/${target.branch}:${leased}`, "origin", `${head}:refs/heads/${target.branch}`);
 	return { kind: "squashed", head };
 };
