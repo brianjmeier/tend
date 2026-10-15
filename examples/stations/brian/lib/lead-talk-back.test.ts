@@ -78,6 +78,19 @@ test("a Worker the lead spoke to mails its last message to the lead once, when i
   expect(w.sent[0]!.body).toContain("Opened draft PR #12")
 })
 
+test("a Worker the lead spoke to that is archived before a pass sees it rest still mails the lead once", async () => {
+  const w = world([worker()])
+  await w.talkBack.note("sess-worker")
+  await w.pass(lead, working)
+  const entries = w.read().map((entry) => ({ ...entry, archived: true }))
+  const after = world(entries)
+  await after.pass(lead)
+  await after.pass(lead)
+  expect(after.sent).toHaveLength(1)
+  expect(after.sent[0]).toMatchObject({ id: "sess-lead", tags: ["lead-carry"] })
+  expect(after.sent[0]!.body).toContain("Opened draft PR #12")
+})
+
 test("a Worker the lead never spoke to mails nothing when it rests", async () => {
   const w = world([worker()])
   await w.pass(lead, resting)

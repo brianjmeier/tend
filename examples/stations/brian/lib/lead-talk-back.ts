@@ -11,6 +11,7 @@ export type TalkBackFailure = { slot: string; message: string };
 
 type Carry = {
 	slot: string;
+	ended: "rested" | "was archived";
 	sessionId: string;
 	title: string;
 	lead: string;
@@ -30,7 +31,7 @@ const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.sessionId !== undefined &&
 	entry.leadRelayAt !== undefined &&
 	entry.leadCarriedAt === undefined &&
-	laneAtRest(sessions.get(entry.sessionId));
+	(entry.archived === true || laneAtRest(sessions.get(entry.sessionId)));
 
 const titleOf = (entry: Relayed, sessions: Seen): string => {
 	const session = sessions.get(entry.sessionId);
@@ -39,8 +40,8 @@ const titleOf = (entry: Relayed, sessions: Seen): string => {
 
 const bodyOf = (carry: Carry): string => {
 	const lane = `Worker lane "${carry.title}" (${carry.slot}; session ${carry.sessionId})`;
-	if (carry.finalMessage === null) return `${lane} rested after your relay, with no last message to read. Relay claim ${carry.relayAt}.`;
-	return `${lane} rested after your relay. Its last message:\n\n${carry.finalMessage}\n\nRelay claim ${carry.relayAt}.`;
+	if (carry.finalMessage === null) return `${lane} ${carry.ended} after your relay, with no last message to read. Relay claim ${carry.relayAt}.`;
+	return `${lane} ${carry.ended} after your relay. Its last message:\n\n${carry.finalMessage}\n\nRelay claim ${carry.relayAt}.`;
 };
 
 /** A lead's talk-back: the roster records each Worker a lead spoke to, and
@@ -61,7 +62,7 @@ export const createLeadTalkBack = ({ roster, now, leadRef }: { roster: WorkerRos
 		if (lead === null) return [];
 		const carries: Carry[] = [];
 		for (const entry of entries.filter((candidate) => isOwed(candidate, sessions))) {
-			carries.push({ slot: entry.slot, sessionId: entry.sessionId, title: titleOf(entry, sessions), lead, relayAt: entry.leadRelayAt, finalMessage: await lastMessageOf(tend, entry.sessionId) });
+			carries.push({ slot: entry.slot, ended: entry.archived === true ? "was archived" : "rested", sessionId: entry.sessionId, title: titleOf(entry, sessions), lead, relayAt: entry.leadRelayAt, finalMessage: await lastMessageOf(tend, entry.sessionId) });
 		}
 		return carries;
 	};
