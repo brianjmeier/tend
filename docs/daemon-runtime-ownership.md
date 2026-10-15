@@ -96,7 +96,8 @@ is derived from it:
 - `OWNER_STOP_BOUND_MS` (1 s) is how long one owner may take to stop during
   shutdown: it fits the smallest phase that holds owners with a slice to
   spare. Every owner that bounds its own stop takes it from here — an authored
-  loop pass after its signal aborts (`stations/loop-host`), managed-work
+  loop pass after its signal aborts (`stations/loop-host`), an admitted RPC
+  call the server is still waiting on (`transport/daemon-server`), managed-work
   teardown (`stations/managed-work`), the program check an activation starts
   (`stations/station-hosting`), an agent program's shutdown SIGTERM, SIGKILL
   and process-group retirement (`conversations/child`), and every terminal
@@ -145,7 +146,13 @@ activation, so authors pass the signal on only to their own `fetch`, timers
 and subprocesses. A pass that ignores it is let go at `OWNER_STOP_BOUND_MS`
 and logged as `a loop pass ignored its stop signal and was let go: The
 <station> loop run did not end within … of its cancellation.` Letting it go is
-not a failure: the stop goes on, and the shutdown still exits 0. The
+not a failure: the stop goes on, and the shutdown still exits 0. An admitted
+RPC call is held the same way: the server joins it on an ordinary stop, but
+in a shutdown it answers a call still running at `OWNER_STOP_BOUND_MS` as the
+daemon stopping and logs `a call ignored the stop and was let go`. The call's
+work stays with its owner — on a remote daemon a station action ends only when
+the hosting phase retires its activation, after the services phase that holds
+the server. The
 `foreignPromise` join says which it is — `overrun: "released"` (with the work's
 name and a report) for authored work the daemon may abandon, `overrun:
 "fails"` for owned work whose overrun makes the stop unclean.

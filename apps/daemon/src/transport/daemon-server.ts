@@ -29,6 +29,8 @@ import {
 } from "../../../../packages/protocol/src/trace-record"
 import { Effect } from "effect"
 import { DaemonStartupInterrupted, type DaemonScope } from "../runtime/daemon-runtime"
+import { ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { OWNER_STOP_BOUND_MS } from "../runtime/shutdown-budget"
 import type { TraceCapture } from "../runtime/trace-capture"
 import { createHash } from "node:crypto"
 import { preparePrivateUnixSocketPublication } from "./private-unix-listener"
@@ -1397,11 +1399,17 @@ export const startDaemonServer = async (options: {
       abort.abort(request.signal.reason)
       void lifetime.cancelBody?.().catch(() => undefined)
     }
-    const owner = handlers.child(cancel)
     const reply = Promise.withResolvers<Response>()
     const finished = Promise.withResolvers<void>()
+    const released = Promise.withResolvers<void>()
+    let letGo: ReturnType<typeof options.clock.setTimeout> | undefined
+    let served = false
+    const owner = handlers.child((reason) => {
+      cancel()
+      if (reason === "shutdown" && !served) letGo = options.clock.setTimeout(released.resolve, OWNER_STOP_BOUND_MS)
+    })
     request.signal.addEventListener("abort", cancel, { once: true })
-    owner.runFork(Effect.promise(async () => {
+    const serve = async () => {
       try {
         reply.resolve(await handle(request, procedureName, lifetime, phone))
       } catch (error) { reply.reject(error) }
@@ -1411,10 +1419,20 @@ export const startDaemonServer = async (options: {
           await lifetime.cancelBody?.()
           if (lifetime.cleanupFailure !== undefined) throw lifetime.cleanupFailure.error
         } finally {
+          served = true
+          if (letGo !== undefined) options.clock.clearTimeout(letGo)
           request.signal.removeEventListener("abort", cancel)
           finished.resolve()
         }
       }
+    }
+    owner.runFork(Effect.promise(() => {
+      const serving = serve()
+      return Promise.race([serving, released.promise.then(() => {
+        report("[tend] a call ignored the stop and was let go:", new ForeignWorkUnjoinedError(OWNER_STOP_BOUND_MS, `The ${procedureName} call`))
+        reply.resolve(infrastructureResponse())
+        void serving.catch((error: unknown) => report("[tend] a call that was let go did not end cleanly:", error))
+      })])
     }).pipe(Effect.uninterruptible))
     void finished.promise.then(() => owner.close()).catch((error: unknown) => report("[tend] an RPC handler's owner did not close cleanly:", error))
     if (request.signal.aborted) cancel()
