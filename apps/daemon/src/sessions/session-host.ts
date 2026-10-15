@@ -988,12 +988,12 @@ export const createSessionHost = (options: {
     rerunsOwed.set(key, rerun)
     const run = async (): Promise<EvaluatedAgentCapabilities> => {
       try {
-        let evaluated = await evaluateAgentCapabilities(sessionId, issuer)
-        while (rerun.again) {
+        for (;;) {
           rerun.again = false
-          evaluated = await evaluateAgentCapabilities(sessionId, issuer)
+          const round = evaluateAgentCapabilities(sessionId, issuer)
+          await Promise.allSettled([round])
+          if (!rerun.again) return await round
         }
-        return evaluated
       } finally {
         rerunsOwed.delete(key)
         declarations.delete(key)

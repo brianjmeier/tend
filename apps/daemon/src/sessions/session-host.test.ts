@@ -719,6 +719,30 @@ test("a burst of declarations while the board changes under every grant write en
   expect(declarations).toBeLessThanOrEqual(4)
 })
 
+test("a declaration asked for while an earlier one is failing answers with the round run after it, not the earlier failure", async () => {
+  const { host } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Reloading worker", launch: { executable: "sh" } })
+  const entered = Promise.withResolvers<void>()
+  const fail = Promise.withResolvers<void>()
+  let rounds = 0
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => {
+      rounds += 1
+      if (rounds > 1) return []
+      entered.resolve()
+      await fail.promise
+      return [{ resources: [], operations: [] }]
+    },
+  }))
+  const earlier = host.ensureAgentCapabilities(session.id, "workers")
+  earlier.catch(() => undefined)
+  await entered.promise
+  const later = host.ensureAgentCapabilities(session.id, "workers")
+  fail.resolve()
+  expect(await later).toBe("base")
+})
+
 const moveOtherStation = (writer: StateWriter) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "planner" ? { ...station, updatedRevision: station.updatedRevision + 1 } : station) }))
 
 const declaredScopesOf = (sessionId: string) => [
