@@ -553,6 +553,20 @@ describe("Pi 1.0's system messages declare the prompt once and change it after",
     expect(itemOfMessage({ role: "system", content: "", timestamp: 1 })).toBeUndefined()
   })
 
+  test("a change only to the prompt's sections, with no tool added or removed, is no row", () => {
+    const sectionsOnly = { role: "system", content: "", sections: { mcp_servers: "<mcp_servers>...</mcp_servers>", docs: null }, timestamp: 1733234640000 }
+    expect(itemOfMessage(sectionsOnly)).toBeUndefined()
+    expect(itemOfMessage({ ...sectionsOnly, toolsAdded: [], toolsRemoved: [] })).toBeUndefined()
+    expect(fold([{ type: "message_end", message: LEADING_SYSTEM }, { type: "message_end", message: sectionsOnly }]).events).toEqual([])
+    const entries = [
+      { type: "message", id: "s0", parentId: null, message: LEADING_SYSTEM },
+      { type: "message", id: "u0", parentId: "s0", message: { role: "user", content: "hello" } },
+      { type: "message", id: "s1", parentId: "u0", message: sectionsOnly },
+      { type: "message", id: "u1", parentId: "s1", message: { role: "user", content: "again" } },
+    ]
+    expect(transcriptRowsOf(entries).map(row => row.cursor)).toEqual(["u0", "u1"])
+  })
+
   test("at rest, the session's first system message is no row and a later one is its note", () => {
     const entries = [
       { type: "session", version: 3 },

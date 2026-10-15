@@ -455,8 +455,10 @@ const systemChangeOf = (message: Record<string, unknown>): string | undefined =>
     sections.filter(([, text]) => (text === null) === isRemoved).map(([name]) => name.replace(/[_-]+/g, " "))
   const clause = (verb: string, names: readonly string[]): string[] => names.length === 0 ? [] : [`${verb} ${names.join(", ")}`]
   const tools = [...clause("added", namesOf(message.toolsAdded)), ...clause("removed", namesOf(message.toolsRemoved))]
+  const hasNewInstructions = textOf(message.content) !== ""
+  if (tools.length === 0 && !hasNewInstructions) return undefined
   const prompt = [
-    ...(textOf(message.content) === "" ? [] : ["new instructions"]),
+    ...(hasNewInstructions ? ["new instructions"] : []),
     ...clause("updated", sectionNames(false)),
     ...clause("removed", sectionNames(true)),
   ]
@@ -464,7 +466,7 @@ const systemChangeOf = (message: Record<string, unknown>): string | undefined =>
     ...(tools.length === 0 ? [] : [`Tools changed: ${tools.join("; ")}.`]),
     ...(prompt.length === 0 ? [] : [`Prompt changed: ${prompt.join("; ")}.`]),
   ]
-  return sentences.length === 0 ? undefined : sentences.join(" ")
+  return sentences.join(" ")
 }
 
 const PI_SKILL_EXPANSION = /^<skill name="([^"]+)" location="([^"]+)">\n([\s\S]*?)\n<\/skill>(?:\n\n([\s\S]+))?$/
