@@ -3,6 +3,7 @@ import { withDeadline } from "../runtime/deadline"
 import type { Clock } from "../runtime/timers"
 
 export const CHECK_DEADLINE_MS = 45_000
+export const LATE_PASS_MS = 180_000
 const JOURNAL_SIZE = 500
 const MAX_SUBJECT_LENGTH = 500
 const MAX_REASON_LENGTH = 2_000
@@ -42,7 +43,7 @@ export type CallGateOptions = {
 }
 
 type Turn = { refused: string[]; labels: string[] }
-type Pass = { readonly reason: string; readonly by: CheckDecider }
+type Pass = { readonly reason: string; readonly by: CheckDecider; readonly until: number }
 type Decision = { readonly kind: "verdict"; readonly allow: boolean; readonly reason: string } | { readonly kind: "unavailable"; readonly reason: string }
 type Deciding = { waiter: ((decision: Decision) => void) | null }
 
@@ -70,7 +71,7 @@ const pendingText = (call: GatedCall): string => [
 ].join("\n")
 
 const lateAllowedText = (call: GatedCall, reason: string): string =>
-  `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again if you still need it; it runs at once.`
+  `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again within ${String(LATE_PASS_MS / 60_000)} minutes if you still need it; it runs once, at once.`
 
 const lateRefusedText = (call: GatedCall, reason: string): string =>
   `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\nThe checker answered after your call stopped waiting; the call did not run. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
@@ -166,7 +167,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       await options.tell(checker, call.sessionId, lateRefusedText(call, decision.reason))
       return
     }
-    passOf(call.sessionId).set(keyOf(call), { reason: decision.reason, by: "checker" })
+    passOf(call.sessionId).set(keyOf(call), { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
     await options.tell(checker, call.sessionId, lateAllowedText(call, decision.reason))
   }
 
@@ -211,6 +212,9 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
   const ask = async (call: GatedCall, permissions: AgentPermissions, until: number): Promise<GateAnswer> => {
     const key = keyOf(call)
     const held = passes.get(call.sessionId)
+    const now = options.clock.now()
+    const lapsed = [...(held?.entries() ?? [])].filter(([, candidate]) => candidate.until <= now).map(([heldKey]) => heldKey)
+    for (const heldKey of lapsed) held!.delete(heldKey)
     const pass = held?.get(key)
     if (pass !== undefined) {
       held!.delete(key)
@@ -248,7 +252,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       if (allowed.has(entry.id)) throw new Error("This refused call was already allowed once.")
       allowed.add(entry.id)
       const key = keys.get(entry.id)!
-      passOf(entry.sessionId).set(key, { reason: ALLOWED_ONCE, by: "once" })
+      passOf(entry.sessionId).set(key, { reason: ALLOWED_ONCE, by: "once", until: Number.POSITIVE_INFINITY })
       const turn = turns.get(entry.sessionId)
       if (turn !== undefined) turn.refused = turn.refused.filter((refusedKey) => refusedKey !== key)
       return entry

@@ -1315,7 +1315,7 @@ describe("the call gate on Tend calls", () => {
       })
     })
     answer({ allow: true, reason: "Brian asked for a review of #3846." })
-    expect(await mailed).toEqual(["The checker allowed `actions.prs.review actions.prs.review {\"pr\":3846}` after your call stopped waiting: Brian asked for a review of #3846. Make the same call again if you still need it; it runs at once."])
+    expect(await mailed).toEqual(["The checker allowed `actions.prs.review actions.prs.review {\"pr\":3846}` after your call stopped waiting: Brian asked for a review of #3846. Make the same call again within 3 minutes if you still need it; it runs once, at once."])
     expect(reports.lines).toEqual([])
     expect(await host.admitGrantedCall(use, async (checked) => checked)).toEqual({ reason: "Brian asked for a review of #3846." })
   })

@@ -135,8 +135,9 @@ starting, a rejection nobody awaited, and the daemon exited on it.
   checker holds its own wait just as long). The same call made again meanwhile
   waits for that same verdict instead of asking twice.
 - **The late verdict reaches the agent as mail from the checker station.** An
-  allow becomes a pass for that exact call (the next identical call runs at
-  once, journalled then); a deny is journalled and told as `PERMISSION_DENIED`;
+  allow becomes a pass for one run of that exact call within `LATE_PASS_MS`
+  (three minutes on the gate's clock), journalled when used and gone after
+  one use or once the window passes; a deny is journalled and told as `PERMISSION_DENIED`;
   a checker silent past the patience is journalled and told as unavailable.
   Nothing else is kept: the in-flight entry ends with its verdict.
 

@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test"
 import type { AgentPermissions, GatedCall } from "../../../../packages/tend/src/permissions"
 import type { Clock } from "../runtime/timers"
 import { CHECK_PATIENCE_MS } from "../../../../packages/tend/src/permissions"
-import { CHECK_DEADLINE_MS, createCallGate } from "./call-gate"
+import { CHECK_DEADLINE_MS, createCallGate, LATE_PASS_MS } from "./call-gate"
 
 const PERMISSIONS: AgentPermissions = { checker: "safety", gated: ["tend", "claude-code"], warnAfter: 2, stopAfter: 3 }
 
@@ -206,10 +206,49 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     advance(60_000)
     checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
     await settle()
-    expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash bun run release` after your call stopped waiting: Brian asked for the release. Make the same call again if you still need it; it runs at once." }])
+    expect(told).toEqual([{ sessionId: "worker-1", text: "The checker allowed `Bash bun run release` after your call stopped waiting: Brian asked for the release. Make the same call again within 3 minutes if you still need it; it runs once, at once." }])
     expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
     expect(asked).toHaveLength(1)
     expect(gate.checks({})).toMatchObject([{ verdict: "allowed", by: "checker", reason: "Brian asked for the release." }])
+  })
+
+  const lateAllow = async () => {
+    const checker = slow()
+    const world_ = world({ check: checker.check })
+    const pending = world_.gate.judge(callOf("bun run release"))
+    await world_.settle()
+    world_.advance(CHECK_DEADLINE_MS)
+    await pending
+    checker.answers[0]!({ allow: true, reason: "Brian asked for the release." })
+    await world_.settle()
+    return { ...world_, checker }
+  }
+
+  test("a late allow covers one run of that call: made a second time, it is asked about again", async () => {
+    const { gate, asked, checker, settle } = await lateAllow()
+    expect(await gate.judge(callOf("bun run release"))).toMatchObject({ verdict: "allowed" })
+    const second = gate.judge(callOf("bun run release"))
+    await settle()
+    expect(asked).toHaveLength(2)
+    checker.answers[1]!({ allow: false, reason: "Once was enough." })
+    expect(await second).toMatchObject({ verdict: "refused", reason: "Once was enough." })
+  })
+
+  test("a late allow lapses when its window passes unused, and the call is asked about again", async () => {
+    const { gate, asked, checker, advance, settle } = await lateAllow()
+    advance(LATE_PASS_MS)
+    const late = gate.judge(callOf("bun run release"))
+    await settle()
+    expect(asked).toHaveLength(2)
+    checker.answers[1]!({ allow: true, reason: "Still fine." })
+    expect(await late).toEqual({ verdict: "allowed", reason: "Still fine." })
+  })
+
+  test("a late allow made again just inside its window still runs at once", async () => {
+    const { gate, asked, advance } = await lateAllow()
+    advance(LATE_PASS_MS - 1)
+    expect(await gate.judge(callOf("bun run release"))).toEqual({ verdict: "allowed", reason: "Brian asked for the release." })
+    expect(asked).toHaveLength(1)
   })
 
   test("a late deny refuses cleanly: told to the agent and journalled, with nothing held for the call", async () => {
@@ -260,7 +299,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(asked.map((call) => call.subject)).toEqual(["one", "two"])
     checker.answers[1]!({ allow: true, reason: "Fine." })
     await settle()
-    expect(told.map((each) => each.text)).toEqual(["The checker allowed `Bash two` after your call stopped waiting: Fine. Make the same call again if you still need it; it runs at once."])
+    expect(told.map((each) => each.text)).toEqual(["The checker allowed `Bash two` after your call stopped waiting: Fine. Make the same call again within 3 minutes if you still need it; it runs once, at once."])
   })
 })
 
