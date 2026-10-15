@@ -180,8 +180,7 @@ export const openPhoneOnlyProbe = async (
         repeated.sealFingerprint !== fingerprint) throw refused()
     const endpoint = await (dependencies.openEndpoint ?? openMachineEndpoint)({
       clock: realClock,
-      scope, stateDirectory: input.stateDirectory, machineId: input.machineId,
-      installationId: authorization.intent.installationId,
+      scope,
       relayUrl: authorization.intent.relay.trimEnd(), answer: gateway.answerFromAway,
       openSealedPipe: gateway.openSealedPipe, key: authorization.key, subtle: input.subtle,
     })

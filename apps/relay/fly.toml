@@ -1,15 +1,11 @@
-app = "tend-relay"
+app = "tend-door"
 primary_region = "gru"
 
 [build]
   dockerfile = "apps/relay/Dockerfile"
 
 [env]
-  TEND_RELAY_PUBLIC_URL = "https://tend-relay.fly.dev"
-
-[mounts]
-  source = "tend_relay_data"
-  destination = "/data"
+  TEND_RELAY_PUBLIC_URL = "https://tend-door.fly.dev"
 
 [http_service]
   internal_port = 8080

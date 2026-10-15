@@ -16,7 +16,7 @@ export const SEAL_BROKEN_CODE = 4400
 export const SEAL_OVERLOADED_CODE = 1013
 export const SEAL_SILENT_CODE = 4408
 export const SEAL_OPEN_DEADLINE_MS = 10_000
-const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for", "x-tend-base"] as const
+const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for"] as const
 const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
 const BUSY_BODY = new TextEncoder().encode(gatewayBusyBody())
 

@@ -11,7 +11,6 @@ import {
   type RouteControl,
 } from "../../../../packages/protocol/src/route-relay-wire"
 
-import { ANSWER_SEND_CEILING_BYTES, ANSWER_SEND_STALL_MS } from "../transport/answer-frames"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 import type { Timers } from "../runtime/timers"
@@ -20,8 +19,6 @@ import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-doo
 export const DEFAULT_RELAY_URL = "wss://tend-door.tend-relay.workers.dev"
 export const RETIRED_RELAY_ORIGIN = "wss://tend-relay.tend-relay.workers.dev"
 export const RELAY_LINK_LADDER_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000] as const
-export const RELAY_LINK_SEND_CEILING_BYTES = ANSWER_SEND_CEILING_BYTES
-export const RELAY_LINK_SEND_STALL_MS = ANSWER_SEND_STALL_MS
 export const RELAY_LINK_HEARTBEAT_INTERVAL_MS = 30_000
 export const RELAY_LINK_HEARTBEAT_TIMEOUT_MS = 10_000
 export const RELAY_LINK_HELLO_DEADLINE_MS = 20_000

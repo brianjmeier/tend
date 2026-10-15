@@ -914,9 +914,6 @@ const boot = bootDaemonWithRollback({
         : await openMachineEndpoint({
             clock: realClock,
             scope: runtime.scope("services"),
-            stateDirectory,
-            machineId,
-            installationId: machineKey.installationId,
             relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
             answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,

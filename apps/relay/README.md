@@ -49,7 +49,7 @@ origin.
 | Host | Runs where | Cost | One command | Then point the daemon at |
 | --- | --- | --- | --- | --- |
 | **Cloudflare Worker** (`route-worker.ts`, `wrangler.toml`) | Cloudflare's edge, one Durable Object per route | Free plan is enough | `cd apps/relay && bunx wrangler deploy` (after `bunx wrangler login` once) | `wss://tend-door.<account>.workers.dev` |
-| **Bun on Fly.io** (`relay-entry.ts`, `Dockerfile`) | One small always-on machine | About $2–5 a month | `fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile` | `wss://tend-relay.fly.dev` |
+| **Bun on Fly.io** (`relay-entry.ts`, `Dockerfile`) | One small always-on machine | About $2–5 a month | `fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile` | `wss://tend-door.fly.dev` |
 | **Bun on a machine of your own** (`relay-entry.ts`) | A home server, a LAN box, a Tailscale node, any container host | Nothing | `apps/relay/run-local.sh` (or `bun run relay:local` from the root) | `ws://<address>:7430` on a LAN or tailnet; `wss://` behind your own TLS |
 
 The app's built-in default is the Worker on the Tend account
@@ -108,7 +108,7 @@ hibernation or recovery behavior.
 
 ```
 cd tend                            # repository root is the Docker build station
-fly apps create tend-relay         # first time only; fly.toml already exists
+fly apps create tend-door          # first time only; fly.toml already exists
 fly deploy --config apps/relay/fly.toml --dockerfile apps/relay/Dockerfile \
   --build-arg TEND_RELAY_BUILD=$(git rev-parse --short HEAD)
 ```

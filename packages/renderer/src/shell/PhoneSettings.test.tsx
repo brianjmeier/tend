@@ -26,13 +26,13 @@ const off: TendGatewayStatus = {
   relayUrl: null,
 }
 
-const AWAY = "https://tend-relay.fly.dev/h/abcdefghijklmnopqrstuvwxyz"
+const AWAY = "https://tend-door.tend-relay.workers.dev/r/abcdefghijklmnopqrstuvwxyz"
 
 const on: TendGatewayStatus = {
   ...off,
   enabled: true,
   listening: true,
-  away: { state: "connected", since: "2026-08-30T09:00:00Z", url: AWAY, relay: "wss://tend-relay.fly.dev/hosts" },
+  away: { state: "connected", since: "2026-08-30T09:00:00Z", url: AWAY, relay: "wss://tend-door.tend-relay.workers.dev" },
   code: {
     code: "7KQ4-M2XD",
     url: `${AWAY}/#pair=7KQ4-M2XD`,
@@ -45,7 +45,7 @@ const on: TendGatewayStatus = {
 
 const connecting: TendGatewayStatus = {
   ...on,
-  away: { state: "connecting", url: null, relay: "wss://tend-relay.fly.dev/hosts" },
+  away: { state: "connecting", url: null, relay: "wss://tend-door.tend-relay.workers.dev" },
   code: { ...on.code!, url: null },
 }
 
@@ -80,7 +80,7 @@ const fakeGateway = (
       current = {
         ...current,
         relayUrl: url,
-        away: current.away === null ? null : { ...current.away, relay: url ?? "wss://tend-relay.fly.dev/hosts" },
+        away: current.away === null ? null : { ...current.away, relay: url ?? "wss://tend-door.tend-relay.workers.dev" },
       }
       return current
     },
@@ -202,13 +202,13 @@ describe("Settings → Phone", () => {
     const gateway = fakeGateway(on)
     const view = render(<PhoneSettings gateway={gateway} />)
     const field = (await view.findByRole("textbox", { name: "Relay" })) as HTMLInputElement
-    expect(field.value).toBe("wss://tend-relay.fly.dev/hosts")
+    expect(field.value).toBe("wss://tend-door.tend-relay.workers.dev")
     expect(view.getByText("app's own")).toBeDefined()
-    fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
+    fireEvent.input(field, { target: { value: "wss://mine.example" } })
     fireEvent.blur(field)
-    await waitFor(() => expect(gateway.spoken).toEqual(["status", "relay:wss://mine.example/hosts"]))
+    await waitFor(() => expect(gateway.spoken).toEqual(["status", "relay:wss://mine.example"]))
     await waitFor(() => expect(view.getByText("yours")).toBeDefined())
-    fireEvent.input(field, { target: { value: "wss://mine.example/hosts" } })
+    fireEvent.input(field, { target: { value: "wss://mine.example" } })
     fireEvent.keyDown(field, { key: "Enter" })
     expect(gateway.spoken).toHaveLength(2)
     fireEvent.input(field, { target: { value: "" } })
@@ -242,8 +242,8 @@ describe("Settings → Phone", () => {
     quiet.unmount()
 
     expect(relayFactsSentence({ state: "failed", url: null, relay: "wss://x", relayBuild: "0.0.1-alpha.31" })).toBeNull()
-    expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayDoors: [] })).toBeNull()
-    expect(relayFactsSentence({ state: "connected", url: "https://x/h/a", relay: "wss://x", relayBuild: "0.0.1-alpha.31+1a2b3c4", relayDoors: [] })).toBe("relay build 0.0.1-alpha.31+1a2b3c4")
+    expect(relayFactsSentence({ state: "connected", url: "https://x/r/a", relay: "wss://x", relayDoors: [] })).toBeNull()
+    expect(relayFactsSentence({ state: "connected", url: "https://x/r/a", relay: "wss://x", relayBuild: "0.0.1-alpha.31+1a2b3c4", relayDoors: [] })).toBe("relay build 0.0.1-alpha.31+1a2b3c4")
   })
 
   test("a link that is down or off keeps its last-connected facts out of the line", async () => {
@@ -254,7 +254,7 @@ describe("Settings → Phone", () => {
           away: {
             state: "failed",
             url: null,
-            relay: "wss://relay.test/hosts",
+            relay: "wss://relay.test",
             detail: "closed",
             relayBuild: "0.0.1-alpha.31",
             relayDoors: ["pipe"],
@@ -501,7 +501,7 @@ describe("Settings → Phone, the Connections block (TDA-19)", () => {
         gateway={fakeGateway({
           ...connecting,
           listening: false,
-          away: { state: "failed", url: null, relay: "wss://tend-relay.fly.dev/hosts", detail: "closed" },
+          away: { state: "failed", url: null, relay: "wss://tend-door.tend-relay.workers.dev", detail: "closed" },
         })}
       />,
     )

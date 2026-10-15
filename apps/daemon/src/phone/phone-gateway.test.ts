@@ -759,7 +759,7 @@ describe("the host", () => {
     const nonce = ((await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce"))).json()) as { nonce: string }).nonce
     const opened = await gateway.answerFromAway(new Request("http://home/v1/session", {
       method: "POST",
-      headers: { "content-type": "application/json", "x-tend-base": `/h/${"a".repeat(26)}` },
+      headers: { "content-type": "application/json" },
       body: JSON.stringify({
         deviceId: paired.deviceId,
         proof: await key.sign(nonce, paired.deviceId, clock, { route: "home", fingerprint }),
@@ -934,7 +934,6 @@ describe("the home link on the host", () => {
               "sec-fetch-site": "same-origin",
               "x-forwarded-host": "relay.test",
               "x-forwarded-proto": "https",
-              "x-tend-base": `/i/${"a".repeat(26)}/m/${"b".repeat(26)}`,
             },
           }),
         )
@@ -945,8 +944,7 @@ describe("the home link on the host", () => {
     expect(gateway.status().code).toBeNull()
     expect(() => gateway.mintCode()).toThrow(/machine.*pairing authority/i)
     await expect(gateway.pair("AAAA-AAAA", "Unexpected phone", TEST_JWK)).rejects.toThrow(/machine.*pairing authority/i)
-    // Machine authority is a local fact, never inferred from a relay path header.
-    for (const headers of [new Headers(), new Headers({ "x-tend-base": `/h/${"a".repeat(26)}` })]) {
+    for (const headers of [new Headers(), new Headers({ "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" })]) {
       const pairing = await gateway.answerFromAway(new Request("http://home/v1/pair", {
         method: "POST", headers,
       }))

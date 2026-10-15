@@ -37,7 +37,7 @@ test("a surviving machine device touch cannot restore a revoked key from legacy 
     return { gateway, runtime }
   }
   const session = async (gateway: Awaited<ReturnType<typeof open>>["gateway"], id: string) => {
-    const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https", "x-tend-base": `/i/${projection.installationId}/m/${route}` }
+    const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" }
     const nonceResponse = await gateway.answerFromAway(new Request("http://home/v1/session/nonce", { headers }))
     const { nonce } = await nonceResponse.json() as { nonce: string }
     const ts = realClock.now(), fingerprint = gateway.status().fingerprint!, proofRoute = "home"
@@ -85,7 +85,7 @@ test("a phone revoked at the machine with HOME off loses its session at once and
     capabilityDigest: createHash("sha256").update(homeToken).digest("hex"),
     onCommitted: projection => gateway.replaceMachineGrantVerifier(projection),
   })
-  const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https", "x-tend-base": `/i/${installationId}/m/${route}` }
+  const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" }
   const session = async () => {
     const { nonce } = await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce", { headers }))).json() as { nonce: string }
     const ts = realClock.now(), fingerprint = gateway.status().fingerprint!

@@ -17,9 +17,6 @@ export type MachineEndpoint = Pick<RelayLink, "status" | "stop">
 export const openMachineEndpoint = async (options: {
   readonly scope: DaemonScope
   readonly clock: Clock
-  readonly stateDirectory: string
-  readonly machineId: string
-  readonly installationId: string
   readonly relayUrl: string
   readonly answer: (request: Request) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory

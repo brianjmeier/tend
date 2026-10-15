@@ -483,7 +483,7 @@ describe("the gateway arm", () => {
   })
 
   test("a key-holding phone: pair with a public key, prove with a signature, ride a cookie", async () => {
-    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/i/${"b".repeat(26)}/m/${"c".repeat(26)}/pipe` }
+    const machine = { machineId: "brian@devbox", routeId: "c".repeat(26), fingerprint: "a".repeat(32), line: `wss://relay.example/r/${"c".repeat(26)}/pipe` }
     const it = await world({ machineLines: async () => [machine] })
     await it.enable()
     const line = await sealedArm(it)
