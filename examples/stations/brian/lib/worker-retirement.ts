@@ -149,6 +149,7 @@ export const createWorkerRetirement = ({
 	};
 
 	const startDraining = (tend: WorkerTend, ctx: WorkerStation): void => {
+		if (draining !== null) return;
 		void Promise.resolve(tend.manage(() => ({ result: drainLeaving(tend, ctx), teardown: () => {} }))).catch(() => undefined);
 	};
 
@@ -248,9 +249,7 @@ export const createWorkerRetirement = ({
 		}
 		const projection = projectWorkers(await roster.entries(), ctx.sessions);
 		const children = projection.workers.filter((worker) => worker.role === "background" && grouped(worker.state));
-		const cleared: string[] = [];
 		const skipped: Array<{ workerId: string; reason: string }> = [];
-		const failures: Array<{ workerId: string; message: string }> = [];
 		const isSettledTree = (worker: WorkerSummary, seen = new Set<string>()): boolean => {
 			if (worker.state === "failed" && worker.sessionId === null) return true;
 			if (worker.state !== "returned" || worker.sessionId === null || seen.has(worker.slot)) return false;
@@ -263,7 +262,7 @@ export const createWorkerRetirement = ({
 		}
 		const settled = own.filter((child) => isSettledTree(child)).map((worker): ArchiveRequest =>
 			worker.sessionId === null ? { by: "slot", id: worker.slot, reach: "worker" } : { by: "sessionId", id: worker.sessionId, reach: "worker" });
-		const answered = settled.length === 0 ? { accepted: [], refused: [] } : await archiveMany(tend, ctx, { workers: settled }, requestedBy, projection);
+		const answered = await archiveMany(tend, ctx, { workers: settled }, requestedBy, projection);
 		return {
 			cleared: answered.accepted.map((worker) => worker.slot),
 			skipped,

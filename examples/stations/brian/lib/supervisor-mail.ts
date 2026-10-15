@@ -48,7 +48,7 @@ const supervisedLane = (
 const neverStarted = (session: WorkerSession | undefined): boolean =>
 	session?.alive === true && session.conversation?.status === "idle" && session.conversation.revision === 0;
 
-const laneTitleOf = (entry: RosterEntry & { sessionId: string }, sessions: Seen): string => {
+export const laneTitleOf = (entry: RosterEntry & { sessionId: string }, sessions: Seen): string => {
 	const session = sessions.get(entry.sessionId);
 	return session === undefined
 		? entry.named?.title ?? goalTitle(entry.goal)

@@ -1,9 +1,8 @@
 import { MAIL_DELIVERY_HEADER } from "tend";
 
 import { omit } from "./decode";
-import { titleFromDisplayName } from "./display-name";
 import { messageOf } from "./errors";
-import { goalTitle } from "./text";
+import { laneTitleOf } from "./supervisor-mail";
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./worker-diagnostics";
 import { mailboxAfter } from "./worker-mailbox";
 import { laneAtRest } from "./worker-projection";
@@ -54,11 +53,6 @@ const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.departed !== true &&
 	(entry.archived === true || laneAtRest(sessions.get(entry.sessionId)));
 
-const titleOf = (entry: Relayed, sessions: Seen): string => {
-	const session = sessions.get(entry.sessionId);
-	return session === undefined ? entry.named?.title ?? goalTitle(entry.goal) : titleFromDisplayName(session.displayName);
-};
-
 /** Whether the transcript holds the turn that handed the agent's mail to the
  *  program: a delivery turn whose header names that message. */
 const isDelivered = (items: readonly unknown[], mail: number): boolean =>
@@ -106,14 +100,15 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 	const isSenderGone = (entry: RosterEntry, sessions: Seen): boolean =>
 		entry.relay !== undefined && !sessions.has(entry.relay.from);
 
-	const record = (heard: readonly Heard[], sessions: Seen): Promise<void> => {
+	const record = async (heard: readonly Heard[], sessions: Seen, entries: readonly RosterEntry[]): Promise<void> => {
+		if (heard.length === 0 && !entries.some((entry) => isSenderGone(entry, sessions))) return;
 		const bySlot = new Map(heard.map((each) => [each.slot, each]));
 		return roster.mutate((current) => ({
 			entries: current.map((entry) => {
 				const kept = isSenderGone(entry, sessions) ? omit(entry, "relay") : entry;
 				const each = bySlot.get(entry.slot);
 				if (each === undefined) return kept;
-				return each.relay === null ? { ...kept, heard: each.heard } : { ...kept, heard: each.heard, relay: each.relay };
+				return { ...kept, heard: each.heard, ...(each.relay === null ? {} : { relay: each.relay }) };
 			}),
 			result: undefined,
 		}));
@@ -133,7 +128,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 			const snapshot = await readOf(tend, entry.sessionId);
 			const reply = snapshot === null ? null : replyOf(entry.relay, snapshot);
 			const isArchived = entry.archived === true;
-			if (isArchived || reply !== null) carries.push({ slot: entry.slot, relay: entry.relay, sessionId: entry.sessionId, title: titleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
+			if (isArchived || reply !== null) carries.push({ slot: entry.slot, relay: entry.relay, sessionId: entry.sessionId, title: laneTitleOf(entry, sessions), ended: isArchived ? "was archived" : "rested", reply });
 		}
 		return carries;
 	};
@@ -141,7 +136,8 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 	const isTheRelay = (entry: RosterEntry, relay: Relay): boolean =>
 		entry.relay !== undefined && entry.relay.from === relay.from && entry.relay.mail === relay.mail;
 
-	const claim = (carries: readonly Carry[]): Promise<Carry[]> => {
+	const claim = async (carries: readonly Carry[]): Promise<Carry[]> => {
+		if (carries.length === 0) return [];
 		const bySlot = new Map(carries.map((carry) => [carry.slot, carry]));
 		return roster.mutate((current) => {
 			const claimed: Carry[] = [];
@@ -178,7 +174,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		 *  answer every sender whose Worker has replied and rested, or was
 		 *  archived. */
 		pass: async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<TalkBackFailure[]> => {
-			await record(await hear(tend, sessions, entries), sessions);
+			await record(await hear(tend, sessions, entries), sessions, entries);
 			const failures: TalkBackFailure[] = [];
 			for (const carry of await claim(await carriesOf(tend, sessions))) {
 				const failure = await mailOne(tend, carry);
