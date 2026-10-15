@@ -17,7 +17,7 @@ export type Noted = { outcome: "mailed"; to: readonly string[] } | { outcome: "c
 export type NoteStanding =
   | { kind: "answered"; answer: Answer<Noted> }
   | { kind: "held"; for: readonly string[] }
-  | { kind: "sent"; to: readonly string[] }
+  | { kind: "sent"; to: readonly string[]; for: readonly string[] }
   | { kind: "pending"; why: string }
 
 export type Hearing = "absent" | "unspoken" | "spoken"
@@ -126,7 +126,8 @@ const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<
 const mailedOf = async (world: NoteWorld, id: string, note: TicketNote, to: readonly SessionPeer[], unheard: readonly SessionPeer[]): Promise<NoteStanding> => {
   const sent: string[] = []
   for (const holder of to) if (await world.mail(holder, mailOf(note), id) === "sent") sent.push(holder.callsign)
-  return sent.length > 0 ? { kind: "sent", to: sent } : { kind: "held", for: unheard.map((holder) => holder.callsign) }
+  const waiting = unheard.map((holder) => holder.callsign).filter((callsign) => !sent.includes(callsign))
+  return sent.length > 0 ? { kind: "sent", to: sent, for: waiting } : { kind: "held", for: waiting }
 }
 
 const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {

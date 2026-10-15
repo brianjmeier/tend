@@ -269,7 +269,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   const noted = (standing: NoteStanding) => {
     if (standing.kind === "pending") return { outcome: "pending", why: `Backlog keeps the note and tries again on its next pass: ${standing.why}` }
     if (standing.kind === "held") return { outcome: "held", for: standing.for }
-    if (standing.kind === "sent") return { outcome: "sent", to: standing.to }
+    if (standing.kind === "sent") return { outcome: "sent", to: standing.to, for: standing.for }
     if ("refusal" in standing.answer) throw new Error(standing.answer.refusal)
     return standing.answer.result
   }
@@ -614,7 +614,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         }),
       },
       ticketNote: {
-        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now is sent it as a steer, and the result names the ones it was sent to (`sent`, `to`): it is in their mailboxes and they hear it on their turn. When the sessions on it all rest, idle, wait or compact, or their turns end before it is sent, the note is held for them (`held`, `for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
+        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now is sent it as a steer, and the result names the ones it was sent to (`sent`, `to`): it is in their mailboxes and they hear it on their turn. Holders on it not sent it now are named too (`for`): it waits for them. When the sessions on it all rest, idle, wait or compact, or their turns end before it is sent, the note is held for them (`held`, `for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
         input: noteInput, access: "all",
         run: ticketNote,
       },
