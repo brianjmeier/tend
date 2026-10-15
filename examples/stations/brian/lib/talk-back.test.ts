@@ -8,7 +8,7 @@ import type { MailAuthor, WorkerSession, WorkerTend } from "./worker-tend"
 const CLOCK = new Date(testClock({ startsAt: Date.parse("2026-10-15T12:00:00.000Z") }).at(0)).toISOString()
 
 const workerEntry = (slot: string, sessionId: string, over: Partial<RosterEntry> = {}): RosterEntry => ({
-  slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}.`, sessionId, workspace: { mode: "conversation" }, ...over,
+  slot, role: "frontline", origin: { kind: "user" }, supervisor: null, root: slot, goal: `Do ${slot}.`, sessionId, workspace: { mode: "conversation" }, heard: { input: 0, mail: 0 }, ...over,
 })
 
 type Row = { role: "agent" | "user"; text: string }
@@ -242,4 +242,25 @@ test("every agent that mailed the Worker since its last reply hears that reply, 
   expect(d.toward("sess-a")[0]!.body).toContain("The v2 API; migrations are in.")
   expect(d.toward("sess-b")[0]!.body).toContain("The v2 API; migrations are in.")
   expect(d.read()[0]!.owed).toBeUndefined()
+})
+
+test("an upgraded roster's old mail asks for no reply, and mail after the upgrade does", async () => {
+  const { heard: _, ...upgraded } = workerEntry("iso", "sess-worker")
+  const d = daemon([upgraded])
+  const old = d.mail("sess-worker", { kind: "agent", sessionId: "sess-lead" }, "Status?")
+  d.session("sess-lead", "idle", 1)
+  d.session("sess-worker", "idle", 6)
+  d.shows("sess-worker", 6, [deliveryOf("lead", old, "Status?"), { role: "agent", text: "Green." }])
+  await d.pass()
+  await d.pass()
+  expect(d.toward("sess-lead")).toEqual([])
+  expect(d.read()[0]!.heard).toEqual({ input: 1, mail: old })
+  const fresh = d.mail("sess-worker", { kind: "agent", sessionId: "sess-lead" }, "And now?")
+  d.session("sess-worker", "running", 7)
+  await d.pass()
+  d.session("sess-worker", "idle", 9)
+  d.shows("sess-worker", 9, [deliveryOf("lead", old, "Status?"), { role: "agent", text: "Green." }, deliveryOf("lead", fresh, "And now?"), { role: "agent", text: "Still green." }])
+  await d.pass()
+  expect(d.toward("sess-lead")).toHaveLength(1)
+  expect(d.toward("sess-lead")[0]!.body).toContain("Still green.")
 })

@@ -271,6 +271,7 @@ export const createWorkerLaunches = ({
 						...(instruction === undefined ? {} : { instruction }),
 						launch,
 						createdAt: now(),
+						heard: { input: 0, mail: 0 },
 						...(retryOf ? { retryOf } : {}),
 						...(requestId === undefined ? {} : { requestId }),
 						...(input.provisional === true ? { provisional: true } : {}),

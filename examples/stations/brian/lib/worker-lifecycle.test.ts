@@ -248,6 +248,7 @@ describe("the naming controller", () => {
 		const named: string[] = []
 		const renamed: unknown[] = []
 		const sessions = new Proxy({
+			messages: async () => ({ messages: [], nextRevision: 0 }),
 			rename: async (id: string, identity: unknown) => { renamed.push({ id, identity }) },
 			transcript: async () => ({ items: [
 				{ item: { role: "note", parts: [{ kind: "note", text: "compacted the middle", note: "compaction" }] } },

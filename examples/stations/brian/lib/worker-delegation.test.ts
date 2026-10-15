@@ -31,6 +31,7 @@ test("automatic naming sends a name-only identity so the session subtitle is pre
 	}
 	const renamed: unknown[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		rename: async (id: string, identity: unknown) => { renamed.push({ id, identity }) },
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Name this work" }] } }] }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
@@ -64,6 +65,7 @@ test("an arrival's or a verb's settle never names a lane: a lane gone between th
 	}
 	const read: string[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		transcript: async ({ id }: { id: string }) => { read.push(id); throw new Error(`The session "${id}" does not exist.`) },
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
@@ -92,6 +94,7 @@ test("a reconcile, and a settle behind it, answer while a lane's naming is still
 	const asked: string[] = []
 	let answer = (_name: { title: string; settled: boolean }) => {}
 	const tend = { sessions: new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		transcript: async () => ({ items: [{ item: { role: "user", parts: [{ kind: "text", text: "Fix the PR" }] } }] }),
 		rename: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) }) } as unknown as WorkerTend
@@ -124,6 +127,7 @@ test("launch carries the authored goal as the session subtitle", async () => {
 	}
 	const spawned: any[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		spawn: async (input: unknown) => { spawned.push(input); return { id: "sess-1" } },
 		draw: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
@@ -244,6 +248,7 @@ test("a Worker delegated on a ticket wears the ref from spawn: it rides the dura
 	}
 	const spawned: any[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
 		draw: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
@@ -515,6 +520,7 @@ test("onLanded is told once per fresh spawn, with the session and slot, once the
 	}
 	const spawned: any[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		spawn: async (input: unknown) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
 		draw: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
@@ -564,6 +570,7 @@ test("a Worker's log keeps speech, notices, and failed tool markers in order —
 		{ item: { role: "user", parts: [{ kind: "text", text: "authorization=Bearer sk-secret" }] } },
 	]
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		transcript: async () => ({ items, revision: 2, epoch: 1 }),
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
 	const tend = { sessions } as unknown as WorkerTend
@@ -589,6 +596,7 @@ test("a delegate request replayed after the process dropped between admission an
 	const { roster, read } = rosterOf([])
 	const spawned: any[] = []
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		spawn: async (input: { displayName: string }) => { spawned.push(input); return { id: `sess-${spawned.length}` } },
 		draw: async () => {},
 	}, { get: (target, key) => key in target ? target[key as keyof typeof target] : async () => ({}) })
@@ -770,6 +778,7 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 		policy: admissionPolicyOf(createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, fixture.io)),
 	})
 	const sessions = new Proxy({
+		messages: async () => ({ messages: [], nextRevision: 0 }),
 		spawn: async (input: { displayName: string }) => {
 			gates.spawn.entered.resolve()
 			await gates.spawn.release.promise

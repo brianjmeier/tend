@@ -40,12 +40,11 @@ const asksAReply = (kin: Set<string | null | undefined>, sessions: Seen) => (mes
 	!kin.has(message.from.sessionId) &&
 	!(message.meta?.tags ?? []).includes(TALK_BACK_TAG);
 
-const heardOf = (entry: RosterEntry): NonNullable<RosterEntry["heard"]> => entry.heard ?? { input: 0, mail: 0 };
-
-/** A Worker on the board whose input moved since talk-back last read it: mail
- *  admitted to it advances its input revision. */
+/** A Worker on the board talk-back has never read — one that stood before
+ *  talk-back did, or moved in — or whose input moved since it last read it:
+ *  mail admitted to a Worker advances its input revision. */
 const hasNewInput = (entry: RosterEntry, sessions: Seen): entry is RosterEntry & { sessionId: string } =>
-	isOnBoard(entry, sessions) && (sessions.get(entry.sessionId)?.inputRevision ?? 0) > heardOf(entry).input;
+	isOnBoard(entry, sessions) && (entry.heard === undefined || (sessions.get(entry.sessionId)?.inputRevision ?? 0) > entry.heard.input);
 
 /** The senders still owed a reply once new mail is heard: each sender once,
  *  at its newest message. */
@@ -88,15 +87,18 @@ const bodyOf = (carry: Carry): string => {
  *  not a station's — and the reply goes as the station's own mail, so a reply
  *  never asks for a reply and two agents cannot loop. The Worker's supervisor
  *  hears its rest through the completion notice instead. The relay is on the
- *  roster, so a restart between the mail and the rest still carries it. */
+ *  roster, so a restart between the mail and the rest still carries it. A
+ *  Worker talk-back has never read — one from before an upgrade, or one that
+ *  moved in — is first read up to its mailbox's current end and owes nobody,
+ *  so only mail after that asks for a reply. */
 export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () => string }) => {
 	const hear = async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<Heard[]> => {
 		const heard: Heard[] = [];
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
-			const mailbox = await mailboxAfter(tend, entry.sessionId, heardOf(entry).mail);
+			const mailbox = await mailboxAfter(tend, entry.sessionId, entry.heard?.mail ?? 0);
 			const revision = session?.conversation?.revision ?? 0;
-			const asked = mailbox.messages.filter(asksAReply(kinOf(entry, entries), sessions))
+			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(kinOf(entry, entries), sessions))
 				.map((message): Relay => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
