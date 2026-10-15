@@ -946,6 +946,32 @@ const readStreamLinesKeepOpen = async (response: Response, count: number) => {
   return { lines, read, cancel: () => reader.cancel() }
 }
 
+test("the log names the first refusal of a send or a comment, and names it again only after one lands", async () => {
+  const reports: { message: string; detail: unknown }[] = []
+  let isRefusing = true
+  const { socketPath } = await startTestDaemon({
+    "sessions.send": async () => {
+      if (isRefusing) throw new Error("The session mail authority changed before admission. Retry the send.")
+      return { delivery: "queue" }
+    },
+    "board.comments.draft": async () => { throw new Error("The board \"plan\" holds no shape \"gone\".") },
+    "stations.list": async () => { throw new Error("quiet") },
+  }, undefined, {}, undefined, { report: (message, detail) => { reports.push({ message, detail }) } })
+  await rpc(socketPath, "sessions.send", {})
+  await rpc(socketPath, "sessions.send", {})
+  await rpc(socketPath, "board.comments.draft", {})
+  await rpc(socketPath, "stations.list", {})
+  isRefusing = false
+  await rpc(socketPath, "sessions.send", {})
+  isRefusing = true
+  await rpc(socketPath, "sessions.send", {})
+  expect(reports).toEqual([
+    { message: "[tend] sessions.send refused:", detail: "The session mail authority changed before admission. Retry the send." },
+    { message: "[tend] board.comments.draft refused:", detail: "The board \"plan\" holds no shape \"gone\"." },
+    { message: "[tend] sessions.send refused:", detail: "The session mail authority changed before admission. Retry the send." },
+  ])
+})
+
 describe("POST /v1/rpc/<name>", () => {
   test("failed attachment retirement still joins an admitted gateway RPC before shutdown rejects", async () => {
     const failingRuntime = createDaemonRuntime()

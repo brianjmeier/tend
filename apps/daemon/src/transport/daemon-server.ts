@@ -59,7 +59,7 @@ import {
   WIRE_PROTOCOL_VERSION,
 } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createStreamEnvelopeWriter } from "../../../../packages/protocol/src/stream-envelope"
-import { reporterOf } from "../runtime/report"
+import { reporterOf, reportOnChange, type StateReport } from "../runtime/report"
 import { withoutDraftCommentsSource } from "../boards/draft-privacy"
 import type { OwnerClock } from "../runtime/timers"
 
@@ -67,6 +67,8 @@ import type { OwnerClock } from "../runtime/timers"
 const MAX_STORED_INVOCATIONS = 512
 const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 type WireArm = "socket" | "gateway"
+const WATCHED_FAILURES = /^(?:sessions\.(?:send|prompt)|board\.comments\.[a-z]+|tools)$/u
+
 export type { PairedPhone } from "./caller"
 const globallyOpenReadProcedures = new Set([
   "sessions.archived",
@@ -785,7 +787,7 @@ export const startDaemonServer = async (options: {
     return answer
   }
 
-  const runProcedure = async (
+  const answerOf = async (
     procedure: Procedure,
     input: unknown,
     execution?: ProcedureExecutionContext,
@@ -799,6 +801,33 @@ export const startDaemonServer = async (options: {
       if (error instanceof MachineUnavailable) return { outcome: "error", message: speakable(error), code: MACHINE_UNAVAILABLE_CODE }
       if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
+    }
+  }
+
+  const failureNotes = new Map<string, StateReport>()
+  const failureNoteOf = (name: string): StateReport => {
+    const standing = failureNotes.get(name)
+    if (standing !== undefined) return standing
+    const fresh = reportOnChange(report)
+    failureNotes.set(name, fresh)
+    return fresh
+  }
+  const runProcedure = async (
+    name: string,
+    procedure: Procedure,
+    input: unknown,
+    execution?: ProcedureExecutionContext,
+  ): Promise<StoredInvocationAnswer> => {
+    if (!WATCHED_FAILURES.test(name)) return answerOf(procedure, input, execution)
+    const note = failureNoteOf(name)
+    try {
+      const answer = await answerOf(procedure, input, execution)
+      if (answer.outcome === "error") note.note(`[tend] ${name} refused:`, answer.message)
+      else note.settled()
+      return answer
+    } catch (error) {
+      note.note(`[tend] ${name} failed:`, error)
+      throw error
     }
   }
 
@@ -918,6 +947,7 @@ export const startDaemonServer = async (options: {
         return errorResponse(`The procedure "${name}" does not exist.`)
       }
       const answer = await runProcedure(
+        name,
         procedure,
         input,
         executionFor(caller, signal, undefined, false, admitDiagnostics()),
@@ -1009,6 +1039,7 @@ export const startDaemonServer = async (options: {
     }
     const running = (async () => {
       let answer = await runProcedure(
+        name,
         procedure,
         input,
         executionFor(

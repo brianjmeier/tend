@@ -116,7 +116,7 @@ import { CONVERSATION_MAX_QUEUED_READS, CONVERSATION_MAX_PARALLEL_READS, Convers
 import { BY_TEND, PERSON, spokenByStation, type ConversationStartingAgentLifecycle, type ProgramAtHand, type PromptVoice, type TranscriptSource } from "../conversations/conversation-host"
 import { startRestingModelCatalogRead } from "../conversations/resting-model-catalog"
 import { publicModelChoices } from "../conversations/program-palette"
-import { reporterOf, type Report } from "../runtime/report"
+import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
 import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -1021,10 +1021,19 @@ export const createSessionHost = (options: {
     return running
   }
 
+  const declarationFailures = new Map<string, StateReport>()
   const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> => {
-    const { policy } = await declareLatest(sessionId, issuer)
-    await compactGrantsIfDue()
-    return policy
+    try {
+      const { policy } = await declareLatest(sessionId, issuer)
+      declarationFailures.delete(sessionId)
+      await compactGrantsIfDue()
+      return policy
+    } catch (error) {
+      const note = declarationFailures.get(sessionId) ?? reportOnChange(report)
+      declarationFailures.set(sessionId, note)
+      note.note(`[tend] the capabilities of session "${sessionId}" in "${issuer}" could not be declared:`, error)
+      throw error
+    }
   }
 
   const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {

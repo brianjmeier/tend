@@ -823,6 +823,26 @@ test("a declaration compacts the grant records once they come due, keeping only 
   expect(readdirSync(join(directory, "grants.json.records"))).toHaveLength(declaredScopesOf(session.id).length + 1)
 })
 
+test("the log names a session's first failed declaration once, and again only after one settles", async () => {
+  const { host, reports } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Refused worker", launch: { executable: "sh" } })
+  let isValid = false
+  host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async () => isValid ? [] : [{ resources: [], operations: [] }],
+  }))
+  const failed = `[tend] the capabilities of session "${session.id}" in "workers" could not be declared:`
+  const failures = () => reports.lines.filter(([message]) => message === failed)
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("invalid")
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("invalid")
+  expect(failures()).toHaveLength(1)
+  isValid = true
+  await host.ensureAgentCapabilities(session.id, "workers")
+  isValid = false
+  await expect(host.ensureAgentCapabilities(session.id, "workers")).rejects.toThrow("invalid")
+  expect(failures()).toHaveLength(2)
+})
+
 test("a token or activation change while mail policy is evaluated fails closed", async () => {
   const { host, writer } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Stale mail policy", launch: { executable: "sh" } })
