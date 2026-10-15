@@ -13,3 +13,9 @@ export const requireExpectedRevision = (session: SessionRecord, expectedInputRev
     speakably(`The session "${session.id}" input revision changed; expected ${expectedInputRevision}, current ${current}.`)
   }
 }
+
+export const advancedInputRevisionOf = (session: SessionRecord): number => {
+  const current = session.inputRevision ?? 0
+  if (current >= Number.MAX_SAFE_INTEGER) speakably(`The session "${session.id}" input revision cannot advance further.`)
+  return current + 1
+}

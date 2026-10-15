@@ -9587,14 +9587,33 @@ describe("a usage limit", () => {
       await host.rest(id)
     }, 20_000)
 
+    test("a conversation that rests between failed returns starts its waits over from the first when it is revived", async () => {
+      const MINUTE = 60_000
+      const { host, writer, id, passReset, clock, programs } = await movedBeforeReset()
+      programs[0] = { ...fakeAgent({ executable: "/nonexistent/tend-fake-a" }), id: "fake-a" }
+      await passReset()
+      await clock.whenPending(pending => pending.includes(MINUTE))
+      await clock.advance(MINUTE)
+      await clock.whenPending(pending => pending.includes(2 * MINUTE))
+      await host.rest(id)
+      await host.revive(id, { by: "person", then: "continue", program: programs[1]! })
+      expect(runOf(writer, id).program).toBe("fake-b")
+      await clock.advance(0)
+      await clock.whenPending(pending => pending.some(delay => delay >= MINUTE))
+      expect(clock.pending().filter(delay => delay >= MINUTE)).toEqual([MINUTE])
+      await host.rest(id)
+    }, 20_000)
+
     test("a resting conversation revived after the reset comes back on the agent it came from, once, and its first prompt runs there", async () => {
       const { host, writer, id, target, passReset, childExits } = await movedBeforeReset()
       await host.rest(id)
       await passReset()
       const launched = childExits.length
-      await host.revive(id, { by: "person", then: "continue", program: target })
+      const resting = recordOf(writer, id)?.inputRevision ?? 0
+      await host.revive(id, { by: "person", then: "continue", program: target, expectedInputRevision: resting })
       expect(runOf(writer, id).program).toBe("fake-a")
       expect(runOf(writer, id).fallbackFrom).toBeUndefined()
+      expect(recordOf(writer, id)?.inputRevision).toBe(resting + 1)
       expect(childExits).toHaveLength(launched + 1)
       await host.prompt(id, { delivery: "queue", recall: null, message: "home first" }, PERSON)
       const lines = await sessionLinesOf(writer, id, "fake-a", 2)

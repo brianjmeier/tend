@@ -4,7 +4,7 @@ import type { GatedAsk, ProgramCall } from "../../../../packages/tend/src/progra
 import { keptTurn } from "../state/session-files"
 import { callsignOf, takenCallsigns } from "../state/callsign"
 import { findLive, linkShapeInDocument, unlinkSessionInDocument } from "../sessions/session-boards"
-import { requireExpectedRevision } from "../sessions/input-revision"
+import { advancedInputRevisionOf, requireExpectedRevision } from "../sessions/input-revision"
 import type { HandedMail } from "../sessions/mail-delivery"
 import {
   compactOnTarget,
@@ -124,6 +124,7 @@ import { createVersionProbeRunner } from "../stations/program-preflight-runner"
 import { textOfItem } from "./conversation-state"
 import { deliveryPlanOf, firstTurnOf, HELD_SEPARATOR, type DeliveryPlan } from "./message-delivery"
 import { isLongMessage, longMessageFile } from "../../../../packages/protocol/src/long-message"
+import { cappedExponentialDelay } from "../../../../packages/protocol/src/backoff"
 import { uploadMachineFile } from "../../../../packages/protocol/src/machine-file-upload"
 import {
   HANDOFF_HISTORY_FILE,
@@ -2563,6 +2564,12 @@ export const createConversationHost = (options: {
     }
   }
 
+  const wearingOf = (choice: AgentChoice): Pick<RelaunchOptions, "targetModel" | "effort" | "account"> => ({
+    ...(choice.model === undefined ? {} : { targetModel: { value: modelValueOf(choice.model) } }),
+    ...(choice.effort === undefined ? {} : { effort: choice.effort }),
+    account: choice.account ?? OWN_ACCOUNT,
+  })
+
   type HomeDue = { readonly program: AgentProgram; readonly choice: AgentChoice; readonly reason: string }
 
   const homeDueOf = (id: string): HomeDue | undefined => {
@@ -2580,9 +2587,7 @@ export const createConversationHost = (options: {
     const hasMoved = await relaunch(id, home.program, {
       guard: (record) => { requireExpectedRevision(record, options.expectedInputRevision) },
       ...(options.program === undefined ? {} : { source: options.program }),
-      ...(home.choice.model === undefined ? {} : { targetModel: { value: modelValueOf(home.choice.model) } }),
-      ...(home.choice.effort === undefined ? {} : { effort: home.choice.effort }),
-      account: home.choice.account ?? OWN_ACCOUNT,
+      ...wearingOf(home.choice),
       reason: home.reason,
     }).catch((error: unknown) => {
       diagnose(`[tend] the conversation "${id}" could not revive on the agent it came from, so it revives where it rested:`, messageOf(error))
@@ -2733,11 +2738,7 @@ export const createConversationHost = (options: {
             } else if ((session.inputRevision ?? 0) < admittedInputRevision) {
               speakably(`The session "${id}" input revision changed before refresh could start.`)
             }
-            const inputRevision = session.inputRevision ?? 0
-            if (admittedInputRevision === undefined && inputRevision >= Number.MAX_SAFE_INTEGER) {
-              speakably(`The session "${id}" input revision cannot advance further.`)
-            }
-            const nextInputRevision = admittedInputRevision === undefined ? inputRevision + 1 : inputRevision
+            const nextInputRevision = admittedInputRevision === undefined ? advancedInputRevisionOf(session) : session.inputRevision ?? 0
             const { restedByDaemon: _rested, ...current } = session.run
             const { sessionFile: _oldFile, stateDir: _oldDir, resume: _oldResume, transcriptAccess: _oldAccess, ...rest } = current
             const atHand = options?.program !== undefined && options.program.id === rest.program ? options.program : undefined
@@ -3924,7 +3925,8 @@ export const createConversationHost = (options: {
             ) {
               speakably(`The session "${id}" changed mid-switch.`)
             }
-            return { ...session, alive: true, token, launch: configuredLaunch, run: { ...plan.nextRun, stateDir: targetDir } }
+            const revived = judgedAlive ? {} : { inputRevision: advancedInputRevisionOf(session) }
+            return { ...session, ...revived, alive: true, token, launch: configuredLaunch, run: { ...plan.nextRun, stateDir: targetDir } }
           })
           if (!changed) speakably(`The session "${id}" left the board mid-switch.`)
           return next
@@ -4130,9 +4132,7 @@ export const createConversationHost = (options: {
       if (hasStood) return
       const hasMoved = await relaunch(id, targetProgram, {
         ...(sourceProgram === undefined ? {} : { source: sourceProgram }),
-        ...(target.model === undefined ? {} : { targetModel: { value: modelValueOf(target.model) } }),
-        ...(target.effort === undefined ? {} : { effort: target.effort }),
-        account: target.account ?? OWN_ACCOUNT,
+        ...wearingOf(target),
         reason: movedBecause,
         ...(move.fallbackFrom === undefined ? {} : { fallbackFrom: move.fallbackFrom }),
       })
@@ -4314,7 +4314,7 @@ export const createConversationHost = (options: {
     if (!hasStood) {
       const failures = (returnFailures.get(tried) ?? 0) + 1
       returnFailures.set(tried, failures)
-      armReturnAfter(entry, Math.min(RETURN_RETRY_LONGEST_MS, RETURN_RETRY_FIRST_MS * 2 ** (failures - 1)), tried)
+      armReturnAfter(entry, cappedExponentialDelay(failures - 1, RETURN_RETRY_FIRST_MS, 2, RETURN_RETRY_LONGEST_MS), tried)
       return
     }
     returnFailures.delete(tried)
@@ -4418,15 +4418,19 @@ export const createConversationHost = (options: {
 
   const armReturnAfter = (entry: Running, delay: number, retried: string | null): void => {
     const untry = (): void => { if (retried !== null) returnsTried.delete(retried) }
-    if (policy === undefined || !entry.scope.accepting) {
+    const forget = (): void => {
       untry()
+      if (retried !== null) returnFailures.delete(retried)
+    }
+    if (policy === undefined || !entry.scope.accepting) {
+      forget()
       return
     }
     entry.scope.runFork(foreignCallback<void>((settle) => {
       const timer = timers.setTimeout(() => { settle.succeed(undefined) }, delay)
       return () => {
         timers.clearTimeout(timer)
-        untry()
+        forget()
       }
     }).pipe(Effect.andThen(Effect.sync(() => {
       untry()
