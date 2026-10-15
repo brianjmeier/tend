@@ -6,7 +6,7 @@ import { piCatalogExchange } from "../../../../packages/tend/src/pi-transport"
 import { catalogUnavailable, ModelCatalogUnavailable } from "../../../../packages/tend/src/transport-helpers"
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { withDeadline } from "../runtime/deadline"
-import { foreignCallback, foreignPromise, ForeignWorkUnjoinedError } from "../runtime/foreign-work"
+import { foreignPromise, ForeignWorkUnjoinedError, sleepOn } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
 import type { Clock, Timers } from "../runtime/timers"
 import type { ProgramFileLeases } from "./launch-files"
@@ -313,10 +313,6 @@ export const createModelCatalogShelf = (options: {
   const { discovery } = options
   const { timers } = discovery
   const entries = new Map<AgentProgram, ShelfEntry>()
-  const wait = (ms: number) => foreignCallback<void>(settle => {
-    const handle = timers.setTimeout(() => settle.succeed(undefined), ms)
-    return () => timers.clearTimeout(handle)
-  })
   const learn = (entry: ShelfEntry, program: AgentProgram, cwd: string) => foreignPromise(async (signal): Promise<boolean> => {
     try {
       const inventory = await discovery.discover(program, cwd, signal)
@@ -343,7 +339,7 @@ export const createModelCatalogShelf = (options: {
   const refresh = (entry: ShelfEntry, program: AgentProgram, cwd: string) => Effect.gen(function* () {
     while (entry.runner.accepting) {
       const isLearned = yield* learn(entry, program, cwd)
-      yield* wait(isLearned ? REFRESH_MS : RETRY_MS)
+      yield* sleepOn(timers, isLearned ? REFRESH_MS : RETRY_MS)
     }
   })
   const started = (program: AgentProgram, cwd: string): ShelfEntry => {

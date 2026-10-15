@@ -2,7 +2,7 @@ import { Effect } from "effect"
 
 import type { FallbackProbe } from "../../../../packages/tend/src/index"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
+import { foreignPromise, sleepOn } from "../runtime/foreign-work"
 import type { Report } from "../runtime/report"
 import type { Timers } from "../runtime/timers"
 import type { ExhaustionEntry } from "./agent-accounts"
@@ -42,11 +42,6 @@ export const startAgentProbes = (options: {
     return options.probes().filter(probe => spent.some(entry => isSameAccount(entry, probe)))
   }
 
-  const sleep = (ms: number): Effect.Effect<void, unknown> => foreignCallback<void>((settle) => {
-    const timer = timers.setTimeout(() => { settle.succeed(undefined) }, ms)
-    return () => { timers.clearTimeout(timer) }
-  })
-
   const probeOnce = (probe: FallbackProbe): Effect.Effect<void, unknown> => foreignPromise(async (signal) => {
     try {
       const outcome = await options.probeTurn(probe, signal)
@@ -73,7 +68,7 @@ export const startAgentProbes = (options: {
 
   const loop = Effect.gen(function*() {
     for (let probes = waiting(); probes.length > 0 && scope.accepting; probes = waiting()) {
-      yield* sleep(nextWaitOf(probes))
+      yield* sleepOn(timers, nextWaitOf(probes))
       const at = now()
       for (const probe of waiting().filter(probe => isDue(probe, at))) {
         dueAt.set(keyOf(probe), at + probe.everyMinutes * MINUTE_MS)

@@ -62,16 +62,18 @@ const afterServingWorld = () => {
   const clock = testClock({ startsAt: 0 })
   const events: string[] = []
   const failures: unknown[] = []
+  const live = Promise.withResolvers<void>()
   return {
     runtime,
     clock,
     events,
     failures,
+    goLive: () => live.resolve(),
     pass: (hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void> }) => reconcileStationsAfterServing({
       scope: runtime.scope("services"),
       timers: clock.timers,
       backoff: backoffFrom(cappedExponential(1_000, 2, 30_000)),
-      hosting,
+      hosting: { ...hosting, live: () => live.promise },
       sessions: {
         pollOnce: async () => { events.push("pollOnce") },
         startPolling: () => { events.push("startPolling") },
@@ -114,6 +116,7 @@ test("a failed first pass reports each failure, keeps the session poll, and retr
         ticks += 1
         world.events.push("tick")
         if (ticks === 1) throw second
+        world.goLive()
       },
     })
 
@@ -126,7 +129,24 @@ test("a failed first pass reports each failure, keeps the session poll, and retr
     await world.clock.advance(2_000)
     await expect(running).resolves.toBe("live")
     expect(world.failures).toEqual([first, second])
-    expect(world.events).toEqual(["hosting", "startPolling", "onFailure", "tick", "onFailure", "tick", "pollOnce", "onLive"])
+    expect(world.events).toEqual(["hosting", "startPolling", "onFailure", "tick", "onFailure", "tick", "onLive"])
+    expect(world.clock.armed()).toBe(0)
+  } finally { await world.runtime.dispose() }
+})
+
+test("stations that go live through another pass end the retry wait at once, without a pass of its own", async () => {
+  const world = afterServingWorld()
+  try {
+    const running = world.pass({
+      reconcileBeforeServing: async () => { throw new Error("the station pass failed") },
+      tick: async () => { world.events.push("tick") },
+    })
+    await world.clock.whenPending((pending) => pending.length === 1)
+    expect(world.clock.pending()).toEqual([1_000])
+    world.goLive()
+    await expect(running).resolves.toBe("live")
+    expect(world.events).not.toContain("tick")
+    expect(world.clock.armed()).toBe(0)
   } finally { await world.runtime.dispose() }
 })
 

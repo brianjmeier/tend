@@ -774,6 +774,22 @@ test("a restart that serves before its first pass marks each station building, r
   expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({ answer: "pinned" })
 })
 
+test("the stations read live only once a pass finishes, not when the board is marked building", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  let live = false
+  void restarted.host.live().then(() => { live = true })
+  await restarted.host.markStationsBuilding()
+  await Promise.resolve()
+  expect(live).toBe(false)
+  await restarted.host.reconcileBeforeServing()
+  await Promise.resolve()
+  expect(live).toBe(true)
+})
+
 test("a station with no record still refuses as not running while the board is building", async () => {
   const { stationsRoot, stateDirectory, writer, host } = await openWorld()
   await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))

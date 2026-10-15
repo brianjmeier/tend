@@ -490,6 +490,7 @@ export type StationHost = {
   markStationsBuilding(): Promise<void>
   startPolling(): void
   tick(): Promise<void>
+  live(): Promise<void>
   reload(
     stationId: string,
     expectedFingerprint?: string,
@@ -2821,10 +2822,15 @@ export const startStationHosting = (options: {
     }
   }
 
+  const firstLive = Promise.withResolvers<void>()
+  const markLive = (): void => {
+    if (admitting()) firstLive.resolve()
+  }
+
   const runPass = (run: () => Promise<void>): Promise<void> => {
     if (!admitting()) return Promise.resolve()
     if (current !== null) return current
-    const tracked: Promise<void> = admitHosting(run).finally(() => {
+    const tracked: Promise<void> = admitHosting(run).then(markLive).finally(() => {
       if (current === tracked) current = null
     })
     current = tracked
@@ -2858,6 +2864,7 @@ export const startStationHosting = (options: {
       try {
         await pass("local")
         localReconciled = true
+        markLive()
         local.resolve()
       } catch (error) {
         local.reject(error)
@@ -4134,6 +4141,7 @@ export const startStationHosting = (options: {
     markStationsBuilding,
     startPolling,
     tick,
+    live: () => firstLive.promise,
     reload: async (stationId, expectedFingerprint, retainedInvocationId) => {
       if (!admitting()) {
         throw new Error(`The station "${stationId}" is not running.`)

@@ -101,3 +101,16 @@ export const foreignCallback = <A>(
   if (typeof cancel !== "function") return
   return cancelAndJoin(cancel, join)
 })
+
+export const sleepOn = (timers: Timers, delayMs: number): Effect.Effect<void, unknown> =>
+  foreignCallback<void>(({ succeed }) => {
+    const handle = timers.setTimeout(() => succeed(undefined), delayMs)
+    return () => timers.clearTimeout(handle)
+  })
+
+export const awaitSignal = (signal: Promise<void>): Effect.Effect<void, unknown> =>
+  foreignCallback<void>(({ succeed, fail }) => {
+    let waiting = true
+    signal.then(() => { if (waiting) succeed(undefined) }, (error: unknown) => { if (waiting) fail(error) })
+    return () => { waiting = false }
+  })

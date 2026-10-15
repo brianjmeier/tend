@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { Cause, Effect, Exit, Fiber } from "effect"
 
 import { createDaemonRuntime, type DaemonRuntime } from "./daemon-runtime"
-import { ForeignWorkUnjoinedError, foreignCallback, foreignPromise } from "./foreign-work"
+import { ForeignWorkUnjoinedError, awaitSignal, foreignCallback, foreignPromise } from "./foreign-work"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 let runtime: DaemonRuntime
@@ -203,5 +203,20 @@ describe("foreignCallback", () => {
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toBe("kill refused")
     expect(clock.armed()).toBe(0)
+  })
+})
+
+describe("awaitSignal", () => {
+  test("the signal's arrival is the fiber's success", async () => {
+    await expect(runtime.runPromise(awaitSignal(Promise.resolve()))).resolves.toBeUndefined()
+  })
+
+  test("an interrupted wait ends at once without joining a signal that never arrives", async () => {
+    const scope = runtime.scope("services")
+    let ended = false
+    scope.runFork(awaitSignal(new Promise<void>(() => {}))).addObserver(() => { ended = true })
+    await settle()
+    await scope.close()
+    expect(ended).toBe(true)
   })
 })

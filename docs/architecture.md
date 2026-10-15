@@ -1295,7 +1295,9 @@ machine runs another build) reads `updating{from, to, loading}` instead:
 remote has published its first snapshot (`machine-update.ts`). The new remote
 serves before its own first station pass, so a station it is still building
 says so in its own row; the machine is not held for the Mac's re-sync of each
-station it owns. The wire keeps `loading` (always `null` from this build) so
+station it owns. A first pass that fails retries on a 1 s → 30 s backoff and
+stops waiting as soon as any pass (the Mac's poll, a re-sync, or the retry)
+brings the stations live. The wire keeps `loading` (always `null` from this build) so
 older phones still decode the state. While the update stands
 the supervisor keeps those words against any reconnect a call meets; a failed
 deployment or a lost stream drops it for the failure's own state. The merger

@@ -2,7 +2,7 @@ import { Effect, Either, Exit } from "effect"
 
 import type { Backoff } from "../runtime/backoff-schedules"
 import type { DaemonScope } from "../runtime/daemon-runtime"
-import { foreignCallback, foreignPromise } from "../runtime/foreign-work"
+import { awaitSignal, foreignPromise, sleepOn } from "../runtime/foreign-work"
 import type { Clock, Timers } from "../runtime/timers"
 import type { DaemonLog } from "../runtime/daemon-log"
 
@@ -19,18 +19,6 @@ export const restoreDaemonBeforeServing = async (options: {
   await options.remoteHosting?.ready()
 }
 
-export const reconcileDaemonStations = async (options: {
-  hosting: { reconcileBeforeServing(): Promise<void> }
-  sessions: {
-    pollOnce(): Promise<void>
-    startPolling(): void
-  }
-}): Promise<void> => {
-  await options.hosting.reconcileBeforeServing()
-  await options.sessions.pollOnce()
-  options.sessions.startPolling()
-}
-
 export const reconcileDaemonBeforeServing = async (options: {
   sourcePublications?: { restoreReservations(): Promise<void> }
   remoteHosting: { ready(): Promise<void> } | undefined
@@ -41,22 +29,16 @@ export const reconcileDaemonBeforeServing = async (options: {
   }
 }): Promise<void> => {
   await restoreDaemonBeforeServing(options)
-  await reconcileDaemonStations(options)
+  await options.hosting.reconcileBeforeServing()
+  await options.sessions.pollOnce()
+  options.sessions.startPolling()
 }
-
-const settledPass = (run: () => Promise<void>) => Effect.either(foreignPromise(() => run(), "settled"))
-
-const sleepOn = (timers: Timers, delayMs: number): Effect.Effect<void, unknown> =>
-  foreignCallback<void>(({ succeed }) => {
-    const handle = timers.setTimeout(() => succeed(undefined), delayMs)
-    return () => timers.clearTimeout(handle)
-  })
 
 export const reconcileStationsAfterServing = (options: {
   scope: DaemonScope
   timers: Timers
   backoff: Backoff
-  hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void> }
+  hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void>; live(): Promise<void> }
   sessions: {
     pollOnce(): Promise<void>
     startPolling(): void
@@ -65,19 +47,20 @@ export const reconcileStationsAfterServing = (options: {
   onFailure: (error: unknown) => void
 }): Promise<"live" | "stopped"> => {
   const outcome = Promise.withResolvers<"live" | "stopped">()
+  const retrying = Effect.forever(Effect.gen(function*() {
+    yield* sleepOn(options.timers, options.backoff.next())
+    const pass = yield* Effect.either(foreignPromise(options.hosting.tick, "settled"))
+    if (Either.isLeft(pass)) options.onFailure(pass.left)
+  }))
   const fiber = options.scope.runFork(Effect.gen(function*() {
-    let pass = yield* settledPass(async () => {
+    const first = yield* Effect.either(foreignPromise(async () => {
       await options.hosting.reconcileBeforeServing()
       await options.sessions.pollOnce()
-    })
+    }, "settled"))
     options.sessions.startPolling()
-    while (Either.isLeft(pass)) {
-      options.onFailure(pass.left)
-      yield* sleepOn(options.timers, options.backoff.next())
-      pass = yield* settledPass(async () => {
-        await options.hosting.tick()
-        await options.sessions.pollOnce()
-      })
+    if (Either.isLeft(first)) {
+      options.onFailure(first.left)
+      yield* Effect.raceFirst(awaitSignal(options.hosting.live()), retrying)
     }
     options.onLive()
   }))
