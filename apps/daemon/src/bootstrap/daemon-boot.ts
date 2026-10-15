@@ -34,11 +34,18 @@ export const reconcileDaemonBeforeServing = async (options: {
   options.sessions.startPolling()
 }
 
+export const FAILED_PASSES_BEFORE_SHOWN = 3
+
 export const reconcileStationsAfterServing = (options: {
   scope: DaemonScope
   timers: Timers
   backoff: Backoff
-  hosting: { reconcileBeforeServing(): Promise<void>; tick(): Promise<void>; live(): Promise<void> }
+  hosting: {
+    reconcileBeforeServing(): Promise<void>
+    tick(): Promise<void>
+    live(): Promise<void>
+    showBuildFailing(error: unknown): Promise<void>
+  }
   sessions: {
     pollOnce(): Promise<void>
     startPolling(): void
@@ -47,10 +54,18 @@ export const reconcileStationsAfterServing = (options: {
   onFailure: (error: unknown) => void
 }): Promise<"live" | "stopped"> => {
   const outcome = Promise.withResolvers<"live" | "stopped">()
+  let failures = 0
+  const failed = (error: unknown) => Effect.gen(function*() {
+    options.onFailure(error)
+    failures += 1
+    if (failures < FAILED_PASSES_BEFORE_SHOWN) return
+    const shown = yield* Effect.either(foreignPromise(() => options.hosting.showBuildFailing(error), "settled"))
+    if (Either.isLeft(shown)) options.onFailure(shown.left)
+  })
   const retrying = Effect.forever(Effect.gen(function*() {
     yield* sleepOn(options.timers, options.backoff.next())
     const pass = yield* Effect.either(foreignPromise(options.hosting.tick, "settled"))
-    if (Either.isLeft(pass)) options.onFailure(pass.left)
+    if (Either.isLeft(pass)) yield* failed(pass.left)
   }))
   const fiber = options.scope.runFork(Effect.gen(function*() {
     const first = yield* Effect.either(foreignPromise(async () => {
@@ -59,7 +74,7 @@ export const reconcileStationsAfterServing = (options: {
     }, "settled"))
     options.sessions.startPolling()
     if (Either.isLeft(first)) {
-      options.onFailure(first.left)
+      yield* failed(first.left)
       yield* Effect.raceFirst(awaitSignal(options.hosting.live()), retrying)
     }
     options.onLive()

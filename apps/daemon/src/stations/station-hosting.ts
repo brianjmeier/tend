@@ -492,6 +492,7 @@ export type StationHost = {
   startPolling(): void
   tick(): Promise<void>
   live(): Promise<void>
+  showBuildFailing(error: unknown): Promise<void>
   reload(
     stationId: string,
     expectedFingerprint?: string,
@@ -2824,9 +2825,33 @@ export const startStationHosting = (options: {
   }
 
   const firstLive = Promise.withResolvers<void>()
+  let live = false
   const markLive = (): void => {
-    if (admitting()) firstLive.resolve()
+    if (!admitting()) return
+    live = true
+    firstLive.resolve()
   }
+  const failingBuilds = new Set<string>()
+  const showBuildFailing = (error: unknown): Promise<void> => admitHosting(async () => {
+    if (!admitting() || live) return
+    const detail = `This station's build failed: ${messageOf(error)} Tend keeps retrying it.`
+    await writer.writeIfChanged(document => {
+      let changed = false
+      const stations: StationRecord[] = document.stations.map(record => {
+        const building = record.conditions.some(condition => condition.kind === "building")
+        if (activationOf(record.id) !== undefined || (!building && !failingBuilds.has(record.id))) return record
+        failingBuilds.add(record.id)
+        const conditions = [
+          ...record.conditions.filter(condition => condition.kind !== "building" && condition.kind !== "reload-failing"),
+          { kind: "reload-failing" as const, detail },
+        ]
+        if (JSON.stringify(conditions) === JSON.stringify(record.conditions)) return record
+        changed = true
+        return { ...record, conditions }
+      })
+      return changed ? { ...document, stations } : undefined
+    })
+  })
 
   const runPass = (run: () => Promise<void>): Promise<void> => {
     if (!admitting()) return Promise.resolve()
@@ -4143,6 +4168,7 @@ export const startStationHosting = (options: {
     startPolling,
     tick,
     live: () => firstLive.promise,
+    showBuildFailing,
     reload: async (stationId, expectedFingerprint, retainedInvocationId) => {
       if (!admitting()) {
         throw new Error(`The station "${stationId}" is not running.`)

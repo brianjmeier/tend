@@ -791,6 +791,29 @@ test("the stations read live only once a pass finishes, not when the board is ma
   expect(live).toBe(true)
 })
 
+test("a build that keeps failing replaces Building with the failure and its latest error, until a pass brings the station live", async () => {
+  const { stationsRoot, stateDirectory, writer, host } = await openWorld()
+  await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))
+  await host.tick()
+  await closeWorld(host, writer)
+  const restarted = await restartWorld({ stationsRoot, stateDirectory })
+  const conditionsOf = () => stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions
+  await restarted.host.markStationsBuilding()
+  await restarted.host.showBuildFailing(new Error("The discovery worker crashed."))
+  expect(conditionsOf()).toEqual([
+    { kind: "reload-failing", detail: "This station's build failed: The discovery worker crashed. Tend keeps retrying it." },
+  ])
+  await restarted.host.showBuildFailing(new Error("The disk is full."))
+  expect(conditionsOf()).toEqual([
+    { kind: "reload-failing", detail: "This station's build failed: The disk is full. Tend keeps retrying it." },
+  ])
+  await restarted.host.reconcileBeforeServing()
+  expect(conditionsOf()).toEqual([])
+  await restarted.host.showBuildFailing(new Error("A late failure."))
+  expect(conditionsOf()).toEqual([])
+  expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({ answer: "pinned" })
+})
+
 test("a station with no record still refuses as not running while the board is building", async () => {
   const { stationsRoot, stateDirectory, writer, host } = await openWorld()
   await writeStationDirectory(stationsRoot, "workers", actionStationSource("workers", "Workers", "pinned"))

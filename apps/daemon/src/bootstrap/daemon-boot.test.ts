@@ -73,7 +73,7 @@ const afterServingWorld = () => {
       scope: runtime.scope("services"),
       timers: clock.timers,
       backoff: backoffFrom(cappedExponential(1_000, 2, 30_000)),
-      hosting: { ...hosting, live: () => live.promise },
+      hosting: { ...hosting, live: () => live.promise, showBuildFailing: async (error) => { events.push(`shown: ${(error as Error).message}`) } },
       sessions: {
         pollOnce: async () => { events.push("pollOnce") },
         startPolling: () => { events.push("startPolling") },
@@ -131,6 +131,27 @@ test("a failed first pass reports each failure, keeps the session poll, and retr
     expect(world.failures).toEqual([first, second])
     expect(world.events).toEqual(["hosting", "startPolling", "onFailure", "tick", "onFailure", "tick", "onLive"])
     expect(world.clock.armed()).toBe(0)
+  } finally { await world.runtime.dispose() }
+})
+
+test("a first pass that keeps failing shows the build failure on the stations from its third failure, with the latest error", async () => {
+  const world = afterServingWorld()
+  let ticks = 0
+  try {
+    const running = world.pass({
+      reconcileBeforeServing: async () => { throw new Error("failure 1") },
+      tick: async () => {
+        ticks += 1
+        if (ticks < 4) throw new Error(`failure ${ticks + 1}`)
+        world.goLive()
+      },
+    })
+    for (const delay of [1_000, 2_000, 4_000, 8_000]) {
+      await world.clock.whenPending((pending) => pending.length === 1)
+      await world.clock.advance(delay)
+    }
+    await expect(running).resolves.toBe("live")
+    expect(world.events.filter((event) => event.startsWith("shown"))).toEqual(["shown: failure 3", "shown: failure 4"])
   } finally { await world.runtime.dispose() }
 })
 
