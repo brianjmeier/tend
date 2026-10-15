@@ -331,7 +331,7 @@ fn selection_identity(lines: &[String], fingerprint: &str, audience: &str) -> Re
 
 fn trusted_launcher(label: &str, url: &tauri::Url) -> bool {
     label == "main" && url.username().is_empty() && url.password().is_none() && url.port().is_none() && url.fragment().is_none() &&
-        matches!(url.path(), "/" | "/index.html") &&
+        matches!((url.scheme(), url.path()), (_, "/" | "/index.html") | ("tauri", "")) &&
         matches!((url.scheme(), url.host_str()), ("tauri", Some("localhost")) | ("http" | "https", Some("tauri.localhost"))) &&
         url.query_pairs().all(|(name, value)| matches!((name.as_ref(), value.as_ref()), ("scan" | "connect", "1")))
 }
@@ -1016,7 +1016,7 @@ mod tests {
 
     #[test]
     fn only_the_native_observed_bundled_launcher_may_switch_credential_origins() {
-        for url in ["tauri://localhost/", "tauri://localhost/index.html?scan=1", "http://tauri.localhost/index.html?connect=1", "https://tauri.localhost/"] {
+        for url in ["tauri://localhost", "tauri://localhost/", "tauri://localhost/index.html?scan=1", "http://tauri.localhost/index.html?connect=1", "https://tauri.localhost/"] {
             assert!(trusted_launcher("main", &url.parse().unwrap()));
         }
         for url in ["http://127.0.0.1:49152/", "https://relay.test/", "tauri://localhost/other.html", "tauri://localhost/?next=other", "tauri://localhost/#key=abc", "http://tauri.localhost:8080/"] {
