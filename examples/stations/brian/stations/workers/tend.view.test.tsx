@@ -1501,11 +1501,11 @@ describe("the way back out of a folder", () => {
 
 
 describe("Workers composed tool presentation", () => {
-  const facts = (): ConversationToolBodyProps => ({ tool: { sessionId: fix.id, epoch: 1, entryKey: "entry", toolCallId: "call", toolName: "tend", call: null, result: { content: [], details: null, isError: false, completeness: "complete" }, partialText: null, phase: "completed", detail: null }, fallback: <p>Host generic fallback</p>, Diff: () => <textarea aria-label="Diff annotation" defaultValue="" /> })
+  const facts = (): ConversationToolBodyProps => ({ tool: { sessionId: fix.id, epoch: 1, entryKey: "entry", toolCallId: "call", toolName: "tend", call: null, result: { content: [], isError: false, completeness: "complete" }, partialText: null, phase: "completed", detail: null }, fallback: <p>Host generic fallback</p>, Diff: () => <textarea aria-label="Diff annotation" defaultValue="" /> })
   test("unmatched facts retain Pi presentation and its stable Diff, then generic fallback", () => {
     const Body = conversation.ToolBody
     const props = facts()
-    const editTool: ConversationToolBodyProps["tool"] = { ...props.tool, toolName: "edit", call: { arguments: { path: "file.ts", oldText: "old", newText: "new" }, completeness: "complete" }, result: { content: [{ type: "text", text: "edited" }], details: null, isError: false, completeness: "complete" as const } }
+    const editTool: ConversationToolBodyProps["tool"] = { ...props.tool, toolName: "edit", call: { arguments: { path: "file.ts", oldText: "old", newText: "new" }, completeness: "complete" }, result: { content: [{ type: "text", text: "edited" }], isError: false, completeness: "complete" as const } }
     const edited = { ...props, tool: editTool }
     const view = render(<Body {...edited} />)
     const note = view.getByRole("textbox", { name: "Diff annotation" }) as HTMLTextAreaElement

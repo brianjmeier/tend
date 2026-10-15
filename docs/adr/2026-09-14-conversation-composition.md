@@ -28,7 +28,9 @@ the renderer and transport do not classify tools or inspect skill contents.
 
 October 2026 extends the contract with `Tool`, an optional whole-row component
 using the tool body's facts, the complete host trace as `fallback`, and literal
-host data as `original`. The default returns the host trace. An authored `Tool`
+host data as `original`. The default draws a call whose `detail` carries a
+code mode run as the kit's code mode row, on every desk, and returns the host
+trace for any other call; it reads the run, never a tool name. An authored `Tool`
 may keep a small title and source visible without the host fold or border;
 it remains responsible for making original data reachable. This extends the
 earlier host-owned chrome contract without classifying tools in the renderer.

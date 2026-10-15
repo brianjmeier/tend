@@ -35,6 +35,17 @@ test("a code mode row keeps only its title and live source, and stays visible af
   expect(view.getAllByText("Read complete").length).toBeGreaterThan(0)
 })
 
+test("a desk that names no tool row still draws a code mode run as the kit's row, and any other call as the trace", () => {
+  const codeMode = { codeMode: { outcome: { kind: "returned", text: "Read complete" }, logs: [], calls: [{ tool: "Read", count: 1 }], elapsedMs: 40 } }
+  const run: ToolCallView = { toolCallId: "cm", toolName: "mcp__codemode__run", args: { code: "return 1" }, partial: null, resultText: "Read complete", resultContent: "Read complete", resultDetails: codeMode, resultIsError: false, resultCompleteness: "complete", details: codeMode, isError: false, done: true, callCompleteness: "complete", inputCompleteness: "complete", omitted: null, content: null }
+  const other: ToolCallView = { toolCallId: "other", toolName: "bash", args: { command: "ls" }, partial: null, resultText: "a.txt", details: null, isError: false, done: true, omitted: null, content: null }
+  const entry: ChatEntry = { kind: "assistant", key: "agent-cm", textParts: [], thinkingParts: [], tools: [run, other], aborted: false, errorMessage: null }
+  const view = render(<ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, component: null }}><Entry entry={entry} /></ToolPresentationContext.Provider>)
+  expect(view.container.querySelectorAll("[data-codemode]")).toHaveLength(1)
+  expect(view.container.querySelector("[data-codemode-calls]")?.textContent).toContain("Read")
+  expect(view.container.querySelectorAll("[data-trace]")).toHaveLength(1)
+})
+
 describe("a system note (C1)", () => {
   test("prints as Tend's own muted line, whole — never as the program's words, never clipped like a receipt", () => {
     const sentence = "Switched from Pi to Claude Code. Claude Code gets this conversation's earlier history with your next message. The earlier history is long: the most recent part rides inline and all of it is in /state/conversations/s1-abc/tend-history.md, which Claude Code can read. The 2 images you attached go with your next message: as images while the message has room, and past that named by the file Tend keeps, which the program can open."
@@ -253,7 +264,7 @@ describe("selected tool body custody", () => {
     const Body = (props: import("../../../kit/src/conversation").ConversationToolBodyProps) => { seen.push(props.tool); return <p>Authored body</p> }
     const tree = (component: typeof Body | null) => <ContentContext.Provider value={{ complete: async () => ({ complete: true }), open: ref => { opened.push(ref.id) } }}><ToolPresentationContext.Provider value={{ sessionId: "actual-session", epoch: 9, component }}><Entry entry={entry} /></ToolPresentationContext.Provider></ContentContext.Provider>
     const view = render(tree(Body))
-    expect(seen[0]).toMatchObject({ sessionId: "actual-session", epoch: 9, entryKey: "entry-key", toolCallId: "actual-call", toolName: "custom_edit", call: { arguments: { count: 42 }, completeness: "complete" }, result: { content: ["literal", 7], details: { nested: true }, isError: true }, phase: "completed" })
+    expect(seen[0]).toMatchObject({ sessionId: "actual-session", epoch: 9, entryKey: "entry-key", toolCallId: "actual-call", toolName: "custom_edit", call: { arguments: { count: 42 }, completeness: "complete" }, result: { content: ["literal", 7], isError: true }, phase: "completed", detail: { nested: true } })
     expect(view.getByText("failed")).toBeDefined()
     view.rerender(tree(null))
     expect(view.queryByText("Authored body")).toBeNull()

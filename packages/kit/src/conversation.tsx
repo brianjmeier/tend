@@ -6,6 +6,7 @@ import { reducedMotionIsRequested } from "./screen"
 import { Press, StateWord } from "./primitives"
 import { readWidgetHeading, readWidgetLine, type WidgetLine } from "./widget-lines"
 import { Icon } from "./icons"
+import { CodeModeTool } from "./code-mode"
 
 export type ConversationIdentity = { readonly sessionId: string; readonly epoch: number | null }
 /** One fact the program chose to show, in its own words. */
@@ -42,7 +43,7 @@ export type ConversationToolFacts = ConversationIdentity & {
   readonly toolName: string | null
   readonly call: { readonly arguments: unknown; readonly completeness: "complete" | "preview" } | null
   readonly inputCompleteness?: "complete" | "preview"
-  readonly result: { readonly content: unknown; readonly details: unknown; readonly isError: boolean | null; readonly completeness: "complete" | "preview" } | null
+  readonly result: { readonly content: unknown; readonly isError: boolean | null; readonly completeness: "complete" | "preview" } | null
   readonly partialText: string | null
   readonly phase: "running" | "completed" | "unknown"
   /** The program's detail on this call as it last stood: the running call's, then its result's. */
@@ -98,8 +99,8 @@ export function DefaultConversationToolHeading({ tool, fallback }: ConversationT
 export function DefaultConversationToolBody({ fallback }: ConversationToolBodyProps) {
   return <>{fallback}</>
 }
-export function DefaultConversationTool({ fallback }: ConversationToolBodyProps) {
-  return <>{fallback}</>
+export function DefaultConversationTool(props: ConversationToolBodyProps) {
+  return <CodeModeTool {...props} />
 }
 export function DefaultConversationFooter(props: ConversationFooterProps) {
   return <ComposerFooter {...props} />

@@ -10,7 +10,7 @@ const Diff = ({ file, lines }: ConversationToolDiffProps) => <div data-diff={fil
 const facts = (overrides: Partial<ConversationToolBodyProps["tool"]> = {}): ConversationToolBodyProps["tool"] => ({
   sessionId: "s", epoch: 2, entryKey: "e", toolCallId: "c", toolName: "read",
   call: { arguments: { path: "src/app.ts" }, completeness: "complete" },
-  result: { content: [{ type: "text", text: "source words" }], details: null, isError: false, completeness: "complete" },
+  result: { content: [{ type: "text", text: "source words" }], isError: false, completeness: "complete" },
   partialText: null, phase: "completed", detail: null, ...overrides,
 })
 const render = (tool: ConversationToolBodyProps["tool"]) => renderToStaticMarkup(<ConversationToolBody tool={tool} Diff={Diff} fallback={<i>generic fallback</i>} />)
@@ -33,7 +33,7 @@ describe("the Workers conversation tool body", () => {
       facts({ toolName: "credit_reader" }),
       facts({ toolName: "read", call: { arguments: {}, completeness: "complete" } }),
       facts({ call: { arguments: { path: "src/app.ts" }, completeness: "preview" } }),
-      facts({ result: { content: [], details: null, isError: false, completeness: "preview" } }),
+      facts({ result: { content: [], isError: false, completeness: "preview" } }),
       facts({ phase: "unknown" }),
     ]) expect(render(tool)).toContain("generic fallback")
   })
@@ -44,25 +44,25 @@ describe("the Workers conversation tool body", () => {
     expect(html).toContain("_:-one|_:-two|_:+uno")
   })
 
-  test("prefers a complete result details.diff and computes authored line anchors", () => {
+  test("prefers the program's detail diff on a complete result and computes authored line anchors", () => {
     const diff = "@@ -3,2 +3,2 @@\n-old\n+new\n same"
-    const html = render(facts({ toolName: "edit", call: { arguments: { path: "src/app.ts", oldText: "ignored", newText: "ignored" }, completeness: "complete" }, result: { content: [], details: { diff }, isError: false, completeness: "complete" } }))
+    const html = render(facts({ toolName: "edit", call: { arguments: { path: "src/app.ts", oldText: "ignored", newText: "ignored" }, completeness: "complete" }, result: { content: [], isError: false, completeness: "complete" }, detail: { diff } }))
     expect(html).toContain("_:@@ -3,2 +3,2 @@|-3:-old|3:+new|4: same")
   })
 
   test("keeps failed tools and unavailable complete schemas on the host fallback", () => {
-    expect(render(facts({ result: { content: [], details: null, isError: true, completeness: "complete" } }))).toContain("generic fallback")
+    expect(render(facts({ result: { content: [], isError: true, completeness: "complete" } }))).toContain("generic fallback")
     expect(render(facts({ toolName: "edit", result: null }))).toContain("generic fallback")
   })
 
   test("bounds authored output with an explicit complete-text affordance", () => {
-    const html = render(facts({ result: { content: [{ type: "text", text: "x".repeat(5000) }], details: null, isError: false, completeness: "complete" } }))
+    const html = render(facts({ result: { content: [{ type: "text", text: "x".repeat(5000) }], isError: false, completeness: "complete" } }))
     expect(html).toContain("Show complete output")
     expect(html).not.toContain("x".repeat(5000))
   })
 
   test("falls back rather than dropping unknown result blocks or coercing malformed edit pairs", () => {
-    expect(render(facts({ result: { content: [{ type: "text", text: "kept" }, { type: "image", data: "opaque" }], details: null, isError: false, completeness: "complete" } }))).toContain("generic fallback")
+    expect(render(facts({ result: { content: [{ type: "text", text: "kept" }, { type: "image", data: "opaque" }], isError: false, completeness: "complete" } }))).toContain("generic fallback")
     expect(render(facts({ toolName: "edit", call: { arguments: { path: "src/app.ts", oldText: "old", newText: 7 }, completeness: "complete" } }))).toContain("generic fallback")
     expect(render(facts({ toolName: "edit", call: { arguments: { path: "src/app.ts", edits: [{ oldText: false, newText: "new" }] }, completeness: "complete" } }))).toContain("generic fallback")
   })

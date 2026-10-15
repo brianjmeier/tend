@@ -86,6 +86,7 @@ type ToolFacts = {
   readonly args: Json
   readonly text: string | null
   readonly result: ConversationToolBodyProps["tool"]["result"]
+  readonly detail: unknown
   readonly Diff: ConversationToolBodyProps["Diff"]
 }
 const patternBody = (found: string) => ({ args, text }: ToolFacts): ReactNode | null => {
@@ -93,10 +94,10 @@ const patternBody = (found: string) => ({ args, text }: ToolFacts): ReactNode | 
   return pattern === null ? null : <>{output("Pattern", pattern)}{text === null ? null : output(found, text)}</>
 }
 const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | null>> = {
-  edit: ({ args, result, Diff }) => {
+  edit: ({ args, result, detail, Diff }) => {
     if (result === null) return null
     const path = word(args.path)
-    const diff = word(record(result.details)?.diff)
+    const diff = word(record(detail)?.diff)
     const edits = pairs(args)
     if (path === null || (diff === null && edits === null)) return null
     return <Diff file={path} lines={diff === null ? pairLines(edits!) : numbered(diff)} />
@@ -130,7 +131,7 @@ function OwnToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
   const args = record(tool.call.arguments)
   if (!args || tool.toolName === null) return <>{fallback}</>
   const body = BODY_OF_TOOL[tool.toolName]
-  const drawn = body === undefined ? null : body({ args, text: tool.result === null ? null : resultText(tool.result.content), result: tool.result, Diff })
+  const drawn = body === undefined ? null : body({ args, text: tool.result === null ? null : resultText(tool.result.content), result: tool.result, detail: tool.detail, Diff })
   return drawn === null ? <>{fallback}</> : <>{drawn}</>
 }
 

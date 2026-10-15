@@ -22,7 +22,7 @@ const running = (code: string | undefined, overrides: Partial<Facts> = {}): Fact
 })
 const ended = (code: string, run: Run, isError = false): Facts => ({
   ...running(code), call: { arguments: { code }, completeness: "complete" }, inputCompleteness: "complete",
-  result: { content: "the program's report", details: { codeMode: run }, isError, completeness: "complete" }, phase: "completed", detail: { codeMode: run },
+  result: { content: "the program's report", isError, completeness: "complete" }, phase: "completed", detail: { codeMode: run },
 })
 const returned = (text: string, rest: Partial<Run> = {}): Run => ({ ...RUNNING, outcome: { kind: "returned", text }, ...rest })
 const failed = (reason: string, rest: Partial<Run> = {}): Run => ({ ...RUNNING, outcome: { kind: "failed", reason }, ...rest })

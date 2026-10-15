@@ -219,7 +219,7 @@ function LiteralValue({ value }: { readonly value: unknown }) {
 function GenericToolBody({ tool }: { readonly tool: ConversationToolFacts }) {
   return <div data-generic-tool-body="">
     {tool.call === null ? null : <><p className="text-meta text-faint">Arguments{tool.call.completeness === "preview" ? " · preview" : ""}</p><LiteralValue value={tool.call.arguments} /></>}
-    {tool.result === null ? null : <><p className="text-meta text-faint">Result{tool.result.completeness === "preview" ? " · preview" : ""}</p><LiteralValue value={tool.result.content} />{tool.result.details === undefined || tool.result.details === null ? null : <><p className="text-meta text-faint">Details</p><LiteralValue value={tool.result.details} /></>}</>}
+    {tool.result === null ? null : <><p className="text-meta text-faint">Result{tool.result.completeness === "preview" ? " · preview" : ""}</p><LiteralValue value={tool.result.content} />{tool.detail === undefined || tool.detail === null ? null : <><p className="text-meta text-faint">Details</p><LiteralValue value={tool.detail} /></>}</>}
     {tool.partialText ? <><p className="text-meta text-faint">Progress · preview</p><LiteralValue value={tool.partialText} /></> : null}
   </div>
 }
@@ -232,7 +232,6 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
   const running = !tool.done && tool.hasCall !== false
   const open = choice ?? (running || tool.isError)
   const hasResult = "resultContent" in tool || tool.resultText !== null
-  const detail = "resultDetails" in tool ? tool.resultDetails : tool.details
   const facts: ConversationToolFacts = {
     sessionId: presentation.sessionId, epoch: presentation.epoch, entryKey,
     toolCallId: tool.toolCallId || null, toolName: tool.toolName || null,
@@ -240,13 +239,12 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     inputCompleteness: tool.inputCompleteness ?? "complete",
     result: !hasResult ? null : {
       content: "resultContent" in tool ? tool.resultContent : tool.resultText,
-      details: detail,
       isError: tool.resultIsError ?? null,
       completeness: tool.resultCompleteness ?? "preview",
     },
     partialText: tool.partial,
     phase: hasResult ? "completed" : running ? "running" : "unknown",
-    detail,
+    detail: "resultDetails" in tool ? tool.resultDetails : tool.details,
   }
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"
