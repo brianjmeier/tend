@@ -41,7 +41,7 @@ export const FILE_TICKET = "file-ticket";
 export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
-export type FileAndSpec = { title: string; notes?: string; repository?: string };
+export type FileAndSpec = { title: string; notes?: string; repository?: string; team?: string; project?: string; startWhenSpecced?: boolean };
 export type FiledAndSpeccing = Resolved & { sessionId: string };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
@@ -148,21 +148,25 @@ const isNotes = (value: unknown): boolean => value === undefined || isString(val
 
 const isFileAndSpec = (value: unknown): value is FileAndSpec =>
 	isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isNotes(value.notes) &&
-	(value.repository === undefined || boundedLine(value.repository, REPOSITORY_AT_MOST)) && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
+	(value.repository === undefined || boundedLine(value.repository, REPOSITORY_AT_MOST)) &&
+	(value.team === undefined || boundedLine(value.team, KEY_AT_MOST)) && (value.project === undefined || boundedLine(value.project, TITLE_AT_MOST)) &&
+	(value.startWhenSpecced === undefined || typeof value.startWhenSpecced === "boolean") && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
+
+const present = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
 
 export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
 	const title = lineOf(input.title);
 	if (title === "") throw new Error("A ticket's title needs some words.");
 	const notes = input.notes?.trim() ?? "";
 	const repository = input.repository?.trim() ?? "";
-	const encoded: FileAndSpec = { title, ...(notes === "" ? {} : { notes }), ...(repository === "" ? {} : { repository }) };
+	const encoded: FileAndSpec = { title, ...(notes === "" ? {} : { notes }), ...(repository === "" ? {} : { repository }), ...present("team", input.team?.trim()), ...present("project", input.project?.trim()), ...present("startWhenSpecced", input.startWhenSpecced) };
 	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB: say less in the notes.`);
 	return encoded;
 };
 
 export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 	if (!isFileAndSpec(value)) return null;
-	return { title: value.title, ...(value.notes === undefined ? {} : { notes: value.notes }), ...(value.repository === undefined ? {} : { repository: value.repository }) };
+	return { title: value.title, ...present("notes", value.notes), ...present("repository", value.repository), ...present("team", value.team), ...present("project", value.project), ...present("startWhenSpecced", value.startWhenSpecced) };
 };
 
 export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {

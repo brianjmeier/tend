@@ -800,6 +800,27 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })
 
+test("a file-and-spec request naming Backlog's team and a project files the ticket into that project, and asked to start once specced turns Starting on", async () => {
+  const f = await fixture()
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e / checkout.spec.ts", notes: "It passed on rerun.", team: "the", project: "Deadlines", startWhenSpecced: true }, id: "spec-flake-1" })
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-1")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" } } })
+  expect(f.happened.filter((event) => event.kind === "updated")).toEqual([{ kind: "updated", ticket: "THE-100", patch: { project: "Deadlines" } }])
+  expect(f.lastDraw().switches.starting).toBe("on")
+})
+
+test("a file-and-spec request for another team is refused before anything is filed: Backlog files in its own team", async () => {
+  let created = 0
+  const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", team: "OPS", project: "Flakes" }, id: "spec-ops-1" })
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-ops-1")!.outcome).toMatchObject({ state: "refused", refusal: "Backlog files in THE, not OPS." })
+  expect(created).toBe(0)
+  expect(f.lastDraw().switches.starting).toBe("off")
+})
+
 test("a file-and-spec request that is no request, or names a repository Backlog does not spec in, is refused before anything is filed", async () => {
   let created = 0
   const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
@@ -808,7 +829,7 @@ test("a file-and-spec request that is no request, or names a repository Backlog 
   await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
   await f.loop()
   const refusalOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)!.outcome
-  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." })
+  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team, a project and startWhenSpecced, within 16 KiB." })
   expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
   expect(created).toBe(0)
   expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])

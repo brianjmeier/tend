@@ -243,13 +243,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "input">): Promise<Answer<FiledAndSpeccing>> => {
     const asked = decodeFileAndSpec(request.input)
-    if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes and a repository, within 16 KiB." }
+    if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team, a project and startWhenSpecced, within 16 KiB." }
     const repository = asked.repository ?? settings.workspaceRepo
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
+    if (asked.team !== undefined && asked.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.team}.` }
     const filing = await fileFor(standing, asked.title, repository)
     const ticket = { id: filing.item.id, title: filing.item.title, body: "", url: null }
     try {
+      if (asked.project !== undefined) await standing.actions.update(ticket.id, { project: asked.project })
       const { sessionId } = await openConversation(tend, ctx, { ticket, notes: asked.notes ?? "" }, repository)
+      if (asked.startWhenSpecced === true) await standing.actions.setSwitch("starting", "on")
       return { result: { ...filing, sessionId } }
     } catch (error) {
       return { refusal: `Filed ${ticket.id} on ${standing.io.tickets.name}, but the spec conversation did not open: ${messageOf(error)}` }
