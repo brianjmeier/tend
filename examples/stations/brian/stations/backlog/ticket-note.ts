@@ -60,11 +60,9 @@ type Step =
   | { kind: "comment"; ticket: Ticket }
   | { kind: "refuse"; why: string }
 
-const WORKING: readonly string[] = ["running", "compacting"]
-
 const isOtherHolder = (peer: SessionPeer, from: string): boolean => !peer.archived && peer.callsign !== from
 
-const isWorking = (peer: SessionPeer): boolean => peer.glance !== null && WORKING.includes(peer.glance.status)
+const isWorking = (peer: SessionPeer): boolean => peer.glance?.status === "running"
 
 const isNoted = (f: Facts): boolean => f.read.kind === "read" && (f.read.ticket.comments ?? []).some((comment) => comment.body.includes(markerOf(f.id)))
 
@@ -87,12 +85,16 @@ const readOf = async (world: NoteWorld, ticket: string): Promise<Read> => {
   catch (error) { return { kind: "unread", why: messageOf(error) } }
 }
 
-const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
+const holdersOf = async (world: NoteWorld, note: TicketNote): Promise<Pick<Facts, "working" | "waiting">> => {
   const holders = (await world.holders(note.ticket)).filter((peer) => isOtherHolder(peer, note.from))
-  const working = holders.filter(isWorking)
-  const waiting = holders.filter((peer) => !isWorking(peer))
-  const isOnlyWaitedOn = working.length === 0 && waiting.length > 0
-  return { id, note, source: world.source, working, waiting, read: isOnlyWaitedOn ? UNASKED : await readOf(world, note.ticket) }
+  return { working: holders.filter(isWorking), waiting: holders.filter((peer) => !isWorking(peer)) }
+}
+
+const factsOf = async (world: NoteWorld, id: string, note: TicketNote): Promise<Facts> => {
+  const seen = await holdersOf(world, note)
+  if (seen.working.length === 0 && seen.waiting.length > 0) return { id, note, source: world.source, ...seen, read: UNASKED }
+  const read = await readOf(world, note.ticket)
+  return { id, note, source: world.source, ...(await holdersOf(world, note)), read }
 }
 
 const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): Promise<NoteStanding> => {
@@ -119,12 +121,34 @@ const standingOf = async (world: NoteWorld, request: Pick<StationRequest, "id" |
 
 const isSelfOpened = (request: StationRequest, me: string) => request.from.kind === "station" && request.from.stationId === me
 
-export const noteOnce = async (pass: RequestPass, request: StationRequest, world: NoteWorld): Promise<NoteStanding> => {
+const noteOnce = async (pass: RequestPass, request: StationRequest, world: NoteWorld): Promise<NoteStanding> => {
   const standing = await standingOf(world, request)
   if (standing.kind !== "answered") return standing
   await settleOnce(pass.tend.requests, request.id, standing.answer)
   if (isSelfOpened(request, pass.ctx.id)) await pass.tend.requests.forget({ id: request.id })
   return standing
+}
+
+const answeredOf = (outcome: Exclude<StationRequest["outcome"], { state: "pending" }>): NoteStanding =>
+  ({ kind: "answered", answer: outcome.state === "settled" ? { result: outcome.result as Noted } : { refusal: outcome.refusal } })
+
+/** Takes up one note at a time per request: a call and a pass that reach the
+ *  same note share the one standing. `null` is a request no longer there. */
+export const createNoteTaker = () => {
+  const atWork = new Map<string, Promise<NoteStanding | null>>()
+  const take = async (pass: RequestPass, id: string, world: NoteWorld): Promise<NoteStanding | null> => {
+    const [request] = (await pass.tend.requests.list({ id })).requests
+    if (request === undefined) return null
+    return request.outcome.state === "pending" ? noteOnce(pass, request, world) : answeredOf(request.outcome)
+  }
+  return {
+    isAtWork: (id: string): boolean => atWork.has(id),
+    now: (pass: RequestPass, id: string, world: NoteWorld): Promise<NoteStanding | null> => {
+      const standing = atWork.get(id) ?? take(pass, id, world).finally(() => atWork.delete(id))
+      atWork.set(id, standing)
+      return standing
+    },
+  }
 }
 
 export const forgetAnsweredNotes = async (pass: RequestPass): Promise<void> => {

@@ -179,7 +179,7 @@ Backlog settles deterministically, in this order:
 
 1. live sessions hold the ticket → forward as mail (`steer`) to every one
    working on it, settle `mailed` with their callsigns;
-2. sessions hold the ticket but none is running or compacting → the note
+2. sessions hold the ticket but none is running → the note
    is held (the action answers `held` with their callsigns): it is mailed
    when one next runs on its own, and becomes the comment below if they are
    all archived first;
@@ -190,7 +190,9 @@ Backlog settles deterministically, in this order:
 A resting lane is **not** woken (R16): resting may be Brian parking it. The
 note waits for it, held in Backlog's pending request, until it runs again.
 Ruling 2026-10-15: mail to a session that is not running starts a turn, so
-Backlog sends nothing until a holder is running.
+Backlog sends nothing until a holder is running. A session compacting is
+not running: compaction an idle lane does on its own ends with no turn, and
+mail handed to it then would start one.
 
 ## 4. The project desk (Backlog)
 

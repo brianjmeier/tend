@@ -63,6 +63,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let loseCommentReceipt = false
   let refusedPrompts = 0
   let readFailure: Error | null = null
+  let duringRead: (() => unknown) | null = null
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -80,6 +81,9 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       read: async (id) => {
         if (unreadable.has(id)) throw new Error("Linear could not be reached")
         if (readFailure !== null) throw readFailure
+        const hook = duringRead
+        duringRead = null
+        await hook?.()
         const found = listed.find((candidate) => candidate.id === id)
         if (found === undefined) throw new TicketNotFound("Linear refused: Entity not found: Issue")
         return { ...found, isGone: trashed.has(id) }
@@ -169,6 +173,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     failPeers: (failure: Error | null) => { peersFailure = failure },
     failReads: (failure: Error | null) => { readFailure = failure },
+    onNextRead: (hook: () => unknown) => { duringRead = hook },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
       const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
@@ -1313,9 +1318,9 @@ test("every session working on the ticket hears the note, each once; the sender 
   const f = await fixture()
   const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-reviewer", "THE-1", "running"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } }, workerOn("s-sender", "THE-1", "running"))
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${spec.id}`, "called-w-builder", "called-w-reviewer"] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${spec.id}`, "called-w-builder"] })
   await f.loop()
-  expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder", "w-reviewer"])
+  expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder"])
   expect(commentBodies(f)).toEqual([])
 })
 
@@ -1373,14 +1378,39 @@ test("a note for a ticket whose holders all rest, idle or wait waits on them: th
   const rested = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
   f.kit.rest(rested.id)
   const idle = await f.kit.sessions.spawn({ displayName: "Spec with me · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
-  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"), { ...workerOn("w-asking", "THE-1", "idle"), glance: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 } })
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: [`called-${rested.id}`, `called-${idle.id}`, "called-w-parked", "called-w-asking"] })
+  f.elsewhere.push(workerOn("w-parked", "THE-1", "idle"), { ...workerOn("w-asking", "THE-1", "idle"), glance: { program: "pi", status: "waiting", revision: 1, epoch: 1, pendingRequests: 1 } }, { ...workerOn("w-compacting", "THE-1", "idle"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: [`called-${rested.id}`, `called-${idle.id}`, "called-w-parked", "called-w-asking", "called-w-compacting"] })
   await f.loop()
   await f.loop()
   expect(f.mail).toEqual([])
   expect([f.kit.get(rested.id).revives, f.kit.get(idle.id).revives]).toEqual([[], []])
   expect(commentBodies(f)).toEqual([])
   expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+})
+
+test("a holder that stops running while Backlog reads the ticket is not mailed: the note waits for it", async () => {
+  const f = await fixture()
+  const builder = (status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-builder", "THE-1", status), refs: [AT_BACKLOG("THE-1"), DEADLINES] })
+  f.elsewhere.push(builder("running"))
+  f.onNextRead(() => { f.elsewhere.splice(0, 1, builder("idle")) })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "held", for: ["called-w-builder"] })
+  expect(f.mail).toEqual([])
+  expect(commentBodies(f)).toEqual([])
+})
+
+test("a note a pass takes up while the sender's call still works on it is said once", async () => {
+  const f = await fixture()
+  await f.loop()
+  let pass: Promise<unknown> = Promise.resolve()
+  f.onNextRead(async () => {
+    const passRead = new Promise<void>((reached) => f.onNextRead(reached))
+    pass = Promise.resolve(f.loop())
+    await Promise.race([passRead, pass])
+  })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
+  await pass
+  await f.loop()
+  expect(commentBodies(f)).toHaveLength(1)
 })
 
 test("a held note reaches its holder when the holder next runs on its own, once, and is then forgotten", async () => {

@@ -139,9 +139,10 @@ bytes, the newest message always kept (`apps/daemon/src/state/mail-tail.ts`):
 | carries no ref (`MAIL_TAIL`) | 8 | 32 KiB |
 | carries any ref (`MAIL_TAIL_WITH_REFS`) | 64 | 128 KiB |
 
-Core reads only whether `refs` is non-empty; it never reads a kind. Refs are
-never removed, so a session's tail only grows deeper: mail trimmed before it
-was stamped stays trimmed.
+Core reads only whether `refs` is non-empty; it never reads a kind. Mail
+trimmed before a session was stamped stays trimmed. A rename that clears a
+session's refs gives it the shallower tail at its next trim, which drops only
+heard mail beyond it; mail not yet spoken is never dropped.
 
 Why 64 and 128 KiB:
 

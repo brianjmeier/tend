@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import { forgetAnsweredNotes, noteIdOf, noteOnce, TICKET_NOTE, ticketKeyOf, type NoteStanding, type NoteWorld } from "./ticket-note"
+import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -248,9 +248,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     comment: (id, text) => standing.io.tickets.comment(id, text),
     mail: async (to, body, requestId) => { await tend.sessions.send({ id: to.id, body, delivery: "steer", requestId }) },
   })
+  const notes = createNoteTaker()
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {
-    for (const request of pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id))) {
-      if (await isStillPending(pass.tend.requests, request.id)) await noteOnce(pass, request, noteWorldOf(standing, pass.tend as BacklogTend))
+    for (const request of pass.ctx.requests.filter((asked) => asked.kind === TICKET_NOTE && !carried.has(asked.id) && !notes.isAtWork(asked.id))) {
+      await notes.now(pass, request.id, noteWorldOf(standing, pass.tend as BacklogTend))
     }
     await forgetAnsweredNotes(pass)
   }
@@ -265,11 +266,9 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     const note = { ticket: ticketKeyOf(input.ticket), from: ctx.caller.callsign, body: input.body }
     const id = noteIdOf(ctx.caller.sessionId, note)
     await tend.requests.open({ to: stationId, kind: TICKET_NOTE, input: note, id })
-    const [request] = (await tend.requests.list({ id })).requests
-    if (request === undefined) throw new Error(`Backlog lost the note ${id} it just opened.`)
-    if (request.outcome.state === "settled") return request.outcome.result
-    if (request.outcome.state === "refused") throw new Error(request.outcome.refusal)
-    return noted(await noteOnce({ tend, ctx }, request, noteWorldOf(await storeOf(), tend as BacklogTend)))
+    const standing = await notes.now({ tend, ctx }, id, noteWorldOf(await storeOf(), tend as BacklogTend))
+    if (standing === null) throw new Error(`Backlog lost the note ${id} it just opened.`)
+    return noted(standing)
   })
 
   const checkouts = seams.checkouts ?? createSharedCheckouts({ root: join(dirname(settings.statePath), "checkouts"), runner: () => profile.execution.commands(current().tend), repositories: profile.repositories.catalog, now })
@@ -603,7 +602,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         }),
       },
       ticketNote: {
-        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`). When the sessions on it all rest, idle or wait, the note is held for them (`for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
+        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`). When the sessions on it all rest, idle, wait or compact, the note is held for them (`for`): it reaches them when one next runs on its own, and none is woken; if they are archived first it lands on the ticket instead. When nobody holds the ticket it lands on it as a comment signed with your callsign and project, for whoever Brian starts on it. Nothing is started.",
         input: noteInput, access: "all",
         run: ticketNote,
       },

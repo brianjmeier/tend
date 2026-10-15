@@ -182,12 +182,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's
   marker settles `commented`; every session working on the ticket now (a
-  peer of its `ticket` ref, running or compacting, not archived, not the
-  sender) hears it as a steer and it settles `mailed` with their callsigns
+  peer of its `ticket` ref, running, not archived, not the sender, as
+  read again once Linear has answered) hears it as a steer and it settles `mailed` with their callsigns
   (`to`, a list), once Linear has answered that no comment carries the
   marker: a pass Linear cannot be read on leaves the note pending, so a
   comment whose receipt was lost is never mailed too; when every holder left (not archived, not the sender)
-  rests, idles or waits, the request stays pending and the action answers
+  rests, idles, waits or compacts between turns, the request stays pending and the action answers
   `held` with their callsigns (`for`): each pass looks again, mails the
   holders once one runs on its own, and turns it into the comment once they
   are all archived. Mail to a session that is not running would start a turn,
@@ -203,6 +203,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   conversation), which opens the request in Backlog's own name with an id
   hashed from the caller, ticket and words, settles it at once unless it is
   held, and forgets it once settled; the marker and the send's `requestId` keep a repeat from saying it twice.
+  A call and a pass that reach the same note share one take of it
+  (`createNoteTaker`), and a holder mailed in the sender's call is not
+  mailed again by a later pass: Tend names a station's send by the station
+  and its `requestId`, whichever way its code ran.
 - **station.ts** — the declaration to Tend: one store built once from
   `io.ts`'s Io, Brian's presses (`spec · start · open · post · keep ·
   discard · stop · notNow · unmute · setSwitch · filters · saveFilters ·
