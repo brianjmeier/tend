@@ -55,6 +55,12 @@ cross-feature scenarios. The implementation ledger is
 - Tauri is limited to window, attachment, settings, and daemon lifecycle.
 - Zellij is the first session transport.
 - Station-specific behavior belongs in trusted station code, never Tend core.
+- Stations assist agents; they never take control of what an agent owns. When
+  a station must keep invariants on an agent's own space (its board, its files),
+  it offers a tool the agent chooses to delegate to: the agent lends control and
+  stays the owner. What the tool makes carries provenance ("drawn by"), not
+  ownership; the tool reconciles its own work on its next run. Nothing refuses
+  the owner's own edits, and guidance says "use X's tool; it does Y for you".
 - Do not spawn a Node/Bun process per SDK call.
 - Behavior-first TDD. The suite runs as plain `bun test`, never
   `--pass-with-no-tests`: an accidentally missing suite must not pass.
