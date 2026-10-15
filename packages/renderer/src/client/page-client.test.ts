@@ -204,6 +204,9 @@ const retainedKeyWorld = async (code = DEVICE_UNPAIRED_CODE) => {
   let nonce = "", boards = 0
   const transport = fakeFetch(async call => {
     if (!world.online) return new Response("offline", { status: 503 })
+    if (world.busyPath !== null && call.path === world.busyPath && call.path.startsWith("/v1/session")) {
+      return new Response(gatewayBusyBody(), { status: GATEWAY_BUSY_STATUS, headers: { "content-type": "application/json" } })
+    }
     if (call.path === "/v1/session/nonce") {
       nonce = (++world.nonceCalls).toString(16).padStart(32, "0")
       return Response.json({ nonce }, { headers: { "tend-line-audience": `home.${audience.fingerprint}` } })
@@ -395,6 +398,30 @@ describe("a door that answers busy", () => {
       expect(rungs(clock).filter((ms) => REOPEN_LADDER_MS.includes(ms))).toEqual([])
     } finally { await client.stop() }
   })
+
+  for (const path of ["/v1/session/nonce", "/v1/session"]) {
+    test(`a fresh key proof refused busy at ${path} is asked again on the retry pass, and the device renews without reading as disconnected`, async () => {
+      const { world, clock, client, credential, device } = await retainedKeyWorld()
+      const states: string[] = []
+      try {
+        await client.start()
+        await until(() => client.connected())
+        client.subscribe(() => { states.push(client.getState().status) })
+        world.cookie = false
+        world.busyPath = path
+        const asked = client.rpc("sessions.archive", { id: "s-1" })
+        await until(() => busyPasses(clock).length === 1)
+        expect(busyPasses(clock)).toEqual([BUSY_RETRY_MS[0]!])
+        world.busyPath = null
+        await clock.advance(BUSY_RETRY_MS[0]!)
+        await asked
+        expect(world.verified).toBe(2)
+        expect(client.connected()).toBe(true)
+        expect(states.filter((status) => status !== "ready")).toEqual([])
+        expect(credential.remembered()).toEqual(device)
+      } finally { await client.stop() }
+    })
+  }
 
   test("stopping the client ends a request waiting on a busy pass and leaves no timer behind", async () => {
     const { world, clock, client, calls } = await retainedKeyWorld()

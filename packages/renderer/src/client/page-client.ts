@@ -17,7 +17,7 @@ import {
 } from "../../../protocol/src/phone-gateway-wire"
 import { createBoardStreamByteConsumer } from "../boards/board-stream"
 import { createChatStreamConsumer } from "../chat/chat-stream"
-import type { SessionPort } from "../shell/device-credential"
+import type { SessionOpening, SessionPort } from "../shell/device-credential"
 import type { FetchLike } from "../shell/pairing"
 import type {
   TendChatPort,
@@ -255,11 +255,17 @@ export const createPageTendClient = (
       void renew()
     }, wait)
   }
+  const openSession = async (port: SessionPort, attempt: number): Promise<SessionOpening> => {
+    const opening = await port.open(sessionAbort.signal)
+    if (opening.kind !== "busy" || attempt === BUSY_RETRY_MS.length) return opening
+    await waitBusyPass(attempt, undefined)
+    if (stopped) return opening
+    return openSession(port, attempt + 1)
+  }
   const renew = (): Promise<boolean> => {
     if (session === undefined || outdated || unpaired || stopped) return Promise.resolve(false)
     if (renewing !== undefined) return renewing
-    renewing = session
-      .open(sessionAbort.signal)
+    renewing = openSession(session, 0)
       .then((opening) => {
         if (stopped || outdated || unpaired) return false
         switch (opening.kind) {
@@ -278,6 +284,8 @@ export const createPageTendClient = (
           case "unavailable":
             return false
           case "unreachable":
+            return false
+          case "busy":
             return false
         }
       })

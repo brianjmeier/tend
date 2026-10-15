@@ -4,6 +4,8 @@ import {
   decodeLineAudience,
   decodeSessionAnswer,
   DEVICE_UNPAIRED_CODE,
+  GATEWAY_BUSY_CODE,
+  GATEWAY_BUSY_STATUS,
   isSealFingerprint,
   LINE_AUDIENCE_HEADER,
   SESSION_PROOF_OUTDATED_CODE,
@@ -205,6 +207,7 @@ export type SessionOpening =
   | { readonly kind: "unavailable" }
   | { readonly kind: "outdated" }
   | { readonly kind: "unreachable" }
+  | { readonly kind: "busy" }
 
 const refusalCodeOf = async (response: Response): Promise<unknown> => {
   try {
@@ -229,7 +232,10 @@ export const createSessionPort = (ports: {
       signal?.throwIfAborted()
       const challenge = await ports.fetch(wirePath("/v1/session/nonce"), { credentials: "include", signal })
       signal?.throwIfAborted()
-      if (!challenge.ok) return { kind: "unreachable" }
+      if (!challenge.ok) {
+        const refused = challenge.status === GATEWAY_BUSY_STATUS && await refusalCodeOf(challenge) === GATEWAY_BUSY_CODE
+        return refused ? { kind: "busy" } : { kind: "unreachable" }
+      }
       const audience = decodeLineAudience(challenge.headers.get(LINE_AUDIENCE_HEADER))
       if (audience === undefined) return { kind: "outdated" }
       const { nonce } = (await challenge.json()) as { nonce?: unknown }
@@ -255,6 +261,7 @@ export const createSessionPort = (ports: {
           : { kind: "opened", expiresAt }
       }
       const code = await refusalCodeOf(response)
+      if (response.status === GATEWAY_BUSY_STATUS && code === GATEWAY_BUSY_CODE) return { kind: "busy" }
       if (code === SESSION_PROOF_OUTDATED_CODE) return { kind: "outdated" }
       if (response.status === 401 && code === DEVICE_UNPAIRED_CODE) return { kind: "unpaired" }
       if (response.status === 403) return { kind: "refused" }
