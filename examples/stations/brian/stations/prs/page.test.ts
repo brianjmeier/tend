@@ -537,7 +537,7 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		["red CI is Needs you", { ci: "failing" }, "needsYou"],
 		["a change request is Needs you", { changesRequestedBy: ["reviewer-alpha"] }, "needsYou"],
 		["a conflict is Needs you", { hasConflicts: true }, "needsYou"],
-		["dropped from the queue is Needs you", { dequeuedReason: "CI failed in the queue" }, "needsYou"],
+		["dropped from the queue is Yours while the station asks why", { dequeuedReason: "CI failed in the queue" }, "yours"],
 		["a thread awaiting him is Needs you", { threads: [{ by: "reviewer-alpha" }] }, "needsYou"],
 		["an approval with a side note is ready to merge", { isApproved: true, threads: [{ by: "reviewer-alpha", in: "APPROVED" }] }, "ready"],
 		["waiting on a review is Yours", { requestedReviewers: ["reviewer-beta"] }, "yours"],
@@ -570,9 +570,9 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(seenPr(world(mine(3080, { isApproved: true, isQueued: true })), 3080)).toMatchObject({ headline: "in the merge queue", press: null });
 	});
 
-	test("dropped from the merge queue: not ready to arm again until it is fixed", () => {
+	test("dropped from the merge queue: not ready to arm again, and no press while the station asks why", () => {
 		const dropped = seenPr(world(mine(3394, { isApproved: true, dequeuedReason: "CI failed in the queue" })), 3394);
-		expect(dropped).toMatchObject({ plate: "needsYou", press: "Fix", headline: "dropped from the merge queue — CI failed in the queue" });
+		expect(dropped).toMatchObject({ plate: "yours", press: null, headline: "dropped from the merge queue — CI failed in the queue" });
 		expect(dropped.gates?.land).toBe("bad");
 	});
 

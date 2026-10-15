@@ -27,9 +27,11 @@ export type Report = (
   | { kind: "question"; question: string; options: QuestionOption[]; prepared: Armed }
   | { kind: "nothing"; reason: string }
   | { kind: "failed"; reason: string }
+  | Ejection
 ) & { assignmentId?: string; phase?: "initial" | "continuation" }
+export type Ejection = { kind: "ejection"; isFlaky: boolean; check: string; why: string }
 
-export type LaneName = "fix" | "review" | "self-review" | "nudge" | "rerequest" | "held-reply" | "cleanup"
+export type LaneName = "fix" | "review" | "self-review" | "verdict" | "rebase" | "requeue" | "nudge" | "rerequest" | "held-reply" | "cleanup"
 export type Memory = LaneMemory<Review, LaneName, HeldFor>
 export type Outcome = LaneOutcome<Review, LaneName, HeldFor>
 export const EMPTY_MEMORY: Memory = emptyMemory()

@@ -1,6 +1,6 @@
 
 import { CLAIM_TTL_MS } from "./facts"
-import { isAskedToFix, owesFix, owesSelfReviewFix } from "./obligations"
+import { isAskedToFix, isRebaseRefused, owesFix, owesSelfReviewFix } from "./obligations"
 import { memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt } from "./lib/lanes/memory"
 import { rule as laneRule, wait as laneWait, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
@@ -43,7 +43,7 @@ export const isMine              = rule("isMine",              "theirs",        
 export const isNotMine           = rule("isNotMine",           "yours",                 (pr, me) => !isAuthor(pr, me))
 export const isOpen              = rule("isOpen",              "draft",                 isOpenForReview)
 export const isFixable           = rule("isFixable",           "draft",                 (pr) => !pr.gh.isMerged && (!pr.gh.isDraft || pr.gh.promoteFrom !== null || isAskedToFix(pr) || owesSelfReviewFix(pr)))
-export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || owesSelfReviewFix(pr))
+export const isFixSwitchedOn     = rule("isAllowed",           "switch off",            (pr) => pr.memory.mode !== "off" || owesSelfReviewFix(pr) || isRebaseRefused(pr))
 export const isFixAllowed        = skipOnPress(isFixSwitchedOn)
 export const isDraft             = rule("isDraft",             "not a draft",           (pr) => pr.gh.isDraft && !pr.gh.isMerged)
 export const isNotMerged         = rule("isNotMerged",         "merged",                (pr) => !pr.gh.isMerged)
@@ -65,7 +65,10 @@ export const hasHeadSettled       = rule("hasHeadSettled",       "pushed just no
 export const isRereviewOwed       = rule("isRereviewOwed",       "no one to ask again",    (pr) => pr.gh.rereviewOwedBy.length > 0)
 export const isNotNudgedThisHead  = rule("isNotNudgedThisHead",  "already asked",         (pr) => !pr.gh.hasNudgedThisHead && pr.memory.acted.nudge !== pr.gh.head)
 export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not asked since held", (pr) => pr.gh.heldReplyAsks.length > 0)
-export const isParentNotOwingFix = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
+export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
+export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
+export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)
+export const isParentNotOwingFix =wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
 const NUDGE_AFTER_MS = 30 * 60_000
 

@@ -1,8 +1,8 @@
-import { differingLeaves, evaluateObligations, generationOf, obligations, traceRule, wouldOpen, type Move, type Ledger, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
+import { differingLeaves, evaluateObligations, generationOf, obligations, traceRule, wouldOpen, type Move, type Ledger, type Obligation, type ObligationEvaluation, type Owed, type Rule } from "./lib/rules-engine"
 import { doesPass } from "./lib/rules-engine/rules"
 import { asSeenBy } from "./lib/lanes/lane"
 import { presses } from "./lib/lanes/memory"
-import { fixObligations, manualReview, reviewObligations } from "./obligations"
+import { EJECTION, fixObligations, manualReview, reviewObligations, VERDICT_OF_FLAKINESS } from "./obligations"
 import { isFixable, isFixSwitchedOn } from "./rules"
 import type { Lane } from "./lanes"
 import type { LaneName, PullRequest, Switches } from "./memory"
@@ -74,10 +74,45 @@ const CLEANUP_OWED = obligations<OwedFacts>([
   { name: "sessions", when: () => true, owed: (f) => Object.values(f.pr.memory.sessions).filter((session) => session !== undefined).map((session) => ({ id: `cleanup:${session.id}`, reason: "retire merged session" })) },
 ], [], () => [])
 
+const receiptsOn = (f: OwedFacts, lane: LaneName) => {
+  const route = routeOf(f.pr.gh.number, lane)
+  return f.ledger.receipts.filter((receipt) => receipt.route === route && receipt.generation === generationOf(f.ledger, route))
+}
+const isCreditedOnce = (f: OwedFacts, lane: LaneName, id: string) => receiptsOn(f, lane).some((receipt) => receipt.id === id)
+const VERDICTS: readonly string[] = Object.values(VERDICT_OF_FLAKINESS)
+type Judged = { event: string; isFlaky: boolean }
+const judgedOf = (f: OwedFacts): Judged[] => receiptsOn(f, "verdict")
+  .filter((receipt) => receipt.id.startsWith(EJECTION) && VERDICTS.includes(receipt.scope))
+  .slice(-1)
+  .map((receipt) => ({ event: receipt.id.slice(EJECTION.length), isFlaky: receipt.scope === VERDICT_OF_FLAKINESS.true }))
+const owedOnce = (f: OwedFacts, lane: LaneName, owed: readonly Obligation[]) => owed.filter((obligation) => typeof obligation.id !== "string" || !isCreditedOnce(f, lane, obligation.id))
+const hasRebaseMovedOn = (f: OwedFacts, judged: Judged) => receiptsOn(f, "rebase").some((receipt) => receipt.id === `rebase:${judged.event}` && receipt.scope !== f.pr.gh.head)
+const isRequeueDue = (f: OwedFacts) => (judged: Judged) => judged.isFlaky || hasRebaseMovedOn(f, judged)
+
+type VerdictFacts = SelfReviewFacts & { selfReview: ObligationEvaluation }
+const isSelfReviewWaitedOn = (f: VerdictFacts) => f.selfReview.assigned.length > 0 || f.selfReview.outstanding.length > 0
+const waitedOnIds = (f: VerdictFacts) => [...fixAssignmentIds(f), ...f.selfReview.assigned.flatMap((standing) => standing.assignmentIds)]
+const VERDICT_OWED = obligations<VerdictFacts>([
+  { name: "ejected", when: () => true, owed: (f) => owedOnce(f, "verdict", (f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued]).map((ejected) => ({ id: `${EJECTION}${ejected.id}`, reason: "the merge queue ejected it" }))) },
+], [{
+  name: "fixAndSelfReviewIdle",
+  holds: (f) => !isFixWaitedOn(f) && !isSelfReviewWaitedOn(f),
+  reason: (f) => waitedOnIds(f).length === 0 ? "the verdict waits: fix or self-review owed" : `the verdict waits: fix or self-review owed (assignment ${waitedOnIds(f).join(", ")})`,
+}], waitedOnIds)
+const REBASE_OWED = obligations<OwedFacts>([
+  { name: "real", when: () => true, owed: (f) => owedOnce(f, "rebase", judgedOf(f).filter((judged) => !judged.isFlaky).map((judged) => ({ id: `rebase:${judged.event}`, reason: "a real failure: rebase it on GitHub" }))) },
+], [], () => [])
+const REQUEUE_OWED = obligations<OwedFacts>([
+  { name: "judged", when: () => true, owed: (f) => owedOnce(f, "requeue", judgedOf(f).filter(isRequeueDue(f)).map((judged) => ({ id: `requeue:${judged.event}`, reason: "back in the merge queue" }))) },
+], [], () => [])
+
 const OWED: Readonly<Record<LaneName, (f: OwedFacts) => Owed>> = {
   fix: fixObligations,
   review: (f) => reviewObligations({ ...f, cutoff: cutoffOf(f) }),
   "self-review": (f) => SELF_REVIEW_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []) }),
+  verdict: (f) => VERDICT_OWED({ ...f, fix: evaluate(f.pr, "fix", f.me, f.ledger, []), selfReview: evaluate(f.pr, "self-review", f.me, f.ledger, []) }),
+  rebase: REBASE_OWED,
+  requeue: REQUEUE_OWED,
   "held-reply": HELD_REPLY_OWED,
   nudge: NUDGE_OWED,
   rerequest: REREQUEST_OWED,
@@ -136,7 +171,7 @@ export const explainPr = (pr: PullRequest, me: string, ledger: Ledger, lanes: re
     number: pr.gh.number,
     head: pr.gh.head,
     lanes: {
-      fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"),
+      fix: evaluate("fix"), review: evaluate("review"), "self-review": evaluate("self-review"), verdict: evaluate("verdict"), rebase: evaluate("rebase"), requeue: evaluate("requeue"),
       nudge: evaluate("nudge"), rerequest: evaluate("rerequest"), "held-reply": evaluate("held-reply"), cleanup: evaluate("cleanup"),
     },
     history: { total: history.length, recent: history.slice(-100) },

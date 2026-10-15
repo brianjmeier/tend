@@ -101,7 +101,7 @@ export const ciTimingRelativeToFixWord = (ci: FixWordCi): FixWordTiming => {
   if (ci === "red-since") return "since"
   return "none"
 }
-export const fixWordTimingsOf = (state: Mine): FixWordTiming[] => [state.conflictRelativeToFixWord, ciTimingRelativeToFixWord(state.ciRelativeToFixWord), state.changeRequestRelativeToFixWord, state.threadsRelativeToFixWord, state.dequeuedRelativeToFixWord]
+export const fixWordTimingsOf = (state: Mine): FixWordTiming[] => [state.conflictRelativeToFixWord, ciTimingRelativeToFixWord(state.ciRelativeToFixWord), state.changeRequestRelativeToFixWord, state.threadsRelativeToFixWord]
 
 const isPossibleWithoutFixWordAtHead = (state: Mine) => state.baseSinceFixWord === "same" && !fixWordTimingsOf(state).includes("before")
 const hasPrePushCiChangeRequestOrDequeue = (state: Mine) => state.ciRelativeToFixWord === "red-before" || state.changeRequestRelativeToFixWord === "before" || state.dequeuedRelativeToFixWord === "before"
@@ -222,7 +222,7 @@ const IO_UNUSED = {} as Parameters<typeof Settle>[3]
 const wordOf = async (code: Code, lane: LaneName, at: { head: string; base: string }, report: Parameters<typeof Settle>[1]): Promise<Memory> => {
   const started = code.remember(emptyOf(code), { kind: "started", session: RUNNING, stamp: at.head, relayed: null }, lane)
   const gh = code.factsOf(nodeOf({ ...QUIET, head: at.head, baseRefOid: at.base, baseTip: at.base }), { me: ME, reviewBot: "coderabbitai", now: NOW })
-  const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0 }, report, { lane, session: RUNNING }, IO_UNUSED)
+  const outcome = await code.settle({ gh, memory: started, parent: null, providerWallUntil: 0 }, report, { lane, session: RUNNING, execution: { kind: "identity" } }, IO_UNUSED)
   return code.remember(started, outcome, lane)
 }
 

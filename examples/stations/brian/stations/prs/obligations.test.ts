@@ -15,29 +15,29 @@ const idsOf = (tend: Awaited<ReturnType<typeof tendOf>>) => tend.explain(n).lane
 const firstWorld = () => ({ switches: { fixing: "on" as const }, prs: [{
   number: n, author: ME, remembered: { selfReviewedAtHead: true }, head, baseHead: base, hasConflicts: true, ci: "failing" as const,
   reviewBot: "reviewedHead" as const, changeRequestsAtHead: [{ id: "review-1", by: "reviewer-alpha" }],
-  threads: thread("comment-1"), dequeuedReason: "checks failed", dequeuedEventId: "drop-1",
+  threads: thread("comment-1"),
 }] })
 
 test("one completed fix credits each native ID once; a new same-head event and moving base are fresh work", async () => {
   const tend = await tendOf(firstWorld())
   await tend.tick()
   const initial = idsOf(tend)
-  expect(initial.assigned.map((entry) => entry.id)).toEqual([`conflict:${base}`, `ci:${head}`, "change:review-1", "thread:thread-1:comment-1", "drop:drop-1"])
+  expect(initial.assigned.map((entry) => entry.id)).toEqual([`conflict:${base}`, `ci:${head}`, "change:review-1", "thread:thread-1:comment-1"])
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
   expect(idsOf(tend).satisfied.map((entry) => entry.id)).toEqual(initial.assigned.map((entry) => entry.id))
-  expect(tend.explain(n).history.total).toBe(6)
-  tend.github(n, { baseHead: newBase, changeRequestsAtHead: [{ id: "review-1", by: "reviewer-alpha" }, { id: "review-2", by: "reviewer-alpha" }], threads: thread("comment-2"), dequeuedEventId: "drop-2" })
+  expect(tend.explain(n).history.total).toBe(5)
+  tend.github(n, { baseHead: newBase, changeRequestsAtHead: [{ id: "review-1", by: "reviewer-alpha" }, { id: "review-2", by: "reviewer-alpha" }], threads: thread("comment-2") })
   await tend.tick()
-  expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual([`conflict:${newBase}`, "change:review-2", "thread:thread-1:comment-2", "drop:drop-2"])
+  expect(idsOf(tend).assigned.map((entry) => entry.id)).toEqual([`conflict:${newBase}`, "change:review-2", "thread:thread-1:comment-2"])
   expect(idsOf(tend).satisfied.map((entry) => entry.id)).toContain(`ci:${head}`)
   await tend.reports.fix("sess-1", { pr: n, verdict: "already-fixed" })
   tend.worker("sess-1", "resting")
   await tend.tick()
-  expect(tend.explain(n).history.total).toBe(10)
+  expect(tend.explain(n).history.total).toBe(8)
   await tend.tick()
-  expect(tend.explain(n).history.total).toBe(10)
+  expect(tend.explain(n).history.total).toBe(8)
 })
 
 test("a standalone PR comment on my current head is treated as possible review feedback", async () => {

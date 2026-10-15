@@ -19,6 +19,11 @@ export const heldSelfReviewOf = (pr: PullRequest): Review | null => {
 }
 export const owesSelfReviewFix = (pr: PullRequest) => heldSelfReviewOf(pr) !== null
 
+export const EJECTION = "drop:"
+export const VERDICT_OF_FLAKINESS = { true: "flaky", false: "real" } as const
+export const refusedRebaseAt = (head: string) => `refused:${head}`
+export const isRebaseRefused = (pr: PullRequest) => pr.memory.acted.rebase === refusedRebaseAt(pr.gh.head)
+
 const promotionOf = (gh: GitHubFacts) => {
   if (!gh.promoteOccurrence) throw new Error(`PR #${gh.number} has no promotion occurrence`)
   return gh.promoteOccurrence
@@ -39,7 +44,7 @@ const FIX_ROWS = [
   feedbackRow("commented-reviews", (f) => f.pr.gh.commentedReviewsAtHead, (review) => ({ id: `comment-review:${review.id}`, reason: "review comments to address" })),
   feedbackRow("standalone-comments", (f) => f.pr.gh.standaloneReviewCommentsAtHead, (comment) => ({ id: `comment:${comment.id}`, reason: "standalone PR comment may be a review" })),
   feedbackRow("threads", (f) => threadsAwaitingAuthor(f.pr.gh, f.me), (thread) => ({ id: `thread:${thread.id}:${thread.lastId}`, reason: "thread awaits author" })),
-  fixRow("drop", (f) => f.pr.gh.dequeued === null ? [] : [f.pr.gh.dequeued], (drop) => ({ id: `drop:${drop.id}`, reason: "removed from merge queue" })),
+  fixRow("rebase-refused", (f) => isRebaseRefused(f.pr) ? [f.pr.gh] : [], (gh) => ({ id: `rebase-refused:${gh.head}`, reason: "GitHub could not rebase it" })),
   fixRow("self-review", (f) => [heldSelfReviewOf(f.pr)].filter((review) => review !== null), (review) => ({ id: `${SELF_REVIEW_FIX}${review.head}`, reason: "self-review findings" })),
   fixRow("asked", (f) => isAskedToFix(f.pr) ? [f.pr.memory] : [], () => ({ id: minted("manual-fix:"), reason: "you asked for a fix" })),
 ] as const satisfies readonly ObligationRow<Facts>[]

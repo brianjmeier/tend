@@ -1,6 +1,6 @@
 
 import type { HeldFor } from "../lib/landing-judgment";
-import type { Items } from "../lib/item-shapes";
+import type { FileAndSpec, Items } from "../lib/item-shapes";
 import type { QuestionOption } from "../memory";
 
 import type { Plate } from "../view-presentation";
@@ -168,6 +168,7 @@ export type Happened =
 	| { kind: "reviewRequested"; pr: number; reviewers: string[] }
 	| { kind: "setDraft"; pr: number; draft: boolean }
 	| { kind: "autoMerge"; pr: number; on: boolean }
+	| { kind: "ticketFiled"; id: string; input: FileAndSpec }
 	| { kind: "closed"; pr: number }
 	| { kind: "rebased"; pr: number }
 	| { kind: "squashed"; pr: number; branch: string; base: string; title: string };

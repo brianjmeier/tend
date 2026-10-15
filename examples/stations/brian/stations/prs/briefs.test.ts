@@ -3,19 +3,18 @@ import { describe, expect, test } from "bun:test";
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape";
 import { reportInput, reportOf } from "./report";
-import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief } from "./briefs";
+import { CLOSER_REVIEW, fixBrief, HELD_EXPLANATION, reviewBrief, rereviewBrief, reviewForAuthor, selfReviewBrief, verdictBrief } from "./briefs";
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { saidOf, type Speaker } from "./lib/lanes/lane";
 import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review } from "./memory";
 import { factsOf } from "./testing/board";
-import { FLAKY_TICKETS } from "./testing/tend";
 import { DEV, ME, type Pull } from "./testing/world";
 
 const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0 });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;
-const FILLED: Record<Field, unknown> = { assignmentId: "assignment-12", phase: "initial", head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r" };
+const FILLED: Record<Field, unknown> = { assignmentId: "assignment-12", phase: "initial", head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", isFlaky: true, check: "c" };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
 	try { reportOf({ kind, ...FILLED, [field]: undefined } as Parameters<typeof reportOf>[0], "review"); return false; }
@@ -25,10 +24,10 @@ const lineFor = (brief: string, kind: Kind): string => brief.split("\n").find((l
 
 describe("the fix brief", () => {
 	test("names the PR and what is wrong with it, then the judgment, then what landing and holding is for a fix: push, or commit and file ready with the prepared commit until a person presses Push", () => {
-		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV, FLAKY_TICKETS);
+		const brief = fixBrief(pull({ number: 3260, author: ME, ci: "failing", hasConflicts: true, baseHead: "a9177708e".padEnd(40, "0") }), DEV);
 		expect(brief).toContain("Fix PR #3260 (brian/the-3260 → main)");
 		expect(brief).toContain("GitHub reports CONFLICTING against main @ a917770: `git fetch origin main` and rebase onto FETCH_HEAD — this clone is --single-branch, so `origin/main` is not a real ref here; resolve conflicts.");
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("CONFLICTING");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("CONFLICTING");
 		expect(brief).toContain("CI is failing; make it green.");
 		expect(brief).toContain(LANDING_JUDGMENT);
 		expect(brief.indexOf("CI is failing")).toBeLessThan(brief.indexOf(LANDING_JUDGMENT));
@@ -42,15 +41,15 @@ describe("the fix brief", () => {
 	});
 
 	test("the person's own words are not the station's brief; words the station phrased ride at the end as its own, never under his login", () => {
-		expect(fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV, FLAKY_TICKETS)).not.toContain("keep the migration in one commit");
-		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV, FLAKY_TICKETS).endsWith("\nRebase #3260 onto origin/main")).toBe(true);
-		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV, FLAKY_TICKETS)).not.toContain("@brian says");
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("says:");
+		expect(fixBrief(pull({ number: 3260, author: ME }, "keep the migration in one commit"), DEV)).not.toContain("keep the migration in one commit");
+		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV).endsWith("\nRebase #3260 onto origin/main")).toBe(true);
+		expect(fixBrief(pull({ number: 3260, author: ME }, "Rebase #3260 onto origin/main", { by: "station" }), DEV)).not.toContain("@brian says");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("says:");
 	});
 
 	test("words an agent left ride at the end under the agent's callsign, never under his login", () => {
 		const agent: Speaker = { by: "agent", callsign: "amber-otter" };
-		const fix = fixBrief(pull({ number: 3260, author: ME }, "look at the flake", agent), DEV, FLAKY_TICKETS);
+		const fix = fixBrief(pull({ number: 3260, author: ME }, "look at the flake", agent), DEV);
 		expect(fix.endsWith("\namber-otter says: look at the flake")).toBe(true);
 		expect(fix).not.toContain("@brian says");
 		expect(reviewBrief(pull({ number: 7, requestedReviewers: [ME] }, "look at the flake", agent), DEV).endsWith("\namber-otter says: look at the flake")).toBe(true);
@@ -59,9 +58,9 @@ describe("the fix brief", () => {
 
 	test("a review that only commented is named with who left it, as changes to address", () => {
 		const head = "3260".padEnd(40, "0");
-		const brief = fixBrief(pull({ number: 3260, author: ME, head, recordedReviews: [{ id: "c1", head, by: "reviewer-alpha", state: "COMMENTED", body: "What about retries?" }] }), DEV, FLAKY_TICKETS);
+		const brief = fixBrief(pull({ number: 3260, author: ME, head, recordedReviews: [{ id: "c1", head, by: "reviewer-alpha", state: "COMMENTED", body: "What about retries?" }] }), DEV);
 		expect(brief).toContain("- @reviewer-alpha reviewed without approving or requesting changes; treat their comments as requested changes and address them.");
-		expect(fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS)).not.toContain("without approving");
+		expect(fixBrief(pull({ number: 3260, author: ME }), DEV)).not.toContain("without approving");
 	});
 });
 
@@ -141,13 +140,14 @@ test("self-review commits before one Claude Code simplification pass and tells t
 });
 
 describe("the brief spells the report action's exact shape", () => {
-	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS);
+	const fix = fixBrief(pull({ number: 3260, author: ME }), DEV);
 	const review = reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV);
+	const verdict = verdictBrief(pull({ number: 3813, author: ME }), { id: "drop-1", reason: "failed_checks", at: "2026-09-11T11:00:00Z" });
 
-	test("every kind the action accepts is spelled by the fix brief or the review brief, on a line naming every field the decoder refuses it without", () => {
+	test("every kind the action accepts is spelled by the fix, review or verdict brief, on a line naming every field the decoder refuses it without", () => {
 		const kinds = reportInput.kind.enum as readonly Kind[];
 		for (const kind of kinds) {
-			const line = [fix, review].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
+			const line = [fix, review, verdict].map((brief) => lineFor(brief, kind)).find((found) => found.length > 0) ?? `kind \`${kind}\` is spelled by no brief`;
 			expect(line).toStartWith(`- kind \`${kind}\``);
 			for (const field of requiredOf(kind)) expect(line).toContain(`\`${field}\``);
 		}
@@ -201,15 +201,15 @@ describe("a hold or a question is drawn before it is filed", () => {
 
 	test("every lane that can hold tells its worker to draw why on its own conversation's board `pr` — and a self-review, which never holds, and a stack rebase, which only pushes, do not", () => {
 		const briefs = [
-			fixBrief(pull({ number: 3260, author: ME }), DEV, FLAKY_TICKETS),
-			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV, FLAKY_TICKETS),
+			fixBrief(pull({ number: 3260, author: ME }), DEV),
+			fixBrief(pull({ number: 3260, author: ME, isAdr: true }), DEV),
 			reviewBrief(pull({ number: 7, requestedReviewers: [ME] }), DEV),
 			rereviewBrief(pull({ number: 7, requestedReviewers: [ME], head: "b".repeat(40) }), draft, false),
 		];
 		for (const brief of briefs) expect(brief).toContain(HELD_EXPLANATION);
 		expect(selfReviewBrief(pull({ number: 7, author: ME }), DEV, null)).not.toContain(HELD_EXPLANATION);
 		const stackRebase = { ...pull({ number: 3260, author: ME }), gh: { ...pull({ number: 3260, author: ME }).gh, promoteFrom: 3259 } };
-		expect(fixBrief(stackRebase, DEV, FLAKY_TICKETS)).not.toContain(HELD_EXPLANATION);
+		expect(fixBrief(stackRebase, DEV)).not.toContain(HELD_EXPLANATION);
 	});
 
 	test("the drawing is four sections, each one stored group under its named id with its caption, in native shapes, stamped with the head it explains, beside the live checks widget it leaves alone", () => {
@@ -279,6 +279,6 @@ describe("a closer review", () => {
 describe("no brief names a person", () => {
 	test("a fixer and a reviewer read 'a person' or the settings' login, never a name written into the brief", () => {
 		const pr = pull({ number: 7, requestedReviewers: [ME] }, "yes, on");
-		for (const brief of [fixBrief(pr, DEV, FLAKY_TICKETS), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV, null), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" }, false)]) expect(brief).not.toMatch(/Brian/);
+		for (const brief of [fixBrief(pr, DEV), reviewBrief(pr, DEV), selfReviewBrief(pr, DEV, null), rereviewBrief(pr, { kind: "reviewed", head: "a".repeat(40), summary: "", verdict: "REQUEST_CHANGES", findings: [], land: false, heldFor: ["first-time"], why: "why" }, false)]) expect(brief).not.toMatch(/Brian/);
 	});
 });

@@ -16,7 +16,7 @@ import type { PrsDraw } from "./view"
 import { EMPTY_MEMORY, HELD_SECTION, PR_BOARD } from "./memory"
 import { emptyLedger } from "./lib/rules-engine"
 import { factsOf, page, stacks } from "./testing/board"
-import { FLAKY_TICKETS, nodeOf, tendOf } from "./testing/tend"
+import { nodeOf, tendOf } from "./testing/tend"
 import { fixBrief } from "./briefs"
 import type { PrExplanation } from "./store"
 import { DEV, headOf, ME, NOW, type World } from "./testing/world"
@@ -56,7 +56,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const draftCalls: boolean[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS,
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -89,7 +89,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const started: number[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS,
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -114,7 +114,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
-    backlog: async () => NO_ITEMS,
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
@@ -310,7 +310,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
-    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0 }, settings.me, FLAKY_TICKETS)
+    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0 }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {
     await rm(scratch, { recursive: true, force: true })

@@ -2672,37 +2672,87 @@ describe("a question's option armed with a press runs in the station when picked
 });
 
 describe("a PR of mine the merge queue ejected", () => {
-	const ejected = (reason: string) => mine(3813, { ci: "green", isApproved: true, dequeuedReason: reason });
-
-	test("for failed checks while its own checks are green, a fixer starts on the queue's failures: rebase, flaky or real from evidence, a flaky test ticketed with a frontline Worker, and back in the queue at once", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("failed_checks")] });
+	const ejected = (over: Partial<WorldPull> = {}) => reviewed(mine(3813, { ci: "green", isApproved: true, dequeuedReason: "failed_checks", ...over }));
+	const ticketsFiled = (tend: Tend) => tend.happened.filter((event) => event.kind === "ticketFiled");
+	const merges = (tend: Tend) => tend.happened.filter((event) => event.kind === "autoMerge");
+	const rebases = (tend: Tend) => tend.happened.filter((event) => event.kind === "rebased");
+	const pushes = (tend: Tend) => tend.happened.filter((event) => event.kind === "gitPushed");
+	const isVerdictAsked = (event: Happened) => (event.kind === "started" && event.goal.includes("The merge queue ejected")) || (event.kind === "spoken" && event.words.includes("The merge queue ejected"));
+	const judged = async (isFlaky: boolean, over: Partial<WorldPull> = {}) => {
+		const tend = await standing({ prs: [ejected(over)] });
 		await tend.tick();
-		const [fixer] = started(tend);
-		expect(fixer).toMatchObject({ pr: 3813 });
-		expect(fixer!.goal).toContain("The merge queue ejected this PR");
-		expect(fixer!.goal).toContain("gh-readonly-queue/main/pr-3813-");
-		expect(fixer!.goal).toContain("`actions.backlog.collaborate`");
-		expect(fixer!.goal).toContain("Backlog will spec it, delegate a Worker if green, and route its PR back here");
-		expect(fixer!.goal).toContain("gh pr merge 3813 --auto");
-		expect(fixer!.goal).toContain("does not wait for its ticket's Worker");
+		await tend.reports.ejection("sess-1", { pr: 3813, isFlaky, check: "e2e / checkout.spec.ts", why: isFlaky ? "it passed on rerun and fails on main too" : "the failing test covers this PR's change" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		return tend;
+	};
+
+	test("a worker is asked only whether the queue's failure is flaky, Fixing off: it reads the merge group's runs and never pushes, rebases, files or re-queues", async () => {
+		const tend = await standing({ prs: [ejected()] });
+		await tend.tick();
+		const [verdict] = started(tend);
+		expect(verdict).toMatchObject({ pr: 3813 });
+		expect(verdict!.goal).toContain("The merge queue ejected PR #3813");
+		expect(verdict!.goal).toContain("gh-readonly-queue/main/pr-3813-");
+		expect(verdict!.goal).toContain("kind `ejection`");
+		for (const deed of ["--force-with-lease", "gh pr merge", "actions.backlog.collaborate", "Fix PR #3813"]) expect(verdict!.goal).not.toContain(deed);
+		expect(row(tend, 3813)).toMatchObject({ plate: "working", headline: "asking whether the queue's failure is flaky", press: "Stop" });
 	});
 
-	test("a person taking it out of the queue themselves owes no fix", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [reviewed(ejected("manual"))] });
+	test("flaky: the station files the flake through Backlog into the flaky-tickets team and project, to start once specced, and puts the PR back in the queue at once; nothing is pushed or rebased", async () => {
+		const tend = await judged(true);
+		expect(ticketsFiled(tend)).toEqual([{ kind: "ticketFiled", id: expect.stringContaining("3813"), input: {
+			title: "Flaky: e2e / checkout.spec.ts", notes: expect.stringContaining("it passed on rerun and fails on main too"), repository: "monorepo",
+			team: FLAKY_TICKETS.team, project: FLAKY_TICKETS.project, startWhenSpecced: true,
+		} }]);
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(rebases(tend)).toEqual([]);
+		expect(pushes(tend)).toEqual([]);
+		await tend.tick();
+		expect(ticketsFiled(tend)).toHaveLength(1);
+		expect(merges(tend)).toHaveLength(1);
+	});
+
+	test("not flaky: GitHub rebases the branch, nothing is pushed and the approval stands; it goes back in the queue once CI is green at the rebased head", async () => {
+		const tend = await judged(false);
+		expect(rebases(tend)).toEqual([{ kind: "rebased", pr: 3813 }]);
+		expect(pushes(tend)).toEqual([]);
+		expect(ticketsFiled(tend)).toEqual([]);
+		tend.github(3813, { ci: "running" });
+		await tend.tick();
+		await tend.tick();
+		expect(merges(tend)).toEqual([]);
+		expect(row(tend, 3813).gates?.review).toBe("ok");
+		tend.github(3813, { ci: "green" });
+		await tend.tick();
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		await tend.tick();
+		expect(merges(tend)).toHaveLength(1);
+		expect(rebases(tend)).toHaveLength(1);
+	});
+
+	test("not flaky, and GitHub cannot rebase for conflicts: a fixer is told to rebase it, Fixing off", async () => {
+		const tend = await judged(false, { conflictsOnRebase: true });
+		await tend.tick();
+		const told = [...started(tend).map((event) => event.goal), ...spoken(tend).map((event) => event.words)].join("\n");
+		expect(told).toContain("GitHub could not, because it conflicts");
+		expect(rebases(tend)).toEqual([]);
+		expect(pushes(tend)).toEqual([]);
+	});
+
+	test("the verdict is asked once per ejection at a head: not again on later ticks, nor after the head moves", async () => {
+		const tend = await judged(false);
+		tend.github(3813, { ci: "green" });
+		await tend.tick();
+		await tend.tick();
+		expect(tend.happened.filter(isVerdictAsked)).toHaveLength(1);
+	});
+
+	test("a person taking it out of the queue themselves owes nothing", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected({ dequeuedReason: "manual" })] });
 		await tend.tick();
 		expect(started(tend)).toEqual([]);
 		expect(row(tend, 3813).headline).not.toContain("dropped from the merge queue");
-	});
-
-	test("one ejection starts one fixer: a fixer that finds nothing to do is not started again for it", async () => {
-		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected("failed_checks")] });
-		await tend.tick();
-		await tend.reports.fix("sess-1", { pr: 3813, verdict: "already-fixed", summary: "the queue's failure was a runner outage, nothing to fix" });
-		tend.worker("sess-1", "resting");
-		await tend.tick();
-		await tend.tick();
-		expect(started(tend).filter((start) => start.goal.startsWith("Fix PR #3813"))).toHaveLength(1);
-		expect(spoken(tend).filter((said) => said.words.startsWith("Fix PR #3813"))).toEqual([]);
 	});
 });
 

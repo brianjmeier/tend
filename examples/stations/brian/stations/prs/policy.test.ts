@@ -28,13 +28,13 @@ test("a second stack promotion on the same head has a new occurrence identity", 
   expect(standingOf(later, "fix", "brian", done, []).outstanding.map((entry) => entry.id)).toEqual(["promotion:3671@head-B"])
 })
 
-test("fix identities distinguish a moving base tip, native review/thread/drop events, and CI reruns on one head", () => {
+test("fix identities distinguish a moving base tip, native review/thread events, and CI reruns on one head; a queue drop is the verdict's, not the fix's", () => {
   const original: WorldPull = { number: 3662, author: ME, hasConflicts: true, ci: "failing", changesRequestedBy: ["reviewer-alpha"], threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }], dequeuedReason: "checks failed", dequeuedEventId: "drop-1" }
   const ledger = completed(original, "fix")
   expect(standingOf(subject(original), "fix", "brian", ledger, []).outstanding).toEqual([])
   const later: WorldPull = { ...original, baseHead: "d".repeat(40), threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2" }], dequeuedEventId: "drop-2" }
   expect(standingOf(subject(later), "fix", "brian", ledger, []).outstanding.map((item) => item.id)).toEqual([
-    `conflict:${"d".repeat(40)}`, "thread:thread-1:comment-2", "drop:drop-2",
+    `conflict:${"d".repeat(40)}`, "thread:thread-1:comment-2",
   ])
   expect(standingOf(subject({ ...original, ci: "failing" }), "fix", "brian", ledger, []).outstanding).toEqual([])
 })
@@ -118,7 +118,7 @@ test("an explanation can clear a question with Press Fix without writing the PR 
     moves, diff: { clearedChecks: ["hasNoOpenQuestion", "isAllowed"], newBlockers: [], newlyOwed: [], noLongerOwed: [], newlyAssigned: [], newlySatisfied: [] },
   })))
   expect(explanation.lanes.fix.checks.find((check) => check.name === "isAllowed")).toMatchObject({
-    passed: false, reads: [{ path: "memory.kept", kind: "value", value: null }, { path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
+    passed: false, reads: [{ path: "gh.head", kind: "value", value: subject({ number: 3670 }).gh.head }, { path: "memory.acted.rebase", kind: "absent" }, { path: "memory.kept", kind: "value", value: null }, { path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],
   })
   expect(explanation.lanes.review.checks.find((check) => check.name === "isAllowed")).toMatchObject({
     passed: false, reads: [{ path: "memory.mode", kind: "value", value: "off" }, { path: "memory.pressed", kind: "value", value: false }],

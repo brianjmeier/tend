@@ -139,7 +139,7 @@ describe("fidelity: what the lanes read that the model holds still", () => {
 
   test("the fix and self-review lanes pin the input, read time, author, head and a failure waking cannot fix", async () => {
     const model = await mineModel(TODAY)
-    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["gh.head", "memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.isApproved", "gh.standaloneReviewCommentsAtHead", "input"], isParentNotOwingFix: ["input"], isAllowed: ["gh.head"] })
+    expect(pinnedOf(model, laneNamed(TODAY, "fix"), 997)).toEqual({ ...ONE_SIDE, isMine: ["gh.author", "input"], isFixable: ["gh.head", "memory.asked"], doesOweFix: ["gh.commentedReviewsAtHead", "gh.head", "gh.isApproved", "gh.standaloneReviewCommentsAtHead", "input", "memory.acted.rebase", "memory.asked"], isParentNotOwingFix: ["input"], isAllowed: ["gh.head", "memory.acted.rebase"] })
     expect(pinnedOf(model, laneNamed(TODAY, "self-review"), 997)).toEqual({ ...ONE_SIDE, isProviderUp: ["providerWallUntil", "readAt"], isMine: ["gh.author", "input"], hasNoHeldFix: ["gh.head"], hasNoDraftAtHead: ["gh.head"] })
   }, 30_000)
 

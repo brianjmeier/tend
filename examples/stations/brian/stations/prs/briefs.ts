@@ -1,7 +1,7 @@
 
 import { CONSEQUENCE_CHARS, LABEL_CHARS, QUESTION_CHARS } from "./ask-shape"
 import { commentedBy, isStacked, short, threadsAwaitingAuthor, type Dequeued } from "./facts"
-import { heldSelfReviewOf } from "./obligations"
+import { heldSelfReviewOf, isRebaseRefused } from "./obligations"
 import { HELD_FOR_NAMES, LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { othersWords, type Said } from "./lib/lanes/lane"
 import { HELD_SECTION, PR_BOARD, type PullRequest, type QuestionOption, type Report, type Review } from "./memory"
@@ -83,17 +83,21 @@ const PROMOTED: Readonly<Record<string, { readonly what: string; readonly after:
 
 export type FlakyTickets = { team: string; project: string }
 
-const ejectedBrief = (pr: PullRequest, ejected: Dequeued, flaky: FlakyTickets) => lines([
-  `- The merge queue ejected this PR at ${ejected.at} (${ejected.reason}). The PR's own checks can be green: what failed ran on the merge group, not on this branch.`,
-  `  1. ${rebaseOnto(pr)}, and push with \`--force-with-lease\`.`,
-  `  2. Find the merge group's failed runs: \`gh run list --event merge_group --limit 50 --json databaseId,headBranch,conclusion,workflowName,url,createdAt\`, keep the ones whose \`headBranch\` starts \`gh-readonly-queue/${pr.gh.baseRef}/pr-${pr.gh.number}-\`, and read each failure with \`gh run view <id> --log-failed\`.`,
-  "  3. Decide for each failure, from evidence, whether it is flaky or real, and name the evidence in your report's `why`: does it reproduce locally at the rebased head; does it pass when rerun; does the failing test touch code this PR changes; is it failing or flaking on the base branch too (`gh run list --branch " + pr.gh.baseRef + " --workflow <name>`).",
-  "  4. Real: fix it as any other fix, under the landing judgment below.",
-  `  5. Flaky: create the follow-up through Backlog — \`actions.backlog.collaborate\` with a title, body and notes naming the test, run links, failure output and how often you saw it fail. Leave \`startWhenSpecced\` true unless you found a reason a person must read it first; Backlog will spec it, delegate a Worker if green, and route its PR back here. Name the ticket in your report.`,
-  `  6. Either way, put the PR back in the queue once your push is up: \`gh pr merge ${pr.gh.number} --auto\`. A flaky failure does not wait for its ticket's Worker.`,
+export const verdictBrief = (pr: PullRequest, ejected: Dequeued) => lines([
+  `The merge queue ejected PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at ${ejected.at} (${ejected.reason}), at head ${short(pr.gh.head)}. The PR's own checks can be green: what failed ran on the merge group, not on this branch.`,
+  "Answer one question: is the queue's failure flaky, or real? The station does everything that follows from your answer; you change nothing.",
+  `1. Find the merge group's failed runs: \`gh run list --event merge_group --limit 50 --json databaseId,headBranch,conclusion,workflowName,url,createdAt\`, keep the ones whose \`headBranch\` starts \`gh-readonly-queue/${pr.gh.baseRef}/pr-${pr.gh.number}-\`, and read each failure with \`gh run view <id> --log-failed\`.`,
+  `2. Decide from evidence: does it pass when rerun; does the failing test touch code this PR changes; is it failing or flaking on ${pr.gh.baseRef} too (\`gh run list --branch ${pr.gh.baseRef} --workflow <name>\`); is it infrastructure, a timeout or a runner outage.`,
+  "Do not commit, rebase or push, do not file tickets, and do not touch the merge queue or auto merge.",
+  FILE_THE_REPORT,
+  "- kind `ejection` with `isFlaky` (true for a flaky test or flaky infrastructure, false for a real failure), `check` (the failing check, and the test in it where one failed) and `why` (one sentence naming the evidence, with the run's link);",
+  "- kind `failed` with `reason` when you could not read the runs.",
 ])
 
-export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets) => {
+export const REBASE_REFUSED = "GitHub could not, because it conflicts"
+const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: ${REBASE_REFUSED}. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
+
+export const fixBrief = (pr: PullRequest, me: string) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length
   const review = heldSelfReviewOf(pr)
   const promoted = PROMOTED[String(pr.gh.isDraft)]
@@ -102,7 +106,7 @@ export const fixBrief = (pr: PullRequest, me: string, flaky: FlakyTickets) => {
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
-    pr.gh.dequeued !== null && ejectedBrief(pr, pr.gh.dequeued, flaky),
+    isRebaseRefused(pr) && rebaseRefusedLine(pr),
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,
     pr.gh.commentedReviewsAtHead.length > 0 && `- ${commentedBy(pr.gh).map((login) => `@${login}`).join(", ")} reviewed without approving or requesting changes; treat their comments as requested changes and address them.`,

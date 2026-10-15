@@ -9,7 +9,7 @@ import { HELD_SECTION, OPTION_PRESSES, type LaneName, type OptionPress, type Arm
 import type { Store } from "./store";
 
 export const reportInput = {
-	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed"], description: `pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
+	kind: { type: "string", enum: ["pushed", "ready", "reviewed", "question", "nothing", "failed", "ejection"], description: `ejection (why the merge queue ejected the PR: isFlaky, check, why), pushed (the fix is pushed; head, summary, why), ready (the fix is committed and held for a person's eyes, not pushed; summary, why, heldFor), reviewed (a verdict with findings; land says whether it is posted as filed or held as a draft, why says why, heldFor names what held it), question (only a person can decide; the line is one glance at the decision and the depth is the board's \`${HELD_SECTION.ask}\` section you drew; options offers up to 3 choices, each saying its words to you or running one of Tend's presses), nothing (nothing to do at this head), failed.` },
 	assignmentId: { type: "string", optional: true, description: "The assignment ID given in your brief. Required for work started after migration; keep the same ID when filing pushed after ready." },
 	phase: { type: "string", enum: ["initial", "continuation"], optional: true, description: "Use continuation when reporting again after a person pressed Push or when revising a held review at the same head; keep the original assignment ID." },
 	head: { type: "string", optional: true, description: "The full 40-hex SHA you pushed, prepared or reviewed. Required for pushed, ready (the local commit you prepared and did not push) and reviewed; on a question, the commit or review a `push`, `approve` or `request-changes` option acts on." },
@@ -36,6 +36,8 @@ export const reportInput = {
 		description: `Question only, up to 3: the choices a person can pick with one click, each a \`label\` of at most ${LABEL_CHARS} characters, a \`consequence\` of at most ${CONSEQUENCE_CHARS} characters on what picking it does, and its \`press\`.`,
 	},
 	reason: { type: "string", optional: true, description: "Required for nothing and failed." },
+	isFlaky: { type: "boolean", optional: true, description: "Ejection only, required: true when the merge queue's failure is a flaky test or flaky infrastructure, false when the failure is real." },
+	check: { type: "string", optional: true, description: "Ejection only, required: the failing check, and the test in it where one failed." },
 } as const;
 
 export class ReportRefused extends Error {
@@ -122,11 +124,15 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 		}
 		case "nothing": return { ...identity, kind: "nothing", reason: input.reason ?? "" };
 		case "failed": return { ...identity, kind: "failed", reason: input.reason ?? "" };
+		case "ejection": return { ...identity, kind: "ejection", isFlaky: requiredFlag(input.isFlaky, "isFlaky"), check: required(input.check, "check"), why: required(input.why, "why") };
 	}
 };
 
+const ONLY_FROM: Partial<Record<Report["kind"], LaneName>> = { pushed: "fix", ready: "fix", ejection: "verdict" };
+
 export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report): string | null => {
-	if (report.kind === "pushed" || report.kind === "ready") return lane === "fix" ? null : `cannot file ${report.kind} from the ${lane} assignment`;
+	const only = ONLY_FROM[report.kind];
+	if (only !== undefined) return lane === only ? null : `cannot file ${report.kind} from the ${lane} assignment`;
 	if (report.kind !== "reviewed") return null;
 	if (lane !== "review" && lane !== "self-review") return `cannot file reviewed from the ${lane} assignment`;
 	if (lane === "review" && report.land && pr.memory.draft !== null) {

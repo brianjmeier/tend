@@ -1,7 +1,7 @@
 
 import type { Prepared } from "./push"
 import type { Squashed, SquashTarget } from "./squash"
-import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief } from "./briefs"
+import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBrief } from "./briefs"
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
@@ -9,11 +9,12 @@ import type { Settings } from "./lib/prs-settings"
 import { fresh, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import { failedWhyOf } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
-import { openSelfReviewOf } from "./obligations"
+import { EJECTION, openSelfReviewOf, refusedRebaseAt, VERDICT_OF_FLAKINESS } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
-import type { Armed, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
-import { hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
+import type { Armed, Ejection, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
+import type { FileAndSpec } from "./lib/item-shapes"
+import { isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
 
@@ -21,6 +22,8 @@ export type Io = LaneIo<Report> & {
   settings: Settings
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
+  /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
+  tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void> }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
@@ -221,7 +224,44 @@ export const fixLane: Lane = {
   switch: "fixing",
   needsWorker: true,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
-  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me, io.settings.flakyTickets), pr.memory.instruction, handoff, execution),
+  work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), pr.memory.instruction, handoff, execution),
+}
+
+const ejectedOf = (pr: PullRequest) => {
+  if (pr.gh.dequeued === null) throw new Error(`PR #${pr.gh.number} is not ejected from the merge queue`)
+  return pr.gh.dequeued
+}
+
+export const verdictLane: Lane = {
+  name: "verdict",
+  switch: "fixing",
+  needsWorker: true,
+  rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isEjected, isNotGivenUp],
+  work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, verdictBrief(pr, ejectedOf(pr)), null, handoff, execution),
+}
+
+const STAMP_OF_REBASE: Readonly<Record<Rebased["kind"], (head: Head) => string>> = { rebased: (head) => head, conflict: refusedRebaseAt }
+
+export const rebaseLane: Lane = {
+  name: "rebase",
+  switch: null,
+  needsWorker: false,
+  rules: [isCaughtUp, isMine, isNotMerged, ...idle],
+  work: async (pr, io) => {
+    const rebased = await io.github.updateBranch(pr.gh.number)
+    return { kind: "acted", stamp: STAMP_OF_REBASE[rebased.kind](pr.gh.head) }
+  },
+}
+
+export const requeueLane: Lane = {
+  name: "requeue",
+  switch: null,
+  needsWorker: false,
+  rules: [isCaughtUp, isMine, isNotMerged, isNotOnItsWay, isCiGreenToQueue],
+  work: async (pr, io) => {
+    await io.github.autoMerge(pr.gh.number, true)
+    return { kind: "acted", stamp: pr.gh.head }
+  },
 }
 
 export const reviewLane: Lane = {
@@ -290,7 +330,7 @@ export const rerequestLane: Lane = {
   },
 }
 
-export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
+export const lanes: Lane[] = [fixLane, reviewLane, selfReviewLane, verdictLane, rebaseLane, requeueLane, nudgeLane, rerequestLane, heldReplyLane, cleanupLane]
 
 const NOT_REVIEWED_HEAD = ""
 const landingOf = (report: Review) => ({ land: report.land, why: report.why, verdict: report.verdict, heldFor: report.heldFor })
@@ -317,7 +357,7 @@ const settleReview = async (route: ReviewRoute, pr: PullRequest, judged: Review,
 const preparedReviewOf = (prepared: Armed, question: string): Review | null =>
   prepared.kind === "review" ? { kind: "reviewed", head: prepared.head, summary: prepared.summary, verdict: prepared.verdict, findings: prepared.findings, land: false, heldFor: ["question-open"], why: question } : null
 
-export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName>, io: Io): Promise<Outcome> => {
+export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
   const session = { ...filed.session, running: false }
   const keepDraft = pr.memory.draft !== null
   switch (report.kind) {
@@ -327,7 +367,37 @@ export const settle = async (pr: PullRequest, report: Report, filed: Filed<LaneN
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report))
+    case "ejection": return settleEjection(pr, report, session, filed, io)
   }
+}
+
+const ejectionEventOf = (filed: Filed<LaneName> & { execution: Execution }): string => {
+  const ejection = filed.execution.kind === "assignment" ? filed.execution.assignment.ids.find((id) => id.startsWith(EJECTION)) : undefined
+  if (ejection === undefined) throw new Error("An ejection verdict needs the ejection it was asked about")
+  return ejection.slice(EJECTION.length)
+}
+
+const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Settings): FileAndSpec => ({
+  title: `Flaky: ${report.check}`,
+  notes: lines([
+    `The merge queue ejected ${pr.gh.url} at head ${short(pr.gh.head)} on \`${report.check}\`, and the PRs station's verdict is that it is flaky: ${report.why}`,
+    "Make the test, or the infrastructure under it, reliable. The PR went back in the merge queue without waiting for this.",
+  ]),
+  repository: settings.workspaceRepo,
+  team: settings.flakyTickets.team,
+  project: settings.flakyTickets.project,
+  startWhenSpecced: true,
+})
+
+const fileFlake = async (pr: PullRequest, report: Ejection, event: string, io: Io): Promise<void> => {
+  try { await io.tickets.fileAndSpec(`prs-flake-${pr.gh.number}-${event}`, flakeTicketOf(pr, report, io.settings)) }
+  catch (error) { throw notApplied(error) }
+}
+
+const settleEjection = async (pr: PullRequest, report: Ejection, session: Session, filed: Filed<LaneName> & { execution: Execution }, io: Io): Promise<Outcome> => {
+  const event = ejectionEventOf(filed)
+  if (report.isFlaky) await fileFlake(pr, report, event, io)
+  return { kind: "handled", session, stamp: VERDICT_OF_FLAKINESS[`${report.isFlaky}`], by: "verdict" }
 }
 
 const depthOf = (pr: PullRequest): number => (pr.parent === null ? 0 : 1 + depthOf(pr.parent))

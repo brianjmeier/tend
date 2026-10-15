@@ -179,6 +179,7 @@ const gaveUpOnMineRefused: Holds   = (pr, me) => gaveUpOnMine(pr, me) && refusal
 const gaveUpOnTheirsRefused: Holds = (pr, me) => gaveUpOnTheirs(pr, me) && refusalsOf(reviewLane, pr, me).length > 0
 const isLeftToYou: Holds    = (pr, me) => isAuthor(pr, me) && isFixOwed(pr, me) && !pr.memory.pressed && pr.memory.mode === "off" && heldSelfReviewOf(pr) === null
 const isSelfReviewing: Holds = (pr) => isRunning(pr.memory.sessions["self-review"])
+const isJudgingEjection: Holds = (pr) => isRunning(pr.memory.sessions.verdict)
 const isFixing: Holds       = (pr, me) => isWorking(pr, me) && isAuthor(pr, me)
 const canLand: Holds        = (pr, me) => isAuthor(pr, me) && isReadyToLand(pr.gh) && !isLanding(pr.gh)
 const isTheirsToReview: Holds = (pr, me) => !isAuthor(pr, me) && isOpenForReview(pr, me) && isUnreviewedAtHead(pr, me)
@@ -288,6 +289,7 @@ export const SITUATIONS = prs.table<Situation>([
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),
   row("Waiting for memory", [on("isWaitingForMemory", "no worker waiting for memory", waitsForMemory)], "working", "stop", "queued", says(() => "waiting for memory", "none", null)),
+  row("Judging the ejection", [on("isJudgingEjection", "no verdict worker running", isJudgingEjection), notHeld], "working", "stop", "working", says(() => "asking whether the queue's failure is flaky", "ok", null)),
   row("Self-review", [on("isSelfReviewing", "no self-review running", isSelfReviewing), notHeld], "working", "stop", "working", says(() => "self-review", "ok", null)),
   row("Fixing", [on("isFixing", "no fixer running", isFixing), notHeld], "working", "stop", "working", says(() => "fixing", "ok", null)),
   row("Reviewing", [working, notHeld], "working", "stop", "working", says(() => "reviewing", "ok", null)),

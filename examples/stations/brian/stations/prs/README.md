@@ -153,8 +153,11 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     with words of its own — from a person other than me, or from a bot whose
     summary carries a P1/P2 badge, and not followed by that reviewer's approval
     or change request at this head (a thread reply is owed as its thread, as
-    are a bot's inline P1/P2 findings) — a queue
-    drop, a thread awaiting the author — a
+    are a bot's inline P1/P2 findings), a comment after the head from a person
+    or the review bot with words beyond an HTML-comment marker (bots' summaries
+    and other agents' `claim` markers owe nothing), GitHub refusing to rebase it
+    after a real queue failure, a thread awaiting the author — review feedback
+    owes nothing once the PR is ready to land (approved, green, no conflict) — a
     change request made at an older head owes nothing: the author pushed past it,
     and it waits for its reviewer) · not handled at
     this head by any lane but self-review (or CI turned red, main moved into a conflict, or new blocking
@@ -171,7 +174,7 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     What a fix owes is named by GitHub's own identities (`change:<review>`,
     `comment-review:<review>`,
     `thread:<thread>:<last comment>`, `ci:<head>`, `conflict:<base head>`,
-    `promotion:<occurrence>`, `drop:<event>`, in `policy.ts`); a fix report
+    `promotion:<occurrence>`, `rebase-refused:<head>`, in `policy.ts`); a fix report
     discharges the ones its assignment captured, in the work ledger that
     survives restart. A new current-head change request, thread or reply
     reopens the work; unchanged feedback and feedback that disappeared do not.
@@ -182,6 +185,28 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
     claimed by another agent · not reviewed at this head · not given up at this
     head · pressed or switch on → a claim comment on the PR, then a worker with
     `reviewBrief`.
+  - **A PR of mine the merge queue ejects** (`drop:<event>`, not a person's
+    own `manual` removal). The only model judgment is flaky or not; the rest
+    is station code, Fixing on or off.
+    - **verdict**: caught up · mine · open · unclaimed · ejected at this head ·
+      no fix or self-review owed → a worker with `verdictBrief`, which reads the
+      merge group's failed runs and files `ejection` with `isFlaky`, `check`
+      and `why`. It never commits, pushes, rebases, files or re-queues. The
+      verdict is credited once per ejection in the work ledger (the receipt's
+      scope is `flaky` or `real`), so a head move does not ask again.
+    - **flaky**: settling the verdict sends Backlog a `file-and-spec` request
+      (`prs-flake-<pr>-<event>`) titled `Flaky: <check>`, into
+      `settings.flakyTickets`' team and project, with `startWhenSpecced`, so
+      Backlog's Starting lane delegates the Worker once the spec lands green.
+    - **rebase** (real): GitHub rebases the branch (`io.github.updateBranch`,
+      `gh pr update-branch --rebase`); the station never pushes. Update-branch
+      keeps the approvals unless the repository's branch protection has
+      "dismiss stale pull request approvals" on, in which case the rebased head
+      needs approving again. A rebase GitHub refuses for conflicts is the fix
+      lane's `rebase-refused:<head>`, Fixing on or off.
+    - **requeue**: flaky at once; real once the rebase moved the head and CI is
+      green there → auto merge on (`io.github.autoMerge`), which puts it back
+      in the queue.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
     every PR of mine as it opens, with no worker on it and no press — opened
     is GitHub's `createdAt` less than a day old (`OPENING_MS`); a PR older than
@@ -475,6 +500,7 @@ posts by itself, the landing rules are unchanged.
 | the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |
+| mine, a worker reading why the merge queue ejected it | Working | Stop | `asking whether the queue's failure is flaky` |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
 | the worker failed repeatedly at this head | Needs you | Fix / Review | `failed 4 times at this head · quit without reporting` |

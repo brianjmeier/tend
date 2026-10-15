@@ -382,6 +382,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     backlog: async () => world.backlog ?? NO_ITEMS,
+    tickets: { fileAndSpec: async (id, input) => { happened.push({ kind: "ticketFiled", id, input }) } },
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => {
@@ -467,7 +468,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       updateBranch: async (number) => {
         if (pull(number).hasConflicts === true || pull(number).conflictsOnRebase === true) return { kind: "conflict" as const }
         happened.push({ kind: "rebased", pr: number })
-        pulls.set(number, { ...pull(number), head: REBASED_HEAD })
+        pulls.set(number, { ...pull(number), head: REBASED_HEAD, dequeuedReason: undefined })
         return { kind: "rebased" as const }
       },
       close: async (number) => {
@@ -803,6 +804,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (verdict === "already-fixed") return await filed({ kind: "nothing", reason: report.summary ?? "nothing to do" })
         return await filed({ kind: "failed", reason: report.summary ?? verdict })
       },
+      ejection: async (session: string, report: { pr: number; isFlaky: boolean; check: string; why: string; assignmentId?: string | null }) => { await file(session, { kind: "ejection", isFlaky: report.isFlaky, check: report.check, why: report.why }, report.assignmentId) },
       refused: async (session: string, why: string) => { await store.actions.refuse(subjectOf(session), why) },
     },
     seen: (): Seen[] => seenRows(store.rows()),
