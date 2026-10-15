@@ -269,6 +269,17 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     expect(sessionRecord(world, id)!.mail?.messages).toHaveLength(2)
   })
 
+  test("a station's request is one message whether its code sent it inside an agent's call or from its loop", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    const input = { id, delivery: "steer" as const, body: "A note on THE-1", requestId: "note-1" }
+    const inCall = { kind: "action", action: "ticketNote", caller: { kind: "agent", sessionId: "s-sender", callsign: "called-s-sender" }, tags: [] } as const
+    await world.host.mail.send(input, { kind: "station", stationId: "backlog", running: inCall })
+    await world.host.mail.send(input, { kind: "station", stationId: "backlog", running: STATION_CLOSURE })
+    expect(sessionRecord(world, id)!.mail!.messages).toEqual([expect.objectContaining({ body: input.body, from: { kind: "station", stationId: "backlog" }, meta: { delivery: "steer", via: { stationId: "backlog", action: "ticketNote", pressedBy: { kind: "agent", sessionId: "s-sender" } } } })])
+    await expect(world.host.mail.send({ ...input, body: "Another note" }, { kind: "station", stationId: "backlog", running: STATION_CLOSURE })).rejects.toThrow("changed on retry")
+  })
+
   test("a send's id is the one a build before the station rename gave it, so a retry across the upgrade is not delivered twice", async () => {
     const world = await openWorld()
     const id = await spawn(world)
