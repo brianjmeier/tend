@@ -56,8 +56,6 @@ export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url" |
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)
 
-const isWornIn = (refs: readonly WornRef[]) => (ref: WornRef): boolean => refs.some((worn) => isSameRef(worn, ref))
-
 /** A spec conversation wearing its filed ticket: its name and title, the
  *  ticket's refs in place of the draft's, every other ref it carries kept. */
 export const wearingTicket =
@@ -65,7 +63,7 @@ export const wearingTicket =
   (identity) => ({
     displayName: displayNameOf(ticket),
     subtitle: ticket.title,
-    refs: [...worn, ...identity.refs.filter((ref) => ref.kind !== SPEC_CONVERSATION && !isWornIn(worn)(ref))],
+    refs: [...worn, ...identity.refs.filter((ref) => ref.kind !== SPEC_CONVERSATION && !worn.some((wearing) => isSameRef(wearing, ref)))],
   })
 
 const conversationRefOf = (session: Glance) => session.refs?.find((ref) => ref.kind === SPEC_CONVERSATION)
