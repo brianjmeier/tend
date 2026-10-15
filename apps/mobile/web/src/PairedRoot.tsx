@@ -174,7 +174,7 @@ export function PairedRoot(ports: PairedRootPorts) {
         />
       )
     case "paired":
-      return <PairedPhoneApp client={pairing.state.client as InstallationTendClient} page={ports.page} browser={ports.browser} timers={ports.timers} />
+      return <PairedPhoneApp client={pairing.state.client as InstallationTendClient} refusal={pairing.state.refusal} page={ports.page} browser={ports.browser} timers={ports.timers} />
     case "outdated":
       return <AppOutdated />
   }
@@ -192,7 +192,7 @@ function AppOutdated() {
   )
 }
 
-function PairedPhoneApp({ client, page, browser, timers }: { readonly client: InstallationTendClient; readonly page: Document; readonly browser: Window; readonly timers: Timers }) {
+function PairedPhoneApp({ client, refusal, page, browser, timers }: { readonly client: InstallationTendClient; readonly refusal: string | null; readonly page: Document; readonly browser: Window; readonly timers: Timers }) {
   useEffect(
     () =>
       installPhoneConnection({
@@ -201,5 +201,14 @@ function PairedPhoneApp({ client, page, browser, timers }: { readonly client: In
       }),
     [client, page, browser, timers],
   )
-  return <TendApp client={client} />
+  return (
+    <>
+      {refusal === null ? null : (
+        <p className="m-0 px-4 py-2 text-meta text-muted" role="alert" data-pairing-refusal="">
+          {`This phone stays paired. The scanned QR did not pair: ${refusal}`}
+        </p>
+      )}
+      <TendApp client={client} />
+    </>
+  )
 }

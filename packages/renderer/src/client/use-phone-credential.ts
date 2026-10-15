@@ -35,7 +35,12 @@ export type PairingState =
       readonly refusal: string | null
       readonly pending: boolean
     }
-  | { readonly phase: "paired"; readonly device: StoredDevice; readonly client: TendClientPort }
+  | {
+      readonly phase: "paired"
+      readonly device: StoredDevice
+      readonly client: TendClientPort
+      readonly refusal: string | null
+    }
   /** This phone's Tend app signs a proof older than the daemon accepts. The
    *  device stays remembered; the screen asks for an update, never a code. */
   | { readonly phase: "outdated"; readonly device: StoredDevice }
@@ -105,6 +110,13 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
     })()
   }, [])
 
+  const exchangeFailed = useCallback((refusal: string) => {
+    const { credential, openClient } = portsRef.current
+    const working = credential.remembered()
+    if (working === null) unpair(refusal)
+    else setState({ phase: "paired", device: working, client: openClient(working), refusal })
+  }, [unpair])
+
   const exchange = useCallback(async (code: string, fingerprint: string | null) => {
     try {
       const { fetch: doFetch, credential, userAgent, maxTouchPoints, openClient } = portsRef.current
@@ -120,14 +132,14 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
           outcome.device.deviceId,
           fingerprint === null ? undefined : { fingerprint },
         )
-        setState({ phase: "paired", device, client: openClient(device) })
+        setState({ phase: "paired", device, client: openClient(device), refusal: null })
       } else {
-        unpair(outcome.message)
+        exchangeFailed(outcome.message)
       }
     } catch (error) {
-      unpair(error instanceof Error ? error.message : String(error))
+      exchangeFailed(error instanceof Error ? error.message : String(error))
     }
-  }, [unpair])
+  }, [exchangeFailed])
 
   useEffect(() => {
     const { hash, replaceHash, credential, openClient, takePairingInvitation } = portsRef.current
@@ -144,7 +156,7 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
       const remembered = credential.remembered()
       setState(remembered === null
         ? { phase: "unpaired", refusal: null, pending: false }
-        : { phase: "paired", device: remembered, client: openClient(remembered) })
+        : { phase: "paired", device: remembered, client: openClient(remembered), refusal: null })
     })()
     return () => { live = false }
   }, [exchange])

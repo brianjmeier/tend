@@ -62,7 +62,7 @@ import {
   type KeyVault,
   type StoredDevice,
 } from "../shell/device-credential"
-import type { FetchLike } from "../shell/pairing"
+import { UNREACHABLE_SENTENCE, type FetchLike } from "../shell/pairing"
 import { manualTimers } from "../shell/manual-timers.test-support"
 import { createPageTendClient } from "./page-client"
 import { UNPAIRED_SENTENCE, usePhoneCredential } from "./use-phone-credential"
@@ -121,6 +121,40 @@ describe("the phone's credential at boot", () => {
     await waitFor(() => expect(result.current.state.phase).toBe("paired"))
     expect(order).toEqual(["strip", "exchange"])
     expect(held.held()?.deviceId).toBe("dev-2")
+  })
+
+  test("a failed QR exchange on a paired phone keeps the working pairing and says why; only a phone with no pairing goes back to the QR", async () => {
+    let forgets = 0
+    const held = store(remembered)
+    const credential = credentialOn(held)
+    const clients: string[] = []
+    const { result } = renderHook(() => usePhoneCredential({
+      credential, forgetTrust: async () => { forgets += 1 },
+      fetch: async () => { throw new Error("offline") },
+      hash: "#pair=ABCD-EFGH", replaceHash: () => {},
+      takePairingInvitation: async () => ({ code: "ABCD-EFGH", fingerprint: "a".repeat(32) }),
+      userAgent: "Android",
+      openClient: (device) => { clients.push(device.deviceId); return createFakeTendClient({ status: "connecting" }) },
+    }))
+    await waitFor(() => expect(result.current.state.phase).toBe("paired"))
+    const state = result.current.state
+    if (state.phase !== "paired") throw new Error("the phone left its pairing")
+    expect(state.device.deviceId).toBe("dev-1")
+    expect(state.refusal).toBe(UNREACHABLE_SENTENCE)
+    expect(clients).toEqual(["dev-1"])
+    expect(held.held()?.deviceId).toBe("dev-1")
+    expect(forgets).toBe(0)
+
+    const fresh = credentialOn(store())
+    const unpaired = renderHook(() => usePhoneCredential({
+      credential: fresh, forgetTrust: async () => {},
+      fetch: async () => { throw new Error("offline") },
+      hash: "#pair=ABCD-EFGH", replaceHash: () => {},
+      takePairingInvitation: async () => ({ code: "ABCD-EFGH", fingerprint: "a".repeat(32) }),
+      userAgent: "Android",
+      openClient: () => createFakeTendClient({ status: "connecting" }),
+    }))
+    await waitFor(() => expect(unpaired.result.current.state.phase).toBe("unpaired"))
   })
 
   test("a remembered device opens the client at once; nothing remembered is the pairing screen", async () => {
