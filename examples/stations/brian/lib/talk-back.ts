@@ -33,10 +33,11 @@ type AgentMail = Mail & { from: { kind: "agent"; sessionId: string } };
 const kinOf = (entry: RosterEntry, entries: readonly RosterEntry[]): Set<string | null | undefined> =>
 	new Set([entry.sessionId, entry.supervisor, ...entries.filter((candidate) => candidate.supervisor === entry.sessionId).map((child) => child.sessionId)]);
 
-/** Mail that asks for a reply: an agent's, not from the Worker's kin, and
- *  never a talk-back reply itself. */
-const asksAReply = (kin: Set<string | null | undefined>) => (message: Mail): message is AgentMail =>
+/** Mail that asks for a reply: from an agent on this station's board, not
+ *  from the Worker's kin, and never a talk-back reply itself. */
+const asksAReply = (kin: Set<string | null | undefined>, sessions: Seen) => (message: Mail): message is AgentMail =>
 	message.from.kind === "agent" &&
+	sessions.has(message.from.sessionId) &&
 	!kin.has(message.from.sessionId) &&
 	!(message.meta?.tags ?? []).includes(TALK_BACK_TAG);
 
@@ -95,20 +96,24 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		for (const entry of entries.filter((candidate) => hasNewInput(candidate, sessions))) {
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, heardOf(entry).mail);
-			const asked = [...mailbox.messages].reverse().find(asksAReply(kinOf(entry, entries)));
+			const asked = [...mailbox.messages].reverse().find(asksAReply(kinOf(entry, entries), sessions));
 			const relay = asked === undefined ? null : { from: asked.from.sessionId, mail: asked.revision, revision: session?.conversation?.revision ?? 0, at: now() };
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, relay });
 		}
 		return heard;
 	};
 
-	const record = (heard: readonly Heard[]): Promise<void> => {
+	const isSenderGone = (entry: RosterEntry, sessions: Seen): boolean =>
+		entry.relay !== undefined && !sessions.has(entry.relay.from);
+
+	const record = (heard: readonly Heard[], sessions: Seen): Promise<void> => {
 		const bySlot = new Map(heard.map((each) => [each.slot, each]));
 		return roster.mutate((current) => ({
 			entries: current.map((entry) => {
+				const kept = isSenderGone(entry, sessions) ? omit(entry, "relay") : entry;
 				const each = bySlot.get(entry.slot);
-				if (each === undefined) return entry;
-				return each.relay === null ? { ...entry, heard: each.heard } : { ...entry, heard: each.heard, relay: each.relay };
+				if (each === undefined) return kept;
+				return each.relay === null ? { ...kept, heard: each.heard } : { ...kept, heard: each.heard, relay: each.relay };
 			}),
 			result: undefined,
 		}));
@@ -173,7 +178,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		 *  answer every sender whose Worker has replied and rested, or was
 		 *  archived. */
 		pass: async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<TalkBackFailure[]> => {
-			await record(await hear(tend, sessions, entries));
+			await record(await hear(tend, sessions, entries), sessions);
 			const failures: TalkBackFailure[] = [];
 			for (const carry of await claim(await carriesOf(tend, sessions))) {
 				const failure = await mailOne(tend, carry);

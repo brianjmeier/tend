@@ -198,8 +198,9 @@ still different questions asked at different moments.
   Brian named and act with his hand; its mail is just mail, as any agent's.
   ADR: `docs/adr/2026-10-15-the-lead.md`.
 - **Relay** — an agent's mail reaching a Worker, as the roster records it
-  (`relay`: sender, message, the Worker's conversation revision). Any agent's,
-  lead or coworker; never the person's prompt or a station's mail.
+  (`relay`: sender, message, the Worker's conversation revision). Any agent's
+  on the same station's board, lead or coworker; never the person's prompt, a
+  station's mail, or mail between a Worker and its supervisor or children.
 - **Talk-back** (`talk-back`) — when a Worker an agent mailed next rests, or is
   archived, its reply goes back to that agent, once per relay, across restarts
   (`lib/talk-back.ts`). Never answers the person or a station, and a

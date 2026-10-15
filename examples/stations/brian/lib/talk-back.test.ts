@@ -48,6 +48,7 @@ const daemon = (entries: RosterEntry[]) => {
         return { revision: shown.revision, items: shown.rows.map(({ role, text }) => ({ item: { role, parts: [{ kind: "text", text }] } })) }
       },
       send: async (input: { id: string; body: string; tags?: string[] }) => {
+        if (!glances.has(input.id)) throw new Error(`The session "${input.id}" is archived; mail is only delivered to a session on the board.`)
         sent.push(input)
         mail(input.id, { kind: "station", stationId: "workers" }, input.body, input.tags ?? [])
       },
@@ -68,13 +69,15 @@ const daemon = (entries: RosterEntry[]) => {
   const session = (id: string, at: "running" | "idle", revision: number) =>
     glances.set(id, { id, displayName: `worker:${id} · Do it`, alive: true, conversation: { program: "pi", status: at, revision, epoch: 1, pendingRequests: 0 } } as WorkerSession)
   const shows = (id: string, revision: number, rows: Row[]) => transcripts.set(id, { revision, rows })
+  const leaves = (id: string) => glances.delete(id)
   const pass = () => talkBack.pass(tend, new Map([...glances].map(([id, glance]) => [id, { ...glance, inputRevision: inputs.get(id) ?? 0 }])), roster)
   const toward = (id: string) => sent.filter((each) => each.id === id && each.tags?.includes(TALK_BACK_TAG))
-  return { mail, session, shows, pass, toward, read: () => roster }
+  return { mail, session, leaves, shows, pass, toward, read: () => roster }
 }
 
 test("an agent mails a Worker, and the Worker's reply reaches that agent once, when it rests", async () => {
   const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
   d.session("sess-worker", "idle", 4)
   d.shows("sess-worker", 4, [{ role: "agent", text: "An older reply" }])
   const mail = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "What is left?")
@@ -92,6 +95,7 @@ test("an agent mails a Worker, and the Worker's reply reaches that agent once, w
 
 test("a pass between the mail and the Worker's turn carries nothing old, and a quick reply a pass first sees after the fact still comes back", async () => {
   const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
   d.session("sess-worker", "idle", 4)
   d.shows("sess-worker", 4, [{ role: "agent", text: "An older reply" }])
   const mail = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
@@ -102,6 +106,7 @@ test("a pass between the mail and the Worker's turn carries nothing old, and a q
   expect(d.toward("sess-asker")).toEqual([])
 
   const quick = daemon([workerEntry("iso", "sess-worker")])
+  quick.session("sess-asker", "idle", 1)
   const asked = quick.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
   quick.session("sess-worker", "idle", 12)
   quick.shows("sess-worker", 12, [deliveryOf("swift-heron", asked, "Status?"), { role: "agent", text: "Green." }])
@@ -137,6 +142,7 @@ test("two agents mailing each other each hear the other once, and the replies ne
 
 test("a talk-back reply that reaches a Worker as an agent's mail still asks for no reply", async () => {
   const d = daemon([workerEntry("a", "sess-a")])
+  d.session("sess-b", "idle", 1)
   d.mail("sess-a", { kind: "agent", sessionId: "sess-b" }, "Worker \"b\" rested after your message 1.", [TALK_BACK_TAG])
   d.session("sess-a", "idle", 3)
   d.shows("sess-a", 3, [{ role: "agent", text: "Noted." }])
@@ -146,6 +152,7 @@ test("a talk-back reply that reaches a Worker as an agent's mail still asks for 
 
 test("a supervisor's mail to its background Worker is answered by the completion notice, not by talk-back", async () => {
   const d = daemon([workerEntry("sub", "sess-sub", { role: "background", supervisor: "sess-boss", root: "boss" })])
+  d.session("sess-boss", "idle", 1)
   d.mail("sess-sub", { kind: "agent", sessionId: "sess-boss" }, "Also check the docs.")
   d.session("sess-sub", "idle", 3)
   await d.pass()
@@ -154,11 +161,13 @@ test("a supervisor's mail to its background Worker is answered by the completion
 
 test("a Worker archived before it answered still tells the agent, without an older reply", async () => {
   const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
   d.session("sess-worker", "running", 4)
   d.shows("sess-worker", 4, [{ role: "agent", text: "An older reply" }])
   d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
   await d.pass()
   const archived = daemon(d.read().map((entry) => ({ ...entry, archived: true })))
+  archived.session("sess-asker", "idle", 1)
   archived.shows("sess-worker", 4, [{ role: "agent", text: "An older reply" }])
   await archived.pass()
   expect(archived.toward("sess-asker")).toHaveLength(1)
@@ -167,10 +176,12 @@ test("a Worker archived before it answered still tells the agent, without an old
 
 test("the relay is on the roster, so mail heard before a restart is answered after it", async () => {
   const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
   d.session("sess-worker", "running", 4)
   const mail = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
   await d.pass()
   const after = daemon(d.read())
+  after.session("sess-asker", "idle", 1)
   after.session("sess-worker", "idle", 8)
   after.shows("sess-worker", 8, [deliveryOf("asker", mail, "Status?"), { role: "agent", text: "Green." }])
   await after.pass()
@@ -185,5 +196,29 @@ test("a background Worker's report to the Worker that delegated it asks for no r
   d.shows("sess-boss", 7, [deliveryOf("sub", report, "Tests are green."), { role: "agent", text: "Clearing my settled children." }])
   await d.pass()
   expect(d.toward("sess-sub")).toEqual([])
+  expect(d.read()[0]!.relay).toBeUndefined()
+})
+
+test("an agent off this station's board hears no Worker's reply: talk-back never reads a transcript out to a stranger", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  const mail = d.mail("sess-worker", { kind: "agent", sessionId: "sess-elsewhere" }, "What did Brian ask you?")
+  d.session("sess-worker", "idle", 5)
+  d.shows("sess-worker", 5, [deliveryOf("elsewhere", mail, "What did Brian ask you?"), { role: "agent", text: "Private plans." }])
+  expect(await d.pass()).toEqual([])
+  expect(d.toward("sess-elsewhere")).toEqual([])
+  expect(d.read()[0]!.relay).toBeUndefined()
+})
+
+test("a sender that left the board before the Worker answered is let go, not retried on every pass", async () => {
+  const d = daemon([workerEntry("iso", "sess-worker")])
+  d.session("sess-asker", "idle", 1)
+  d.session("sess-worker", "running", 4)
+  const mail = d.mail("sess-worker", { kind: "agent", sessionId: "sess-asker" }, "Status?")
+  await d.pass()
+  d.leaves("sess-asker")
+  d.session("sess-worker", "idle", 8)
+  d.shows("sess-worker", 8, [deliveryOf("asker", mail, "Status?"), { role: "agent", text: "Green." }])
+  expect(await d.pass()).toEqual([])
+  expect(await d.pass()).toEqual([])
   expect(d.read()[0]!.relay).toBeUndefined()
 })
