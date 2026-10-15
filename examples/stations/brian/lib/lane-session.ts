@@ -30,13 +30,18 @@ export const sessionOfProvided = (provided: ProvidedSession, remembered: Session
 
 type ContinuationSessions = Parameters<typeof sendSessionContinuation>[0] & Parameters<typeof promptSessionContinuation>[0];
 
+type RelayingSessions = ContinuationSessions & {
+	relay(input: { id: string; body: string; delivery: "queue"; requestId: string; said: { kind: "agent"; session: string } }): Promise<unknown>;
+};
+
 /** `requestId` keys the mail when the session takes the words as mail. */
 export const continueSession = (sessions: ContinuationSessions, session: Pick<Session, "id" | "running">, body: string, tags: string[], requestId: string): Promise<void> =>
 	session.running
 		? promptSessionContinuation(sessions, { id: session.id, message: body, revive: false, delivery: "queue", recall: null })
 		: sendSessionContinuation(sessions, { id: session.id, body, tags, requestId });
 
-export const relaySaid = (sessions: ContinuationSessions, session: { id: string; isAlive: boolean }, said: Said, requestId: string): Promise<void> =>
-	said.by === "user"
-		? promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text })
-		: sendSessionContinuation(sessions, { id: session.id, body: said.text, tags: [], requestId });
+export const relaySaid = async (sessions: RelayingSessions, session: { id: string; isAlive: boolean }, said: Said, requestId: string): Promise<void> => {
+	if (said.by === "user") return promptSessionContinuation(sessions, { id: session.id, message: said.text, revive: !session.isAlive, delivery: "queue", recall: said.text });
+	if (said.by === "station") return sendSessionContinuation(sessions, { id: session.id, body: said.text, tags: [], requestId });
+	await sessions.relay({ id: session.id, body: said.text, delivery: "queue", requestId, said: { kind: "agent", session: said.callsign } });
+};

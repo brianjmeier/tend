@@ -21,6 +21,7 @@ const recording = () => {
     calls,
     sessions: {
       send: async (input: unknown) => { calls.push(["send", input]) },
+      relay: async (input: unknown) => { calls.push(["relay", input]) },
       prompt: async (input: unknown) => { calls.push(["prompt", input]) },
       revive: async (id: string, options: { then: "words" }) => { calls.push(["revive", id, options.then]) },
     },
@@ -56,9 +57,15 @@ describe("relaySaid", () => {
     expect(alive.calls).toEqual([["prompt", { id: "s-1", message: "keep both", delivery: "queue", recall: "keep both" }]])
   })
 
-  test("an agent's words are mail, never a prompt in the person's voice", async () => {
+  test("an agent's words are mail signed as that agent, never a prompt in the person's voice", async () => {
     const alive = recording()
     await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "keep both", by: "agent", callsign: "amber-otter" }, "key-4")
-    expect(alive.calls).toEqual([["send", { id: "s-1", body: "keep both", delivery: "queue", requestId: "key-4" }]])
+    expect(alive.calls).toEqual([["relay", { id: "s-1", body: "keep both", delivery: "queue", requestId: "key-4", said: { kind: "agent", session: "amber-otter" } }]])
+  })
+
+  test("words the station wrote are its own mail", async () => {
+    const alive = recording()
+    await relaySaid(alive.sessions, { id: "s-1", isAlive: true }, { text: "Squash #3902.", by: "station" }, "key-5")
+    expect(alive.calls).toEqual([["send", { id: "s-1", body: "Squash #3902.", delivery: "queue", requestId: "key-5" }]])
   })
 })
