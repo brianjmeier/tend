@@ -52,6 +52,7 @@ const sessionVerbsRefusing = (): SessionVerbs => {
     delete: refuse,
     deleteArchived: refuse,
     rename: refuse,
+    identity: refuse,
     show: refuse,
     keepAlive: refuse,
     rest: refuse,
@@ -679,17 +680,17 @@ describe("session verbs before sessions land", () => {
     }
     const tend = makeTendHandle({ running: STATION_CLOSURE, stationId: "pr-babysitters", writer, sessionVerbs: verbs, managedWork: managedScope() })
     await tend.sessions.spawn({ displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } })
-    await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null })
+    await tend.sessions.rename("s", { displayName: "Renamed", subtitle: null, expectedIdentityRevision: 0 })
     const onTicket = { kind: "ticket", id: "TEN-12", target: { station: "backlog", desk: "TEN-12" } }
     await tend.sessions.spawn({ displayName: "Builder", refs: [onTicket], launch: { executable: "sh" } })
-    await tend.sessions.rename("s", { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }] })
-    await tend.sessions.rename("s", { displayName: "Builder", refs: null })
+    await tend.sessions.rename("s", { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }], expectedIdentityRevision: 1 })
+    await tend.sessions.rename("s", { displayName: "Builder", refs: null, expectedIdentityRevision: 2 })
     expect(calls).toEqual([
       { displayName: "Name", subtitle: "Second line", launch: { executable: "sh" } },
-      { id: "s", identity: { displayName: "Renamed", subtitle: null } },
+      { id: "s", identity: { displayName: "Renamed", subtitle: null, expectedIdentityRevision: 0 } },
       { displayName: "Builder", refs: [onTicket], launch: { executable: "sh" } },
-      { id: "s", identity: { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }] } },
-      { id: "s", identity: { displayName: "Builder", refs: null } },
+      { id: "s", identity: { displayName: "Builder", refs: [onTicket, { kind: "pr", id: "41" }], expectedIdentityRevision: 1 } },
+      { id: "s", identity: { displayName: "Builder", refs: null, expectedIdentityRevision: 2 } },
     ])
     await writer.close()
   })

@@ -194,6 +194,7 @@ type SessionRecordCommon = {
   displayName: string
   subtitle?: string
   refs?: WireSessionRef[]
+  identityRevision: number
   alive: boolean
   machine: string
   terminal: string
@@ -453,6 +454,7 @@ export const projectStation = (station: StationRecord): WireStation => ({
     id: session.id,
     callsign: session.callsign,
     inputRevision: session.inputRevision ?? 0,
+    identityRevision: session.identityRevision,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
@@ -1150,6 +1152,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
       "id",
       "callsign",
       "displayName",
+      "identityRevision",
       "alive",
       "machine",
       "terminal",
@@ -1186,6 +1189,7 @@ const decodeSession = (value: unknown, where: string): SessionRecord => {
     displayName: expectString(record.displayName, `${where}.displayName`),
     ...(record.subtitle === undefined ? {} : { subtitle: expectString(record.subtitle, `${where}.subtitle`) }),
     ...(record.refs === undefined ? {} : { refs: decodeSessionRefs(record.refs, `${where}.refs`, refuse) }),
+    identityRevision: expectRevision(record.identityRevision, `${where}.identityRevision`),
     alive: expectBoolean(record.alive, `${where}.alive`),
     machine: expectString(record.machine, `${where}.machine`),
     terminal: expectString(record.terminal, `${where}.terminal`),

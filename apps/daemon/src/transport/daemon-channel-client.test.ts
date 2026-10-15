@@ -980,7 +980,7 @@ test("a remote session carries its input revision through the board stream", asy
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "worker-1", callsign: "called-worker-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
+          sessions: [{ id: "worker-1", callsign: "called-worker-1", identityRevision: 0, displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, inputRevision }],
         }] } }),
       ]),
     })
@@ -1025,6 +1025,7 @@ test("a conversation's boards ride the wire exactly, and a stray key inside a sh
   const session = (conversation: unknown) => ({
     id: "sess-plan",
     callsign: "called-sess-plan",
+    identityRevision: 0,
     displayName: "Planner",
     alive: true,
     machine: "brian@dev.internal",
@@ -1100,7 +1101,7 @@ test("a remote conversation's reboot interruption crosses the board stream and m
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
+          sessions: [{ id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Worker", alive: false, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, ...(present ? { interruptedTurn } : {}) } }],
         }] } }),
@@ -1136,7 +1137,7 @@ test("a remote conversation waiting for an agent says so across the board stream
         envelope(1, { type: "status", status: "ready" }),
         envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
           id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, frame: null,
-          sessions: [{ id: "sess-1", callsign: "called-sess-1", displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+          sessions: [{ id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Worker", alive: true, machine: "brian@dev.internal", terminal: "zellij",
             mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
             conversation: { ...summary, waitingForAgent } }],
         }] } }),
@@ -1169,7 +1170,7 @@ test("a hosting daemon's glance names its conversation's program by id and name,
           envelope(1, { type: "status", status: "ready" }),
           envelope(2, { type: "snapshot", snapshot: { revision: 1, stations: [{
             id: "planner", title: "Planner", updatedRevision: 1, draw: null, view: null, frame: null,
-            sessions: [{ id: "sess-plan", callsign: "called-sess-plan", displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
+            sessions: [{ id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "brian@dev.internal", terminal: "zellij",
               mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, conversation }],
           }] } }),
         ]),
@@ -1192,7 +1193,7 @@ test("a remote snapshot carries an optional string subtitle and refuses null or 
   const read = async (subtitle: unknown, present = true) => {
     let seen: unknown
     const session = {
-      id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
+      id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Name", ...(present ? { subtitle } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }
@@ -1217,7 +1218,7 @@ test("a remote session carrying refs is accepted whole; a ref it cannot read mak
   const read = async (refs: unknown, present = true) => {
     let seen: unknown
     const session = {
-      id: "sess-1", callsign: "called-sess-1", displayName: "Name", ...(present ? { refs } : {}), alive: true,
+      id: "sess-1", callsign: "called-sess-1", identityRevision: 0, displayName: "Name", ...(present ? { refs } : {}), alive: true,
       machine: "remote", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
     }
     const station = { id: "work", title: "Work", updatedRevision: 1, draw: null, view: null, sessions: [session], frame: null }

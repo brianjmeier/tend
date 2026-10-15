@@ -2,6 +2,7 @@ import { createCloneDisposal } from "./clone-disposal";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
 import type { ManagedCommandHost } from "./managed-command";
+import { renameSession, subtitled, type Renaming } from "./session-identity";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
 import type { CleanupIntent, RosterEntry, WorkerLaunchRef } from "./roster-entry";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
@@ -41,7 +42,8 @@ interface LifecycleTend extends ManagedCommandHost {
 	sessions: {
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
-		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
+		identity: Renaming["identity"];
+		rename: Renaming["rename"];
 	};
 }
 
@@ -267,7 +269,7 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		await startDisposing(tend, sessions);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
-			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });
+			if (entry !== undefined) await renameSession(tend.sessions, session.id, subtitled(entry.goal));
 		}
 	};
 

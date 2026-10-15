@@ -607,6 +607,7 @@ export const buildProcedures = (options: {
           displayName: body.displayName as string,
           ...(Object.hasOwn(body, "subtitle") ? { subtitle: body.subtitle as string | null } : {}),
           ...(Object.hasOwn(body, "refs") ? { refs: body.refs as SessionRef[] | null } : {}),
+          expectedIdentityRevision: body.expectedIdentityRevision as number,
         },
       )
     },
@@ -693,6 +694,7 @@ export const buildProcedures = (options: {
 
   const reads = {
     "grants.calls": async () => speakably("Grant calls are read only by trusted station code."),
+    "sessions.identity": async () => speakably("A session's identity is read only by trusted station code; a person reads it on the board."),
     "permissions.checks": async (input, execution) => {
       requireUser(execution)
       return user.permissionChecks(input as PermissionChecksInput)

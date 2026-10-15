@@ -556,6 +556,24 @@ const conversationKeepAlive: StateDocumentRung = {
   },
 }
 
+const sessionIdentityRevisions: StateDocumentRung = {
+  summary: "a session's identity carries the revision every rename advances",
+  apply: (raw) => {
+    const revised = ifRecord((session) => ({ identityRevision: 0, ...session }))
+    return {
+      ...raw,
+      ...mapped(raw, "stations", (stations) => mapArray(stations, ifRecord((station) => ({
+        ...station,
+        ...mapped(station, "sessions", (sessions) => mapArray(sessions, revised)),
+      })))),
+      ...mapped(raw, "archived", (archived) => mapArray(archived, ifRecord((entry) => ({
+        ...entry,
+        ...mapped(entry, "session", revised),
+      })))),
+    }
+  },
+}
+
 const LADDER: readonly StateDocumentRung[] = [
   recencyAndEnvelope,
   failedLaunchHands,
@@ -581,6 +599,7 @@ const LADDER: readonly StateDocumentRung[] = [
   sessionReveals,
   mailPressedBy,
   conversationKeepAlive,
+  sessionIdentityRevisions,
 ]
 
 export const STATE_DOCUMENT_MIGRATIONS: readonly StateDocumentMigration[] = Object.freeze(

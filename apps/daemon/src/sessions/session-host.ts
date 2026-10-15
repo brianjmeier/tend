@@ -14,6 +14,7 @@ import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-v
 import { createProgramAdapterPathPolicy } from "../agents/source"
 import { createSessionMail, PreCommitSnapshotStaleError, STATION_CLOSURE, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
+import { IdentityRevisionMoved } from "../../../../packages/tend/src/identity-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
 import {
@@ -91,6 +92,8 @@ import type {
   Launch,
   UploadedFile,
   SessionIdentity,
+  SessionRename,
+  SessionIdentityAt,
   SessionRef,
   SessionPeerRef,
   SessionPeersAnswer,
@@ -181,7 +184,7 @@ const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: stri
   if (requestId !== undefined && (typeof requestId !== "string" || !REQUEST_ID_PATTERN.test(requestId))) {
     speakably("A sessions.prompt requestId is letters, digits, dot, dash and underscore, at most 128 characters.")
   }
-  requireRevisionShape(expectedInputRevision)
+  requireRevisionShape(expectedInputRevision, "expectedInputRevision")
   return {
     ...(requestId === undefined
       ? {}
@@ -235,6 +238,13 @@ const IDENTITY_RULES: readonly {
 
 const identityLineValue = (given: unknown, standing: unknown): unknown =>
   IDENTITY_RULES.find((rule) => rule.holds(given))!.value(given, standing)
+
+const identityAt = (session: SessionRecord): SessionIdentityAt => ({
+  identityRevision: session.identityRevision,
+  displayName: session.displayName,
+  subtitle: session.subtitle ?? null,
+  refs: cloneRefs(session.refs ?? []),
+})
 
 const identityPatchOf =
   (identity: SessionIdentity) =>
@@ -332,7 +342,7 @@ export type UserSessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<DeleteArchivedAnswer>
-  rename(id: string, identity: SessionIdentity): Promise<void>
+  rename(id: string, rename: SessionRename): Promise<void>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
   rest(id: string): Promise<void>
@@ -2532,6 +2542,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
                         displayName,
                         ...(subtitle === undefined ? {} : { subtitle }),
                         ...(refs === undefined ? {} : { refs }),
+                        identityRevision: 0,
                         alive: true,
                         machine: machineId,
                         terminal: terminal.id,
@@ -2577,7 +2588,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   ) => {
     requireReviveThen(options)
     const { expectedInputRevision } = options
-    requireRevisionShape(expectedInputRevision)
+    requireRevisionShape(expectedInputRevision, "expectedInputRevision")
     if (options.refresh === true && expectedInputRevision === undefined) {
       speakably("Refreshing a conversation requires its current input revision.")
     }
@@ -3283,16 +3294,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   const renameSession = async (
     id: string,
-    identity: SessionIdentity,
+    rename: SessionRename,
     withinStationId?: string,
     lease?: MutationLease,
   ) => {
-    const decoded = decodeTendToolInput("sessions.rename", { id, ...identity })
-    const applyIdentity = identityPatchOf(decoded as SessionIdentity)
+    const decoded = decodeTendToolInput("sessions.rename", { id, ...rename }) as SessionRename
+    const expected = decoded.expectedIdentityRevision
+    requireRevisionShape(expected, "expectedIdentityRevision")
+    const applyIdentity = identityPatchOf(decoded)
     await patchOwnedSession(id, withinStationId, lease, {
       clause: "a station renames only its own sessions",
       departed: `The session "${id}" left the board mid-rename.`,
-    }, applyIdentity)
+    }, (session) => {
+      if (session.identityRevision !== expected) throw new IdentityRevisionMoved(id, expected, identityAt(session))
+      return { ...applyIdentity(session), identityRevision: expected + 1 }
+    })
   }
 
   const restSession = async (id: string, withinStationId?: string, lease?: MutationLease): Promise<void> => {
@@ -3692,6 +3708,11 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       deleteArchived: () => deleteArchivedSessions(stationId, lease),
       rename: (id, identity) =>
         renameSession(id, identity, stationId, lease),
+      identity: async (id) => {
+        const found = requireSession(id)
+        requireOwnership(id, found.stationId, stationId, "a station reads only its own sessions' identity")
+        return identityAt(found.session)
+      },
       show: (id) => showSession(id, stationId, lease),
       keepAlive: (id, keepAlive) => keepSessionAlive(id, keepAlive, stationId, lease),
       rest: (id) => restSession(id, stationId, lease),

@@ -64,7 +64,8 @@ import type {
   SessionAwaitAnswer,
   SessionAwaitInput,
   SessionMessagesAnswer,
-  SessionIdentity,
+  SessionRename,
+  SessionIdentityAt,
   SessionMessagesInput,
   SessionRef,
   SessionPeerRef,
@@ -110,7 +111,8 @@ export type SessionVerbs = {
   restore(id: string): Promise<void>
   delete(id: string): Promise<void>
   deleteArchived(): Promise<DeleteArchivedAnswer>
-  rename(id: string, identity: SessionIdentity): Promise<void>
+  rename(id: string, rename: SessionRename): Promise<void>
+  identity(id: string): Promise<SessionIdentityAt>
   show(id: string): Promise<void>
   keepAlive(id: string, keepAlive: boolean): Promise<void>
   rest(id: string): Promise<void>
@@ -176,6 +178,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   delete: () => notBuilt("delete"),
   deleteArchived: () => notBuilt("deleteArchived"),
   rename: () => notBuilt("rename"),
+  identity: () => notBuilt("identity"),
   show: () => notBuilt("show"),
   keepAlive: () => notBuilt("keepAlive"),
   rest: () => notBuilt("rest"),
@@ -560,6 +563,10 @@ export const makeTendHandle = (options: {
       rename: async (id, identity) => {
         assertLive()
         return sessionVerbs.rename(id, identity)
+      },
+      identity: async (id) => {
+        assertLive()
+        return sessionVerbs.identity(id)
       },
       show: async (id) => {
         assertLive()

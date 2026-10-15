@@ -47,6 +47,7 @@ test("Updates is the first section, offered only when the desktop update port is
 const session = (id: string, alive = true): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive,
   machine: "dev-brian",

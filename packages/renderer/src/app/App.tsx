@@ -1112,7 +1112,7 @@ export function TendApp({
     },
     archiving,
     rename: (session, displayName) =>
-      client.sessions.rename(session.id, { displayName }),
+      client.sessions.rename(session.id, { displayName, expectedIdentityRevision: session.identityRevision }),
     messages: (session, afterRevision) =>
       client.sessions.messages(session.id, afterRevision),
     send: (session, body, delivery) => client.sessions.send(session.id, body, delivery),

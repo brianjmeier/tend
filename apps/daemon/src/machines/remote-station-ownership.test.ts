@@ -83,6 +83,7 @@ const retainedSnapshot = (title: string): WireSnapshot => ({
     sessions: [{
       id: "session-1",
       callsign: "called-session-1",
+      identityRevision: 0,
       displayName: "Ticket",
       alive: true,
       machine: machineId,

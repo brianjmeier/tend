@@ -9,6 +9,7 @@ import { NO_URL } from "./lib/lanes/memory"
 import { readLedger, type LedgerRecord } from "./lib/ledger"
 import type { ManagedCommandHost } from "./lib/managed-command"
 import { continueSession, relaySaid } from "./lib/lane-session"
+import { renamedTo, renameSession } from "./lib/session-identity"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { countWord } from "./lib/text"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
@@ -86,7 +87,7 @@ export const createRetrospectiveStation = (profile: WorkflowProfile, settings: S
       origin: { kind: "station", stationId, goal: goalTitle(goal) },
       workspace: { mode: "isolated", repository: settings.workspaceRepo },
     })
-    await tend.sessions.rename(worker.sessionId, { displayName })
+    await renameSession(tend.sessions, worker.sessionId, renamedTo(displayName))
     return { id: worker.sessionId }
   }
 

@@ -59,6 +59,7 @@ export type RegionProps<Region = unknown, Card = unknown> = {
     /** The word pair people and agents call the session by. */
     callsign: string
     inputRevision?: number
+    identityRevision: number
     displayName: string
     subtitle?: string
     /** What the session is on: `{kind, id, url?, target?}` chips. */

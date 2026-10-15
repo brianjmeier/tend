@@ -1430,7 +1430,7 @@ export function Shell({
         {...(boardRequests[session.id] === undefined ? {} : { boardRequest: boardRequests[session.id] })}
         consumeBoardRequest={(id) => consumeBoardRequest(session.id, id)}
         verbs={{
-          rename: (name) => void client.sessions.rename(session.id, { displayName: name }).catch(refuse),
+          rename: (name) => void client.sessions.rename(session.id, { displayName: name, expectedIdentityRevision: session.identityRevision }).catch(refuse),
           split: (edge) => split(edge, path),
           board: () => toggleSheet(session.id),
           move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
@@ -2168,7 +2168,7 @@ export function Shell({
         <RenameSessionDialog
           key={renaming}
           name={sessionsById.get(renaming)!.session.displayName || renaming}
-          onSave={(displayName) => client.sessions.rename(renaming, { displayName })}
+          onSave={(displayName) => client.sessions.rename(renaming, { displayName, expectedIdentityRevision: sessionsById.get(renaming)!.session.identityRevision })}
           onCancel={() => setRenaming(null)}
         />
       )}

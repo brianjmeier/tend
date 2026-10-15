@@ -12,6 +12,7 @@ import type { Assignment } from "./lib/rules-engine"
 import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { wearingProject, type ProjectRef } from "./lib/projects"
 import { quietly } from "./lib/errors"
+import type { Renaming } from "./lib/session-identity"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
@@ -33,7 +34,8 @@ export type Io = LaneIo<Report> & {
   /** This station's sessions as the daemon has them, and their renaming. */
   sessions: {
     list: () => Promise<readonly BoardSession[]>
-    rename: (id: string, identity: { displayName: string; refs: SessionRef[] }) => Promise<void>
+    identity: Renaming["identity"]
+    rename: Renaming["rename"]
   }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>

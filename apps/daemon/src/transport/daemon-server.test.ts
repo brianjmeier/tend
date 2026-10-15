@@ -834,6 +834,7 @@ describe("/v1/board/stream", () => {
             {
               id: "s",
               callsign: "called-s",
+              identityRevision: 0,
               displayName: "S",
               alive: true,
               machine: "local",
@@ -3115,7 +3116,7 @@ test("a paused local conversation keeps its hello and snapshot ahead of heartbea
   await writer.write((document) => ({ ...document, stations: [{
     id: "c", title: "C", updatedRevision: 0, draw: null, view: null,
     conditions: [], sessions: [{
-      id: "local-conversation", callsign: "called-local-conversation", displayName: "Local", alive: true, machine: "local",
+      id: "local-conversation", callsign: "called-local-conversation", identityRevision: 0, displayName: "Local", alive: true, machine: "local",
       terminal: "conversation", terminalSessionId: null, token: "test-token",
       launch: { executable: "test" }, card: { station: null, agent: null },
       run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile: "/unused/test.jsonl",
@@ -3787,6 +3788,7 @@ describe("board comments over the wire", () => {
   const conversation = (id: string, token: string) => ({
     id,
     callsign: `called-${id}`,
+    identityRevision: 0,
     displayName: id,
     alive: true,
     machine: "local",

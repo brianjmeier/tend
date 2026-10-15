@@ -12,6 +12,7 @@ import type { TendBoardStation, TendBoardSession } from "../../../protocol/src/c
 const aSession = (id: string, alive: boolean): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive,
   machine: "dev-brian",

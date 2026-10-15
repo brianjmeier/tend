@@ -41,6 +41,7 @@ export type {
   ToolJsonSchema,
 } from "./action-schema"
 export * from "./handle"
+export * from "./identity-revision"
 export * from "./agent-model"
 export { OWN_ACCOUNT } from "./program-accounts"
 export * from "./handoff"

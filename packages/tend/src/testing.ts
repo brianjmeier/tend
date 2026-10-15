@@ -33,10 +33,12 @@ import type {
   RequestListInput,
   RequestOpenInput,
   RequestSettleInput,
-  SessionIdentity,
   SessionRef,
+  SessionIdentityAt,
+  SessionRename,
   UploadedFile,
 } from "./index"
+import { IdentityRevisionMoved } from "./identity-revision"
 import { modelValueOf } from "./agent-model"
 import {
   askedBy,
@@ -69,6 +71,8 @@ export type TestConversation = {
   displayName: string
   subtitle?: string
   refs?: SessionRef[]
+  /** Advanced by every rename that lands, as the daemon does. */
+  identityRevision: number
   alive: boolean
   /** Spawned unlisted and not shown yet. */
   unlisted?: true
@@ -116,8 +120,11 @@ export type ConversationTestKit = {
       unlisted?: true
     }): Promise<{ id: string }>
     /** The daemon's rename, on the lane: an omitted subtitle or refs is
-     *  preserved, `null` clears, a value replaces. */
-    rename(id: string, identity: SessionIdentity): Promise<void>
+     *  preserved, `null` clears, a value replaces; a moved
+     *  `expectedIdentityRevision` is refused with `IdentityRevisionMoved`. */
+    rename(id: string, rename: SessionRename): Promise<void>
+    /** The lane's identity as it stands, with its identity revision. */
+    identity(id: string): Promise<SessionIdentityAt>
     /** Lists a lane spawned unlisted. */
     show(id: string): Promise<void>
     /** Changes whether the daemon's idle release passes the lane over. */
@@ -180,6 +187,7 @@ export type ConversationTestKit = {
     refs?: SessionRef[]
     alive: boolean
     inputRevision: number
+    identityRevision: number
     conversation: ConversationGlance
     unlisted?: true
   }[]
@@ -199,6 +207,12 @@ export const conversationTestKit = (): ConversationTestKit => {
     return lane
   }
 
+  const identityAtOf = (lane: TestConversation): SessionIdentityAt => ({
+    identityRevision: lane.identityRevision,
+    displayName: lane.displayName,
+    subtitle: lane.subtitle ?? null,
+    refs: (lane.refs ?? []).map((ref) => ({ ...ref })),
+  })
   const identityOf = (lane: { subtitle?: string; refs?: SessionRef[] }) => ({
     ...(lane.subtitle === undefined ? {} : { subtitle: lane.subtitle }),
     ...(lane.refs === undefined ? {} : { refs: lane.refs.map((ref) => ({ ...ref })) }),
@@ -276,6 +290,7 @@ export const conversationTestKit = (): ConversationTestKit => {
       aborts: 0,
       revives: [],
       inputRevision: 0,
+      identityRevision: 0,
       promptRequests: new Map(),
     })
     onBoard.add(id)
@@ -285,8 +300,13 @@ export const conversationTestKit = (): ConversationTestKit => {
   return {
     sessions: {
       spawn,
+      identity: async (id) => identityAtOf(get(id)),
       rename: async (id, identity) => {
         const lane = get(id)
+        if (identity.expectedIdentityRevision !== lane.identityRevision) {
+          throw new IdentityRevisionMoved(id, identity.expectedIdentityRevision, identityAtOf(lane))
+        }
+        lane.identityRevision += 1
         lane.displayName = identity.displayName
         if (identity.subtitle === null) delete lane.subtitle
         if (typeof identity.subtitle === "string") lane.subtitle = identity.subtitle
@@ -420,6 +440,7 @@ export const conversationTestKit = (): ConversationTestKit => {
           ...identityOf(lane),
           alive: lane.alive,
           inputRevision: lane.inputRevision,
+          identityRevision: lane.identityRevision,
           conversation: { ...lane.glance },
           ...(lane.unlisted === undefined ? {} : { unlisted: lane.unlisted }),
         })),

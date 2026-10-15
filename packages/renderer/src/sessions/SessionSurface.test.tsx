@@ -39,6 +39,7 @@ const render = (element: ReactNode) => renderWithClock(element, testClock({ star
 const session = (id: string, alive = true, machine = "dev-brian"): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: "Extract Sprint",
   alive,
   machine,
@@ -739,8 +740,8 @@ describe("the composer", () => {
   })
 
   test("@ completes another session's callsign from the board: the list narrows as you type, Enter puts @callsign in the draft, Esc closes it", async () => {
-    const otter = { ...session("w-otter"), callsign: "amber-otter", displayName: "Fix the registry" }
-    const heron = { ...session("w-heron"), callsign: "quiet-heron", displayName: "Docs pass" }
+    const otter = { ...session("w-otter"), callsign: "amber-otter", identityRevision: 0, displayName: "Fix the registry" }
+    const heron = { ...session("w-heron"), callsign: "quiet-heron", identityRevision: 0, displayName: "Docs pass" }
     const { view, spoken } = mount({ status: "idle", items: [] }, { also: [otter, heron] })
     await ready(view)
     const box = field(view)

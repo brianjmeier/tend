@@ -51,6 +51,7 @@ export type TendReadName =
   | "sessions.await"
   | "sessions.transcript"
   | "sessions.peers"
+  | "sessions.identity"
   | "sessions.agentInfo"
   | "sessions.programs"
   | "board.read"
@@ -460,13 +461,15 @@ export const TEND_TOOL_DEFINITIONS = [
   {
     name: "sessions.rename",
     kind: "verb",
-    description: "Rename a session.",
+    description:
+      "Rename a session: its displayName, subtitle and refs. An omitted subtitle or refs is kept; null clears it. Every rename that lands advances the session's identityRevision. expectedIdentityRevision is required: the identityRevision you read beside the identity you are changing. When another rename landed first it is refused, naming the current revision; read the session again, apply your change to what stands now, and rename from that revision.",
     input: {
       type: "object",
       additionalProperties: false,
-      required: ["id", "displayName"],
+      required: ["id", "displayName", "expectedIdentityRevision"],
       properties: {
         id: nonEmptyStringToolSchema,
+        expectedIdentityRevision: { type: "number", description: "Nonnegative safe integer: the identityRevision the caller read." },
         displayName: displayNameToolSchema,
         subtitle: { type: ["string", "null"] },
         refs: { ...sessionRefsToolSchema, type: ["array", "null"] },
@@ -886,6 +889,19 @@ export const TEND_TOOL_DEFINITIONS = [
       },
     },
     agent: { omit: [] },
+  },
+  {
+    name: "sessions.identity",
+    kind: "read",
+    description:
+      "Read one of your own sessions' identity as it stands: displayName, subtitle (null when it has none), refs, and the identityRevision a sessions.rename of it names.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["id"],
+      properties: { id: nonEmptyStringToolSchema },
+    },
+    user: false,
   },
   {
     name: "sessions.peers",

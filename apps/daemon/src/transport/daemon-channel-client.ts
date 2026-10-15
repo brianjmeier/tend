@@ -203,6 +203,7 @@ const decodeConversation = (
 const SESSION_KEYS = [
   "id",
   "callsign",
+  "identityRevision",
   "displayName",
   "alive",
   "machine",
@@ -223,6 +224,7 @@ const decodeSession = (value: unknown): WireSession => {
     id: expectString(record.id),
     callsign: expectString(record.callsign),
     ...(Object.hasOwn(record, "inputRevision") ? { inputRevision: expectRevision(record.inputRevision) } : {}),
+    identityRevision: expectRevision(record.identityRevision),
     displayName: expectString(record.displayName),
     ...(Object.hasOwn(record, "subtitle") ? { subtitle: expectString(record.subtitle) } : {}),
     ...(Object.hasOwn(record, "refs") ? { refs: decodeSessionRefs(record.refs, "refs", refuse) } : {}),

@@ -219,6 +219,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
     "board.comments.send",
     "board.comments.delete",
     "sessions.transcript",
+    "sessions.identity",
     "sessions.peers",
     "sessions.agentInfo",
     "sessions.programs",
@@ -256,7 +257,7 @@ test("the public tool data names every Tend verb and read exactly once", () => {
   ).toBe(true)
 })
 
-test("the catalogue is thirty-seven writes and nineteen reads, each wearing its kind", () => {
+test("the catalogue is thirty-seven writes and twenty reads, each wearing its kind", () => {
   const kinds = new Map(
     TEND_TOOL_DEFINITIONS.map(({ name, kind }) => [name, kind]),
   )
@@ -270,6 +271,7 @@ test("the catalogue is thirty-seven writes and nineteen reads, each wearing its 
     "board.read",
     "board.comments.list",
     "sessions.transcript",
+    "sessions.identity",
     "sessions.peers",
     "sessions.agentInfo",
     "sessions.programs",
@@ -369,10 +371,12 @@ test("session subtitles are optional on spawn and nullable only as a rename inst
   expect(decodeTendToolInput("sessions.spawn", spawnInput)).toEqual(spawnInput)
   expect(decodeTendToolInput("sessions.spawn", { ...spawnInput, subtitle: "" })).toEqual({ ...spawnInput, subtitle: "" })
   expect(() => decodeTendToolInput("sessions.spawn", { ...spawnInput, subtitle: null })).toThrow(/subtitle/)
-  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name" })).toEqual({ id: "s", displayName: "Name" })
-  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: "" })).toEqual({ id: "s", displayName: "Name", subtitle: "" })
-  expect(decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: null })).toEqual({ id: "s", displayName: "Name", subtitle: null })
-  expect(() => decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name", subtitle: 1 })).toThrow("string or null")
+  const renamed = { id: "s", displayName: "Name", expectedIdentityRevision: 0 }
+  expect(decodeTendToolInput("sessions.rename", renamed)).toEqual(renamed)
+  expect(decodeTendToolInput("sessions.rename", { ...renamed, subtitle: "" })).toEqual({ ...renamed, subtitle: "" })
+  expect(decodeTendToolInput("sessions.rename", { ...renamed, subtitle: null })).toEqual({ ...renamed, subtitle: null })
+  expect(() => decodeTendToolInput("sessions.rename", { ...renamed, subtitle: 1 })).toThrow("string or null")
+  expect(() => decodeTendToolInput("sessions.rename", { id: "s", displayName: "Name" })).toThrow(/expectedIdentityRevision/)
 })
 
 test("a conversation spawn names its model by a bare id or by provider and id", () => {
@@ -406,7 +410,7 @@ test("rename replaces a session's refs whole: absent preserves, a list replaces,
   const rename = TEND_TOOL_DEFINITIONS.find(({ name }) => name === "sessions.rename")!
   expect(rename.input.required).not.toContain("refs")
   expect((rename.input.properties as Record<string, { type: unknown }>).refs.type).toEqual(["array", "null"])
-  const named = { id: "s", displayName: "Name" }
+  const named = { id: "s", displayName: "Name", expectedIdentityRevision: 3 }
   expect(decodeTendToolInput("sessions.rename", named)).toEqual(named)
   expect(decodeTendToolInput("sessions.rename", { ...named, refs: [{ kind: "pr", id: "41" }] })).toEqual({ ...named, refs: [{ kind: "pr", id: "41" }] })
   expect(decodeTendToolInput("sessions.rename", { ...named, refs: null })).toEqual({ ...named, refs: null })

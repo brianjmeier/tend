@@ -1,5 +1,6 @@
 import { lineOf, type ConversationNamer } from "./conversation-naming";
 import { messageOf } from "./errors";
+import { renamedTo, renameSession } from "./session-identity";
 import { isRetired } from "./worker-lifecycle";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerTend } from "./worker-tend";
@@ -80,7 +81,7 @@ export const createLaneNaming = ({
 					...(branch === undefined ? {} : { branch }),
 				});
 				if (named !== undefined) {
-					if (named.title !== stamp.title) await tend.sessions.rename(sessionId, { displayName: named.title });
+					if (named.title !== stamp.title) await renameSession(tend.sessions, sessionId, renamedTo(named.title));
 					stamp.title = named.title;
 					stamp.policy = NAMING.policy;
 					stamp.ticket = named.ticket;

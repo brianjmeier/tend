@@ -144,8 +144,8 @@ describe("the record", () => {
 
 describe("the verbs", () => {
 	const board: ActionProps["sessions"] = [
-		{ id: "sess-builder", callsign: "called-sess-builder", machine: "local", displayName: "Migration builder", alive: true, refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }] },
-		{ id: "sess-spec", callsign: "called-sess-spec", machine: "local", displayName: "Spec THE-1", alive: true },
+		{ id: "sess-builder", callsign: "called-sess-builder", identityRevision: 0, machine: "local", displayName: "Migration builder", alive: true, refs: [{ kind: "ticket", id: "THE-1", url: "https://linear.app/x/THE-1" }] },
+		{ id: "sess-spec", callsign: "called-sess-spec", identityRevision: 0, machine: "local", displayName: "Spec THE-1", alive: true },
 	];
 	const world = (unreachable: readonly string[] = []) => {
 		const record1 = record();

@@ -17,7 +17,7 @@ const drawing = (revision: number): BoardRecord => ({
 })
 
 const planner = (board: BoardRecord): TendBoardSession => ({
-  id: "sess-plan", callsign: "called-sess-plan", displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
+  id: "sess-plan", callsign: "called-sess-plan", identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "rpc",
   mail: { revision: 0, count: 0 }, card: { station: null, agent: null },
   conversation: { program: "pi", status: "idle", revision: 1, epoch: 1, pendingRequests: 0, boards: { plan: board } } as unknown as NonNullable<TendBoardSession["conversation"]>,
 })

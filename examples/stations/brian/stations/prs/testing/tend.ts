@@ -407,9 +407,10 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
+      identity: async (id) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [...(worn.get(id) ?? [])] }),
       rename: async (id, identity) => {
         renamed.push(id)
-        worn.set(id, identity.refs)
+        worn.set(id, identity.refs ?? [])
       },
     },
     file: {

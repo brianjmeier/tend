@@ -60,6 +60,7 @@ const conversation = (id: string): RawLaunchSessionRecord => {
   return {
     id,
     callsign: `called-${id}`,
+    identityRevision: 0,
     displayName: id,
     alive: false,
     machine: "brian@dev.internal",

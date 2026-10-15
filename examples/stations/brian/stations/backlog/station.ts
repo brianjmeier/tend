@@ -7,7 +7,7 @@ import { buildOnceSpeccedInput, collaborateInput, commentInput, createInput, fil
 import * as verbs from "./actions"
 import { ticketAdapter } from "./asks"
 import { buildersOf } from "./builders"
-import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, withConversations, type ConversationTicket, type Seed } from "./conversation"
+import { conversationBrief, conversationGrants, conversationOn, conversationRefs, conversationsOf, displayNameOf, isSpecConversation, wearingTicket, withConversations, type ConversationTicket, type Seed } from "./conversation"
 import { backlogDrawOf } from "./draw"
 import { filterChosen, filtersFile, type Filters } from "./filters"
 import { backlogIo, openAsksOf, type Activation, type BacklogTend } from "./io"
@@ -30,6 +30,7 @@ import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { NO_OTHER_TICKET, projectIndexOf, stampArrival, stampProjects, type ProjectIndex } from "./lib/projects"
+import { renameSession } from "./lib/session-identity"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -330,7 +331,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
 
   const wearTicket = async (tend: BacklogTend, sessionId: string, ticket: ConversationTicket) =>
-    quietly(tend.sessions.rename(sessionId, { displayName: displayNameOf(ticket), subtitle: ticket.title, refs: conversationRefs(ticket, stationId, String(now())) }))
+    quietly(renameSession(tend.sessions, sessionId, wearingTicket(ticket, conversationRefs(ticket, stationId, String(now())))))
 
   const drawOf = (standing: Store): BacklogDraw => backlogDrawOf(standing, { filters, refsOf: builders.refsOf, facets, asks: openAsksOf(asks), now })
 

@@ -86,6 +86,7 @@ import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
 import { projectRefOf, stampArrival, stampProjects, ticketKeyOf, ticketOfRefs, wearingProject } from "./lib/projects";
+import { renamedTo, renameSession, wearing } from "./lib/session-identity";
 import { readProjectIndex } from "./lib/published-items";
 import { workersFiled } from "./worker-filing";
 
@@ -183,10 +184,8 @@ const babysitterOf = (caller: Caller, named: string | undefined): string => {
 const wearPr = (tend: Tend<WorkerRegion, WorkerCard>, ctx: ActionProps, sessionId: string, pr: number, prs: { owner: string; repo: string; station: string }) => {
 	const session = ctx.sessions.find((candidate) => candidate.id === sessionId);
 	if (session === undefined) throw new Error("The session is not on this board.");
-	const id = `#${pr}`;
-	const worn = session.refs ?? [];
-	if (worn.some((ref) => ref.kind === "pr" && ref.id === id)) return Promise.resolve();
-	return tend.sessions.rename(sessionId, { displayName: session.displayName, refs: [...worn, { kind: "pr", id, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }] });
+	if ((session.refs ?? []).some((ref) => ref.kind === "pr" && ref.id === `#${pr}`)) return Promise.resolve();
+	return renameSession(tend.sessions, sessionId, wearing({ kind: "pr", id: `#${pr}`, url: `https://github.com/${prs.owner}/${prs.repo}/pull/${pr}`, target: { station: prs.station, desk: String(pr) } }));
 };
 
 export type WorkerSeams = {
@@ -910,7 +909,7 @@ export const createWorkersStation = (
 					const { session } = await sessionOfWorker(ctx, input.workerId);
 					if (session === undefined) throw new Error("That Worker session is not on Workers' board.");
 					if (input.name.trim() === "") throw new Error("A Worker's name needs words.");
-					await tend.sessions.rename(session.id, { displayName: input.name.trim(), ...(session.refs === undefined ? {} : { refs: session.refs }) });
+					await renameSession(tend.sessions, session.id, renamedTo(input.name.trim()));
 					return { sessionId: session.id, name: input.name.trim() };
 				},
 			}),

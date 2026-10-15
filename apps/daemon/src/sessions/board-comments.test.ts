@@ -29,6 +29,7 @@ afterEach(() => runtime.dispose())
 const session = (id: string, run: SessionRecord["run"]): SessionRecord => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: true,
   machine: "local",

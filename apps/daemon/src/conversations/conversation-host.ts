@@ -2235,6 +2235,7 @@ export const createConversationHost = (options: {
                       displayName,
                       ...(subtitle === undefined ? {} : { subtitle }),
                       ...(refs === undefined ? {} : { refs }),
+                      identityRevision: 0,
                       alive: true,
                       machine: machineId,
                       terminal: input.program.id,

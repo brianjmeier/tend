@@ -33,6 +33,7 @@ const conversation = (boards?: unknown) =>
 const session = (boards?: unknown): TendBoardSession => ({
   id: "sess-plan",
   callsign: "called-sess-plan",
+  identityRevision: 0,
   displayName: "Planner",
   alive: true,
   machine: "local",

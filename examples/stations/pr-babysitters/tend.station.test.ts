@@ -78,7 +78,7 @@ describe("the PR Babysitters station", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { machine: "local", id: "babysitter-dead", callsign: "called-babysitter-dead", displayName: "#42 · Ship canvas", alive: false },
+          { machine: "local", id: "babysitter-dead", callsign: "called-babysitter-dead", identityRevision: 0, displayName: "#42 · Ship canvas", alive: false },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -100,7 +100,7 @@ describe("the PR Babysitters station", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { machine: "local", id: "babysitter-live", callsign: "called-babysitter-live", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "babysitter-live", callsign: "called-babysitter-live", identityRevision: 0, displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -201,7 +201,7 @@ describe("the PR Babysitters station", () => {
           id: "pr-babysitters",
           title: "PR Babysitters",
           sessions: [
-            { machine: "local", id: "babysitter-live", callsign: "called-babysitter-live", displayName: "#42 · Short", alive: false },
+            { machine: "local", id: "babysitter-live", callsign: "called-babysitter-live", identityRevision: 0, displayName: "#42 · Short", alive: false },
           ],
           requests: [],
           asked: [], fallback: null, signal: new AbortController().signal,
@@ -240,8 +240,8 @@ describe("the PR Babysitters station", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { machine: "local", id: "old", callsign: "called-old", displayName: "#41 · Merged", alive: false },
-          { machine: "local", id: "manual", callsign: "called-manual", displayName: "scratch", alive: true },
+          { machine: "local", id: "old", callsign: "called-old", identityRevision: 0, displayName: "#41 · Merged", alive: false },
+          { machine: "local", id: "manual", callsign: "called-manual", identityRevision: 0, displayName: "scratch", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,
@@ -263,7 +263,7 @@ describe("the PR Babysitters station", () => {
         id: "pr-babysitters",
         title: "PR Babysitters",
         sessions: [
-          { machine: "local", id: "existing", callsign: "called-existing", displayName: "#42 · Ship canvas", alive: true },
+          { machine: "local", id: "existing", callsign: "called-existing", identityRevision: 0, displayName: "#42 · Ship canvas", alive: true },
         ],
         requests: [],
         asked: [], fallback: null, signal: new AbortController().signal,

@@ -89,3 +89,43 @@ stands and whether it is archived.
 Agent base reach grows by `sessions.peers` and by `sessions.transcript` over a
 session that shares a ref with the caller. Neither is grantable, and neither
 admits any other target.
+
+## Amendment, 2026-10-15: a rename names the identity revision it read
+
+Ruling: Brian, 2026-10-15. Refs now carry reach, and several writers stamp them
+on one session: Backlog's and Workers' project stamps, Workers wearing a PR, the
+session namer, the spec conversation wearing its filed ticket. A rename replaces
+the session's identity — `displayName`, `subtitle`, `refs` — whole from what its
+writer read, so two writers renaming at once could drop each other's ref, or a
+stamp could put back a title the namer had just changed.
+
+1. **The identity has a revision.** Every session record carries
+   `identityRevision`, starting at 0 at spawn; every rename that lands advances
+   it by one. Station props and the board snapshot carry it. The state-document
+   rung `sessionIdentityRevisions` starts every session written before it at 0.
+2. **A rename names the revision it read.** `sessions.rename` requires
+   `expectedIdentityRevision`, with no default and no way around it. It is
+   checked in the same durable write that applies the rename. A mismatch is
+   refused with `IdentityRevisionMoved` (code `identity-revision-moved`), which
+   carries the identity that stands, its revision included. This is the same
+   pattern as mail's `expectedInputRevision`, kept on its own counter: input
+   and identity move independently.
+3. **Station code reads an identity by id.** `tend.sessions.identity(id)` is a
+   read of one of the station's own sessions, which answers `identityRevision,
+   displayName, subtitle, refs`. Props are a snapshot taken at activation and
+   are stale by the time a writer acts, and a session the station just spawned
+   is not in them at all.
+4. **Writers state a change, not an identity.** In Brian's setup every rename
+   goes through `lib/session-identity.ts`. The helper reads the identity,
+   applies a pure change (wear a ref, set a name or subtitle), renames from the
+   revision it read, and when it is refused applies the same change to the
+   identity the refusal carries. It tries at most four times. A change that
+   changes nothing does not rename.
+5. **The person and agents.** The person's rename names the revision the board
+   showed, and a stale board is refused, with the message naming the current
+   revision. Agents have no `sessions.rename`. The tool description states the
+   rule for any caller that does.
+
+Mixed versions follow the station-rename ADR: host and remote run the same
+build. A remote from before this amendment refuses the new rename field, and its
+snapshot lacks the revision the decoders now require.

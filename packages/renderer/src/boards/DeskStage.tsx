@@ -286,9 +286,12 @@ export function DeskStage({
         <Desk
           {...props}
           staged={staged}
-          renameSession={(id, displayName) => station.sessions.some((candidate) => candidate.id === id)
-            ? client.sessions.rename(id, { displayName })
-            : Promise.reject(new Error("This desk can rename only its station's sessions."))}
+          renameSession={(id, displayName) => {
+            const session = station.sessions.find((candidate) => candidate.id === id)
+            return session === undefined
+              ? Promise.reject(new Error("This desk can rename only its station's sessions."))
+              : client.sessions.rename(id, { displayName, expectedIdentityRevision: session.identityRevision })
+          }}
           Conversation={Conversation}
           Boards={Boards}
           rememberDesk={rememberDesk}

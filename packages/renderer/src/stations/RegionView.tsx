@@ -258,6 +258,7 @@ export const regionPropsOf = (
     id: session.id,
     callsign: session.callsign,
     ...(session.inputRevision === undefined ? {} : { inputRevision: session.inputRevision }),
+    identityRevision: session.identityRevision,
     displayName: session.displayName,
     ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
     ...(session.refs === undefined ? {} : { refs: session.refs.map((ref) => ({ ...ref, ...(ref.target === undefined ? {} : { target: { ...ref.target } }) })) }),

@@ -1180,8 +1180,14 @@ export interface Tend<Region = unknown, Card = unknown> {
     deleteArchived(): Promise<DeleteArchivedAnswer>
     /** Verb: rename a session's authored identity. An omitted subtitle is
      *  preserved, `null` clears it, and a string replaces it. Omitted refs
-     *  are preserved; a list replaces them whole; `null` or `[]` clears. */
-    rename(id: string, identity: SessionIdentity): Promise<void>
+     *  are preserved; a list replaces them whole; `null` or `[]` clears.
+     *  `expectedIdentityRevision` is the revision read beside the identity
+     *  being changed; once another rename has landed the rename is refused
+     *  with `IdentityRevisionMoved`, carrying the identity that stands. */
+    rename(id: string, rename: SessionRename): Promise<void>
+    /** Read: one of this station's sessions' identity as it stands, with
+     *  the identity revision a rename of it names. */
+    identity(id: string): Promise<SessionIdentityAt>
     /** Verb: rest a conversation — its program stops; the session stays on
      *  its board, its words kept, revivable. Resting a resting one is a no-op. */
     rest(id: string): Promise<void>
@@ -1491,6 +1497,17 @@ export type SessionIdentity = {
   refs?: SessionRef[] | null
 }
 
+/** A session's identity as it stands, with the revision a rename names. */
+export type SessionIdentityAt = {
+  identityRevision: number
+  displayName: string
+  subtitle: string | null
+  refs: SessionRef[]
+}
+
+/** A rename: the identity, and the identity revision it was read at. */
+export type SessionRename = SessionIdentity & { expectedIdentityRevision: number }
+
 /** A spawn's link (Q13): the shape on a board that will stand for the new
  *  session. The one accept writes the session and the link together, so
  *  the shape gains its session the instant the session exists. */
@@ -1548,6 +1565,8 @@ export type StationProps = {
     /** The session's word-pair name, the one people and agents call it by. */
     callsign: string
     inputRevision?: number
+    /** Advanced by every rename that lands; a rename names the one it read. */
+    identityRevision: number
     /** Immutable execution machine recorded at spawn, never a caller hint. */
     machine: string
     displayName: string

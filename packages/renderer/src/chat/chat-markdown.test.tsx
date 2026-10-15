@@ -674,6 +674,7 @@ describe("sessions named in the words", () => {
   const worker: TendBoardSession = {
     id: "sess-9d17c32c-a5ff",
     callsign: "amber-otter",
+    identityRevision: 0,
     displayName: "Rebase #3822",
     alive: true,
     machine: "local",

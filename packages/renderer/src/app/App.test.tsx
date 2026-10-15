@@ -129,6 +129,7 @@ const aSession = (
 ): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName,
   alive,
   machine: "local",

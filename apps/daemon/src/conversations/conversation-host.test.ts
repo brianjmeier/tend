@@ -2337,6 +2337,7 @@ describe("the conversation host", () => {
                 {
                   id,
                   callsign: `called-${id}`,
+                  identityRevision: 0,
                   displayName: "Draft keeper",
                   alive: false,
                   machine: "local",
@@ -2710,7 +2711,7 @@ describe("the conversation host", () => {
     const sessionFile = join(conversations, `${id}.jsonl`)
     await Bun.write(sessionFile, `${JSON.stringify({ type: "message", id: "a1", parentId: null, message: { role: "user", content: "written by the old daemon" } })}\n`)
     const older: SessionRecord = {
-      id, callsign: `called-${id}`, displayName: "Older", alive: false, machine: "local", terminal: "fake-pi", terminalSessionId: null, token: "old-token",
+      id, callsign: `called-${id}`, identityRevision: 0, displayName: "Older", alive: false, machine: "local", terminal: "fake-pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "bun", args: [FAKE_PI, "--mode", "rpc", "--session", sessionFile] },
       card: { station: null, agent: null },
       run: { kind: "conversation", keepAlive: false, program: "fake-pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 1, pendingRequests: 0 } },
@@ -2748,7 +2749,7 @@ describe("the conversation host", () => {
     const sessionFile = join(conversations, `${id}.jsonl`)
     await Bun.write(sessionFile, `${JSON.stringify({ type: "message", id: "a1", parentId: null, message: { role: "user", content: "saved earlier turn" } })}\n`)
     const old: SessionRecord = {
-      id, callsign: `called-${id}`, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
+      id, callsign: `called-${id}`, identityRevision: 0, displayName: "Saved Pi worker", alive: false, machine: "local", terminal: "pi", terminalSessionId: null, token: "old-token",
       launch: { executable: "/dev/null/tend-pi-station-required", args: [] }, card: { station: null, agent: null },
       run: { kind: "conversation", keepAlive: false, program: "pi", sessionFile, summary: { status: "exited", revision: 0, epoch: 7, pendingRequests: 0 } },
     }
@@ -4831,6 +4832,7 @@ describe("configured agent launch storage", () => {
               sessions: [{
                 id,
                 callsign: `called-${id}`,
+                identityRevision: 0,
                 displayName: "Legacy",
                 alive: false,
                 machine: "local",
@@ -5029,6 +5031,7 @@ describe("legacy launch storage", () => {
               sessions: [{
                 id,
                 callsign: `called-${id}`,
+                identityRevision: 0,
                 displayName: "Legacy derived env",
                 alive: false,
                 machine: "local",
@@ -5107,6 +5110,7 @@ describe("legacy launch storage", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Legacy canary",
               alive: false,
               machine: "local",
@@ -5169,6 +5173,7 @@ describe("legacy launch storage", () => {
     const record = {
       id,
       callsign: `called-${id}`,
+      identityRevision: 0,
       displayName: "Main's pi",
       alive: false,
       machine: "local",
@@ -5252,6 +5257,7 @@ describe("legacy launch storage", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Legacy fallback",
               alive: false,
               machine: "local",
@@ -5292,6 +5298,7 @@ describe("forks through the reserved action", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Legacy fork",
               alive: false,
               machine: "local",
@@ -5670,6 +5677,7 @@ describe("transcript access", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Legacy grant",
               alive: false,
               machine: "local",
@@ -5733,6 +5741,7 @@ describe("transcript access", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Legacy no grant",
               alive: false,
               machine: "local",
@@ -7318,6 +7327,7 @@ describe("actual child working directory", () => {
             sessions: [{
               id,
               callsign: `called-${id}`,
+              identityRevision: 0,
               displayName: "Raw",
               alive: false,
               machine: "local",

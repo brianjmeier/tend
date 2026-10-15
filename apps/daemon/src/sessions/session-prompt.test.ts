@@ -35,7 +35,7 @@ const seed = (writer: StateWriter, directory: string, resting: Resting = "awake"
     stations: [{
       id: "workers", title: "Workers", updatedRevision: 0, draw: null, view: null,
       conditions: [], sessions: [{
-        id: ID, callsign: `called-${ID}`, displayName: "Conversation", alive: resting === "awake", machine: "local",
+        id: ID, callsign: `called-${ID}`, identityRevision: 0, displayName: "Conversation", alive: resting === "awake", machine: "local",
         terminal: "conversation", terminalSessionId: null, token: "test-token",
         launch: { kind: "configured-agent" }, card: { station: null, agent: null },
         run: {

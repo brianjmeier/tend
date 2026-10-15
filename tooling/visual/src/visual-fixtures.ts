@@ -220,6 +220,7 @@ const session = (
 ): TendBoardStation["sessions"][number] => ({
   id,
   callsign: callsignOf(id, new Set()),
+  identityRevision: 0,
   displayName,
   alive,
   machine: "local",

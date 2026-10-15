@@ -35,7 +35,7 @@ describe("a store reading a budgeted GitHub", () => {
       settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
       backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       backlogStation: "backlog",
-      sessions: { list: async () => [], rename: async () => {} },
+      sessions: { list: async () => [], identity: async () => { throw new Error("no sessions") }, rename: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
       now: () => nowMs,
       file: { read: async () => null, write: async () => {} },

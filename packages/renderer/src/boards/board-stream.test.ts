@@ -102,6 +102,7 @@ const wireStation = (overrides: Record<string, unknown> = {}) => ({
     {
       id: "sess-a1",
       callsign: "called-sess-a1",
+      identityRevision: 0,
       displayName: "PR #15",
       alive: true,
       machine: "local",
@@ -223,6 +224,7 @@ describe("createBoardStreamConsumer", () => {
                 {
                   id: "sess-a1",
                   callsign: "called-sess-a1",
+                  identityRevision: 0,
                   displayName: "PR #15",
                   alive: true,
                   machine: "local",
@@ -259,6 +261,7 @@ describe("createBoardStreamConsumer", () => {
             {
               id: "sess-a1",
               callsign: "called-sess-a1",
+              identityRevision: 0,
               displayName: "PR #15",
               alive: true,
               machine: "local",
@@ -294,7 +297,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const stamped = { id: "sess-a1", callsign: "called-sess-a1", displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
+    const stamped = { id: "sess-a1", callsign: "called-sess-a1", identityRevision: 0, displayName: "PR #15", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, lastPromptAt: "2026-09-03T11:05:00.000Z" }
     consumer.receive(snapshotLine({ revision: 1, stations: [wireStation({ sessions: [stamped] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].lastPromptAt).toBe("2026-09-03T11:05:00.000Z")
@@ -307,7 +310,7 @@ describe("createBoardStreamConsumer", () => {
     const world = collect()
     const consumer = createBoardStreamConsumer(world.handlers)
     opening(consumer)
-    const unlisted = { id: "sess-d", callsign: "called-sess-d", displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
+    const unlisted = { id: "sess-d", callsign: "called-sess-d", identityRevision: 0, displayName: "New worker", alive: true, machine: "local", terminal: "zellij", mail: { revision: 0, count: 0 }, card: { station: null, agent: null }, unlisted: true }
     consumer.receive(snapshotLine({ revision: 1, stations: [wireStation({ sessions: [unlisted] })] }, 2))
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].stations[0].sessions[0].unlisted).toBe(true)
@@ -328,6 +331,7 @@ describe("createBoardStreamConsumer", () => {
                   {
                     id: "sess-plan",
                     callsign: "called-sess-plan",
+                    identityRevision: 0,
                     displayName: "Planner",
                     alive: true,
                     machine: "local",
@@ -416,6 +420,7 @@ describe("createBoardStreamConsumer", () => {
                   {
                     id: "sess-a1",
                     callsign: "called-sess-a1",
+                    identityRevision: 0,
                     displayName: "PR #15",
                     alive: true,
                     machine: "local",
@@ -667,6 +672,7 @@ describe("createBoardStreamConsumer", () => {
                 {
                   id: "sess-a1",
                   callsign: "called-sess-a1",
+                  identityRevision: 0,
                   displayName: "PR #15",
                   alive: true,
                   machine: "local",
@@ -777,6 +783,7 @@ describe("createBoardStreamConsumer", () => {
                 {
                   id: "s",
                   callsign: "called-s",
+                  identityRevision: 0,
                   displayName: "S",
                   alive: false,
                   machine: "local",
@@ -895,6 +902,7 @@ describe("createBoardStreamConsumer", () => {
                 {
                   id: "s",
                   callsign: "called-s",
+                  identityRevision: 0,
                   displayName: "S",
                   alive: true,
                   machine: "local",

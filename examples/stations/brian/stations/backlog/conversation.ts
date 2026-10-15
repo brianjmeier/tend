@@ -3,6 +3,8 @@ import { lines } from "./briefs"
 import type { WorkerLaunchRef as WornRef } from "./lib/worker-roster"
 import type { Ref, Subject } from "./memory"
 import { ticketProjectRef, wearingProject, type Project } from "./lib/projects"
+import type { IdentityChange } from "./lib/session-identity"
+import { isSameRef } from "./lib/lanes/memory"
 
 export const SPEC_CONVERSATION = "spec-conversation"
 
@@ -53,6 +55,18 @@ export const conversationRefs = (ticket: Pick<ConversationTicket, "id" | "url" |
 }
 
 export const displayNameOf = (ticket: Pick<ConversationTicket, "id"> | null) => (ticket === null ? "Spec · New ticket" : `Spec · ${ticket.id}`)
+
+const isWornIn = (refs: readonly WornRef[]) => (ref: WornRef): boolean => refs.some((worn) => isSameRef(worn, ref))
+
+/** A spec conversation wearing its filed ticket: its name and title, the
+ *  ticket's refs in place of the draft's, every other ref it carries kept. */
+export const wearingTicket =
+  (ticket: ConversationTicket, worn: readonly WornRef[]): IdentityChange =>
+  (identity) => ({
+    displayName: displayNameOf(ticket),
+    subtitle: ticket.title,
+    refs: [...worn, ...identity.refs.filter((ref) => ref.kind !== SPEC_CONVERSATION && !isWornIn(worn)(ref))],
+  })
 
 const conversationRefOf = (session: Glance) => session.refs?.find((ref) => ref.kind === SPEC_CONVERSATION)
 

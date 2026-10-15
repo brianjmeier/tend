@@ -107,6 +107,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		backlogStation: world.backlogStationId,
 		sessions: {
 			list: async () => current().ctx.sessions,
+			identity: (id) => current().tend.sessions.identity(id),
 			rename: (id, identity) => current().tend.sessions.rename(id, identity),
 		},
 		file: {

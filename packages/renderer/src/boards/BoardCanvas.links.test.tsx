@@ -21,6 +21,7 @@ const conversation = (boards: Record<string, BoardRecord>) =>
 const sessionOf = (id: string, name: string, boards: Record<string, BoardRecord>): TendBoardSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: name,
   alive: true,
   machine: "local",

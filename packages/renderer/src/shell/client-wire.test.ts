@@ -56,8 +56,8 @@ const verbCalls: readonly {
   {
     name: "rename",
     path: "/v1/rpc/sessions.rename",
-    keys: ["id", "displayName", "subtitle", "refs", "invocationId"],
-    invoke: (sessions) => sessions.rename("sess-1", { displayName: "wheel focus ring", subtitle: null, refs: [{ kind: "pr", id: "41" }] }),
+    keys: ["id", "displayName", "subtitle", "refs", "expectedIdentityRevision", "invocationId"],
+    invoke: (sessions) => sessions.rename("sess-1", { displayName: "wheel focus ring", subtitle: null, refs: [{ kind: "pr", id: "41" }], expectedIdentityRevision: 0 }),
   },
   {
     name: "send",
@@ -148,9 +148,9 @@ describe("the wire bodies both clients send", () => {
   test("both clients send rename's refs exactly: omitted, a list, and null", async () => {
     const onPr = { kind: "pr", id: "41", target: { station: "prs", desk: "41" } }
     const expected = [
-      { id: "sess-1", displayName: "Keep" },
-      { id: "sess-1", displayName: "On it", refs: [onPr] },
-      { id: "sess-1", displayName: "Off it", refs: null },
+      { id: "sess-1", displayName: "Keep", expectedIdentityRevision: 4 },
+      { id: "sess-1", displayName: "On it", refs: [onPr], expectedIdentityRevision: 4 },
+      { id: "sess-1", displayName: "Off it", refs: null, expectedIdentityRevision: 4 },
     ]
     const pageBodies: unknown[] = []
     const fetch: FetchLike = async (_target: RequestInfo | URL, init?: RequestInit) => {
@@ -158,27 +158,27 @@ describe("the wire bodies both clients send", () => {
       return new Response("{}", { status: 200 })
     }
     const page = pageClient(fetch)
-    await page.sessions.rename("sess-1", { displayName: "Keep" })
-    await page.sessions.rename("sess-1", { displayName: "On it", refs: [onPr] })
-    await page.sessions.rename("sess-1", { displayName: "Off it", refs: null })
+    await page.sessions.rename("sess-1", { displayName: "Keep", expectedIdentityRevision: 4 })
+    await page.sessions.rename("sess-1", { displayName: "On it", refs: [onPr], expectedIdentityRevision: 4 })
+    await page.sessions.rename("sess-1", { displayName: "Off it", refs: null, expectedIdentityRevision: 4 })
     const nativeBodies: unknown[] = []
     const native = createTauriTendClient(async (_command, args) => {
       const request = (args as { request: { body?: number[] } }).request
       nativeBodies.push(JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))))
       return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
     }, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
-    await native.sessions.rename("sess-1", { displayName: "Keep" })
-    await native.sessions.rename("sess-1", { displayName: "On it", refs: [onPr] })
-    await native.sessions.rename("sess-1", { displayName: "Off it", refs: null })
+    await native.sessions.rename("sess-1", { displayName: "Keep", expectedIdentityRevision: 4 })
+    await native.sessions.rename("sess-1", { displayName: "On it", refs: [onPr], expectedIdentityRevision: 4 })
+    await native.sessions.rename("sess-1", { displayName: "Off it", refs: null, expectedIdentityRevision: 4 })
     expect(pageBodies).toEqual(expected.map(body => ({ ...body, invocationId: "lease" })))
     expect(nativeBodies).toEqual(expected.map(body => ({ ...body, invocationId: "inv" })))
   })
 
   test("both clients preserve rename subtitle omission, string and null exactly", async () => {
     const expected = [
-      { id: "sess-1", displayName: "Preserve" },
-      { id: "sess-1", displayName: "Set", subtitle: "Second line" },
-      { id: "sess-1", displayName: "Clear", subtitle: null },
+      { id: "sess-1", displayName: "Preserve", expectedIdentityRevision: 4 },
+      { id: "sess-1", displayName: "Set", subtitle: "Second line", expectedIdentityRevision: 4 },
+      { id: "sess-1", displayName: "Clear", subtitle: null, expectedIdentityRevision: 4 },
     ]
     const pageBodies: unknown[] = []
     const fetch: FetchLike = async (_target: RequestInfo | URL, init?: RequestInit) => {
@@ -186,18 +186,18 @@ describe("the wire bodies both clients send", () => {
       return new Response("{}", { status: 200 })
     }
     const page = pageClient(fetch)
-    await page.sessions.rename("sess-1", { displayName: "Preserve" })
-    await page.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
-    await page.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
+    await page.sessions.rename("sess-1", { displayName: "Preserve", expectedIdentityRevision: 4 })
+    await page.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line", expectedIdentityRevision: 4 })
+    await page.sessions.rename("sess-1", { displayName: "Clear", subtitle: null, expectedIdentityRevision: 4 })
     const nativeBodies: unknown[] = []
     const native = createTauriTendClient(async (_command, args) => {
       const request = (args as { request: { body?: number[] } }).request
       nativeBodies.push(JSON.parse(new TextDecoder().decode(new Uint8Array(request.body ?? []))))
       return { status: 200, contentType: "application/json", body: Array.from(new TextEncoder().encode("{}")) }
     }, { timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => "inv" })
-    await native.sessions.rename("sess-1", { displayName: "Preserve" })
-    await native.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line" })
-    await native.sessions.rename("sess-1", { displayName: "Clear", subtitle: null })
+    await native.sessions.rename("sess-1", { displayName: "Preserve", expectedIdentityRevision: 4 })
+    await native.sessions.rename("sess-1", { displayName: "Set", subtitle: "Second line", expectedIdentityRevision: 4 })
+    await native.sessions.rename("sess-1", { displayName: "Clear", subtitle: null, expectedIdentityRevision: 4 })
     expect(pageBodies).toEqual(expected.map(body => ({ ...body, invocationId: "lease" })))
     expect(nativeBodies).toEqual(expected.map(body => ({ ...body, invocationId: "inv" })))
   })

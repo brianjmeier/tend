@@ -373,18 +373,18 @@ describe("the user's session procedures", () => {
       launch: { executable: "sh" },
     })) as { id: string }
     expect(writer.current().stations[0].sessions[0].id).toBe(spawned.id)
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Preserved", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Preserved", subtitle: "Initial subtitle" })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Set", subtitle: "Replacement", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "Set", subtitle: "Replacement" })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Cleared", subtitle: null, expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("subtitle")
     const onPr = { kind: "pr", id: "41", url: "https://github.com/o/r/pull/41", target: { station: "prs", desk: "41" } }
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr] })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "On a PR", refs: [onPr], expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).toMatchObject({ displayName: "On a PR", refs: [onPr] })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it" })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Still on it", expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).toMatchObject({ refs: [onPr] })
-    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null })
+    await procedures["sessions.rename"]({ id: spawned.id, displayName: "Off it", refs: null, expectedIdentityRevision: writer.current().stations[0].sessions[0].identityRevision })
     expect(writer.current().stations[0].sessions[0]).not.toHaveProperty("refs")
     const born = (await procedures["sessions.spawn"]({
       stationId: "workers",
@@ -440,6 +440,7 @@ describe("the user's session procedures", () => {
           {
             id: "sess-draft",
             callsign: "called-sess-draft",
+            identityRevision: 0,
             displayName: "Draft keeper",
             alive: false,
             machine: "local",
@@ -817,7 +818,7 @@ test("agents are served only request tools granted to their session", async () =
       stations: [...document.stations, {
         ...bareStation("backlog"),
         sessions: [{
-          id: planner, callsign: `called-${planner}`, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+          id: planner, callsign: `called-${planner}`, identityRevision: 0, displayName: "Planner", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
           token: "tok-planner", launch: { executable: "sh" }, card: { station: null, agent: null },
         }],
       }],
@@ -1851,7 +1852,7 @@ describe("the hosting procedures", () => {
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })
     expect(reads).toBe(1)
     await writer.write(document => ({ ...document, stations: document.stations.map(station => ({ ...station, sessions: [{
-      id: "sess-worker", callsign: "called-sess-worker", displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
+      id: "sess-worker", callsign: "called-sess-worker", identityRevision: 0, displayName: "Worker", alive: true, machine: "local", terminal: "fake", terminalSessionId: null,
       token: "test-token", launch: { executable: "sh" }, card: { station: null, agent: null },
     }] })) }))
     const agent = { caller: { kind: "agent" as const, sessionId: "sess-worker", callsign: "called-sess-worker", stationId: "workers", token: "test-token" } }
@@ -1868,6 +1869,7 @@ describe("the hosting procedures", () => {
     const conversation = (id: string) => ({
       id,
       callsign: `called-${id}`,
+      identityRevision: 0,
       displayName: id,
       alive: true,
       machine: "local",
@@ -2060,6 +2062,7 @@ describe("the board read", () => {
     const conversation = (id: string) => ({
       id,
       callsign: `called-${id}`,
+      identityRevision: 0,
       displayName: id,
       alive: true,
       machine: "local",

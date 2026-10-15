@@ -77,6 +77,7 @@ describe("presentProfileWorkers", () => {
 	const session = (id: string, displayName: string) => ({
 		id,
 		callsign: `called-${id}`,
+		identityRevision: 0,
 		displayName,
 		alive: true,
 		machine: "local",

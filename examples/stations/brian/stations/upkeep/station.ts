@@ -13,6 +13,7 @@ import type { ManagedCommandHost, ManagedCommandRunner } from "./lib/managed-com
 import type { ManagedRepository } from "./lib/managed-workspaces"
 import { inSeries } from "./lib/in-series"
 import { continueSession } from "./lib/lane-session"
+import { renamedTo, renameSession } from "./lib/session-identity"
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers"
 import { goalTitle, laneWorking, type WorkerCard, type WorkerTend } from "./lib/worker-delegation"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -151,7 +152,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
 
   const nameUplifter = async (tend: UpkeepTend, held: Case): Promise<void> => {
     if (held.uplifter === null) return
-    try { await tend.sessions.rename(held.uplifter, { displayName: uplifterName(held) }) }
+    try { await renameSession(tend.sessions, held.uplifter, renamedTo(uplifterName(held))) }
     catch (error) { console.error(`[upkeep] ${held.id}: could not name its uplifter:`, error) }
   }
 
@@ -218,7 +219,7 @@ export const createUpkeepStation = (profile: WorkflowProfile, settings: Settings
       ...delegationOf((await upkeepFile.read()).agents.watcher),
     })
     await upkeepFile.update((standing) => ({ next: watcherSession(standing, worker.sessionId), value: null }))
-    await tend.sessions.rename(worker.sessionId, { displayName: `Log watcher · ${pickLabel((await upkeepFile.read()).agents.watcher)}` })
+    await renameSession(tend.sessions, worker.sessionId, renamedTo(`Log watcher · ${pickLabel((await upkeepFile.read()).agents.watcher)}`))
     return { id: worker.sessionId }
   }
 

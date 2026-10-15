@@ -1,3 +1,4 @@
+import type { Renaming } from "./session-identity";
 import type { AgentModel, Tend } from "tend";
 import type { Card } from "./card";
 import type { ManagedCommandHost } from "./managed-command";
@@ -48,7 +49,8 @@ export interface WorkerTend extends ManagedCommandHost {
 		prompt(input: { id: string; message: string; delivery: "queue" | "steer"; recall: string | null }): Promise<unknown>;
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
-		rename(id: string, identity: { displayName: string; subtitle?: string | null }): Promise<unknown>;
+		identity: Renaming["identity"];
+		rename: Renaming["rename"];
 		transcript(input: { id: string }): Promise<WorkerTranscript>;
 		abort?(id: string): Promise<void>;
 		agentInfo?(input: { id: string; program?: string }): Promise<{

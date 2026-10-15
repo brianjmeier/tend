@@ -44,6 +44,7 @@ const populatedDocument = (): StateDocument => ({
         {
           id: "sess-a1",
           callsign: "called-sess-a1",
+          identityRevision: 0,
           displayName: "PR #15",
           subtitle: "Review the parser",
           refs: [{ kind: "pr", id: "15", url: "https://github.com/o/r/pull/15", target: { station: "prs", desk: "15" } }],
@@ -72,6 +73,7 @@ const populatedDocument = (): StateDocument => ({
       session: {
         id: "sess-old",
         callsign: "called-sess-old",
+        identityRevision: 0,
         displayName: "Shelved",
         subtitle: "Archived station",
         alive: false,
@@ -216,6 +218,7 @@ describe("projectSnapshot", () => {
             {
               id: "sess-a1",
               callsign: "called-sess-a1",
+              identityRevision: 0,
               inputRevision: 0,
               displayName: "PR #15",
               subtitle: "Review the parser",
@@ -549,6 +552,7 @@ describe("decodeStateDocument", () => {
             ...rawSession(station.sessions[0]!),
             id: "sess-c9",
             callsign: "called-sess-c9",
+            identityRevision: 0,
             run: {
               kind: "conversation" as const,
               keepAlive: false,
@@ -1259,6 +1263,7 @@ describe("the run helpers", () => {
     return {
       id: "sess-a1",
       callsign: "called-sess-a1",
+      identityRevision: 0,
       displayName: "Configured",
       alive: true,
       machine: "local",
@@ -1418,7 +1423,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
                 messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, meta: { delivery: "queue" } }],
               },
             },
-            { ...workers.sessions[0]!, id: "child", callsign: "called-child", parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
+            { ...workers.sessions[0]!, id: "child", callsign: "called-child", identityRevision: 0, parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
           ],
         },
       ],
@@ -1640,6 +1645,7 @@ describe("a conversation's captured transcript authority", () => {
             {
               id: "sess-a1",
               callsign: "called-sess-a1",
+              identityRevision: 0,
               displayName: "A",
               alive: false,
               machine: "local",

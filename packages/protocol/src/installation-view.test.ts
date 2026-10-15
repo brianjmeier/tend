@@ -11,6 +11,7 @@ import type { SnapshotSource } from "./snapshot-merge"
 const session = (id: string, machine: string): WireSession => ({
   id,
   callsign: `called-${id}`,
+  identityRevision: 0,
   displayName: id,
   alive: true,
   machine,

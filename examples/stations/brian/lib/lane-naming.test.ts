@@ -70,6 +70,7 @@ const world = async ({
 	const tend = {
 		sessions: {
 			transcript: async () => ({ items: [...items] }),
+			identity: async () => ({ identityRevision: renamed.length, displayName: renamed.at(-1) ?? "worker:slot-1", subtitle: null, refs: [] }),
 			rename: async (_id: string, identity: { displayName: string }) => { renamed.push(identity.displayName); },
 		},
 	} as unknown as WorkerTend;

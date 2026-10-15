@@ -921,7 +921,7 @@ test("a Worker that hands its PR to babysitting wears the PR from then on: `#212
   expect(f.station.actions?.["to-prs"]?.description).toContain("After opening your own PR as a draft")
   expect(f.station.actions?.["to-prs"]?.description).toContain("PRs marks it ready, with auto-merge on, once its self-review approves — never run `gh pr ready` or mark it ready yourself.")
   expect(f.station.actions?.done?.description).toContain("opened as a draft; PRs marks it ready once its self-review approves, never you")
-  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
+  await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }] })
   await expect(f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).rejects.toThrow()
   expect(f.kit.get(f.isolated.id).refs ?? []).toEqual([{ kind: "ticket", id: "THE-1" }])
 })
@@ -1536,7 +1536,7 @@ test("the draw files each Worker under the ticket and project Backlog's index kn
       : entry),
     result: undefined,
   }))
-  await f.kit.sessions.rename(f.unrostered.id, { displayName: "THE-3 Name it" })
+  await f.kit.sessions.rename(f.unrostered.id, { expectedIdentityRevision: f.kit.get(f.unrostered.id).identityRevision, displayName: "THE-3 Name it" })
   await publishItems(itemsPath(environment, "backlog"), {
     source: "Linear · ENG",
     publishedAt: START,
@@ -1555,8 +1555,8 @@ test("a Worker whose session wears a project ref files under that project, over 
     entries: entries.map((entry): RosterEntry => entry.slot === "iso" ? { ...entry, recipe: { workspace: { mode: "isolated" }, refs: [{ kind: "ticket", id: "THE-1" }] } } : entry),
     result: undefined,
   }))
-  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "project", id: "p-namer" }] })
-  await f.kit.sessions.rename(f.unrostered.id, { displayName: "Nobody's", refs: [{ kind: "project", id: "p-inbox" }] })
+  await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "project", id: "p-namer" }] })
+  await f.kit.sessions.rename(f.unrostered.id, { expectedIdentityRevision: f.kit.get(f.unrostered.id).identityRevision, displayName: "Nobody's", refs: [{ kind: "project", id: "p-inbox" }] })
   await publishItems(itemsPath(environment, "backlog"), {
     source: "Linear · ENG",
     publishedAt: START,
@@ -1623,11 +1623,11 @@ test("a Worker whose ticket the station learns after it started — a ticket ref
   const pass = () => f.station.loop!.run(tend, { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal })
   await pass()
   expect(renamed).toEqual([])
-  await f.kit.sessions.rename(f.shared.id, { displayName: f.kit.get(f.shared.id).displayName, refs: [{ kind: "ticket", id: "THE-1" }] })
+  await f.kit.sessions.rename(f.shared.id, { expectedIdentityRevision: f.kit.get(f.shared.id).identityRevision, displayName: f.kit.get(f.shared.id).displayName, refs: [{ kind: "ticket", id: "THE-1" }] })
   await f.roster.patch("iso", (entry) => ({ ...entry, workspace: { mode: "isolated", cwd: f.clone, repository: "tend", branch: "brian/the-3-inbox" } }))
-  await f.kit.sessions.rename(f.unrostered.id, { displayName: "Unlike THE-1, tidy the docs" })
+  await f.kit.sessions.rename(f.unrostered.id, { expectedIdentityRevision: f.kit.get(f.unrostered.id).identityRevision, displayName: "Unlike THE-1, tidy the docs" })
   const lead = await leadOf(f)
-  await f.kit.sessions.rename(lead.id, { displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
+  await f.kit.sessions.rename(lead.id, { expectedIdentityRevision: f.kit.get(lead.id).identityRevision, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
   await pass()
   await pass()
   expect(f.kit.get(f.shared.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER])
@@ -1652,7 +1652,7 @@ test("a sub-Worker wears its parent's project, whatever ticket its goal names; a
   const f = await fixture()
   await publishProjects()
   Object.assign(f.tend, { manage: () => Promise.resolve() })
-  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
+  await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
   const delegated = (await f.invoke("delegate", { role: "background", goal: "Check THE-3's fixture too", workspace: { mode: "conversation" } }, agentCaller(f.isolated.id))) as { slot: string }
   expect(await launchedRefs(f, delegated.slot)).toEqual([NAMER])
   const loose = (await f.invoke("delegate", { role: "background", goal: "Check THE-3's fixture too", workspace: { mode: "conversation" } }, agentCaller(f.shared.id))) as { slot: string }
@@ -1674,7 +1674,7 @@ test("a session moved into Workers wearing a ticket of a project is stamped with
   const bare = await f.kit.sessions.spawn({ displayName: "Fix THE-1 by hand", conversation: { keepAlive: false } })
   expect(await arrive(bare)).toBeUndefined()
   const lead = await leadOf(f)
-  await f.kit.sessions.rename(lead.id, { displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
+  await f.kit.sessions.rename(lead.id, { expectedIdentityRevision: f.kit.get(lead.id).identityRevision, displayName: "Lead Worker", refs: [{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }] })
   expect(await arrive(lead)).toEqual([{ kind: "workers-lead", id: "lead" }, { kind: "ticket", id: "THE-1" }])
 })
 
@@ -1684,7 +1684,7 @@ test("a Worker on a project that hands its PR to babysitting wears the PR after 
   const runner: ManagedCommandRunner = { run: async (argv) => ({ exitCode: 0, stderr: "", stdout: argv[0] === "gh" ? JSON.stringify({ number: 212, headRefName: "brian/the-1", author: { login: "brian" }, state: "OPEN" }) : "brian/the-1\n" }) }
   const f = await fixture({ ...base, identity: { login: "brian" }, execution: { ...base.execution, commands: () => runner } })
   Object.assign(f.tend, { requests: requestTestKit({ stations: ["workers", "prs"] }).handle("workers") })
-  await f.kit.sessions.rename(f.isolated.id, { displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
+  await f.kit.sessions.rename(f.isolated.id, { expectedIdentityRevision: f.kit.get(f.isolated.id).identityRevision, displayName: "worker:iso · Fix the thing", refs: [{ kind: "ticket", id: "THE-1" }, NAMER] })
   expect(await f.invoke("to-prs", { pr: 212 }, agentCaller(f.isolated.id))).toMatchObject({ pr: 212, status: "accepted" })
   expect(f.kit.get(f.isolated.id).refs).toEqual([{ kind: "ticket", id: "THE-1" }, NAMER, { kind: "pr", id: "#212", url: "https://github.com/acme/repo/pull/212", target: { station: "prs", desk: "212" } }])
 })
