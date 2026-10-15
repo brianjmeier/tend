@@ -645,12 +645,13 @@ export const startDaemonServer = async (options: {
     } })
   }
 
-  const stationActionsSeen = new WeakMap<object, string>()
-  const stationActionsOf = (snapshot: ReturnType<SnapshotSource["current"]>): string => {
-    const seen = stationActionsSeen.get(snapshot)
+  const stationToolSourcesSeen = new WeakMap<object, string>()
+  const stationToolSourcesOf = (snapshot: ReturnType<SnapshotSource["current"]>): string => {
+    const seen = stationToolSourcesSeen.get(snapshot)
     if (seen !== undefined) return seen
-    const actions = JSON.stringify(snapshot.stations.map((station) => [station.id, station.actions ?? null]))
-    stationActionsSeen.set(snapshot, actions)
+    const actions = JSON.stringify(snapshot.stations.map((station) =>
+      [station.id, station.actions ?? null, station.frame?.kind ?? null, station.view?.fingerprint ?? null]))
+    stationToolSourcesSeen.set(snapshot, actions)
     return actions
   }
   const agentToolScopeOf = (request: Request): ToolScope | undefined => {
@@ -658,7 +659,7 @@ export const startDaemonServer = async (options: {
     const identity = match === null ? undefined : options.resolveAgent?.(match[1]!)
     const surfaceOf = options.agentToolSurface
     if (identity === undefined || surfaceOf === undefined) return undefined
-    return (snapshot) => JSON.stringify([surfaceOf(identity.sessionId) ?? null, stationActionsOf(snapshot)])
+    return (snapshot) => JSON.stringify([surfaceOf(identity.sessionId) ?? null, stationToolSourcesOf(snapshot)])
   }
 
   const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", toolScope: ToolScope | undefined) => {

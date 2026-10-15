@@ -2812,6 +2812,34 @@ test("a session's changes feed says changed only when its own tool surface or a 
   await changes.cancel()
 })
 
+test("a session's changes feed says changed when a station's machine comes back or its code is reloaded, since its action tools are read from that machine", async () => {
+  const token = "0123456789abcdef0123456789abcdef"
+  const unreachable = { kind: "machine-unreachable", detail: "dev-brian is away" }
+  let current = { revision: 7, stations: [{ id: "prs", sessions: [], draw: null, view: { href: "/v1/views/prs/a", fingerprint: "a" }, frame: unreachable, actions: [{ name: "ask" }] }] } as unknown as ReturnType<SnapshotSource["current"]>
+  const snapshotListeners = new Set<(snapshot: typeof current) => void>()
+  const source: SnapshotSource = {
+    current: () => current,
+    subscribe(listener) { snapshotListeners.add(listener); return () => { snapshotListeners.delete(listener) } },
+  }
+  const move = (station: Record<string, unknown>) => {
+    current = { ...current, revision: current.revision + 1, stations: [{ ...current.stations[0]!, ...station }] } as unknown as typeof current
+    for (const listener of snapshotListeners) listener(current)
+  }
+  const { socketPath } = await startTestDaemon({}, source, {
+    resolveAgent: (presented) => presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
+  }, undefined, {
+    subscribeToolChanges: () => () => {},
+    agentToolSurface: () => "grants-1",
+  })
+  const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
+  const opened = changes.lines[2]!.sequence as number
+  move({ frame: null })
+  expect((await changes.read(1))[0]).toMatchObject({ type: "changed", sequence: opened + 1 })
+  move({ view: { href: "/v1/views/prs/b", fingerprint: "b" } })
+  expect((await changes.read(1))[0]).toMatchObject({ type: "changed", sequence: opened + 2 })
+  await changes.cancel()
+})
+
 test("grant-only changes notify the changes feed without changing a snapshot and release on cancel", async () => {
   const current = { revision: 7, stations: [] }
   const snapshotListeners = new Set<(snapshot: typeof current) => void>()
