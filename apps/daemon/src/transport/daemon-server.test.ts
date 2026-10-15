@@ -1299,6 +1299,8 @@ describe("starting agent authorization", () => {
       expect.objectContaining({ name: "sessions.reveal" }),
       expect.objectContaining({ name: "sessions.archive" }),
       expect.objectContaining({ name: "sessions.send" }),
+      expect.objectContaining({ name: "sessions.transcript" }),
+      expect.objectContaining({ name: "sessions.peers" }),
       expect.objectContaining({ name: "sessions.messages" }),
       expect.objectContaining({ name: "sessions.await" }),
       expect.objectContaining({ name: "stations.models" }),

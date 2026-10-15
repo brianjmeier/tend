@@ -1252,8 +1252,16 @@ export interface Tend<Region = unknown, Card = unknown> {
     /** Verb: one control change. `fork` returns this conversation to an
      * earlier user-message cursor for editing, without changing workspace files. */
     configure(input: ConversationConfigureInput): Promise<void>
-    /** Read: recent/older/newer history page or an exact content segment. */
+    /** Read: recent/older/newer history page or an exact content segment.
+     *  An agent reads a session that shares a ref with it (equal kind and
+     *  id); station code reads its own sessions. */
     transcript: ConversationTranscriptReader
+    /** Read: every session on this daemon carrying `ref` (equal kind and
+     *  id), wherever it stands, archived ones included and unlisted ones
+     *  left out. Station code asks for a ref one of its own sessions
+     *  carries; an agent asks for a ref it carries itself and is not its
+     *  own peer. Tend compares refs; it never reads a kind. */
+    peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
     /** Read: the live agent's palette, or an authored model catalog while
      *  resting if the program declares one. `program` targets another offered
      *  program through its authored catalog or a same-program live session;
@@ -1456,6 +1464,25 @@ export type SessionRef = {
   url?: string
   target?: { station: string; desk: string }
 }
+
+/** The ref peers share: only kind and id are compared. */
+export type SessionPeerRef = Pick<SessionRef, "kind" | "id">
+
+/** A session carrying the asked ref. `glance` is null for a terminal
+ *  session; `station` is where it stands, or for an archived one, the
+ *  station that owned it. */
+export type SessionPeer = {
+  id: string
+  callsign: string
+  displayName: string
+  subtitle: string | null
+  refs: SessionRef[]
+  station: { id: string; name: string }
+  archived: boolean
+  glance: ConversationGlance | null
+}
+
+export type SessionPeersAnswer = { sessions: SessionPeer[] }
 
 /** Rename's identity object: what a session says about itself. */
 export type SessionIdentity = {

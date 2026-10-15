@@ -24,6 +24,7 @@ import {
 } from "./session-boards"
 import { createBoardComments, type BoardComments } from "./board-comments"
 import { createBoardPresence, type BoardPresence } from "./board-presence"
+import { peersOf, requireSharedRef } from "./session-peers"
 import type {
   RunRecord,
   SessionRecord,
@@ -91,6 +92,8 @@ import type {
   UploadedFile,
   SessionIdentity,
   SessionRef,
+  SessionPeerRef,
+  SessionPeersAnswer,
   SessionRemovalReason,
   SessionReviveOptions,
   ReviveThen,
@@ -508,8 +511,16 @@ export type PreparedAgentMail = {
   refresh(): Promise<PreparedAgentMail>
 }
 
+/** Sessions that carry the same ref, as one of them reaches the others. */
+export type SessionPeers = {
+  list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
+  transcript(input: ConversationTranscriptInput, readerId: string): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
+  refsOf(sessionId: string): SessionRef[]
+}
+
 export type SessionHost = {
   mail: SessionMail
+  peers: SessionPeers
   requests: StationRequests
   mailDelivery: MailDelivery
   boards: SessionBoards
@@ -3588,14 +3599,38 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
 
   mailDelivery.start()
 
+  const ownSessionsOf = (document: StateDocument, stationId: string): SessionRecord[] => [
+    ...document.stations
+      .filter((station) => station.id === stationId || governsThroughOwner(document, station.id, stationId))
+      .flatMap((station) => station.sessions),
+    ...document.archived.filter((entry) => entry.stationId === stationId).map((entry) => entry.session),
+  ]
+
+  const peerRefOf = (ref: unknown): SessionPeerRef =>
+    decodeTendToolInput("sessions.peers", { ref }).ref as SessionPeerRef
+
+  const peers: SessionPeers = {
+    list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
+    transcript: async (input, readerId) => {
+      requireSharedRef(writer.current(), readerId, input.id)
+      return conversationTranscript(input)
+    },
+    refsOf: (sessionId) => cloneRefs(everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? []),
+  }
+
   return {
     mail,
+    peers,
     requests,
     mailDelivery,
     boards,
     boardComments,
     presence,
     verbsFor: (stationId, lease): SessionVerbs => ({
+      peers: async (ref) => {
+        const document = writer.current()
+        return peersOf(document, peerRefOf(ref), { kind: "station", stationId, own: ownSessionsOf(document, stationId) })
+      },
       send: (input, running) =>
         mail.send(input, { kind: "station", stationId, running }, lease),
       relay: (input, running) =>

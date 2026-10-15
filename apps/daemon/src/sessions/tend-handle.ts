@@ -67,6 +67,8 @@ import type {
   SessionIdentity,
   SessionMessagesInput,
   SessionRef,
+  SessionPeerRef,
+  SessionPeersAnswer,
   Tend,
 } from "../../../../packages/tend/src/index"
 import type { ManagedWorkScope } from "../stations/managed-work"
@@ -137,6 +139,7 @@ export type SessionVerbs = {
   respond(input: ConversationRespondInput): Promise<void>
   configure(input: ConversationConfigureInput): Promise<void>
   transcript: ConversationTranscriptReader
+  peers(ref: SessionPeerRef): Promise<SessionPeersAnswer>
   agentInfo(input: { id: string; program?: string }): Promise<ConversationAgentInfoAnswer>
   programs(input: { id: string }): Promise<ConversationProgramsAnswer>
   models(input: { stationId: string; program: string }): Promise<ConversationAgentInfoAnswer>
@@ -193,6 +196,7 @@ const sessionVerbsNotBuilt: SessionVerbs = {
   respond: () => notBuilt("respond"),
   configure: () => notBuilt("configure"),
   transcript: () => notBuilt("transcript"),
+  peers: () => notBuilt("peers"),
   agentInfo: () => notBuilt("agentInfo"),
   programs: () => notBuilt("programs"),
   models: () => notBuilt("models"),
@@ -617,6 +621,10 @@ export const makeTendHandle = (options: {
         assertLive()
         return sessionVerbs.transcript(input)
       }) as ConversationTranscriptReader,
+      peers: async (ref) => {
+        assertLive()
+        return sessionVerbs.peers(ref)
+      },
       agentInfo: async (input) => {
         assertLive()
         return sessionVerbs.agentInfo(input)

@@ -50,6 +50,7 @@ export type TendReadName =
   | "sessions.messages"
   | "sessions.await"
   | "sessions.transcript"
+  | "sessions.peers"
   | "sessions.agentInfo"
   | "sessions.programs"
   | "board.read"
@@ -85,7 +86,7 @@ export type TendToolDefinition = {
   /** A session credential implies its own id. Only entries carrying this
    *  projection are in an agent's direct reach. */
   readonly agent?: { readonly omit: readonly string[] }
-  /** Trusted station code alone; omit this path from direct user tools too. */
+  /** Never a direct user tool: station code reaches it, and an agent when projected. */
   readonly user?: false
 }
 
@@ -129,13 +130,14 @@ export const agentToolResource = (name: TendToolName, input: Record<string, unkn
 
 /** What every agent reaches without a grant: its own card, its own archive,
  *  its own mailbox, waiting, its own station's model catalogue, mail to
- *  any session on its daemon, and Tend's update line. */
+ *  any session on its daemon, Tend's update line, and the sessions that
+ *  share a ref with it — their list and their transcripts. */
 export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
-  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "stations.models", "updates.status", "reports.file",
+  "sessions.draw", "sessions.reveal", "sessions.archive", "sessions.send", "sessions.messages", "sessions.await", "sessions.peers", "sessions.transcript", "stations.models", "updates.status", "reports.file",
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.send" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
+  name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.send" || name === "sessions.peers" || name === "sessions.transcript" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))
@@ -870,7 +872,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.transcript",
     kind: "read",
     description:
-      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly.",
+      "Read a bounded conversation page: epoch, revision, current state, items and page cursors. Omit read or use recent for the newest turns. Use older/newer with the page's corresponding cursor to continue history. A message with page.entries[].content is a preview; read content with its contentId and successive byte offsets for the exact original JSON. No read returns the entire conversation implicitly. A session reads, by id or callsign, only a session that shares a ref with it: one sessions.peers lists.",
     input: {
       type: "object",
       additionalProperties: false,
@@ -883,6 +885,31 @@ export const TEND_TOOL_DEFINITIONS = [
         offset: { type: "number", description: "Nonnegative integer byte offset, only for content. Omit for the first segment." },
       },
     },
+    agent: { omit: [] },
+  },
+  {
+    name: "sessions.peers",
+    kind: "read",
+    description:
+      "List the sessions on this daemon that carry a ref: the same kind and id. Ask with a ref you carry yourself; any other is refused. Answers every such session but you, wherever it stands — archived ones included, with archived: true — with its id, callsign, name, refs, station and glance (status, statusLine, question). Reach one with sessions.send by its callsign; read what it did with sessions.transcript.",
+    input: {
+      type: "object",
+      additionalProperties: false,
+      required: ["ref"],
+      properties: {
+        ref: {
+          type: "object",
+          additionalProperties: false,
+          required: ["kind", "id"],
+          properties: {
+            kind: sessionRefToolSchema.properties.kind,
+            id: sessionRefToolSchema.properties.id,
+          },
+        },
+      },
+    },
+    agent: { omit: [] },
+    user: false,
   },
   {
     name: "sessions.agentInfo",

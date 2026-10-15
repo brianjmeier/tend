@@ -1244,7 +1244,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   sessions.wireHosting({ runGrantReview: async (_issuer: string, call: unknown) => { reviewed.push(call); return { allow: false, reason: "Not while the person is away." } } } as never)
   const as = (sessionId: string) => ({ caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } })
   const menu = async (sessionId: string) => (await procedures.tools!({}, as(sessionId)) as { tools: Array<{ name: string; input: unknown }> }).tools
-  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.reveal", "sessions.send", "stations.models", "updates.status"])
+  expect((await menu(double)).map((tool) => tool.name).sort()).toEqual(["reports.file", "sessions.archive", "sessions.await", "sessions.draw", "sessions.messages", "sessions.peers", "sessions.reveal", "sessions.send", "sessions.transcript", "stations.models", "updates.status"])
 
   const scope = { for: "session" as const, resources: [target], operations: ["sessions.send"] }
   await sessions.verbsFor("workers").mintGrant!({ ...scope, sessionId: double, epoch: "afk-one", review: "issuer" })
@@ -1255,7 +1255,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   expect(reviewedWithSend.find(({ name }) => name === "sessions.send")?.input).toEqual(plainWithSend.find(({ name }) => name === "sessions.send")?.input)
   expect(reviewedWithSend.find(({ name }) => name === "sessions.messages")?.input).toMatchObject({ properties: { id: { enum: [double] } } })
   expect(plainWithSend.find(({ name }) => name === "sessions.messages")?.input).toMatchObject({ properties: { id: { enum: [plain] } } })
-  expect(JSON.stringify(reviewedWithSend)).not.toMatch(/review|reason|issuer/i)
+  expect(JSON.stringify(reviewedWithSend)).not.toMatch(/\b(review|reason|issuer)/i)
 
   for (const [name, input, refusal] of [
     ["sessions.draw", { id: target, card: { title: "hijack" } }, 'does not know the key "id"'],
@@ -1281,7 +1281,7 @@ test("a reviewed grant is invisible to its grantee until a refusal, and base mai
   expect(blockedPattern.test("mailXblocked")).toBe(true)
   expect(blockedPattern.test(target)).toBe(true)
   expect(plainSend.input).toMatchObject({ properties: { id: { minLength: 1 } } })
-  expect(JSON.stringify(reviewedAfterWithhold)).not.toMatch(/review|reason|issuer/i)
+  expect(JSON.stringify(reviewedAfterWithhold)).not.toMatch(/\b(review|reason|issuer)/i)
 
   await expect(procedures["sessions.send"]!({ requestId: nextKey(), id: blockedTarget, body: "go around", delivery: "queue" }, as(double)))
     .rejects.toThrow(SEND_WITHHELD_BY_REVIEW)

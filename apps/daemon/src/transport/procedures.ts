@@ -56,6 +56,7 @@ import {
   type Launch,
   type MessageDelivery,
   type SessionRef,
+  type SessionPeerRef,
   type SpawnLink,
   type TendReadName,
   type TendToolName,
@@ -707,9 +708,15 @@ export const buildProcedures = (options: {
         ...(execution?.signal === undefined ? {} : { signal: execution.signal }),
       }),
     "sessions.transcript": objectProcedure(async (input, execution) => {
-      requireUser(execution)
+      const caller = execution?.caller
+      if (caller?.kind === "agent") return options.sessions.peers.transcript(input as ConversationTranscriptInput, caller.sessionId)
       return user.transcript(input as ConversationTranscriptInput)
     }),
+    "sessions.peers": async (input, execution) => {
+      const caller = execution?.caller
+      if (caller?.kind !== "agent") speakably("A session asks for the peers of a ref it carries; station code asks through tend.sessions.peers.")
+      return options.sessions.peers.list((input as { ref: SessionPeerRef }).ref, caller.sessionId)
+    },
     "sessions.agentInfo": async (input, execution) => {
       requireUser(execution)
       return user.agentInfo(input as { id: string; program?: string })
@@ -769,6 +776,17 @@ export const buildProcedures = (options: {
 
   const reviewedGrantOver = async (sessionId: string, issuer: string, target: string): Promise<ReviewedReach> => {
     return reviewedReachOf(await options.sessions.agentGrants(sessionId, issuer), target)
+  }
+
+  const callerWordsFor = (name: TendToolName, sessionId: string): string => {
+    if (name === "sessions.peers") {
+      const refs = options.sessions.peers.refsOf(sessionId)
+      return refs.length === 0
+        ? " You carry no refs, so no session is your peer."
+        : ` You carry ${refs.map(({ kind, id }) => JSON.stringify({ kind, id })).join(", ")}: ask with one of them.`
+    }
+    const callsign = name === "sessions.send" ? options.sessions.callsignOf(sessionId) : undefined
+    return callsign === undefined ? "" : ` You are session ${callsign}: name that callsign when you ask to be mailed back.`
   }
 
   const procedures = Object.create(null) as Record<string, Procedure>
@@ -964,7 +982,8 @@ export const buildProcedures = (options: {
         if (!isUsable) return []
 
         let projectedInput = tool.input as unknown as Record<string, unknown>
-        if (paths.length > 0 && (name !== "sessions.send" || mailPolicy === "granted")) {
+        const reachedByRefs = name === "sessions.transcript"
+        if (paths.length > 0 && !reachedByRefs && (name !== "sessions.send" || mailPolicy === "granted")) {
           for (const { path, values } of scopedPaths) {
             const scoped = scopedInputOf(projectedInput, [path], values)
             if (scoped === undefined) return []
@@ -1018,10 +1037,7 @@ export const buildProcedures = (options: {
             }
           }
         }
-        const callsign = name === "sessions.send" ? options.sessions.callsignOf(caller.sessionId) : undefined
-        return [callsign === undefined
-          ? { ...tool, input: projectedInput }
-          : { ...tool, description: `${tool.description} You are session ${callsign}: name that callsign when you ask to be mailed back.`, input: projectedInput }]
+        return [{ ...tool, description: `${tool.description}${callerWordsFor(name, caller.sessionId)}`, input: projectedInput }]
       })
       const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
       options.sessions.noteToolsListed(caller.sessionId)
