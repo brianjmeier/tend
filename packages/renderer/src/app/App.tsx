@@ -86,6 +86,7 @@ import {
   type TendViewRuntime,
 } from "../../../kit/src/index"
 import "../../../kit/src/design-system.css"
+import { renameAsPerson } from "../client/person-rename"
 
 export interface TendAppProps {
   readonly client: TendClientPort
@@ -1112,7 +1113,7 @@ export function TendApp({
     },
     archiving,
     rename: (session, displayName) =>
-      client.sessions.rename(session.id, { displayName, expectedIdentityRevision: session.identityRevision }),
+      renameAsPerson(client.sessions.rename, session, displayName),
     messages: (session, afterRevision) =>
       client.sessions.messages(session.id, afterRevision),
     send: (session, body, delivery) => client.sessions.send(session.id, body, delivery),

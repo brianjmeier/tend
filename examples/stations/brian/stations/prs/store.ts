@@ -1,7 +1,8 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectsNamed, stampTickets, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { builtTicketsOf, projectIndexOf, projectsNamed, wornOnTicket, type Project, type TicketKey } from "./lib/projects"
+import { stampTickets } from "./lib/projects/stamp"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"

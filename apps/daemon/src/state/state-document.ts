@@ -1,4 +1,5 @@
 import { cloneStationDefaults, cloneComposer, sameVisibleStation, type FrameCondition, type ConversationSummary, type WireStationDefaults, type StationActionFacts, type ComposerRecord, type WireConversationSummary, type WireSession, type WireStation, type WireMachinePin, type WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
+import { IDENTITY_REVISION_MOVED, identityRevisionMovedOnWire, wireOfIdentityRevisionMoved, type IdentityRevisionMovedWire } from "../../../../packages/tend/src/identity-revision"
 export { cloneStationDefaults, cloneComposer, sameVisibleStation } from "../../../../packages/protocol/src/board-snapshot"
 export type { FrameCondition, ConversationSummary, WireStationDefaults, StationActionFacts, ComposerRecord, WireConversationSummary, WireSession, WireStation, WireMachinePin, WireSnapshot } from "../../../../packages/protocol/src/board-snapshot"
 
@@ -305,6 +306,12 @@ export type StoredInvocationAnswer =
       outcome: "error"
       message: string
       code?: string
+    }
+  | {
+      outcome: "error"
+      message: string
+      code: typeof IDENTITY_REVISION_MOVED
+      moved: IdentityRevisionMovedWire
     }
 
 export type ArchivedSessionRecord = {
@@ -1497,6 +1504,12 @@ const decodeInvocation = (
   if (record.outcome === "result") {
     expectExactKeys(record, ["outcome", "result"], where)
     return { outcome: "result", result: record.result }
+  }
+  if (record.outcome === "error" && Object.hasOwn(record, "moved")) {
+    expectExactKeys(record, ["outcome", "message", "code", "moved"], where)
+    const moved = identityRevisionMovedOnWire(record.code, record.moved)
+    if (moved === undefined) refuse(`${where}.moved must be the identity that stands under the code ${IDENTITY_REVISION_MOVED}`)
+    return { outcome: "error", message: expectString(record.message, `${where}.message`), code: IDENTITY_REVISION_MOVED, moved: wireOfIdentityRevisionMoved(moved) }
   }
   if (record.outcome === "error") {
     expectKeys(record, ["outcome", "message"], ["code"], where)

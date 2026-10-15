@@ -297,7 +297,7 @@ a ticket branch, then the namer's ticket, then the goal (a loose session's
 name) — and `lib/projects` files it as the station draws: by the project ref
 its session wears, else by its ticket in Backlog's `items.json`. The ticket a
 Worker's session wears is that list without the goal (`workerWornTicketOf`):
-each pass `lib/projects`' `stampTickets` gives the session that ticket's ref,
+each pass `stampTickets` (`lib/projects/stamp`) gives the session that ticket's ref,
 pointing at Backlog's desk for it, and the ticket's project, so Backlog's
 peers reach it and a ticket note finds it. The sidebar shows only what needs you or runs, a project row over
 two or more that opens the first, and running or asking sub-Workers after

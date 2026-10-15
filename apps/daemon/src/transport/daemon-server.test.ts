@@ -3668,6 +3668,17 @@ test("a station held on another machine answers with its code and a host-naming 
   expect(await response.json()).toEqual({ error: { code: "station-held-elsewhere", message: '"alpha" is loaded on dev-box. Unload it there (Settings › Machines › Release) before loading it here.' } })
 })
 
+test("a rename another rename moved past answers with its code and the identity that stands, which a client rebuilds whole", async () => {
+  const { IdentityRevisionMoved, identityRevisionMovedOnWire } = await import("../../../../packages/tend/src/identity-revision")
+  const current = { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [{ kind: "pr", id: "#7" }] }
+  const { socketPath } = await startTestDaemon({ "test.rename": async () => { throw new IdentityRevisionMoved("s1", 1, current) } })
+  const response = await rpc(socketPath, "test.rename")
+  expect(response.status).toBe(400)
+  const { error } = await response.json() as { error: { code: string; message: string; moved: unknown } }
+  expect(error).toEqual({ code: "identity-revision-moved", message: expect.stringContaining('The session "s1" identity revision changed'), moved: { sessionId: "s1", expected: 1, current } })
+  expect(identityRevisionMovedOnWire(error.code, error.moved)?.current).toEqual(current)
+})
+
 test("a hosted transfer the host does not hold answers with its code", async () => {
   const { TransferNotHeld } = await import("../../../../packages/protocol/src/station-refusals")
   const { socketPath } = await startTestDaemon({ "test.sync": async () => { throw new TransferNotHeld() } })

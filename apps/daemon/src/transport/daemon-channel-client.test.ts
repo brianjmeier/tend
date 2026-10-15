@@ -1755,6 +1755,14 @@ test("a host's not-held refusal arrives as the coded TransferNotHeld", async () 
   expect(await client.rpc("host.sync", { stationId: "workers" }).catch(e => e)).toBeInstanceOf(TransferNotHeld)
 })
 
+test("a remote's moved-identity refusal arrives whole, with the identity that stands", async () => {
+  const { isIdentityRevisionMoved } = await import("../../../../packages/tend/src/identity-revision")
+  const current = { identityRevision: 3, displayName: "Theirs", subtitle: null, refs: [] }
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers, socketPath: "/tmp/rename.sock", machineId: "remote", fetch: async () => Response.json({ error: { code: "identity-revision-moved", message: "moved", moved: { sessionId: "s1", expected: 2, current } } }, { status: 400 }) })
+  const refusal = await client.rpc("sessions.rename", { id: "s1", displayName: "Mine", expectedIdentityRevision: 2 }).catch(e => e)
+  expect(isIdentityRevisionMoved(refusal) ? refusal.current : refusal).toEqual(current)
+})
+
 test("remote transcript refuses oversized encoded bodies and cancels the source", async () => {
   const { STREAM_OBJECT_CONTENT_TYPE } = await import("../../../../packages/protocol/src/stream-objects")
   let cancelled = false

@@ -1098,6 +1098,16 @@ describe("the action dispatcher", () => {
     ).rejects.toThrow("The action needs its url.")
   })
 
+  test("a rename another rename moved past rejects with the identity that stands", async () => {
+    const { isIdentityRevisionMoved } = await import("../../../packages/tend/src/identity-revision")
+    const current = { identityRevision: 3, displayName: "Theirs", subtitle: null, refs: [] }
+    const world = createHarness({
+      daemonRequest: () => ({ status: 400, body: { error: { code: "identity-revision-moved", message: "moved", moved: { sessionId: "s1", expected: 2, current } } } }),
+    })
+    const refusal = await world.client.sessions.rename("s1", { displayName: "Mine", expectedIdentityRevision: 2 }).then(() => undefined, (failure: unknown) => failure)
+    expect(isIdentityRevisionMoved(refusal) ? refusal.current : refusal).toEqual(current)
+  })
+
   test("a read finds a machine away transient, under its code or as a 500; a plain refusal is not", async () => {
     const away = 'The machine "dev-brian" is unreachable.'
     const failureOf = (status: number, error: object) =>

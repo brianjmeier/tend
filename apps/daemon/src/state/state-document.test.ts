@@ -1209,6 +1209,14 @@ describe("decodeStateDocument", () => {
     ).toThrow(/outcome/)
   })
 
+  test("a stored rename refused for a moved identity keeps the identity that stands, and one carrying a malformed identity is refused", () => {
+    const moved = { sessionId: "s1", expected: 1, current: { identityRevision: 2, displayName: "Theirs", subtitle: null, refs: [] } }
+    const documentWith = (answer: unknown) => ({ revision: 0, stations: [], archived: [], invocations: { "inv-1": answer }, retainedInvocations: [], requests: [] })
+    const answer = { outcome: "error" as const, message: "moved", code: "identity-revision-moved" as const, moved }
+    expect(decodeStateDocument(documentWith(answer)).invocations["inv-1"]).toEqual(answer)
+    expect(() => decodeStateDocument(documentWith({ ...answer, moved: { ...moved, current: { displayName: "Theirs" } } }))).toThrow(/moved/)
+  })
+
   test("retained invocation ids are unique and name stored answers", () => {
     const missing = JSON.parse(JSON.stringify(populatedDocument()))
     missing.retainedInvocations = ["missing"]

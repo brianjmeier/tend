@@ -40,6 +40,7 @@ import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../pa
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
 import { decodeStationRefusal } from "../../../../packages/protocol/src/station-refusals"
+import { identityRevisionMovedOnWire } from "../../../../packages/tend/src/identity-revision"
 import {
   encodeForwardedAgent,
   type ForwardedAgent,
@@ -814,13 +815,14 @@ export const createDaemonChannelClient = (options: {
             try {
               const outer = exact(answer, ["error"])
               const typed = isRecord(outer.error) && Object.hasOwn(outer.error, "code")
-              const error = exact(outer.error, typed ? ["code", "message"] : ["message"])
+              const moved = typed && isRecord(outer.error) && Object.hasOwn(outer.error, "moved")
+              const error = exact(outer.error, moved ? ["code", "message", "moved"] : typed ? ["code", "message"] : ["message"])
               const message = expectString(error.message)
               if (message.length === 0 || message.length > 1_024) {
                 throw unavailable()
               }
               if (typed) {
-                const failure = decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message)
+                const failure = identityRevisionMovedOnWire(error.code, error.moved) ?? decodeConversationReadFailure(error.code, message) ?? decodeStationRefusal(error.code, message)
                 if (!failure) refuse()
                 throw failure
               }

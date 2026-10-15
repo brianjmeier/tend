@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "../item-shapes";
-import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, NO_OTHER_TICKET, stampTickets, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { builtTicketsOf, NO_PROJECTS, projectCellsOf, projectFiled, projectIndexOf, projectIndexOfTickets, projectOfSession, projectRefOf, projectsNamed, ticketKeyOf, ticketRefOf, wearingProject } from "./index";
+import { NO_OTHER_TICKET, stampTickets } from "./stamp";
 import { createLead } from "../lead";
 import type { SessionRef } from "tend";
 import { conversationTestKit } from "tend/testing";

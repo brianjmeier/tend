@@ -10,7 +10,7 @@ import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
-import { stampArrival } from "./lib/projects";
+import { stampArrival } from "./lib/projects/stamp";
 import { readProjectIndex } from "./lib/published-items";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";

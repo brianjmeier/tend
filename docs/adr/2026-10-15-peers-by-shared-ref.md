@@ -116,14 +116,22 @@ stamp could put back a title the namer had just changed.
    are stale by the time a writer acts, and a session the station just spawned
    is not in them at all.
 4. **Writers state a change, not an identity.** In Brian's setup every rename
-   goes through `lib/session-identity.ts`. The helper reads the identity,
+   goes through `lib/session-identity.ts`, over the SDK's `renameFrom`. The helper reads the identity,
    applies a pure change (wear a ref, set a name or subtitle), renames from the
    revision it read, and when it is refused applies the same change to the
    identity the refusal carries. It tries at most four times. A change that
    changes nothing does not rename.
 5. **The person and agents.** The person's rename names the revision the board
-   showed, and a stale board is refused, with the message naming the current
-   revision. Agents have no `sessions.rename`. The tool description states the
+   showed. Amended by Brian's ruling of 2026-10-15: when that is refused and
+   the name the person changed is the one the refusal's identity still
+   carries, the renderer puts the person's name on that identity and renames
+   again, through the same `renameFrom` the stations use
+   (`packages/tend/src/identity-revision.ts`); only when someone else renamed
+   the session meanwhile is the person told, in plain words ("Someone renamed
+   this session just now: <name>"). The whole-identity revision check stays.
+   The refusal crosses the wire whole: the error carries `moved: {sessionId,
+   expected, current}` beside its code, and every client rebuilds
+   `IdentityRevisionMoved` from it. Agents have no `sessions.rename`. The tool description states the
    rule for any caller that does.
 
 Mixed versions follow the station-rename ADR: host and remote run the same

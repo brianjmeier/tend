@@ -188,6 +188,7 @@ import { sessionOfKey } from "../../../kit/src/session-key"
 import { useArchive } from "./use-archive"
 import { useDismiss } from "./use-dismiss"
 import { usePaneDrag } from "./use-pane-drag"
+import { renameAsPerson } from "../client/person-rename"
 
 export type ShellHandle = {
   readonly openTab: (tabId: string, how?: "replace" | "tab" | "beside") => void
@@ -1430,7 +1431,7 @@ export function Shell({
         {...(boardRequests[session.id] === undefined ? {} : { boardRequest: boardRequests[session.id] })}
         consumeBoardRequest={(id) => consumeBoardRequest(session.id, id)}
         verbs={{
-          rename: (name) => void client.sessions.rename(session.id, { displayName: name, expectedIdentityRevision: session.identityRevision }).catch(refuse),
+          rename: (name) => void renameAsPerson(client.sessions.rename, session, name).catch(refuse),
           split: (edge) => split(edge, path),
           board: () => toggleSheet(session.id),
           move: (stationId) => void client.sessions.move(session.id, stationId).catch(refuse),
@@ -2168,7 +2169,7 @@ export function Shell({
         <RenameSessionDialog
           key={renaming}
           name={sessionsById.get(renaming)!.session.displayName || renaming}
-          onSave={(displayName) => client.sessions.rename(renaming, { displayName, expectedIdentityRevision: sessionsById.get(renaming)!.session.identityRevision })}
+          onSave={(displayName) => renameAsPerson(client.sessions.rename, sessionsById.get(renaming)!.session, displayName)}
           onCancel={() => setRenaming(null)}
         />
       )}

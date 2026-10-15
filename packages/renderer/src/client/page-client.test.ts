@@ -6,6 +6,7 @@ import { describe, expect, test } from "bun:test"
 import { TEND_BUILD_ID, TEND_BUILD_VERSION } from "../../../protocol/src/wire-vocabulary"
 import { sameBuild, sameVersion } from "../../../protocol/src/build-version"
 import { StationHeldElsewhere } from "../../../protocol/src/station-refusals"
+import { isIdentityRevisionMoved, type IdentityRevisionMoved } from "../../../tend/src/identity-revision"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
@@ -1060,6 +1061,17 @@ test("a station held on another machine rejects with the host named", async () =
   expect(refusal).toBeInstanceOf(StationHeldElsewhere)
   expect((refusal as StationHeldElsewhere).host).toBe("dev-box")
   expect((refusal as StationHeldElsewhere).message).toBe(sentence)
+})
+
+test("a rename another rename moved past rejects with the identity that stands", async () => {
+  const current = { identityRevision: 3, displayName: "Theirs", subtitle: null, refs: [{ kind: "pr", id: "#7" }] }
+  const { fetch } = fakeFetch(call => call.path === "/v1/rpc/sessions.rename"
+    ? new Response(JSON.stringify({ error: { code: "identity-revision-moved", message: "moved", moved: { sessionId: "s1", expected: 2, current } } }), { status: 400 })
+    : Response.json({}))
+  const client = createPageTendClient({ buildRule: sameBuild, isolatedViews: null, ...timed(), fetch })
+  const refusal = await client.sessions.rename("s1", { displayName: "Mine", expectedIdentityRevision: 2 }).then(() => undefined, error => error)
+  expect(isIdentityRevisionMoved(refusal)).toBe(true)
+  expect((refusal as IdentityRevisionMoved).current).toEqual(current)
 })
 
 test("a machine away is transient: its coded refusal, a 500 and a fetch that never arrived; a plain refusal is not", async () => {
