@@ -199,7 +199,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const checkout = worker.workspace !== undefined && "cwd" in worker.workspace ? worker.workspace.cwd : "";
 				const live = sessionsById.get(worker.sessionId);
 				const heldBy = held.get(worker.sessionId);
-				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
+				return [{ id: worker.sessionId, running: isWorking(worker.state) || heldBy !== undefined, heldBy: heldBy ?? null, checkout, startedAt, lastActiveAt: live?.lastActiveAt === undefined ? startedAt : Date.parse(live.lastActiveAt), ...(live?.inputRevision === undefined ? {} : { inputRevision: live.inputRevision }), ...(live?.lastPromptAt === undefined ? {} : { lastPromptAt: Date.parse(live.lastPromptAt) }), ...(worker.lastError === undefined ? {} : { error: worker.lastError }), ...(live?.conversation?.turnEnd === undefined ? {} : { turnEnd: live.conversation.turnEnd }), ...(live?.conversation?.waitingForAgent === undefined ? {} : { waitingForAgent: true }), ...(live?.conversation?.waitingForMemory === undefined ? {} : { waitingForMemory: true }) }];
 			});
 		},
 		workers: {

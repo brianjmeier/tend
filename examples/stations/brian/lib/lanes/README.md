@@ -61,7 +61,9 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   owed; a turn the person interrupted from the chat is never one. A turn that
   ended by itself with nothing moved is a strike: each wake, each turn
   the roster sees begin (one the person starts in the chat included), and
-  each time words reach a running worker (its input revision moves), stamps
+  each time the person's own words reach a running worker (its last prompt
+  moves; a station's brief or another agent's mail moves only its input
+  revision and keeps the stamp), stamps
   the session with the source's `progressOf(subject)` (`progress`), and an
   end at the same progress, judged on a read begun after the end was seen, counts
   toward giving up as the worker's own `failed` reason when it filed one, else

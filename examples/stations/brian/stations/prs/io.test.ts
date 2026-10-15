@@ -125,15 +125,15 @@ test("a merged PR's worker is retired as any finished session is: archived, its 
 	}
 });
 
-test("the PR watchdog receives admitted input revisions beside session activity", async () => {
+test("the PR watchdog receives admitted input revisions and the person's last prompt beside session activity", async () => {
 	const tend = { sessions: { draw: async () => {} } } as unknown as PrsTend;
 	const delegation = { reconcile: async () => ({ workers: [{ slot: "worker", sessionId: "sess-human", role: "background", origin: { kind: "station", stationId: "prs" }, supervisor: null, root: "worker", depth: 0, goal: "Recheck PR #3662", state: "running", createdAt: "2026-10-05T17:42:45.998Z" }] }) } as unknown as WorkerDelegation;
 	const settings = { me: "brian", reviewBot: "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: 30, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "/state/prs.json" };
-	const ctx = { sessions: [{ id: "sess-human", alive: true, inputRevision: 28, lastActiveAt: "2026-10-06T21:17:31.968Z" }] } as unknown as StationProps;
+	const ctx = { sessions: [{ id: "sess-human", alive: true, inputRevision: 28, lastActiveAt: "2026-10-06T21:17:31.968Z", lastPromptAt: "2026-10-06T21:17:30.000Z" }] } as unknown as StationProps;
 	const dir = await mkdtemp(join(tmpdir(), "tend-prs-watchdog-"));
 	try {
 		const io = tendIoOf(settings, delegation, {} as Mailbox<Report>, () => ({ tend, ctx }), { now: () => Date.parse("2026-10-06T21:17:57Z"), environment: {}, databaseWrites: createDatabaseWrites({ root: dir }), gate: createRateLimitGate({ now: () => 0, random: () => 0 }), githubRunnerOf: () => { throw new Error("no gh here"); }, workersStationId: "workers", backlogStationId: "backlog", newId: () => "mail-1", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); } });
-		expect(await io.roster()).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
+		expect(await io.roster()).toMatchObject([{ id: "sess-human", running: true, inputRevision: 28, lastPromptAt: Date.parse("2026-10-06T21:17:30.000Z"), lastActiveAt: Date.parse("2026-10-06T21:17:31.968Z") }]);
 	} finally {
 		await rmdir(dir);
 	}

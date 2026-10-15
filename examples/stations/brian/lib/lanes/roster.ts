@@ -35,6 +35,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       startedAt: newWork ? Math.max(session.startedAt, beganAt) : session.startedAt,
       lastActiveAt: newWork ? Math.max(lastActiveAt, beganAt) : lastActiveAt,
       ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),
+      ...(live.lastPromptAt === undefined ? {} : { lastPromptAt: live.lastPromptAt }),
       reported: !newWork && session.reported === true && running, seenLive: true,
       ...(live.error === undefined ? {} : { error: live.error }),
       ...(live.turnEnd === undefined ? {} : { turnEnd: live.turnEnd }),
