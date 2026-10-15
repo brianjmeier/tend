@@ -1,16 +1,18 @@
+import { isRecord } from "./lib/decode"
+
 export type Build = { ticket: string; since: number }
 
 export type Builds = {
   has: (ticket: string) => boolean
   all: () => readonly Build[]
   add: (ticket: string) => Promise<void>
-  remove: (ticket: string) => Promise<void>
+  remove: (tickets: readonly string[]) => Promise<void>
 }
 
 type BuildsSave = (builds: readonly Build[]) => Promise<void>
 
 const isBuild = (value: unknown): value is Build =>
-  typeof value === "object" && value !== null && typeof (value as Build).ticket === "string" && (value as Build).ticket !== "" && Number.isFinite((value as Build).since)
+  isRecord(value) && typeof value.ticket === "string" && value.ticket !== "" && Number.isFinite(value.since)
 
 export const decodeBuilds = (value: unknown): Build[] => (Array.isArray(value) ? value.filter(isBuild) : [])
 
@@ -25,8 +27,9 @@ export const buildsOf = (initial: readonly Build[], save: BuildsSave, now: () =>
       held.set(ticket, { ticket, since: now() })
       await saved()
     },
-    remove: async (ticket) => {
-      if (!held.delete(ticket)) return
+    remove: async (tickets) => {
+      const removed = tickets.filter((ticket) => held.delete(ticket))
+      if (removed.length === 0) return
       await saved()
     },
   }

@@ -272,7 +272,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
   }
   const unstarted = new Map<string, () => Promise<Speccing>>()
   const startUnstarted = async () => {
-    for (const [id, specced] of [...unstarted]) {
+    for (const [id, specced] of unstarted) {
       const started = await quietly(specced())
       if (started !== undefined) unstarted.delete(id)
     }

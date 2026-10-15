@@ -190,8 +190,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
     await commit((current) => {
       const previous = memoryIn(current, key)
-      const standing = subjectIn(current, key)
-      const baselined = outcome.kind === "started" && standing !== undefined ? { ...outcome, session: wokenAt(outcome.session, source.fingerprint([standing])) } : outcome
+      const subject = subjectIn(current, key)
+      const baselined = outcome.kind === "started" && subject !== undefined ? { ...outcome, session: wokenAt(outcome.session, source.fingerprint([subject])) } : outcome
       let memory = andThen(remember(previous, baselined, lane))
       let engine = current.engine
       const previousHeld = previous.heldBindings[lane]
@@ -218,7 +218,6 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       }
       if (didAct(outcome)) memory = withAct(memory)
       if (assignment !== null && spec.accounting.kind === "obligations" && outcome.kind !== "noted") {
-        const subject = subjectIn(current, key)
         if (subject === undefined) throw new Error(`Cannot settle ${source.label(key)} without its subject`)
         const decision = spec.accounting.outcome(subject, outcome, assignment)
         const newHold = decision.kind === "retain" && (decision.phase === "ready" || decision.phase === "drafted")
@@ -501,18 +500,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   })
 
   const settleQuit = async (key: K, lane: L, stopped: Stopped) => exclusive(key, async () => {
-    if (unresolvedEffect(memoryOf(key)) !== null) { noteStopped(key, lane, stopped); return }
+    const memory = memoryOf(key)
+    if (unresolvedEffect(memory) !== null) { noteStopped(key, lane, stopped); return }
     const subject = subjectOf(key)
     if (subject === undefined) return
-    const binding = memoryOf(key).bindings[lane]
-    const assignmentId = binding?.assignmentId ?? null
-    const currentSession = memoryOf(key).sessions[lane]
-    if ((currentSession !== undefined && currentSession.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
-    const isStrike = hasEndedByItself(stopped.session) && !isStoppedByPerson(stopped.session) && hasMovedNothing(stopped.session, source.fingerprint([subject]))
+    const assignmentId = memory.bindings[lane]?.assignmentId ?? null
+    const kept = memory.sessions[lane]
+    if ((kept !== undefined && kept.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
+    const ended = { ...stopped.session, running: false }
+    const isStrike = hasEndedByItself(ended) && !isStoppedByPerson(ended) && hasMovedNothing(ended, source.fingerprint([subject]))
     if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
-    if (isStrike) { await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), why: memoryOf(key).sessions[lane]?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
-    if (hasEndedByItself(stopped.session)) { await settleEnded(key, lane, { ...stopped.session, running: false }); return }
-    await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), error: stopped.session.error ?? null }, lane)
+    if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
+    if (hasEndedByItself(ended)) { await settleEnded(key, lane, ended); return }
+    await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), error: ended.error ?? null }, lane)
   })
   const settleEnded = (key: K, lane: L, session: Session) => commit((current) => {
     const memory = memoryIn(current, key)

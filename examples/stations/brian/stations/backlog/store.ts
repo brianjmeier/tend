@@ -309,7 +309,7 @@ export const makeStore = (outer: Io) => {
     return subject.ticket.isGone || subject.ticket.status === "done"
   }
   const pruneBuilds = async () => {
-    for (const build of io.builds.all().filter(isFinished)) await io.builds.remove(build.ticket)
+    await io.builds.remove(io.builds.all().filter(isFinished).map((build) => build.ticket))
   }
 
   return { io, read: core.read, rows, listed, pruneBuilds, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }

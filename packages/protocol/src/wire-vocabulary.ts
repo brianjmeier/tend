@@ -225,7 +225,8 @@ export type AgentWait = { readonly until: string | null }
 
 /** Who stopped a turn while it ran: the person, or Tend on anyone else's
  *  behalf (a station, a watchdog, a checker, an idle rest). */
-export type TurnStopper = "person" | "tend"
+export const TURN_STOPPERS = ["person", "tend"] as const
+export type TurnStopper = typeof TURN_STOPPERS[number]
 
 /** How a conversation's last turn ended: by itself, stopped while it ran and
  *  by whom, or with its program's exit and the exit code. */

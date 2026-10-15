@@ -2670,7 +2670,6 @@ export const createConversationHost = (options: {
         })
         running.delete(id)
         entry.stop = "child"
-        entry.stoppedBy = "tend"
         const stopFailures: unknown[] = []
         try {
           await writeSummary(entry)

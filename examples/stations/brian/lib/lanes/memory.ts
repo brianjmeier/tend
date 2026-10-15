@@ -175,7 +175,7 @@ export const wokenAt = (session: Session, progress: string): Session => {
   return { ...rest, progress }
 }
 export const isStoppedByPerson = (session: Session): boolean => session.turnEnd?.kind === "interrupted" && session.turnEnd.by === "person"
-export const hasMovedNothing = (session: Session, progress: string): boolean => session.progress !== undefined && session.progress === progress
+export const hasMovedNothing = (session: Session, progress: string): boolean => session.progress === progress
 
 export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
