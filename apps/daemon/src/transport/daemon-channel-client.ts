@@ -35,7 +35,7 @@ import {
   TEND_BUILD_ID,
   isIsoStamp,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
+import { decodeAgentModel, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeRequestCounts, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { createStreamEnvelopeReader, STREAM_ENVELOPE_KEYS } from "../../../../packages/protocol/src/stream-envelope"
 import { createStreamObjectConsumer, decodeStreamObjectText, STREAM_BOARD_MAX_BYTES, STREAM_OBJECT_CONTENT_TYPE, StreamObjectError, type StreamObjectBudget } from "../../../../packages/protocol/src/stream-objects"
 import { decodeConversationReadFailure } from "../../../../packages/protocol/src/conversation-pages"
@@ -173,6 +173,9 @@ const decodeConversation = (
   }
   if (Object.hasOwn(value, "waitingForMemory")) {
     summary.waitingForMemory = decodeMemoryHold(value.waitingForMemory, "waitingForMemory", refuse)
+  }
+  if (Object.hasOwn(value, "turnEnd")) {
+    summary.turnEnd = decodeTurnEnd(value.turnEnd, "turnEnd", refuse)
   }
   if (Object.hasOwn(value, "interruptedTurn")) {
     const interruption = exact(value.interruptedTurn, ["kind", "epoch", "observedAt"])

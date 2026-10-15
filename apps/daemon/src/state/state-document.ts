@@ -28,8 +28,8 @@ import {
   type WireRequestCounts,
   type WireSessionRef,
 } from "../../../../packages/protocol/src/wire-vocabulary"
-import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { MAIL_MAX_TAGS, MESSAGE_DELIVERIES, MESSAGE_TAG, REQUEST_ID_PATTERN, REQUEST_KIND_PATTERN, type MessageMeta, type MessageParty, type StationRequestOutcome, type MessageAuthor, type SessionMessage, type AgentChoice, type AgentModel, type AgentOverride, type AgentFallback, type AgentRelease, type AgentPermissions, type AgentProgram, type ConversationItem } from "../../../../packages/tend/src/index"
+import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions, decodeAgentWait, decodeMemoryHold, decodeTurnEnd, decodeDeclaredAgent, decodeLaunchPreview, decodeConversationAsk, decodeProgramFace, decodeSessionRefs, decoderWith } from "../../../../packages/protocol/src/decode"
 import { SHIPPED_AGENT_CATALOG } from "../../../../packages/tend/src/agents"
 import { combinedSkillNames, validStoredSkills, type StoredSkills } from "../../../../packages/tend/src/skills"
 import { emptyRecord } from "./state-records"
@@ -839,6 +839,9 @@ const decodeConversationSummary = (
   }
   if (Object.hasOwn(record, "waitingForMemory")) {
     summary.waitingForMemory = decodeMemoryHold(record.waitingForMemory, `${where}.waitingForMemory`, refuse)
+  }
+  if (Object.hasOwn(record, "turnEnd")) {
+    summary.turnEnd = decodeTurnEnd(record.turnEnd, `${where}.turnEnd`, refuse)
   }
   if (!isSummaryStatusConsistent(summary.status, summary.pendingRequests)) {
     refuse(`${where} says "${summary.status}" with ${summary.pendingRequests} pending requests`)

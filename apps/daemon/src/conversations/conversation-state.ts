@@ -1,5 +1,5 @@
 
-import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus, type TurnEnd } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   CONVERSATION_WIDGET_KEY_MAX_BYTES,
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
@@ -181,6 +181,7 @@ export type ConversationState = {
   deliveries: readonly MessageDelivery[]
   program: ProgramDescription
   exit: { code: number | null; reason?: string } | null
+  turnEnd: TurnEnd | null
   limit?: UsageLimit
   isLimitNew?: true
 }
@@ -208,6 +209,7 @@ export const initialConversationState = (
   deliveries,
   program: EMPTY_PROGRAM_DESCRIPTION,
   exit: null,
+  turnEnd: null,
 })
 
 export const withConversationDraft = (
@@ -573,5 +575,6 @@ export const summarizeConversation = (
     ...(statusLine === undefined ? {} : { statusLine }),
     ...(question === undefined ? {} : { question }),
     ...(ask === undefined ? {} : { ask }),
+    ...(state.turnEnd === null ? {} : { turnEnd: state.turnEnd }),
   }
 }

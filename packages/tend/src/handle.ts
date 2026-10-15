@@ -24,6 +24,7 @@ import type {
 import type {
   AgentWait,
   MemoryHold,
+  TurnEnd,
   ConversationAnswer,
   ConversationAsk,
   ConversationProgramState,
@@ -1458,6 +1459,8 @@ export type ConversationGlance = {
   waitingForAgent?: AgentWait
   /** Present while the program waits to start for its machine's memory. */
   waitingForMemory?: MemoryHold
+  /** How the last turn ended; absent while a turn runs and before the first ends. */
+  turnEnd?: TurnEnd
 }
 
 /** Reads are props (§5): what a closure needs to know arrives as this. */

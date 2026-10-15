@@ -45,7 +45,7 @@ import {
   type UploadedFile,
   type UsageLimit,
 } from "../../../../packages/tend/src/index"
-import { CONVERSATION_DRAFT_MAX_BYTES, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_DRAFT_MAX_BYTES, isRecord, type TurnEnd } from "../../../../packages/protocol/src/wire-vocabulary"
 import { chmod, lstat, mkdir, open, readdir, readFile, realpath, rename, rm, stat, unlink } from "node:fs/promises"
 import { BOARD_FILE_NAME, ConversationReadFailure, isMail, readMail, recordedTurnKey, sentTurnKey, sentTurnOf, spokenBy, spokenTurnKey, type ConversationReadFailureCode, type Prompter, type Said, type StationTitles, type TurnSpeaker } from "../../../../packages/protocol/src/conversation-pages"
 import { constants } from "node:fs"
@@ -1050,6 +1050,9 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
+const INTERRUPTED_TURN: TurnEnd = Object.freeze({ kind: "interrupted" })
+const turnEndOf = (stop: ConversationStop): TurnEnd => stop === "none" ? { kind: "ended" } : INTERRUPTED_TURN
+
 type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
 const CONVERSATION_DIAGNOSTIC_INTERVAL_MS = 60_000
@@ -1779,7 +1782,9 @@ export const createConversationHost = (options: {
     if (running.get(entry.sessionId) !== entry) return
     running.delete(entry.sessionId)
     dropHeld(entry.sessionId, "its agent program exited")
+    const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
+    if (endsTurn) entry.state = { ...entry.state, turnEnd: entry.stop === "none" ? { kind: "exited", code: exit.code } : INTERRUPTED_TURN }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false)
   }
@@ -1867,8 +1872,14 @@ export const createConversationHost = (options: {
   const statusesHeard = new WeakMap<Running, number>()
   const markedRunning = new WeakSet<Running>()
 
+  const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
+    if (status === "running" && entry.state.status !== "running") entry.state = { ...entry.state, turnEnd: null }
+    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop) }
+  }
+
   const wearStatus = (entry: Running, status: "idle" | "running"): void => {
     if (status === "running") invalidateTranscriptReads(entry)
+    passTurnEdge(entry, status)
     entry.state = reduceConversationEvent(entry.state, { kind: "status", status }).state
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     writeSummaryReported(entry)
@@ -1910,6 +1921,7 @@ export const createConversationHost = (options: {
       hearContinuation(entry, event)
       if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
+      if (event.kind === "status") passTurnEdge(entry, event.status)
       if (event.kind === "status" && event.status !== "running") entry.stop = "none"
       if (event.kind === "settled") settled = true
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"

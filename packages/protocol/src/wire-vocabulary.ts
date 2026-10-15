@@ -218,9 +218,17 @@ export const CONVERSATION_SUMMARY_OPTIONAL_KEYS = Object.freeze([
   "ask",
   "waitingForAgent",
   "waitingForMemory",
+  "turnEnd",
 ] as const)
 
 export type AgentWait = { readonly until: string | null }
+
+/** How a conversation's last turn ended: by itself, stopped while it ran, or
+ *  with its program's exit and the exit code. */
+export type TurnEnd =
+  | { readonly kind: "ended" }
+  | { readonly kind: "interrupted" }
+  | { readonly kind: "exited"; readonly code: number | null }
 
 /** A conversation whose program waits to start until its machine has the
  *  memory: since when it has waited. */

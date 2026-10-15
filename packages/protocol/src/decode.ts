@@ -14,6 +14,7 @@ import {
   SESSION_REF_TARGET_KEYS,
   type AgentWait,
   type MemoryHold,
+  type TurnEnd,
   type ConversationAsk,
   type WireRequestCounts,
   type ConversationAskOption,
@@ -157,6 +158,18 @@ export const decodeAgentWait = (value: unknown, where: string, refuse: Refuse): 
   const until = expectNullableString(wait.until, `${where}.until`, refuse)
   if (until !== null && Number.isNaN(Date.parse(until))) refuse(`${where}.until must be a time`)
   return { until }
+}
+
+export const decodeTurnEnd = (value: unknown, where: string, refuse: Refuse): TurnEnd => {
+  const record = expectRecord(value, where, refuse)
+  if (record.kind === "ended" || record.kind === "interrupted") {
+    expectExactKeys(record, ["kind"], where, refuse)
+    return { kind: record.kind }
+  }
+  if (record.kind !== "exited") refuse(`${where}.kind is not a turn end`)
+  expectExactKeys(record, ["kind", "code"], where, refuse)
+  if (record.code !== null && !Number.isSafeInteger(record.code)) refuse(`${where}.code must be an integer or null`)
+  return { kind: "exited", code: record.code as number | null }
 }
 
 export const decodeMemoryHold = (value: unknown, where: string, refuse: Refuse): MemoryHold => {

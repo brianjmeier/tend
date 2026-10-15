@@ -578,6 +578,28 @@ const assertFallbackContinuation = async (host: ConversationHost, writer: StateW
   expect(after.items.find(row => textOfItem(row.item) === "Continue the interrupted work.")?.said?.letters.map(letter => letter.from)).toEqual([{ kind: "tend" }])
 }
 
+test("the summary says how the last turn ended: by itself, stopped while it ran, or with the program's exit and its code", async () => {
+  const { host, writer } = await world()
+  const { id } = await spawnSettled(host, writer, { displayName: "Turn ends", program: fakeProgram }, "hello")
+  expect(runOf(writer, id).summary.turnEnd).toEqual({ kind: "ended" })
+  await host.prompt(id, { delivery: "queue", message: "sleep", recall: null }, PERSON)
+  await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the running turn")
+  expect(runOf(writer, id).summary.turnEnd).toBeUndefined()
+  await host.abort(id)
+  await until(() => runOf(writer, id).summary.turnEnd?.kind === "interrupted" ? true : undefined, "the stopped turn")
+  await host.prompt(id, { delivery: "queue", message: "die now", recall: null }, PERSON)
+  await until(() => runOf(writer, id).summary.status === "exited" ? true : undefined, "the program's exit")
+  expect(runOf(writer, id).summary.turnEnd).toEqual({ kind: "exited", code: 3 })
+})
+
+test("a program that exits after its turn ended by itself keeps that end", async () => {
+  const { host, writer } = await world()
+  const { id } = await spawnSettled(host, writer, { displayName: "Rests", program: fakeProgram }, "hello")
+  await host.rest(id)
+  await until(() => runOf(writer, id).summary.status === "exited" ? true : undefined, "the rest")
+  expect(runOf(writer, id).summary.turnEnd).toEqual({ kind: "ended" })
+})
+
 test("Continue uses the shared fallback for Pi", async () => {
   const { host, writer } = await world()
   await assertFallbackContinuation(host, writer, pi({ executable: FAKE_PI_BIN }))

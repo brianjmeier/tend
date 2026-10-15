@@ -2,7 +2,7 @@ import type { SessionRevealed } from "./session-reveal"
 import { modelValueOf, type AgentModel } from "../../tend/src/agent-model"
 import type { BoardsRecord } from "../../boards/src/board-geometry"
 import type { BoardViewersRecord } from "../../boards/src/board-hands"
-import { isRecord, type AgentWait, type MemoryHold, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
+import { isRecord, type AgentWait, type MemoryHold, type TurnEnd, type ConversationAsk, type ConversationInterruption, type ConversationStatus, type FrameKind, type WireRequestCounts, type WireSessionRef } from "./wire-vocabulary"
 import type { ConnectionFailureReason } from "./connection-state"
 
 export type FrameCondition = { kind: FrameKind; detail: string; reason?: ConnectionFailureReason }
@@ -20,6 +20,7 @@ export type ConversationSummary = {
   ask?: ConversationAsk
   waitingForAgent?: AgentWait
   waitingForMemory?: MemoryHold
+  turnEnd?: TurnEnd
 }
 
 export type WireStationDefaults = {
