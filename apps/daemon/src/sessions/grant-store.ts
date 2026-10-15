@@ -5,6 +5,7 @@ import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { commitDirectorySwap, finishDirectorySwap, recoverDirectorySwap, stageDirectorySwap } from "../state/directory-swap"
 import { reporterOf, type Report } from "../runtime/report"
+import { FILE_READ_CONCURRENCY, mapConcurrent } from "../runtime/map-concurrent"
 
 const MAX_DOCUMENT_BYTES = 256 * 1024
 const MAX_GRANTS = 2_000
@@ -123,14 +124,17 @@ const privateDirectory = async (path: string): Promise<boolean> => {
 const loadRecords = async (directory: string): Promise<{ records: RecordEntry[]; grantPaths: string[] }> => {
   if (!await privateDirectory(directory)) return { records: [], grantPaths: [] }
   const names = (await readdir(directory)).filter((name) => !TEMP_FILE.test(name)).sort()
-  const records: RecordEntry[] = []
-  const grantPaths: string[] = []
   for (const [sequence, name] of names.entries()) {
     const match = RECORD_FILE.exec(name)
     if (!match || Number(match[1]) !== sequence) throw refused()
+  }
+  const contents = await mapConcurrent(names, FILE_READ_CONCURRENCY, (name) => readStableRegularFile({ path: join(directory, name), maximumSize: MAX_RECORD_BYTES,
+    accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused }))
+  const records: RecordEntry[] = []
+  const grantPaths: string[] = []
+  for (const [sequence, name] of names.entries()) {
     const path = join(directory, name)
-    const bytes = await readStableRegularFile({ path, maximumSize: MAX_RECORD_BYTES,
-      accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused })
+    const bytes = contents[sequence]!
     let value: unknown
     try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) } catch { throw refused() }
     if (!value || typeof value !== "object" || Array.isArray(value) ||

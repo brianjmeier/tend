@@ -5,6 +5,7 @@ import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } fro
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { commitDirectorySwap, finishDirectorySwap, recoverDirectorySwap, stageDirectorySwap } from "../state/directory-swap"
 import { reporterOf, type Report } from "../runtime/report"
+import { FILE_READ_CONCURRENCY, mapConcurrent } from "../runtime/map-concurrent"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import type { CallVia, GrantCallReview } from "../../../../packages/tend/src/handle"
 
@@ -151,26 +152,27 @@ const privateDirectory = async (path: string): Promise<boolean> => {
 const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; paths: string[] }> => {
   if (!await privateDirectory(directory)) return { calls: [], paths: [] }
   const names = (await readdir(directory)).filter((name) => !TEMP_FILE.test(name)).sort()
-  const calls: JournalEntry[] = []
-  const paths: string[] = []
   for (const [index, name] of names.entries()) {
     const match = CALL_FILE.exec(name)
     if (!match || Number(match[1]) !== index) throw invalid()
-    const path = join(directory, name)
-    const call = decodeEntry(parse(await privateFile(path, MAX_CALL_BYTES)))
-    if (callName(index, call.id) !== name) throw invalid()
-    calls.push(call)
-    paths.push(path)
   }
+  const paths = names.map((name) => join(directory, name))
+  const texts = await mapConcurrent(paths, FILE_READ_CONCURRENCY, (path) => privateFile(path, MAX_CALL_BYTES))
+  const calls = texts.map((text, index) => {
+    const call = decodeEntry(parse(text))
+    if (callName(index, call.id) !== names[index]) throw invalid()
+    return call
+  })
   return { calls, paths }
 }
 
 const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
   const answers = new Map<string, string>()
   if (!await privateDirectory(directory)) return answers
-  for (const name of await readdir(directory)) {
-    if (!ANSWER_FILE.test(name)) continue
-    const value = parse(await privateFile(join(directory, name), MAX_CALL_BYTES))
+  const names = (await readdir(directory)).filter((name) => ANSWER_FILE.test(name))
+  const texts = await mapConcurrent(names, FILE_READ_CONCURRENCY, (name) => privateFile(join(directory, name), MAX_CALL_BYTES))
+  for (const [index, name] of names.entries()) {
+    const value = parse(texts[index]!)
     if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["answer"])) throw invalid()
     const answer = (value as Record<string, unknown>).answer
     if (typeof answer !== "string" || answer.length > MAX_ANSWER_LENGTH) throw invalid()

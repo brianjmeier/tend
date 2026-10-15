@@ -1,3 +1,5 @@
+export const FILE_READ_CONCURRENCY = 32
+
 export const mapConcurrent = async <Item, Result>(
   items: readonly Item[],
   concurrency: number,
