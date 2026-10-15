@@ -982,8 +982,7 @@ export const buildProcedures = (options: {
         if (!isUsable) return []
 
         let projectedInput = tool.input as unknown as Record<string, unknown>
-        const reachedByRefs = name === "sessions.transcript"
-        if (paths.length > 0 && !reachedByRefs && (name !== "sessions.send" || mailPolicy === "granted")) {
+        if (paths.length > 0 && name !== "sessions.transcript" && (name !== "sessions.send" || mailPolicy === "granted")) {
           for (const { path, values } of scopedPaths) {
             const scoped = scopedInputOf(projectedInput, [path], values)
             if (scoped === undefined) return []

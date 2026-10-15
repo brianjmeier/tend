@@ -137,7 +137,7 @@ export const AGENT_BASE_TOOLS: readonly TendToolName[] = Object.freeze([
 ])
 
 export const isAgentBaseCall = (name: TendToolName, input: Record<string, unknown>, sessionId: string): boolean =>
-  name === "sessions.draw" || name === "sessions.reveal" || name === "sessions.archive" || name === "sessions.send" || name === "sessions.peers" || name === "sessions.transcript" || name === "stations.models" || name === "updates.status" || name === "reports.file" ||
+  (AGENT_BASE_TOOLS.includes(name) && name !== "sessions.messages" && name !== "sessions.await") ||
   (name === "sessions.messages" && (input.id === undefined || input.id === sessionId)) ||
   (name === "sessions.await" && (input.session === undefined ||
     (input.session !== null && typeof input.session === "object" && (input.session as { id?: unknown }).id === sessionId)))

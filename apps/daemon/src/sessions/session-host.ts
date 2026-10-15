@@ -511,11 +511,10 @@ export type PreparedAgentMail = {
   refresh(): Promise<PreparedAgentMail>
 }
 
-/** Sessions that carry the same ref, as one of them reaches the others. */
 export type SessionPeers = {
   list(ref: SessionPeerRef, readerId: string): SessionPeersAnswer
   transcript(input: ConversationTranscriptInput, readerId: string): Promise<ConversationTranscriptAnswer | ConversationContentAnswer>
-  refsOf(sessionId: string): SessionRef[]
+  refsOf(sessionId: string): readonly SessionRef[]
 }
 
 export type SessionHost = {
@@ -1135,7 +1134,7 @@ export const createSessionHost = (options: {
       const port = hostingPort
       if (port?.runChecker === undefined) throw new Error(`The checker "${checker}" cannot judge calls on this daemon.`)
       return await port.runChecker(checker, call, (read) =>
-        conversationTranscript({ id: call.sessionId, ...read }, ownedConversationWithin(undefined)) as Promise<ConversationTranscriptAnswer>)
+        conversationTranscript({ id: call.sessionId, ...read }, anyOwnedConversation) as Promise<ConversationTranscriptAnswer>)
     },
     stopTurn: async (sessionId) => {
       try { await conversationsOr().abort(sessionId, "tend") } catch (error) { report("[tend] a turn the checker stopped could not be aborted:", messageOf(error)) }
@@ -1567,6 +1566,8 @@ export const createSessionHost = (options: {
 
   const ownedConversationWithin = (withinStationId: string | undefined) => (id: string): FoundConversation =>
     requireOwnedConversation(id, withinStationId, "a station reads only its own sessions")
+
+  const anyOwnedConversation = ownedConversationWithin(undefined)
 
   const peerConversationOf = (readerId: string) => (id: string): FoundConversation =>
     conversationOf(requirePeer(writer.current(), readerId, id))
@@ -3624,7 +3625,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
   const peers: SessionPeers = {
     list: (ref, readerId) => peersOf(writer.current(), ref, { kind: "agent", sessionId: readerId }),
     transcript: (input, readerId) => conversationTranscript(input, peerConversationOf(readerId)),
-    refsOf: (sessionId) => cloneRefs(everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? []),
+    refsOf: (sessionId) => everySession(writer.current()).find((session) => session.id === sessionId)?.refs ?? [],
   }
 
   return {
@@ -3738,7 +3739,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       configure: (input) => conversationConfigure(input),
       configureStationDefaults: (stationId, change) =>
         configureStationDefaults(stationId, change),
-      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, ownedConversationWithin(undefined))) as ConversationTranscriptReader,
+      transcript: ((input: ConversationTranscriptInput) => conversationTranscript(input, anyOwnedConversation)) as ConversationTranscriptReader,
       agentInfo: (input) => conversationAgentInfo(input),
       programs: (input) => conversationPrograms(input),
       models: (input, requesterSessionId) => stationModels(input, undefined, requesterSessionId),

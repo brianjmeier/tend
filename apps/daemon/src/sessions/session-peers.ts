@@ -1,12 +1,13 @@
 import { speakably } from "../../../../packages/protocol/src/errors"
 import type { SessionPeerRef, SessionPeersAnswer } from "../../../../packages/tend/src/index"
+import { stationTitlesOf } from "../conversations/conversation-state"
 import { cloneRefs, type SessionRecord, type StateDocument } from "../state/state-document"
 
-export type PeerAsker =
+type PeerAsker =
   | { readonly kind: "agent"; readonly sessionId: string }
   | { readonly kind: "station"; readonly stationId: string; readonly own: readonly SessionRecord[] }
 
-export type PlacedSession = { readonly session: SessionRecord; readonly stationId: string; readonly archived: boolean }
+type PlacedSession = { readonly session: SessionRecord; readonly stationId: string; readonly archived: boolean }
 
 const carries = (session: Pick<SessionRecord, "refs">, ref: SessionPeerRef): boolean =>
   (session.refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
@@ -40,7 +41,7 @@ const askerIdOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAske
 
 export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: PeerAsker): SessionPeersAnswer => {
   const askerId = askerIdOf(document, ref, asker)
-  const titles = new Map(document.stations.map((station) => [station.id, station.title]))
+  const titleOf = stationTitlesOf(() => document)
   return {
     sessions: placedSessions(document)
       .filter((placed) => isPeer(placed, ref, askerId))
@@ -50,7 +51,7 @@ export const peersOf = (document: StateDocument, ref: SessionPeerRef, asker: Pee
         displayName: session.displayName,
         subtitle: session.subtitle ?? null,
         refs: cloneRefs(session.refs ?? []),
-        station: { id: stationId, name: titles.get(stationId) ?? stationId },
+        station: { id: stationId, name: titleOf(stationId) },
         archived,
         glance: session.run?.kind === "conversation" ? { program: session.run.program, ...session.run.summary } : null,
       })),
