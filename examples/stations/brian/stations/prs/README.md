@@ -196,8 +196,8 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       scope is `flaky` or `real`), so a head move does not ask again.
     - **flaky**: settling the verdict sends Backlog a `file-and-spec` request
       (`prs-flake-<pr>-<event>`) titled `Flaky: <check>`, into
-      `settings.flakyTickets`' team and project, with `startWhenSpecced`, so
-      Backlog's Starting lane delegates the Worker once the spec lands green.
+      `settings.flakyTickets`' team and project, where Backlog opens its spec
+      conversation; Backlog's Starting switch is left as it is.
     - **rebase** (real): GitHub rebases the branch (`io.github.updateBranch`,
       `gh pr update-branch --rebase`); the station never pushes. Update-branch
       keeps the approvals unless the repository's branch protection has

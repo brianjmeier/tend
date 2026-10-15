@@ -2699,11 +2699,11 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(row(tend, 3813)).toMatchObject({ plate: "working", headline: "asking whether the queue's failure is flaky", press: "Stop" });
 	});
 
-	test("flaky: the station files the flake through Backlog into the flaky-tickets team and project, to start once specced, and puts the PR back in the queue at once; nothing is pushed or rebased", async () => {
+	test("flaky: the station files the flake through Backlog into the flaky-tickets team and project, and puts the PR back in the queue at once; nothing is pushed or rebased", async () => {
 		const tend = await judged(true);
 		expect(ticketsFiled(tend)).toEqual([{ kind: "ticketFiled", id: expect.stringContaining("3813"), input: {
 			title: "Flaky: e2e / checkout.spec.ts", notes: expect.stringContaining("it passed on rerun and fails on main too"), repository: "monorepo",
-			team: FLAKY_TICKETS.team, project: FLAKY_TICKETS.project, startWhenSpecced: true,
+			team: FLAKY_TICKETS.team, project: FLAKY_TICKETS.project,
 		} }]);
 		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
 		expect(rebases(tend)).toEqual([]);

@@ -800,14 +800,23 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })
 
-test("a file-and-spec request naming Backlog's team and a project files the ticket into that project, and asked to start once specced turns Starting on", async () => {
+test("a file-and-spec request naming Backlog's team and a project files the ticket into that project, and leaves Starting as it was: a specced ticket in Now still waits for Brian's Start", async () => {
   const f = await fixture()
+  await f.loop()
+  const one = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
+  await f.invoke("writeSpec", { id: "THE-1", spec: "## Spec one" }, agentCaller(one.sessionId))
+  f.pass(1)
+  await f.loop()
   const asker = f.requests.handle("asker")
   await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e / checkout.spec.ts", notes: "It passed on rerun.", team: "the", project: "Deadlines", startWhenSpecced: true }, id: "spec-flake-1" })
+  f.pass(1)
+  await f.loop()
+  f.pass(1)
   await f.loop()
   expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-1")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" } } })
   expect(f.happened.filter((event) => event.kind === "updated")).toEqual([{ kind: "updated", ticket: "THE-100", patch: { project: "Deadlines" } }])
-  expect(f.lastDraw().switches.starting).toBe("on")
+  expect(f.requests.props("backlog").asked.filter((request) => request.kind === "delegate")).toEqual([])
+  expect(f.lastDraw().switches.starting).toBe("off")
 })
 
 test("a file-and-spec request for another team is refused before anything is filed: Backlog files in its own team", async () => {
@@ -829,7 +838,7 @@ test("a file-and-spec request that is no request, or names a repository Backlog 
   await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
   await f.loop()
   const refusalOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)!.outcome
-  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team, a project and startWhenSpecced, within 16 KiB." })
+  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team and a project, within 16 KiB." })
   expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
   expect(created).toBe(0)
   expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])

@@ -386,7 +386,6 @@ const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Settings): F
   repository: settings.workspaceRepo,
   team: settings.flakyTickets.team,
   project: settings.flakyTickets.project,
-  startWhenSpecced: true,
 })
 
 const fileFlake = async (pr: PullRequest, report: Ejection, event: string, io: Io): Promise<void> => {
