@@ -65,7 +65,7 @@ export const recoveryActions = <Region, Card extends WorkerCard>(workerControlle
 	},
 	clearSettled: {
 		description:
-			"Clear your list of settled background subworkers in one call. Archives your failed launches and direct returned children and their returned background descendants, preserving history and reclaiming only clones with no local work. Skips trees with unfinished Workers and reports cleanup failures. Agents call with {}; the parent is the authenticated caller.",
+			"Clear your list of settled background subworkers in one call. Marks your failed launches and direct returned children and their returned background descendants leaving; Tend archives them in the background, preserving history and reclaiming only clones with no local work, and mails you if one cannot leave. Answers the Workers now leaving, the trees skipped because a Worker in them is unfinished, and the ones refused. Agents call with {}; the parent is the authenticated caller.",
 		input: {
 			parentSessionId: { type: "string", optional: true, description: "For the user: parent session whose settled children to clear. Agents may omit this or name only themselves." },
 		},

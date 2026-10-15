@@ -236,7 +236,7 @@ export const createWorkerRetirement = ({
 		input: { parentSessionId?: string },
 		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
 	): Promise<{
-		cleared: string[];
+		leaving: string[];
 		skipped: Array<{ workerId: string; reason: string }>;
 		failures: Array<{ workerId: string; message: string }>;
 	}> => {
@@ -264,7 +264,7 @@ export const createWorkerRetirement = ({
 			worker.sessionId === null ? { by: "slot", id: worker.slot, reach: "worker" } : { by: "sessionId", id: worker.sessionId, reach: "worker" });
 		const answered = await archiveMany(tend, ctx, { workers: settled }, requestedBy, projection);
 		return {
-			cleared: answered.accepted.map((worker) => worker.slot),
+			leaving: answered.accepted.map((worker) => worker.slot),
 			skipped,
 			failures: answered.refused.map((refusal) => ({ workerId: refusal.workerId, message: refusal.reason })),
 		};

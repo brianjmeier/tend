@@ -8,6 +8,10 @@ import type { StationProps } from "tend"
 import { backlogIo, type Activation, type BacklogTend, type IoWorld } from "./io"
 import { activationScopeOf } from "./lib/lane-session"
 import type { WorkerDelegation, WorkerSummary } from "./lib/worker-delegation"
+import { createProfileWorkers } from "./lib/profile-workers"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { stationIoFixture } from "../../testing/station-io"
 
 const NOW = Date.parse("2026-10-07T12:00:00Z")
 
@@ -80,30 +84,40 @@ test("a spec worker waiting on its sub-Worker stands as running and held by it; 
   expect(await rosterOf([worker({}), { ...child, state: "archived" }])).toMatchObject([{ id: "sess-spec", running: false, heldBy: null }])
 })
 
-test("a spec worker Backlog retires leaves through the batch archive, as the person's, and a refusal is not swallowed", async () => {
+test("a spec worker Backlog retires is marked leaving on the roster and archived by the drain, and one that is no Worker here is refused", async () => {
   const dir = await mkdtemp(join(tmpdir(), "tend-backlog-retire-"))
   try {
-    const asked: unknown[] = []
-    let refusing = false
-    const delegation = {
-      archiveMany: async (_tend: unknown, _ctx: unknown, input: unknown, by: unknown) => {
-        asked.push({ input, by })
-        return refusing ? { accepted: [], refused: [{ workerId: "sess-spec", reason: "That session is not a Worker this station can archive." }] } : { accepted: [{ slot: "spec", sessionId: "sess-spec", role: "background", reach: "worker" }], refused: [] }
+    const environment = { XDG_STATE_HOME: dir }
+    const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+    const { delegation, roster } = createProfileWorkers(profile, { namespace: "backlog", environment, now: () => NOW })
+    await roster.mutate(() => ({ entries: [{ slot: "spec", sessionId: "sess-spec", role: "background", origin: { kind: "station", stationId: "backlog", goal: "Spec THE-1" }, supervisor: null, root: "spec", goal: "Spec THE-1", workspace: { mode: "conversation" }, createdAt: "2026-10-07T11:00:00Z" }], result: undefined }))
+    const archived: string[] = []
+    const drains: Promise<unknown>[] = []
+    const ctx = { sessions: [{ id: "sess-spec", displayName: "worker:spec · Spec THE-1", alive: true }] } as unknown as StationProps
+    const tend: BacklogTend = {
+      sessions: {
+        archive: async (id: string) => {
+          archived.push(id)
+          await delegation.remove(tend, { reason: "archive", session: { id, displayName: "worker:spec · Spec THE-1", alive: false } }, ctx)
+        },
+        messages: async () => ({ messages: [], nextRevision: 0 }),
       },
-    } as unknown as WorkerDelegation
-    const ctx = { sessions: [] } as unknown as StationProps
+      manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); drains.push(result); return result },
+    } as unknown as BacklogTend
     const world = {
       settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
       now: () => NOW,
-      current: () => ({ tend: {} as BacklogTend, ctx }),
+      current: () => ({ tend, ctx }),
       builders: { roster: async () => [] },
       delegation,
     } as unknown as IoWorld
-    const session = { id: "sess-spec", running: false, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 }
-    await backlogIo(world).workers.retire(session)
-    expect(asked).toEqual([{ input: { workers: [{ by: "sessionId", id: "sess-spec", reach: "worker" }] }, by: { kind: "user" } }])
-    refusing = true
-    await expect(backlogIo(world).workers.retire(session)).rejects.toThrow("not a Worker this station can archive")
+    const io = backlogIo(world)
+    await io.workers.retire({ id: "sess-spec", running: false, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 })
+    expect((await roster.entries())[0]?.leaving).toMatchObject({ reach: "worker", by: { kind: "user" } })
+    await Promise.all(drains)
+    expect(archived).toEqual(["sess-spec"])
+    expect((await roster.entries())[0]).toMatchObject({ archived: true })
+    await expect(io.workers.retire({ id: "sess-stranger", running: false, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 })).rejects.toThrow("not a Worker this station can archive")
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
