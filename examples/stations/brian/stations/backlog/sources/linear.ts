@@ -2,7 +2,7 @@
 import { boundedLine, CONTROLS, isRecord, isTimestamp, opt, stringOrNull } from "../lib/decode"
 import type { IndexProject, TicketIndex } from "../lib/item-shapes"
 import { runJson, type ManagedCommandRunner } from "../lib/managed-command"
-import type { Draft, Facets, Filter, Patch, Priority, Status, Ticket, TicketComment, TicketSource } from "./contract"
+import { TicketNotFound, type Draft, type Facets, type Filter, type Patch, type Priority, type Status, type Ticket, type TicketComment, type TicketSource } from "./contract"
 import { filterOf } from "./linear-filter"
 
 export type LinearOptions = {
@@ -270,6 +270,9 @@ export const stateFor = (states: readonly TeamState[], status: Status, team: str
 
 const messageOf = (errors: unknown[]): string =>
   errors.map((error) => (isRecord(error) && typeof error.message === "string" ? error.message : "an unnamed error")).join("; ")
+const isNotFound = (error: unknown) => isRecord(error) && typeof error.message === "string" && error.message.startsWith("Entity not found")
+const refusalOf = (errors: unknown[]): Error =>
+  errors.length > 0 && errors.every(isNotFound) ? new TicketNotFound(`Linear refused: ${messageOf(errors)}`) : new Error(`Linear refused: ${messageOf(errors)}`)
 
 export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource => {
   const uuids = new Map<string, string>()
@@ -279,7 +282,7 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
     const parsed = await runJson(runner, ["linear", "api", query, "--variables-json", JSON.stringify(variables)])
     if (!isRecord(parsed)) return invalid()
-    if (Array.isArray(parsed.errors)) throw new Error(`Linear refused: ${messageOf(parsed.errors)}`)
+    if (Array.isArray(parsed.errors)) throw refusalOf(parsed.errors)
     return isRecord(parsed.data) ? parsed.data : invalid()
   }
 

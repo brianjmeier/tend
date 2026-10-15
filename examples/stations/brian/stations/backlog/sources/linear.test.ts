@@ -2,7 +2,7 @@
 import { describe, expect, test } from "bun:test"
 
 import type { ManagedCommandRunner } from "../lib/managed-command"
-import { DEFAULT_FILTER, type Filter, type Patch, type Ticket } from "./contract"
+import { DEFAULT_FILTER, TicketNotFound, type Filter, type Patch, type Ticket } from "./contract"
 import { filterOf } from "./linear-filter"
 import { decodeTicket, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./linear"
 import pages from "./fixtures/issues-page.json"
@@ -208,6 +208,9 @@ describe("the reads the verbs need", () => {
     expect(await world.source.read("THE-20")).toMatchObject({ id: "THE-20", status: "done" })
     expect(world.last("BacklogRead")).toEqual({ id: "THE-20" })
     await expect(world.source.read("THE-999")).rejects.toThrow("Linear refused: Entity not found: Issue")
+    await expect(world.source.read("THE-999")).rejects.toBeInstanceOf(TicketNotFound)
+    const refused = linear({ BacklogRead: () => ({ errors: [{ message: "Rate limit exceeded" }], data: null }) })
+    await expect(refused.source.read("THE-20")).rejects.not.toBeInstanceOf(TicketNotFound)
   })
 
   test("a ticket deleted on Linear reads gone: its issue is still read, in the trash", async () => {

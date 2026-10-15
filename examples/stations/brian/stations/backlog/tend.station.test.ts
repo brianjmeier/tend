@@ -20,7 +20,7 @@ import { NO_PROJECTS, projectIndexOf } from "./lib/inbox"
 import type { SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT } from "./report-apply"
 import { specBodyOf } from "./rules"
-import { DEFAULT_FILTER, type Draft, type Patch, type Ticket, type TicketComment } from "./sources/contract"
+import { DEFAULT_FILTER, TicketNotFound, type Draft, type Patch, type Ticket, type TicketComment } from "./sources/contract"
 
 const garbage: string[] = []
 afterEach(() => {
@@ -53,6 +53,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   let listed = tickets.map(ticket)
   const filteredOut = new Set<string>()
   const trashed = new Set<string>()
+  const unreadable = new Set<string>()
   let loseCommentReceipt = false
   let refusedPrompts = 0
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
@@ -70,8 +71,9 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       name: "Linear · THE",
       list: async () => listed.filter((candidate) => !filteredOut.has(candidate.id) && !trashed.has(candidate.id)),
       read: async (id) => {
+        if (unreadable.has(id)) throw new Error("Linear could not be reached")
         const found = listed.find((candidate) => candidate.id === id)
-        if (found === undefined) throw new Error(`Linear refused: Entity not found: Issue`)
+        if (found === undefined) throw new TicketNotFound("Linear refused: Entity not found: Issue")
         return { ...found, isGone: trashed.has(id) }
       },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
@@ -133,6 +135,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
     linearDelete: (id: string) => { trashed.add(id) },
     linearFilterOut: (id: string) => { filteredOut.add(id) },
+    linearPurge: (id: string) => { listed = listed.filter((candidate) => candidate.id !== id) },
+    linearUnreadable: (id: string, isUnreadable: boolean) => { if (isUnreadable) unreadable.add(id); else unreadable.delete(id) },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -915,6 +919,41 @@ test("a build intent whose ticket leaves the filter is read on its own: the tick
     await f.loop()
   }
   expect(buildsOf(f)).toEqual([])
+})
+
+test("a ticket out of the filter that cannot be read keeps its intent and its spec session, as last read", async () => {
+  const f = await builtFlake("spec-unread-1")
+  f.pass(1)
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  f.linearFilterOut("THE-100")
+  f.linearUnreadable("THE-100", true)
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual(["THE-100"])
+  expect(f.kit.props().some((session) => session.id === spec.id)).toBe(true)
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ sessions: { spec: { id: spec.id } } })
+})
+
+test("a ticket Linear no longer has reads gone once three reads in a row find nothing: its intent drops and it leaves the board", async () => {
+  const f = await builtFlake("spec-purged-1")
+  f.pass(1)
+  await f.loop()
+  f.linearFilterOut("THE-100")
+  f.linearPurge("THE-100")
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual(["THE-100"])
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual([])
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toBeUndefined()
 })
 
 test("a build intent outlives a builder that failed: Workers refusing the builder leaves the ticket to build, and a new builder is asked for it", async () => {

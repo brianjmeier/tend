@@ -19,7 +19,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   the saved `Filter` (clauses OR-ed, each an AND of assignee · cycle · status
   · project; `DEFAULT_FILTER` is mine or the current cycle, open either way),
   `Facets`, and `TicketSource { list(filter) · read · search · facets ·
-  index · comment → id · create → id · update(id, patch) }`.
+  index · comment → id · create → id · update(id, patch) }`. A `read` of a
+  ticket the source does not have throws `TicketNotFound`.
 - **sources/linear.ts** — Linear as the source, over the `linear` CLI.
   `linear-filter.ts` turns the saved filter into Linear's filter object
   (`and: [team, or: [and: facets…]]`); statuses are the team's own state ids,
@@ -27,6 +28,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   every read remembers each ticket's UUID so a write is one request. The
   decoder refuses a state type it has no word for; a blocker already closed
   blocks nothing; `search` covers every state (a duplicate is usually Done).
+  A ticket in Linear's trash reads `isGone`; one purged from it, `Entity not
+  found`, throws `TicketNotFound`.
   `index()` is every open ticket, and every one closed in the last thirty
   days, with its project, whatever the filter — read at most each five
   minutes and published in `items.json` beside the items, so PRs and
@@ -134,7 +137,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   source before confirming Start. Neither route posts or moves a ticket again.
   `keep` credits today's spec without an external write.
   `discard` drops a waiting proposal — either way a spec session of ours hears what became
-  of it. The read folds the open asks in (`withAsks`). The store's `io` is
+  of it. The read folds the open asks in (`withAsks`). A ticket the filter
+  no longer lists but that holds a build intent, an owed spec or a session
+  is read on its own each refresh: done, trashed or moved out of the team
+  reads gone; a read that fails keeps the ticket as last read; three
+  `TicketNotFound` reads in a row (`NOT_FOUND_READS`) read gone. The store's `io` is
   the only one anyone writes through (the station builds one store, eagerly):
   `comment` and `update` are wrapped once with the lib's `acting`, so every
   write to a ticket — a lane's, a verb's, the asks' adapter's — stamps the

@@ -10,7 +10,7 @@ import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Mem
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
 import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
-import type { Draft, Patch, Ticket } from "./sources/contract"
+import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
 import type { Build, Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
@@ -42,6 +42,7 @@ const withOwedSpecs = (subjects: Subject[], owed: OwedSpecs): Subject[] =>
   })
 
 export const LANE_DRAFT = "draft"
+export const NOT_FOUND_READS = 3
 
 const over = <T extends object>(base: T, changes: Partial<T>): T => Object.create(base, Object.getOwnPropertyDescriptors(changes)) as T
 
@@ -79,11 +80,22 @@ export const makeStore = (outer: Io) => {
   }
   const stamped = (acting: Acting<string>): Io => ({ ...outer, roster, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
+  const notFound = new Map<string, number>()
+  const unread = (id: string, error: unknown): Ticket[] => {
+    const before = core.subjectOf(id)?.ticket
+    const misses = (notFound.get(id) ?? 0) + (error instanceof TicketNotFound ? 1 : 0)
+    notFound.set(id, misses)
+    if (misses >= NOT_FOUND_READS) return [goneTicket(id, before)]
+    return before === undefined ? [] : [before]
+  }
   const readOutside = async (id: string): Promise<Ticket[]> => {
-    const ticket = await io.tickets.read(id).catch(() => null)
-    if (ticket === null) return []
-    const isGone = ticket.id !== id || ticket.isGone || ticket.status === "done"
-    return [{ ...ticket, id, isGone }]
+    try {
+      const ticket = await io.tickets.read(id)
+      notFound.delete(id)
+      return [{ ...ticket, id, isGone: ticket.id !== id || ticket.isGone || ticket.status === "done" }]
+    } catch (error) {
+      return unread(id, error)
+    }
   }
   const heldOutside = (tickets: readonly Ticket[]): string[] => {
     const inFilter = new Set(tickets.map((ticket) => ticket.id))

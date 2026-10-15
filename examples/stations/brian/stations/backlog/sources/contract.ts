@@ -52,6 +52,8 @@ export type Facets = {
   cycles: readonly { number: number; name: string; startsAt: string; endsAt: string; isCurrent: boolean; isNext: boolean; isPrevious: boolean }[]
 }
 
+export class TicketNotFound extends Error {}
+
 export type TicketSource = {
   name: string
   list: (filter: Filter) => Promise<Ticket[]>

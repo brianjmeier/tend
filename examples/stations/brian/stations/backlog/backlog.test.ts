@@ -9,10 +9,10 @@ import { countOf, flatten, nodesOf, pageOf } from "./page"
 import { PLATES } from "./view-presentation"
 import { itemsOf } from "./published"
 import type { Plate } from "./view"
-import { DEFAULT_FILTER, type Patch, type Ticket } from "./sources/contract"
+import { DEFAULT_FILTER, TicketNotFound, type Patch, type Ticket } from "./sources/contract"
 import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { specBodyOf, specCommentOf, stampOf } from "./rules"
-import { makeStore } from "./store"
+import { makeStore, NOT_FOUND_READS } from "./store"
 import { stacksOf } from "./stacks"
 import { buildsOf } from "./builds"
 import { owedSpecsOf } from "./owed-specs"
@@ -86,7 +86,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     tickets: {
       name: "Linear · THE",
       list: async () => { reads += 1; return listed },
-      read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new Error(`${id} is not on Linear.`); return found },
+      read: async (id) => { const found = listed.find((candidate) => candidate.id === id); if (found === undefined) throw new TicketNotFound(`${id} is not on Linear.`); return found },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [], projects: [], cycles: [] }),
       index: async () => ({ prefixes: [], projects: [], tickets: [] }),
@@ -453,6 +453,19 @@ describe("speccing", () => {
       await tend.tick()
       await tend.tick()
       expect(delegated(tend)).toHaveLength(2)
+    })
+
+    test("a build intent on a ticket Linear no longer has drops once three reads in a row find nothing", async () => {
+      const tend = await specOnTicket()
+      await tend.io.builds.add("THE-9")
+      for (let reads = 0; reads < 2; reads += 1) {
+        await tend.tick(5)
+        await tend.store.pruneIntents()
+      }
+      expect(tend.io.builds.has("THE-9")).toBe(true)
+      await tend.tick(5)
+      await tend.store.pruneIntents()
+      expect(tend.io.builds.has("THE-9")).toBe(false)
     })
 
     test("a builder that fails after a worded Start leaves it specced: Start is not refused for no spec, and no spec worker starts", async () => {
@@ -1200,7 +1213,7 @@ describe("starting", () => {
     expect(delegated(tend)).toHaveLength(1)
     tend.workersLaunch(delegated(tend)[0]!.handle)
     tend.linearNow([])
-    await tend.tick(5)
+    for (let reads = 0; reads < NOT_FOUND_READS; reads += 1) await tend.tick(5)
     expect(tend.happened.filter((event) => event.kind === "retired")).toEqual([{ kind: "retired", session: "sess-1" }])
     expect(tend.happened.filter((event) => event.kind === "stopped")).toEqual([])
     expect(tend.store.rows()).toEqual([])
