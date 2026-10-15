@@ -13,7 +13,7 @@ import {
 import type { BoardPatchInput, ConversationForkAnswer, ConversationProgramsAnswer } from "../../../tend/src/index"
 import { isSettingsSchema } from "../../../tend/src/settings"
 import { decodeGatewayStatus } from "../../../protocol/src/phone-gateway-wire"
-import type { RideOut } from "../../../protocol/src/ride-out"
+import { SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
 import { decodeSessionRefs } from "../../../protocol/src/decode"
 import { decodeSessionFileReading, decodeSessionFolderListing } from "../../../protocol/src/session-files"
 import { decodeConversationProgramsAnswer, decodeConversationWithdrawAnswer } from "../../../protocol/src/conversation-wire"
@@ -436,6 +436,22 @@ export interface ProcedurePorts {
 export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts => {
   const act = (name: string, body: object): Promise<unknown> =>
     rideOut((invocationId) => call(name, { ...body, invocationId }))
+  const unlanded = new Map<string, string>()
+  const actUntilLanded = async (name: string, body: object): Promise<unknown> => {
+    const intent = JSON.stringify([name, body])
+    try {
+      const answer = await rideOut((minted) => {
+        const invocationId = unlanded.get(intent) ?? minted
+        unlanded.set(intent, invocationId)
+        return call(name, { ...body, invocationId })
+      })
+      unlanded.delete(intent)
+      return answer
+    } catch (error) {
+      if (!(error instanceof SustainedAway)) unlanded.delete(intent)
+      throw error
+    }
+  }
   const gatewayStatus = async (name: string, body: object): Promise<TendGatewayStatus> =>
     decodeGatewayStatus(await call(name, body))
   return {
@@ -500,16 +516,16 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       },
     },
     boardComments: {
-      draft: async (input) => decodeDraftAnswer(await call("board.comments.draft", input)),
-      send: async (input) => decodeSentAnswer(await call("board.comments.send", input)),
+      draft: async (input) => decodeDraftAnswer(await actUntilLanded("board.comments.draft", input)),
+      send: async (input) => decodeSentAnswer(await actUntilLanded("board.comments.send", input)),
       reply: async (input) => {
-        await call("board.comments.reply", input)
+        await actUntilLanded("board.comments.reply", input)
       },
       resolve: async (input) => {
-        await call("board.comments.resolve", input)
+        await actUntilLanded("board.comments.resolve", input)
       },
       delete: async (input) => {
-        await call("board.comments.delete", input)
+        await actUntilLanded("board.comments.delete", input)
       },
     },
     presence: {

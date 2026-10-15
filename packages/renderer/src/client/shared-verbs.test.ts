@@ -110,12 +110,56 @@ describe("the person's board comments port", () => {
     await ports.boardComments.resolve({ ...at, comment: "bc-1", resolved: false })
     await ports.boardComments.delete({ ...at, comment: "bc-1" })
     expect(calls).toEqual([
-      { name: "board.comments.draft", body: { ...at, target, body: "Bigger" } },
-      { name: "board.comments.send", body: { ...at, to: "sess-plan" } },
-      { name: "board.comments.reply", body: { ...at, comment: "bc-1", body: "Thanks" } },
-      { name: "board.comments.resolve", body: { ...at, comment: "bc-1", resolved: false } },
-      { name: "board.comments.delete", body: { ...at, comment: "bc-1" } },
+      { name: "board.comments.draft", body: { ...at, target, body: "Bigger", invocationId: "inv-1" } },
+      { name: "board.comments.send", body: { ...at, to: "sess-plan", invocationId: "inv-1" } },
+      { name: "board.comments.reply", body: { ...at, comment: "bc-1", body: "Thanks", invocationId: "inv-1" } },
+      { name: "board.comments.resolve", body: { ...at, comment: "bc-1", resolved: false, invocationId: "inv-1" } },
+      { name: "board.comments.delete", body: { ...at, comment: "bc-1", invocationId: "inv-1" } },
     ])
+  })
+
+  test("a comment carries one invocation id through every automatic retry and through the person's next press after the machine stayed away", async () => {
+    const clock = testClock({ startsAt: 0 })
+    let minted = 0
+    let isAway = true
+    const calls: Array<{ name: string; body: Record<string, unknown> }> = []
+    const ports = wireVerbsWith(async (name, body) => {
+      calls.push({ name, body: body as Record<string, unknown> })
+      if (isAway) throw new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.')
+      return { comment: "bc-1" }
+    }, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
+    const at = { session: "sess-plan", board: "review" }
+    const comment = { ...at, target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
+    let isSettled = false
+    const first = ports.boardComments.draft(comment).finally(() => { isSettled = true })
+    first.catch(() => undefined)
+    for (let rung = 0; rung < 40 && !isSettled; rung += 1) {
+      await clock.next()
+      await new Promise(resolve => setImmediate(resolve))
+    }
+    await expect(first).rejects.toThrow("unreachable")
+    isAway = false
+    expect(await ports.boardComments.draft(comment)).toEqual({ comment: "bc-1" })
+    expect(new Set(calls.map((call) => call.body.invocationId))).toEqual(new Set(["inv-1"]))
+    expect(calls.length).toBeGreaterThan(2)
+    await ports.boardComments.draft(comment)
+    expect(calls.at(-1)!.body.invocationId).toBe("inv-3")
+  })
+
+  test("a refused comment is pressed again under a fresh id, so its new words are judged anew", async () => {
+    let minted = 0
+    let isRefusing = true
+    const calls: Array<Record<string, unknown>> = []
+    const ports = wireVerbsWith(async (_name, body) => {
+      calls.push(body as Record<string, unknown>)
+      if (isRefusing) throw new Error("The board \"review\" holds no shape \"page\".")
+      return { comment: "bc-1" }
+    }, createRideOut({ timers: testClock({ startsAt: 0 }).timers, mintInvocationId: () => `inv-${++minted}` }))
+    const comment = { session: "sess-plan", board: "review", target: { shape: "page", at: { x: 12, y: 30 } }, body: "Bigger" }
+    await expect(ports.boardComments.draft(comment)).rejects.toThrow("holds no shape")
+    isRefusing = false
+    await ports.boardComments.draft(comment)
+    expect(calls.map((body) => body.invocationId)).toEqual(["inv-1", "inv-2"])
   })
 
   test("refuses an answer it cannot read rather than guessing an id", async () => {
