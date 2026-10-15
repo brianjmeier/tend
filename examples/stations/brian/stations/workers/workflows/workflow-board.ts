@@ -30,13 +30,16 @@ const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w
 const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
 	readWholeBoard(tend, { session: record.owner, board: record.board });
 
-const isOurs = (record: Pick<WorkflowRecord, "owner">): ((shape: BoardShape) => boolean) => {
+const isAdopting = (record: Pick<WorkflowRecord, "drawing">): boolean => record.drawing.replaced.length > 0;
+
+const isOurs = (record: Pick<WorkflowRecord, "owner" | "drawing">, drawnBy: string): ((shape: BoardShape) => boolean) => {
 	const prefix = `${shapePrefix(record)}-`;
-	return (shape) => shape.id.startsWith(prefix);
+	const adopting = isAdopting(record);
+	return (shape) => shape.id.startsWith(prefix) && (adopting || shape.drawnBy === drawnBy);
 };
 
-const freshPlace = (record: WorkflowRecord, board: Board): Point => {
-	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
+const freshPlace = (record: WorkflowRecord, board: Board, drawnBy: string): Point => {
+	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record, drawnBy)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
 	const held = adoptedFrame(record, board);
 	const wasAt = held === null ? null : { x: held.x, y: held.y };
 	if (wasAt !== null && !others.some((other) => overlaps(other, layoutWorkflow(record, wasAt).frame))) return wasAt;
@@ -44,27 +47,27 @@ const freshPlace = (record: WorkflowRecord, board: Board): Point => {
 	return { x: wasAt?.x ?? Math.min(...others.map((other) => other.x)), y: Math.max(...others.map((other) => other.y + other.h)) + FRESH_GAP };
 };
 
-const placeOf = (record: WorkflowRecord, board: Board): Point => {
+const placeOf = (record: WorkflowRecord, board: Board, drawnBy: string): Point => {
 	const place = record.drawing.place;
-	if (place.kind === "unplaced") return freshPlace(record, board);
-	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top"));
+	if (place.kind === "unplaced") return freshPlace(record, board, drawnBy);
+	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top") && isOurs(record, drawnBy)(shape));
 	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
 	if (corner !== null && (corner.x !== place.x || corner.y !== place.y)) return { x: corner.x, y: corner.y };
 	return { x: place.x, y: place.y };
 };
 
 const adoptedFrame = (record: WorkflowRecord, board: Board): Box | null => {
-	if (record.drawing.replaced.length === 0) return null;
+	if (!isAdopting(record)) return null;
 	const held = board.shapes.find((shape) => shape.id === frameShapeId(record));
 	return held !== undefined && isBox(held) ? held : null;
 };
 
 const isInside = (box: Box, point: Point): boolean => point.x >= box.x && point.y >= box.y && point.x <= box.x + box.w && point.y <= box.y + box.h;
 
-const looseText = (record: WorkflowRecord, board: Board): (BoardShape & { readonly kind: "text" })[] => {
+const looseText = (record: WorkflowRecord, board: Board, drawnBy: string): (BoardShape & { readonly kind: "text" })[] => {
 	const frame = adoptedFrame(record, board);
 	if (frame === null) return [];
-	return board.shapes.filter((shape): shape is BoardShape & { readonly kind: "text" } => shape.kind === "text" && shape.anchor === undefined && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id) && isInside(frame, shape));
+	return board.shapes.filter((shape): shape is BoardShape & { readonly kind: "text" } => shape.kind === "text" && shape.anchor === undefined && !isOurs(record, drawnBy)(shape) && !record.drawing.replaced.includes(shape.id) && isInside(frame, shape));
 };
 
 const withLooseText = (notes: readonly string[], loose: readonly { readonly text: string }[]): string[] => {
@@ -90,10 +93,10 @@ const linkOps = (id: string, held: BoardShape["link"], want: BoardShape["link"])
 
 type Plan = { readonly ops: BoardOp[]; readonly redrew: number };
 
-const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[], loose: readonly BoardShape[]): Plan => {
+const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[], loose: readonly BoardShape[], drawnBy: string): Plan => {
 	const held = new Map(board.shapes.map((shape) => [shape.id, shape]));
 	const wantedIds = new Set(wanted.map((shape) => shape.id));
-	const isGone = (shape: BoardShape): boolean => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id) || loose.includes(shape);
+	const isGone = (shape: BoardShape): boolean => (isOurs(record, drawnBy)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id) || loose.includes(shape);
 	const removed: BoardOp[] = board.shapes.filter(isGone).map((shape) => ({ op: "remove", id: shape.id }));
 	let redrew = 0;
 	const drawn = wanted.flatMap((want, index): BoardOp[] => {
@@ -126,10 +129,10 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const record = await records.read(given.owner);
 		if (record === null) return { kind: "drawn", record: given, redrew: 0 };
 		const board = await readWorkflowBoard(tend, record);
-		const at = placeOf(record, board);
+		const at = placeOf(record, board, drawnBy);
 		const wanted = wantedShapes(record, at, drawnBy);
-		const loose = looseText(record, board);
-		const plan = reconcile(record, board, wanted, loose);
+		const loose = looseText(record, board, drawnBy);
+		const plan = reconcile(record, board, wanted, loose, drawnBy);
 		for (const [index, ops] of chunks(plan.ops, MAX_OPS).entries()) {
 			await tend.board.patch({ session: record.owner, board: record.board, ops, ...(index === 0 && board.revision === 0 ? { create: true } : {}) });
 		}

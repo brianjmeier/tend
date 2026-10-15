@@ -1093,3 +1093,17 @@ test("adopting a version-4 workflow keeps text anchored to a page, whose offsets
 	expect(f.shape("pinned")).toEqual(pinned);
 	expect(f.mail.map((each) => each.body).join("\n")).not.toContain("Ask Brian");
 });
+
+test("once a workflow is drawn, Workers takes a shape for its own only when it carries both drawnBy \"workers\" and the workflow's id prefix: a look-alike id the agent drew, or another drawer's shape, stays", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	const record = await f.record();
+	const lookalike = box(`${shapePrefix(record)}-mine`, "my own note", 2000, 0);
+	const elsewhere = { ...box("wf-00000000-n-x", "another workflow's stage", 2000, 200), drawnBy: "workers" } as BoardShape;
+	const stale = { ...box(`${shapePrefix(record)}-n-gone`, "a stage Workers drew before", 2000, 400), drawnBy: "workers" } as BoardShape;
+	f.shapes.push(lookalike, elsewhere, stale);
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(f.shape(lookalike.id)).toEqual(lookalike);
+	expect(f.shape(elsewhere.id)).toEqual(elsewhere);
+	expect(f.shape(stale.id)).toBeUndefined();
+});
