@@ -5,6 +5,7 @@ import {
   ROUTE_PING_INTERVAL_MS,
 } from "../../packages/protocol/src/route-relay-wire"
 import { AlarmTimers } from "./route-alarm"
+import { messageOf } from "../../packages/protocol/src/errors"
 import {
   createRouteRelayCore,
   hostOfRequest,
@@ -41,7 +42,7 @@ export class TendRouteDoor extends DurableObject<Env> {
     }
     const now = (): number => Date.now()
     this.timers = new AlarmTimers(ctx.storage, now, () => { this.core.sweep() }, (error) => {
-      console.error(`[tend relay] the route's alarm could not be scheduled: ${error instanceof Error ? error.message : String(error)}`)
+      console.error(`[tend relay] the route's alarm could not be scheduled: ${messageOf(error)}`)
     })
     this.core = createRouteRelayCore({
       now,

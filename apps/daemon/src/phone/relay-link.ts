@@ -1,3 +1,4 @@
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 import { decodeChunk, encodeChunk } from "../../../../packages/protocol/src/frames"
 import {
@@ -5,7 +6,7 @@ import {
   parseRouteControl,
   routePath,
   ROUTE_MALFORMED_CODE,
-  ROUTE_PIPE_ACK_BYTES,
+  createAckBatcher,
   signClaim,
   type RelayKey,
   type RouteControl,
@@ -14,6 +15,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 import type { Timers } from "../runtime/timers"
+import { bytesOf } from "./seal-client"
 import { openSealedDoor, SEALED_DOOR_LIMITS, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 export const DEFAULT_RELAY_URL = "wss://tend-door.tend-relay.workers.dev"
@@ -68,12 +70,6 @@ export const relayOriginOf = (text: string): string => {
 
 export type RelayLinkLog = Pick<DaemonLog, "info">
 
-const bytesOf = (data: unknown): Uint8Array | undefined => {
-  if (data instanceof ArrayBuffer) return new Uint8Array(data)
-  if (data instanceof Uint8Array) return data
-  return undefined
-}
-
 export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
 
 export const relayFactsOf = (
@@ -119,7 +115,7 @@ export type PipeCarrier = Pick<Parameters<typeof openSealedDoor>[0], "send" | "c
 
 export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
 
-type PipeFlow = { toPhone: number; unacknowledged: number }
+type PipeFlow = { toPhone: number; readonly read: (bytes: number) => void }
 
 export const dialWebSocket = (url: string): LinkSocket => new WebSocket(url) as unknown as LinkSocket
 
@@ -202,7 +198,7 @@ const createRelayLink = (options: {
   }
 
   const reportCleanup = (what: string) => (error: unknown) =>
-    report(`[tend] the relay link's ${what} did not close cleanly: ${error instanceof Error ? error.message : String(error)}`)
+    report(`[tend] the relay link's ${what} did not close cleanly: ${messageOf(error)}`)
   const retire = () => {
     const retiring = generation
     generation = undefined
@@ -306,7 +302,7 @@ const createRelayLink = (options: {
     void previous?.close().catch(reportCleanup(`pipe ${String(id)}`))
     const mine = new Map<number, SealedDoor>()
     let pipeClosed = false
-    const flow: PipeFlow = { toPhone: 0, unacknowledged: 0 }
+    const flow: PipeFlow = { toPhone: 0, read: createAckBatcher((bytes) => { send(live, { t: "pipe-ack", id, bytes }) }) }
     current.flows.set(id, flow)
     const carrier: PipeCarrier = {
       send: (bytes) => {
@@ -354,7 +350,7 @@ const createRelayLink = (options: {
     } catch (error) {
       failures += 1
       state = "failed"
-      detail = error instanceof Error ? error.message : String(error)
+      detail = messageOf(error)
       scheduleRedial()
       return
     }
@@ -412,7 +408,7 @@ const createRelayLink = (options: {
             void signClaim(greeting.subtle, greeting.key, relayHost, control.nonce, greeting.route)
               .then((claim) => { send(live, encodeRouteControl(claim)) })
               .catch((error: unknown) => report(
-                `[tend ${options.endpointKind}] the route claim was not signed: ${error instanceof Error ? error.message : String(error)}`,
+                `[tend ${options.endpointKind}] the route claim was not signed: ${messageOf(error)}`,
               ))
             return
           }
@@ -476,10 +472,7 @@ const createRelayLink = (options: {
       const flow = current.flows.get(chunk.id)
       if (door === undefined || flow === undefined) return
       door.receive(chunk.data)
-      flow.unacknowledged += chunk.data.byteLength
-      if (flow.unacknowledged < ROUTE_PIPE_ACK_BYTES) return
-      send(live, { t: "pipe-ack", id: chunk.id, bytes: flow.unacknowledged })
-      flow.unacknowledged = 0
+      flow.read(chunk.data.byteLength)
     }
     const onError = () => {
     }

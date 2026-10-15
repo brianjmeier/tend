@@ -303,3 +303,13 @@ export const parsePipeAck = (text: string): number | undefined => {
   if (!isRecord(value) || !hasExactKeys(value, ["t", "bytes"]) || value.t !== "ack" || !isAckBytes(value.bytes)) return undefined
   return value.bytes
 }
+
+export const createAckBatcher = (acknowledge: (bytes: number) => void): ((bytes: number) => void) => {
+  let unacknowledged = 0
+  return (bytes) => {
+    unacknowledged += bytes
+    if (unacknowledged < ROUTE_PIPE_ACK_BYTES) return
+    acknowledge(unacknowledged)
+    unacknowledged = 0
+  }
+}

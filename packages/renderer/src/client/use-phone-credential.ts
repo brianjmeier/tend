@@ -25,6 +25,7 @@ import type { TendClientPort } from "../../../protocol/src/client"
 import type { DeviceCredentialPort, StoredDevice } from "../shell/device-credential"
 import { DEVICE_UNPAIRED_CODE, SESSION_PROOF_OUTDATED_CODE } from "./page-client"
 import { pairingProofMessage } from "../../../protocol/src/phone-gateway-wire"
+import { messageOf } from "../../../protocol/src/errors"
 import { type FetchLike, deviceNameGuess, pairingCodeFromHash, pairWithCode } from "../shell/pairing"
 
 export type PairingState =
@@ -136,7 +137,7 @@ export const usePhoneCredential = (ports: PhoneCredentialPorts): PhoneCredential
         exchangeFailed(outcome.message)
       }
     } catch (error) {
-      exchangeFailed(error instanceof Error ? error.message : String(error))
+      exchangeFailed(messageOf(error))
     }
   }, [exchangeFailed])
 

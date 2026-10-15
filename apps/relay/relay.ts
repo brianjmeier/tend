@@ -1,3 +1,4 @@
+import { messageOf } from "../../packages/protocol/src/errors"
 import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
 import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
@@ -123,7 +124,7 @@ export const startRelay = (options: RelayOptions): Relay => {
         if (session === undefined) return
         if (typeof message === "string") {
           session.text(message).catch((error: unknown) => {
-            options.report(`a route endpoint's control could not be read: ${error instanceof Error ? error.message : String(error)}`)
+            options.report(`a route endpoint's control could not be read: ${messageOf(error)}`)
             ws.close(ROUTE_MALFORMED_CODE, "the relay could not read that control")
           })
         } else session.bytes(new Uint8Array(message))
