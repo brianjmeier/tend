@@ -4,6 +4,7 @@ import { tmpdir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import type { StationLoadReceipt } from "../../packages/tend/src/index"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
+import { daemonLogPathFor } from "../../apps/daemon/src/runtime/daemon-log"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
 const DEFAULT_TEST_GRANTS = 4
@@ -121,8 +122,18 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     child.kill("SIGKILL"); await child.exited; owned.delete(processOwner)
     throw new Error(`${argv[0]!.split("/").at(-1)} did not become ready within 60 s:\n${(await errors).slice(-2000)}`)
   }
-  const startRemote = () => start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
-    "--stations-directory", remoteStations, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
+  const passesDone = async () => (await readFile(daemonLogPathFor(remoteState), "utf8").catch(() => "")).split("Boot: local hosting pass done").length - 1
+  const startRemote = async () => {
+    const before = await passesDone()
+    const devbox = await start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
+      "--stations-directory", remoteStations, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
+    const liveBy = Date.now() + 60_000
+    while (await passesDone() === before) {
+      if (Date.now() > liveBy) throw new Error("The devbox daemon's first station pass did not finish within 60 s.")
+      await Bun.sleep(25)
+    }
+    return devbox
+  }
   const startMac = () => start([worker], macSocket)
   const rpc = async (name: string, input: unknown, headers: Record<string, string> = {}, socket = remoteSocket) => {
     const where = `rpc ${name} on ${socket === macSocket ? "mac" : "devbox"}`
