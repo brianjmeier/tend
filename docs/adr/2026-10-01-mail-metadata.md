@@ -202,3 +202,18 @@ over after the commit, and mail held behind a turn starts the next one.
   is delivered as before.
 - The person's composer and Tend's own words send `now`; the CLI names it
   with `--when`.
+
+## Amendment 2026-10-15: a mailbox read says what was spoken
+
+Mail committed while its recipient runs can miss the hand-over and wait for
+the recipient's next turn; a session archived first never hears it. Backlog
+must know whether a ticket note was heard before it calls the note mailed,
+and the note's mail is often the station's own, sent from its loop, so it is
+not in `sessions.mailAmong`'s thread.
+
+- **Each message `sessions.messages` answers carries `spoken`**: whether the
+  recipient's program has been handed it, read from the mailbox's own
+  `spoken` revision, as `sessions.mailAmong` reads it. No other record keeps
+  it.
+- Station code already reads any session's mailbox, archived ones included,
+  so it finds its own send by `requestId` and reads `spoken` there.

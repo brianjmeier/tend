@@ -310,8 +310,12 @@ export type SessionMessagesInput = {
   limit?: number
 }
 
+/** A message as its mailbox holds it: `spoken` says the recipient's program
+ *  has been handed it. */
+export type SessionMailboxMessage = SessionMessage & { spoken: boolean }
+
 export type SessionMessagesAnswer = {
-  messages: SessionMessage[]
+  messages: SessionMailboxMessage[]
   nextRevision: number
 }
 

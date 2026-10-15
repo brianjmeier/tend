@@ -1774,6 +1774,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
           createdAt: expect.any(String),
           meta: { delivery: "queue" },
           requestId: expect.any(String),
+          spoken: false,
         },
       ],
       nextRevision: 1,

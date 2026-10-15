@@ -181,26 +181,27 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's
-  marker settles `commented`; every session working on the ticket now (a
-  peer of its `ticket` ref with a conversation, running, not archived, not the sender, as
-  read again once Linear has answered) hears it as a steer and it settles `mailed` with their callsigns
-  (`to`, a list), once Linear has answered that no comment carries the
-  marker: a pass Linear cannot be read on leaves the note pending, so a
-  comment whose receipt was lost is never mailed too; a session with no
-  conversation (a terminal) holds nothing, so with no agent on the ticket the
-  note is the comment below; when every holder left (with a conversation, not archived, not the sender)
-  rests, idles, waits or compacts between turns, the request stays pending and the action answers
-  `held` with their callsigns (`for`): each pass looks again, mails the
-  holders once one runs on its own, and turns it into the comment once they
-  are all archived. Mail to a session that is not running would start a turn,
-  so a held note is never sent early and nothing is woken; Linear is not read
-  while the note is held. The steer is sent `when: "running"`: a holder whose
-  turn ended after Backlog last looked refuses it (`turn-not-running`) with
-  nothing written. A note reaches every holder or waits: while any holder
-  refuses, the whole note is held for the ones that refused, and each pass
-  mails every holder again once one runs; a holder that already has it is
-  not mailed twice, since the send's identity matches. It settles `mailed`
-  only when every holder has it. Otherwise it is a comment on the ticket signed with
+  marker settles `commented`. A holder is a peer of the ticket's `ticket`
+  ref with a conversation, not the sender; a session with no conversation (a
+  terminal) holds nothing. Each pass reads every holder's mailbox
+  (`sessions.messages`) for the note's `requestId`. Every working holder
+  without the note hears it as a steer, once Linear has answered that no
+  comment carries the marker: a pass Linear cannot be read on leaves the note
+  pending, so a comment whose receipt was lost is never mailed too. A holder
+  that already has the note is never mailed again. The note settles `mailed`
+  with every holder that was handed it (`to`, a list, archived ones
+  included) only once every live holder's program was handed it (`spoken`).
+  Until then the request stays pending and the action answers `held` with the
+  live holders that have not heard it (`for`). A holder that rests, idles,
+  waits or compacts between turns is mailed when it next runs on its own;
+  mail to a session that is not running would start a turn, so nothing is
+  sent early and nothing is woken, and Linear is not read while live
+  holders keep it and nobody is to be mailed. The steer is sent `when: "running"`: a holder whose turn ended
+  after Backlog last looked refuses it (`turn-not-running`) with nothing
+  written. Mail committed while a holder runs can wait for its next turn; a
+  holder archived with it unspoken holds it no longer, and with no live
+  holder left and none that heard it, the note is
+  the comment below. Otherwise it is a comment on the ticket signed with
   the sender's callsign and the project the sender wears (found among the
   peers of each project ref, which point at Backlog), settled `commented`.
   The source tells a ticket it does not have (`TicketNotFound`) from a read
@@ -213,8 +214,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   leaves the request pending for the next pass. Agents send one through the `ticketNote`
   action (`access: "all"`, granted to every lane, Worker and spec
   conversation), which opens the request in Backlog's own name with an id
-  hashed from the caller, ticket and words, settles it at once unless it is
-  held, and forgets it once settled; the marker and the send's `requestId` keep a repeat from saying it twice.
+  hashed from the caller, ticket and words, settles it at once when it can
+  (a comment, or holders that all heard it), and forgets it once settled; the marker and the send's `requestId` keep a repeat from saying it twice.
   A call and a pass that reach the same note share one take of it
   (`createNoteTaker`), and a holder mailed in the sender's call is not
   mailed again by a later pass: Tend names a station's send by the station

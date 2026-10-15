@@ -1456,6 +1456,28 @@ describe("messages", () => {
     ])
   })
 
+  test("a page says of each message whether the recipient's program has been handed it", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    let speaking = Promise.resolve()
+    world.host.wireConversations({
+      revive: async () => {},
+      deliverMail: async () => ({ spoken: speaking }),
+    } as never)
+    await world.host.mail.send({ id, delivery: "queue", when: "now", body: "heard" }, asUser)
+    await world.host.mailDelivery.settled()
+    const held = Promise.withResolvers<void>()
+    speaking = held.promise
+    await world.host.mail.send({ id, delivery: "queue", when: "now", body: "not yet" }, asUser)
+    const spokenOf = async () => (await world.host.mail.messages({ id }, asUser)).messages.map(({ body, spoken }) => ({ body, spoken }))
+
+    expect(await spokenOf()).toEqual([{ body: "heard", spoken: true }, { body: "not yet", spoken: false }])
+    held.resolve()
+    await world.host.mailDelivery.settled()
+    expect(await spokenOf()).toEqual([{ body: "heard", spoken: true }, { body: "not yet", spoken: true }])
+  })
+
   test("a mailbox nobody has spoken to is an empty page, not a refusal", async () => {
     const world = await openWorld()
     const id = await spawn(world)

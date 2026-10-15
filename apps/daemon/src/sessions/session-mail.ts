@@ -480,7 +480,7 @@ export const createSessionMail = (options: {
     const page = mailbox.messages
       .filter((message) => message.revision > afterRevision)
       .slice(0, limit)
-      .map(copyMessage)
+      .map((message) => ({ ...copyMessage(message), spoken: message.revision <= mailbox.spoken }))
     const newest = page[page.length - 1]
     if (caller.kind === "agent" && newest !== undefined) options.heard(id, newest.revision)
     return {

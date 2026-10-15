@@ -44,7 +44,7 @@ import type { Facets, Ticket, TicketSource } from "./sources/contract"
 import type { Owing } from "./owed-specs"
 import { linearSource } from "./sources/linear"
 import { makeStore, type Store } from "./store"
-import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Mailing, type NoteStanding, type NoteWorld } from "./ticket-note"
+import { createNoteTaker, forgetAnsweredNotes, noteIdOf, TICKET_NOTE, ticketKeyOf, type Hearing, type NoteStanding, type NoteWorld } from "./ticket-note"
 import type { ActionEffect } from "tend"
 import { titled } from "./lib/action-titles"
 
@@ -235,6 +235,13 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     if (isRefOutOfReach(error)) return []
     throw error
   })
+  const hearingOf = async (tend: BacklogTend, id: string, requestId: string, afterRevision: number): Promise<Hearing> => {
+    const page = await tend.sessions.messages({ id, afterRevision })
+    const found = page.messages.find((message) => message.requestId === requestId)
+    if (found !== undefined) return found.spoken ? "spoken" : "unspoken"
+    if (page.messages.length === 0) return "absent"
+    return hearingOf(tend, id, requestId, page.nextRevision)
+  }
   const noteWorldOf = (standing: Store, tend: BacklogTend): NoteWorld => ({
     source: standing.io.tickets.name,
     holders: (ticket) => peersOn(tend, { kind: "ticket", id: ticket }),
@@ -246,10 +253,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     },
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
-    mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then((): Mailing => "heard", (error: unknown): Mailing => {
-      if (isTurnNotRunning(error)) return "not-running"
-      throw error
+    mail: (to, body, requestId) => tend.sessions.send({ id: to.id, body, delivery: "steer", when: "running", requestId }).then(() => {}, (error: unknown) => {
+      if (!isTurnNotRunning(error)) throw error
     }),
+    hearing: (holder, requestId) => hearingOf(tend, holder.id, requestId, 0),
   })
   const notes = createNoteTaker()
   const settleNotes = async (standing: Store, pass: RequestPass, carried: ReadonlySet<string>) => {

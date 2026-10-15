@@ -180,9 +180,13 @@ a conversation; a terminal on the ticket holds nothing.
 
 1. live sessions hold the ticket and one is working on it → forward as mail
    (`steer`) to every holder, settle `mailed` with their callsigns once every
-   one has it; while any holder refuses (its turn is not running), the whole
-   note is held, and each later pass mails every holder again, a holder that
-   already has it getting no second message (the send identity matches);
+   one has been handed it (the message is `spoken` in its mailbox, read
+   through `sessions.messages`); until then the note is held: a holder whose
+   turn is not running is mailed when it next runs, a holder that already has
+   it gets no second message, and mail committed but not yet spoken waits for
+   the holder's next turn. A holder archived with the note unspoken holds it
+   no longer; if no live holder is left and none was handed it, the note
+   becomes the comment below;
 2. sessions hold the ticket but none is running → the note
    is held (the action answers `held` with their callsigns): it is mailed
    when one next runs on its own, and becomes the comment below if they are

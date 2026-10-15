@@ -981,7 +981,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "sessions.messages",
     kind: "read",
     description:
-      "Read a page of coordination messages in revision order. A session credential reads only its own mailbox.",
+      "Read a page of coordination messages in revision order, each saying whether the recipient's program has been handed it (spoken). A session credential reads only its own mailbox.",
     input: {
       type: "object",
       additionalProperties: false,
