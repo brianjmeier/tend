@@ -707,9 +707,19 @@ describe("lane runtime commits and assignments", () => {
     expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }, { scope: "head-b", id: "A" }])
   })
 
-  test("a worker whose turn ends by itself without a report is no failure: its assignment is let go and the facts decide whether it is woken", async () => {
+  test("a worker whose turn ends by itself with nothing moved takes a strike: the same facts are still owed, so it counts toward giving up and names it", async () => {
+    const quiet = fixture()
+    const { store } = await start(quiet)
+    quiet.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "its turn ended with nothing changed" })
+  })
+
+  test("a worker whose turn ends by itself having moved the facts is no failure: its assignment is let go and the facts decide whether it is woken", async () => {
     const owed = fixture()
     const { store, assignment } = await start(owed)
+    owed.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
     owed.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
     await store.refresh()
     await store.tick()

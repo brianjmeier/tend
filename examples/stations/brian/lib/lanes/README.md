@@ -54,14 +54,19 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   a memory from before reasons were kept as a quit. A retirement keeps only
   the stamps, the moments and the mute.
 - **A turn's end, not its report, decides failure.** A worker that stops
-  running is settled by the session's `turnEnd` (Tend's glance): a turn
-  that ended by itself, or a program that exited 0, is no failure — the
-  store lets its assignment go and the obligations table decides from the
-  facts whether work is still owed. An interrupted turn, a non-zero exit, an
-  error, a stall or a worker gone from the roster is a failure and counts
-  toward giving up, named by how it ended (`its program exited with code 1`,
-  `its turn was interrupted`). A report is the worker's word; it never
-  decides this. A station that reads a worker's "I failed" as a word only
+  running is settled by the session's `turnEnd` (Tend's glance). A turn that
+  ended by itself, or a program that exited 0, having moved the subject's
+  facts since it was woken, is no failure — the store lets its assignment go
+  and the obligations table decides from the facts whether work is still
+  owed; a turn the person interrupted from the chat is never one. A turn that
+  ended by itself with nothing moved is a strike: each wake stamps the
+  session with the source's fingerprint of the subject (`progress`), and an
+  end at the same fingerprint, judged on a read no older than the end, counts
+  toward giving up as the worker's own `failed` reason when it filed one, else
+  `its turn ended with nothing changed`. A Tend interrupt, a non-zero exit, an
+  error, a stall or a worker gone from the roster is a failure too, named by
+  how it ended (`its program exited with code 1`, `its turn was
+  interrupted`). A report is the worker's word; it never decides this. A station that reads a worker's "I failed" as a word only
   settles it as `noted`: memory, ledger and bindings stay as they were (a
   Push held for the person ends its release), and the turn end that follows
   is settled as if no report had come.

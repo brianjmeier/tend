@@ -405,7 +405,7 @@ test("Brian's words on Start are not the builder's brief: the delegation carries
   expect(input.instruction).toBe("Start on the decoder first.")
 })
 
-test("a spec worker whose turn ends by itself without a report failed nothing: Backlog's roster carries the turn end, and the row never counts it as a failure", async () => {
+test("a spec worker the person stops from the chat failed nothing: Backlog's roster carries the turn end, and the row never counts his stops as failures", async () => {
   const f = await fixture()
   await f.loop()
   await f.invoke("spec", { id: "THE-1" })
@@ -414,7 +414,7 @@ test("a spec worker whose turn ends by itself without a report failed nothing: B
   for (let turns = 1; turns <= 5; turns += 1) {
     f.kit.rest(spec.id)
     const lane = f.kit.get(spec.id)
-    lane.glance = { ...lane.glance, turnEnd: { kind: "ended" } }
+    lane.glance = { ...lane.glance, turnEnd: { kind: "interrupted", by: "person" } }
     f.pass(1)
     await f.loop()
   }

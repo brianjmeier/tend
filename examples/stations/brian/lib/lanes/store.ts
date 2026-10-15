@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, asReported, endedTurn, hasEndedByItself, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, NOTHING_CHANGED, asReported, endedTurn, hasEndedByItself, hasMovedNothing, isStoppedByPerson, wokenAt, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -190,7 +190,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const wasGivenUp = outcome.kind === "failed" && hasGivenUp(memoryOf(key), outcome.stamp)
     await commit((current) => {
       const previous = memoryIn(current, key)
-      let memory = andThen(remember(previous, outcome, lane))
+      const standing = subjectIn(current, key)
+      const baselined = outcome.kind === "started" && standing !== undefined ? { ...outcome, session: wokenAt(outcome.session, source.fingerprint([standing])) } : outcome
+      let memory = andThen(remember(previous, baselined, lane))
       let engine = current.engine
       const previousHeld = previous.heldBindings[lane]
       const doesNotSupersede = outcome.kind === "question" || (outcome.kind === "handled" && outcome.landing === undefined)
@@ -283,7 +285,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     state = { ...state, memories: loaded.memories, switches: loaded.switches, engine: loaded.engine }
   }
 
-  type Stopped = { session: Session; assignmentId: string | null }
+  type Stopped = { session: Session; assignmentId: string | null; observedAt: number }
   let stoppedNow = new Map<K, Map<L, Stopped>>()
   const noteStopped = (key: K, lane: L, stopped: Stopped) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, stopped)) }
 
@@ -294,7 +296,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     }))
     const quits = [...memories].flatMap(([key, memory]) => quitsSince(current.memories.get(key), memory, isOwned).map(([lane, session]) => {
       const binding = current.memories.get(key)?.bindings[lane]
-      return { key, lane, stopped: { session, assignmentId: binding?.assignmentId ?? null } }
+      return { key, lane, stopped: { session, assignmentId: binding?.assignmentId ?? null, observedAt } }
     }))
     return { memories, quits }
   }
@@ -505,6 +507,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const assignmentId = binding?.assignmentId ?? null
     const currentSession = memoryOf(key).sessions[lane]
     if ((currentSession !== undefined && currentSession.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
+    const isStrike = hasEndedByItself(stopped.session) && !isStoppedByPerson(stopped.session) && hasMovedNothing(stopped.session, source.fingerprint([subject]))
+    if (isStrike && state.refreshedAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
+    if (isStrike) { await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), why: memoryOf(key).sessions[lane]?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
     if (hasEndedByItself(stopped.session)) { await settleEnded(key, lane, { ...stopped.session, running: false }); return }
     await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), error: stopped.session.error ?? null }, lane)
   })
@@ -756,7 +761,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const subjects = state.subjects.map((subject) => asSeenBy(subject, lane.name, modeFor(lane)))
     await failStoppedPresses(lane, subjects)
     const picked = candidates(lane, subjects, io.settings.me, source.order).filter((subject) => {
-      if (unresolvedEffect(subject.memory) !== null) return false
+      if (unresolvedEffect(subject.memory) !== null || stoppedNow.has(source.keyOf(subject))) return false
       if (spec.accounting.kind === "identity") return true
       if (subject.memory.reserved[lane.name] !== undefined || resumable(subject.memory, lane.name, state.engine) !== null) return true
       return spec.accounting.assignment(subject, lane.name, state.engine, "work") !== null

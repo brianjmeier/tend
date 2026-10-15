@@ -175,18 +175,44 @@ describe("a pressed Fix", () => {
 		expect((await tend.remembered(3260)).session).toBe("sess-1");
 	});
 
-	test("a worker whose turn ends by itself without a report failed nothing: while the facts still owe the fix it is woken as ordinary work, and it is never given up for it", async () => {
+	test("a turn that ends by itself with nothing moved is a strike: it is woken again while the fix is owed, and the fourth quiet end at the same facts leaves the PR to him", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
-		for (let wakes = 1; wakes <= 5; wakes += 1) {
+		for (let wakes = 1; wakes <= 3; wakes += 1) {
 			tend.worker("sess-1", "resting");
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(wakes);
 			expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
 		}
-		expect((await tend.remembered(3260)).failedAt).toBeNull();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(3);
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · its turn ended with nothing changed", tone: "bad" });
 		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("a turn that ends by itself having moved something is no strike, and strikes before it are not wiped: progress keeps the PR in the loop until the fourth quiet end", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true }, threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		for (let quiet = 1; quiet <= 2; quiet += 1) {
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+		}
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(2);
+		tend.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2", lastBy: ME }] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(2);
+		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · its turn ended with nothing changed" });
 	});
 
 	test("his own stop from the chat is no failure: the worker he interrupted is never counted for it, however often", async () => {
@@ -243,18 +269,22 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "failed 5 times at this head · the program exited" });
 	});
 
-	test("a failed report decides nothing: a worker that files one and whose turn then ends by itself is woken as ordinary work while the fix is owed, and is never given up for it", async () => {
+	test("a failed report decides nothing by itself: the quiet turn ends after it are strikes, and after the limit the row shows the worker's own reason", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
-		for (let wakes = 1; wakes <= 5; wakes += 1) {
+		for (let wakes = 1; wakes <= 3; wakes += 1) {
 			await tend.reports.fix("sess-1", { pr: 3260, verdict: "blocked", summary: "tests hang" });
 			tend.worker("sess-1", "resting");
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(wakes);
 		}
-		expect((await tend.remembered(3260)).failedAt).toBeNull();
-		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+		await tend.reports.fix("sess-1", { pr: 3260, verdict: "blocked", summary: "tests hang" });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toHaveLength(3);
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · tests hang" });
 	});
 
 	test("a worker whose program fails after filing failed is woken again too, in its checkout: the turn end counts, not the report; a new head starts the count over", async () => {
@@ -693,14 +723,14 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "keep both", from: "agent" }]);
 	});
 
-	test("a worker whose turn ends by itself after an answer, without reporting, failed nothing: the fix is still owed, so it is woken as ordinary work", async () => {
+	test("a worker whose turn ends by itself after an answer, without reporting and with nothing moved, takes one strike: the fix is still owed, so it is woken as ordinary work", async () => {
 		const tend = await reported({ pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
 		await tend.press.answer(3260, "keep both");
 		await tend.tick();
 		const answered = spoken(tend).length;
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(await tend.remembered(3260)).toMatchObject({ failedAt: null });
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(1);
 		expect(spoken(tend).slice(answered)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
 	});
 
@@ -910,7 +940,7 @@ describe("a fix worker's report", () => {
 });
 
 describe("a report the station could not read", () => {
-	test("is said on the row at once under Needs you and stays through what follows — the turns that end, the wakes — until the worker files a report that reads; a turn that ended by itself counts no failure", async () => {
+	test("is said on the row at once under Needs you and stays through what follows — the turns that end, the wakes — until the worker files a report that reads; a quiet turn end with nothing moved is a strike", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.refused("sess-1", "needs `why`");
@@ -923,7 +953,7 @@ describe("a report the station could not read", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `why`" });
-		expect((await tend.remembered(3260)).failedAt).toBeNull();
+		expect((await tend.remembered(3260)).failedAt).toBe(headOf(3260));
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });

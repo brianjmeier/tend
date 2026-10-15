@@ -9,7 +9,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; progress?: string; reportedFailure?: string; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 
@@ -145,7 +145,7 @@ export const failedWhyOf = <D, L extends string, C extends string>(memory: Memor
 export const remember = <D, L extends string, C extends string>(memory: Memory<D, L, C>, outcome: Outcome<D, L, C>, lane: L): Memory<D, L, C> => {
   if (outcome.kind === "acted") return { ...memory, mode: "off", acted: outcome.stamp === undefined ? memory.acted : { ...memory.acted, [lane]: outcome.stamp } }
   if (outcome.kind === "retired") return retired(memory)
-  if (outcome.kind === "noted") return { ...memory, released: releaseAfter(memory.released, lane) }
+  if (outcome.kind === "noted") return { ...memory, released: releaseAfter(memory.released, lane), sessions: withReportedFailure(memory.sessions, lane, outcome.why) }
   const sessions = withSession(memory.sessions, lane, outcome.session)
   const settled: Memory<D, L, C> = { ...memory, mode: "off", pending: null, actionError: null, pressed: false, asked: false, sessions, draft: null, question: null, instruction: null, heardWords: null, released: releaseAfter(memory.released, lane), ...NO_FAILURE }
   switch (outcome.kind) {
@@ -163,6 +163,19 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
     case "cleared":  return { ...settled, sessions: without(memory.sessions, lane), handled: without(memory.handled, outcome.clears), handledSources: without(memory.handledSources, outcome.clears), pressedFor: outcome.clears, instruction: outcome.instruction, landing: null }
   }
 }
+
+const withReportedFailure = <L extends string>(sessions: Partial<Record<L, Session>>, lane: L, why: string): Partial<Record<L, Session>> => {
+  const session = sessions[lane]
+  return session === undefined ? sessions : { ...sessions, [lane]: { ...session, reportedFailure: why } }
+}
+
+export const NOTHING_CHANGED = "its turn ended with nothing changed"
+export const wokenAt = (session: Session, progress: string): Session => {
+  const { reportedFailure: _, ...rest } = session
+  return { ...rest, progress }
+}
+export const isStoppedByPerson = (session: Session): boolean => session.turnEnd?.kind === "interrupted" && session.turnEnd.by === "person"
+export const hasMovedNothing = (session: Session, progress: string): boolean => session.progress !== undefined && session.progress === progress
 
 export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
   ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
