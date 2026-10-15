@@ -6,7 +6,7 @@ import { join } from "node:path"
 import { afterEach, beforeEach, expect, test } from "bun:test"
 
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { OwnerFileCommitUncertainError } from "../state/owner-file"
+import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
 
 const machineId = "brian@dev.internal"
@@ -32,7 +32,7 @@ afterEach(async () => {
 
 test("a home capability commits only bounded public keys, then replaces the live verifier and acknowledges the exact revision", async () => {
   const live: number[] = []
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
     onCommitted: (next) => {
       const disk = JSON.parse(readFileSync(join(directory, "machine-device-grants-v1.json"), "utf8")) as MachineGrantProjection
       expect(disk).toEqual(next)
@@ -49,7 +49,7 @@ test("a home capability commits only bounded public keys, then replaces the live
 })
 
 test("stale, conflicting equal-revision, non-home and secret-bearing updates leave the verifier unchanged", async () => {
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   await owner.apply(projection(4), token)
   expect(owner.status(token).revision).toBe(4)
   expect(() => owner.status("c".repeat(64))).toThrow(/home capability/)
@@ -62,7 +62,7 @@ test("stale, conflicting equal-revision, non-home and secret-bearing updates lea
 })
 
 test("a peer installation cannot spend its token or projection on this machine", async () => {
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   const peerToken = "c".repeat(64)
   await expect(owner.apply(projection(1), peerToken)).rejects.toThrow(/home capability/)
   await expect(owner.apply({ ...projection(1), installationId: "d".repeat(26) }, token)).rejects.toThrow(/invalid or over-bound projection/)
@@ -71,7 +71,7 @@ test("a peer installation cannot spend its token or projection on this machine",
 })
 
 test("a first revision zero from a legacy home commits its existing public keys before acknowledgment", async () => {
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   expect(() => owner.status(token)).toThrow(/not committed/)
   expect((await owner.apply(projection(0), token)).revision).toBe(0)
   expect(owner.current().grants).toEqual([grant("device-a")])
@@ -84,9 +84,10 @@ test("a failed or uncertain file replacement never publishes uncommitted grants;
   let fail: "before" | "uncertain" | null = "before"
   const path = join(directory, "machine-device-grants-v1.json")
   const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
-    save: async (next) => {
+    write: async (target, text) => {
+      if (target !== path) return writeOwnerFile(target, text, 0o600)
       if (fail === "before") throw new Error("write refused")
-      await writeFile(path, `${JSON.stringify(next)}\n`, { mode: 0o600 })
+      await writeFile(path, text, { mode: 0o600 })
       if (fail === "uncertain") throw new OwnerFileCommitUncertainError(path, new Error("directory sync refused"))
     },
     onCommitted: next => { live.push(next.revision) },
@@ -99,8 +100,25 @@ test("a failed or uncertain file replacement never publishes uncommitted grants;
   expect(owner.current().revision).toBe(0)
   expect(live).toEqual([])
   await expect(owner.apply(projection(2), token)).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
-  const reopened = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const reopened = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   expect(reopened.current()).toEqual(projection(1))
+})
+
+test("a revoke whose commit is uncertain stops admitting the phone at once", async () => {
+  const live: string[][] = []
+  let uncertain = false
+  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+    write: async (path, text) => {
+      await writeOwnerFile(path, text, 0o600)
+      if (uncertain && path.endsWith("machine-device-revocations-v1.json")) throw new OwnerFileCommitUncertainError(path, new Error("directory sync refused"))
+    },
+    onCommitted: next => { live.push(next.grants.map(device => device.id)) },
+  })
+  await owner.apply(projection(1, [grant("device-a"), grant("device-b")]), token)
+  uncertain = true
+  await expect(owner.revoke("device-a")).rejects.toBeInstanceOf(OwnerFileCommitUncertainError)
+  expect(owner.current().grants.map(device => device.id)).toEqual(["device-b"])
+  expect(live.at(-1)).toEqual(["device-b"])
 })
 
 test("the home projection carries its public keys and refuses an over-bound or unversioned grant set", () => {
@@ -122,7 +140,7 @@ test("mixed-case home device IDs project in the decoder's ordinal order", () => 
 
 test("a device revoked at the machine with HOME off is refused there at once, and HOME's later projection that still lists it does not bring it back", async () => {
   const live: string[][] = []
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest,
     onCommitted: next => { live.push(next.grants.map(device => device.id)) },
   })
   await owner.apply(projection(1, [grant("device-a"), grant("device-b")]), token)
@@ -138,7 +156,7 @@ test("a device revoked at the machine with HOME off is refused there at once, an
 })
 
 test("a machine's own revoke survives a restart", async () => {
-  const options = { scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest }
+  const options = { write: (path: string, text: string) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest }
   const owner = await createMachineGrantOwner(options)
   await owner.apply(projection(1, [grant("device-a"), grant("device-b")]), token)
   await owner.revoke("device-a")
@@ -150,7 +168,7 @@ test("a machine's own revoke survives a restart", async () => {
 })
 
 test("the machine only removes: it cannot revoke a device it does not verify, and granting still needs HOME's capability", async () => {
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory: directory, machineId, installationId, capabilityDigest })
   await owner.apply(projection(1, [grant("device-a")]), token)
   await expect(owner.revoke("device-z")).rejects.toThrow("No paired phone carries that id.")
   await owner.revoke("device-a")

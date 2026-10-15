@@ -12,7 +12,7 @@ import { join } from "node:path"
 
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import { createDurableDocument } from "../state/durable-document"
-import { writeOwnerFile } from "../state/owner-file"
+import { OwnerFileCommitUncertainError } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { isRemoteMachineId } from "./machine-id"
 import { compareOrdinalIds } from "./ordinal-id"
@@ -127,8 +127,7 @@ export const createMachineGrantOwner = async (options: {
   readonly capabilityDigest: string
   /** Synchronous, non-throwing live-verifier swap after durable commit. */
   readonly onCommitted?: (projection: MachineGrantProjection) => void
-  /** Test seam for before-replace and uncertain-commit faults. */
-  readonly save?: (next: MachineGrantProjection) => Promise<void>
+  readonly write: (path: string, text: string) => Promise<void>
 }): Promise<MachineGrantOwner> => {
   if (!isRemoteMachineId(options.machineId) || !isHomeId(options.installationId) || !TOKEN.test(options.capabilityDigest)) throw refused("authority identity is invalid")
   const directory = await lstat(options.stateDirectory)
@@ -143,16 +142,17 @@ export const createMachineGrantOwner = async (options: {
     initial: saved === undefined
       ? { version: 1, machineId: options.machineId, installationId: options.installationId, revision: 0, grants: [] }
       : decodeMachineGrantProjection(saved, options),
-    save: options.save ?? (next => writeOwnerFile(path, `${JSON.stringify(next)}\n`, 0o600)),
+    save: next => options.write(path, `${JSON.stringify(next)}\n`),
   })
   const revocations = createDurableDocument<MachineRevocations>({ scope: options.scope,
     initial: savedRevocations === undefined
       ? { version: 1, machineId: options.machineId, installationId: options.installationId, revoked: [] }
       : decodeMachineRevocations(savedRevocations, options),
-    save: next => writeOwnerFile(revocationsPath, `${JSON.stringify(next)}\n`, 0o600),
+    save: next => options.write(revocationsPath, `${JSON.stringify(next)}\n`),
   })
+  const uncertainlyRevoked = new Set<string>()
   const verified = (): MachineGrantProjection => {
-    const revoked = new Set(revocations.current().revoked)
+    const revoked = new Set([...revocations.current().revoked, ...uncertainlyRevoked])
     const projection = durable.current()
     return { ...projection, grants: projection.grants.filter(grant => !revoked.has(grant.id)) }
   }
@@ -182,11 +182,19 @@ export const createMachineGrantOwner = async (options: {
       return receipt()
     },
     revoke: async deviceId => {
-      await revocations.update(current => {
-        if (!verified().grants.some(grant => grant.id === deviceId)) throw new Error("No paired phone carries that id.")
-        if (current.revoked.length >= MACHINE_REVOCATION_MAX_DEVICES) throw refused("this machine holds its most revocations; revoke the phone at HOME")
-        return { ...current, revoked: [...current.revoked, deviceId].sort(compareOrdinalIds) }
-      }, () => options.onCommitted?.(verified()))
+      try {
+        await revocations.update(current => {
+          if (!verified().grants.some(grant => grant.id === deviceId)) throw new Error("No paired phone carries that id.")
+          if (current.revoked.length >= MACHINE_REVOCATION_MAX_DEVICES) throw refused("this machine holds its most revocations; revoke the phone at HOME")
+          return { ...current, revoked: [...current.revoked, deviceId].sort(compareOrdinalIds) }
+        }, () => options.onCommitted?.(verified()))
+      } catch (error) {
+        if (error instanceof OwnerFileCommitUncertainError) {
+          uncertainlyRevoked.add(deviceId)
+          options.onCommitted?.(verified())
+        }
+        throw error
+      }
       return verified()
     },
     close: async () => { await Promise.all([durable.close(), revocations.close()]) },

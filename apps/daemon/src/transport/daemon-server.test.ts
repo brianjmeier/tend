@@ -63,6 +63,7 @@ import { createTraceCapture } from "../runtime/trace-capture"
 import { REFUSAL_SENTENCE_MAX_CHARS } from "../../../../packages/protocol/src/refusal-sentence"
 import type { TraceRecordV1 } from "../../../../packages/protocol/src/trace-record"
 import { NO_ATTACHMENTS, TEST_LAUNCH_ENVIRONMENT } from "../test-support/launch-environment"
+import { writeOwnerFile } from "../state/owner-file"
 
 const running: Array<{
   server: DaemonServer
@@ -3762,7 +3763,7 @@ test("machine seal binding refuses an unavailable owner or invalid public key", 
 test("machine grants accept only the home capability over the private managed socket, never a phone or relay carrier", async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-grants-wire-"))
   const homeToken = "b".repeat(64)
-  const owner = await createMachineGrantOwner({
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600),
     scope: runtime.scope("services"), stateDirectory,
     machineId: "brian@dev.internal", installationId: "a".repeat(26),
     capabilityDigest: createHash("sha256").update(homeToken).digest("hex"),

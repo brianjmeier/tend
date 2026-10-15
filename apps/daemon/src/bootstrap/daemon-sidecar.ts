@@ -56,6 +56,7 @@ import {
 import { startBootRevive } from "./boot-revive"
 import { createUpdateHolds, describeWaiting, NO_DEPLOYS, NO_REMOTE_OPERATIONS } from "./update-holds"
 import { startDaemonServer } from "../transport/daemon-server"
+import { writeOwnerFile } from "../state/owner-file"
 import { createDaemonSnapshotProjections } from "../state/daemon-snapshot-projections"
 import {
   createPhoneGateway,
@@ -708,6 +709,7 @@ const boot = bootDaemonWithRollback({
       installationId: grantAuthority.installationId,
       capabilityDigest: grantAuthority.capabilityDigest,
       onCommitted: projection => gateway?.replaceMachineGrantVerifier(projection),
+      write: (path, text) => writeOwnerFile(path, text, 0o600),
     })
     if (gateway !== undefined && machineGrants !== undefined) gateway.replaceMachineGrantVerifier(machineGrants.current())
 

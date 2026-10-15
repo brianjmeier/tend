@@ -10,6 +10,7 @@ import { createPhoneGateway, type GatewayDocument } from "./phone-gateway"
 import { mintSealKey } from "./seal"
 import { sessionProofMessage } from "../../../../packages/protocol/src/phone-gateway-wire"
 import type { MachineGrantProjection } from "../machines/machine-device-grants"
+import { writeOwnerFile } from "../state/owner-file"
 
 test("a surviving machine device touch cannot restore a revoked key from legacy gateway state", async () => {
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
@@ -80,7 +81,7 @@ test("a phone revoked at the machine with HOME off loses its session at once and
     placement: "relay-only", machineRoute: route,
     document: { load: async () => saved, save: async next => { saved = next } },
   })
-  const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory, machineId, installationId,
+  const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory, machineId, installationId,
     capabilityDigest: createHash("sha256").update(homeToken).digest("hex"),
     onCommitted: projection => gateway.replaceMachineGrantVerifier(projection),
   })

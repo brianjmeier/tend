@@ -7,6 +7,7 @@ import { join } from "node:path"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
 import { createHomeMachineGrantSync } from "./home-machine-grant-sync"
 import { createMachineGrantOwner, machineGrantDigest, machineGrantProjectionOf, type MachineGrantProjection } from "./machine-device-grants"
+import { writeOwnerFile } from "../state/owner-file"
 
 const projection = (revision: number): MachineGrantProjection => ({
   version: 1, machineId: "brian@dev.internal", installationId: "a".repeat(26), revision, grants: [],
@@ -156,7 +157,7 @@ const homeWithPeers = async (peerIds: readonly string[]) => {
     let online = true
     let commits = 0
     const acknowledged: number[] = []
-    const owner = await createMachineGrantOwner({ scope: runtime.scope("services"), stateDirectory, machineId, installationId,
+    const owner = await createMachineGrantOwner({ write: (path, text) => writeOwnerFile(path, text, 0o600), scope: runtime.scope("services"), stateDirectory, machineId, installationId,
       capabilityDigest: createHash("sha256").update(token).digest("hex"), onCommitted: () => { commits += 1 } })
     const sync = createHomeMachineGrantSync({
       projection: async () => machineGrantProjectionOf(home, machineId, installationId),
