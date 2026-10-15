@@ -99,9 +99,7 @@ export function DefaultConversationToolHeading({ tool, fallback }: ConversationT
 export function DefaultConversationToolBody({ fallback }: ConversationToolBodyProps) {
   return <>{fallback}</>
 }
-export function DefaultConversationTool(props: ConversationToolBodyProps) {
-  return <CodeModeTool {...props} />
-}
+export const DefaultConversationTool = CodeModeTool
 export function DefaultConversationFooter(props: ConversationFooterProps) {
   return <ComposerFooter {...props} />
 }

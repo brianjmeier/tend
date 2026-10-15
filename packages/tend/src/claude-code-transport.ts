@@ -400,8 +400,7 @@ const encode: ChildTransport["encode"] = (request, { commandId }) => {
 /** A part the stream has opened and not yet closed; a tool's carries its
  *  input as written so far, or null once that outgrows the preview. */
 type OpenPart =
-  | { readonly kind: "text" }
-  | { readonly kind: "thinking" }
+  | { readonly kind: "text" | "thinking" }
   | { readonly kind: "tool"; readonly callId: string; readonly name: string; readonly json: string | null }
 
 export type ClaudeMemo = {
@@ -440,7 +439,7 @@ export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
   facts: {},
 })
 
-const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) && Object.values(memo.parts).every(isRecord) ? (memo as ClaudeMemo) : memo0)
+const memoOf = (memo: unknown, memo0: ClaudeMemo): ClaudeMemo => (isRecord(memo) && isRecord(memo.facts) && isRecord(memo.parts) ? (memo as ClaudeMemo) : memo0)
 
 type Fold = { events: ConversationEvent[]; memo: ClaudeMemo; reply?: readonly unknown[] }
 const nothing = (memo: ClaudeMemo): Fold => ({ events: [], memo })

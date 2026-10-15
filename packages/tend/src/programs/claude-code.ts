@@ -48,8 +48,9 @@ const NO_WEAR: AgentWear = Object.freeze({})
  *   load is named in the program's report, and the session starts without it.
  * - `bare`: `--bare` — no hooks, no CLAUDE.md discovery, no keychain: the
  *   program then authenticates strictly through `ANTHROPIC_API_KEY`
- *   (verified: a subscription login is not read). No plugin loads either,
- *   so Tend's skill teaches calling each tool directly. Default false.
+ *   (verified: a subscription login is not read). The plugins the home
+ *   enables do not load, only those named in `plugins`, so Tend's skill
+ *   teaches calling each tool directly. Default false.
  * - `guidance`: `{ source }` adds an authored skill beside Tend's required
  *   skill; `false` leaves only Tend's skill.
  *

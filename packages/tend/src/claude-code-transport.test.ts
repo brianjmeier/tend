@@ -1202,6 +1202,9 @@ describe("fake-claude at truth", () => {
 })
 
 describe("code mode in a Claude Code session", () => {
+  const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
+  const piece = (partial_json: string) => stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json } })
+  const messageStart = stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } })
   const home = Object.freeze({ HOME: "/home/me" })
   const launch = (options: Parameters<typeof claudeCode>[0]) =>
     claudeCode(options).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
@@ -1261,10 +1264,8 @@ describe("code mode in a Claude Code session", () => {
   })
 
   test("a program streams as it is written: each piece of input opens the running row with the code so far, until the block ends", () => {
-    const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
-    const piece = (partial_json: string) => stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json } })
     const { events } = fold([
-      stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } }),
+      messageStart,
       stream({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: {} } }),
       piece(""),
       piece('{"code": "const a = await tool(\\"Re'),
@@ -1284,10 +1285,8 @@ describe("code mode in a Claude Code session", () => {
   })
 
   test("a long input previews only its first stretch: past it the row waits for the whole call, and the memo stops carrying the text", () => {
-    const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
-    const piece = (partial_json: string) => stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json } })
     const started = fold([
-      stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } }),
+      messageStart,
       stream({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_w", name: "Write", input: {} } }),
       piece('{"file_path": "/w/big.txt", "content": "'),
     ])
@@ -1302,14 +1301,12 @@ describe("code mode in a Claude Code session", () => {
   })
 
   test("a new message forgets every open part, a half-written input with it", () => {
-    const stream = (event: Record<string, unknown>) => ({ type: "stream_event", event, session_id: "s", parent_tool_use_id: null })
-    const start = stream({ type: "message_start", message: { model: "claude-sonnet-5", id: "m", role: "assistant", content: [], usage: { input_tokens: 1 } } })
     const opened = fold([
-      start,
+      messageStart,
       stream({ type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: {} } }),
-      stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: '{"code": "ret' } }),
+      piece('{"code": "ret'),
     ])
-    const after = fold([start, stream({ type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: 'urn 1"}' } }), stream({ type: "content_block_stop", index: 1 })], opened.memo)
+    const after = fold([messageStart, piece('urn 1"}'), stream({ type: "content_block_stop", index: 1 })], opened.memo)
     expect(after.events.filter(event => event.kind === "delta")).toEqual([])
   })
 
