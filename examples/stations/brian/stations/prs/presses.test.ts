@@ -286,7 +286,7 @@ describe("what Brian types reaches the worker", () => {
 		expect(row(tend, 3462)).toMatchObject({ plate: "working" });
 	});
 
-	test("Fix with words to a fixer already briefed at this head reaches it as his own words and one short station message with the new assignment, never the brief again", async () => {
+	test("Fix with words to a fixer already briefed at this head reaches it as one short station message with the new assignment, then his own words, never the brief again", async () => {
 		const tend = await standing({ prs: [mine({ ci: "failing" })] });
 		await tend.press.fix(3462);
 		await tend.tick();
@@ -302,9 +302,9 @@ describe("what Brian types reaches the worker", () => {
 		const after = tend.happened.slice(before).filter((event) => event.kind === "spoken");
 		const second = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
 		expect(second).not.toBe(first);
-		expect(after.map((event) => event.kind === "spoken" && event.from)).toEqual(["user", "station"]);
-		expect(after[0]).toMatchObject({ session: worker, words: "also answer reviewer-alpha's thread" });
-		const told = after[1]!.kind === "spoken" ? after[1]!.words : "";
+		expect(after.map((event) => event.kind === "spoken" && event.from)).toEqual(["station", "user"]);
+		expect(after[1]).toMatchObject({ session: worker, words: "also answer reviewer-alpha's thread" });
+		const told = after[0]!.kind === "spoken" ? after[0]!.words : "";
 		expect(told).toContain(`assignmentId: "${second}"`);
 		expect(told).not.toContain("also answer");
 		expect(told.length).toBeLessThan(600);
@@ -672,7 +672,7 @@ describe("Rebase and Squash from the PR's menu", () => {
 		await tend.press.squash(3462);
 		await tend.tick();
 		expect(rewrites(tend)).toEqual([]);
-		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Squash #3462: rebase it onto origin/main, resolving the conflicts, then squash the branch to one commit and push it with --force-with-lease.") }]);
+		expect(started(tend)).toMatchObject([{ pr: 3462, goal: expect.stringContaining("Squash #3462: soft-reset the branch to its merge base with origin/main (never to origin/main itself) and commit it once with the PR's title (#3462), body and co-authors, then rebase that one commit onto origin/main, resolving the conflicts, and push it with --force-with-lease.") }]);
 	});
 
 	test("a Squash conflict handed to a fixer already briefed at this head sends one short message with its new assignment, never the brief again", async () => {
@@ -696,7 +696,7 @@ describe("Rebase and Squash from the PR's menu", () => {
 		expect(second).not.toBe(first);
 		const words = told.map((event) => (event.kind === "spoken" ? event.words : ""));
 		expect(words).toHaveLength(1);
-		expect(words[0]).toStartWith("Squash #3462: rebase it onto origin/main");
+		expect(words[0]).toStartWith("Squash #3462: soft-reset the branch to its merge base with origin/main");
 		expect(words[0]).toContain(`assignmentId: "${second}"`);
 		expect(words[0]!.length).toBeLessThan(600);
 		expect(words[0]).toEndWith(`actions.prs.report({ pr: 3462, assignmentId: "${second}", kind, ...fields })`);

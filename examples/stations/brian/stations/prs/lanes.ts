@@ -64,17 +64,18 @@ const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: p
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
 const assignmentFieldOf = (execution: Execution): string => (execution.kind === "assignment" ? `, assignmentId: "${execution.assignment.id}"` : "")
-export const reportCallOf = (pr: PullRequest, execution: Execution): string => `actions.prs.report({ pr: ${pr.gh.number}${assignmentFieldOf(execution)}, kind, ...fields })`
+const reportCallOf = (pr: PullRequest, execution: Execution): string => `actions.prs.report({ pr: ${pr.gh.number}${assignmentFieldOf(execution)}, kind, ...fields })`
+const assignmentLineOf = (assignment: Assignment): string => `File this work's reports with \`assignmentId: "${assignment.id}"\`. Do not use another assignment's ID for this work.`
 const assignmentBrief = (pr: PullRequest, brief: string, execution: Execution): string => lines([
   brief,
-  execution.kind === "assignment" && `File this work's reports with \`assignmentId: "${execution.assignment.id}"\`. Do not use a later assignment's ID for this work.`,
+  execution.kind === "assignment" && assignmentLineOf(execution.assignment),
   reportCallOf(pr, execution),
 ])
 
 const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): string => lines([
   othersWords(said),
   `This is new work on #${pr.gh.number} at the same head ${short(pr.gh.head)}; the brief you have stands.`,
-  `File this work's reports with \`assignmentId: "${assignment.id}"\`. Do not use the earlier assignment's ID for this work.`,
+  assignmentLineOf(assignment),
   reportCallOf(pr, { kind: "assignment", assignment }),
 ])
 
@@ -237,9 +238,9 @@ export const fixLane: Lane = {
   name: "fix",
   switch: "fixing",
   needsWorker: true,
+  rebrief: rebriefOf,
   rules: [isCaughtUp, isMine, isFixable, ...unclaimed, doesOweFix, isParentNotOwingFix, isNotGivenUp, isFixAllowed],
   work: (pr, io, handoff, execution) => startWorker(pr, "fix", io, fixBrief(pr, io.settings.me), pr.memory.instruction, handoff, execution),
-  rebrief: rebriefOf,
 }
 
 const ejectedOf = (pr: PullRequest) => {
@@ -251,6 +252,7 @@ export const verdictLane: Lane = {
   name: "verdict",
   switch: "fixing",
   needsWorker: true,
+  rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, ...unclaimed, isEjected, isNotGivenUp],
   work: (pr, io, handoff, execution) => startWorker(pr, "verdict", io, verdictBrief(pr, ejectedOf(pr)), null, handoff, execution),
 }
@@ -261,6 +263,7 @@ export const rebaseLane: Lane = {
   name: "rebase",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, ...idle],
   work: async (pr, io) => {
     const rebased = await io.github.updateBranch(pr.gh.number)
@@ -272,6 +275,7 @@ export const requeueLane: Lane = {
   name: "requeue",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [isCaughtUp, isMine, isNotMerged, isNotOnItsWay, isCiGreenToQueue],
   work: async (pr, io) => {
     await io.github.autoMerge(pr.gh.number, true)
@@ -283,6 +287,7 @@ export const reviewLane: Lane = {
   name: "review",
   switch: "reviewing",
   needsWorker: true,
+  rebrief: null,
   rules: [...theirs, isProviderUp, ...idle, hasNoDraftAtHead, isNotAdr, isCiGreenToReview, isReviewWanted, isNotClaimedByAnother, isNotReviewedAtHead, isNotGivenUp, isAllowed],
   work: (pr, io, handoff, execution) => startReviewer(onGitHub, pr, io, onGitHub.brief(pr, io.settings), handoff, execution),
 }
@@ -291,6 +296,7 @@ export const selfReviewLane: Lane = {
   name: "self-review",
   switch: "fixing",
   needsWorker: true,
+  rebrief: null,
   rules: [isCaughtUp, isProviderUp, isMine, isNotMerged, hasNoHeldFix, isNotPromoting, ...idle, hasNoDraftAtHead, isNotGivenUp],
   work: (pr, io, _handoff, execution) => selfReview(pr, io, execution),
 }
@@ -299,6 +305,7 @@ export const cleanupLane: Lane = {
   name: "cleanup",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [isMerged, hasSession],
   work: async (pr, io) => {
     for (const session of Object.values(pr.memory.sessions).filter((session) => session.offBoard !== true)) await io.workers.retire(session)
@@ -310,6 +317,7 @@ export const nudgeLane: Lane = {
   name: "nudge",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [...mine, isNotMuted, isOurHead, isReviewBotBehind, hasHeadSettled, isNotNudgedThisHead],
   work: async (pr, io) => {
     const ask = pr.gh.reviewBotReviewedAt === null ? "please review" : "I pushed, please rereview"
@@ -327,6 +335,7 @@ export const heldReplyLane: Lane = {
   name: "held-reply",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [...theirs, hasDraftAtHead, isRereviewAskedSinceHeld],
   work: async (pr, io) => {
     await io.github.comment(pr.gh.number, heldReplyComment(pr.gh.head, io.settings.me))
@@ -338,6 +347,7 @@ export const rerequestLane: Lane = {
   name: "rerequest",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [...mine, isNotMuted, isRereviewOwed],
   work: async (pr, io) => {
     await io.github.requestReview(pr.gh.number, pr.gh.rereviewOwedBy)

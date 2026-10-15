@@ -49,7 +49,7 @@ export type Lane<S, D, Io, W extends string = string, L extends string = string,
   readonly work: (subject: S, io: Io, handoff: Handoff<S, L>, execution: Execution) => Promise<Outcome<D, L, C>>
   readonly ownsSessions?: boolean
   /** The one short message a press with words sends, in place of the brief, to this lane's worker already briefed at the subject's stamp: the words when they are not the person's own, the new assignment and how to report it. */
-  readonly rebrief?: (subject: S, said: Said | null, assignment: Assignment) => string
+  readonly rebrief: ((subject: S, said: Said | null, assignment: Assignment) => string) | null
 }
 
 export const doesOwnSessions = <S, D, Io>(lane: Pick<Lane<S, D, Io>, "ownsSessions">) => lane.ownsSessions !== false

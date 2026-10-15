@@ -102,18 +102,19 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     progressOf: ({ id, scope, ids }: Subject) => JSON.stringify([id, scope, ids]),
     label: (key: string) => key,
   }
+  let rebrief: Lane<Subject, null, LaneIo<Report>, "working", Name>["rebrief"] = null
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
-    name: "fix", switch: "working", needsWorker: true, rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
+    name: "fix", switch: "working", needsWorker: true, get rebrief() { return rebrief }, rules: [rule("allowed", "", (subject) => subject.memory.mode === "on" || subject.memory.pressed), rule("retry", "gave up", (subject) => !hasGivenUp(subject.memory, subject.scope))],
     work: async (subject, io, _handoff, execution) => {
       started += 1
       const worker = session(subject.id === "one" ? "worker" : `worker-${subject.id}`)
       roster = [...roster.filter((entry) => entry.id !== worker.id), worker]
       if (execution.kind === "assignment") await io.workers.send(worker, `Fix ${subject.id} at ${subject.scope}. File with assignmentId: "${execution.assignment.id}"`, ["brief"])
-      return { kind: "started", relayed: null, session: worker, stamp: subject.scope }
+      return { kind: "started", relayed: null, session: rebrief === null ? worker : { ...worker, briefedAt: subject.scope }, stamp: subject.scope }
     },
   }
   const identity: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
-    name: "cleanup", switch: null, needsWorker: false, rules: [rule("hasSession", "", (subject) => subject.memory.sessions.cleanup !== undefined)],
+    name: "cleanup", switch: null, needsWorker: false, rebrief: null, rules: [rule("hasSession", "", (subject) => subject.memory.sessions.cleanup !== undefined)],
     work: async () => ({ kind: "retired", session: null }),
   }
   const create = () => makeLaneStore({
@@ -159,6 +160,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     messages: () => [...messages],
     clearMessages: () => { messages.length = 0 },
     onBeforeSend: (inspect: (body: string) => Promise<void>) => { beforeSend = inspect },
+    rebriefWith: (next: NonNullable<typeof rebrief>) => { rebrief = next },
     failAfterSettle: (error: Error | null) => { afterSettleError = error },
     failSettlement: (error: Error | null) => { settleRefusal = error },
     starts: () => started,
@@ -1020,6 +1022,42 @@ describe("lane runtime commits and assignments", () => {
     const restarted = setup.create()
     await restarted.load()
     expect(restarted.read().engine.receipts.map(({ id }) => id)).toEqual(["A", "B"])
+  })
+
+  test("words that start new work on a worker briefed at this stamp send its short re-brief first, then the person's own words, never the brief again", async () => {
+    const setup = fixture()
+    setup.rebriefWith((subject, said, assignment) => `New work at ${subject.scope}${said === null ? "" : `: ${said.text}`}. File with assignmentId: "${assignment.id}"`)
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "done", assignmentId: a.id }, "a")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.clearMessages()
+    await store.actions.press("one", "fix", { text: "Resolve the new base conflict", by: "user" })
+    const b = store.read().engine.assignments.at(-1)!
+    expect(b.id).not.toBe(a.id)
+    expect(setup.starts()).toBe(1)
+    expect(setup.messages()).toEqual([
+      { kind: "brief", session: "worker", body: `New work at head-a. File with assignmentId: "${b.id}"` },
+      { kind: "words", session: "worker", body: "Resolve the new base conflict" },
+    ])
+    expect(store.memoryOf("one").bindings.fix).toMatchObject({ assignmentId: b.id, phase: "running" })
+  })
+
+  test("a re-brief that cannot be sent refuses the start and gives its assignment back, as a full brief would", async () => {
+    const setup = fixture()
+    setup.rebriefWith((_subject, _said, assignment) => `File with assignmentId: "${assignment.id}"`)
+    const { store, assignment: a } = await start(setup)
+    setup.report({ kind: "done", assignmentId: a.id }, "a")
+    await store.tick()
+    setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+    await store.refresh()
+    setup.clearMessages()
+    setup.onBeforeSend(async () => { throw new Error("worker unreachable") })
+    await expect(store.actions.press("one", "fix", { text: "Resolve the new base conflict", by: "user" })).rejects.toThrow("worker unreachable")
+    expect(setup.messages()).toEqual([])
+    expect(store.read().engine.assignments.at(-1)).toMatchObject({ ids: ["B"], status: expect.not.stringMatching(/^assigned$/) })
+    expect(JSON.stringify(store.memoryOf("one"))).toContain("Could not start fix for one: worker unreachable")
   })
 
   test("ordinary words with no new debt do not invent an assignment", async () => {

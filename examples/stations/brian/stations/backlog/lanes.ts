@@ -57,6 +57,7 @@ export const specLane: Lane = {
   name: "spec",
   switch: "speccing",
   needsWorker: true,
+  rebrief: null,
   rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
@@ -65,6 +66,7 @@ export const startLane: Lane = {
   name: "start",
   switch: "starting",
   needsWorker: false,
+  rebrief: null,
   ownsSessions: false,
   rules: [isCaughtUp, ...startable, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
   work: delegateBuilder,
@@ -74,6 +76,7 @@ const cleanupLane: Lane = {
   name: "cleanup",
   switch: null,
   needsWorker: false,
+  rebrief: null,
   rules: [isGone, hasSession],
   work: async (subject, io) => {
     const spec = subject.memory.sessions.spec

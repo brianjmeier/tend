@@ -877,22 +877,19 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     if (result.kind === "relay") return io.workers.relay(result.session, said!)
     if (result.kind === "startedWithWords") {
       beforePress.set(key, result.previous)
-      let started: Outcome<D, L, C>
       const stamp = source.stampOf(result.subject)
-      const rebrief = result.isOwn && result.session.briefedAt === stamp ? lane.rebrief : undefined
-      if (rebrief !== undefined) {
-        const now = io.now()
-        const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
-        const persons = personsWords(result.said)
-        if (persons !== null) await io.workers.relay(session, persons)
-        await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"])
-        await recordOutcome(key, laneName, { kind: "started", session, stamp, relayed: persons }, { kind: "assignment", assignment: result.assignment })
-        beforePress.delete(key)
-        await update(key, (memory) => heardBy(memory, session.id, persons))
-        return
-      }
+      const rebrief = result.isOwn && result.session.briefedAt === stamp ? lane.rebrief : null
+      const persons = personsWords(result.said)
+      let started: Outcome<D, L, C>
       try {
-        started = await lane.work(result.subject, io, handoff, { kind: "assignment", assignment: result.assignment })
+        if (rebrief === null) {
+          started = await lane.work(result.subject, io, handoff, { kind: "assignment", assignment: result.assignment })
+        } else {
+          const now = io.now()
+          const session = { ...result.session, running: true, reported: false, startedAt: now, lastActiveAt: now }
+          await io.workers.send(session, rebrief(result.subject, persons === null ? result.said : null, result.assignment), ["brief"])
+          started = { kind: "started", session, stamp, relayed: persons }
+        }
         if (started.kind !== "started") throw new Error("Word-bearing work did not start a worker")
       } catch (error) {
         await refuseStart(lane, key, messageOf(error), "Try again.")
@@ -900,8 +897,9 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       }
       await recordOutcome(key, laneName, started, { kind: "assignment", assignment: result.assignment })
       beforePress.delete(key)
-      await io.workers.relay(started.session, result.said)
-      await update(key, (memory) => heardBy(memory, started.session.id, personsWords(result.said)))
+      const relayed = rebrief === null ? result.said : persons
+      if (relayed !== null) await io.workers.relay(started.session, relayed)
+      await update(key, (memory) => heardBy(memory, started.session.id, persons))
       return
     }
     if (result.kind === "reopenedRelay") {
