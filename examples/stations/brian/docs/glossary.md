@@ -191,3 +191,15 @@ still different questions asked at different moments.
   is revoked, unless a journalled call still names it. Not to be confused with a
   grant a station mints with `grants.mint` under its own epoch, which stays
   until revoked and leaves a revoked-epoch tombstone behind.
+- **Lead** — the one agent conversation a station stands to see all of it and
+  press on Brian's word (the Lead Worker, the PRs lead). One module
+  (`lib/lead.ts`) configured per station (name, ref, actions, skill,
+  subjects); never station-specific code. A lead presses with Brian's hand
+  but speaks as itself. ADR: `docs/adr/2026-10-15-the-lead.md`.
+- **Relay** — a lead's words reaching a Worker: mail in the lead's own name,
+  never the person's prompt, recorded on the Worker's roster entry
+  (`leadRelayAt`). Not the person's reply, which is his own turn.
+- **Talk-back** (`lead-carry`) — when a relayed Worker next rests, its last
+  message is mailed to the standing lead, once per relay, across restarts
+  (`lib/lead-talk-back.ts`). Not the supervisor's rest notice, which goes to
+  the session that delegated a background Worker.
