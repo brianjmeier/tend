@@ -153,7 +153,7 @@ export const BUILD_IDENTITY_MAX = 64
 export const withBuildMetadata = (buildId: string, identifier: string): string =>
   `${buildId}${buildId.includes("+") ? "." : "+"}${identifier}`
 
-export const TEND_BUILD_ID = buildIdOf(
+export const TEND_BUILD_ID = /* @__PURE__ */ buildIdOf(
   TEND_BUILD_VERSION,
   typeof TEND_BUILD_METADATA === "string" ? TEND_BUILD_METADATA : undefined,
 )

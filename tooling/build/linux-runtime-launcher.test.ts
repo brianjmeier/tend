@@ -3,6 +3,9 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
+import { TEND_BUILD_VERSION } from "../../packages/protocol/src/wire-vocabulary"
+import { buildMetadataDefine } from "./build-id"
+
 test("the packaged Linux launcher dispatches only named managed-phone maintenance operations", async () => {
   const launcher = new URL("./linux-runtime-launcher.ts", import.meta.url).pathname
   const root = await mkdtemp("/tmp/tend-maintenance-launcher-")
@@ -50,6 +53,24 @@ test("all managed phone SSH commands use the packaged allowlist instead of a run
     "managed-phone-activation-recovery-ssh.ts", "remote-maintenance-bootstrap-ssh.ts"]) {
     expect(await readFile(join(directory, file), "utf8")).toContain('"--managed-phone-maintenance-v1"')
   }
+})
+
+test("the linux runtime launcher carries no build identity, so the runtime artifact is byte-identical across releases", async () => {
+  const launcherFor = async (metadata: string): Promise<string> => {
+    const result = await Bun.build({
+      entrypoints: [new URL("./linux-runtime-launcher.ts", import.meta.url).pathname],
+      define: buildMetadataDefine(metadata),
+      format: "esm",
+      minify: true,
+      sourcemap: "none",
+      target: "bun",
+    })
+    expect(result.success).toBe(true)
+    return result.outputs[0]!.text()
+  }
+  const [one, other] = await Promise.all([launcherFor("0123456789ab"), launcherFor("ba9876543210")])
+  expect(one).toBe(other)
+  expect(one).not.toContain(TEND_BUILD_VERSION)
 })
 
 test("the linux runtime launcher loads an external bundle that retains Bun.build", async () => {
