@@ -1,9 +1,8 @@
 import { expect, test } from "bun:test";
 
-import { boardArrowRoute, type BoardShape as CoreShape } from "../../../../../../packages/boards/src/board-geometry";
-import { boardArrowLabel } from "../../../../../../packages/boards/src/board-layout";
+import { boardArrowLabel, boardArrowRoute } from "tend/kit";
 import { ROOT } from "./workflow-graph";
-import { chipShapeId, layoutWorkflow, queuedShapeId, rootShapeId, stageShapeId, type Box, type WorkflowLayout } from "./workflow-layout";
+import { chipShapeId, layoutWorkflow, queuedShapeId, rootShapeId, stageShapeId, type BoardShape, type Box, type WorkflowLayout } from "./workflow-layout";
 import { UNDRAWN, type EdgeKind, type Stay, type Task, type TaskState, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
 
 type Point = { x: number; y: number };
@@ -201,9 +200,9 @@ const crosses = (a: Point, b: Point, box: Bounds): boolean => segmentEnters(a, b
 test("for any workflow, the board places every arrow's label clear of every other label, every card and every other arrow", () => {
 	for (const seed of SEEDS.slice(0, 120)) {
 		const layout = layoutWorkflow(randomRecord(seed), { x: 0, y: 0 });
-		const shapes = layout.shapes as unknown as CoreShape[];
+		const shapes = [...layout.shapes];
 		const byId = new Map(shapes.map((shape) => [shape.id, shape]));
-		const lines = shapes.filter((shape): shape is Extract<CoreShape, { kind: "arrow" }> => shape.kind === "arrow");
+		const lines = shapes.filter((shape): shape is Extract<BoardShape, { kind: "arrow" }> => shape.kind === "arrow");
 		const labels = lines.map((arrow) => {
 			const label = boardArrowLabel(arrow, { x: 0, y: 0 }, shapes);
 			return { id: arrow.id, bounds: { x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 } };

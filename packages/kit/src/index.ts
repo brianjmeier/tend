@@ -287,6 +287,8 @@ export {
   type TableCell,
   type TableInput,
 } from "./board-authoring"
+export { BOARD_MAX_OPS_PER_PATCH, boardArrowRoute } from "../../boards/src/board-geometry"
+export { boardArrowLabel, type BoardArrowLabel } from "../../boards/src/board-layout"
 export {
   faceOfRow,
   ProgramMenu,

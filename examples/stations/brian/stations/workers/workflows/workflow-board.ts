@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import type { BoardOp, Tend } from "tend";
-import { readWholeBoard } from "tend/kit";
+import { BOARD_MAX_OPS_PER_PATCH, readWholeBoard } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
@@ -11,7 +11,6 @@ type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
 type Point = { readonly x: number; readonly y: number };
 
-const MAX_OPS = 200;
 const FRESH_GAP = 80;
 
 const canonical = (value: unknown): string => {
@@ -133,7 +132,7 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const wanted = wantedShapes(record, at, drawnBy);
 		const loose = looseText(record, board, drawnBy);
 		const plan = reconcile(record, board, wanted, loose, drawnBy);
-		for (const [index, ops] of chunks(plan.ops, MAX_OPS).entries()) {
+		for (const [index, ops] of chunks(plan.ops, BOARD_MAX_OPS_PER_PATCH).entries()) {
 			await tend.board.patch({ session: record.owner, board: record.board, ops, ...(index === 0 && board.revision === 0 ? { create: true } : {}) });
 		}
 		const after = plan.ops.length === 0 ? board : await readWorkflowBoard(tend, record);
