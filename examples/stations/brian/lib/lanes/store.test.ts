@@ -47,6 +47,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
   let now = 100
   let facts: Facts[] = [{ id: "one", scope: "head-a", ids: ["A"] }]
   let roster: Session[] = []
+  let duringRead: (() => void) | null = null
   let settlements = 0
   const messages: { kind: "brief" | "words"; session: string; body: string }[] = []
   let beforeSend: ((body: string) => Promise<void>) | null = null
@@ -87,7 +88,12 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     ledger: { append: async () => {} },
   }
   const source = {
-    read: async () => facts,
+    read: async () => {
+      const read = facts
+      duringRead?.()
+      duringRead = null
+      return read
+    },
     build: (read: Facts[], memories: Map<string, Memory<null, Name>>): Subject[] => read.map((item) => ({ ...item, memory: memories.get(item.id) ?? emptyMemory<null, Name>() })),
     keyOf: (subject: Subject) => subject.id,
     stampOf: (subject: Subject) => subject.scope,
@@ -139,6 +145,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     create, io, source, lane,
     setFacts: (next: Facts[]) => { facts = next },
     setRoster: (next: Session[]) => { roster = next },
+    onRead: (meanwhile: () => void) => { duringRead = meanwhile },
     file: () => saved,
     seedFile: (text: string) => { saved = text },
     delay: () => { const gate = deferred(); delayNext = gate; return { gate, entered: new Promise<void>((resolve) => { writing = resolve }) } },
@@ -716,6 +723,23 @@ describe("lane runtime commits and assignments", () => {
     expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "its turn ended with nothing changed" })
   })
 
+  test("a turn that ends while the facts are being read waits for a read begun after it: what that read missed is no strike", async () => {
+    const moved = fixture()
+    const { store } = await start(moved)
+    moved.onRead(() => {
+      moved.now(150)
+      moved.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
+      moved.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
+    })
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    moved.now(400)
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+  })
+
   test("a worker whose turn ends by itself having moved the facts is no failure: its assignment is let go and the facts decide whether it is woken", async () => {
     const owed = fixture()
     const { store, assignment } = await start(owed)
@@ -969,6 +993,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment: a } = await start(setup)
     setup.report({ kind: "done", assignmentId: a.id }, "a")
     await store.tick()
+    console.log("PROBE1", JSON.stringify({ r: store.memoryOf("one").reserved, b: store.memoryOf("one").bindings, f: store.memoryOf("one").failedCount, e: store.read().engine.assignments }))
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
     await store.refresh()
     setup.clearMessages()
@@ -1197,6 +1222,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment: a } = await start(setup)
     setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
     await store.tick()
+    console.log("PROBE1", JSON.stringify({ r: store.memoryOf("one").reserved, b: store.memoryOf("one").bindings, f: store.memoryOf("one").failedCount, e: store.read().engine.assignments }))
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
     await store.refresh()
     await store.tick()
@@ -1220,6 +1246,7 @@ describe("lane runtime commits and assignments", () => {
     const { store, assignment: a } = await start(setup)
     setup.report({ kind: "ready", assignmentId: a.id }, "ready-a")
     await store.tick()
+    console.log("PROBE1", JSON.stringify({ r: store.memoryOf("one").reserved, b: store.memoryOf("one").bindings, f: store.memoryOf("one").failedCount, e: store.read().engine.assignments }))
     setup.setFacts([{ id: "one", scope: "head-a", ids: ["A", "B"] }])
     await store.refresh()
     await store.tick()

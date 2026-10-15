@@ -71,7 +71,7 @@ export type StoreState<S, D, L extends string, W extends string, K extends Key, 
   memories: Map<K, Memory<D, L, C>>
   engine: Ledger
   switches: Switches<W>
-  refreshedAt: number; step: Step; restingUntil: number; fingerprint: string
+  refreshedAt: number; factsReadAt: number; step: Step; restingUntil: number; fingerprint: string
 }
 
 const currentAssignment = (engine: Ledger, id: string): Assignment | undefined => {
@@ -92,7 +92,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const handoff = spec.handoff ?? fresh<S, L>()
   const keeps = spec.keepsConversations === true
   const offSwitches = Object.fromEntries(spec.switches.map((name) => [name, "off"])) as Switches<W>
-  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), engine: emptyLedger(), switches: offSwitches, refreshedAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
+  let state: StoreState<S, D, L, W, K, C> = { subjects: [], memories: new Map(), engine: emptyLedger(), switches: offSwitches, refreshedAt: 0, factsReadAt: 0, step: 0, restingUntil: 0, fingerprint: "", ...initial }
 
   const ownedLanes: L[] = lanes.filter(doesOwnSessions).map((lane) => lane.name)
   const isOwned = (lane: L) => ownedLanes.includes(lane)
@@ -324,6 +324,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
 
   const refresh = async () => {
     const readAt = stamp()
+    const factsReadAt = io.now()
     const facts = await source.read()
     const roster = await io.roster()
     const observedAt = io.now()
@@ -339,7 +340,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       const fingerprint = source.fingerprint(subjects)
       const step = fingerprint === current.fingerprint ? Math.min(current.step + 1, 2) as Step : 0
       const changed = hasForgotten || [...memories].some(([key, memory]) => memory !== current.memories.get(key))
-      return { next: { ...current, subjects, memories, refreshedAt: io.now(), step, fingerprint }, result: synced.quits, durable: changed }
+      return { next: { ...current, subjects, memories, refreshedAt: io.now(), factsReadAt, step, fingerprint }, result: synced.quits, durable: changed }
     })
     for (const { key, lane, stopped } of quits) noteStopped(key, lane, stopped)
   }
@@ -508,7 +509,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const currentSession = memoryOf(key).sessions[lane]
     if ((currentSession !== undefined && currentSession.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
     const isStrike = hasEndedByItself(stopped.session) && !isStoppedByPerson(stopped.session) && hasMovedNothing(stopped.session, source.fingerprint([subject]))
-    if (isStrike && state.refreshedAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
+    if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     if (isStrike) { await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), why: memoryOf(key).sessions[lane]?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
     if (hasEndedByItself(stopped.session)) { await settleEnded(key, lane, { ...stopped.session, running: false }); return }
     await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), error: stopped.session.error ?? null }, lane)
