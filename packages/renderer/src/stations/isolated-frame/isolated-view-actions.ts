@@ -1,6 +1,6 @@
-import { isStationId } from "../../../../packages/protocol/src/wire-vocabulary"
-import { MAX_ACTIONS_PER_FRAME, MAX_PENDING_ACTIONS } from "../../../../packages/renderer/src/stations/isolated-view-bridge"
-import type { Timers } from "../../../../packages/protocol/src/timers"
+import { isStationId } from "../../../../protocol/src/wire-vocabulary"
+import { MAX_ACTIONS_PER_FRAME, MAX_PENDING_ACTIONS } from "../isolated-view-bridge"
+import type { Timers } from "../../../../protocol/src/timers"
 
 export type IsolatedViewActions = {
   readonly dispatch: (name: string, input: object) => Promise<object>

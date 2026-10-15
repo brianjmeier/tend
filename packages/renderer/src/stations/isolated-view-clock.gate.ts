@@ -36,7 +36,7 @@ const client = {
   fetchViewBundle: async () => { throw new Error("Authored code must not run in the parent.") },
   dispatchAction: async () => ({}),
   stationPrograms: async () => { throw new Error("No program request in this fixture.") },
-  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source, sharesMachine: () => true, postFrame: postIsolatedViewPort },
+  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source, sharesMachine: () => true, runsIsolated: () => true, postFrame: postIsolatedViewPort },
 }
 function Parent() {
   const now = useNow()
@@ -54,7 +54,7 @@ createRendererRoot(document.getElementById("root")!, {
 
 test("an opaque authored iframe reads each shell minute without losing its draft", async () => {
   const built = await Bun.build({
-    entrypoints: ["isolated-clock-parent", new URL("../../../../apps/mobile/web/src/isolated-view.tsx", import.meta.url).pathname],
+    entrypoints: ["isolated-clock-parent", new URL("./isolated-frame/isolated-view.tsx", import.meta.url).pathname],
     target: "browser",
     external: ["/fonts/*"],
     define: { "process.env.NODE_ENV": JSON.stringify("development") },

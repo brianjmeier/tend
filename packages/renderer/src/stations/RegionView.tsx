@@ -761,7 +761,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
 }
 
 export function RegionView(props: RegionViewProps) {
-  return props.client.isolatedViews === undefined
+  return props.client.isolatedViews === undefined || !props.client.isolatedViews.runsIsolated(props.station.id)
     ? <OrdinaryRegionView {...props} />
     : <IsolatedRegionView key={props.station.view?.href ?? "none"} {...props} />
 }

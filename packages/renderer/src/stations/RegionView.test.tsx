@@ -161,6 +161,7 @@ const isolatedFrame = (fetchBundle: (href: string) => Promise<string>) => {
     frameUrl: "/isolated-view.html",
     fetchBundle,
     sharesMachine: () => true,
+    runsIsolated: () => true,
     postFrame: (frame: HTMLIFrameElement, port: MessagePort) => { ports.set(frame, port) },
     portFor: (frame: HTMLIFrameElement): MessagePort => {
       const port = ports.get(frame)
@@ -211,6 +212,27 @@ test("a machine region never imports its authored bundle in the phone key origin
   const frame = view.container.querySelector("iframe")
   expect(frame?.getAttribute("sandbox")).toBe("allow-scripts")
   expect(frame?.getAttribute("src")).toBe("/isolated-view.html")
+})
+
+test("on the desktop only a peer's region runs in the frame; its own machine's region is imported", async () => {
+  const own = aStation("tunnels", "own1")
+  const peer = aStation("workers", "peer1")
+  const imported: string[] = []
+  const framed: string[] = []
+  const client = {
+    fetchViewBundle: async (href: string) => { imported.push(href); return "export default function Region() { return null }" },
+    dispatchAction: async () => ({}),
+    stationPrograms: noStationPrograms,
+    isolatedViews: { ...isolatedFrame(async href => { framed.push(href); return "export default function Region() { return null }" }), runsIsolated: (stationId: string) => stationId !== "tunnels" },
+  }
+  const ownView = renderRegion(own, client)
+  await waitFor(() => expect(imported).toEqual([own.view!.href]))
+  expect(ownView.container.querySelector("iframe")).toBeNull()
+  ownView.unmount()
+  const peerView = renderRegion(peer, client)
+  await waitFor(() => expect(framed).toEqual([peer.view!.href]))
+  expect(imported).toEqual([own.view!.href])
+  expect(peerView.container.querySelector("iframe")?.getAttribute("sandbox")).toBe("allow-scripts")
 })
 
 test("an isolated view failure removes its frame and closes its action port", async () => {

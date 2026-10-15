@@ -41,7 +41,7 @@ const OWN_MACHINE = "local"
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
-  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle" | "sharesMachine"> | null
+  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle" | "sharesMachine" | "runsIsolated"> | null
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
 }): InstallationTendClient => {
@@ -347,7 +347,7 @@ export const createInstallationTendClient = (options: {
       catch (error) { let cancelled = false; queueMicrotask(() => { if (!stopped && !cancelled) { if (handlers.onProtocolFailure) handlers.onProtocolFailure(String(error)); else handlers.onClosed() } }); return () => { cancelled = true } }
     } },
     fetchViewBundle: href => options.isolatedViews === null ? fetchBundle(href) : Promise.reject(new Error("Machine views run only in an isolated frame.")),
-    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle, sharesMachine } }),
+    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle, sharesMachine, runsIsolated: () => true } }),
   }
   return client
 }

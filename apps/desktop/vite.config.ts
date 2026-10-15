@@ -10,7 +10,13 @@ export default defineConfig({
   define: buildMetadataDefine(process.env.TEND_BUILD_METADATA),
   publicDir: new URL("../../packages/renderer/public", import.meta.url).pathname,
   build: {
-    rolldownOptions: { output: { codeSplitting } },
+    rolldownOptions: {
+      input: {
+        app: new URL("./index.html", import.meta.url).pathname,
+        isolatedView: new URL("./isolated-view.html", import.meta.url).pathname,
+      },
+      output: { codeSplitting },
+    },
   },
   server: {
     proxy: {

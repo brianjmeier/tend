@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 
-import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { testClock } from "../../../../protocol/src/test-clock"
 import { createIsolatedViewActions } from "./isolated-view-actions"
 
 const channel = () => {

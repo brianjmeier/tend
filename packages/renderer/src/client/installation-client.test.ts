@@ -27,7 +27,7 @@ const source = (initial: TendBoardSnapshot) => {
     isStopped: () => stops > 0,
     connected: () => fake.getState().status === "ready",
     fetchViewBundle: async href => { calls.push(href); direct.push(href); return "opaque source" },
-    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, sharesMachine: () => true, fetchBundle: async href => { calls.push(href); framed.push(href); return "opaque source" } },
+    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, sharesMachine: () => true, runsIsolated: () => true, fetchBundle: async href => { calls.push(href); framed.push(href); return "opaque source" } },
     chat: { ...fake.chat, subscribe: id => { calls.push(`chat:${id}`); return () => { calls.push(`closed:${id}`) } } },
   }
   return { client, calls, direct, framed, stops: () => stops, publish: fake.publish, restart: () => { generation += 1 }, answer: (name: string, value: unknown) => { answers.set(name, value) } }

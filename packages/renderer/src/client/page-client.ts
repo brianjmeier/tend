@@ -38,7 +38,7 @@ const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 export interface PageTendClientOptions {
   readonly buildRule: BuildRule
-  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle" | "sharesMachine"> | null
+  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle" | "sharesMachine" | "runsIsolated"> | null
   readonly session?: SessionPort
   readonly fetch: FetchLike
   readonly timers: Timers
@@ -725,7 +725,7 @@ export const createPageTendClient = (
     fetchViewBundle: (href) => options.isolatedViews !== null
       ? Promise.reject(new Error("Machine views run only in an isolated frame."))
       : fetchViewBundleRaw(href),
-    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle: (href: string) => fetchViewBundleRaw(href), sharesMachine: () => true } }),
+    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle: (href: string) => fetchViewBundleRaw(href), sharesMachine: () => true, runsIsolated: () => true } }),
     dispatchAction: ports.dispatchAction,
     pressAction: ports.pressAction,
     stationPrograms: ports.stationPrograms,

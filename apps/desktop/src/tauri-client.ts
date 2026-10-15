@@ -32,6 +32,8 @@ import type {
   TendSettings,
 } from "../../../packages/protocol/src/client"
 import { sameBuild } from "../../../packages/protocol/src/build-version"
+import { STATION_VIEW_ROUTE_PATTERN } from "../../../packages/protocol/src/station-view-surface"
+import { postIsolatedViewPort } from "../../../packages/renderer/src/stations/isolated-view-bridge"
 
 const ATTACHMENT_UNAVAILABLE_MESSAGE =
   "The Tend session attachment is unavailable."
@@ -276,6 +278,8 @@ const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
     revision: value.revision as number,
   }
 }
+
+const OWN_MACHINE_PIN = "local"
 
 const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
@@ -954,6 +958,19 @@ export const createTauriTendClient = (
     },
   }
 
+  const machineOf = (stationId: string): string | undefined =>
+    state.snapshot?.machinePins?.find((pin) => pin.stationId === stationId)?.pinned
+  const runsIsolated = (stationId: string): boolean => machineOf(stationId) !== OWN_MACHINE_PIN
+  const sharesMachine = (stationId: string, otherStationId: string): boolean => {
+    const machine = machineOf(stationId)
+    return machine !== undefined && machine === machineOf(otherStationId)
+  }
+  const fetchOwnViewBundle = async (href: string): Promise<string> => {
+    const stationId = new RegExp(STATION_VIEW_ROUTE_PATTERN).exec(href)?.[1]
+    if (stationId === undefined || runsIsolated(stationId)) throw new Error("A view from another machine runs only in an isolated frame.")
+    return fetchViewBundleOverBridge(invoke, href)
+  }
+
   const ports = wireVerbs((name, body, signal) =>
     callProcedure(invoke, name, body as Record<string, unknown>, options.timers, undefined, signal),
   createRideOut({ clock: { ...options.timers, now }, mintInvocationId: options.mintInvocationId }))
@@ -1100,7 +1117,14 @@ export const createTauriTendClient = (
         }
       },
     },
-    fetchViewBundle: (href) => fetchViewBundleOverBridge(invoke, href),
+    fetchViewBundle: fetchOwnViewBundle,
+    isolatedViews: {
+      frameUrl: "/isolated-view.html",
+      postFrame: postIsolatedViewPort,
+      fetchBundle: (href) => fetchViewBundleOverBridge(invoke, href),
+      sharesMachine,
+      runsIsolated,
+    },
     dispatchAction: ports.dispatchAction,
     pressAction: ports.pressAction,
     stationPrograms: ports.stationPrograms,

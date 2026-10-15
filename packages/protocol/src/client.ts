@@ -656,6 +656,7 @@ export interface TendClientPort {
     readonly frameUrl: string
     readonly fetchBundle: (href: string) => Promise<string>
     readonly sharesMachine: (stationId: string, otherStationId: string) => boolean
+    readonly runsIsolated: (stationId: string) => boolean
     readonly postFrame: (frame: HTMLIFrameElement, port: MessagePort) => void
   }
   readonly dispatchAction: (
