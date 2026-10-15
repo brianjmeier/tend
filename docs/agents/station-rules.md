@@ -213,6 +213,6 @@ press's `reopen`); never work around the throw.
 |---|---|
 | No decision outside the engine | `bun run check-station-rules` |
 | Every state shows one row; a passed-over row names the check that failed it; a press is refused only by checks it can see; no silent stall | `stations/prs/properties.test.ts` over `stations/prs/testing/` |
-| One tick reads the ledger twice per PR | "one tick enumerates the ledger twice per PR" in `properties.test.ts` |
+| One tick reads the ledger three times per PR (fix, review, verdict) | "one tick enumerates the ledger three times per PR" in `properties.test.ts` |
 | The self-review suspension and the thread-edit wake | `stations/prs/ticks.test.ts` |
 | `begin`, `reopen`, `settle` | `lib/rules-engine/index.test.ts`, `stations/backlog/backlog.test.ts` |

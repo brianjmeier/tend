@@ -229,7 +229,7 @@ const readStackWatches = (text: string | null): Map<number, StackWatch> => {
 }
 
 type Side = "author" | "reviewer"
-const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", verdict: "author", rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
+const SIDE_OF_LANE: Record<LaneName, Side | null> = { fix: "author", review: "reviewer", "self-review": "reviewer", verdict: null, rebase: null, requeue: null, nudge: null, rerequest: null, "held-reply": null, cleanup: null }
 const wokenOnItsSide: Handoff<PullRequest, LaneName> = (from, to, pr) => {
   const side = SIDE_OF_LANE[from]
   if (side === null || side !== SIDE_OF_LANE[to]) return null
@@ -967,6 +967,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
       return core.actions.press(n, "fix", said, { asks })
     },
+    verdict:   (n: number) => core.actions.press(n, "verdict"),
     review:    (n: number, words: string | null, speaker: Speaker) => {
       const pr = core.subjectOf(n)
       return core.actions.press(n, pr === undefined ? "review" : routeOf(pr, io.settings.me).lane, saidOf(words, speaker))

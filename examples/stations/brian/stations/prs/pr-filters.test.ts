@@ -95,7 +95,7 @@ describe("prSearchRecords", () => {
 		expect(of(6).word).toBe("needs you");
 		expect(of(2).word).toBe("reviewing");
 		expect(of(3).word).toBe("fixing");
-		expect(of(7).word).toBe("ready — turn auto merge on");
+		expect(of(7).word).toBe("lands after #6");
 		expect(of(4).word).toBeUndefined();
 		expect(of(5).word).toBe("draft");
 		expect(prStateWord({ plate: "volunteers", headline: "" })).toBeUndefined();
@@ -105,10 +105,10 @@ describe("prSearchRecords", () => {
 
 	test("the status facet is the plate (the five of ruling 1), in the page's order — a stack's child right after its root", () => {
 		expect(records.map((record) => [record.number, record.status])).toEqual([
-			[6, "Needs you"], [7, "Ready to merge"], [1, "Needs you"], [8, "Needs you"], [2, "Working"], [3, "Working"], [4, "Volunteers"], [5, "Later"],
+			[1, "Needs you"], [8, "Needs you"], [6, "Needs you"], [7, "Yours"], [2, "Working"], [3, "Working"], [4, "Volunteers"], [5, "Later"],
 		]);
 		expect(prSearchCatalog(records)[1]!.rows.filter((row) => row.id.startsWith("status:")).map((row) => row.id)).toEqual([
-			"status:Later", "status:Needs you", "status:Ready to merge", "status:Volunteers", "status:Working",
+			"status:Later", "status:Needs you", "status:Volunteers", "status:Working", "status:Yours",
 		]);
 	});
 
@@ -124,16 +124,16 @@ describe("prSearchRecords", () => {
 			["Repository", "acme/repo"],
 		]);
 		expect(card(7)?.slice(0, 3)).toEqual([
-			["Next", "Merge · ready — turn auto merge on"],
-			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Merge ◐"],
+			["Next", "Merge · lands after #6"],
+			["Landing", "CI ✓ · Review ✓ · Rebase ✓ · Merge ○"],
 			["Stack", "lands after #6"],
 		]);
 		expect(card(8)?.map(([label]) => label)).toEqual(["Review", "Author", "Status", "Repository"]);
 	});
 
 	test("the dot is the sidebar's; the age the wait, in minutes, hours, then days", () => {
-		expect(records.map((record) => [record.number, record.state])).toEqual([[6, "needs"], [7, "needs"], [1, "needs"], [8, "needs"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
-		expect(records.map((record) => record.age)).toEqual(["1d", "1d", "30m", "1d", "3h", "2d", "1d", "1h"]);
+		expect(records.map((record) => [record.number, record.state])).toEqual([[1, "needs"], [8, "needs"], [6, "needs"], [7, "resting"], [2, "working"], [3, "working"], [4, "resting"], [5, "resting"]]);
+		expect(records.map((record) => record.age)).toEqual(["30m", "1d", "1d", "1d", "3h", "2d", "1d", "1h"]);
 		expect(prAge(null)).toBeUndefined();
 		expect(prAge(0)).toBeUndefined();
 	});
@@ -141,7 +141,7 @@ describe("prSearchRecords", () => {
 	test("the row's press is its verb, as the page decided it", () => {
 		expect(of(3).verbs).toEqual([{ id: "stop", label: "Stop", action: "stop", input: { pr: 3 } }]);
 		expect(of(6).verbs).toEqual([{ id: "fix", label: "Fix", action: "fix", input: { pr: 6 } }]);
-		expect(of(7).verbs).toEqual([{ id: "autoMerge", label: "Merge", action: "auto-merge", input: { pr: 7, on: true } }]);
+		expect(of(7).verbs).toEqual([]);
 		expect(of(4).verbs).toEqual([]);
 	});
 });

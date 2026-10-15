@@ -2762,13 +2762,38 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(rebases(tend)).toHaveLength(1);
 	});
 
-	test("not flaky, and GitHub cannot rebase for conflicts: a fixer is told to rebase it, Fixing off", async () => {
+	test("not flaky, and GitHub cannot rebase for conflicts: a fresh fixer is told to rebase it, Fixing off, never the verdict conversation told not to push", async () => {
 		const tend = await judged(false, { conflictsOnRebase: true });
 		await tend.tick();
-		const told = [...started(tend).map((event) => event.goal), ...spoken(tend).map((event) => event.words)].join("\n");
-		expect(told).toContain("GitHub could not, because it conflicts");
+		const [verdict, fixer] = started(tend);
+		expect(fixer).toMatchObject({ pr: 3813, goal: expect.stringContaining("GitHub could not, because it conflicts") });
+		expect(fixer!.session).not.toBe(verdict!.session);
+		expect(spoken(tend).filter((event) => event.session === verdict!.session)).toEqual([]);
 		expect(rebases(tend)).toEqual([]);
 		expect(pushes(tend)).toEqual([]);
+	});
+
+	test("a verdict worker that gives up puts the PR under Needs you with Retry, and Retry asks for the verdict again", async () => {
+		const tend = await standing({ prs: [ejected()] });
+		await tend.tick();
+		for (let crashes = 1; crashes <= 4; crashes += 1) {
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
+			await tend.tick();
+		}
+		expect(row(tend, 3813)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "failed 4 times at this head · the program exited", tone: "bad" });
+		const asked = tend.happened.filter(isVerdictAsked).length;
+		await tend.press.verdict(3813);
+		await tend.tick();
+		expect(tend.happened.filter(isVerdictAsked)).toHaveLength(asked + 1);
+		expect(row(tend, 3813)).toMatchObject({ plate: "working", headline: "asking whether the queue's failure is flaky" });
+	});
+
+	test("a fixer on an ejected PR is told the station is judging the ejection, and not to rebase or re-queue for it", async () => {
+		const tend = await standing({ switches: { fixing: "on" }, prs: [ejected({ ci: "failing", failingChecks: ["unit"], isApproved: false })] });
+		await tend.tick();
+		const fixer = started(tend).find((event) => event.goal.startsWith("Fix PR #3813"));
+		expect(fixer?.goal).toContain("The merge queue ejected this PR");
+		expect(fixer?.goal).toContain("do not rebase it or put it back in the queue");
 	});
 
 	test("the verdict is asked once per ejection at a head: not again on later ticks, nor after the head moves", async () => {

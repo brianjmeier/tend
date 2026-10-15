@@ -92,6 +92,7 @@ export const verdictBrief = (pr: PullRequest, ejected: Dequeued) => lines([
   "- kind `failed` with `reason` when you could not read the runs.",
 ])
 
+const ejectedLine = (ejected: Dequeued) => `- The merge queue ejected this PR at ${ejected.at} (${ejected.reason}). The station asks a separate worker whether that failure is flaky, then files the flake or rebases on GitHub and puts the PR back in the queue itself: do not rebase it or put it back in the queue for it.`
 const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: GitHub could not, because it conflicts. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
 
 export const fixBrief = (pr: PullRequest, me: string) => {
@@ -103,6 +104,7 @@ export const fixBrief = (pr: PullRequest, me: string) => {
     "Use the `pr-fix-agent` skill. Start with `git status`; treat every finding as a hypothesis; test and typecheck the touched scope; commit only this PR's branch.",
     pr.gh.hasConflicts && `- GitHub reports CONFLICTING against ${pr.gh.baseRef} @ ${short(pr.gh.baseHead)}: ${rebaseOnto(pr)}; resolve conflicts.`,
     pr.gh.promoteFrom !== null && `- PR #${pr.gh.promoteFrom} merged and this ${promoted.what} now points to main. ${rebaseOnto(pr)}.${promoted.after}`,
+    pr.gh.dequeued !== null && ejectedLine(pr.gh.dequeued),
     isRebaseRefused(pr) && rebaseRefusedLine(pr),
     pr.gh.isCiFailing && `- CI is failing; make it green.`,
     pr.gh.hasChangesRequested && `- A reviewer requested changes; address them.`,

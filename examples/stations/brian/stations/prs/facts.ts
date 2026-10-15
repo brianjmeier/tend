@@ -368,5 +368,5 @@ export const commentedBy = (gh: Pick<GitHubFacts, "commentedReviewsAtHead">): st
 export const threadsAwaitingAuthor = (gh: GitHubFacts, me: string) => gh.threads.filter((thread) => isAwaitingAuthor(thread, me))
 
 export const short = (head: Head) => head.slice(0, 7)
-export const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && gh.dequeued === null
+export const isReadyToLand = (gh: GitHubFacts) => gh.isApproved && gh.isCiGreen && !gh.hasConflicts && gh.dequeued === null && !isStacked(gh)
 export const isStacked = (gh: Pick<GitHubFacts, "baseRef" | "promoteFrom">) => gh.baseRef !== "main" || gh.promoteFrom !== null

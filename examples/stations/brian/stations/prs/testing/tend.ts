@@ -778,6 +778,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     press: {
       review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
       fix: (pr: number, words?: string, caller: Presser = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller]),
+      verdict: (pr: number) => store.actions.verdict(pr),
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),

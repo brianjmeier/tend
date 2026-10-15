@@ -49,6 +49,7 @@ const PRS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
 const PRS_TITLES: Readonly<Record<string, string>> = {
 	fix: "Fix a pull request",
 	review: "Review a pull request",
+	verdict: "Ask again why the merge queue ejected a pull request",
 	explain: "Explain work on a pull request",
 	send: "Send words to the PR worker",
 	answer: "Answer the PR worker's question",
@@ -301,6 +302,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Mute this pull request: theirs until its head moves, mine until Unmute.",
 				input: prInput, access: "user", delegable: true,
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.mute(input.pr)),
+			},
+			verdict: {
+				description: "Ask again whether the merge queue's failure on this pull request of mine is flaky: a verdict worker starts on the next tick.",
+				input: prInput, access: "all",
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.verdict(input.pr)),
 			},
 			unmute: {
 				description: "Unmute this pull request.",

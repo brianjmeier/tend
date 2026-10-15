@@ -15,6 +15,7 @@ export const PRESS = {
   answer: press("Answer", "send", () => null),
   post: press("Post", "send", (look, pr): Verb => ({ ...look, id: "post", action: "post", input: { pr } })),
   push: press("Push", "send", (look, pr): Verb => ({ ...look, id: "push", action: "push", input: { pr } })),
+  retryVerdict: press("Retry", "refresh", (look, pr): Verb => ({ ...look, id: "retry-verdict", action: "verdict", input: { pr } })),
   autoMerge: press("Merge", "merge", (look, pr): Verb => ({ ...look, id: "autoMerge", action: "auto-merge", input: { pr, on: true } })),
   stop: press("Stop", "square", (look, pr): Verb => ({ ...look, id: "stop", action: "stop", input: { pr }, danger: true })),
   unmute: press("Unmute", "bell_off", (look, pr): Verb => ({ ...look, id: "unmute", action: "unmute", input: { pr } })),

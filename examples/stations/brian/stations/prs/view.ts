@@ -2,8 +2,8 @@ import { doesPass } from "./lib/rules-engine/rules"
 
 import type { IconName, LifeState } from "tend/kit"
 
-import { commentedBy, isReadyToLand, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
-import { fixLane, lanes, reviewLane, routeOf, type Lane } from "./lanes"
+import { commentedBy, isReadyToLand, isStacked, myLastReviewOf, short, threadsAwaitingAuthor, type GitHubFacts, type Head, type MyReview, type Queue } from "./facts"
+import { fixLane, lanes, reviewLane, routeOf, verdictLane, type Lane } from "./lanes"
 import { currentSession, hasLandedAt, HELD_SECTION, type HeldSection, reviewOnDeskOf, heldWordOf, isHeldAt, isReleasedAt, presses, refusalOf, underMode, wordOf, type HeldFor, type Landed, type LaneName, type PullRequest, type Question, type Review, type Session, type Switches, type Verdict, type Departure } from "./memory"
 import { HELD_FOR } from "./lib/landing-judgment"
 import { ticketKeyOf, type Project, type ProjectIndex, type TicketKey } from "./lib/inbox"
@@ -138,10 +138,11 @@ const NEXT: Next[] = [
   { tone: "bad",  gate: "rebase", holds: (gh) => gh.hasConflicts,                      says: (pr) => `conflict with ${rebaseTarget(pr)}` },
   { tone: "bad",  gate: "ci",     holds: (gh) => gh.isCiFailing,                       says: () => "failing" },
   { tone: "bad",  gate: "review", holds: (gh) => gh.hasChangesRequested,               says: (pr) => `changes requested${byClause(pr.gh.changesRequestedAtHeadBy)}` },
-  { tone: "bad",  gate: "review", holds: (gh) => gh.commentedReviewsAtHead.length > 0,  says: (pr) => `review comments${byClause(commentedBy(pr.gh))}` },
-  { tone: "bad",  gate: "review", holds: (gh, me) => threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
+  { tone: "bad",  gate: "review", holds: (gh) => !isReadyToLand(gh) && gh.commentedReviewsAtHead.length > 0, says: (pr) => `review comments${byClause(commentedBy(pr.gh))}` },
+  { tone: "bad",  gate: "review", holds: (gh, me) => !isReadyToLand(gh) && threadsAwaitingAuthor(gh, me).length > 0, says: (pr, me) => `answer ${threadsAwaitingAuthor(pr.gh, me).length} threads` },
   { tone: "warn", gate: "review", holds: hasStaleChangeRequest,                        says: (pr) => rereviewWaitReason(pr.gh) },
   { tone: "warn", gate: "review", holds: (gh) => !gh.isApproved,                       says: () => "waiting for approval" },
+  { tone: "warn", gate: "land",   holds: (gh) => isStacked(gh),                        says: (pr) => `lands after ${rebaseTarget(pr)}` },
 ]
 const LANDING: Next[] = [
   { tone: "ok",   gate: "land",   holds: (gh) => gh.isQueued,                          says: () => "in the merge queue" },
@@ -244,11 +245,12 @@ const saysNext: Says = (pr, me) => {
   return { headline: nearest.says(pr, me), tone: nearest.tone, gate: nearest.gate }
 }
 
-type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation }
+type Facts = { pr: PullRequest; me: string; fix: ObligationEvaluation; review: ObligationEvaluation; verdict: ObligationEvaluation }
 const prs = engineFor<Facts>()
 const on = (name: string, reason: string, holds: Holds): Check<Facts> => prs.check(name, reason, (f) => holds(f.pr, f.me))
 const owesFix = prs.check("owesFix", "nothing owed", (f) => f.fix.outstanding.length > 0)
 const owesReview = prs.check("owesReview", "nothing owed", (f) => f.review.outstanding.length > 0)
+const owesVerdict = prs.check("owesVerdict", "no verdict owed", (f) => f.verdict.outstanding.length > 0)
 const isSelfReviewFix = (standing: ObligationEvaluation["outstanding"][number]) => typeof standing.id === "string" && standing.id.startsWith(SELF_REVIEW_FIX)
 const isLoopIdle = (evaluation: ObligationEvaluation) => evaluation.outstanding.length === 0 && evaluation.assigned.length === 0 && evaluation.suspended === null
 const hasOpenSelfReviewFindings = (f: Facts) => isAuthor(f.pr, f.me) && openSelfReviewOf(f.pr) !== null && isLoopIdle(f.review) && f.fix.assigned.length === 0 && !f.fix.outstanding.some(isSelfReviewFix)
@@ -299,7 +301,8 @@ export const SITUATIONS = prs.table<Situation>([
   row("Review to post", [on("hasDraftToPost", "no draft to post", hasDraftToPost)], "needsYou", "post", "needs", says(draftHeadline, "warn", null)),
   row("Review ready", [on("hasDraft", "no draft", hasDraft)], "needsYou", null, "needs", says(draftHeadline, "warn", null)),
   row("Self-review findings open", [openFindings], "needsYou", "review", "needs", says(openFindingsHeadline, "warn", "review")),
-  row("Gave up, fix refused", [on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
+  row("Gave up on the verdict", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesVerdict], "needsYou", "retryVerdict", "needs", says(gaveUpReason, "bad", null)),
+  row("Gave up, fix refused",[on("gaveUpOnMineRefused", "a fix press would start", gaveUpOnMineRefused), cannotLand], "later", null, "resting", says(gaveUpHeadline(fixLane), "bad", null)),
   row("Gave up on the fix", [on("gaveUpOnMine", "not given up on yours", gaveUpOnMine), owesFix, cannotLand], "needsYou", "fix", "needs", says(gaveUpReason, "bad", null)),
   row("Gave up, review refused", [on("gaveUpOnTheirsRefused", "a review press would start", gaveUpOnTheirsRefused)], "later", null, "resting", says(gaveUpHeadline(reviewLane), "bad", null)),
   row("Gave up on the review", [on("gaveUpOnTheirs", "not given up on theirs", gaveUpOnTheirs), owesReview], "needsYou", "review", "needs", says(gaveUpReason, "bad", null)),
@@ -334,7 +337,8 @@ const factsOfRow = (bare: PullRequest, me: string, switches: Switches, ledger: L
   const reviewLaneFor = laneNamed(route.lane) ?? reviewLane
   const fix = standingOf(pr, "fix", me, ledger, fixLane.rules)
   const review = standingOf(route.isPublic ? reviewing : pr, route.lane, me, ledger, reviewLaneFor.rules)
-  return { pr, me, fix, review }
+  const verdict = standingOf(pr, "verdict", me, ledger, verdictLane.rules)
+  return { pr, me, fix, review, verdict }
 }
 
 const evidenceOf = <F extends Facts, R>(table: Table<F, R>, shown: Shown<R>, facts: F) => {

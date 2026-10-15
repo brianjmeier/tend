@@ -121,11 +121,11 @@ describe("inside a tier, PRs file under their Linear project, Backlog's order", 
 		]);
 	});
 
-	test("a stack leads the page by its root: a ready child under a root that owes a fix stays in its project's cell", () => {
+	test("a stack never leads the page by its child: an approved child under a root that owes a fix stays in its project's cell", () => {
 		const stacked: World = { ...filed(), prs: [...filed().prs, mine(7, { ci: "failing", branch: "brian/the-80-root" }), mine(8, { isApproved: true, branch: "brian/the-80-child", base: "brian/the-80-root" })] };
 		expect(cells(stacked).needs).toEqual([
 			{ project: "Worker namer", headed: true, prs: [3, 4] },
-			{ project: "Inbox", headed: true, prs: [7, 2] },
+			{ project: "Inbox", headed: true, prs: [2, 7] },
 			{ project: null, headed: false, prs: [1, 5] },
 		]);
 	});
@@ -571,6 +571,18 @@ describe("Brian's own PR files under Needs you when its Next is his press", () =
 		expect(atHead).toMatchObject({ plate: "needsYou", press: "Fix", headline: "changes requested by @alan", tone: "bad" });
 		const both = seenPr(world(mine(3523, { changesRequestedBy: ["alan"], changesRequestedAtOlderHeadBy: ["reviewer-beta"] })), 3523);
 		expect(both).toMatchObject({ plate: "needsYou", press: "Fix", headline: "changes requested by @alan", then: ["Review · waiting for @reviewer-beta to re-review", "Review · waiting for approval"] });
+	});
+
+	test("ready wins over the review bot's open P1 and P2 threads: Ready to merge with Merge, and nothing on the row asks him to answer them", () => {
+		const threads = [{ by: "coderabbitai", isBot: true, severity: "P1" as const }, { by: "coderabbitai", isBot: true, severity: "P2" as const }];
+		const ready = seenPr(world(mine(3941, { isApproved: true, threads })), 3941);
+		expect(ready).toMatchObject({ plate: "ready", press: "Merge", headline: "ready — turn auto merge on", next: "Merge · ready — turn auto merge on", then: [] });
+	});
+
+	test("a stacked PR is never Ready to merge and never leads the page: it cannot merge before its base", () => {
+		const stacked = world(mine(3942, { branch: "brian/base", isApproved: true }), mine(3943, { base: "brian/base", isApproved: true }), asked3473);
+		expect(seenPr(stacked, 3943)).toMatchObject({ plate: "yours", press: null });
+		expect(page(stacked).needs[0]).toBe(3942);
 	});
 
 	test("a green, approved PR is Ready to merge with Merge as its press; queued or armed, nothing to press", () => {

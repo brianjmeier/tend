@@ -504,14 +504,14 @@ posts by itself, the landing rules are unchanged.
 | mine, a worker reading why the merge queue ejected it | Working | Stop | `asking whether the queue's failure is flaky` |
 | the fixer held its commit | Needs you | Push | `Fix ready · held: touches the deadline migration` |
 | the reviewer held its review | Needs you | Post | `Review ready · Approved · held: first time reviewing this author` / `Review ready · Changes requested · held: it blocks a reviewer` |
-| the worker failed repeatedly at this head | Needs you | Fix / Review | `failed 4 times at this head · quit without reporting` |
+| the worker failed repeatedly at this head | Needs you | Fix / Review, or Retry when it was the merge-queue verdict worker (it asks for the verdict again) | `failed 4 times at this head · the program exited` |
 | mine, muted | Muted (collapsed) | Unmute | `muted · yours to finish` |
 | mine, a draft | Your drafts | Ready for review | `draft` |
 | mine, owes a fix, nobody on it | Needs you | Fix | the Next |
 | mine, a change request at an older head and none at this one | Yours | — | `waiting for @x to re-review` · `re-review asked of @x` where the re-request already went out (asking it from the row is a follow-up; no GitHub write here) |
 | mine, the fixer pushed at this head | Landed | — | `Pushed · one-line version bump, tests green` until the fresh GitHub read and green CI start independent self-review; new blocking feedback or red CI wakes the fixer instead |
 | mine, its self-review's findings left open (three rounds, or the fixer answered nothing) | Needs you | Review | `self-review · 2 findings open` |
-| mine, ready to land (approved, CI green, no conflict, not dropped from the queue) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, so no fixer starts or wakes, and a give-up at its head no longer shows |
+| mine, ready to land (approved, CI green, no conflict, not dropped from the queue, based on main) | Ready to merge (first on the page) | Merge | `ready — turn auto merge on` — it owes no fix for review feedback, open review-bot threads included, so no fixer starts or wakes, no Next asks him to answer them, and a give-up at its head no longer shows; a stacked PR is never ready and its Next reads `lands after #<base>` |
 | mine, its self-review landed at this head (marked ready, auto-merge on) | Landed | — | `Ready · Approved · clean and small` (until the head moves) |
 | mine, otherwise | Yours | — | the Next |
 | theirs, the reviewer posted at this head | Landed | — | `Reviewed · Approved · one finding, already addressed` / `Reviewed · Changes requested · the migration drops a column` (a landing from before verdicts were kept says the reason alone) |
