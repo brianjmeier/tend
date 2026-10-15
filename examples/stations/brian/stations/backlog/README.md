@@ -199,8 +199,12 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   nothing written, and the note is held for it; if another holder heard it,
   it settles `mailed` with those alone. Otherwise it is a comment on the ticket signed with
   the sender's callsign and the project the sender wears (found among the
-  peers of each project ref, which point at Backlog), settled `commented`; a
-  ticket the source cannot read is refused with the source's reason. Nothing
+  peers of each project ref, which point at Backlog), settled `commented`.
+  The source tells a ticket it does not have (`TicketNotFound`) from a read
+  that failed: a ticket that does not exist has no comment to carry the note,
+  so a running holder is mailed at once, and with no holder the note is
+  refused with the source's reason; a read that failed leaves the note pending
+  for the next pass, held or not. Nothing
   is started. A peers read refused as out of reach (`ref-out-of-reach`) means
   nobody Backlog may see holds it; any other failure, like a failed write,
   leaves the request pending for the next pass. Agents send one through the `ticketNote`

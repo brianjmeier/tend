@@ -6,7 +6,7 @@ import { isRecord, isString } from "./lib/decode"
 import { messageOf } from "./lib/errors"
 import { settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { engineFor } from "./lib/rules-engine/table"
-import type { Ticket } from "./sources/contract"
+import { TicketNotFound, type Ticket } from "./sources/contract"
 
 export const TICKET_NOTE = "ticket-note"
 
@@ -50,7 +50,7 @@ const commentOf = (id: string, note: TicketNote, project: string | null) => [not
 
 const mailOf = (note: TicketNote) => `${note.from} left a note on ${note.ticket}, which you hold:\n\n${note.body}`
 
-type Read = { kind: "read"; ticket: Ticket } | { kind: "unread"; why: string } | { kind: "unasked" }
+type Read = { kind: "read"; ticket: Ticket } | { kind: "missing"; why: string } | { kind: "unread"; why: string } | { kind: "unasked" }
 
 type Facts = { id: string; note: TicketNote; source: string; working: readonly SessionPeer[]; waiting: readonly SessionPeer[]; read: Read }
 
@@ -68,7 +68,9 @@ const isWorking = (peer: SessionPeer): boolean => peer.glance?.status === "runni
 
 const isNoted = (f: Facts): boolean => f.read.kind === "read" && (f.read.ticket.comments ?? []).some((comment) => comment.body.includes(markerOf(f.id)))
 
-const whyUnread = (read: Read): string => (read.kind === "unread" ? read.why : "")
+const whyOf = (read: Read): string => ("why" in read ? read.why : "")
+
+const isChecked = (f: Facts): boolean => f.read.kind === "read" || f.read.kind === "missing"
 
 const UNASKED: Read = { kind: "unasked" }
 
@@ -76,15 +78,16 @@ const notes = engineFor<Facts>()
 
 const NOTE = notes.table<Step>([
   notes.branch("noted", [notes.check("isNoted", "no comment on the ticket carries this note", isNoted)], (f) => ({ kind: "answer", noted: { outcome: "commented", ticket: f.note.ticket } })),
-  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", (f) => f.read.kind === "read")], (f) => ({ kind: "mail", to: f.working })),
-  notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyUnread(f.read)}` })),
+  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", isChecked)], (f) => ({ kind: "mail", to: f.working })),
+  notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyOf(f.read)}` })),
   notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.waiting.length > 0)], (f) => ({ kind: "hold", for: f.waiting })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
-], notes.otherwise("unknown", (f) => ({ kind: "refuse", why: `${f.note.ticket} is not a ticket Backlog can read on ${f.source}: ${whyUnread(f.read)}` })))
+  notes.branch("unreadable", [notes.check("isUnread", "the source answered whether the ticket exists", (f) => f.read.kind === "unread")], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read on ${f.source}: ${whyOf(f.read)}` })),
+], notes.otherwise("missing", (f) => ({ kind: "refuse", why: `${f.note.ticket} is not a ticket on ${f.source}, and nobody holds it, so the note has nowhere to go: ${whyOf(f.read)}` })))
 
 const readOf = async (world: NoteWorld, ticket: string): Promise<Read> => {
   try { return { kind: "read", ticket: await world.read(ticket) } }
-  catch (error) { return { kind: "unread", why: messageOf(error) } }
+  catch (error) { return { kind: error instanceof TicketNotFound ? "missing" : "unread", why: messageOf(error) } }
 }
 
 const holdersOf = async (world: NoteWorld, note: TicketNote): Promise<Pick<Facts, "working" | "waiting">> => {

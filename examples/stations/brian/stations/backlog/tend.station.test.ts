@@ -1497,10 +1497,31 @@ test("a ticket-note request for a ticket the source does not know is refused wit
   await f.requests.handle("asker").open({ to: "backlog", kind: TICKET_NOTE, input: { ticket: "THE-1", body: NOTE }, id: "note-shapeless" })
   await f.loop()
   const outcomeOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)?.outcome
-  expect(outcomeOf("note-unknown")).toMatchObject({ state: "refused", refusal: "THE-9 is not a ticket Backlog can read on Linear · THE: Entity not found: Issue THE-9" })
+  expect(outcomeOf("note-unknown")).toMatchObject({ state: "refused", refusal: "THE-9 is not a ticket on Linear · THE, and nobody holds it, so the note has nowhere to go: Linear refused: Entity not found: Issue" })
   expect(outcomeOf("note-shapeless")).toMatchObject({ state: "refused", refusal: "A ticket-note carries the ticket, who it is from, and the note." })
   expect(f.happened.filter((event) => event.kind === "commented")).toEqual([])
-  await expect(f.invoke("ticketNote", { ticket: "THE-9", body: NOTE }, SENDER)).rejects.toThrow("THE-9 is not a ticket Backlog can read")
+  await expect(f.invoke("ticketNote", { ticket: "THE-9", body: NOTE }, SENDER)).rejects.toThrow("THE-9 is not a ticket on Linear · THE, and nobody holds it")
+})
+
+test("a note for a ticket Linear does not have reaches the running session that holds it at once, with nothing to wait for", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-builder", "THE-9", "running"), refs: [AT_BACKLOG("THE-9"), DEADLINES] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-9", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-builder"] })
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-builder", delivery: "steer", when: "running" })])
+  expect(commentBodies(f)).toEqual([])
+})
+
+test("a note for a ticket nobody holds waits while Linear cannot be read, and lands on the ticket once it can", async () => {
+  const f = await fixture()
+  f.failReads(new Error("Linear is unreachable"))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toMatchObject({ outcome: "pending" })
+  await f.loop()
+  expect(commentBodies(f)).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+  f.failReads(null)
+  await f.loop()
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })
 
 test("a note is said once: the same note again, or a request whose comment landed but whose answer was lost, settles without a second comment", async () => {
