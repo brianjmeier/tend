@@ -981,7 +981,7 @@ test("a workflow drawn by its agent before Workers drew it is adopted on the nex
 	expect(adopted.tasks.map((each) => each.id)).toEqual(["parse", "wire"]);
 
 	await settle(f);
-	expect(f.shapes.filter((shape) => shape.drawnBy !== "workers").map((shape) => shape.id)).toEqual(["note", "tasks-heading", "aside"]);
+	expect(f.shapes.filter((shape) => shape.drawnBy !== "workers").map((shape) => shape.id)).toEqual(["note", "aside"]);
 	expect(f.shape("note")).toEqual(note);
 	expect(f.shape(frameShapeId(adopted))).toBeUndefined();
 	expect(f.shape(frameSideShapeId(adopted, "top"))).toMatchObject({ from: { x: 0, y: 0 }, drawnBy: "workers" });
@@ -990,6 +990,7 @@ test("a workflow drawn by its agent before Workers drew it is adopted on the nex
 	expect(edgeShape(f, "orchestrator", "build")).toMatchObject({ color: "green" });
 	expect(taskShape(f, "parse")).toMatchObject({ link: { session: "sess-r" } });
 	expect(f.mail.filter((each) => each.id === OWNER && each.tags?.[0] === "workflow").map((each) => each.body)).toEqual([expect.stringContaining("orchestrator → research, orchestrator → build")]);
+	expect(f.mail.at(-1)!.body).toContain('removed the loose text you had drawn inside the old frame: "Tasks".');
 	const after = await f.record();
 	expect(after).toMatchObject({ notes: [], drawing: { place: { kind: "at", x: 0, y: 0 }, replaced: [] } });
 	const mails = f.mail.length;

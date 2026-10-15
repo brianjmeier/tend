@@ -55,6 +55,21 @@ const adoptedFrame = (record: WorkflowRecord, board: Board): Box | null => {
 	return held !== undefined && isBox(held) ? held : null;
 };
 
+const isInside = (box: Box, point: Point): boolean => point.x >= box.x && point.y >= box.y && point.x <= box.x + box.w && point.y <= box.y + box.h;
+
+const looseText = (record: WorkflowRecord, board: Board): (BoardShape & { readonly kind: "text" })[] => {
+	const frame = adoptedFrame(record, board);
+	if (frame === null) return [];
+	return board.shapes.filter((shape): shape is BoardShape & { readonly kind: "text" } => shape.kind === "text" && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id) && isInside(frame, shape));
+};
+
+const withLooseText = (notes: readonly string[], loose: readonly { readonly text: string }[]): string[] => {
+	if (loose.length === 0) return [...notes];
+	const removed = `It also removed the loose text you had drawn inside the old frame: ${loose.map((shape) => `"${shape.text.split("\n")[0]}"`).join(", ")}.`;
+	if (notes.length === 0) return [`Workers now draws your workflow for you from its structure, on the same board, and removed the boxes, arrows and cards you had drawn for it. ${removed}`];
+	return [...notes.slice(0, -1), `${notes.at(-1)!} ${removed}`];
+};
+
 const wantedShapes = (record: WorkflowRecord, at: Point, drawnBy: string): BoardShape[] =>
 	layoutWorkflow(record, at).shapes.map((shape) => ({ ...shape, drawnBy, group: shapePrefix(record) }) as BoardShape);
 
@@ -79,10 +94,10 @@ const decodeDrawn = (value: string | undefined): Drawn | null => {
 
 type Plan = { readonly ops: BoardOp[]; readonly redrew: number };
 
-const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[]): Plan => {
+const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[], loose: readonly BoardShape[]): Plan => {
 	const held = new Map(board.shapes.map((shape) => [shape.id, shape]));
 	const wantedIds = new Set(wanted.map((shape) => shape.id));
-	const isGone = (shape: BoardShape): boolean => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id);
+	const isGone = (shape: BoardShape): boolean => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id) || loose.includes(shape);
 	const removed: BoardOp[] = board.shapes.filter(isGone).map((shape) => ({ op: "remove", id: shape.id }));
 	let redrew = 0;
 	const drawn = wanted.flatMap((want, index): BoardOp[] => {
@@ -112,15 +127,16 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const board = await readWorkflowBoard(tend, record);
 		const at = placeOf(record, board);
 		const wanted = wantedShapes(record, at, drawnBy);
-		const plan = reconcile(record, board, wanted);
+		const loose = looseText(record, board);
+		const plan = reconcile(record, board, wanted, loose);
 		for (const [index, ops] of chunks(plan.ops, MAX_OPS).entries()) {
 			await tend.board.patch({ session: record.owner, board: record.board, ops, ...(index === 0 && board.revision === 0 ? { create: true } : {}) });
 		}
 		const after = plan.ops.length === 0 ? board : await readWorkflowBoard(tend, record);
 		const standing = new Map(after.shapes.map((shape) => [shape.id, shape]));
 		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, `${fingerprint(want)}:${fingerprint(standing.get(want.id))}`]] : [])));
-		for (const body of record.notes) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"] });
-		const isSame = canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
+		for (const body of withLooseText(record.notes, loose)) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"] });
+		const isSame = loose.length === 0 && canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
 		if (isSame) return { record, redrew: plan.redrew };
 		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));
 		return { record: updated, redrew: plan.redrew };

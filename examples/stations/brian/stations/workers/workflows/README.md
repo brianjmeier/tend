@@ -50,10 +50,14 @@ deterministic:
   `move` gives the Worker a chip in the next column.
 - Columns are separated by fixed gutters. A channel above the stage row
   carries back edges (review → build); one below it carries forward edges
-  that skip a column and task arrows that cross columns. Arrows run only
-  through gutters and channels, with corners padded so smoothing stays
-  there, so they never cross a card.
-- The frame contains everything.
+  that skip a column and task arrows that cross columns. Every arrow has its
+  own lane, its own ports on the cards it joins and its own track in each
+  gutter, so no two arrows share a stretch. Arrows run only through gutters
+  and channels, with corners padded so smoothing stays there, so they never
+  cross a card.
+- The frame is four lines and contains everything; being lines, it leaves
+  the board's label placer free to set each label on its own arrow, clear of
+  other labels, cards and arrows.
 
 `workflow-layout.test.ts` holds these as properties over 300 generated
 workflows.
@@ -70,6 +74,9 @@ as version 5:
 - the shape ids it named are removed on the next draw, which `settle` runs
   for every record not yet placed, and the old frame's place is kept when
   the new drawing fits there;
-- the orchestrator is mailed once with what was inferred.
+- loose text the agent drew inside the old frame (a "Tasks" heading, a
+  label) that the record never named is removed too;
+- the orchestrator is mailed once with what was inferred and what text was
+  removed.
 
-Shapes the record never named (a "Tasks" heading, notes) are left alone.
+Every other shape of the agent's is left alone.
