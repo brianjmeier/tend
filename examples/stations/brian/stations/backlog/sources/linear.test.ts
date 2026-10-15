@@ -210,6 +210,12 @@ describe("the reads the verbs need", () => {
     await expect(world.source.read("THE-999")).rejects.toThrow("Linear refused: Entity not found: Issue")
   })
 
+  test("a ticket deleted on Linear reads gone: its issue is still read, in the trash", async () => {
+    const world = linear({ BacklogRead: () => ({ data: { issue: { ...node("THE-20"), trashed: true } } }) })
+    expect(await world.source.read("THE-20")).toMatchObject({ id: "THE-20", isGone: true })
+    await expect(linear().source.read("THE-20")).resolves.toMatchObject({ isGone: false })
+  })
+
   test("a search covers every state of the team, done and canceled included, twenty at most", async () => {
     const world = linear()
     const found = await world.source.search("dedup")

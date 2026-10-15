@@ -18,7 +18,7 @@ export const INDEX_AT_MOST = 5_000
 export const COMMENTS_PER_TICKET = 50
 export const SEARCH_LIMIT = 20
 
-const ISSUE_FIELDS = `id identifier title description url updatedAt priority
+const ISSUE_FIELDS = `id identifier title description url updatedAt priority trashed
       project { id name }
       parent { identifier }
       assignee { id isMe displayName }
@@ -158,7 +158,7 @@ export const decodeIssue = (node: unknown): DecodedIssue => {
       assignee,
       updatedAt: node.updatedAt,
       comments,
-      isGone: false,
+      isGone: node.trashed === true,
     },
   }
 }

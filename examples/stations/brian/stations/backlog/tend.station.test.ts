@@ -51,6 +51,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const state = temp("tend-backlog-state-")
   let clock = NOW
   let listed = tickets.map(ticket)
+  const filteredOut = new Set<string>()
+  const trashed = new Set<string>()
   let loseCommentReceipt = false
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
@@ -65,8 +67,12 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     checkouts,
     tickets: () => ({
       name: "Linear · THE",
-      list: async () => listed,
-      read: async (id) => listed.find((candidate) => candidate.id === id)!,
+      list: async () => listed.filter((candidate) => !filteredOut.has(candidate.id) && !trashed.has(candidate.id)),
+      read: async (id) => {
+        const found = listed.find((candidate) => candidate.id === id)
+        if (found === undefined) throw new Error(`Linear refused: Entity not found: Issue`)
+        return { ...found, isGone: trashed.has(id) }
+      },
       search: async (words) => listed.filter((candidate) => candidate.text.includes(words)),
       facets: async () => ({ members: [{ id: "u-me", name: "Brian", isMe: true }, { id: "u-alan", name: "Alan", isMe: false }], projects: [{ id: "p1", name: "Deadlines" }], cycles: [{ number: 42, name: "Cycle 42", startsAt: "2026-09-08", endsAt: "2026-09-21", isCurrent: true, isNext: false, isPrevious: false }] }),
       index: async () => INDEX,
@@ -116,7 +122,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
     linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
-    linearDelete: (id: string) => { listed = listed.filter((candidate) => candidate.id !== id) },
+    linearDelete: (id: string) => { trashed.add(id) },
+    linearFilterOut: (id: string) => { filteredOut.add(id) },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -875,6 +882,28 @@ test("a build intent is kept until its ticket is done, canceled or deleted, then
     }
     expect(buildsOf(f)).toEqual([])
   }
+})
+
+test("a build intent whose ticket leaves the filter is read on its own: the ticket stays on the board with its spec session, and only done drops the intent", async () => {
+  const f = await builtFlake("spec-filtered-1")
+  f.pass(1)
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  expect(buildsOf(f)).toEqual(["THE-100"])
+  f.linearFilterOut("THE-100")
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual(["THE-100"])
+  expect(f.lastDraw().rows.find((row) => row.id === "THE-100")).toMatchObject({ sessions: { spec: { id: spec.id } } })
+  expect(f.kit.props().some((session) => session.id === spec.id)).toBe(true)
+  f.linearSet("THE-100", { status: "done", state: "Done" })
+  for (let passes = 0; passes < 2; passes += 1) {
+    f.pass(10)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual([])
 })
 
 test("a build intent outlives a builder that failed: Workers refusing the builder leaves the ticket to build, and a new builder is asked for it", async () => {

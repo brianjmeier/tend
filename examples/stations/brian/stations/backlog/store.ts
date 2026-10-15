@@ -4,7 +4,7 @@ import { withAsks } from "./asks"
 import { withConversations } from "./conversation"
 import { lanes, settle, type Io } from "./lanes"
 import { asSeenBy, doesOwnSessions, fresh, pressed, type Said } from "./lib/lanes/lane"
-import { isUnresolvedEffect, manualEffectId } from "./lib/lanes/memory"
+import { isUnresolvedEffect, manualEffectId, sessionsOf } from "./lib/lanes/memory"
 import { makeLaneStore, type Acting, type Effect, type Source } from "./lib/lanes/store"
 import { EMPTY_MEMORY, NO_URL, presses, STATE, SWITCHES, type LaneName, type Memory, type Proposal, type Report, type Session, type Subject, type SwitchName } from "./memory"
 import { assignmentFor, evaluateWork, factsOf, reportIdentityOf, routeOf } from "./policy"
@@ -72,8 +72,23 @@ export const makeStore = (outer: Io) => {
   }
   const stamped = (acting: Acting<string>): Io => ({ ...outer, roster, tickets: over(outer.tickets, { comment: acting(outer.tickets.comment), update: acting(outer.tickets.update) }) })
 
+  const readOutside = async (id: string): Promise<Ticket[]> => {
+    const ticket = await io.tickets.read(id).catch(() => null)
+    if (ticket === null) return []
+    const isGone = ticket.id !== id || ticket.isGone || ticket.status === "done"
+    return [{ ...ticket, id, isGone }]
+  }
+  const heldOutside = (tickets: readonly Ticket[]): string[] => {
+    const inFilter = new Set(tickets.map((ticket) => ticket.id))
+    const withSessions = [...core.read().memories].filter(([, memory]) => sessionsOf(memory).length > 0).map(([id]) => id)
+    return [...new Set([...io.builds.all().map((build) => build.ticket), ...withSessions])].filter((id) => !inFilter.has(id))
+  }
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
-    read: () => io.tickets.list(io.filter()),
+    read: async () => {
+      const tickets = await io.tickets.list(io.filter())
+      const outside = await Promise.all(heldOutside(tickets).map(readOutside))
+      return [...tickets, ...outside.flat()]
+    },
     build: (tickets, memories) => withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()), io.builds),
     keyOf: (s) => s.ticket.id,
     stampOf,
@@ -307,7 +322,7 @@ export const makeStore = (outer: Io) => {
 
   const isFinished = (build: Build) => {
     const subject = core.subjectOf(build.ticket)
-    if (subject === undefined) return core.read().refreshedAt > build.since
+    if (subject === undefined) return false
     return subject.ticket.isGone || subject.ticket.status === "done"
   }
   const pruneBuilds = async () => {
