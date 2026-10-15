@@ -1076,6 +1076,20 @@ test("base mail shares a four-round snapshot budget and never writes through per
   expect(world.mailbox()).toEqual([])
 })
 
+test("base mail re-reads its authority after the station reactivates mid-send and commits once", async () => {
+  let activation = "activation-one"
+  const world = await retryMailWorld({ sessionCapabilityGeneration: () => activation })
+  const send = world.sessions.mail.send
+  let attempts = 0
+  world.sessions.mail.send = async (...args) => {
+    if (++attempts === 1) activation = "activation-two"
+    return send(...args)
+  }
+  expect(await world.send()).toEqual({ delivery: "queue" })
+  expect(attempts).toBe(2)
+  expect(world.mailbox()).toHaveLength(1)
+})
+
 test("a role change between precommit retries is judged by the refreshed policy", async () => {
   const world = await retryMailWorld()
   const send = world.sessions.mail.send

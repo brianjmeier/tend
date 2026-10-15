@@ -585,7 +585,14 @@ export const createSessionHost = (options: {
     }
   >()
   const toolChangeListeners = new Set<() => void>()
-  let grantAuthorityGeneration: object = {}
+  const grantGenerations = new Map<string, object>()
+  const grantGenerationOf = (sessionId: string): object => {
+    const standing = grantGenerations.get(sessionId)
+    if (standing !== undefined) return standing
+    const fresh = {}
+    grantGenerations.set(sessionId, fresh)
+    return fresh
+  }
   const publishToolChange = (): void => {
     for (const listener of toolChangeListeners) {
       try { listener() }
@@ -599,8 +606,9 @@ export const createSessionHost = (options: {
       if (starting.phase === "result") starting.settle()
     }
   })
-  const stopGrantToolChanges = options.grantStore?.subscribeToolChanges(() => {
-    grantAuthorityGeneration = {}
+  const stopGrantToolChanges = options.grantStore?.subscribeToolChanges((change) => {
+    if (change.kind === "store") grantGenerations.clear()
+    else grantGenerations.set(change.sessionId, {})
     publishToolChange()
   })
   if (stopGrantToolChanges !== undefined) scope.own(stopGrantToolChanges)
@@ -873,7 +881,7 @@ export const createSessionHost = (options: {
     admission?.assertOwnerLive()
     const port = hostingPort
     const receipt = (policy: SessionMailPolicy, snapshot: StateDocument, generation?: string): EvaluatedAgentCapabilities =>
-      ({ policy, snapshot, port, generation, grants: grantAuthorityGeneration })
+      ({ policy, snapshot, port, generation, grants: grantGenerationOf(sessionId) })
     if (port === undefined) return receipt("base", writer.current())
     const hasCapabilityHooks = port.sessionCapabilityGeneration !== undefined ||
       port.runSessionCapabilities !== undefined || port.runSessionMailPolicy !== undefined
@@ -1001,8 +1009,6 @@ export const createSessionHost = (options: {
 
   const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {
     const current = requireSession(sessionId)
-    const originalPort = hostingPort
-    const originalGeneration = originalPort?.sessionCapabilityGeneration?.(issuer)
     const changed = (): never => speakably("The session mail authority changed before admission. Retry the send.")
     const ownRecord = () => writer.current().stations.find(station => station.id === issuer)?.sessions.find(session => session.id === sessionId)
     const assertIdentityLive = (): void => {
@@ -1010,14 +1016,16 @@ export const createSessionHost = (options: {
       if (!scope.accepting || current.stationId !== issuer || fresh === undefined ||
         fresh.token !== current.session.token || !fresh.alive) changed()
     }
-    const assertOwnerLive = (): void => {
-      assertIdentityLive()
-      if (hostingPort !== originalPort || originalPort?.sessionCapabilityGeneration?.(issuer) !== originalGeneration) changed()
-    }
     const takeRound = declarationBudget()
-    /* A refresh that repeats the previous policy shows the board churn did
-       not move it, so its base fence watches only this sender's own authority. */
     const prepare = async (previousPolicy?: SessionMailPolicy): Promise<PreparedAgentMail> => {
+      const originalPort = hostingPort
+      const originalGeneration = originalPort?.sessionCapabilityGeneration?.(issuer)
+      const isOwnerHeld = (): boolean =>
+        hostingPort === originalPort && originalPort?.sessionCapabilityGeneration?.(issuer) === originalGeneration
+      const assertOwnerLive = (): void => {
+        assertIdentityLive()
+        if (!isOwnerHeld()) changed()
+      }
       assertOwnerLive()
       const evaluated = await evaluateAgentCapabilities(sessionId, issuer, { assertOwnerLive, takeRound })
       assertOwnerLive()
@@ -1031,10 +1039,10 @@ export const createSessionHost = (options: {
         policy: evaluated.policy,
         assertIdentityLive,
         assertBaseLive: () => {
-          assertOwnerLive()
-          if (!isAuthorityHeld() || hostingPort !== evaluated.port ||
+          assertIdentityLive()
+          if (!isOwnerHeld() || !isAuthorityHeld() || hostingPort !== evaluated.port ||
             evaluated.port?.sessionCapabilityGeneration?.(issuer) !== evaluated.generation ||
-            grantAuthorityGeneration !== evaluated.grants) throw stale
+            grantGenerationOf(sessionId) !== evaluated.grants) throw stale
         },
         isSnapshotStale: error => error === stale,
         refresh: () => prepare(evaluated.policy),

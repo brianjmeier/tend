@@ -737,7 +737,7 @@ const churningWorkers = async (count: number) => {
       await writeOwnerFile(path, text, mode)
     },
   })
-  const sessions = []
+  const sessions: { id: string }[] = []
   for (let index = 0; index < count; index += 1) {
     sessions.push(await world.host.verbsFor("workers").spawn({ displayName: `Worker ${index}`, launch: { executable: "sh" } }))
   }
@@ -892,6 +892,20 @@ test("base mail receipts include later grant changes but start after their own d
     { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })).rejects.toThrow("mail authority changed")
   expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail).toBeUndefined()
   expect(admission.assertIdentityLive).not.toThrow()
+})
+
+test("another session's grant change leaves a sender's prepared base mail admitted", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  const sender = await host.verbsFor("workers").spawn({ displayName: "Sender", launch: { executable: "sh" } })
+  const recipient = await host.verbsFor("workers").spawn({ displayName: "Recipient", launch: { executable: "sh" } })
+  const neighbour = await host.verbsFor("workers").spawn({ displayName: "Neighbour", launch: { executable: "sh" } })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const admission = await host.prepareAgentMail(sender.id, "workers")
+  await host.verbsFor("workers").mintGrant!({ sessionId: neighbour.id, for: "user", resources: [recipient.id],
+    operations: ["actions.workers.answer"], epoch: "neighbour-scope" })
+  await host.mail.send({ id: recipient.id, body: "Unmoved by the neighbour", delivery: "queue" },
+    { kind: "agent", sessionId: sender.id }, { assertLive: admission.assertBaseLive })
+  expect(sessionsOf(writer, "workers").find(current => current.id === recipient.id)!.mail!.messages).toHaveLength(1)
 })
 
 test.each(["token", "owner", "activation"] as const)("prepared mail refuses a changed %s at commit", async change => {

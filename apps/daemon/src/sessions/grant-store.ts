@@ -34,6 +34,7 @@ type StoreOptions = {
   id: () => string
   report?: Report
 }
+export type GrantChange = { kind: "session"; sessionId: string } | { kind: "store" }
 export type GrantUse = { sessionId: string; issuer: string; for?: "user" | "session"; operation: string; resource: string }
 
 const refused = (): Error => new Error("The session grant document is invalid or unsafe.")
@@ -171,18 +172,18 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
   let recordCount = stored.records.length
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
-  const toolChangeListeners = new Set<() => void>()
+  const toolChangeListeners = new Set<(change: GrantChange) => void>()
   const report = reporterOf(options.report)
-  const publishToolChange = (): void => {
+  const publishToolChange = (change: GrantChange): void => {
     for (const listener of toolChangeListeners) {
-      try { listener() }
+      try { listener(change) }
       catch (error) { report("[tend] a session grant subscriber failed:", error) }
     }
   }
   const fence = (): void => {
     if (fenced) return
     fenced = true
-    publishToolChange()
+    publishToolChange({ kind: "store" })
   }
   const serialize = <T>(work: () => Promise<T>): Promise<T> => {
     const result = tail.then(work)
@@ -246,7 +247,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       stored.grantPaths.push(path)
       document.grants.push(grant)
       identityById.set(id, { issuer: grant.issuer, epoch: grant.epoch })
-      publishToolChange()
+      publishToolChange({ kind: "session", sessionId: grant.sessionId })
       return { id }
     }),
     revoke: (input: { issuer: string; id: string }): Promise<void> => serialize(async () => {
@@ -254,7 +255,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       const index = document.grants.findIndex((grant) => grant.id === input.id && grant.issuer === input.issuer)
       if (index < 0 || document.grants[index]!.state === "revoked") return
       await saveGrant(index, { ...document.grants[index]!, state: "revoked" })
-      publishToolChange()
+      publishToolChange({ kind: "session", sessionId: document.grants[index]!.sessionId })
     }),
     revokeSession: (input: { issuer: string; sessionId: string }): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
@@ -267,7 +268,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
           changed = true
         }
       }
-      if (changed) publishToolChange()
+      if (changed) publishToolChange({ kind: "session", sessionId: input.sessionId })
     }),
     revokeEpoch: (input: GrantEpoch): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
@@ -276,7 +277,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       if (grant !== undefined) {
         if (grant.state === "revoked") return
         await saveGrant(document.grants.indexOf(grant), { ...grant, state: "revoked" })
-        publishToolChange()
+        publishToolChange({ kind: "session", sessionId: grant.sessionId })
         return
       }
       if (document.revokedEpochs.some((entry) => entry.issuer === input.issuer && entry.sessionId === input.sessionId && entry.epoch === input.epoch)) return
@@ -293,7 +294,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     },
     resolve,
     authorize: async (use: GrantUse): Promise<boolean> => (await resolve(use)) !== undefined,
-    subscribeToolChanges: (listener: () => void): (() => void) => {
+    subscribeToolChanges: (listener: (change: GrantChange) => void): (() => void) => {
       toolChangeListeners.add(listener)
       return () => { toolChangeListeners.delete(listener) }
     },
