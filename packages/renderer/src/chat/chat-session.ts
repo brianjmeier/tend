@@ -1061,7 +1061,11 @@ export const createChatController = (
   let deliveries: Promise<void> | null = null
   const deliverInTurn = (message: OutgoingMessage): Promise<void> => {
     const turn = deliveries === null ? deliver(message) : deliveries.then(() => deliver(message))
-    const settled = turn.catch(() => {})
+    const released = Promise.withResolvers<void>()
+    const release = { isOver: () => isSettled(message), wake: () => { sleepers.delete(release); released.resolve() } }
+    sleepers.add(release)
+    void turn.catch(() => {}).then(release.wake)
+    const settled = released.promise
     deliveries = settled
     void settled.then(() => { if (deliveries === settled) deliveries = null })
     return turn

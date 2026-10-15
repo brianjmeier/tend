@@ -721,6 +721,26 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a later send goes as soon as the transcript shows the earlier one, without waiting on the earlier send's answer", async () => {
+    const answer = Promise.withResolvers<void>()
+    const w = world({ prompt: async input => { if (input.message === "first") await answer.promise } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    const first = w.controller.prompt("first", null)
+    await loopTurn()
+    w.progress(2, { kind: "item", item: user("first") })
+    w.flush()
+    const second = w.controller.prompt("second", null)
+    await loopTurn()
+    w.flush()
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "second"])
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["first", undefined], ["second", "accepted"]])
+    answer.resolve()
+    await w.until(Promise.all([first, second]))
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "second"])
+    w.controller.stop()
+  })
+
   test("the program's reply stays after the words it answers even before his words are echoed", async () => {
     const w = world()
     w.emit(snapshotAt(1, [user("earlier"), say("earlier reply")]))
