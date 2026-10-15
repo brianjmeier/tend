@@ -210,14 +210,3 @@ export const createCommentOutbox = (io: {
     },
   }
 }
-
-const outboxes = new WeakMap<TendBoardCommentsClient, CommentOutbox>()
-
-export const commentOutboxOf = (port: TendBoardCommentsClient): CommentOutbox => {
-  const standing = outboxes.get(port)
-  if (standing !== undefined) return standing
-  let keys = 0
-  const outbox = createCommentOutbox({ port, mintKey: () => `outgoing-${++keys}` })
-  outboxes.set(port, outbox)
-  return outbox
-}

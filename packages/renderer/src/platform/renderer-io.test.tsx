@@ -7,6 +7,8 @@ import { createRendererRoot } from "./renderer-io"
 import { useTimers } from "../../../kit/src/clock"
 import { useNow } from "../shell/clock"
 import { useMintId } from "./ids"
+import { useCommentOutbox } from "../boards/comment-outboxes"
+import { createFakeTendClient } from "../../../protocol/src/client"
 
 afterEach(cleanup)
 
@@ -20,6 +22,10 @@ test("ages refuse to read without their root provider", () => {
 
 test("ids refuse to mint without their root provider", () => {
   expect(() => renderHook(useMintId)).toThrow("IdsContext.Provider")
+})
+
+test("comment outboxes refuse to hold work without their root provider", () => {
+  expect(() => renderHook(() => useCommentOutbox(createFakeTendClient({ status: "ready" } as never).boardComments))).toThrow("CommentOutboxesContext.Provider")
 })
 
 test("a renderer root retains its ids and advances its ages and timers on the supplied clock", async () => {

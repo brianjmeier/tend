@@ -3,6 +3,7 @@ import { createRoot, type Container, type Root } from "react-dom/client"
 import { TimersContext, hostTimers, type KitTimers } from "../../../kit/src/clock"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { IdsContext, mintId } from "./ids"
+import { CommentOutboxesProvider } from "../boards/comment-outboxes"
 
 export type RendererIO = {
   readonly timers: KitTimers
@@ -14,7 +15,9 @@ export function RendererIOProvider({ io, children }: { readonly io: RendererIO; 
   return (
     <TimersContext.Provider value={io.timers}>
       <ClockContext.Provider value={io.clock}>
-        <IdsContext.Provider value={io.mintId}>{children}</IdsContext.Provider>
+        <IdsContext.Provider value={io.mintId}>
+          <CommentOutboxesProvider>{children}</CommentOutboxesProvider>
+        </IdsContext.Provider>
       </ClockContext.Provider>
     </TimersContext.Provider>
   )

@@ -6,7 +6,7 @@ import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutline
 import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
-import { commentOutboxOf } from "./comment-outbox"
+import { useCommentOutbox } from "./comment-outboxes"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
@@ -1841,7 +1841,7 @@ export function BoardCanvas({
   const [recipientChoice, setRecipientChoice] = useState<string>()
   const [commentList, setCommentList] = useState(false)
   const now = useNow()
-  const outbox = commentOutboxOf(client.boardComments)
+  const outbox = useCommentOutbox(client.boardComments)
   const [, setOutboxTick] = useState(0)
   useEffect(() => outbox.subscribe({
     changed: () => setOutboxTick((tick) => tick + 1),
