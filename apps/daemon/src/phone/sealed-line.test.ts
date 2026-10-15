@@ -856,7 +856,7 @@ describe("the door's admission", () => {
     await Promise.all(flying)
   })
 
-  test("a frame past the door's staged bytes is refused before any answer runs", async () => {
+  test("a frame past the door's staged bytes is refused busy before any answer runs, and the line stays up", async () => {
     const key = await mintSealKey(subtle)
     const pair = sealedSocketPair()
     let answered = 0
@@ -870,10 +870,56 @@ describe("the door's admission", () => {
       },
     })
     const line = await phoneAt(pair, key)
-    const flying = line.fetch("/v1/echo", { method: "POST", body: "x".repeat(400) }).catch(() => undefined)
+    const refused = await line.fetch("/v1/echo", { method: "POST", body: "x".repeat(400) })
+    expect(refused.status).toBe(GATEWAY_BUSY_STATUS)
+    expect(await refused.json()).toEqual(JSON.parse(gatewayBusyBody()))
+    expect(answered).toBe(0)
+    expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("a second frame past the door's staged bytes while the first is still held closes the line", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = sealedSocketPair()
+    const gate = Promise.withResolvers<void>()
+    let holding = false
+    const bound = subtle as unknown as Record<string, (...args: unknown[]) => unknown>
+    const slowSubtle = Object.assign(
+      Object.fromEntries(
+        ["deriveBits", "digest", "exportKey", "generateKey", "importKey", "encrypt"].map((name) => [
+          name,
+          (...args: unknown[]) => bound[name]!.apply(subtle, args),
+        ]),
+      ),
+      {
+        decrypt: async (...args: Parameters<SubtleCrypto["decrypt"]>) => {
+          if (holding) await gate.promise
+          return subtle.decrypt(...args)
+        },
+      },
+    ) as unknown as SubtleCrypto
+    let answered = 0
+    admittedDoor({
+      pair,
+      key,
+      subtle: slowSubtle,
+      limits: { ...SEALED_DOOR_LIMITS, stagedBytes: 256 },
+      answer: async (request) => {
+        answered += 1
+        return answerLikeTheArm(request)
+      },
+    })
+    const line = await phoneAt(pair, key)
+    holding = true
+    const flying = [
+      line.fetch("/v1/echo", { method: "POST", body: "x".repeat(400) }).catch(() => undefined),
+      line.fetch("/v1/echo", { method: "POST", body: "y".repeat(400) }).catch(() => undefined),
+    ]
     expect((await line.closed).code).toBe(SEAL_OVERLOADED_CODE)
     expect(answered).toBe(0)
-    await flying
+    holding = false
+    gate.resolve()
+    await Promise.all(flying)
   })
 
   test("a frame past the door's frame bound never reaches an answer", async () => {

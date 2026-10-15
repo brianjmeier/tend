@@ -85,7 +85,8 @@ export const openSealedDoor = (options: {
     report,
   })
   let seal: Seal | undefined
-  let receiving!: Queue.Queue<Uint8Array>
+  type Staged = { readonly bytes: Uint8Array; readonly overBudget: boolean }
+  let receiving!: Queue.Queue<Staged>
   let sending!: Queue.Queue<Uint8Array>
 
   const describe = (error: unknown) => error instanceof Error ? error.message : String(error)
@@ -101,6 +102,7 @@ export const openSealedDoor = (options: {
 
   let owed = 0
   let staged = 0
+  let overBudget = 0
   let preseal = 0
   const opening = options.timers.setTimeout(() => {
     if (seal === undefined) finish(SEAL_SILENT_CODE, "the pipe did not seal in time")
@@ -172,7 +174,7 @@ export const openSealedDoor = (options: {
     out.control({ t: "end", id })
   }
 
-  const hear = (control: RelayControl) => {
+  const hear = (control: RelayControl, isOverBudget: boolean) => {
     switch (control.t) {
       case "req": {
         if (
@@ -185,7 +187,7 @@ export const openSealedDoor = (options: {
           finish(SEAL_BROKEN_CODE, "a request that is not one")
           return
         }
-        if (answerer.inFlight >= limits.requestsInFlight) {
+        if (isOverBudget || answerer.inFlight >= limits.requestsInFlight) {
           refuseBusy(control.id)
           return
         }
@@ -212,7 +214,7 @@ export const openSealedDoor = (options: {
     }
   }
 
-  const open = async (bytes: Uint8Array) => {
+  const open = async (bytes: Uint8Array, isOverBudget: boolean) => {
     if (gone || !scope.accepting) return
     if (seal === undefined) {
       const outcome = await homeSeal(subtle, options.key, bytes, limits.frameBytes)
@@ -242,18 +244,20 @@ export const openSealedDoor = (options: {
         finish(SEAL_BROKEN_CODE, "a control that is not one")
         return
       }
-      hear(control)
+      hear(control, isOverBudget)
     }
   }
 
   scope.runFork(Effect.gen(function*() {
-    receiving = yield* Queue.bounded<Uint8Array>(limits.stagedFrames)
-    yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(bytes => Effect.promise(async () => {
-      staged -= bytes.byteLength
-      try { await open(bytes) }
+    receiving = yield* Queue.bounded<Staged>(limits.stagedFrames)
+    yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(({ bytes, overBudget: isOverBudget }) => Effect.promise(async () => {
+      if (!isOverBudget) staged -= bytes.byteLength
+      try { await open(bytes, isOverBudget) }
       catch (error) {
         report(`[tend seal] a frame failed: ${error instanceof Error ? error.message : String(error)}`)
         finish(SEAL_BROKEN_CODE, "the seal is broken")
+      } finally {
+        if (isOverBudget) overBudget -= 1
       }
     }).pipe(Effect.uninterruptible)))).pipe(Effect.ensuring(Queue.shutdown(receiving)))
   }))
@@ -270,12 +274,14 @@ export const openSealedDoor = (options: {
         finish(SEAL_OVERLOADED_CODE, "the door takes one frame before the seal opens")
         return
       }
-      if (staged + bytes.byteLength > limits.stagedBytes || !Queue.unsafeOffer(receiving, bytes)) {
+      const isOverBudget = staged + bytes.byteLength > limits.stagedBytes
+      if ((isOverBudget && overBudget > 0) || !Queue.unsafeOffer(receiving, { bytes, overBudget: isOverBudget })) {
         finish(SEAL_OVERLOADED_CODE, "the door is holding all the frames it will")
         return
       }
       if (seal === undefined) preseal += 1
-      staged += bytes.byteLength
+      if (isOverBudget) overBudget += 1
+      else staged += bytes.byteLength
     },
     close: () => scope.close(),
     get sealed() {
