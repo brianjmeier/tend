@@ -137,7 +137,7 @@ export type BoardFileSource = {
 
 export type BoardFileRange = { from: number; to: number }
 
-type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string }
+type ShapeBase = { id: string; link?: BoardLink; color?: BoardColor; group?: string; drawnBy?: string }
 
 type ShapeData =
   | (ShapeBase & {
@@ -702,7 +702,7 @@ const decodeFileRange = (
 }
 
 const LINE_END_KEYS = ["fromHead", "toHead", "dash", "labelBeside"] as const
-const BASE_OPTIONAL_KEYS = ["link", "color", "group", "anchor", "placement"] as const
+const BASE_OPTIONAL_KEYS = ["link", "color", "group", "drawnBy", "anchor", "placement"] as const
 
 export const mergeShapeFields = (standing: BoardShape, fields: Readonly<Record<string, unknown>>): Record<string, unknown> => {
   const merged: Record<string, unknown> = { ...standing, ...fields }
@@ -746,6 +746,9 @@ export const decodeBoardShape = (
       : {}),
     ...(Object.hasOwn(value, "group")
       ? { group: expectId(value.group, `${where}.group`, refuse) }
+      : {}),
+    ...(Object.hasOwn(value, "drawnBy")
+      ? { drawnBy: expectId(value.drawnBy, `${where}.drawnBy`, refuse) }
       : {}),
   })
   const optionalText = (): { text?: string } =>
@@ -920,7 +923,7 @@ export const decodeBoardShape = (
       return { ...page, html }
     }
     case "mermaid": {
-      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group", "anchor", "placement"], where, refuse)
+      expectKeys(value, ["id", "kind", "x", "y", "w", "h", "source"], ["link", "group", "drawnBy", "anchor", "placement"], where, refuse)
       const size = (field: "w" | "h"): number => {
         const n = expectFinite(value[field], `${where}.${field}`, refuse)
         if (n <= 0) refuse(`${where}.${field} must be above 0`)
@@ -943,7 +946,7 @@ export const decodeBoardShape = (
       expectKeys(
         value,
         ["id", "kind", "x", "y", "w", "h", "source"],
-        ["range", "revision", "color", "group", "anchor", "placement"],
+        ["range", "revision", "color", "group", "drawnBy", "anchor", "placement"],
         where,
         refuse,
       )

@@ -220,6 +220,28 @@ describe("decodeBoardShape", () => {
     expect(mergeShapeFields(held, { group: "g2" })).toEqual({ ...held, group: "g2" })
   })
 
+  test("drawnBy records who drew a shape on any kind: it round-trips, clones and rides a set; a non-string, an empty or an over-long one is refused", () => {
+    const drawn: BoardShape[] = [
+      { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, drawnBy: "workers" },
+      { id: "c", kind: "text", x: 10, y: 100, text: "notes", drawnBy: "workers" },
+      { id: "d", kind: "arrow", from: "a", to: "c", points: [{ x: 5, y: 5 }], route: "hand", drawnBy: "workers" },
+      { id: "h", kind: "line", from: "a", to: { x: 0, y: 0 }, drawnBy: "workers" },
+      { id: "e", kind: "path", points: [{ x: 1, y: 2 }], drawnBy: "workers" },
+      { id: "w", kind: "html", x: 0, y: 0, w: 10, h: 10, html: "<p>x</p>", drawnBy: "workers" },
+      { id: "m", kind: "mermaid", x: 0, y: 0, w: 10, h: 10, source: "graph TD; A-->B", drawnBy: "workers" },
+      { id: "f", kind: "file", x: 0, y: 0, w: 10, h: 10, source: { machine: "mac", root: "repo", path: "a.ts" }, drawnBy: "workers" },
+    ]
+    for (const shape of drawn) {
+      expect(decodeBoardShape(JSON.parse(JSON.stringify(shape)), "s", refuse)).toEqual(shape)
+      expect(cloneBoardShape(shape)).toEqual(shape)
+    }
+    const box = { id: "a", kind: "rect", x: 0, y: 0, w: 1, h: 1 }
+    expect(() => decodeBoardShape({ ...box, drawnBy: 7 }, "s", refuse)).toThrow(/s\.drawnBy must be a non-empty string/)
+    expect(() => decodeBoardShape({ ...box, drawnBy: "" }, "s", refuse)).toThrow(/s\.drawnBy must be a non-empty string/)
+    expect(() => decodeBoardShape({ ...box, drawnBy: "w".repeat(65) }, "s", refuse)).toThrow(/s\.drawnBy must be at most 64 characters/)
+    expect(mergeShapeFields(drawn[0]!, { x: 40 })).toEqual({ ...drawn[0]!, x: 40 })
+  })
+
   test("a rect's corners: square round-trips and clones, round is accepted, absent is rounded; another value or another kind is refused; a set back to round or to another kind drops it", () => {
     const squared: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 120, h: 40, text: "cell", corners: "square" }
     expect(decodeBoardShape(JSON.parse(JSON.stringify(squared)), "s", refuse)).toEqual(squared)

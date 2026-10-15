@@ -1289,6 +1289,20 @@ describe("the hand behind a selection", () => {
   })
 })
 
+describe("drawnBy", () => {
+  test("a station draws on a conversation's board with drawnBy; the conversation still moves, edits and removes those shapes as its own, and drawnBy rides its edits", async () => {
+    const { writer, boards, boardsOf } = await world()
+    const station = { kind: "station", stationId: "planner" } as const
+    await boards.patch({ session: "sess-plan", board: "plan", create: true, ops: [{ op: "add", shape: rect("mine") }] }, own)
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "add", shape: { ...rect("drawn", 200), drawnBy: "planner" } }] }, station)
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "set", id: "drawn", fields: { x: 400, text: "moved by hand" } }] }, own)
+    expect(boardsOf("sess-plan")?.plan.shapes[1]).toMatchObject({ id: "drawn", x: 400, text: "moved by hand", drawnBy: "planner" })
+    await boards.patch({ session: "sess-plan", board: "plan", ops: [{ op: "remove", id: "drawn" }, { op: "add", shape: { ...rect("inside", 220), drawnBy: "planner" } }] }, own)
+    expect(boardsOf("sess-plan")?.plan.shapes.map((shape) => shape.id)).toEqual(["mine", "inside"])
+    await writer.close()
+  })
+})
+
 describe("board.read", () => {
   test("reads the boards whole, one by name, or just the revision when nothing moved since", async () => {
     const { writer, boards } = await world()
