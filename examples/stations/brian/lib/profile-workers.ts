@@ -9,7 +9,6 @@ import {
 } from "./managed-workspaces";
 import {
 	createWorkerDelegation,
-	type Seen,
 	type WorkerAdmissionPolicy,
 	type WorkerDelegation,
 	type WorkerTend,
@@ -55,8 +54,8 @@ export type ProfileWorkersOptions = {
 	machine?: ProfileMachine;
 	roster?: WorkerRoster;
 	cleanup?: CleanupQueue;
-	/** Only the Workers station stands a Lead; the other profiles have none. */
-	leadOf?(sessions: Seen): string | null;
+	/** The ref a station's lead wears, or null for a station that stands none. */
+	leadRef: string | null;
 	workspacesFor?(tend: WorkerTend, namespace: string): ManagedWorkspaces;
 };
 
@@ -146,7 +145,7 @@ export const createProfileWorkers = (
 			settleHandovers: async () => settleHandovers(roster, cloneNamespace, await peersOf()),
 			namerFor: (tend) => profile.models.naming(runnerFor(tend)),
 			policy: admissionPolicyOf(profile, options.machine),
-			leadOf: options.leadOf ?? (() => null),
+			leadRef: options.leadRef,
 		}),
 	};
 };

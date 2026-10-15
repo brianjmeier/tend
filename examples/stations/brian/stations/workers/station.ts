@@ -37,7 +37,7 @@ import { answerCarried, legacyQueue, legacyRequestsRoot } from "./lib/legacy-req
 import { isStillPending, refuseUnread, settleOnce } from "./lib/request-pass";
 import { messageOf } from "./lib/errors";
 import { agentSessionOf, callerOf, handOf, originOf, type Caller } from "./lib/caller";
-import { omit, opt } from "./lib/decode";
+import { opt } from "./lib/decode";
 import { isOpenDraft } from "./lib/draft-session";
 import { quietly } from "./lib/errors";
 
@@ -80,7 +80,7 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
-import { ORGANIZING, overviewOf, PRESSES, READS, STARTS, workerSubject, workersLead } from "./lead";
+import { LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
@@ -212,7 +212,7 @@ export const createWorkersStation = (
 		machine,
 		runnerFor: (tend) => profile.execution.commands(tend as Tend<WorkerRegion, WorkerCard>, { githubRequests: { to: prsId } }),
 		...(seams.workspacesFor === undefined ? {} : { workspacesFor: seams.workspacesFor }),
-		leadOf: (sessions) => [...sessions.values()].find((session) => lead.isLead(session))?.id ?? null,
+		leadRef: LEAD_REF,
 	});
 	const prsSettings = prsSettingsOf(environment, profile.identity.login, profile.repositories.catalog, profile.models.guided);
 	const babysitting = babysittingOf(prsSettings, { me: id, prs: profile.state.stationId("prs") }, profile.repositories.catalog, cloneNamespace, environment, profile.execution.commands);
@@ -487,7 +487,7 @@ export const createWorkersStation = (
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
-	const lead = workersLead(id);
+	const lead = workersLead(id, workerController.leadRelays);
 	const leadRepository = profile.repositories.default;
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
@@ -527,11 +527,6 @@ export const createWorkersStation = (
 	const isPersonal = (name: string): boolean => (READS as readonly string[]).includes(name) || (STARTS as readonly string[]).includes(name) || (ORGANIZING as readonly string[]).includes(name);
 	type Section = ActionSection<WorkerRegion, WorkerCard>;
 	type Run = (tend: Handle, input: Input, ctx: ActionProps) => unknown;
-	const noteLeadRelay = async (workerId: string): Promise<void> => {
-		const entry = (await roster.entries()).find((candidate) => candidate.slot === workerId || candidate.sessionId === workerId);
-		if (entry === undefined) return;
-		await roster.patch(entry.slot, (current) => ({ ...omit(current, "leadCarriedAt"), leadRelayAt: stamp() }));
-	};
 	const leading = (sections: Record<string, Section>): Record<string, Section> => Object.fromEntries(Object.entries(sections).map(([name, section]) => {
 		const run = section.run as Run;
 		if (isPress(name)) {
@@ -540,7 +535,7 @@ export const createWorkersStation = (
 			if (name !== "messageWorker") return [name, { ...section, run: pressed } as Section];
 			return [name, { ...section, run: async (tend: Handle, input: Input, ctx: ActionProps) => {
 				const answered = await pressed(tend, input, ctx);
-				if (lead.leadOf(ctx.caller, ctx.sessions) !== null) await noteLeadRelay(String(input.workerId ?? ""));
+				if (lead.leadOf(ctx.caller, ctx.sessions) !== null) await workerController.leadRelays.note(String(input.workerId ?? ""));
 				return answered;
 			} } as Section];
 		}

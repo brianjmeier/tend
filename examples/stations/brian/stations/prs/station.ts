@@ -25,7 +25,7 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
-import { overviewOf, prsLead, prSubject } from "./lead";
+import { LEAD_REF, overviewOf, prsLead, prSubject } from "./lead";
 import { pageInput, readSession, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
@@ -86,7 +86,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
-	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
+	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", leadRef: LEAD_REF, environment, now, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
@@ -148,7 +148,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
 		...pageInput,
 	} as const;
-	const lead = prsLead(stationId);
+	const lead = prsLead(stationId, delegation.leadRelays);
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
 		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);

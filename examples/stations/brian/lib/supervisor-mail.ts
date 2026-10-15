@@ -36,18 +36,6 @@ type CompletionMail = RestScan & {
 	recovery: boolean;
 };
 
-export type LeadCarry = {
-	slot: string;
-	sessionId: string;
-	goal: string;
-	title: string;
-	lead: string;
-	relayAt: string;
-	finalMessage: string | null;
-};
-
-export type LeadCarryMail = LeadCarry & { leadCarriedAt: string };
-
 const supervisedLane = (
 	entry: RosterEntry,
 	sessions: Seen,
@@ -150,12 +138,10 @@ export const createSupervisorMail = ({
 	roster,
 	now,
 	monitors,
-	leadOf,
 }: {
 	roster: WorkerRoster;
 	now: () => string;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
-	leadOf: (sessions: Seen) => string | null;
 }) => {
 	const unstartedSince = new Map<string, number>();
 
@@ -319,43 +305,6 @@ export const createSupervisorMail = ({
 		}
 	};
 
-	const lastMessageOf = async (tend: WorkerTend, sessionId: string): Promise<string | null> => {
-		try {
-			return finalMessageOf(await tend.sessions.transcript({ id: sessionId }));
-		} catch {
-			return null;
-		}
-	};
-
-	const scanLeadCarries = async (
-		tend: WorkerTend,
-		sessions: Seen,
-		entries: readonly RosterEntry[],
-	): Promise<LeadCarry[]> => {
-		const lead = leadOf(sessions);
-		if (lead === null) return [];
-		const owed = entries.filter(
-			(entry): entry is RosterEntry & { sessionId: string; leadRelayAt: string } =>
-				entry.sessionId !== undefined &&
-				entry.leadRelayAt !== undefined &&
-				entry.leadCarriedAt === undefined &&
-				stopOf(entry, sessions) === "rested",
-		);
-		const carries: LeadCarry[] = [];
-		for (const entry of owed) {
-			carries.push({
-				slot: entry.slot,
-				sessionId: entry.sessionId,
-				goal: entry.goal,
-				title: laneTitleOf(entry, sessions),
-				lead,
-				relayAt: entry.leadRelayAt,
-				finalMessage: await lastMessageOf(tend, entry.sessionId),
-			});
-		}
-		return carries;
-	};
-
 	const claimRests = (
 		ctx: WorkerStation,
 		sessions: Seen,
@@ -404,29 +353,6 @@ export const createSupervisorMail = ({
 				return entry;
 			});
 			return { entries, result: mails };
-		});
-	};
-
-	const isTheCarry = (entry: RosterEntry, carry: LeadCarry, stop: Stop | undefined): boolean =>
-		stop === "rested" && entry.leadRelayAt === carry.relayAt && entry.leadCarriedAt === undefined;
-
-	const claimLeadCarries = (
-		ctx: WorkerStation,
-		sessions: Seen,
-		carries: readonly LeadCarry[],
-	): Promise<LeadCarryMail[]> => {
-		const carriesBySlot = new Map(carries.map((carry) => [carry.slot, carry]));
-		return roster.mutate((current) => {
-			const repaired = reconciledEntries(current, ctx.sessions);
-			const claimed: LeadCarryMail[] = [];
-			const entries = repaired.map((entry): RosterEntry => {
-				const carry = carriesBySlot.get(entry.slot);
-				if (carry === undefined || !isTheCarry(entry, carry, stopOf(entry, sessions))) return entry;
-				const leadCarriedAt = now();
-				claimed.push({ ...carry, leadCarriedAt });
-				return { ...entry, leadCarriedAt };
-			});
-			return { entries, result: claimed };
 		});
 	};
 
@@ -516,47 +442,5 @@ export const createSupervisorMail = ({
 	};
 
 
-	const leadCarryMailBody = (carry: LeadCarry): string => {
-		const lane = `Worker lane "${carry.title}" (${carry.slot}; session ${carry.sessionId})`;
-		if (carry.finalMessage === null) return `${lane} rested after your relay, with no last message to read. Relay claim ${carry.relayAt}.`;
-		return `${lane} rested after your relay. Its last message:\n\n${carry.finalMessage}\n\nRelay claim ${carry.relayAt}.`;
-	};
-
-	const withLeadCarryRolledBack = async (carry: LeadCarryMail, message: string): Promise<string> => {
-		try {
-			await roster.patch(carry.slot, (entry) =>
-				entry.leadCarriedAt === carry.leadCarriedAt ? omit(entry, "leadCarriedAt") : entry,
-			);
-			return message;
-		} catch (rollbackError) {
-			return `${message}; claim rollback failed: ${messageOf(rollbackError)}`;
-		}
-	};
-
-	const mailOneLeadCarry = async (
-		tend: WorkerTend,
-		carry: LeadCarryMail,
-	): Promise<MailFailure | undefined> => {
-		try {
-			await tend.sessions.send({ id: carry.lead, body: leadCarryMailBody(carry), delivery: "queue", tags: ["lead-carry"] });
-			return undefined;
-		} catch (error) {
-			return { slot: carry.slot, message: await withLeadCarryRolledBack(carry, messageOf(error)) };
-		}
-	};
-
-	const mailLeadCarries = async (
-		tend: WorkerTend,
-		carried: readonly LeadCarryMail[],
-	): Promise<MailFailure[]> => {
-		const failures: MailFailure[] = [];
-		for (const carry of carried) {
-			const failure = await mailOneLeadCarry(tend, carry);
-			if (failure !== undefined) failures.push(failure);
-		}
-		return failures;
-	};
-
-
-	return { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries };
+	return { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions };
 };

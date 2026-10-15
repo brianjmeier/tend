@@ -46,7 +46,7 @@ const subjectsOf = (records: readonly LedgerRecord[]): Record<string, string> =>
 
 export const createRetrospectiveStation = (profile: WorkflowProfile, settings: Settings, seams: RetrospectiveSeams) => {
   const stationId = profile.state.stationId("retrospective")
-  const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", environment: seams.environment, now: seams.now, ...seams.workers })
+  const { delegation } = createProfileWorkers(profile, { namespace: "retrospective", leadRef: null, environment: seams.environment, now: seams.now, ...seams.workers })
   const { now, environment } = seams
   const isWorking = (ctx: StationProps, id: string): boolean => ctx.sessions.some((session) => session.id === id && laneWorking(session))
   const glancesOf = (ctx: StationProps, spawned: readonly string[]): SessionGlance[] => [

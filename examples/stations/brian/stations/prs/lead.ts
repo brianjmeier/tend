@@ -1,4 +1,4 @@
-import { createLead, leadSkillOf, type Subject } from "./lib/lead";
+import { createLead, type LeadRelays, type LeadSkill, type Subject } from "./lib/lead";
 import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
@@ -16,10 +16,7 @@ export const LEAD_ACTIONS = [
 	"fixing", "reviewing",
 ] as const;
 
-export const leadSkill = (station: string) => leadSkillOf({
-	ref: LEAD_REF,
-	station,
-	name: LEAD_NAME,
+export const leadSkill = (station: string): LeadSkill => ({
 	who: "his pull requests, on the review side and the fix side. Each PR has its own worker sessions (a fixer, a reviewer) that file reports and draw on their `pr` board; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
 		`\`actions.${station}.overview\`: every PR as the page shows it — its attention tier, ticket and project, headline, the press it waits on, a held reason, draft, and the workers on it.`,
@@ -42,7 +39,7 @@ export const leadSkill = (station: string) => leadSkillOf({
 	],
 });
 
-export const prsLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station) });
+export const prsLead = (station: string, relays: LeadRelays) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), relays });
 
 export const prSubject = (pr: { number: number; isAdr: boolean; callsigns: readonly string[] }): Subject => ({
 	label: `#${pr.number}`,

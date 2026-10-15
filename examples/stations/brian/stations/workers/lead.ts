@@ -1,4 +1,4 @@
-import { createLead, leadSkillOf, type Subject } from "./lib/lead";
+import { createLead, type LeadRelays, type LeadSkill, type Subject } from "./lib/lead";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
 export const LEAD_NAME = "Lead Worker";
@@ -56,10 +56,7 @@ export const overviewOf = (rows: readonly WorkerRow[], callsignOf: (sessionId: s
 		children: overviewOf(row.children, callsignOf, isLead),
 	}));
 
-export const leadSkill = (station: string) => leadSkillOf({
-	ref: LEAD_REF,
-	station,
-	name: LEAD_NAME,
+export const leadSkill = (station: string): LeadSkill => ({
 	who: "his Workers — every agent session on the Workers page, what each is doing, what it waits on, and what it needs from him; you do not do their work, you see it all, help him decide, and press for him",
 	reads: [
 		`\`actions.${station}.overview\`: every Worker as the page shows it — callsign, attention tier, its word and last line, an open question, a done banner, branch, ticket and project — with the Workers it delegated inside it.`,
@@ -81,4 +78,4 @@ export const leadSkill = (station: string) => leadSkillOf({
 	],
 });
 
-export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station) });
+export const workersLead = (station: string, relays: LeadRelays) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), relays });

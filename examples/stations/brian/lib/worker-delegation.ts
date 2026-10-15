@@ -5,6 +5,7 @@ import { messageOf, quietly } from "./errors";
 import { createLaneNaming } from "./lane-naming";
 import type { ManagedRepository, ManagedWorkspaces } from "./managed-workspaces";
 import { createModelCatalog } from "./model-catalog";
+import { createLeadTalkBack } from "./lead-talk-back";
 import { createSupervisorMail, type MailFailure, type WaitingMonitor } from "./supervisor-mail";
 import { createWorkerLaunches, ISOLATED_NAMESPACE, SHARED_NAMESPACE } from "./worker-launch";
 import { workerCapabilityProfile, workerRequestCapabilityProfile, type WorkerActionStationIds } from "./worker-capabilities";
@@ -55,7 +56,7 @@ export const createWorkerDelegation = ({
 	ownerStationId = "workers",
 	workersStationId = "workers",
 	actionStationIds,
-	leadOf = () => null,
+	leadRef,
 }: {
 	roster: WorkerRoster;
 	cleanup: CleanupQueue;
@@ -72,7 +73,7 @@ export const createWorkerDelegation = ({
 	thinkingLevel?: string;
 	policy: WorkerAdmissionPolicy;
 	monitors: () => Promise<readonly WaitingMonitor[]>;
-	leadOf?: (sessions: Seen) => string | null;
+	leadRef: string | null;
 }) => {
 	const admission = admissionOf(policy);
 	const lifecycle = createWorkerLifecycle<WorkerTend>({
@@ -83,7 +84,8 @@ export const createWorkerDelegation = ({
 		workspacesAt,
 		now,
 	});
-	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions, scanLeadCarries, claimLeadCarries, mailLeadCarries } = createSupervisorMail({ roster, now, monitors, leadOf });
+	const { mailLaunchFailures, mailLeavingFailures, scanRests, claimRests, mailCompletions } = createSupervisorMail({ roster, now, monitors });
+	const talkBack = createLeadTalkBack({ roster, now, leadRef });
 	const { nameOneLane } = createLaneNaming({ roster, now, namerFor });
 	const catalog = createModelCatalog(admission);
 	const launches = createWorkerLaunches({
@@ -150,9 +152,7 @@ export const createWorkerDelegation = ({
 		const scans = await scanRests(tend, sessions, repairedAtStart);
 		const claimed = await claimRests(ctx, sessions, scans);
 		const notificationFailures = await mailCompletions(tend, sessions, claimed);
-		const leadCarries = await scanLeadCarries(tend, sessions, repairedAtStart);
-		const carriedLeads = await claimLeadCarries(ctx, sessions, leadCarries);
-		const leadCarryFailures = await mailLeadCarries(tend, carriedLeads);
+		const leadCarryFailures = await talkBack.pass(tend, ctx, sessions, repairedAtStart);
 		const entries = await roster.entries();
 		const cleanupFailures = await lifecycle.reconcileCleanup(tend, ctx.sessions, entries);
 		const projection = projectWorkers(await roster.entries(), ctx.sessions, cleanupFailures);
@@ -228,6 +228,7 @@ export const createWorkerDelegation = ({
 		wait: recovery.wait,
 		retry: recovery.retry,
 		reconcile,
+		leadRelays: { note: talkBack.note },
 		settle,
 		capabilitiesFor,
 		archive: retirement.archive,

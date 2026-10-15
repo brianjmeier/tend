@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { handOn, viaOf } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, leadSkill, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
+
+const NO_RELAYS = { note: async () => {} };
 
 const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word], LEAD_NAME);
 
@@ -15,7 +17,7 @@ const row = (over: Partial<WorkerRow>): WorkerRow => ({
 
 describe("the Lead Worker", () => {
 	test("wears its own ref and holds the Workers presses, its reads, and the organizing actions", () => {
-		const lead = workersLead("workers");
+		const lead = workersLead("workers", NO_RELAYS);
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
 		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "messageWorker", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
@@ -25,19 +27,19 @@ describe("the Lead Worker", () => {
 	});
 
 	test("its skill names every read, press and organizing action", () => {
-		for (const action of LEAD_ACTIONS) expect(leadSkill("workers")).toContain(`actions.workers.${action}`);
-		expect(leadSkill("workers")).toContain("actions.backlog.collaborate");
+		for (const action of LEAD_ACTIONS) expect(workersLead("workers", NO_RELAYS).skill).toContain(`actions.workers.${action}`);
+		expect(workersLead("workers", NO_RELAYS).skill).toContain("actions.backlog.collaborate");
 	});
 
 	test("its words to a Worker tell the Lead how the Worker's program took them", () => {
-		const skill = leadSkill("workers");
+		const skill = workersLead("workers", NO_RELAYS).skill;
 		expect(skill).toContain("coordination message");
 		expect(skill).toContain("resting Worker is revived");
 		expect(skill).not.toContain("`handled`");
 	});
 
 	test("its skill archives a parent once, with the list form and the tree reach", () => {
-		const skill = leadSkill("workers");
+		const skill = workersLead("workers", NO_RELAYS).skill;
 		expect(skill).toContain('{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}');
 		expect(skill).toContain("frontline Workers included");
 		expect(skill).not.toContain('{by: "sessionId", id}');

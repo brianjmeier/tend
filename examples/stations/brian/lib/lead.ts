@@ -1,4 +1,4 @@
-import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
+import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, SessionSendAnswer, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
 
@@ -8,11 +8,30 @@ export type Hand = { kind: HandKind; said: (text: string) => string };
 
 export type Subject = { label: string; names: readonly string[]; reserved: string | null };
 
-export type LeadSpec = { station: string; name: string; ref: string; actions: readonly string[]; skill: string; extraActions?: readonly string[] };
+/** What a station's lead is told about the station: who it watches, what it
+ *  reads, what it presses, and the station's own rules. */
+export type LeadSkill = { who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
+
+/** Where the lead's relays are recorded, so a Worker it spoke to talks back
+ *  when it rests. */
+export type LeadRelays = { note(workerId: string): Promise<void> };
+
+/** A lead is the same code on every station: this is all a station gives it. */
+export type LeadConfig = {
+	station: string;
+	name: string;
+	ref: string;
+	actions: readonly string[];
+	extraActions: readonly string[];
+	skill: LeadSkill;
+	relays: LeadRelays;
+};
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
 
 type Reader = { transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }> };
+
+type Sender = { send(input: { id: string; body: string; delivery: "queue" }): Promise<SessionSendAnswer> };
 
 const MAIL = "[tend mail]";
 
@@ -75,7 +94,8 @@ const fingerprintOf = (text: string): string => {
 
 type LeadTend = Pick<Tend, "sessions" | "grants">;
 
-export const createLead = (spec: LeadSpec) => {
+export const createLead = (spec: LeadConfig) => {
+	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
@@ -84,7 +104,7 @@ export const createLead = (spec: LeadSpec) => {
 		const { items } = await sessions.transcript({ id: lead });
 		return handOn(subject, wordsOf(items), spec.name);
 	};
-	const operations = [...spec.actions.map((action) => `actions.${spec.station}.${action}`), ...(spec.extraActions ?? [])];
+	const operations = [...spec.actions.map((action) => `actions.${spec.station}.${action}`), ...spec.extraActions];
 	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
 	const userGrant = (sessionId: string) => ({ sessionId, for: "user" as const, resources: ["@action"], operations: [...operations], epoch });
 	const authorized = new Set<string>();
@@ -94,11 +114,32 @@ export const createLead = (spec: LeadSpec) => {
 		authorized.add(sessionId);
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
-		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: spec.skill } } });
+		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+	const deliver = async (sessions: Sender, workerId: string, text: string): Promise<SessionSendAnswer> => {
+		if (text.trim() === "") throw new Error("Words to a Worker need words.");
+		const answer = await sessions.send({ id: workerId, body: text, delivery: "queue" });
+		await spec.relays.note(workerId);
+		return answer;
+	};
 	return {
 		spec,
+		skill,
 		isLead,
 		leadOf,
+		/** The lead's words to a Worker, already past its station's fence: mail
+		 *  in its own name, recorded so the Worker talks back when it rests. */
+		deliver,
+		/** Words to a Worker. From the lead they need Brian's word on the
+		 *  Worker and go as mail in the lead's own name, recorded for talk-back;
+		 *  anyone else's go as their own mail. The answer says how the Worker's
+		 *  program took them. */
+		message: async (tend: { sessions: Reader & Sender }, ctx: Called, subject: Subject, workerId: string, text: string): Promise<SessionSendAnswer> => {
+			const lead = leadOf(ctx.caller, ctx.sessions);
+			if (lead === null) return tend.sessions.send({ id: workerId, body: text, delivery: "queue" });
+			await handOfLead(tend.sessions, lead, ctx.checked, subject);
+			if (subject.reserved !== null) throw new Error(subject.reserved);
+			return deliver(tend.sessions, workerId, text);
+		},
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],

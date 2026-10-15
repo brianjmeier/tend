@@ -59,7 +59,7 @@ const cardWorld = async () => {
 	const kit = conversationTestKit();
 	const requests = requestTestKit({ stations: ["workers", "pantry", "prs"], now: () => new Date(clock.now()).toISOString() });
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
-	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", environment, now: clock.now });
+	const { delegation, roster } = createProfileWorkers(profile, { namespace: "prs", leadRef: null, environment, now: clock.now });
 	const checkout = join(scratch, "checkout");
 	await mkdir(checkout);
 	await writeFile(join(checkout, ".env"), "OTHER=1\n");
@@ -102,7 +102,7 @@ test("cloneFor prepares at the given branch and at the repository's default with
 	const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io);
 	const prepared: unknown[] = [];
 	const workspaces = { prepare: async (input: unknown) => { prepared.push(input); return { checkout: "/clones/prepared" }; } };
-	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now: Date.now, workspacesFor: () => workspaces as never });
+	const { cloneFor } = createProfileWorkers(profile, { namespace: "prs", leadRef: null, environment, now: Date.now, workspacesFor: () => workspaces as never });
 	expect(await cloneFor({} as never, "slot-1", "monorepo", "feat/x")).toBe("/clones/prepared");
 	await cloneFor({} as never, "slot-1", "monorepo");
 	expect(prepared).toEqual([
