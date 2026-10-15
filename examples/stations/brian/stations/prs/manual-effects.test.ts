@@ -24,7 +24,7 @@ test("a fresh PR manual effect after a completed Review press owes no manual rev
   const core = makeLaneStore<PullRequest, PullRequest, Review, LaneName, SwitchName, number, never, LaneIo<never>, HeldFor>({
     io, lanes: [], switches: [], state: { name: "prs", version: 5, keyOf: Number },
     ledger: { station: "prs", subjectOf: p => ({ id: String(p.gh.number), url: p.gh.url, title: p.gh.title }) },
-    source: { read: unused, build: absent, keyOf: p => p.gh.number, stampOf: p => p.gh.head, ghost: absent, fingerprint: () => "", label: String },
+    source: { read: unused, build: absent, keyOf: p => p.gh.number, stampOf: p => p.gh.head, ghost: absent, fingerprint: () => "", progressOf: () => "", label: String },
     settle: unused,
     accounting: { kind: "obligations", assignment: (p, lane, ledger) => assignmentOf(p, lane, DEV, ledger, []), reportIdentity: () => ({ kind: "missing" }), outcome: () => ({ kind: "none" }) },
   }, { subjects: [pr], memories: new Map([[pr.gh.number, memory]]) })

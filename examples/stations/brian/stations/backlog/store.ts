@@ -79,6 +79,7 @@ export const makeStore = (outer: Io) => {
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),
     fingerprint: fingerprintOf,
+    progressOf: (subject) => fingerprintOf([subject]),
     label: (id) => id,
   }
 

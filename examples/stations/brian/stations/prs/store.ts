@@ -57,6 +57,12 @@ const owedKey = (gh: GitHubFacts) => JSON.stringify([
   gh.reviewAsks.map((ask) => ask.id), gh.heldReplyAsks.map((ask) => ask.id),
   gh.dequeued?.id ?? null, gh.isDraft, gh.baseRef, gh.promoteFrom, gh.promoteOccurrence,
 ])
+const progressOf = ({ gh }: PullRequest) => JSON.stringify([
+  gh.head, owedKey(gh),
+  gh.authoredComments.map((comment) => comment.id),
+  gh.authoredReviews.map((review) => [review.id, review.head, review.state]),
+  gh.isQueued, gh.isAutoMergeOn,
+])
 export const fingerprintOf = (prs: PullRequest[]) => prs.map((pr) => `${pr.gh.number}@${pr.gh.head}:${owedKey(pr.gh)}`).join(" ")
 
 const reviewOnGitHub = (facts: GitHubFacts, review: Review, effectId: string): boolean => facts.authoredReviews.some((posted) =>
@@ -447,6 +453,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     stampOf: (pr) => pr.gh.head,
     ghost: (number, before, memory) => ({ gh: mergedFactsOf(before?.gh, number), memory, parent: null, providerWallUntil: wallUntil, flakeFiling: null }),
     fingerprint: fingerprintOf,
+    progressOf,
     label: (number) => `#${number}`,
     order: stackOrder,
   }

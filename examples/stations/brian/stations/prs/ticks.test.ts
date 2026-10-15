@@ -215,6 +215,21 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · its turn ended with nothing changed" });
 	});
 
+	test.each<[string, Partial<WorldPull>]>([
+		["a comment of his own on the PR", { comments: [{ id: "c-mine", at: Date.parse(NOW) - 60_000, by: ME, words: "Pushed the guard; CI is rerunning." }] }],
+		["a review of his own", { recordedReviews: [{ id: "r-mine", head: headOf(3260), by: ME, state: "COMMENTED", body: "Self-check done." }] }],
+		["the PR put in the merge queue", { isQueued: true }],
+		["auto merge turned on", { isAutoMergeOn: true }],
+	])("a quiet turn end whose only progress is %s is no strike", async (_what, moved) => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		tend.github(3260, moved);
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+	});
+
 	test("his own stop from the chat is no failure: the worker he interrupted is never counted for it, however often", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);

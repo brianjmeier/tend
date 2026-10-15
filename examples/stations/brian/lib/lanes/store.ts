@@ -23,6 +23,7 @@ export type Source<F, S extends Remembered<D, L, C>, D, L extends string, K exte
   stampOf: (subject: S) => Stamp
   ghost: (key: K, before: S | undefined, memory: Memory<D, L, C>) => S
   fingerprint: (subjects: S[]) => string
+  progressOf: (subject: S) => string
   label: (key: K) => string
   order?: (subjects: S[]) => S[]
 }
@@ -191,7 +192,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     await commit((current) => {
       const previous = memoryIn(current, key)
       const subject = subjectIn(current, key)
-      const baselined = outcome.kind === "started" && subject !== undefined ? { ...outcome, session: wokenAt(outcome.session, source.fingerprint([subject])) } : outcome
+      const baselined = outcome.kind === "started" && subject !== undefined ? { ...outcome, session: wokenAt(outcome.session, source.progressOf(subject)) } : outcome
       let memory = andThen(remember(previous, baselined, lane))
       let engine = current.engine
       const previousHeld = previous.heldBindings[lane]
@@ -509,7 +510,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const kept = memory.sessions[lane]
     if ((kept !== undefined && kept.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
     const ended = { ...stopped.session, running: false }
-    const isStrike = hasEndedByItself(ended) && !isStoppedByPerson(ended) && hasMovedNothing(ended, source.fingerprint([subject]))
+    const isStrike = hasEndedByItself(ended) && !isStoppedByPerson(ended) && hasMovedNothing(ended, source.progressOf(subject))
     if (isStrike && state.factsReadAt < stopped.observedAt) { noteStopped(key, lane, stopped); return }
     if (isStrike) { await remembered(key, { kind: "failed", session: ended, stamp: source.stampOf(subject), why: kept?.reportedFailure ?? NOTHING_CHANGED }, lane); return }
     if (hasEndedByItself(ended)) { await settleEnded(key, lane, ended); return }

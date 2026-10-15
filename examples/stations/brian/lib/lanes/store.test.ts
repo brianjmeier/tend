@@ -99,6 +99,7 @@ const fixture = (accounting: Accounting<Subject, null, Name, string, Report> = d
     stampOf: (subject: Subject) => subject.scope,
     ghost: (key: string, before: Subject | undefined, memory: Memory<null, Name>): Subject => ({ id: key, scope: before?.scope ?? "head-a", ids: before?.ids ?? [], memory }),
     fingerprint: (subjects: Subject[]) => JSON.stringify(subjects.map(({ id, scope, ids }) => [id, scope, ids])),
+    progressOf: ({ id, scope, ids }: Subject) => JSON.stringify([id, scope, ids]),
     label: (key: string) => key,
   }
   const lane: Lane<Subject, null, LaneIo<Report>, "working", Name> = {
