@@ -777,6 +777,11 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       }
       roster.set(session, { ...atWork(live), running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...TURN_ENDS[state], ...(error === undefined ? {} : { error }) })
     },
+    steer: (session: string) => {
+      const live = roster.get(session)
+      if (live === undefined || !live.running) throw new Error(`No running worker ${session} to steer.`)
+      roster.set(session, { ...live, inputRevision: (live.inputRevision ?? 0) + 1, lastActiveAt: nowMs })
+    },
     waitsForMemory: (session: string, waiting: boolean) => {
       const live = roster.get(session)
       if (live === undefined) throw new Error(`No worker ${session} on the roster.`)

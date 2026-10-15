@@ -290,7 +290,8 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   let stoppedNow = new Map<K, Map<L, Stopped>>()
   const noteStopped = (key: K, lane: L, stopped: Stopped) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, stopped)) }
 
-  const hasTurnBegun = (before: Session | undefined, after: Session) => before?.running === false && after.running
+  const wasSteered = (before: Session, after: Session) => before.running && after.running && before.inputRevision !== undefined && after.inputRevision !== before.inputRevision
+  const hasTurnBegun = (before: Session | undefined, after: Session) => before !== undefined && after.running && (!before.running || wasSteered(before, after))
   const withTurnsBegun = (current: StoreState<S, D, L, W, K, C>, key: K, before: Memory<D, L, C>, synced: Memory<D, L, C>): Memory<D, L, C> => {
     const begun = sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasTurnBegun(before.sessions[lane], session))
     const subject = begun.length === 0 ? undefined : subjectIn(current, key)
