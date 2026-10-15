@@ -32,7 +32,7 @@ const indexOf = (rows: readonly Row[], projects: readonly Project[]): ProjectInd
 const nodesUnder = (node: Node): Node[] => [node, ...node.children.flatMap(nodesUnder)]
 
 const filing = (index: ProjectIndex, within: (a: Node, b: Node) => number) =>
-  ({ membersOf: nodesUnder, attentionOf: (node: Node) => attentionOf(node.row), ticketOf: (node: Node) => node.row.id, within, index })
+  ({ membersOf: nodesUnder, attentionOf: (node: Node) => attentionOf(node.row), ticketOf: (node: Node) => node.row.id, within, leadsPage: () => false, index })
 
 /** A plate files its trees as an inbox: what needs Brian, then what runs, then
  *  the rest. Rows arrive with their project resolved; `projects` is only the

@@ -92,6 +92,8 @@ export type Filing<T> = {
 	readonly ticketOf: (item: T) => TicketKey | null;
 	/** The station's own order inside a cell. */
 	readonly within: (a: T, b: T) => number;
+	/** Whether the item stands first in its tier, ahead of every project. */
+	readonly leadsPage: (item: T) => boolean;
 	readonly index: ProjectIndex;
 };
 export type Filed<T> = { readonly item: T; readonly attention: Attention; readonly ticket: TicketKey | null; readonly project: Project | null };
@@ -105,32 +107,38 @@ const mostUrgent = (attentions: readonly Attention[]): Attention =>
 	attentions.reduce((best, next) => (rankOf(next) < rankOf(best) ? next : best), "idle");
 
 const NO_PROJECT = Symbol("no project");
+const LEADS = Symbol("leads the page");
 
 /** A tree files whole by its most urgent member, under its root's ticket. */
 export const inboxOf = <T>(trees: readonly T[], filing: Filing<T>): Inbox<T> => {
+	const projectOf = (ticket: TicketKey | null): Project | null => (ticket === null ? null : filing.index.projectOf(ticket));
+	const leaders = new Set(trees.filter(filing.leadsPage));
 	const filed = trees.map((item): Filed<T> => {
 		const ticket = filing.ticketOf(item);
 		return {
 			item,
 			attention: mostUrgent(filing.membersOf(item).map(filing.attentionOf)),
 			ticket,
-			project: ticket === null ? null : filing.index.projectOf(ticket),
+			project: leaders.has(item) ? null : projectOf(ticket),
 		};
 	});
 	const placeOf = new Map(filing.index.projects.map((project, place) => [project.id, place]));
 	const cellOrder = (project: Project | null): number =>
 		project === null ? Number.POSITIVE_INFINITY : placeOf.get(project.id) ?? filing.index.projects.length;
+	const cellOf = (members: readonly Filed<T>[]): InboxCell<T> => {
+		const project = members[0]!.project;
+		const sorted = [...members].sort((a, b) => filing.within(a.item, b.item));
+		return { project, rows: sorted, headed: project !== null && sorted.length >= 2 };
+	};
 	const byAttention = groupBy(filed, (row) => row.attention);
 	const tiers = ATTENTION_ORDER.flatMap((attention): InboxTier<T>[] => {
 		const rows = byAttention.get(attention) ?? [];
 		if (rows.length === 0) return [];
-		const cells = [...groupBy(rows, (row) => row.project?.id ?? NO_PROJECT).values()]
-			.map((members): InboxCell<T> => {
-				const project = members[0]!.project;
-				const sorted = [...members].sort((a, b) => filing.within(a.item, b.item));
-				return { project, rows: sorted, headed: project !== null && sorted.length >= 2 };
-			})
+		const grouped = groupBy(rows, (row) => (leaders.has(row.item) ? LEADS : row.project?.id ?? NO_PROJECT));
+		const leading = grouped.get(LEADS) ?? [];
+		const projectCells = [...grouped.entries()].filter(([key]) => key !== LEADS).map(([, members]) => cellOf(members))
 			.sort((a, b) => cellOrder(a.project) - cellOrder(b.project));
+		const cells = leading.length === 0 ? projectCells : [cellOf(leading), ...projectCells];
 		return [{ attention, count: rows.length, cells }];
 	});
 	return { tiers, flat: tiers.flatMap((tier) => tier.cells.flatMap((cell) => cell.rows)) };

@@ -341,6 +341,7 @@ export const workInboxOf = (rows: readonly WorkerRow[], projects: readonly Proje
 		attentionOf,
 		ticketOf: (row) => row.ticket,
 		within: byWork,
+		leadsPage: () => false,
 		index: indexOf(rows, projects),
 	});
 

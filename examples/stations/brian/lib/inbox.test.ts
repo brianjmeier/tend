@@ -3,7 +3,7 @@ import { describe, expect, test } from "bun:test";
 import { decodeItems, encodeItems, NO_ITEMS, type Items } from "./item-shapes";
 import { builtTicketsOf, inboxOf, navigationOf, NO_PROJECTS, projectIndexOf, ticketKeyOf, type Attention, type Filing, type ProjectIndex } from "./inbox";
 
-type Row = { id: string; attention: Attention; ticket: string | null; age: number; children?: Row[] };
+type Row = { id: string; attention: Attention; ticket: string | null; age: number; leads?: boolean; children?: Row[] };
 
 const membersOf = (row: Row): Row[] => [row, ...(row.children ?? []).flatMap(membersOf)];
 
@@ -23,6 +23,7 @@ const filingOf = (index: ProjectIndex = projectIndexOf(indexed)): Filing<Row> =>
 	attentionOf: (row) => row.attention,
 	ticketOf: (row) => row.ticket,
 	within: (a, b) => a.age - b.age,
+	leadsPage: (row) => row.leads === true,
 	index,
 });
 
@@ -150,6 +151,16 @@ describe("inboxOf", () => {
 		const stack = row("root", "idle", "THE-3", 0, [row("child", "running", "THE-1", 0, [row("grandchild", "needs", "THE-1")])]);
 		const inbox = inboxOf([stack], filingOf());
 		expect(inbox.flat).toEqual([{ item: stack, attention: "needs", ticket: "THE-3", project: { id: "p-inbox", name: "Inbox" } }]);
+	});
+
+	test("a row that leads the page stands in its tier's first cell, ahead of every project, filed under none", () => {
+		const rows = [row("needs-namer", "needs", "THE-1"), { ...row("ready-inbox", "needs", "THE-3"), leads: true }, row("needs-loose", "needs"), row("run-inbox", "running", "THE-4")];
+		expect(shape(rows)[0]).toEqual({ attention: "needs", count: 3, cells: [
+			{ project: null, headed: false, rows: ["ready-inbox"] },
+			{ project: "Worker namer", headed: false, rows: ["needs-namer"] },
+			{ project: null, headed: false, rows: ["needs-loose"] },
+		] });
+		expect(inboxOf(rows, filingOf()).flat[0]).toMatchObject({ item: { id: "ready-inbox" }, project: null });
 	});
 
 	test("with no projects every row is a project-less cell", () => {

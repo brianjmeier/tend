@@ -111,6 +111,16 @@ describe("inside a tier, PRs file under their Linear project, Backlog's order", 
 		]);
 	});
 
+	test("a PR ready to merge leads the page, ahead of every project's cell, whatever its own project", () => {
+		const ready: World = { ...filed(), prs: [...filed().prs, { number: 6, author: ME, ci: "green", isApproved: true, branch: "brian/the-80-ready" }] };
+		expect(cells(ready).needs).toEqual([
+			{ project: null, headed: false, prs: [6] },
+			{ project: "Worker namer", headed: true, prs: [3, 4] },
+			{ project: "Inbox", headed: false, prs: [2] },
+			{ project: null, headed: false, prs: [1, 5] },
+		]);
+	});
+
 	test("the branch names the ticket, then the title; the row carries both, resolved", () => {
 		const rows = new Map(rowsOf(filed()).map((row) => [row.number, row]));
 		expect(rows.get(4)).toMatchObject({ ticket: "THE-4932", project: { id: "namer", name: "Worker namer" } });

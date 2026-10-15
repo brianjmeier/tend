@@ -90,7 +90,7 @@ by hand and says so. Nothing refuses the agent's own edits, and guidance says
 
 PRs keeps one registry each in `stations/prs/view-presentation.ts`:
 
-- `PLATE`: per plate `{ label, sidebar, folded, order }`. `Plate` is
+- `PLATE`: per plate `{ label, sidebar, folded, leadsPage, order }`; a plate with `leadsPage` stands first in its tier, ahead of every project cell (`lib/inbox.ts`). `Plate` is
   `keyof typeof PLATE`; `PLATES` (sorted by `order`) and `perPlate` derive
   from it, and the page, sidebar, folding and test boards read those.
 - `PRESS`: per press `{ label, icon, verb(pr) }`, made with `press(...)`.
