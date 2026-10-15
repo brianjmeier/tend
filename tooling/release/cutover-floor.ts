@@ -18,3 +18,8 @@ export const cutoverFloorRefusal = ({ vocabulary, anchor }: FloorSources): strin
   if (isBelowFloor(floor, FIRST_ROUTE_RELAY_BUILD)) return `TEND_CUTOVER_FLOOR is ${floor}, below ${FIRST_ROUTE_RELAY_BUILD}, the first build on the route relay; raise it before releasing`
   return undefined
 }
+
+export const cutoverFloorRefusalAt = async (read: (path: string) => Promise<string | undefined>): Promise<string | undefined> => {
+  const [vocabulary, anchor] = await Promise.all([read(WIRE_VOCABULARY_PATH), read(RUST_FLOOR_ANCHOR_PATH)])
+  return cutoverFloorRefusal({ vocabulary: vocabulary ?? "", anchor: anchor ?? "" })
+}

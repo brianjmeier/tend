@@ -5,7 +5,7 @@ import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { buildIdOf } from "../../packages/protocol/src/wire-vocabulary"
 import { cargoProfileDirectory, reportedBuildDigest, type Command, type Environment } from "../build/build-id"
-import { cutoverFloorRefusal, RUST_FLOOR_ANCHOR_PATH, WIRE_VOCABULARY_PATH } from "./cutover-floor"
+import { cutoverFloorRefusalAt } from "./cutover-floor"
 import { bunVersionRefusal, MINIMUM_BUN_VERSION } from "../bun-version"
 import { receiptPath, SHARD_TARGETS, shardsTouchedBy, GATE_RECEIPTS, type Receipt, type TargetName } from "../test-shards"
 import { compareToChannel, LOCAL_UPDATES_HOSTNAME, LOCAL_UPDATES_ORIGIN, LOCAL_UPDATES_PORT, MANIFEST_NAME, type Manifest, minisignPublicKey, UPDATE_CHANNELS, updaterAsset, verifyMinisign } from "./updater"
@@ -325,10 +325,7 @@ export const releaseVersion = (current: string, published: string | null, headSu
 }
 
 export const bumpVersion = async (host: LocalChannelHost, version: string): Promise<void> => {
-  const floorRefusal = cutoverFloorRefusal({
-    vocabulary: await host.readText(join(host.root, WIRE_VOCABULARY_PATH)) ?? "",
-    anchor: await host.readText(join(host.root, RUST_FLOOR_ANCHOR_PATH)) ?? "",
-  })
+  const floorRefusal = await cutoverFloorRefusalAt(path => host.readText(join(host.root, path)))
   if (floorRefusal !== undefined) throw new Error(`${floorRefusal}; nothing was changed`)
   const bumped = await Promise.all(VERSION_PINS.map(async ({ path, pattern }) => {
     const text = await host.readText(join(host.root, path))
