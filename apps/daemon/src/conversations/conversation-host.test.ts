@@ -614,6 +614,15 @@ test("a rest that cuts a running turn ends it as stopped by whoever asked: the p
   expect(await restWhileRunning((id) => sessions.verbsFor("workers").rest(id))).toEqual({ kind: "interrupted", by: "tend" })
 })
 
+test("a stop asked while no turn runs is not carried into the next turn: that turn still ends by itself", async () => {
+  const { host, writer } = await world()
+  const { id } = await spawnSettled(host, writer, { displayName: "Idle stop", program: fakeProgram }, "hello")
+  await host.abort(id, "person")
+  await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "after", recall: null }, PERSON), "You said: after")
+  expect(runOf(writer, id).summary.turnEnd).toEqual({ kind: "ended" })
+  await host.rest(id, "person")
+})
+
 test("a program that exits after its turn ended by itself keeps that end", async () => {
   const { host, writer } = await world()
   const { id } = await spawnSettled(host, writer, { displayName: "Rests", program: fakeProgram }, "hello")

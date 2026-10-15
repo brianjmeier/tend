@@ -1873,7 +1873,10 @@ export const createConversationHost = (options: {
   const markedRunning = new WeakSet<Running>()
 
   const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
-    if (status === "running" && entry.state.status !== "running") entry.state = { ...entry.state, turnEnd: null }
+    if (status === "running" && entry.state.status !== "running") {
+      entry.stop = "none"
+      entry.state = { ...entry.state, turnEnd: null }
+    }
     if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "ended" }) }
   }
 
