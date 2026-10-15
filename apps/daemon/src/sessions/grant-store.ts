@@ -151,7 +151,8 @@ const loadRecords = async (directory: string): Promise<{ records: RecordEntry[];
   return { records, grantPaths }
 }
 
-const isDeclaredEpoch = (grant: SessionGrant): boolean => grant.epoch.startsWith("declared:")
+export const DECLARED_EPOCH = "declared:"
+const isDeclaredEpoch = (grant: SessionGrant): boolean => grant.epoch.startsWith(DECLARED_EPOCH)
 
 const recoverCompaction = async (directory: string): Promise<void> => {
   const next = `${directory}.next`

@@ -176,6 +176,14 @@ test("a station can grant only its own session, and a foreign station cannot rev
   expect(await grantStore!.authorize(use)).toBe(false)
 })
 
+test("a station cannot mint into the epochs Tend declares for a session, whose revocations compaction does not keep", async () => {
+  const { host, grantStore } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Double", launch: { executable: "/bin/sh", args: [], cwd: "/tmp" } })
+  const input = { sessionId: session.id, for: "user" as const, resources: ["worker-one"], operations: ["sessions.prompt"], epoch: "declared:mine" }
+  await expect(host.verbsFor("workers").mintGrant!(input)).rejects.toThrow("declared:")
+  expect(await grantStore!.list()).toEqual([])
+})
+
 test("a forged issuer cannot survive a mint or a move", async () => {
   const { host, grantStore } = await openWorld({ grants: true })
   host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))

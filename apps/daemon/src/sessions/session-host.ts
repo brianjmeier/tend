@@ -30,7 +30,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import type { GrantUse, SessionGrant, SessionGrantStore } from "./grant-store"
+import { DECLARED_EPOCH, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
 import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
@@ -932,7 +932,7 @@ export const createSessionHost = (options: {
       snapshot = writer.current()
       const managed = store === undefined ? [] : (await store.list()).filter((grant) =>
         grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
-        grant.state === "active" && grant.epoch.startsWith("declared:"))
+        grant.state === "active" && grant.epoch.startsWith(DECLARED_EPOCH))
       assertOwnerLive()
       const isHeld = (): boolean => isRepeatOnHeldSummary ? ownSummaryNow() === summaryFingerprint : writer.current() === snapshot
       if (!isHeld()) continue
@@ -954,7 +954,7 @@ export const createSessionHost = (options: {
           for (const capability of minting) {
             assertDeclarationLive()
             const grant = await store.mint({ issuer, sessionId, for: "session", resources: [...capability.resources],
-              operations: [...capability.operations], epoch: `declared:${randomId()}` })
+              operations: [...capability.operations], epoch: `${DECLARED_EPOCH}${randomId()}` })
             minted.push(grant.id)
             assertDeclarationLive()
           }
@@ -1260,6 +1260,7 @@ export const createSessionHost = (options: {
       epoch: decoded.epoch as string,
       ...(decoded.review === "issuer" ? { review: "issuer" as const } : {}),
     }
+    if (mint.epoch.startsWith(DECLARED_EPOCH)) speakably(`Grant epochs starting "${DECLARED_EPOCH}" are Tend's own declarations; choose another epoch.`)
     return afterStationMove(stationId, () => withGrantTransition(mint.sessionId, async () => {
       lease?.assertLive()
       const owner = requireSession(mint.sessionId)
