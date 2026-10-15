@@ -361,6 +361,28 @@ describe("a door that answers busy", () => {
     } finally { await client.stop() }
   })
 
+  test("a request keeps its own place on the 250 ms, 1 s, 4 s ladder: a newly refused one never joins a later rung's pass", async () => {
+    const { world, clock, client, calls } = await retainedKeyWorld()
+    try {
+      await client.start()
+      await until(() => client.connected())
+      world.busyPath = "/v1/rpc/sessions.archive"
+      const first = client.rpc("sessions.archive", { id: "a" })
+      await until(() => busyPasses(clock).length === 1)
+      await clock.advance(BUSY_RETRY_MS[0]!)
+      await until(() => busyPasses(clock).includes(BUSY_RETRY_MS[1]!))
+      const second = client.rpc("sessions.archive", { id: "b" })
+      await until(() => busyPasses(clock).length === 2)
+      expect(busyPasses(clock).sort((left, right) => left - right)).toEqual([BUSY_RETRY_MS[0]!, BUSY_RETRY_MS[1]!])
+      world.busyPath = null
+      await clock.advance(BUSY_RETRY_MS[0]!)
+      expect(await second).toEqual({})
+      expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(4)
+      await clock.advance(BUSY_RETRY_MS[1]!)
+      expect(await first).toEqual({})
+    } finally { await client.stop() }
+  })
+
   test("a door still busy after three passes 250 ms, 1 s and 4 s apart fails the request as transient with the daemon's sentence, and never costs the key or moves the reconnect ladder", async () => {
     const { world, clock, client, credential, device, calls } = await retainedKeyWorld()
     try {

@@ -190,20 +190,26 @@ export const createPageTendClient = (
   }
 
   const timers = options.timers
-  let busyPass: { readonly ends: Promise<void>; readonly timer: unknown; readonly end: () => void } | undefined
-  const endBusyPass = (): void => {
-    const pass = busyPass
-    busyPass = undefined
+  type BusyPass = { readonly ends: Promise<void>; readonly timer: unknown; readonly end: () => void }
+  const busyPasses = new Map<number, BusyPass>()
+  const endBusyPass = (attempt: number): void => {
+    const pass = busyPasses.get(attempt)
+    busyPasses.delete(attempt)
     if (pass === undefined) return
     timers.clearTimeout(pass.timer)
     pass.end()
   }
+  const endBusyPasses = (): void => {
+    for (const attempt of [...busyPasses.keys()]) endBusyPass(attempt)
+  }
   const waitBusyPass = (attempt: number, signal: AbortSignal | undefined): Promise<void> => {
-    if (busyPass === undefined) {
+    let pass = busyPasses.get(attempt)
+    if (pass === undefined) {
       const { promise, resolve } = Promise.withResolvers<void>()
-      busyPass = { ends: promise, end: resolve, timer: timers.setTimeout(endBusyPass, BUSY_RETRY_MS[attempt]!) }
+      pass = { ends: promise, end: resolve, timer: timers.setTimeout(() => endBusyPass(attempt), BUSY_RETRY_MS[attempt]!) }
+      busyPasses.set(attempt, pass)
     }
-    const ends = busyPass.ends
+    const ends = pass.ends
     if (signal === undefined) return ends
     signal.throwIfAborted()
     return new Promise<void>((resolve, reject) => {
@@ -216,16 +222,13 @@ export const createPageTendClient = (
     })
   }
 
-  const request = async (
-    path: string,
-    init: {
-      readonly method?: "GET" | "POST"
-      readonly headers?: Record<string, string>
-      readonly body?: string
-      readonly signal?: AbortSignal
-    } = {},
-    attempt = 0,
-  ): Promise<Response> => {
+  type PageRequest = {
+    readonly method?: "GET" | "POST"
+    readonly headers?: Record<string, string>
+    readonly body?: string
+    readonly signal?: AbortSignal
+  }
+  const requestAt = async (path: string, init: PageRequest, attempt: number): Promise<Response> => {
     const response = await doFetch(path, { ...init, credentials: "include" })
     if (response.status !== GATEWAY_BUSY_STATUS) return response
     const text = await response.text()
@@ -233,8 +236,9 @@ export const createPageTendClient = (
     if (attempt === BUSY_RETRY_MS.length || !isGatewayBusy(response.status, text)) return answered
     await waitBusyPass(attempt, init.signal)
     if (stopped) throw new Error("This Tend connection is closed.")
-    return request(path, init, attempt + 1)
+    return requestAt(path, init, attempt + 1)
   }
+  const request = (path: string, init: PageRequest): Promise<Response> => requestAt(path, init, 0)
 
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
@@ -642,7 +646,7 @@ export const createPageTendClient = (
       throw new Error("the view bundle's address is not the daemon's")
     }
     const epoch = generation
-    const response = await request(wirePath(href))
+    const response = await request(wirePath(href), {})
     const text = await response.text()
     if (!response.ok) {
       if (session === undefined && isDeviceUnpaired(response.status, text)) {
@@ -672,7 +676,7 @@ export const createPageTendClient = (
         generation += 1
         sessionAbort.abort()
         clearReopen()
-        endBusyPass()
+        endBusyPasses()
         timers.clearTimeout(renewTimer)
         cancelBoardConsumer()
         boardAbort?.abort()
