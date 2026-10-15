@@ -119,3 +119,46 @@ when the send at the turn's end failed.
    spoken when the operation ends, never during it: held mail drains only
    when no turn runs and the program reports no `busy` word, and it is retried
    whenever the conversation's lock is released.
+
+## Amendment 2026-10-15: the station signs what it composes
+
+§3 signed a station's action mail with the caller's hand. The PRs station's
+own conflict brief during the person's Squash then read "from you · via
+prs/squash", a Worker's report action read "from session ruby-pelican · via
+prs/report", and a station pass that happened to run inside an action
+(Backlog's roster read, PRs' roster, a Worker launch reconciling) sent its
+talk-back, supervisor notices and watch mail as whoever pressed. Because a
+`requestId` message's id digests its author, the same notice took a
+different id depending on who triggered the pass, which broke exactly-once.
+
+§3 is replaced by:
+
+1. **What station code sends is the station's.** `tend.sessions.send` from a
+   closure or an action is signed `{ kind: "station" }`, whoever pressed.
+2. **A press is stamped beside it.** An action's `via` is
+   `{ stationId, action, pressedBy }`, where `pressedBy` is the person or the
+   agent that invoked it; `via` without an action names no presser. The
+   header line says it (`from station prs · via prs/squash · pressed by the
+   user · message 7`), and the transcript heads such a letter
+   "Pull Requests · on your Squash", or "on ruby-pelican's Squash" for an
+   agent's press, by the action's title.
+3. **Somebody else's words are relayed, and stay theirs.**
+   `tend.sessions.relay({ ...send, said })` passes on words the person or an
+   agent typed: `said` is `{ kind: "user" }` or `{ kind: "agent", session }`
+   by id or callsign, and is required. The message is signed as them, with
+   the press beside it when an action relays it. A station's
+   `mail.relations` is asked for a relayed agent's words, not for the
+   station's own.
+4. **A station's mail id is the station's.** It digests the station as the
+   sender, so a pass's mail has one id whoever pressed the action it ran in.
+   A retry from another run (a different action or presser) is the same
+   mail, and the run that committed it first keeps its stamp. A retry from
+   the same run must still stamp the same tags.
+5. **Storage.** The `mailPressedBy` rung gives each older action message the
+   `pressedBy` it was signed with, which under the old §3 was its author.
+
+Consequences: amendment 2026-10-11 §1 still holds (only an agent's own
+direct mail is withheld from it), but a station addressing its caller now
+reads as the station. The `requestId` keys PR #549 adds to talk-back and
+watch mail rely on (4): the key is separate from the sender, and the sender
+is now stable.
