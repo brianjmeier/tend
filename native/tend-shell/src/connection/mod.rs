@@ -135,14 +135,6 @@ fn origin_directory_clean(directory: &Path, owned_stage: Option<&Path>) -> Resul
 #[derive(Debug)]
 enum OriginReadError { Unreadable, Refused }
 
-impl From<String> for OriginReadError {
-    fn from(_: String) -> Self { Self::Unreadable }
-}
-
-impl From<OriginReadError> for String {
-    fn from(_: OriginReadError) -> Self { origin_error() }
-}
-
 struct OriginIndex { path: PathBuf, directory: std::fs::Metadata, before: Option<std::fs::Metadata>, value: Origins }
 impl OriginIndex {
     fn read(root: &Path) -> Result<Self, OriginReadError> {
@@ -155,17 +147,17 @@ impl OriginIndex {
                 Ok(metadata) if metadata.is_dir() && !metadata.file_type().is_symlink() => break,
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound && missing.len() < 64 => {
                     missing.push(ancestor.to_path_buf());
-                    ancestor = ancestor.parent().ok_or_else(origin_error)?;
+                    ancestor = ancestor.parent().ok_or(OriginReadError::Unreadable)?;
                 }
                 _ => return Err(OriginReadError::Unreadable),
             }
         }
-        builder.create(root).map_err(|_| origin_error())?;
+        builder.create(root).map_err(|_| OriginReadError::Unreadable)?;
         for created in missing.iter().rev() {
-            std::fs::File::open(created.parent().ok_or_else(origin_error)?)
-                .and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
+            std::fs::File::open(created.parent().ok_or(OriginReadError::Unreadable)?)
+                .and_then(|file| file.sync_all()).map_err(|_| OriginReadError::Unreadable)?;
         }
-        let root_metadata = std::fs::symlink_metadata(root).map_err(|_| origin_error())?;
+        let root_metadata = std::fs::symlink_metadata(root).map_err(|_| OriginReadError::Unreadable)?;
         if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() { return Err(OriginReadError::Unreadable); }
         let directory_path = root.join("sealed-origins");
         let fresh = match builder.recursive(false).create(&directory_path) {
@@ -174,11 +166,11 @@ impl OriginIndex {
             Err(_) => return Err(OriginReadError::Unreadable),
         };
         if fresh {
-            std::fs::File::open(root).and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
+            std::fs::File::open(root).and_then(|file| file.sync_all()).map_err(|_| OriginReadError::Unreadable)?;
         }
-        let directory = std::fs::symlink_metadata(&directory_path).map_err(|_| origin_error())?;
+        let directory = std::fs::symlink_metadata(&directory_path).map_err(|_| OriginReadError::Unreadable)?;
         if !private_metadata(&directory, &root_metadata, true) { return Err(OriginReadError::Unreadable); }
-        origin_directory_clean(&directory_path, None)?;
+        origin_directory_clean(&directory_path, None).map_err(|_| OriginReadError::Unreadable)?;
         let path = directory_path.join("origins-v1.json");
         let before = match std::fs::symlink_metadata(&path) {
             Ok(metadata) => Some(metadata),
@@ -187,11 +179,11 @@ impl OriginIndex {
         };
         let value = if let Some(metadata) = &before {
             if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(OriginReadError::Unreadable); }
-            let mut file = std::fs::File::open(&path).map_err(|_| origin_error())?;
-            if !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(OriginReadError::Unreadable); }
+            let mut file = std::fs::File::open(&path).map_err(|_| OriginReadError::Unreadable)?;
+            if !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let mut bytes = Vec::new();
-            (&mut file).take(131073).read_to_end(&mut bytes).map_err(|_| origin_error())?;
-            if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error().into()); }
+            (&mut file).take(131073).read_to_end(&mut bytes).map_err(|_| OriginReadError::Unreadable)?;
+            if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| OriginReadError::Refused)?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
             if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(OriginReadError::Refused); }
@@ -199,8 +191,8 @@ impl OriginIndex {
         } else { Origins { version: 1, origins: Vec::new(), catalog: None } };
         let mut index = Self { path, directory, before, value };
         if index.before.is_none() {
-            index.save()?;
-            index.before = Some(std::fs::symlink_metadata(&index.path).map_err(|_| origin_error())?);
+            index.save().map_err(|_| OriginReadError::Unreadable)?;
+            index.before = Some(std::fs::symlink_metadata(&index.path).map_err(|_| OriginReadError::Unreadable)?);
         }
         Ok(index)
     }
@@ -502,7 +494,7 @@ impl Held {
         if expected.is_some_and(|epoch| self.selection_epoch() != epoch) { return Ok(None); }
         let mut index = match origins_or_unpaired(root)? {
             Some(index) => index,
-            None if audience == HOME_ROUTE => OriginIndex::read(root)?,
+            None if audience == HOME_ROUTE => OriginIndex::read(root).map_err(|_| origin_error())?,
             None => return Err("A machine opens only from the catalog its home sent.".into()),
         };
         // An exact previously home-admitted pin can open the trusted shell
