@@ -1715,7 +1715,7 @@ const updatedSnapshot: WireSnapshot = {
   stations: [remoteStation("workers", "Workers", "brian@dev.internal"), remoteStation("pantry", "Pantry", "brian@dev.internal")],
 }
 
-test("an updating machine whose station fails to load counts it as settled and still goes live", async () => {
+test("an updating machine goes live while one of its stations fails to load, and that station reads reload-failing", async () => {
   const landed = Promise.withResolvers<void>()
   const refusal = new Error("The pantry station refused to activate.")
   const world = fakeWorld([null, null], {

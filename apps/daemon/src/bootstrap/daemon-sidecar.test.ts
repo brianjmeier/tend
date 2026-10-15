@@ -407,41 +407,22 @@ test("a remote daemon captures its private active generation before serving", as
 
 test("a remote daemon serves before its first station pass, like the Mac's", async () => {
   const root = await temporary.create("tend-remote-serves-first-")
-  const stateDirectory = join(root, "state")
   const activeDirectory = join(root, "active")
   const manifestPath = join(activeDirectory, "manifest")
   await Promise.all([
     mkdir(join(root, "stations"), { mode: 0o700 }),
-    mkdir(stateDirectory, { mode: 0o700 }),
+    mkdir(join(root, "state"), { mode: 0o700 }),
     mkdir(activeDirectory, { mode: 0o700 }),
   ])
   await writeFile(manifestPath, activeManifest("a".repeat(64), "b".repeat(64)), { mode: 0o600 })
-  const logPath = daemonLogPathFor(stateDirectory)
-  const logFd = openSync(logPath, "a")
-  const child = Bun.spawn([
-    process.execPath,
-    new URL("./daemon-sidecar.ts", import.meta.url).pathname,
-    "--socket-path", join(stateDirectory, "tend.sock"),
-    "--stations-directory", join(root, "stations"),
-    "--machine-id", "brian@dev.internal",
-    "--artifact-manifest-path", manifestPath,
-  ], { stdin: "ignore", stdout: logFd, stderr: logFd })
-  closeSync(logFd)
+  const daemon = spawnLoggedDaemon(root, ["--machine-id", "brian@dev.internal", "--artifact-manifest-path", manifestPath])
   try {
-    const deadline = performance.now() + 15_000
-    let log = ""
-    while (!log.includes("Boot: local hosting pass done")) {
-      if (child.exitCode !== null) throw new Error(`The remote daemon exited ${child.exitCode}: ${log}`)
-      if (performance.now() > deadline) throw new Error(`The remote station pass did not finish within 15 s: ${log}`)
-      await Bun.sleep(50)
-      log = await readFile(logPath, "utf8")
-    }
-    const stamps = log.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, "")) ?? []
+    const stamps = bootStamps(await logWithin(daemon, "Boot: local hosting pass done", 15_000))
     expect(stamps.indexOf("Boot: server listening")).toBeGreaterThan(stamps.indexOf("Boot: source reservations restored"))
     expect(stamps.indexOf("Boot: local hosting pass done")).toBeGreaterThan(stamps.indexOf("Boot: server listening"))
   } finally {
-    child.kill("SIGTERM")
-    await child.exited
+    daemon.child.kill("SIGTERM")
+    await daemon.child.exited
   }
 })
 
@@ -1450,16 +1431,19 @@ const isAlive = (pid: number): boolean => {
   }
 }
 
-const readyLogOf = async (daemon: ReturnType<typeof spawnLoggedDaemon>, withinMs: number): Promise<string> => {
+const logWithin = async (daemon: ReturnType<typeof spawnLoggedDaemon>, marker: string, withinMs: number): Promise<string> => {
   const deadline = performance.now() + withinMs
   for (;;) {
     const log = await readFile(daemon.logPath, "utf8")
-    if (log.includes("Tend daemon ready.")) return log
+    if (log.includes(marker)) return log
     if (daemon.child.exitCode !== null) throw new Error(`The daemon exited ${daemon.child.exitCode}: ${log}`)
-    if (performance.now() > deadline) throw new Error(`The daemon was not ready within ${withinMs} ms: ${log}`)
+    if (performance.now() > deadline) throw new Error(`The daemon did not log "${marker}" within ${withinMs} ms: ${log}`)
     await Bun.sleep(50)
   }
 }
+
+const bootStamps = (text: string) =>
+  text.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, "")) ?? []
 
 test.each([
   ["never answers", "exec sleep 600", [true]],
@@ -1467,10 +1451,8 @@ test.each([
 ] as const)("a remote machine whose SSH %s does not hold the socket: /v1/health answers, ready is logged, and SIGTERM leaves no ssh behind", async (_, sshScript, runningBeforeSigterm) => {
   const { root, daemon } = await bootWithOneRemoteMachine("tend-daemon-unreachable-", sshScript)
   try {
-    const log = await readyLogOf(daemon, 15_000)
+    const log = await logWithin(daemon, "Tend daemon ready.", 15_000)
     expect(log).not.toContain("Fatal")
-    const bootStamps = (text: string) =>
-      text.match(/Boot: [a-z -]+ in [0-9]+ ms\./g)?.map((line) => line.replace(/ in [0-9]+ ms\.$/, "")) ?? []
     const listening = bootStamps(log).indexOf("Boot: server listening")
     expect(bootStamps(log).slice(0, listening + 1)).toEqual([
       "Boot: artifact generation captured",
@@ -1485,16 +1467,7 @@ test.each([
       "Boot: source reservations restored",
       "Boot: server listening",
     ])
-    const passDone = await (async () => {
-      const deadline = performance.now() + 15_000
-      for (;;) {
-        const text = await readFile(daemon.logPath, "utf8")
-        if (text.includes("Boot: local hosting pass done")) return bootStamps(text)
-        if (daemon.child.exitCode !== null) throw new Error(`The daemon exited ${daemon.child.exitCode}: ${text}`)
-        if (performance.now() > deadline) throw new Error(`The local station pass did not finish within 15 s: ${text}`)
-        await Bun.sleep(50)
-      }
-    })()
+    const passDone = bootStamps(await logWithin(daemon, "Boot: local hosting pass done", 15_000))
     expect(passDone.indexOf("Boot: local hosting pass done")).toBeGreaterThan(passDone.indexOf("Boot: server listening"))
     const health = await fetch("http://tend.local/v1/health", { unix: daemon.socketPath })
     expect(health.status).toBe(200)

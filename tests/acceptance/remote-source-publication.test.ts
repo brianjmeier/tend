@@ -5,6 +5,7 @@ import { dirname, join, resolve } from "node:path"
 import type { StationLoadReceipt } from "../../packages/tend/src/index"
 import { STATE_DOCUMENT_FILENAME } from "../../apps/daemon/src/state/state-writer"
 import { daemonLogPathFor } from "../../apps/daemon/src/runtime/daemon-log"
+import { until } from "./world"
 
 const daemonSource = resolve(import.meta.dir, "../../apps/daemon/src")
 const DEFAULT_TEST_GRANTS = 4
@@ -127,11 +128,7 @@ test("offline authored publication survives two daemon restarts and a lost ackno
     const before = await passesDone()
     const devbox = await start([join(daemonSource, "bootstrap/daemon-sidecar.ts"), "--socket-path", remoteSocket, "--state-directory", remoteState,
       "--stations-directory", remoteStations, "--machine-id", peer, "--artifact-manifest-path", manifest], remoteSocket)
-    const liveBy = Date.now() + 60_000
-    while (await passesDone() === before) {
-      if (Date.now() > liveBy) throw new Error("The devbox daemon's first station pass did not finish within 60 s.")
-      await Bun.sleep(25)
-    }
+    await until("the devbox daemon's first station pass", async () => await passesDone() > before ? true : undefined, 60_000)
     return devbox
   }
   const startMac = () => start([worker], macSocket)

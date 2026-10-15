@@ -6,13 +6,16 @@ export const mapConcurrent = async <Item, Result>(
   visit: (item: Item) => Promise<Result>,
 ): Promise<Result[]> => {
   let cursor = 0
+  let failed = false
   const results = new Array<Result>(items.length)
   const worker = async (): Promise<void> => {
-    while (true) {
+    while (!failed && cursor < items.length) {
       const index = cursor
       cursor += 1
-      if (index >= items.length) return
-      results[index] = await visit(items[index]!)
+      try { results[index] = await visit(items[index]!) } catch (error) {
+        failed = true
+        throw error
+      }
     }
   }
   await Promise.all(

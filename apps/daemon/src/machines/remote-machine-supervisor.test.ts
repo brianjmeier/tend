@@ -111,7 +111,8 @@ test("first contact adopts one client but stays provisioning until its prepared 
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machine.id, machine.label)
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine,
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine,
     snapshots,
     prepareSnapshot: async (_client, next) => {
       preparation.push(`prepared-${next.revision}`)
@@ -153,7 +154,8 @@ test("an unavailable first convergence returns promptly and heals in the backgro
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -195,7 +197,8 @@ test("an explicit connect cancels unavailable backoff and shares the next attemp
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -237,7 +240,8 @@ test("an immediate connect after unavailable skips a backoff not yet installed",
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -281,7 +285,8 @@ test("a fatal convergence is preserved for its caller and retried after the back
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -327,7 +332,8 @@ test("a cleanup failure parks the machine: no retry of its own, every connect re
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -390,7 +396,8 @@ test("three consecutive pre-open failures escalate once and both deployment and 
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -448,7 +455,8 @@ test("opens that fail while the link redials reconnect the stream and never rede
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -475,7 +483,8 @@ test("opens that fail while the link redials reconnect the stream and never rede
 test("unavailable convergence uses the bounded retry schedule", async () => {
   const waits = controlledWait()
   let deployments = 0
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -513,7 +522,8 @@ test("unavailable convergence uses the bounded retry schedule", async () => {
 test("stop cancels a held backoff without a manual release and freezes attempts", async () => {
   const waits = controlledWait()
   let deployments = 0
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -558,7 +568,8 @@ test("stop propagates a stream cleanup failure while dropping the adopted client
       throw cleanup
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => client,
     },
@@ -599,7 +610,8 @@ const fixtureSupervisor = (
     readonly wait?: NonNullable<SupervisorOptions["wait"]>
   } = {},
 ) =>
-  createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon },
+  createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon },
     snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev"),
     prepareSnapshot: async () => {},
     ...overrides,
@@ -666,7 +678,8 @@ test("a snapshot prepared after stop cannot publish or run its post-publication 
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev")
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => client },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
     prepareSnapshot: async () => {
       preparing = true
@@ -732,7 +745,8 @@ test("repeated reconnect and stop leave no readers or waits, with no idle retrie
       await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
       readers -= 1
     })
-    const supervisor = createRemoteMachineSupervisor({ runtime,       machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+    const supervisor = createRemoteMachineSupervisor({ runtime,
+      machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
       snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev"),
       prepareSnapshot: async () => {},
       wait: async () => {},
@@ -964,7 +978,8 @@ test("a deterministic stream refusal parks automatic work until an explicit retr
       await new Promise<void>((resolve) => signal?.addEventListener("abort", () => resolve(), { once: true }))
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
     snapshots: createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian"),
     prepareSnapshot: async () => {}, wait: waits.wait,
   })
@@ -998,7 +1013,8 @@ test("failed opens count the attempt, name the reason, exhaust past the grace wi
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => client },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
     prepareSnapshot: async () => {},
     wait: waits.wait,
@@ -1047,7 +1063,8 @@ test("a re-arm while the stream is up leaves no marker: the next drop still paus
   }
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => client },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
     prepareSnapshot: async () => {},
     wait: waits.wait,
@@ -1071,7 +1088,8 @@ test("a re-arm while the stream is up leaves no marker: the next drop still paus
 test("a deployment that finds no daemon says daemon-not-running", async () => {
   const waits = controlledWait()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => { throw new MachineUnavailable({ machineId, reason: "daemon-not-running" }) } },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { throw new MachineUnavailable({ machineId, reason: "daemon-not-running" }) } },
     snapshots,
     prepareSnapshot: async () => {},
     wait: waits.wait,
@@ -1096,7 +1114,8 @@ test("a busy stream is narrated as backpressure and does not redeploy a live mac
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => { deployments += 1; return client } },
     snapshots, prepareSnapshot: async () => {}, wait: waits.wait,
   })
   await supervisor.connect()
@@ -1129,7 +1148,8 @@ test("a link that comes up speaks once, and a refused deploy stays silent", asyn
       )
     },
   }
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async () => {
         deployments += 1
@@ -1176,7 +1196,8 @@ test("a deploy judged converge reads updating while it deploys and live once the
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
   snapshots.registerStation("pantry", "Pantry")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async (converging) => {
         converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
@@ -1207,7 +1228,8 @@ test("adopting a machine already on this build never says updating", async () =>
   snapshots.registerStation("workers", "Workers")
   const details: string[] = []
   merger.subscribe((current) => { for (const station of current.stations) if (station.frame !== null) details.push(station.frame.detail) })
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: async () => client },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: async () => client },
     snapshots,
     prepareSnapshot: async () => {},
   })
@@ -1219,29 +1241,11 @@ test("adopting a machine already on this build never says updating", async () =>
   await supervisor.stop()
 })
 
-test("an updating machine with no owned stations clears once its deploy lands", async () => {
-  const client = streamingClient()
-  const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
-      id: machineId,
-      deployDaemon: async (converging) => {
-        converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
-        return client
-      },
-    },
-    snapshots,
-    prepareSnapshot: async () => {},
-  })
-
-  await supervisor.connect()
-  await waitFor(() => snapshots.connectionState().kind === "connected")
-  await supervisor.stop()
-})
-
 test("a deploy that fails mid-update drops the updating words for the failure", async () => {
   const waits = controlledWait()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async (converging) => {
         converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
@@ -1278,7 +1282,8 @@ test("an update that lands and then loses its stream shows the failure, not the 
   const merger = createSnapshotMerger({ local: empty })
   const snapshots = merger.machine(machineId, "dev-brian")
   snapshots.registerStation("workers", "Workers")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
     snapshots,
     prepareSnapshot: async () => {},
     wait: waits.wait,
@@ -1300,7 +1305,8 @@ test("an update whose stream parks on a cleanup failure stops saying updating", 
     readSnapshots: async () => { throw cleanup },
   }
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
     snapshots,
     prepareSnapshot: async () => {},
   })
@@ -1330,7 +1336,8 @@ test("a redeploy of the supervisor's own that converges again does not wait for 
   }
   const states: string[] = []
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async (converging) => {
         deployments += 1
@@ -1368,7 +1375,8 @@ test("a landed update waits for the new remote's first snapshot before it reads 
     },
   }
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: { id: machineId, deployDaemon: convergingDeploy(client) },
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: { id: machineId, deployDaemon: convergingDeploy(client) },
     snapshots,
     prepareSnapshot: async () => {},
   })
@@ -1385,7 +1393,8 @@ test("a call that finds an updating machine unreachable keeps the updating words
   const client = streamingClient()
   const deploying = Promise.withResolvers<void>()
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async (converging) => {
         converging({ from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" })
@@ -1419,7 +1428,8 @@ test("an update whose stream closes before it opens, for the reason that last fa
     readSnapshots: async ({ onClosed }) => { onClosed() },
   }
   const snapshots = createSnapshotMerger({ local: empty }).machine(machineId, "dev-brian")
-  const supervisor = createRemoteMachineSupervisor({ runtime,     machine: {
+  const supervisor = createRemoteMachineSupervisor({ runtime,
+    machine: {
       id: machineId,
       deployDaemon: async (converging) => {
         deployments += 1

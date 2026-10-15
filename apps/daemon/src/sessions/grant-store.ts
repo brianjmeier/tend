@@ -96,14 +96,10 @@ const load = async (path: string): Promise<Document> => {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: VERSION, grants: [], revokedEpochs: [] }
     throw error
   }
-  const bytes = await readStableRegularFile({
-    path,
-    maximumSize: MAX_DOCUMENT_BYTES,
-    accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()),
-    refused,
-  })
-  return decode(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+  return decode(new TextDecoder("utf-8", { fatal: true }).decode(await privateBytes(path, MAX_DOCUMENT_BYTES)))
 }
+const privateBytes = (path: string, maximumSize: number): Promise<Uint8Array> => readStableRegularFile({ path, maximumSize,
+  accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused })
 
 type RecordEntry = { kind: "grant"; grant: SessionGrant } | { kind: "epoch"; epoch: GrantEpoch } | { kind: "revoke"; id: string }
 const recordName = (sequence: number, entry: RecordEntry): string => {
@@ -128,13 +124,9 @@ const loadRecords = async (directory: string): Promise<{ records: RecordEntry[];
     const match = RECORD_FILE.exec(name)
     if (!match || Number(match[1]) !== sequence) throw refused()
   }
-  const contents = await mapConcurrent(names, FILE_READ_CONCURRENCY, (name) => readStableRegularFile({ path: join(directory, name), maximumSize: MAX_RECORD_BYTES,
-    accepts: (stat) => stat.nlink === 1 && (stat.mode & 0o777) === 0o600 && (typeof process.getuid !== "function" || stat.uid === process.getuid()), refused }))
-  const records: RecordEntry[] = []
-  const grantPaths: string[] = []
-  for (const [sequence, name] of names.entries()) {
-    const path = join(directory, name)
-    const bytes = contents[sequence]!
+  const paths = names.map((name) => join(directory, name))
+  const records = await mapConcurrent([...names.keys()], FILE_READ_CONCURRENCY, async (sequence) => {
+    const bytes = await privateBytes(paths[sequence]!, MAX_RECORD_BYTES)
     let value: unknown
     try { value = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)) } catch { throw refused() }
     if (!value || typeof value !== "object" || Array.isArray(value) ||
@@ -144,15 +136,15 @@ const loadRecords = async (directory: string): Promise<{ records: RecordEntry[];
     let entry: RecordEntry
     if (raw.kind === "grant" && Object.hasOwn(raw, "grant")) {
       entry = { kind: "grant", grant: decode(JSON.stringify({ version: VERSION, grants: [raw.grant], revokedEpochs: [] })).grants[0]! }
-      grantPaths.push(path)
     } else if (raw.kind === "epoch" && Object.hasOwn(raw, "epoch")) {
       entry = { kind: "epoch", epoch: decode(JSON.stringify({ version: VERSION, grants: [], revokedEpochs: [raw.epoch] })).revokedEpochs[0]! }
     } else if (raw.kind === "revoke" && validLabel(raw.id)) {
       entry = { kind: "revoke", id: raw.id }
     } else throw refused()
-    if (recordName(sequence, entry) !== name) throw refused()
-    records.push(entry)
-  }
+    if (recordName(sequence, entry) !== names[sequence]) throw refused()
+    return entry
+  })
+  const grantPaths = paths.filter((_, sequence) => records[sequence]!.kind === "grant")
   return { records, grantPaths }
 }
 

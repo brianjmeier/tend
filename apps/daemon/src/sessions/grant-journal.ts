@@ -157,9 +157,8 @@ const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; pa
     if (!match || Number(match[1]) !== index) throw invalid()
   }
   const paths = names.map((name) => join(directory, name))
-  const texts = await mapConcurrent(paths, FILE_READ_CONCURRENCY, (path) => privateFile(path, MAX_CALL_BYTES))
-  const calls = texts.map((text, index) => {
-    const call = decodeEntry(parse(text))
+  const calls = await mapConcurrent([...names.keys()], FILE_READ_CONCURRENCY, async (index) => {
+    const call = decodeEntry(parse(await privateFile(paths[index]!, MAX_CALL_BYTES)))
     if (callName(index, call.id) !== names[index]) throw invalid()
     return call
   })
@@ -167,18 +166,15 @@ const loadCalls = async (directory: string): Promise<{ calls: JournalEntry[]; pa
 }
 
 const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
-  const answers = new Map<string, string>()
-  if (!await privateDirectory(directory)) return answers
+  if (!await privateDirectory(directory)) return new Map()
   const names = (await readdir(directory)).filter((name) => ANSWER_FILE.test(name))
-  const texts = await mapConcurrent(names, FILE_READ_CONCURRENCY, (name) => privateFile(join(directory, name), MAX_CALL_BYTES))
-  for (const [index, name] of names.entries()) {
-    const value = parse(texts[index]!)
+  return new Map(await mapConcurrent(names, FILE_READ_CONCURRENCY, async (name): Promise<[string, string]> => {
+    const value = parse(await privateFile(join(directory, name), MAX_CALL_BYTES))
     if (!value || typeof value !== "object" || Array.isArray(value) || !exactKeys(value as Record<string, unknown>, ["answer"])) throw invalid()
     const answer = (value as Record<string, unknown>).answer
     if (typeof answer !== "string" || answer.length > MAX_ANSWER_LENGTH) throw invalid()
-    answers.set(name, answer)
-  }
-  return answers
+    return [name, answer]
+  }))
 }
 
 export const openGrantJournal = async (options: JournalOptions) => {
@@ -186,8 +182,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
   const answersDirectory = `${options.path}.answers`
   await recoverDirectorySwap(directory, privateDirectory)
   const legacy = await loadLegacy(options.path)
-  const stored = await loadCalls(directory)
-  const answers = await loadAnswers(answersDirectory)
+  const [stored, answers] = await Promise.all([loadCalls(directory), loadAnswers(answersDirectory)])
   const calls = [...legacy.calls, ...stored.calls].map((call) => ({ ...call, answer: answers.get(answerName(call.id)) ?? null }))
   const ids = new Set(calls.map((call) => call.id))
   if (ids.size !== calls.length) throw invalid()
