@@ -10,7 +10,7 @@ const message = (revision: number, body = `message ${revision}`): SessionMessage
   from: { kind: "user" },
   body,
   createdAt: "2026-10-14T12:00:00.000Z",
-  meta: { delivery: "queue" },
+  when: "now", meta: { delivery: "queue" },
 })
 
 const mailbox = (count: number, spoken: number, body?: (revision: number) => string): MailboxRecord => {

@@ -157,7 +157,7 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
   from: copyAuthor(message.from),
   ...(message.to === undefined ? {} : { to: { ...message.to } }),
   ...(message.requestId === undefined ? {} : { requestId: message.requestId }),
-  ...(message.when === undefined ? {} : { when: message.when }),
+  when: message.when,
   meta: copyMeta(message.meta),
 })
 
@@ -388,7 +388,7 @@ export const createSessionMail = (options: {
       ...(decoded.advanceInputRevision === true || sender.kind === "user"
         ? { advanceInputRevision: true as const }
         : {}),
-      ...(when === "running" ? { when } : {}),
+      when,
       meta: {
         delivery,
         ...(via === undefined ? {} : { via }),

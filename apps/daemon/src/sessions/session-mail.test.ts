@@ -859,7 +859,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
                       from: { kind: "user" } as const,
                       body: "x",
                       createdAt: "2026-08-12T00:00:00.000Z",
-                      meta: { delivery: "queue" as const },
+                      when: "now", meta: { delivery: "queue" as const },
                     }),
                   ),
                 },
@@ -986,7 +986,7 @@ describe("a send that reaches only a running turn", () => {
     await world.host.mail.send({ requestId: nextKey(), id, body: "when you are done", delivery: "queue", when: "now" }, asUser)
     await world.host.mailDelivery.settled()
 
-    expect(sessionRecord(world, id)!.mail!.messages[0]!.when).toBeUndefined()
+    expect(sessionRecord(world, id)!.mail!.messages[0]!.when).toBe("now")
     expect(spoken).toEqual([expect.objectContaining({ id, when: "now" })])
   })
 

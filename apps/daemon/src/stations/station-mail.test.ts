@@ -99,7 +99,7 @@ describe("a hosted station stamps the mail it carries", () => {
     expect(daemon.mailOf(recipient)).toMatchObject([{
       from: { kind: "user" },
       body: "Yes, ship it",
-      meta: { delivery: "queue", via: { stationId: "courier", action: "answer", pressedBy: { kind: "user" } }, tags: ["answer"] },
+      when: "now", meta: { delivery: "queue", via: { stationId: "courier", action: "answer", pressedBy: { kind: "user" } }, tags: ["answer"] },
     }])
   })
 

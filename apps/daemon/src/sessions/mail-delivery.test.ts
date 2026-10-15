@@ -19,7 +19,7 @@ const message = (
   from,
   body,
   createdAt: "2026-09-11T00:00:00.000Z",
-  meta: { delivery: "queue" },
+  when: "now", meta: { delivery: "queue" },
   revision,
 })
 

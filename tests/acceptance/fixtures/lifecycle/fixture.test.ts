@@ -37,7 +37,7 @@ const reconciliationFixture = async (send: () => Promise<void>) => {
     send: async ({ body }: SessionSendInput) => {
       await send()
       messages.push({ id: String(messages.length + 1), revision: messages.length + 1,
-        from: { kind: "station", stationId: "workers" }, body, createdAt: new Date().toISOString(), meta: { delivery: "queue" } })
+        from: { kind: "station", stationId: "workers" }, body, createdAt: new Date().toISOString(), when: "now", meta: { delivery: "queue" } })
       return { delivery: "queue" as const }
     },
   } } as Tend

@@ -455,7 +455,7 @@ describe("decodeStateDocument", () => {
                 from: { kind: "user" as const },
                 body: "hello",
                 createdAt: "2026-08-12T09:00:00.000Z",
-                meta: { delivery: "queue" as const },
+                when: "now", meta: { delivery: "queue" as const },
               },
               {
                 id: "msg-2",
@@ -464,7 +464,7 @@ describe("decodeStateDocument", () => {
                 body: "hi",
                 createdAt: "2026-08-12T09:01:00.000Z",
                 requestId: "reply-7",
-                meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
+                when: "now", meta: { delivery: "steer" as const, via: { stationId: "workers", action: "reply", pressedBy: { kind: "agent" as const, sessionId: "sess-b2" } }, tags: ["answer"] },
               },
             ],
           },
@@ -500,7 +500,7 @@ describe("decodeStateDocument", () => {
       from: { kind: "user" },
       body: "hello",
       createdAt: "2026-08-12T09:00:00.000Z",
-      meta: { delivery: "queue" },
+      when: "now", meta: { delivery: "queue" },
     }
 
     expect(() =>
@@ -1428,7 +1428,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
                 revision: 1,
                 bytes: 5,
                 spoken: 1,
-                messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, meta: { delivery: "queue" } }],
+                messages: [{ id: "m1", revision: 1, from: { kind: "agent", sessionId: "child" }, body: "hello", createdAt: "2026-09-03T10:30:00Z", to: { kind: "user" }, when: "now", meta: { delivery: "queue" } }],
               },
             },
             { ...workers.sessions[0]!, id: "child", callsign: "called-child", identityRevision: 0, parentId: workers.sessions[0]!.id, createdAt: "2026-09-03T10:05:00.000Z" },
@@ -1497,7 +1497,7 @@ describe("the wire additions (ledger 18 a · 59 · 177 · 190; rulings 2)", () =
     expect(() => decodeStateDocument(JSON.parse(JSON.stringify({ ...document, stations: [{ ...document.stations[0]!, actions: [{ name: "x", takesInput: false }] }] })))).toThrow(/title/)
     expect(() =>
       decodeStateDocument(
-        withSession({ mail: { revision: 1, bytes: 1, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, meta: { delivery: "queue" } }] } }),
+        withSession({ mail: { revision: 1, bytes: 1, spoken: 1, messages: [{ id: "m", revision: 1, from: { kind: "user" }, body: "x", createdAt: "2026-09-03T10:00:00Z", to: { kind: "agent" }, when: "now", meta: { delivery: "queue" } }] } }),
       ),
     ).toThrow(/to.kind must be "user"/)
   })

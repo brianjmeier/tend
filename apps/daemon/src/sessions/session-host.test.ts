@@ -3081,7 +3081,7 @@ describe("archive, restore, rename — amendment 01", () => {
                       from: { kind: "user" as const },
                       body: "gone",
                       createdAt: "2026-09-03T10:00:00Z",
-                      meta: { delivery: "queue" as const },
+                      when: "now", meta: { delivery: "queue" as const },
                     },
                   ],
                 },

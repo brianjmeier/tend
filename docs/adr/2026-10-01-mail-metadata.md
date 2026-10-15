@@ -202,6 +202,10 @@ over after the commit, and mail held behind a turn starts the next one.
   is delivered as before.
 - The person's composer and Tend's own words send `now`; the CLI names it
   with `--when`.
+- **Every stored message names its `when`**, `now` included: there is no
+  default. The `mailWhen` rung of the state ladder gives `when: "now"` to
+  every message written before it that named none, live and archived, and
+  the decoder refuses a current message without one.
 
 ## Amendment 2026-10-15: a mailbox read says what was spoken
 

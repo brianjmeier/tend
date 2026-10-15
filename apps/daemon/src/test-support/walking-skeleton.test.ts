@@ -1772,7 +1772,7 @@ describe("mail over the wire — two agents, one socket (§5)", () => {
           from: { kind: "agent", sessionId: speaker.id },
           body: "take PR #15",
           createdAt: expect.any(String),
-          meta: { delivery: "queue" },
+          when: "now", meta: { delivery: "queue" },
           requestId: expect.any(String),
           spoken: false,
         },

@@ -29,7 +29,7 @@ const agentFrom = (sessionId: string): MessageAuthor => ({ kind: "agent", sessio
 
 const letter = (id: string, revision: number, from: MessageAuthor, at: string, extra: Partial<SessionMessage> = {}): SessionMessage => ({
   id, revision, from, body: `words of ${id}`, createdAt: `2026-10-15T10:00:0${at}.000Z`,
-  meta: { delivery: "steer" }, ...extra,
+  when: "now", meta: { delivery: "steer" }, ...extra,
 })
 
 const mailbox = (spoken: number, messages: SessionMessage[]) => ({

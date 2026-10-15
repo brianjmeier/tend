@@ -77,9 +77,9 @@ export type SessionMessage = {
   expectedInputRevision?: number
   /** Trusted station's human-answer delivery marker, retained for exact retries. */
   advanceInputRevision?: true
-  /** Present when the send asked to reach only a running turn: delivery
-   *  then waits for a turn to run rather than start one. */
-  when?: "running"
+  /** The send's `when`: `running` mail waits for a turn to run rather
+   *  than start one. */
+  when: SendWhen
   /** Stamped by the daemon from the send's path and configuration, never
    *  from a sender's input. */
   meta: MessageMeta
