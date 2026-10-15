@@ -255,6 +255,24 @@ test("moving the workflow's frame moves the whole drawing there, and an unchange
 	expect((await f.record()).drawing.place).toEqual({ kind: "at", x: 300, y: 200 });
 });
 
+test("dragging the whole drawing by any distance, fractions included, moves it there without drawing anything back", async () => {
+	const f = fixture();
+	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	await land(f, "slot-r1", "sess-r1", "research");
+	await f.actions.planTasks.run(f.tend, { tasks: [{ id: "a", node: "research", goal: "g", after: [] }, { id: "b", node: "build", goal: "g", after: [{ task: "a", kind: "spawn" }] }, { id: "c", node: "review", goal: "g", after: [{ task: "a", kind: "spawn" }, { task: "b", kind: "spawn" }] }] } as never, props(OWNER));
+	const by = (point: unknown) => (typeof point === "object" && point !== null ? { x: (point as { x: number }).x + 13.37, y: (point as { y: number }).y + 7.1 } : point);
+	const dragged = f.shapes.map((shape) => {
+		const held = shape as unknown as Record<string, unknown>;
+		if ("x" in held) return { ...held, x: (held.x as number) + 13.37, y: (held.y as number) + 7.1 } as unknown as BoardShape;
+		return { ...held, from: by(held.from), to: by(held.to), ...(held.points === undefined ? {} : { points: (held.points as unknown[]).map(by) }) } as unknown as BoardShape;
+	});
+	f.shapes.splice(0, f.shapes.length, ...dragged);
+	const patched = f.patches.length;
+	const answer = await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
+	expect(answer).not.toHaveProperty("redrew");
+	expect(f.patches.length).toBe(patched);
+});
+
 test("a re-define that would strand a node is refused, even one that only drops the node's last edge from the orchestrator", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));

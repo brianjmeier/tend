@@ -17,6 +17,7 @@ const FRESH_GAP = 80;
 const canonical = (value: unknown): string => {
 	if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
 	if (value !== null && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
+	if (typeof value === "number") return JSON.stringify(Math.round(value * 1000) / 1000);
 	return JSON.stringify(value);
 };
 
