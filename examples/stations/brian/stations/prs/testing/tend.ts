@@ -14,6 +14,7 @@ import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
 import { memoryBoard } from "./memory-board"
+import type { TicketRequestOutcome } from "../filings"
 import { prMonitor, tickStation } from "../checks"
 import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
@@ -384,11 +385,20 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       reviewHistory: { ...node.reviewHistory, nodes: fixture.reviews.map(historyOf(new Set())) },
     }
   }
+  const ticketRequests = new Map<string, TicketRequestOutcome>()
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
     backlog: async () => world.backlog ?? NO_ITEMS,
-    tickets: { fileAndSpec: async (id, input) => { happened.push({ kind: "ticketFiled", id, input }) } },
+    tickets: {
+      fileAndSpec: async (id, input) => {
+        if (ticketRequests.has(id)) return
+        ticketRequests.set(id, { state: "pending" })
+        happened.push({ kind: "ticketFiled", id, input })
+      },
+      standing: async () => [...ticketRequests].map(([id, outcome]) => ({ id, outcome })),
+      forget: async (id) => { ticketRequests.delete(id) },
+    },
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => {
@@ -690,6 +700,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
 
   return {
     happened,
+    backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
+    ticketRequests: () => [...ticketRequests.keys()],
     githubQueries,
     ledger,
     now: () => nowMs,
@@ -779,6 +791,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
       fix: (pr: number, words?: string, caller: Presser = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller]),
       verdict: (pr: number) => store.actions.verdict(pr),
+      refile: (pr: number) => store.actions.refile(pr),
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),

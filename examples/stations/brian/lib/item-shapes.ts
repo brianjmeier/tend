@@ -41,8 +41,11 @@ export const FILE_TICKET = "file-ticket";
 export type FileTicket = { title: string };
 const NOT_RESOLVED: Resolved = { item: null, source: "" };
 export const FILE_AND_SPEC = "file-and-spec";
-export type FileAndSpec = { title: string; notes?: string; repository?: string; team?: string; project?: string };
-export type FiledAndSpeccing = Resolved & { sessionId: string };
+export type Placement = { kind: "backlog-default" } | { kind: "project"; team: string; project: string };
+export type SpecFlow = { kind: "interview" } | { kind: "build" };
+export type FileAndSpec = { title: string; notes?: string; repository?: string; placement: Placement; flow: SpecFlow };
+export type Speccing = { kind: "interview"; sessionId: string } | { kind: "build" };
+export type FiledAndSpeccing = Resolved & { spec: Speccing };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
 
@@ -146,29 +149,40 @@ const bytesOf = (value: unknown): number => new TextEncoder().encode(JSON.string
 
 const isNotes = (value: unknown): boolean => value === undefined || isString(value);
 
+const isPlacement = (value: unknown): value is Placement =>
+	isRecord(value) && (value.kind === "backlog-default" || (value.kind === "project" && boundedLine(value.team, KEY_AT_MOST) && boundedLine(value.project, TITLE_AT_MOST)));
+const isSpecFlow = (value: unknown): value is SpecFlow => isRecord(value) && (value.kind === "interview" || value.kind === "build");
+
 const isFileAndSpec = (value: unknown): value is FileAndSpec =>
 	isRecord(value) && boundedLine(value.title, TITLE_AT_MOST) && isNotes(value.notes) &&
 	(value.repository === undefined || boundedLine(value.repository, REPOSITORY_AT_MOST)) &&
-	(value.team === undefined || boundedLine(value.team, KEY_AT_MOST)) && (value.project === undefined || boundedLine(value.project, TITLE_AT_MOST)) &&
-	bytesOf(value) <= REQUEST_AT_MOST_BYTES;
+	isPlacement(value.placement) && isSpecFlow(value.flow) && bytesOf(value) <= REQUEST_AT_MOST_BYTES;
 
 const filled = <K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> => (value === undefined || value === "" ? {} : ({ [key]: value } as Record<K, string>));
+
+const placementOf = (placement: Placement): Placement =>
+	(placement.kind === "project" ? { kind: "project", team: placement.team.trim(), project: placement.project.trim() } : { kind: "backlog-default" });
+const flowOf = (flow: SpecFlow): SpecFlow => ({ kind: flow.kind });
 
 export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
 	const title = lineOf(input.title);
 	if (title === "") throw new Error("A ticket's title needs some words.");
-	const encoded: FileAndSpec = { title, ...filled("notes", input.notes?.trim()), ...filled("repository", input.repository?.trim()), ...filled("team", input.team?.trim()), ...filled("project", input.project?.trim()) };
-	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB: say less in the notes.`);
+	const encoded: FileAndSpec = { title, ...filled("notes", input.notes?.trim()), ...filled("repository", input.repository?.trim()), placement: placementOf(input.placement), flow: flowOf(input.flow) };
+	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB, a placement and a flow: say less in the notes.`);
 	return encoded;
 };
 
 export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 	if (!isFileAndSpec(value)) return null;
-	return { title: value.title, ...filled("notes", value.notes), ...filled("repository", value.repository), ...filled("team", value.team), ...filled("project", value.project) };
+	return { title: value.title, ...filled("notes", value.notes), ...filled("repository", value.repository), placement: placementOf(value.placement), flow: flowOf(value.flow) };
 };
 
+const isSpeccing = (value: unknown): value is Speccing =>
+	isRecord(value) && ((value.kind === "interview" && boundedLine(value.sessionId, SESSION_ID_AT_MOST)) || value.kind === "build");
+const speccingOf = (spec: Speccing): Speccing => (spec.kind === "interview" ? { kind: "interview", sessionId: spec.sessionId } : { kind: "build" });
+
 export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {
-	if (!isRecord(value) || !boundedLine(value.sessionId, SESSION_ID_AT_MOST) || !isRecord(value.item) || value.item.kind !== "ticket") return null;
+	if (!isRecord(value) || !isSpeccing(value.spec) || !isRecord(value.item) || value.item.kind !== "ticket") return null;
 	const resolved = decodeResolved(value);
-	return resolved.item === null ? null : { ...resolved, sessionId: value.sessionId };
+	return resolved.item === null ? null : { ...resolved, spec: speccingOf(value.spec) };
 };

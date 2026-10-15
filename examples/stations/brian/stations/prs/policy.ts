@@ -84,7 +84,8 @@ const owedOnce = (f: OwedFacts, lane: LaneName, owed: readonly Obligation[]) => 
   return owed.filter((obligation) => typeof obligation.id !== "string" || !credited.has(obligation.id))
 }
 const hasRebaseMovedOn = (f: OwedFacts, judged: Judged) => receiptsOn(f, "rebase").some((receipt) => receipt.id === `rebase:${judged.event}` && receipt.scope !== f.pr.gh.head)
-const isRequeueDue = (f: OwedFacts) => (judged: Judged) => judged.isFlaky || hasRebaseMovedOn(f, judged)
+const isFlakeFiled = (f: OwedFacts, judged: Judged) => f.pr.flakeFiling !== null && f.pr.flakeFiling.event === judged.event && f.pr.flakeFiling.state === "accepted"
+const isRequeueDue = (f: OwedFacts) => (judged: Judged) => (judged.isFlaky && isFlakeFiled(f, judged)) || (!judged.isFlaky && hasRebaseMovedOn(f, judged))
 
 type VerdictFacts = SelfReviewFacts & { selfReview: ObligationEvaluation }
 const isSelfReviewWaitedOn = (f: VerdictFacts) => f.selfReview.assigned.length > 0 || f.selfReview.outstanding.length > 0

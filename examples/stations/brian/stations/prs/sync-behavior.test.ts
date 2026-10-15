@@ -56,7 +56,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   const draftCalls: boolean[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 1, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -64,7 +64,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
     roster: async () => [], reports: { take: async () => null }, ledger: { append: async () => {} }, toWorkers: async () => "sent",
     workers: { findOrCreate: async () => { if (fail) throw new Error("Host is offline"); return { session: { id: "worker", running: true, heldBy: null, startedAt: 100, lastActiveAt: 100, checkout: "" }, isNew: true } }, send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {} },
   }
-  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }], refreshedAt: 100 })
   await store.actions.review(1, null, { by: "user" })
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "Pending review", pending: "review" })
   await store.tick()
@@ -75,7 +75,7 @@ test("queued work remains Pending until launch and failed launch restores its pr
   await store.tick()
   expect(store.rows()[0]).toMatchObject({ plate: "working", headline: "reviewing", pending: null, actionError: null })
   await expect(store.actions.setDraft(1, true)).rejects.toThrow("Only your pull requests")
-  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], refreshedAt: 100 })
+  const own = makeStore(io, { prs: [{ gh: { ...gh, author: DEV }, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }], refreshedAt: 100 })
   await own.actions.setDraft(1, true)
   expect(own.rows()[0]).toMatchObject({ isDraft: true, plate: "yourDrafts" })
   await own.actions.setDraft(1, false)
@@ -89,7 +89,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
   const started: number[] = []
   const io: Io = {
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "unused" },
-    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async () => null, write: async () => {} },
@@ -104,7 +104,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
       send: async () => {}, relay: async () => {}, stop: async () => {}, retire: async () => {},
     },
   }
-  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0 }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
+  const store = makeStore(io, { prs: [{ gh: one, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }, { gh: two, memory: EMPTY_MEMORY, parent: null, providerWallUntil: 0, flakeFiling: null }], switches: { fixing: "on", reviewing: "off" }, refreshedAt: 100 })
   await store.tick()
   expect(started).toEqual([2])
   expect(store.rows().find((row) => row.number === 1)?.actionError).toContain("The workspace policy refuses this branch.")
@@ -114,7 +114,7 @@ test("one PR's refusal is written on its row; the lane goes on to the others and
 test("a prs.json an older Tend wrote without a rules ledger is refused with the way back; a newer file is refused", async () => {
   const ioOf = (text: string): Io => ({
     settings: { me: DEV, reviewBot: "bot", owner: "a", repo: "b", workspaceRepo: "monorepo", capacity: 5, flakyTickets: { team: "THE", project: "Flaky tests" }, guided: null, statePath: "prs.json" },
-    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") } },
+    backlog: async () => NO_ITEMS, tickets: { fileAndSpec: async () => { throw new Error("no tickets here") }, standing: async () => [], forget: async () => {} },
       git: { pushPrepared: async () => { throw new Error("no push here") }, squash: async () => { throw new Error("no squash here") } }, fileReport: async () => {}, transcriptOf: async () => "",
     now: () => 100,
     file: { read: async (path) => path === "prs.json" ? text : null, write: async () => {} },
@@ -310,7 +310,7 @@ test("a Worker's words on Fix ride the brief under the callsign the daemon stamp
     await station.actions!.fix!.run(tend, { pr: 1, instruction: "look at the flake" } as never, { ...ctx, caller: { kind: "agent", sessionId: "sess-worker", callsign: "swift-heron" } })
     const instruction = JSON.parse(await readFile(settings.statePath, "utf8")).memories["1"].instruction
     expect(instruction).toEqual({ by: "agent", callsign: "swift-heron", text: "look at the flake" })
-    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0 }, settings.me)
+    const brief = fixBrief({ gh: factsOf(world.prs![0]!, world), memory: { ...EMPTY_MEMORY, instruction }, parent: null, providerWallUntil: 0, flakeFiling: null }, settings.me)
     expect(brief.endsWith("\nswift-heron says: look at the flake")).toBe(true)
   } finally {
     await rm(scratch, { recursive: true, force: true })

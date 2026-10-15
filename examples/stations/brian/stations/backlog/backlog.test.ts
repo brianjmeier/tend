@@ -14,6 +14,7 @@ import { LANDING_JUDGMENT } from "./lib/landing-judgment"
 import { specBodyOf, specCommentOf, stampOf } from "./rules"
 import { makeStore } from "./store"
 import { stacksOf } from "./stacks"
+import { buildsOf } from "./builds"
 
 const PROJECTS = [{ id: "p-notifications", name: "Notifications" }]
 
@@ -79,7 +80,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",

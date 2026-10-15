@@ -1,7 +1,7 @@
 
 import { createHash } from "node:crypto"
 
-import { hasCaughtUp, memoryRules } from "./lib/lanes/lane"
+import { hasCaughtUp, memoryRules, skipOnPress } from "./lib/lanes/lane"
 import { hasGivenUp as hasGivenUpAt, isMutedAt, isRunning } from "./lib/lanes/memory"
 import { rule as laneRule, type Holds as LaneHolds, type Rule as LaneRule } from "./lib/rules-engine/rules"
 import type { Facts, LaneName, Memory, Stamp, Subject } from "./memory"
@@ -85,6 +85,7 @@ const NOW: readonly Status[] = ["inProgress", "inReview"]
 export const isNow = (status: Status) => NOW.includes(status)
 
 export const { isCaughtUp, isNotMuted, isNotStopping, isNotBusy, hasSession, hasNoOpenQuestion, hasNoDraft, isNotGivenUp, isAllowed } = memoryRules<Subject, LaneName>(stampOf)
+export const isAllowedOrBuilding = skipOnPress(rule("isAllowed", "switch off", (s) => s.memory.mode !== "off" || s.buildsOnceSpecced === true))
 
 export const isListed     = rule("isListed",     "gone from the source", (s) => !s.ticket.isGone)
 export const isGone       = rule("isGone",       "still listed",         (s) => s.ticket.isGone)

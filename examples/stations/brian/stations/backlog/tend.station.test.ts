@@ -783,14 +783,16 @@ test("a spec conversation reaches Backlog's reads, its spec, the ticket's fields
   expect(await f.station.sessionCapabilities!.forSession(glance(f.worker.id), ctx)).toEqual([])
 })
 
+const INTERVIEW = { placement: { kind: "backlog-default" }, flow: { kind: "interview" } } as const
+
 test("a file-and-spec request files the ticket as file-ticket does, opens the conversation on it with the notes said after Backlog's brief as the person's own turn, and is settled naming both", async () => {
   const f = await fixture()
   const asker = f.requests.handle("asker")
-  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning." }, id: "spec-h-1" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", notes: "The header shouts at me every morning.", ...INTERVIEW }, id: "spec-h-1" })
   await f.loop()
   const outcome = f.requests.props("asker").asked.find((request) => request.id === "spec-h-1")!.outcome
-  expect(outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A calmer header", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE" } })
-  const sessionId = (outcome as { result: { sessionId: string } }).result.sessionId
+  expect(outcome).toMatchObject({ state: "settled", result: { item: { kind: "ticket", id: "THE-100", key: "THE-100", title: "A calmer header", isDone: false, url: "", repository: "monorepo" }, source: "Linear · THE", spec: { kind: "interview" } } })
+  const sessionId = (outcome as { result: { spec: { sessionId: string } } }).result.spec.sessionId
   const conversation = conversationOf(f, sessionId)
   expect(conversation.refs).toEqual([{ kind: "spec-conversation", id: "THE-100" }, { kind: "ticket", id: "THE-100", target: { station: "backlog", desk: "THE-100" } }])
   expect(conversation.details.prompt).toContain("You are speccing a ticket together with the person")
@@ -800,7 +802,7 @@ test("a file-and-spec request files the ticket as file-ticket does, opens the co
   expect(conversation.details.cwd).toBe(CHECKOUT)
 })
 
-test("a file-and-spec request naming Backlog's team and a project files the ticket into that project, and leaves Starting as it was: a specced ticket in Now still waits for Brian's Start", async () => {
+test("an automated file-and-spec builds itself: an agent specs the ticket in its project, no interview, the ticket goes into Now, and once the spec lands a Worker starts on that ticket only — an unrelated specced ticket in Now waits, and Starting stays off", async () => {
   const f = await fixture()
   await f.loop()
   const one = await f.invoke("specWithMe", { id: "THE-1" }) as { sessionId: string }
@@ -808,22 +810,35 @@ test("a file-and-spec request naming Backlog's team and a project files the tick
   f.pass(1)
   await f.loop()
   const asker = f.requests.handle("asker")
-  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e / checkout.spec.ts", notes: "It passed on rerun.", team: "the", project: "Deadlines", startWhenSpecced: true }, id: "spec-flake-1" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e / checkout.spec.ts", notes: "It passed on rerun.", placement: { kind: "project", team: "the", project: "Deadlines" }, flow: { kind: "build" } }, id: "spec-flake-1" })
   f.pass(1)
   await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-1")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" }, spec: { kind: "build" } } })
+  expect(f.happened.filter((event) => event.kind === "updated")).toEqual([
+    { kind: "updated", ticket: "THE-100", patch: { project: "Deadlines" } },
+    { kind: "updated", ticket: "THE-100", patch: { status: "inProgress" } },
+  ])
+  expect(f.kit.conversations.filter((each) => each.displayName === "Spec · THE-100")).toEqual([])
   f.pass(1)
   await f.loop()
-  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-1")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" } } })
-  expect(f.happened.filter((event) => event.kind === "updated")).toEqual([{ kind: "updated", ticket: "THE-100", patch: { project: "Deadlines" } }])
-  expect(f.requests.props("backlog").asked.filter((request) => request.kind === "delegate")).toEqual([])
-  expect(f.lastDraw().switches.starting).toBe("off")
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  expect(spec).toBeDefined()
+  await f.invoke("report", { kind: "spec", body: "## Make checkout.spec.ts reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  f.kit.rest(spec.id)
+  for (let passes = 0; passes < 3; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  const delegated = f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
+  expect(delegated).toEqual(["THE-100"])
+  expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
 })
 
 test("a file-and-spec request for another team is refused before anything is filed: Backlog files in its own team", async () => {
   let created = 0
   const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
   const asker = f.requests.handle("asker")
-  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", team: "OPS", project: "Flakes" }, id: "spec-ops-1" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "project", team: "OPS", project: "Flakes" }, flow: { kind: "build" } }, id: "spec-ops-1" })
   await f.loop()
   expect(f.requests.props("asker").asked.find((request) => request.id === "spec-ops-1")!.outcome).toMatchObject({ state: "refused", refusal: "Backlog files in THE, not OPS." })
   expect(created).toBe(0)
@@ -834,11 +849,11 @@ test("a file-and-spec request that is no request, or names a repository Backlog 
   let created = 0
   const f = await fixture(undefined, { create: async () => { created += 1; return "THE-100" } })
   const asker = f.requests.handle("asker")
-  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { notes: "no title" }, id: "spec-x-1" })
-  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere" }, id: "spec-x-2" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { notes: "no title", ...INTERVIEW }, id: "spec-x-1" })
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "A calmer header", repository: "elsewhere", ...INTERVIEW }, id: "spec-x-2" })
   await f.loop()
   const refusalOf = (id: string) => f.requests.props("asker").asked.find((request) => request.id === id)!.outcome
-  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team and a project, within 16 KiB." })
+  expect(refusalOf("spec-x-1")).toMatchObject({ state: "refused", refusal: "A file-and-spec request carries a title, a placement and a flow, and at most notes and a repository, within 16 KiB." })
   expect(refusalOf("spec-x-2")).toMatchObject({ state: "refused", refusal: expect.stringContaining("elsewhere is not a repository Backlog specs in; it specs in monorepo") })
   expect(created).toBe(0)
   expect(f.kit.conversations.filter((each) => each.displayName.startsWith("Spec ·"))).toEqual([])

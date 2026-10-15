@@ -23,7 +23,7 @@ import { DELEGATE } from "./lib/delegate-requests"
 import { answerCarried, carriedEachPass, legacyQueue, legacyRequestsRoot } from "./lib/legacy-requests"
 
 import { isManagedRepository } from "./lib/managed-repositories"
-import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type TicketIndex } from "./lib/published-items"
+import { decodeFileAndSpec, FILE_AND_SPEC, FILE_TICKET, ITEMS_FILE, publishItems, publishSpecs, RESOLVE_NAME, SPECS_FILE, type FiledAndSpeccing, type Items, type Speccing, type SpecFlow, type TicketIndex } from "./lib/published-items"
 import { findOrCreateSession } from "./lib/find-or-create-session"
 import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checkout"
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
@@ -243,18 +243,28 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
 
   const fileAndSpec = async (standing: Store, tend: BacklogTend, ctx: StationProps, request: Pick<StationRequest, "input">): Promise<Answer<FiledAndSpeccing>> => {
     const asked = decodeFileAndSpec(request.input)
-    if (asked === null) return { refusal: "A file-and-spec request carries a title, and at most notes, a repository, a team and a project, within 16 KiB." }
+    if (asked === null) return { refusal: "A file-and-spec request carries a title, a placement and a flow, and at most notes and a repository, within 16 KiB." }
     const repository = asked.repository ?? settings.workspaceRepo
     if (!isManagedRepository(repository, profile.repositories.catalog)) return { refusal: `${repository} is not a repository Backlog specs in; it specs in ${Object.keys(profile.repositories.catalog).join(", ")}.` }
-    if (asked.team !== undefined && asked.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.team}.` }
+    if (asked.placement.kind === "project" && asked.placement.team.toUpperCase() !== settings.team.toUpperCase()) return { refusal: `Backlog files in ${settings.team}, not ${asked.placement.team}.` }
     const filing = await fileFor(standing, asked.title, repository)
     const ticket = { id: filing.item.id, title: filing.item.title, body: "", url: null }
+    const notes = asked.notes ?? ""
+    const SPECCED: Readonly<Record<SpecFlow["kind"], () => Promise<Speccing>>> = {
+      interview: async () => ({ kind: "interview", sessionId: (await openConversation(tend, ctx, { ticket, notes }, repository)).sessionId }),
+      build: async () => {
+        await standing.actions.update(ticket.id, { status: "inProgress" })
+        await standing.tick()
+        await standing.actions.spec(ticket.id, saidOf(notes === "" ? null : notes, { by: "station" }))
+        await standing.io.builds.add(ticket.id)
+        return { kind: "build" }
+      },
+    }
     try {
-      if (asked.project !== undefined) await standing.actions.update(ticket.id, { project: asked.project })
-      const { sessionId } = await openConversation(tend, ctx, { ticket, notes: asked.notes ?? "" }, repository)
-      return { result: { ...filing, sessionId } }
+      if (asked.placement.kind === "project") await standing.actions.update(ticket.id, { project: asked.placement.project })
+      return { result: { ...filing, spec: await SPECCED[asked.flow.kind]() } }
     } catch (error) {
-      return { refusal: `Filed ${ticket.id} on ${standing.io.tickets.name}, but the spec conversation did not open: ${messageOf(error)}` }
+      return { refusal: `Filed ${ticket.id} on ${standing.io.tickets.name}, but its spec did not start: ${messageOf(error)}` }
     }
   }
   const settleFileAndSpecs = async (standing: Store, pass: RequestPass, ctx: StationProps, carried: ReadonlySet<string>) => {

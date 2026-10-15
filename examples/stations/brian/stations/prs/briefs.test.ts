@@ -10,7 +10,7 @@ import { EMPTY_MEMORY, HELD_SECTION, type PullRequest, type Report, type Review 
 import { factsOf } from "./testing/board";
 import { DEV, ME, type Pull } from "./testing/world";
 
-const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0 });
+const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, flakeFiling: null });
 
 type Kind = Report["kind"];
 type Field = Exclude<keyof typeof reportInput, "kind">;

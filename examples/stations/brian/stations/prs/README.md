@@ -194,17 +194,22 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       and `why`. It never commits, pushes, rebases, files or re-queues. The
       verdict is credited once per ejection in the work ledger (the receipt's
       scope is `flaky` or `real`), so a head move does not ask again.
-    - **flaky**: settling the verdict sends Backlog a `file-and-spec` request
-      (`prs-flake-<pr>-<event>`) titled `Flaky: <check>`, into
-      `settings.flakyTickets`' team and project, where Backlog opens its spec
-      conversation; Backlog's Starting switch is left as it is.
+    - **flaky**: settling the verdict records the filing in
+      `prs.json.flake-filings.json` and sends Backlog a `file-and-spec` request
+      (`prs-flake-<pr>-<event>-<attempt>`) titled `Flaky: <check>`, placed in
+      `settings.flakyTickets`' team and project, with the `build` flow: an
+      agent writes the spec, the ticket goes into Now, and a Worker starts on
+      that ticket alone once specced. Each tick reads the request's outcome,
+      records it, and forgets every settled request so the daemon's cap is
+      never reached. A refusal puts the PR under Needs you —
+      `flake ticket refused · <why>` with Retry, which files it again.
     - **rebase** (real): GitHub rebases the branch (`io.github.updateBranch`,
       `gh pr update-branch --rebase`); the station never pushes. Update-branch
       keeps the approvals unless the repository's branch protection has
       "dismiss stale pull request approvals" on, in which case the rebased head
       needs approving again. A rebase GitHub refuses for conflicts is the fix
       lane's `rebase-refused:<head>`, Fixing on or off.
-    - **requeue**: flaky at once; real once the rebase moved the head and CI is
+    - **requeue**: flaky once Backlog accepted the filing; real once the rebase moved the head and CI is
       green there → auto merge on (`io.github.autoMerge`), which puts it back
       in the queue.
   - **self-review** (Self-reviewing): caught up · mine · open, draft or ready —
@@ -498,6 +503,7 @@ posts by itself, the landing rules are unchanged.
 
 | Situation | Plate | Press | Headline |
 |---|---|---|---|
+| mine, Backlog refused the flake ticket for its queue ejection | Needs you | Retry | `flake ticket refused · Backlog files in THE, not OPS.` |
 | the worker's report could not be read | Needs you | — (the desk offers Fix / Review / Stop) | `report refused · needs \`land\`` — outranks the quit, the wakes and the give-up that follow; a report that reads or Brian's press takes it off, a moved head does not |
 | the worker asked a question | Needs you | Answer (opens the desk; the answer is typed there) | `asks you · …` |
 | a worker is on it | Working | Stop | `fixing` / `reviewing` / `self-review` |

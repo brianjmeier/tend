@@ -26,9 +26,11 @@ import type { BacklogDrawLike } from "./presentation"
 import type { Settings } from "./settings"
 import type { TicketSource } from "./sources/contract"
 import { decodeStacks, stacksOf } from "./stacks"
+import { buildsOf, decodeBuilds } from "./builds"
 import { loadDurableFileSync, saveDurableFile } from "./lib/durable-file"
 
 const STACKS_FILE = "backlog.proposals.json"
+const BUILDS_FILE = "backlog.builds-once-specced.json"
 
 export type BacklogTend = Tend<BacklogDrawLike, WorkerCard> & WorkerTend & ManagedCommandHost
 
@@ -98,11 +100,15 @@ export const backlogIo = (world: IoWorld): Io => {
   const stacksFile = join(dirname(settings.statePath), STACKS_FILE)
   const stored = loadDurableFileSync(stacksFile, { decode: decodeStacks, missing: () => ({}) })
   const stacks = stacksOf(stored.ok ? stored.value : {}, (held) => saveDurableFile(stacksFile, held), now)
+  const buildsFile = join(dirname(settings.statePath), BUILDS_FILE)
+  const storedBuilds = loadDurableFileSync(buildsFile, { decode: decodeBuilds, missing: () => [] })
+  const builds = buildsOf(storedBuilds.ok ? storedBuilds.value : [], (held) => saveDurableFile(buildsFile, held))
 
   return {
     settings,
     now,
     stacks,
+    builds,
     file: {
       read: async (path) => {
         try { return await readFile(path, "utf8") } catch { return null }

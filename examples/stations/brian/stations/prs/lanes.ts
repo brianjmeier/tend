@@ -14,6 +14,7 @@ import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
 import type { Armed, Ejection, HeldFor, LaneName, Outcome, PullRequest, Report, Review, Session, SwitchName, Verdict } from "./memory"
 import type { FileAndSpec } from "./lib/item-shapes"
+import type { TicketRequest } from "./filings"
 import { isCiGreenToQueue, isEjected, isNotOnItsWay, hasNoHeldFix, doesOweFix, hasDraftAtHead, hasHeadSettled, hasNoDraft, hasNoDraftAtHead, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isCiGreenToReview, isClaimedByUs, isNotMerged, isFixable, isFixAllowed, isMerged, isMine, isNotAdr, isNotBusy, isNotClaimedByAnother, isNotStopping, isNotGivenUp, isNotMine, isNotMuted, isNotNudgedThisHead, isNotPromoting, isNotReviewedAtHead, isOpen, isOurHead, isParentNotOwingFix, isProviderUp, isReviewBotBehind, isRereviewAskedSinceHeld, isRereviewOwed, isReviewWanted, isAuthor } from "./rules"
 
 export type { Settings }
@@ -23,7 +24,7 @@ export type Io = LaneIo<Report> & {
   /** What Backlog last published: its ticket → project index and its builders' PRs. */
   backlog: () => Promise<Items>
   /** Asks Backlog to file a ticket and spec it, under the caller's own request id. */
-  tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void> }
+  tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
@@ -369,37 +370,28 @@ export const settle = async (pr: PullRequest, report: Report, filed: FiledRun, i
     case "nothing":  return { kind: "handled", session, stamp: pr.gh.head, by: filed.lane, ...(filed.lane === "fix" ? { sourceVersion: pr.gh.baseHead } : {}), keepDraft: filed.lane === "fix" && keepDraft }
     case "failed":   return { kind: "failed", session, stamp: pr.gh.head, why: report.reason }
     case "reviewed": return settleReview(routeOfLane(filed.lane), pr, report, session, io, reviewEffectOf(report))
-    case "ejection": return settleEjection(pr, report, session, filed, io)
+    case "ejection": return settleEjection(report, session)
   }
 }
 
-const ejectionEventOf = (filed: FiledRun): string => {
+export const ejectionEventOfRun = (filed: FiledRun): string => {
   const ejection = filed.execution.kind === "assignment" ? filed.execution.assignment.ids.find((id) => id.startsWith(EJECTION)) : undefined
   if (ejection === undefined) throw new Error("An ejection verdict needs the ejection it was asked about")
   return eventOfEjection(ejection)
 }
 
-const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Settings): FileAndSpec => ({
+export const flakeTicketOf = (pr: PullRequest, report: Ejection, settings: Settings): FileAndSpec => ({
   title: `Flaky: ${report.check}`,
   notes: lines([
     `The merge queue ejected ${pr.gh.url} at head ${short(pr.gh.head)} on \`${report.check}\`, and the PRs station's verdict is that it is flaky: ${report.why}`,
-    "Make the test, or the infrastructure under it, reliable. The PR went back in the merge queue without waiting for this.",
+    "Make the test, or the infrastructure under it, reliable. The PR goes back in the merge queue once this ticket is filed, without waiting for its fix.",
   ]),
   repository: settings.workspaceRepo,
-  team: settings.flakyTickets.team,
-  project: settings.flakyTickets.project,
+  placement: { kind: "project", team: settings.flakyTickets.team, project: settings.flakyTickets.project },
+  flow: { kind: "build" },
 })
 
-const fileFlake = async (pr: PullRequest, report: Ejection, event: string, io: Io): Promise<void> => {
-  try { await io.tickets.fileAndSpec(`prs-flake-${pr.gh.number}-${event}`, flakeTicketOf(pr, report, io.settings)) }
-  catch (error) { throw notApplied(error) }
-}
-
-const settleEjection = async (pr: PullRequest, report: Ejection, session: Session, filed: FiledRun, io: Io): Promise<Outcome> => {
-  const event = ejectionEventOf(filed)
-  if (report.isFlaky) await fileFlake(pr, report, event, io)
-  return { kind: "handled", session, stamp: report.isFlaky ? FLAKY : REAL, by: "verdict" }
-}
+const settleEjection = (report: Ejection, session: Session): Outcome => ({ kind: "handled", session, stamp: report.isFlaky ? FLAKY : REAL, by: "verdict" })
 
 const depthOf = (pr: PullRequest): number => (pr.parent === null ? 0 : 1 + depthOf(pr.parent))
 export const stackOrder = (prs: PullRequest[]) => [...prs].sort((a, b) => depthOf(a) - depthOf(b) || a.gh.number - b.gh.number)

@@ -50,6 +50,7 @@ const PRS_TITLES: Readonly<Record<string, string>> = {
 	fix: "Fix a pull request",
 	review: "Review a pull request",
 	verdict: "Ask again why the merge queue ejected a pull request",
+	refile: "File a refused flake ticket again",
 	explain: "Explain work on a pull request",
 	send: "Send words to the PR worker",
 	answer: "Answer the PR worker's question",
@@ -307,6 +308,11 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				description: "Ask again whether the merge queue's failure on this pull request of mine is flaky: a verdict worker starts on the next tick.",
 				input: prInput, access: "all",
 				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.verdict(input.pr)),
+			},
+			refile: {
+				description: "Ask Backlog again to file the ticket for the flaky test that ejected this pull request of mine from the merge queue, after Backlog refused it.",
+				input: prInput, access: "all",
+				run: handed(asCalled, (standing, input: InferActionInput<typeof prInput>) => standing.actions.refile(input.pr)),
 			},
 			unmute: {
 				description: "Unmute this pull request.",

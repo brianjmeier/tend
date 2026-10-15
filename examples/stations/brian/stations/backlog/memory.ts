@@ -31,7 +31,7 @@ export type Memory = LaneMemory<Proposal, LaneName>
 export type Outcome = LaneOutcome<Proposal, LaneName>
 export const EMPTY_MEMORY: Memory = emptyMemory()
 
-export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; stacked?: readonly Stacked[]; unarchived?: string }
+export type Subject = { ticket: Ticket; memory: Memory; conversation?: string; stacked?: readonly Stacked[]; unarchived?: string; buildsOnceSpecced?: true }
 export type Facts = Subject & { isSpecced: boolean }
 
 export type SwitchName = "speccing" | "starting"

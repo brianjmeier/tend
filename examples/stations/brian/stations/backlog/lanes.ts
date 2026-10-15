@@ -6,10 +6,11 @@ import type { Ask } from "./lib/asks"
 import { branchOf, buildBrief, specBrief } from "./briefs"
 import { reportRefusalOf } from "./report"
 import type { LaneName, Outcome, Proposal, Ref, Report, Session, Subject, SwitchName, WornRef } from "./memory"
-import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowed, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
+import { hasNoBuilder, hasNoDraft, hasNoOpenQuestion, hasSession, isAllowedOrBuilding, isCaughtUp, isGone, isInNow, isListed, isMine, isNotBusy, isNotGivenUp, isNotStopping, isNotMuted, isUnblocked, specCommentOf, stampOf, stampWithComment } from "./rules"
 import type { Settings } from "./settings"
 import type { Filter, TicketSource } from "./sources/contract"
 import type { Stacks } from "./stacks"
+import type { Builds } from "./builds"
 
 
 export type Builders = { delegate: (input: { ticket: string; goal: string; instruction: string | null; refs: Ref[]; assignmentId: string }) => Promise<Session> }
@@ -27,6 +28,7 @@ export type Io = LaneIo<Report> & {
   rosterRead: () => Promise<RosterRead>
   builders: Builders
   stacks: Stacks
+  builds: Builds
 }
 
 export type Lane = LaneOf<Subject, Proposal, Io, SwitchName, LaneName>
@@ -53,7 +55,7 @@ export const specLane: Lane = {
   name: "spec",
   switch: "speccing",
   needsWorker: true,
-  rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, isListed, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
   work: (subject, io, handoff, execution) => startWorker(subject, "spec", io, { brief: specBrief(subject, io.settings, assignmentIdOf(execution)), instruction: subject.memory.instruction, stamp: stampOf(subject), branch: branchOf(subject, io.settings), handoff, refs: [refOf(subject)] }),
 }
 
@@ -62,7 +64,7 @@ export const startLane: Lane = {
   switch: "starting",
   needsWorker: false,
   ownsSessions: false,
-  rules: [isCaughtUp, ...startable, ...unclaimed, isNotGivenUp, isAllowed],
+  rules: [isCaughtUp, ...startable, ...unclaimed, isNotGivenUp, isAllowedOrBuilding],
   work: delegateBuilder,
 }
 

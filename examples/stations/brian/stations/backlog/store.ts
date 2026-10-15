@@ -12,6 +12,7 @@ import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
+import type { Builds } from "./builds"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 const fingerprintOf = (subjects: Subject[]) =>
@@ -28,6 +29,12 @@ const withStacks = (subjects: Subject[], stacks: ReadonlyMap<string, readonly St
     const { stacked: _, ...rest } = subject
     const standing = stacks.get(subject.ticket.id)
     return standing === undefined ? rest : { ...rest, stacked: standing }
+  })
+
+const withBuilds = (subjects: Subject[], builds: Builds): Subject[] =>
+  subjects.map((subject) => {
+    const { buildsOnceSpecced: _, ...rest } = subject
+    return builds.has(subject.ticket.id) ? { ...rest, buildsOnceSpecced: true } : rest
   })
 
 export const LANE_DRAFT = "draft"
@@ -70,7 +77,7 @@ export const makeStore = (outer: Io) => {
 
   const source: Source<Ticket, Subject, Proposal, LaneName, string> = {
     read: () => io.tickets.list(io.filter()),
-    build: (tickets, memories) => withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()),
+    build: (tickets, memories) => withBuilds(withStacks(withConversations(withAsks(withMemories(tickets, memories), io.asks()), io.conversations()), io.stacks.all()), io.builds),
     keyOf: (s) => s.ticket.id,
     stampOf,
     ghost: (id, before, memory) => ({ ticket: goneTicket(id, before?.ticket), memory }),

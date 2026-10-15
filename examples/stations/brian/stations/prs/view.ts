@@ -158,6 +158,9 @@ const nextsOf = (pr: PullRequest, me: string): [Next, ...Next[]] => {
 const asksYou: Holds        = (pr) => pr.memory.question !== null
 const wasRefused: Holds     = (pr) => pr.memory.refusal !== null
 const refusedHeadline = (pr: PullRequest) => `report refused · ${refusalOf(pr.memory).why}`
+const filingRefusalOf = (pr: PullRequest): string | null => (pr.flakeFiling?.state === "refused" ? pr.flakeFiling.refusal : null)
+const isFlakeFilingRefused: Holds = (pr, me) => isAuthor(pr, me) && filingRefusalOf(pr) !== null
+const flakeRefusedHeadline = (pr: PullRequest) => `flake ticket refused · ${filingRefusalOf(pr)}`
 const isDraftReleased: Holds = (pr, me) => pr.memory.draft !== null && isReleasedAt(pr.memory, pr.memory.draft.head, routeOf(pr, me).lane)
 const hasDraft: Holds       = (pr, me) => pr.memory.draft !== null && !isDraftReleased(pr, me)
 const hasDraftToPost: Holds = (pr, me) => hasDraft(pr, me) && routeOf(pr, me).isPublic
@@ -286,7 +289,8 @@ const row = (name: string, checks: readonly Check<Facts>[], plate: Plate, press:
 export const SITUATIONS = prs.table<Situation>([
   row("Muted", [on("isMuted", "not muted", (pr) => isMuted(pr))], "muted", "unmute", "resting", says(() => "muted", "none", null)),
   row("Pending", [on("isPending", "nothing pending", (pr) => Boolean(pr.memory.pending))], "working", "stop", "working", says(pendingHeadline, "warn", null)),
-  row("Report refused", [on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad", null)),
+  row("Flake ticket refused", [on("isFlakeFilingRefused", "no refused flake ticket", isFlakeFilingRefused)], "needsYou", "refile", "needs", says(flakeRefusedHeadline, "bad", null)),
+  row("Report refused",[on("wasRefused", "no refused report", wasRefused)], "needsYou", null, "needs", says(refusedHeadline, "bad", null)),
   row("Asks you", [on("asksYou", "no question open", asksYou)], "needsYou", "answer", "needs", says((pr) => `asks you · ${pr.memory.question?.text}`, "warn", null)),
   row("Stopping", [on("isStopping", "not stopping", (pr) => isStopping(pr.memory))], "working", null, "working", says(() => "stopping", "none", null)),
   row("Pushing", [on("isFixReleased", "no fix released to push", isFixReleased)], "working", null, "working", says(() => "Pushing · the fixer was told", "ok", null)),

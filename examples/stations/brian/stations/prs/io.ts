@@ -4,7 +4,8 @@ import { constants } from "node:fs";
 import { mkdir, open, readFile, rename, unlink } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-import type { StationProps, Tend } from "tend";
+import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "tend";
+import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
 import { FILE_AND_SPEC, fileAndSpecOf, itemsPath, readItems } from "./lib/published-items";
@@ -85,6 +86,9 @@ export type PrsWorld = {
 
 const SQUASH_TIMEOUT_MS = 120_000;
 
+const answerOf = (outcome: StationRequestOutcome): TicketRequestOutcome => (outcome.state === "refused" ? { state: "refused", refusal: outcome.refusal } : { state: outcome.state });
+const ticketRequestOf = (request: StationRequest): TicketRequest => ({ id: request.id, outcome: answerOf(request.outcome) });
+
 export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailbox: Mailbox<Report>, current: () => Activation, world: PrsWorld): Io => {
 	const repository = `${settings.owner}/${settings.repo}`;
 	const gh = (activation: Activation, args: string[]) => {
@@ -95,7 +99,11 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		settings,
 		now: world.now,
 		backlog: () => readItems(itemsPath(world.environment, "backlog")),
-		tickets: { fileAndSpec: async (id, request) => { await current().tend.requests.open({ to: world.backlogStationId, kind: FILE_AND_SPEC, input: fileAndSpecOf(request), id }); } },
+		tickets: {
+			fileAndSpec: async (id, request) => { await current().tend.requests.open({ to: world.backlogStationId, kind: FILE_AND_SPEC, input: fileAndSpecOf(request), id }); },
+			standing: async () => current().ctx.asked.filter((request) => request.to === world.backlogStationId && request.kind === FILE_AND_SPEC).map(ticketRequestOf),
+			forget: async (id) => { await current().tend.requests.forget({ id }); },
+		},
 		file: {
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }

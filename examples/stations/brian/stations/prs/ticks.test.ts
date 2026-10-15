@@ -2730,18 +2730,45 @@ describe("a PR of mine the merge queue ejected", () => {
 		expect(row(tend, 3813)).toMatchObject({ plate: "working", headline: "asking whether the queue's failure is flaky", press: "Stop" });
 	});
 
-	test("flaky: the station files the flake through Backlog into the flaky-tickets team and project, and puts the PR back in the queue at once; nothing is pushed or rebased", async () => {
+	test("flaky: the station asks Backlog to build a ticket for the flake in the flaky-tickets team and project, and puts the PR back in the queue once Backlog accepts it; nothing is pushed or rebased, and the settled request is forgotten", async () => {
 		const tend = await judged(true);
-		expect(ticketsFiled(tend)).toEqual([{ kind: "ticketFiled", id: expect.stringContaining("3813"), input: {
+		const [filed] = ticketsFiled(tend);
+		expect(filed).toEqual({ kind: "ticketFiled", id: expect.stringContaining("3813"), input: {
 			title: "Flaky: e2e / checkout.spec.ts", notes: expect.stringContaining("it passed on rerun and fails on main too"), repository: "monorepo",
-			team: FLAKY_TICKETS.team, project: FLAKY_TICKETS.project,
-		} }]);
+			placement: { kind: "project", team: FLAKY_TICKETS.team, project: FLAKY_TICKETS.project }, flow: { kind: "build" },
+		} });
+		await tend.tick();
+		expect(merges(tend)).toEqual([]);
+		tend.backlogAnswers(filed!.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
 		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(tend.ticketRequests()).toEqual([]);
 		expect(rebases(tend)).toEqual([]);
 		expect(pushes(tend)).toEqual([]);
 		await tend.tick();
 		expect(ticketsFiled(tend)).toHaveLength(1);
 		expect(merges(tend)).toHaveLength(1);
+	});
+
+	test("flaky, and Backlog refuses the filing: the PR waits under Needs you with the refusal and Retry, not back in the queue; Retry files it again, and its acceptance re-queues it", async () => {
+		const tend = await judged(true);
+		const [first] = ticketsFiled(tend);
+		tend.backlogAnswers(first!.id, { state: "refused", refusal: "Backlog files in THE, not OPS." });
+		await tend.tick();
+		await tend.tick();
+		expect(row(tend, 3813)).toMatchObject({ plate: "needsYou", press: "Retry", headline: "flake ticket refused · Backlog files in THE, not OPS.", tone: "bad" });
+		expect(merges(tend)).toEqual([]);
+		expect(tend.ticketRequests()).toEqual([]);
+		await tend.press.refile(3813);
+		const [, again] = ticketsFiled(tend);
+		expect(again!.id).not.toBe(first!.id);
+		expect(again!.input).toEqual(first!.input);
+		tend.backlogAnswers(again!.id, { state: "settled" });
+		await tend.tick();
+		await tend.tick();
+		expect(merges(tend)).toEqual([{ kind: "autoMerge", pr: 3813, on: true }]);
+		expect(tend.ticketRequests()).toEqual([]);
 	});
 
 	test("not flaky: GitHub rebases the branch, nothing is pushed and the approval stands; it goes back in the queue once CI is green at the rebased head", async () => {
