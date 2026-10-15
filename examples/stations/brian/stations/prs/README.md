@@ -203,7 +203,12 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
       records it, and forgets every settled request so the daemon's cap is
       never reached. A refusal puts the PR under Needs you —
       `flake ticket refused · <why>` with Retry, which files it again, while
-      the PR is still out of the queue at that ejection.
+      the PR is still out of the queue at that ejection. Backlog refuses only
+      before it creates the ticket; once the ticket exists the request is
+      settled with it, and a later step that failed (`spec: not-started`) is
+      Backlog's to finish on that same ticket on later ticks. One filing
+      stands per ejection: a verdict settled again for the same ejection files
+      nothing new.
     - **rebase** (real): GitHub rebases the branch (`io.github.updateBranch`,
       `gh pr update-branch --rebase`); the station never pushes. Update-branch
       keeps the approvals unless the repository's branch protection has

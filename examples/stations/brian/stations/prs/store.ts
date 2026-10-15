@@ -6,7 +6,7 @@ import { projectsOf as projectsNamedBy } from "./page"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type ReviewLanding, type ReviewRoute } from "./lanes"
-import { answeredFiling, FILING_PREFIX, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
+import { answeredFiling, FILING_PREFIX, newFilingFor, filingRequestIdOf, flakeFilingsPath, flakeFilingsText, readFlakeFilings, type FlakeFiling } from "./filings"
 import type { FileAndSpec } from "./lib/item-shapes"
 import { fresh, saidOf, type CallerKind, type Handoff, type Said, type Speaker } from "./lib/lanes/lane"
 import { makeLaneStore, Resting, type Acting, type Effect, type Filed, type Source, type StoreState as LaneStoreState } from "./lib/lanes/store"
@@ -308,7 +308,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     await changeFilings((next) => { next.set(n, filing) })
     await openFiling(n, filing)
   }
-  const fileFlake = (n: number, event: string, request: FileAndSpec) => pend(n, { event, attempt: 1, request, state: "pending" })
+  const fileFlake = async (n: number, event: string, request: FileAndSpec) => {
+    const filing = newFilingFor(flakeFilings.get(n), event, request)
+    if (filing !== null) await pend(n, filing)
+  }
   const refile = async (n: number) => {
     const standing = flakeFilings.get(n)
     if (standing === undefined || standing.state !== "refused") throw new Error(`#${n} has no refused flake ticket to file again.`)

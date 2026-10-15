@@ -47,7 +47,7 @@ const ticket = (given: Partial<Ticket> & { id: string }): Ticket => {
 const CHECKOUT = "/state/tend/backlog/checkouts/monorepo"
 const INDEX: TicketIndex = { prefixes: ["THE"], projects: [{ id: "p1", name: "Deadlines" }, { id: "p0", name: "Shipped" }], tickets: [{ key: "THE-1", project: "p1" }, { key: "THE-80", project: "p0" }] }
 
-const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: (draft: Draft) => Promise<string> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
+const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "THE-1", title: "Emit Deadline events" }], source: { create?: (draft: Draft) => Promise<string>; beforeUpdate?: (id: string, patch: Patch) => Promise<void> } = {}, reading: { checkout: string | null } = { checkout: CHECKOUT }) => {
   const state = temp("tend-backlog-state-")
   let clock = NOW
   let listed = tickets.map(ticket)
@@ -86,7 +86,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
         happened.push({ kind: "created", id, draft })
         return id
       },
-      update: async (id, patch) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
+      update: async (id, patch) => { await source.beforeUpdate?.(id, patch); listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...patch, project: patch.project === undefined ? candidate.project : patch.project === null ? null : { id: `project-${patch.project}`, name: patch.project } } : candidate)); happened.push({ kind: "updated", ticket: id, patch }) },
     }),
   })
   const kit = conversationTestKit()
@@ -831,8 +831,7 @@ test("an automated file-and-spec builds itself: an agent specs the ticket in its
   await f.loop()
   expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-1")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" }, spec: { kind: "build" } } })
   expect(f.happened.filter((event) => event.kind === "updated")).toEqual([
-    { kind: "updated", ticket: "THE-100", patch: { project: "Deadlines" } },
-    { kind: "updated", ticket: "THE-100", patch: { status: "inProgress" } },
+    { kind: "updated", ticket: "THE-100", patch: { project: "Deadlines", body: "It passed on rerun.", status: "inProgress" } },
   ])
   expect(f.kit.conversations.filter((each) => each.displayName === "Spec · THE-100")).toEqual([])
   f.pass(1)
@@ -848,6 +847,25 @@ test("an automated file-and-spec builds itself: an agent specs the ticket in its
   const delegated = f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
   expect(delegated).toEqual(["THE-100"])
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
+})
+
+test("once the ticket is created a file-and-spec request is settled with it: a later step that fails answers spec not started, and Backlog finishes the build on that same ticket on a later tick", async () => {
+  let failing = true
+  const f = await fixture(undefined, { beforeUpdate: async () => { if (failing) throw new Error("Linear is down") } })
+  await f.loop()
+  const asker = f.requests.handle("asker")
+  await asker.open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e / checkout.spec.ts", notes: "It passed on rerun.", placement: { kind: "project", team: "THE", project: "Deadlines" }, flow: { kind: "build" } }, id: "spec-flake-2" })
+  f.pass(1)
+  await f.loop()
+  expect(f.requests.props("asker").asked.find((request) => request.id === "spec-flake-2")!.outcome).toMatchObject({ state: "settled", result: { item: { id: "THE-100" }, spec: { kind: "not-started", why: expect.stringContaining("Linear is down") } } })
+  failing = false
+  for (let passes = 0; passes < 3; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  expect(f.happened.filter((event) => event.kind === "created")).toHaveLength(1)
+  expect(f.happened.filter((event) => event.kind === "updated").map((event) => event.kind === "updated" && event.patch)).toContainEqual(expect.objectContaining({ project: "Deadlines", status: "inProgress" }))
+  expect(f.kit.props().filter((session) => session.displayName.includes("Spec ticket THE-100"))).toHaveLength(1)
 })
 
 test("a file-and-spec request for another team is refused before anything is filed: Backlog files in its own team", async () => {

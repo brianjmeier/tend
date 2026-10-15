@@ -222,6 +222,7 @@ describe("file-and-spec", () => {
 	test("its answer names the ticket filed, in resolve-name's shape, and how it is specced: the interview's session, or built by an agent; an answer that is not one reads as none", () => {
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } });
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "build" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "build" } });
+		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "not-started", why: "Linear is down" } })).toEqual({ item: ticket("ONE-8"), source: "Tracker · ONE", spec: { kind: "not-started", why: "Linear is down" } });
 		expect(decodeFiledAndSpeccing({ item: ticket("ONE-8"), source: "Tracker · ONE" })).toBeNull();
 		expect(decodeFiledAndSpeccing({ item: null, source: "Tracker · ONE", spec: { kind: "build" } })).toBeNull();
 		expect(decodeFiledAndSpeccing({ item: PROJECT, source: "Tracker · ONE", spec: { kind: "interview", sessionId: "sess-4" } })).toBeNull();

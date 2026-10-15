@@ -44,7 +44,7 @@ export const FILE_AND_SPEC = "file-and-spec";
 export type Placement = { kind: "backlog-default" } | { kind: "project"; team: string; project: string };
 export type SpecFlow = { kind: "interview" } | { kind: "build" };
 export type FileAndSpec = { title: string; notes?: string; repository?: string; placement: Placement; flow: SpecFlow };
-export type Speccing = { kind: "interview"; sessionId: string } | { kind: "build" };
+export type Speccing = { kind: "interview"; sessionId: string } | { kind: "build" } | { kind: "not-started"; why: string };
 export type FiledAndSpeccing = Resolved & { spec: Speccing };
 export const REQUEST_AT_MOST_BYTES = 16 * 1024;
 const SESSION_ID_AT_MOST = 200;
@@ -178,8 +178,12 @@ export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 };
 
 const isSpeccing = (value: unknown): value is Speccing =>
-	isRecord(value) && ((value.kind === "interview" && boundedLine(value.sessionId, SESSION_ID_AT_MOST)) || value.kind === "build");
-const speccingOf = (spec: Speccing): Speccing => (spec.kind === "interview" ? { kind: "interview", sessionId: spec.sessionId } : { kind: "build" });
+	isRecord(value) && ((value.kind === "interview" && boundedLine(value.sessionId, SESSION_ID_AT_MOST)) || value.kind === "build" || (value.kind === "not-started" && isString(value.why)));
+const speccingOf = (spec: Speccing): Speccing => {
+	if (spec.kind === "interview") return { kind: "interview", sessionId: spec.sessionId };
+	if (spec.kind === "not-started") return { kind: "not-started", why: spec.why };
+	return { kind: "build" };
+};
 
 export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {
 	if (!isRecord(value) || !isSpeccing(value.spec) || !isRecord(value.item) || value.item.kind !== "ticket") return null;

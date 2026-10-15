@@ -43,3 +43,6 @@ export const answeredFiling = (filing: FlakeFiling, answer: TicketRequestOutcome
   if (answer.state === "refused") return { ...filing, state: "refused", refusal: answer.refusal }
   return filing
 }
+
+export const newFilingFor = (standing: FlakeFiling | undefined, event: string, request: FileAndSpec): FlakeFiling | null =>
+  standing !== undefined && standing.event === event ? null : { event, attempt: 1, request, state: "pending" }
