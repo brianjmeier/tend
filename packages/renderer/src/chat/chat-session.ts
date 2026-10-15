@@ -430,6 +430,7 @@ export type ChatControllerOptions = {
 const CHAT_RECONNECT_DELAYS_MS = [250, 500, 1_000, 2_000, 4_000, 8_000, 15_000] as const
 
 const CHAT_DELIVERY_RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 8_000, 15_000] as const
+const SLOW_ANSWER_MS = 2_000
 
 export const COMPACT_SETTING = "compact"
 export const CONTINUE_SETTING = "continue"
@@ -1005,7 +1006,7 @@ export const createChatController = (
     publishNow()
   }
 
-  const sendOnce = async (message: OutgoingMessage): Promise<void> => {
+  const sendOnce = async (message: OutgoingMessage, answerIsSlow: () => void): Promise<void> => {
     if (message.prepared === undefined) {
       const input = {
         message: message.text,
@@ -1020,7 +1021,12 @@ export const createChatController = (
     }
     if (isSettled(message)) return
     const epoch = outgoing.attempt(message)
-    await port.prompt(sessionId, { ...message.prepared })
+    const overtaking = timers.setTimeout(answerIsSlow, SLOW_ANSWER_MS)
+    try {
+      await port.prompt(sessionId, { ...message.prepared })
+    } finally {
+      timers.clearTimeout(overtaking)
+    }
     outgoing.accept(message, epoch)
   }
 
@@ -1029,11 +1035,11 @@ export const createChatController = (
 
   const isSettled = (message: OutgoingMessage): boolean =>
     stopped || message.observed || message.delivery === "failed"
-  const deliver = async (message: OutgoingMessage): Promise<void> => {
+  const deliver = async (message: OutgoingMessage, answerIsSlow: () => void): Promise<void> => {
     const startedAt = timers.now()
     for (let rung = 0; ; rung += 1) {
       try {
-        await sendOnce(message)
+        await sendOnce(message, answerIsSlow)
         return
       } catch (error) {
         if (isSettled(message)) return
@@ -1059,10 +1065,10 @@ export const createChatController = (
 
   let deliveries: Promise<void> | null = null
   const deliverInTurn = (message: OutgoingMessage): Promise<void> => {
-    const turn = deliveries === null ? deliver(message) : deliveries.then(() => deliver(message))
     const released = Promise.withResolvers<void>()
     const release = { isOver: () => isSettled(message), wake: () => { sleepers.delete(release); released.resolve() } }
     sleepers.add(release)
+    const turn = deliveries === null ? deliver(message, release.wake) : deliveries.then(() => deliver(message, release.wake))
     void turn.catch(() => {}).then(release.wake)
     deliveries = released.promise
     void released.promise.then(() => { if (deliveries === released.promise) deliveries = null })
@@ -1574,7 +1580,7 @@ export const createChatController = (
       const message = stopped ? undefined : outgoing.retry(key)
       if (message === undefined) return
       publishNow()
-      await deliver(message)
+      await deliver(message, () => {})
     },
     deleteFailedDelivery: (key) => {
       if (!stopped && outgoing.deleteFailed(key)) publishNow()

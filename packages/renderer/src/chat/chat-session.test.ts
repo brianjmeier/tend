@@ -2422,3 +2422,57 @@ describe("a resting chat whose first read fails reads again", () => {
     expect(w.controller.getModel().hasSynced).toBe(true)
   })
 })
+
+describe("a send stands in the transcript the moment it is pressed", () => {
+  test("the person's words appear at once, as his own turn marked pending", () => {
+    const w = world({ prompt: () => new Promise<void>(() => {}) })
+    w.emit(snapshotAt(1, [user("earlier"), say("earlier reply")]))
+    w.flush()
+    void w.controller.prompt("new words", null).catch(() => {})
+    expect(userRows(w).map(row => [row.text, row.local, row.delivery])).toEqual([["earlier", false, undefined], ["new words", true, "sending"]])
+    w.controller.stop()
+  })
+
+  test("the daemon's echo becomes the same row in place: one row, the same key, in the order pressed", async () => {
+    const w = world()
+    w.emit(snapshotAt(1, [user("earlier"), say("earlier reply")]))
+    w.flush()
+    await w.until(w.controller.prompt("new words", null))
+    const pending = userRows(w)[1]!
+    w.progress(2, { kind: "item", item: user("new words") })
+    w.flush()
+    const rows = userRows(w)
+    expect(rows.map(row => [row.key, row.text, row.local])).toEqual([[rows[0]!.key, "earlier", false], [pending.key, "new words", false]])
+    w.controller.stop()
+  })
+
+  test("a first send whose answer is slow does not hold a second: the second follows it to the daemon and both stand in order", async () => {
+    const w = world({ prompt: async input => { if (input.message === "first") await new Promise<void>(() => {}) } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    void w.controller.prompt("first", null).catch(() => {})
+    await loopTurn()
+    const second = w.controller.prompt("second", null)
+    await w.until(second)
+    expect(w.promptInputs.map(input => input.message)).toEqual(["first", "second"])
+    expect(userRows(w).map(row => [row.text, row.delivery])).toEqual([["first", "sending"], ["second", "accepted"]])
+    w.controller.stop()
+  })
+
+  test("a failed send stands with Retry under its own id, and a retry after its late echo sends nothing twice", async () => {
+    let isRefusing = true
+    const w = world({ prompt: async () => { if (isRefusing) throw new Error("the daemon said no") } })
+    w.emit(snapshotAt(1, []))
+    w.flush()
+    await expect(w.until(w.controller.prompt("keep my words", null))).rejects.toThrow("said no")
+    const row = userRows(w)[0]!
+    expect(row).toMatchObject({ delivery: "failed", local: true })
+    isRefusing = false
+    w.progress(2, { kind: "item", item: user("keep my words") })
+    w.flush()
+    await w.until(w.controller.retryDelivery(row.key))
+    expect(w.promptInputs).toHaveLength(1)
+    expect(userRows(w).map(row => [row.text, row.local])).toEqual([["keep my words", false]])
+    w.controller.stop()
+  })
+})
