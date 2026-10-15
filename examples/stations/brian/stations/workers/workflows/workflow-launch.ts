@@ -6,7 +6,8 @@ import { agentSessionOf } from "../lib/caller";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
 import { entryOfRequest, entryOfSlot, isRetired, workflowOf, type RosterEntry, type WorkerLaunchWorkflow } from "../lib/roster-entry";
-import { carriageOf, requireSpawnArrow, type Carriage } from "./workflow-arrows";
+import { carriageOf, requireRootEdge, requireSpawnArrow, type Carriage } from "./workflow-arrows";
+import { ROOT } from "./workflow-graph";
 import type { WorkflowDrawing } from "./workflow-board";
 import { handoffMail, handoffStore, type GivenHandoff, type StoredHandoff } from "./workflow-handoff";
 import { workflowLandingDecision, workflowSettleDecision } from "./workflow-policy";
@@ -162,7 +163,8 @@ export const workflowLaunch = <Region, Card>({
 		const record = standing?.record ?? (await records.held(caller));
 		const node = nodeOf(record, input.node);
 		if (node === null) throw new Error(`This workflow has no node "${input.node}".`);
-		if (standing !== null) requireSpawnArrow(record, standing.node, node);
+		if (standing === null) requireRootEdge(record, node);
+		else requireSpawnArrow(record, standing.node, node);
 		const carriage = carriageOf(record, standing?.node ?? null, node, input.handoff);
 		const program = input.program ?? node.program;
 		const defaults: Pick<WorkflowNode, "model" | "thinkingLevel"> = program === node.program ? node : {};
@@ -261,7 +263,7 @@ export const workflowLaunch = <Region, Card>({
 			if (record.tasks.some(isUnboundFor(launched.slot))) await records.update(record.owner, (held) => ({ ...held, tasks: held.tasks.map((task) => (isUnboundFor(launched.slot)(task) ? { ...task, status: { state: "started", worker: { slot: launched.slot, session: launched.sessionId } } } : task)) }));
 			if (evaluation.kind === "held") return;
 			const from = workflow.from;
-			await stays.enterIn(tend, record, node, launched.sessionId, (held) => (from === undefined ? held : withTaken(held, from, node.id, launched.sessionId, now())));
+			await stays.enterIn(tend, record, node, launched.sessionId, (held) => withTaken(held, from ?? ROOT, node.id, launched.sessionId, now()));
 			const stored = workflow.handoff === undefined ? null : storeOf(record.owner).read(workflow.handoff);
 			if (stored !== null) await deliver(tend, record.owner, stored, launched.sessionId);
 		} finally {

@@ -10,7 +10,7 @@ import { itemsPath, publishItems } from "./lib/published-items"
 import type { ActionProps, Tend } from "tend"
 import { conversationTestKit, requestTestKit, type RequestTestKit, agentCaller } from "tend/testing"
 
-import { nodeStationId, workflowRecords } from "./workflows/workflow-record"
+import { nodeStationId, UNDRAWN, workflowRecords } from "./workflows/workflow-record"
 import { createWorkersStation, MESSAGE_GONE, type WorkerRegion, type WorkerSeams } from "./station"
 import { EXAMPLE_REPOSITORIES, EXAMPLE_WORKFLOW_SETTINGS } from "../../example-settings"
 import type { WorkerCard } from "./controller"
@@ -878,8 +878,8 @@ const standingInANode = async (f: Awaited<ReturnType<typeof fixture>>) => {
   }))
   await workflowRecords({ root: stateRoot(environment, "workflows") }).mutate(f.isolated.id, () => ({
     owner: f.isolated.id, board: "plan",
-    nodes: [{ id: "review", title: "Review", shape: "b1", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
-    edges: [], tasks: [], taskArrows: [],
+    nodes: [{ id: "review", title: "Review", prompt: "Review it.", stays: [{ session: sub.id, enteredAt: "2026-09-30T10:00:00.000Z" }] }],
+    edges: [{ from: "orchestrator", to: "review", kind: "spawn", taken: [] }], tasks: [], taskArrows: [], drawing: UNDRAWN, notes: [],
   }))
   const held = new Map<string, string>([[sub.id, nodeStationId(f.isolated.id, "review")]])
   const archived: string[] = []

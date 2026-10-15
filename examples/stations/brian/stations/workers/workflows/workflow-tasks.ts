@@ -2,8 +2,8 @@ import type { StationProps, Tend } from "tend";
 
 import { messageOf, quietly } from "../lib/errors";
 import { entryOfSession, entryOfSlot, isRetired, type RosterEntry } from "../lib/roster-entry";
-import { requireCardsAndArrows, type PlanTasksInput } from "./workflow-arrows";
-import { readWorkflowBoard, type WorkflowDrawing } from "./workflow-board";
+import { requireTasks, type PlanTasksInput } from "./workflow-arrows";
+import type { Drawing, WorkflowDrawing } from "./workflow-board";
 import { DEFAULT_WORKSPACE, type LaunchWorkspace, type WorkflowLaunch } from "./workflow-launch";
 import {
 	hasStarted,
@@ -194,11 +194,10 @@ export const workflowTasks = <Region, Card>({
 		if (isChanged) await draw(tend, current);
 	};
 
-	const plan = async (tend: Handle, ctx: StationProps, owner: string, input: PlanTasksInput): Promise<WorkflowRecord> => {
+	const plan = async (tend: Handle, ctx: StationProps, owner: string, input: PlanTasksInput): Promise<Drawing> => {
 		const record = await records.held(owner);
-		const board = await readWorkflowBoard(tend, record);
-		const arrows = requireCardsAndArrows(record, board, input);
-		const queued = input.tasks.map((task): Task => ({ id: task.id, shape: task.shape, goal: task.goal.trim(), node: task.node, status: { state: "queued" } }));
+		const arrows = requireTasks(record, input);
+		const queued = input.tasks.map((task): Task => ({ id: task.id, goal: task.goal.trim(), node: task.node, status: { state: "queued" } }));
 		const planned = await records.update(owner, (held) => {
 			const started = held.tasks.filter(hasStarted);
 			const clash = queued.find((task) => started.some((each) => each.id === task.id));
@@ -207,7 +206,7 @@ export const workflowTasks = <Region, Card>({
 			return { ...held, tasks: [...started, ...queued], taskArrows: [...held.taskArrows.filter((arrow) => kept.has(arrow.to)), ...arrows] };
 		});
 		for (const task of queued) if (upstreamsOf(planned, task).length === 0) await advance(tend, ctx, await records.held(owner), task);
-		return draw(tend, await records.held(owner));
+		return drawing.drawn(tend, await records.held(owner));
 	};
 
 	const start = async (tend: Handle, ctx: StationProps, owner: string, id: string): Promise<TaskState["state"]> => {

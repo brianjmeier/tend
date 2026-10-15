@@ -6,6 +6,7 @@ import { isRecord, omit, opt } from "../lib/decode";
 import { loadDurableFile, saveDurableFile, type DurableFileLoad } from "../lib/durable-file";
 import { quietly } from "../lib/errors";
 import { sessionDirectoryName, stateRoot } from "../lib/private-state";
+import { ROOT, unreachable } from "./workflow-graph";
 
 export type ArtefactKind = "text" | "file" | "files";
 export type Artefact = { readonly name: string; readonly kind: ArtefactKind; readonly description: string };
@@ -21,12 +22,9 @@ export type Stay = {
 	readonly spawnFailed?: string;
 };
 
-export type OwnShape = "drawn" | "removed";
-
 export type WorkflowNode = {
 	readonly id: string;
 	readonly title: string;
-	readonly shape: string;
 	readonly prompt: string;
 	readonly program?: string;
 	readonly model?: string;
@@ -42,7 +40,6 @@ export const EDGE_KINDS: readonly EdgeKind[] = ["move", "spawn"];
 export type WorkflowEdge = {
 	readonly from: string;
 	readonly to: string;
-	readonly shape: string;
 	readonly kind: EdgeKind;
 	readonly handoff?: EdgeHandoff;
 	readonly taken: readonly { readonly session: string; readonly at: string }[];
@@ -63,13 +60,20 @@ export type TaskState =
 
 export type Task = {
 	readonly id: string;
-	readonly shape: string;
 	readonly goal: string;
 	readonly node: string;
 	readonly status: TaskState;
 };
 
-export type TaskArrow = { readonly from: string; readonly to: string; readonly kind: EdgeKind; readonly shape: string };
+export type TaskArrow = { readonly from: string; readonly to: string; readonly kind: EdgeKind };
+
+export type Placement = { readonly kind: "unplaced" } | { readonly kind: "at"; readonly x: number; readonly y: number };
+
+export type Drawing = {
+	readonly place: Placement;
+	readonly drawn: Readonly<Record<string, string>>;
+	readonly replaced: readonly string[];
+};
 
 export type WorkflowRecord = {
 	readonly owner: string;
@@ -79,12 +83,14 @@ export type WorkflowRecord = {
 	readonly edges: readonly WorkflowEdge[];
 	readonly tasks: readonly Task[];
 	readonly taskArrows: readonly TaskArrow[];
-	readonly frame?: OwnShape;
-	readonly ownerCard?: OwnShape;
+	readonly drawing: Drawing;
+	readonly notes: readonly string[];
 };
 
-type File = { version: 4; workflow: WorkflowRecord };
-const VERSION = 4;
+export const UNDRAWN: Drawing = { place: { kind: "unplaced" }, drawn: {}, replaced: [] };
+
+type File = { version: 5; workflow: WorkflowRecord };
+const VERSION = 5;
 const OLDEST_KEPT = 2;
 
 export const NODE_ID = /^[a-z][a-z0-9-]{0,23}$/;
@@ -256,16 +262,70 @@ export const withTaken = (record: WorkflowRecord, from: string, to: string, sess
 	edges: record.edges.map((edge) => (edge.from === from && edge.to === to ? { ...edge, taken: [...edge.taken, { session, at }] } : edge)),
 });
 
-type V2Edge = Omit<WorkflowEdge, "kind"> & { readonly drawn?: unknown };
+type Shaped<T> = T & { readonly shape: string };
 
-type V3Record = Omit<WorkflowRecord, "tasks" | "taskArrows">;
+type V4Record = Omit<WorkflowRecord, "nodes" | "edges" | "tasks" | "taskArrows" | "drawing" | "notes"> & {
+	readonly nodes: readonly Shaped<WorkflowNode>[];
+	readonly edges: readonly Shaped<WorkflowEdge>[];
+	readonly tasks: readonly Shaped<Task>[];
+	readonly taskArrows: readonly Shaped<TaskArrow>[];
+	readonly frame?: unknown;
+	readonly ownerCard?: unknown;
+};
+
+type V2Edge = Omit<Shaped<WorkflowEdge>, "kind"> & { readonly drawn?: unknown };
+
+type V3Record = Omit<V4Record, "tasks" | "taskArrows">;
 
 const upgradedFromV2 = (workflow: Omit<V3Record, "edges"> & { readonly edges: readonly V2Edge[] }): V3Record => ({
 	...workflow,
 	edges: workflow.edges.map(({ drawn: _, ...edge }) => ({ ...edge, kind: "move" })),
 });
 
-const upgradedFromV3 = (workflow: V3Record): WorkflowRecord => ({ ...workflow, tasks: [], taskArrows: [] });
+const upgradedFromV3 = (workflow: V3Record): V4Record => ({ ...workflow, tasks: [], taskArrows: [] });
+
+const unshaped = <T>({ shape: _, ...rest }: Shaped<T>): T => rest as unknown as T;
+
+const isExplained = (edges: readonly WorkflowEdge[], node: WorkflowNode) => (stay: Stay): boolean =>
+	edges.some((edge) => edge.to === node.id && edge.taken.some((taken) => taken.session === stay.session));
+
+const rootEdgeInto = (node: WorkflowNode, edges: readonly WorkflowEdge[]): WorkflowEdge => ({
+	from: ROOT,
+	to: node.id,
+	kind: "spawn",
+	taken: node.stays.filter((stay) => !isExplained(edges, node)(stay)).map((stay) => ({ session: stay.session, at: stay.enteredAt })),
+});
+
+export const adoptedRootEdges = (record: Pick<WorkflowRecord, "nodes" | "edges" | "tasks" | "taskArrows">): WorkflowEdge[] => {
+	const isEnteredFromRoot = (node: WorkflowNode): boolean =>
+		node.stays.some((stay) => !isExplained(record.edges, node)(stay)) ||
+		record.tasks.some((task) => task.node === node.id && !record.taskArrows.some((arrow) => arrow.to === task.id));
+	const isRooted = (node: WorkflowNode): boolean => record.edges.some((edge) => edge.from === ROOT && edge.to === node.id);
+	const inferred = record.nodes.filter((node) => !isRooted(node) && isEnteredFromRoot(node)).map((node) => rootEdgeInto(node, record.edges));
+	const nodes = record.nodes.map((node) => node.id);
+	const strandedNow = (): string | undefined => unreachable(nodes, [...record.edges, ...inferred])[0];
+	for (let stranded = strandedNow(); stranded !== undefined; stranded = strandedNow()) {
+		inferred.push(rootEdgeInto(record.nodes.find((node) => node.id === stranded)!, record.edges));
+	}
+	return inferred;
+};
+
+const upgradedFromV4 = (workflow: V4Record): WorkflowRecord => {
+	const { frame: _frame, ownerCard: _ownerCard, ...kept } = workflow;
+	const structure = {
+		nodes: workflow.nodes.map(unshaped<WorkflowNode>),
+		edges: workflow.edges.map(unshaped<WorkflowEdge>),
+		tasks: workflow.tasks.map(unshaped<Task>),
+		taskArrows: workflow.taskArrows.map(unshaped<TaskArrow>),
+	};
+	const inferred = adoptedRootEdges(structure);
+	const replaced = [...workflow.nodes, ...workflow.edges, ...workflow.tasks, ...workflow.taskArrows].map((each) => each.shape);
+	const notes = inferred.length === 0 ? [] : [adoptionNote(inferred)];
+	return { ...kept, ...structure, edges: [...structure.edges, ...inferred], drawing: { ...UNDRAWN, replaced }, notes };
+};
+
+const adoptionNote = (inferred: readonly WorkflowEdge[]): string =>
+	`Workers now draws your workflow for you from its structure, on the same board. It kept your nodes, edges and tasks, removed the boxes, arrows and cards you had drawn for them, and added ${inferred.map((edge) => `${ROOT} → ${edge.to}`).join(", ")}: every node now hangs off ${ROOT}, and Workers had already started in these without an edge. Call defineWorkflow to change the structure; the board stays yours for anything else.`;
 
 type Decoded = { readonly kind: "current"; readonly file: File } | { readonly kind: "retired" } | { readonly kind: "newer"; readonly version: number } | { readonly kind: "missing" };
 
@@ -274,8 +334,9 @@ const decodeRecord = (path: string) => (value: unknown): Decoded => {
 	const version = typeof value.version === "number" ? value.version : 0;
 	if (version > VERSION) return { kind: "newer", version };
 	if (version < OLDEST_KEPT) return { kind: "retired" };
-	if (version === 2) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV3(upgradedFromV2(value.workflow as never)) } };
-	if (version === 3) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV3(value.workflow as never) } };
+	if (version === 2) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV4(upgradedFromV3(upgradedFromV2(value.workflow as never))) } };
+	if (version === 3) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV4(upgradedFromV3(value.workflow as never)) } };
+	if (version === 4) return { kind: "current", file: { version: VERSION, workflow: upgradedFromV4(value.workflow as never) } };
 	return { kind: "current", file: { version: VERSION, workflow: value.workflow as unknown as WorkflowRecord } };
 };
 
@@ -325,7 +386,7 @@ export const workflowRecords = ({ root }: { root: string }) => {
 		handoffs: (owner: string): string => join(trees(owner), "handoffs"),
 		held: async (owner: string): Promise<WorkflowRecord> => {
 			const record = await read(owner);
-			if (record === null) throw new Error("You have no workflow yet: draw the stages as boxes on your board, then call defineWorkflow { board, nodes }.");
+			if (record === null) throw new Error("You have no workflow yet: call defineWorkflow { board, nodes, edges } and Workers draws it on that board for you.");
 			return record;
 		},
 		update: (owner: string, change: (record: WorkflowRecord) => WorkflowRecord): Promise<WorkflowRecord> =>

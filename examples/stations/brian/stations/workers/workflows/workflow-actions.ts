@@ -4,12 +4,13 @@ import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring
 import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
-import { refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
-import { readWorkflowBoard, workflowDrawing } from "./workflow-board";
+import { refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
+import { workflowDrawing } from "./workflow-board";
+import { ROOT } from "./workflow-graph";
 import type { GivenHandoff } from "./workflow-handoff";
 import { agentOf, workflowLaunch, type Launcher } from "./workflow-launch";
 import { writeNodeTree } from "./workflow-node-tree";
-import { edgeOf, endedBy, left, nodeOf, nodeStationId, phaseOf, standingIn, withNode, withTaken, workflowName, type WorkflowEdge, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { edgeOf, endedBy, left, nodeOf, nodeStationId, phaseOf, standingIn, UNDRAWN, withNode, withTaken, workflowName, type WorkflowEdge, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 import { workflowStays, type Roster } from "./workflow-stays";
 import { workflowTasks, type Checkouts } from "./workflow-tasks";
 
@@ -34,16 +35,16 @@ const handoffInput = {
 } as const;
 
 const defineInput = {
-	board: { type: "string" as const, description: "Your board holding the stage boxes." },
-	name: { type: "string" as const, optional: true, description: "The workflow's name when the board sheet has none." },
+	board: { type: "string" as const, description: "Your board Workers draws the workflow on, for you; it creates the board when you have none by that id. The rest of the board stays yours." },
+	name: { type: "string" as const, optional: true, description: "The workflow's name, written over its drawing." },
 	nodes: {
 		type: "array" as const,
-		description: "One entry per box, at most twelve. A box's label becomes the node's title; `prompt` is the stage's standing brief, never one task's specifics.",
+		description: "One entry per stage, at most twelve. `prompt` is the stage's standing brief, never one task's specifics.",
 		items: {
 			type: "object" as const,
 			properties: {
-				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique in this workflow." },
-				shape: { type: "string" as const, description: "The box's id on the board." },
+				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique in this workflow; not \"orchestrator\", which names you." },
+				title: { type: "string" as const, description: "What the stage box says: one line, at most 60 characters, no status." },
 				prompt: { type: "string" as const, description: "What any sub-Worker does in this node." },
 				program: { type: "string" as const, optional: true, description: "The offered program a sub-Worker delegated here starts on, by catalog id. Absent: Workers' default." },
 				model: { type: "string" as const, optional: true, description: "An exact model id from `models` for that program. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself." },
@@ -54,11 +55,11 @@ const defineInput = {
 	},
 	edges: {
 		type: "array" as const,
-		description: "Every arrow you drew between two node boxes, each with its kind; an arrow left out refuses the define. `move`: the same Worker goes on, keeping its conversation and checkout. `spawn`: a new background Worker of yours starts in `to`, handed what the arrow carries, while the one that took it stays where it is, done.",
+		description: "Every way into and between stages, each with its kind. Every node must be reached by a path of edges from \"orchestrator\" (you): an edge from \"orchestrator\" into a node is where you start work, by delegate or a task that waits on nothing. `move`: the same Worker goes on, keeping its conversation and checkout. `spawn`: a new background Worker of yours starts in `to`, handed what the edge carries, while the one that took it stays where it is, done. An edge from \"orchestrator\" always spawns and carries nothing.",
 		items: {
 			type: "object" as const,
 			properties: {
-				from: { type: "string" as const, description: "The node the arrow leaves." },
+				from: { type: "string" as const, description: "The node the edge leaves, or \"orchestrator\"." },
 				to: { type: "string" as const, description: "The node it reaches." },
 				kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts in `to`." },
 				handoff: {
@@ -91,26 +92,24 @@ const nextInput = {
 const planTasksInput = {
 	tasks: {
 		type: "array" as const,
-		description: "Every task you want planned, one per card you drew on your workflow board. A task is any piece of work: it starts in `node` and may go on through other nodes before its Worker leaves. Calling again replaces every task that has not started.",
+		description: "Every task you want planned. A task is any piece of work: it starts in `node` and may go on through other nodes before its Worker leaves. Workers draws each one as a label on its Worker's chip under the node it stands in. Calling again replaces every task that has not started.",
 		items: {
 			type: "object" as const,
 			properties: {
 				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique among your tasks." },
-				shape: { type: "string" as const, description: "The card's id on the board: a box that is not a node box." },
-				goal: { type: "string" as const, description: "What the task is for, as the Worker that takes it should read it." },
 				node: { type: "string" as const, description: "The node the task starts in." },
-			},
-		},
-	},
-	arrows: {
-		type: "array" as const,
-		description: "Every arrow you drew between two task cards, each with its kind. A task waits until every task with an arrow into it is done. `move`: the Worker of the task before goes on into this task's node, keeping its conversation and checkout (at most one move arrow into a task). `spawn`: a new Worker starts in this task's node on the pushed branch of the task before, handed its outcome.",
-		items: {
-			type: "object" as const,
-			properties: {
-				from: { type: "string" as const, description: "The task the arrow leaves." },
-				to: { type: "string" as const, description: "The task that waits on it." },
-				kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts." },
+				goal: { type: "string" as const, description: "What the task is for, as the Worker that takes it should read it." },
+				after: {
+					type: "array" as const,
+					description: "The tasks this one waits on, each with its kind; [] starts it at once in `node`, which needs an edge from \"orchestrator\" into that node. A task waits until every task it is after is done. `move`: the Worker of the task before goes on into this task's node, keeping its conversation and checkout (at most one move into a task). `spawn`: a new Worker starts in this task's node on the pushed branch of the task before, handed its outcome.",
+					items: {
+						type: "object" as const,
+						properties: {
+							task: { type: "string" as const, description: "The task this one waits on." },
+							kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts." },
+						},
+					},
+				},
 			},
 		},
 	},
@@ -137,19 +136,22 @@ export type WorkflowIo<Region, Card> = {
 	readonly checkouts: Checkouts<Region, Card>;
 };
 
+const redrawn = (count: number): { redrew?: string } =>
+	count === 0 ? {} : { redrew: `Workers drew back ${count} shape${count === 1 ? "" : "s"} of your workflow that had been changed by hand. The board is yours; the workflow's drawing follows its structure, so change it with defineWorkflow and planTasks.` };
+
 export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	type Handle = Tend<Region, Card>;
 	const { now, records } = io;
 	const offered = new Set(io.offeredPrograms);
-	const drawing = workflowDrawing(records);
-	const { draw, redraw } = drawing;
+	const drawing = workflowDrawing({ records, drawnBy: io.home });
+	const { drawn } = drawing;
 	const stays = workflowStays<Region, Card>({ home: io.home, records, roster: io.roster, now, drawing });
 	const launching = workflowLaunch<Region, Card>({ records, roster: io.roster, now, newId: io.newId, launch: io.launch, stays, drawing });
 	const tasks = workflowTasks<Region, Card>({ records, roster: io.roster, now, checkouts: io.checkouts, launching, stays, drawing });
 
 	const defineWorkflow: ActionSection<Region, Card> = {
 		description:
-			"Turn the stage boxes you drew on your board into a workflow: one node per box, each a station your sub-Workers work in. Give each node its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. Draw the arrows between boxes first and list every one in `edges` with its kind — `move` (the same Worker goes on) or `spawn` (a new background Worker of yours starts there, handed what the arrow carries) — and what it carries. Call again to change it: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work in a node. ",
+			"Your workflow tool: give it the structure — stages and the edges between them — and Workers draws the workflow on your board for you and keeps that drawing true as Workers move through it. Each node is a station your sub-Workers work in; give it a title, its standing prompt and, when it should differ from yours, the program, model and effort a sub-Worker delegated into it starts on — mix Claude Code, Codex, OpenCode and Pi freely. You are the root: list an edge from \"orchestrator\" into each node where you start work, and every node must be reached from you; a structure that leaves a node hanging off nothing is refused. Each edge is `move` (the same Worker goes on) or `spawn` (a new background Worker of yours starts there, handed what the edge carries). Call again to change the structure: a node nobody stands in may be dropped. Then delegate { role: \"background\", node } to start work where an edge from \"orchestrator\" leads. Change the workflow's drawing through this tool, not by hand: it draws back what it keeps.",
 		access: "station",
 		input: defineInput,
 		run: async (tend, input: DefineInput, ctx) => {
@@ -161,16 +163,14 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				boundedProse(node.prompt, `node "${node.id}"'s prompt`, 4000);
 			}
 			const held = await records.read(owner);
-			const board = await readWorkflowBoard(tend, { owner, board: input.board });
 			const kept = new Set(input.nodes.map((node) => node.id));
 			const dropped = (held?.nodes ?? []).filter((node) => !kept.has(node.id));
 			refuseDroppingOccupied(held, kept);
 			refuseDroppingPlanned(held, kept);
-			const drawn = requireEdges(board, input.nodes, input.edges);
+			requireEdges(input.nodes, input.edges);
 			const nodes = input.nodes.map((node): Omit<WorkflowNode, "stays"> => ({
 				id: node.id,
-				title: titleOf(board, node),
-				shape: node.shape,
+				title: titleOf(node),
 				prompt: node.prompt.trim(),
 				...opt("program", node.program),
 				...opt("model", node.model),
@@ -178,10 +178,9 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				...opt("produces", node.produces),
 			}));
 			const edgesOver = (current: WorkflowRecord | null): WorkflowEdge[] =>
-				input.edges.map((edge, index) => ({
+				input.edges.map((edge) => ({
 					from: edge.from,
 					to: edge.to,
-					shape: drawn[index]!,
 					kind: edge.kind,
 					...opt("handoff", edge.handoff),
 					taken: (current === null ? undefined : edgeOf(current, edge.from, edge.to))?.taken ?? [],
@@ -205,12 +204,19 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 					edges: edgesOver(current),
 					tasks: current?.tasks ?? [],
 					taskArrows: current?.taskArrows ?? [],
-					...opt("frame", current?.frame),
-					...opt("ownerCard", current?.ownerCard),
+					drawing: current !== null && current.board === input.board ? current.drawing : UNDRAWN,
+					notes: current?.notes ?? [],
 				};
 			});
-			await redraw(tend, record, dropped);
-			return { workflow: workflowName(record), nodes: nodes.map((node) => ({ id: node.id, title: node.title, ...opt("program", node.program) })), next: "delegate { role: \"background\", goal, node } starts a sub-Worker in a node." };
+			const { redrew } = await drawn(tend, record);
+			const starts = input.edges.filter((edge) => edge.from === ROOT).map((edge) => `"${edge.to}"`);
+			return {
+				workflow: workflowName(record),
+				board: record.board,
+				nodes: nodes.map((node) => ({ id: node.id, title: node.title, ...opt("program", node.program) })),
+				...redrawn(redrew),
+				next: `delegate { role: "background", goal, node } starts a sub-Worker in ${starts.join(", ")}.`,
+			};
 		},
 	};
 
@@ -226,7 +232,8 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const entry = await stays.liveEntry(input.session);
 			if (entry === undefined || entry.role !== "background" || entry.supervisor !== owner) throw new Error(`"${input.session}" is not a background sub-Worker of yours.`);
 			if (standingIn(record, input.session) !== null) throw new Error(`"${input.session}" already stands in a node; it moves on with next.`);
-			await stays.enterIn(tend, record, node, input.session, (held) => held);
+			requireRootEdge(record, node);
+			await stays.enterIn(tend, record, node, input.session, (held) => withTaken(held, ROOT, node.id, input.session, now()));
 			return { entered: node.id };
 		},
 	};
@@ -244,7 +251,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			if (to === null) throw new Error(`This workflow has no node "${input.node}".`);
 			if (to.id === from.id) throw new Error(`You already stand in "${to.id}".`);
 			const edge = edgeOf(record, from.id, to.id);
-			if (edge === undefined) throw new Error(`No arrow leads from "${from.id}" to "${to.id}": your orchestrator draws an arrow and defines it.`);
+			if (edge === undefined) throw new Error(`No edge leads from "${from.id}" to "${to.id}": your orchestrator adds one with defineWorkflow.`);
 			const carriage = carriageOf(record, from, to, input.handoff);
 			if (edge.kind === "spawn") return launching.spawnAlong(tend, ctx, record, from, to, session, input.outcome, carriage);
 			const at = now();
@@ -273,14 +280,18 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 
 	const planTasks: ActionSection<Region, Card> = {
 		description:
-			"Plan tasks on your workflow: any piece of work with a goal and the node it starts in. First draw one card (a box) per task on your workflow board and an arrow from each task to every task that waits on it; then list them here. A task with no arrow into it starts at once with a new background Worker in its node; one with arrows waits, muted, until every task before it is done. A `move` arrow carries the same Worker on, a `spawn` arrow starts a new Worker on the pushed branch of the task before. A Worker's `leave` outcome ends its task: done, or failed when it starts with “failed”. When a task before fails, the waiting task holds and you are mailed. Call again to replace every task that has not started.",
+			"Plan tasks on your workflow: any piece of work with a goal, the node it starts in, and the tasks it waits on. Give structure only; Workers draws each task on your workflow board for you, as a label on its Worker's chip, with an arrow from every task it waits on. A task that waits on nothing starts at once with a new background Worker in its node, which needs an edge from \"orchestrator\" into that node; one that waits shows as a muted chip until every task before it is done. A `move` carries the same Worker on, a `spawn` starts a new Worker on the pushed branch of the task before. A Worker's `leave` outcome ends its task: done, or failed when it starts with “failed”. When a task before fails, the waiting task holds and you are mailed. Call again to replace every task that has not started.",
 		access: "station",
 		input: planTasksInput,
 		run: async (tend, input: PlanTasksInput, ctx) => {
 			const owner = agentOf(ctx);
 			if ((await stays.standingAnywhere(owner)) !== null) throw new Error("You stand in a node; plan tasks from Workers, where you orchestrate.");
 			const after = await tasks.plan(tend, ctx, owner, input);
-			return { tasks: after.tasks.map((task) => ({ id: task.id, state: task.status.state })), next: "Tasks with no arrow into them have started; the others wait on their arrows. A held task waits for startTask or cancelTask." };
+			return {
+				tasks: after.record.tasks.map((task) => ({ id: task.id, state: task.status.state })),
+				...redrawn(after.redrew),
+				next: "Tasks that wait on nothing have started; the others wait on the tasks they are after. A held task waits for startTask or cancelTask.",
+			};
 		},
 	};
 
@@ -306,6 +317,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 		const isSettled = await launching.settleSlots(tend, snapshot);
 		const current = isSettled ? await records.all() : snapshot;
 		await Promise.allSettled(current.filter((record) => record.tasks.some((task) => phaseOf(task.status).isPending)).map((record) => tasks.release(tend, ctx, record)));
+		await Promise.allSettled(current.filter((record) => record.drawing.place.kind === "unplaced").map((record) => drawn(tend, record)));
 	};
 
 	return { defineWorkflow, enter, next, leave, planTasks, startTask, cancelTask, delegate: launching.delegate, landed: launching.landed, settle, comeHome: stays.comeHome, removed: stays.removed, slotRetired: launching.slotRetired };

@@ -1,223 +1,125 @@
-import type { BoardOp, BoardReadBoard, Tend } from "tend";
+import { createHash } from "node:crypto";
+
+import type { BoardOp, Tend } from "tend";
 import { readWholeBoard } from "tend/kit";
 
-import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
-import { nodeState, occupantsOf, sessionHash, workflowName, type NodeState, type OwnShape, type Stay, type Task, type TaskArrow, type TaskState, type WorkflowEdge, type WorkflowNode, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
+import { frameShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
+import type { Placement, WorkflowRecord, WorkflowRecords } from "./workflow-record";
 
-export type Board = Extract<BoardReadBoard, { shapes: unknown }>;
-export type BoardShape = Board["shapes"][number];
-export type BoardColor = NonNullable<BoardShape["color"]>;
-type Box = { readonly x: number; readonly y: number; readonly w: number; readonly h: number };
+export type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
-const COLOUR_OF: Record<NodeState, BoardColor> = { working: "accent", failed: "brick", done: "green", pending: "muted" };
+type Point = { readonly x: number; readonly y: number };
 
-const nodeColour = (node: WorkflowNode): BoardColor => COLOUR_OF[nodeState(node)];
+const MAX_OPS = 200;
+const FRESH_GAP = 80;
 
-const stayColour = (stay: Stay): BoardColor => COLOUR_OF[nodeState({ stays: [stay] })];
+const canonical = (value: unknown): string => {
+	if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
+	if (value !== null && typeof value === "object") return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`).join(",")}}`;
+	return JSON.stringify(value);
+};
 
-const colourOf = (shape: BoardShape): BoardColor => shape.color ?? "ink";
+const fingerprint = (shape: unknown): string => createHash("sha256").update(canonical(shape)).digest("hex").slice(0, 16);
 
 const isBox = (shape: BoardShape): shape is BoardShape & Box => "w" in shape && "h" in shape && "x" in shape && "y" in shape;
 
-const prefix = (record: Pick<WorkflowRecord, "owner">): string => `wf-${sessionHash(record.owner)}`;
-
-const bringTo = (shape: BoardShape, want: { readonly fields?: Readonly<Record<string, unknown>>; readonly link?: string | null }): BoardOp[] => {
-	const held = shape as unknown as Readonly<Record<string, unknown>>;
-	const differing = Object.entries(want.fields ?? {}).filter(([key, value]) => (key === "color" ? colourOf(shape) : held[key]) !== value);
-	const ops: BoardOp[] = differing.length === 0 ? [] : [{ op: "set", id: shape.id, fields: Object.fromEntries(differing) }];
-	if (want.link === undefined || (shape.link?.session ?? null) === want.link) return ops;
-	if (want.link === null) return [...ops, { op: "unlink", id: shape.id }];
-	return [...ops, { op: "link", id: shape.id, session: want.link }];
-};
-
-
-const boxSession = (node: WorkflowNode): string | null => occupantsOf(node)[0] ?? node.stays.at(-1)?.session ?? null;
-
-const chippedStays = (node: WorkflowNode): Stay[] => {
-	const box = boxSession(node);
-	const latest = new Map<string, Stay>();
-	for (const stay of node.stays) if (stay.session !== box) latest.set(stay.session, stay);
-	return [...latest.values()];
-};
-
-export const chipShapeId = (record: Pick<WorkflowRecord, "owner">, node: WorkflowNode, session: string): string => `${prefix(record)}-${node.id}-${sessionHash(session)}`;
-
-const CHIP = { h: 56, gap: 8 } as const;
-
-type ChipLayout = ReadonlyMap<string, Box>;
-
-const isOverlapping = (a: Box) => (b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-
-const firstFree = (at: Box, taken: readonly Box[]): Box => {
-	const hit = taken.filter(isOverlapping(at));
-	if (hit.length === 0) return at;
-	return firstFree({ ...at, y: Math.max(...hit.map((other) => other.y + other.h)) + CHIP.gap }, taken);
-};
-
-const isOurs = (record: Pick<WorkflowRecord, "owner">) => (shape: BoardShape): boolean => shape.id.startsWith(`${prefix(record)}-`);
-
-const othersOf = (record: WorkflowRecord, board: Board): Box[] => board.shapes.filter((shape): shape is BoardShape & Box => isBox(shape) && !isOurs(record)(shape));
-
-const chipLayout = (record: WorkflowRecord, board: Board): ChipLayout => {
-	const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
-	const others = othersOf(record, board);
-	return record.nodes.reduce<ChipLayout>((placed, node) => {
-		const shape = shapes.get(node.shape);
-		if (shape === undefined || !isBox(shape)) return placed;
-		return chippedStays(node).reduce<ChipLayout>((held, stay) => {
-			const at = firstFree({ x: shape.x, y: shape.y + shape.h + CHIP.gap, w: shape.w, h: CHIP.h }, [...others, ...held.values()]);
-			return new Map([...held, [chipShapeId(record, node, stay.session), at]]);
-		}, placed);
-	}, new Map());
-};
-
-const isChipOf = (record: WorkflowRecord, node: WorkflowNode) => (shape: BoardShape): boolean => shape.id.startsWith(`${prefix(record)}-${node.id}-`);
-
-const nodeOps = (record: WorkflowRecord, node: WorkflowNode, shape: BoardShape, board: Board, layout: ChipLayout): BoardOp[] => {
-	const own = bringTo(shape, { fields: { color: nodeColour(node) }, link: boxSession(node) });
-	if (!isBox(shape)) return own;
-	const stays = chippedStays(node);
-	const wanted = new Set(stays.map((stay) => chipShapeId(record, node, stay.session)));
-	const standing = board.shapes.filter(isChipOf(record, node));
-	const removed: BoardOp[] = standing.filter((chip) => !wanted.has(chip.id)).map((chip) => ({ op: "remove", id: chip.id }));
-	const chips = stays.flatMap((stay): BoardOp[] => {
-		const id = chipShapeId(record, node, stay.session);
-		const at = layout.get(id);
-		if (at === undefined) return [];
-		const chip = standing.find((candidate) => candidate.id === id);
-		if (chip === undefined) return [{ op: "add", shape: { id, kind: "rect", ...at, color: stayColour(stay) } }, { op: "link", id, session: stay.session }];
-		return bringTo(chip, { fields: { ...at, color: stayColour(stay) }, link: stay.session });
-	});
-	return [...own, ...removed, ...chips];
-};
-
-
-const isTaken = (edge: WorkflowEdge): boolean => edge.taken.length > 0;
-
-const edgeOps = (edge: WorkflowEdge, shape: BoardShape | undefined): BoardOp[] => {
-	if (shape === undefined) return [];
-	return bringTo(shape, { fields: { text: edge.kind, ...(isTaken(edge) ? { color: "green" } : {}) } });
-};
-
-
-const TASK_COLOUR_OF: Record<TaskState["state"], BoardColor> = { queued: "muted", releasing: "accent", started: "accent", done: "green", failed: "brick", held: "brick", cancelled: "muted" };
-
-const taskSession = (status: TaskState): string | null => ("worker" in status ? status.worker.session : null);
-
-const taskOps = (task: Task, shape: BoardShape | undefined): BoardOp[] => {
-	if (shape === undefined) return [];
-	return bringTo(shape, { fields: { color: TASK_COLOUR_OF[task.status.state] }, link: taskSession(task.status) });
-};
-
-const taskArrowOps = (arrow: TaskArrow, shape: BoardShape | undefined): BoardOp[] => {
-	if (shape === undefined) return [];
-	return bringTo(shape, { fields: { text: arrow.kind } });
-};
-
-
-export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-frame`;
-export const captionShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-caption`;
-export const ownerShapeId = (record: Pick<WorkflowRecord, "owner">): string => `${prefix(record)}-owner`;
-
-const FRAME_PAD = 28;
-const OWNER_CARD = { w: 184, h: 64, gap: 24 } as const;
-const CAPTION_INSET = { x: 12, y: 6 } as const;
-
-const frameBounds = (record: WorkflowRecord, board: Board, layout: ChipLayout): Box | null => {
-	const stages = record.nodes.flatMap((node) => board.shapes.filter((shape): shape is BoardShape & Box => shape.id === node.shape && isBox(shape)));
-	const cards = record.tasks.flatMap((task) => board.shapes.filter((shape): shape is BoardShape & Box => shape.id === task.shape && isBox(shape)));
-	const boxes = [...stages, ...layout.values(), ...cards];
-	if (boxes.length === 0) return null;
-	const left = Math.min(...boxes.map((box) => box.x)) - FRAME_PAD;
-	const top = Math.min(...boxes.map((box) => box.y)) - FRAME_PAD;
-	const right = Math.max(...boxes.map((box) => box.x + box.w)) + FRAME_PAD;
-	const bottom = Math.max(...boxes.map((box) => box.y + box.h)) + FRAME_PAD;
-	return { x: left, y: top, w: right - left, h: bottom - top };
-};
-
-const captionAt = (frame: Box) => ({ x: frame.x + CAPTION_INSET.x, y: frame.y + CAPTION_INSET.y });
-
-const frameOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] => {
-	if (record.frame === "removed") return [];
-	const existing = board.shapes.find((shape) => shape.id === frameShapeId(record));
-	const name = workflowName(record);
-	if (existing === undefined) {
-		if (record.frame !== undefined) return [];
-		return [
-			{ op: "add", shape: { id: frameShapeId(record), kind: "rect", ...bounds, color: "muted" }, at: 0 },
-			{ op: "add", shape: { id: captionShapeId(record), kind: "text", ...captionAt(bounds), text: name, color: "muted", size: "s" }, at: 1 },
-		];
-	}
-	const caption = board.shapes.find((shape) => shape.id === captionShapeId(record));
-	return [...bringTo(existing, { fields: bounds }), ...(caption === undefined ? [] : bringTo(caption, { fields: { ...captionAt(bounds), text: name } }))];
-};
-
-const ownerOps = (record: WorkflowRecord, board: Board, bounds: Box): BoardOp[] => {
-	if (record.ownerCard === "removed") return [];
-	const id = ownerShapeId(record);
-	const at = firstFree({ x: bounds.x, y: bounds.y + bounds.h + OWNER_CARD.gap, w: OWNER_CARD.w, h: OWNER_CARD.h }, othersOf(record, board));
-	const existing = board.shapes.find((shape) => shape.id === id);
-	if (existing === undefined) {
-		if (record.ownerCard !== undefined) return [];
-		return [{ op: "add", shape: { id, kind: "rect", ...at, text: "orchestrator", color: "muted" } }, { op: "link", id, session: record.owner }];
-	}
-	return bringTo(existing, { fields: { x: at.x, y: at.y }, link: record.owner });
-};
-
-const workflowOps = (record: WorkflowRecord, board: Board): BoardOp[] => {
-	const shapes = new Map(board.shapes.map((shape) => [shape.id, shape]));
-	const layout = chipLayout(record, board);
-	const own = [
-		...record.nodes.flatMap((node) => {
-			const shape = shapes.get(node.shape);
-			return shape === undefined ? [] : nodeOps(record, node, shape, board, layout);
-		}),
-		...record.edges.flatMap((edge) => edgeOps(edge, shapes.get(edge.shape))),
-		...record.tasks.flatMap((task) => taskOps(task, shapes.get(task.shape))),
-		...record.taskArrows.flatMap((arrow) => taskArrowOps(arrow, shapes.get(arrow.shape))),
-	];
-	const bounds = frameBounds(record, board, layout);
-	return bounds === null ? own : [...frameOps(record, board, bounds), ...own, ...ownerOps(record, board, bounds)];
-};
-
-const ownShapesAfter = (record: WorkflowRecord, board: Board, ops: readonly BoardOp[]): Pick<WorkflowRecord, "frame" | "ownerCard"> => {
-	const after = (held: OwnShape | undefined, id: string): OwnShape | undefined => {
-		if (held === "removed") return held;
-		if (ops.some((op) => op.op === "add" && op.shape.id === id)) return "drawn";
-		if (held === "drawn" && !board.shapes.some((shape) => shape.id === id)) return "removed";
-		return held;
-	};
-	return { ...opt("frame", after(record.frame, frameShapeId(record))), ...opt("ownerCard", after(record.ownerCard, ownerShapeId(record))) };
-};
-
-const releaseOps = (record: WorkflowRecord, nodes: readonly WorkflowNode[], board: Board): BoardOp[] =>
-	nodes.flatMap((node): BoardOp[] => {
-		const shape = board.shapes.find((candidate) => candidate.id === node.shape);
-		const chips = board.shapes.filter(isChipOf(record, node)).map((chip): BoardOp => ({ op: "remove", id: chip.id }));
-		return shape === undefined ? chips : [...bringTo(shape, { fields: { color: "ink" }, link: null }), ...chips];
-	});
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
 export const readWorkflowBoard = (tend: Pick<Tend, "board">, record: Pick<WorkflowRecord, "owner" | "board">): Promise<Board> =>
 	readWholeBoard(tend, { session: record.owner, board: record.board });
 
-const drawWorkflow = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly WorkflowNode[]): Promise<{ ops: BoardOp[]; board: Board }> => {
-	const board = await readWorkflowBoard(tend, record);
-	const ops = [...releaseOps(record, released, board), ...workflowOps(record, board)];
-	if (ops.length > 0) await tend.board.patch({ session: record.owner, board: record.board, ops });
-	return { ops, board };
+const isOurs = (record: Pick<WorkflowRecord, "owner">) => (shape: BoardShape): boolean => shape.id.startsWith(`${shapePrefix(record)}-`);
+
+const freshPlace = (record: WorkflowRecord, board: Board): Point => {
+	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
+	const held = board.shapes.find((shape) => shape.id === frameShapeId(record));
+	const wasAt = held !== undefined && isBox(held) ? { x: held.x, y: held.y } : null;
+	if (wasAt !== null && !others.some((other) => overlaps(other, layoutWorkflow(record, wasAt).frame))) return wasAt;
+	if (others.length === 0) return wasAt ?? { x: 0, y: 0 };
+	return { x: wasAt?.x ?? Math.min(...others.map((other) => other.x)), y: Math.max(...others.map((other) => other.y + other.h)) + FRESH_GAP };
 };
 
-export const workflowDrawing = (records: Pick<WorkflowRecords, "update">) => {
-	const redraw = async (tend: Pick<Tend, "board">, record: WorkflowRecord, released: readonly WorkflowNode[]): Promise<WorkflowRecord> => {
-		const drawn = await quietly(drawWorkflow(tend, record, released));
-		if (drawn === undefined) return record;
-		const own = ownShapesAfter(record, drawn.board, drawn.ops);
-		if (own.frame === record.frame && own.ownerCard === record.ownerCard) return record;
-		return (await quietly(records.update(record.owner, (held) => ({ ...held, ...own })))) ?? record;
+const placeOf = (record: WorkflowRecord, board: Board): Point => {
+	const place: Placement = record.drawing.place;
+	if (place.kind === "unplaced") return freshPlace(record, board);
+	const frame = board.shapes.find((shape) => shape.id === frameShapeId(record));
+	if (frame !== undefined && isBox(frame) && (frame.x !== place.x || frame.y !== place.y)) return { x: frame.x, y: frame.y };
+	return { x: place.x, y: place.y };
+};
+
+const wantedShapes = (record: WorkflowRecord, at: Point, drawnBy: string): BoardShape[] =>
+	layoutWorkflow(record, at).shapes.map((shape) => ({ ...shape, drawnBy, group: shapePrefix(record) }) as BoardShape);
+
+const withoutLink = (shape: BoardShape): BoardShape => {
+	const { link: _, ...rest } = shape;
+	return rest as BoardShape;
+};
+
+const linkOps = (id: string, held: BoardShape["link"], want: BoardShape["link"]): BoardOp[] => {
+	if (canonical(held ?? null) === canonical(want ?? null)) return [];
+	if (want === undefined) return [{ op: "unlink", id }];
+	return [want.session === undefined ? { op: "link", id, to: want.to! } : { op: "link", id, session: want.session }] as BoardOp[];
+};
+
+type Drawn = { readonly wanted: string; readonly board: string };
+
+const decodeDrawn = (value: string | undefined): Drawn | null => {
+	if (value === undefined) return null;
+	const [wanted, board] = value.split(":");
+	return wanted === undefined || board === undefined ? null : { wanted, board };
+};
+
+type Plan = { readonly ops: BoardOp[]; readonly redrew: number };
+
+const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[]): Plan => {
+	const held = new Map(board.shapes.map((shape) => [shape.id, shape]));
+	const wantedIds = new Set(wanted.map((shape) => shape.id));
+	const removed: BoardOp[] = board.shapes.filter((shape) => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id)).map((shape) => ({ op: "remove", id: shape.id }));
+	let redrew = 0;
+	const drawn = wanted.flatMap((want, index): BoardOp[] => {
+		const standing = held.get(want.id);
+		const last = decodeDrawn(record.drawing.drawn[want.id]);
+		if (standing === undefined) {
+			if (last !== null) redrew += 1;
+			const added: BoardOp = index === 0 ? { op: "add", shape: withoutLink(want), at: 0 } : { op: "add", shape: withoutLink(want) };
+			return [added, ...linkOps(want.id, undefined, want.link)];
+		}
+		const isHandChanged = last !== null && fingerprint(standing) !== last.board;
+		const isAsWanted = last === null || isHandChanged ? fingerprint(standing) === fingerprint(want) : last.wanted === fingerprint(want);
+		if (isAsWanted) return [];
+		if (isHandChanged) redrew += 1;
+		const replaced: BoardOp = { op: "replace", shape: { ...withoutLink(want), ...(standing.link === undefined ? {} : { link: standing.link }) } as BoardShape };
+		return [replaced, ...linkOps(want.id, standing.link, want.link)];
+	});
+	return { ops: [...removed, ...drawn], redrew };
+};
+
+const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
+
+export type Drawing = { readonly record: WorkflowRecord; readonly redrew: number };
+
+export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "update">; readonly drawnBy: string }) => {
+	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> => {
+		const board = await readWorkflowBoard(tend, record);
+		const at = placeOf(record, board);
+		const wanted = wantedShapes(record, at, drawnBy);
+		const plan = reconcile(record, board, wanted);
+		for (const [index, ops] of chunks(plan.ops, MAX_OPS).entries()) {
+			await tend.board.patch({ session: record.owner, board: record.board, ops, ...(index === 0 && board.revision === 0 ? { create: true } : {}) });
+		}
+		const after = plan.ops.length === 0 ? board : await readWorkflowBoard(tend, record);
+		const standing = new Map(after.shapes.map((shape) => [shape.id, shape]));
+		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, `${fingerprint(want)}:${fingerprint(standing.get(want.id))}`]] : [])));
+		for (const body of record.notes) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"] });
+		const isSame = canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
+		if (isSame) return { record, redrew: plan.redrew };
+		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));
+		return { record: updated, redrew: plan.redrew };
 	};
-	const draw = (tend: Pick<Tend, "board">, record: WorkflowRecord): Promise<WorkflowRecord> => redraw(tend, record, []);
-	return { draw, redraw };
+	const drawn = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> => (await quietly(drawOnce(tend, record))) ?? { record, redrew: 0 };
+	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
+	return { draw, drawn };
 };
 
 export type WorkflowDrawing = ReturnType<typeof workflowDrawing>;
