@@ -23,7 +23,7 @@ import { join } from "node:path"
 import type { LinkSocket } from "./home-link"
 import { mintSealKey, sealFingerprint } from "./seal"
 import { openSealedLine } from "./seal-client"
-import { SEALED_DOOR_LIMITS } from "./sealed-door"
+import { SEAL_ADMISSION_DEADLINE_MS, SEAL_SILENT_CODE, SEALED_DOOR_LIMITS } from "./sealed-door"
 import { sealedSocketPair } from "../test-support/sealed-sockets"
 import { mintRelayKey, routeIdOf } from "../../../../packages/protocol/src/route-relay-wire"
 import { gatewayBusyBody, GATEWAY_BUSY_STATUS, sessionProofMessage, type LineAudience } from "../../../../packages/protocol/src/phone-gateway-wire"
@@ -1409,6 +1409,50 @@ test("a machine's sealed door carries its slots and answers busy over them", asy
   expect((await line.fetch("/v1/health")).status).toBe(200)
   line.close()
   await door.close()
+  await gateway.stop()
+})
+
+test("a sealed pipe is admitted by an opened device session or a session cookie, never by health, a nonce or a refused proof", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const route = "b".repeat(26)
+  const key = await deviceKey()
+  const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: clock.now, random: testRandom(0), randomId: testIds(0), timers: clock.timers, scope: fixtureScope(), placement: "relay-only", machineRoute: route,
+    document: { load: async () => ({ enabled: true, port: 7420, seal: TEST_SEAL, devices: [{ id: "phone", name: "Brian's phone", credential: { kind: "publicKey", jwk: key.publicKey }, pairedAt: "2026-09-01T00:00:00.000Z" }] }), save: async () => {} } })
+  await gateway.open(fakeRoutes())
+  const fingerprint = await sealFingerprint(crypto.subtle, TEST_SEAL.publicJwk)
+  const pipe = async () => {
+    const pair = sealedSocketPair()
+    const seen = { admitted: 0, closes: [] as number[] }
+    const door = gateway.openSealedPipe({ send: (bytes) => { pair.home.socket.send(bytes); return true }, close: (code) => { seen.closes.push(code) }, admitted: () => { seen.admitted += 1 }, buffered: () => 0 })
+    pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+    const line = await openSealedLine({ timers: clock.timers, socket: pair.phone.socket, fingerprint })
+    return { line, seen }
+  }
+  const sessionBody = async (line: Awaited<ReturnType<typeof pipe>>["line"], audience: LineAudience) => {
+    const { nonce } = await (await line.fetch("/v1/session/nonce")).json() as { nonce: string }
+    return JSON.stringify({ deviceId: "phone", proof: await key.sign(nonce, "phone", 0, audience) })
+  }
+
+  const opened = await pipe()
+  const refused = await opened.line.fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" }, body: await sessionBody(opened.line, { route: "c".repeat(26), fingerprint }) })
+  expect(refused.status).toBe(403)
+  expect(opened.seen.admitted).toBe(0)
+  const session = await opened.line.fetch("/v1/session", { method: "POST", headers: { "content-type": "application/json" }, body: await sessionBody(opened.line, { route, fingerprint }) })
+  expect(session.status).toBe(200)
+  expect(opened.seen.admitted).toBe(1)
+  const cookie = session.headers.get("set-cookie")!.split(";")[0]!
+
+  const carried = await pipe()
+  expect((await carried.line.fetch("/v1/health")).status).toBe(200)
+  expect(carried.seen.admitted).toBe(0)
+  expect((await carried.line.fetch("/v1/session/heartbeat", { method: "POST", headers: { cookie } })).status).toBe(204)
+  expect(carried.seen.admitted).toBe(1)
+
+  const idle = await pipe()
+  expect((await idle.line.fetch("/v1/health")).status).toBe(200)
+  await clock.advance(SEAL_ADMISSION_DEADLINE_MS)
+  expect([opened.seen, carried.seen, idle.seen]).toEqual([{ admitted: 1, closes: [] }, { admitted: 1, closes: [] }, { admitted: 0, closes: [SEAL_SILENT_CODE] }])
+  for (const { line } of [opened, carried]) line.close()
   await gateway.stop()
 })
 
