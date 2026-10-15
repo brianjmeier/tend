@@ -2,7 +2,7 @@ import { testClock } from "tend/testing"
 import { expect, test } from "bun:test"
 
 import type { RosterEntry } from "./roster-entry"
-import { createTalkBack, TALK_BACK_TAG } from "./talk-back"
+import { createTalkBack, mayHearReply, TALK_BACK_TAG } from "./talk-back"
 import type { MailAuthor, WorkerSession, WorkerTend } from "./worker-tend"
 
 const CLOCK = new Date(testClock({ startsAt: Date.parse("2026-10-15T12:00:00.000Z") }).at(0)).toISOString()
@@ -263,4 +263,12 @@ test("an upgraded roster's old mail asks for no reply, and mail after the upgrad
   await d.pass()
   expect(d.toward("sess-lead")).toHaveLength(1)
   expect(d.toward("sess-lead")[0]!.body).toContain("Still green.")
+})
+
+test("talk-back's reach is one rule: a peer on this station's board may hear a Worker's reply; the Worker itself and a stranger may not", () => {
+  const worker = workerEntry("iso", "sess-worker")
+  const peers = new Map([["sess-worker", { id: "sess-worker", displayName: "w", alive: true }], ["sess-lead", { id: "sess-lead", displayName: "lead", alive: true }]]) as ReadonlyMap<string, WorkerSession>
+  expect(mayHearReply("sess-lead", worker, peers)).toBe(true)
+  expect(mayHearReply("sess-worker", worker, peers)).toBe(false)
+  expect(mayHearReply("sess-elsewhere", worker, peers)).toBe(false)
 })

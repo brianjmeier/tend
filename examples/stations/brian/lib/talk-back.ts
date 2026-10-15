@@ -32,11 +32,18 @@ type AgentMail = Mail & { from: { kind: "agent"; sessionId: string } };
 const kinOf = (entry: RosterEntry, entries: readonly RosterEntry[]): Set<string | null | undefined> =>
 	new Set([entry.sessionId, entry.supervisor, ...entries.filter((candidate) => candidate.supervisor === entry.sessionId).map((child) => child.sessionId)]);
 
-/** Mail that asks for a reply: from an agent on this station's board, not
- *  from the Worker's kin, and never a talk-back reply itself. */
-const asksAReply = (kin: Set<string | null | undefined>, sessions: Seen) => (message: Mail): message is AgentMail =>
+/** Talk-back's reach: whether a sender may hear this Worker's reply. Today a
+ *  peer is another session standing on this station's board. When
+ *  `sessions.peers` lands (feat/projects), this is the one place that widens
+ *  to the Worker's project peers. */
+export const mayHearReply = (sender: string, worker: RosterEntry, peers: Seen): boolean =>
+	sender !== worker.sessionId && peers.has(sender);
+
+/** Mail that asks for a reply: from an agent within reach, not from the
+ *  Worker's kin, and never a talk-back reply itself. */
+const asksAReply = (worker: RosterEntry, kin: Set<string | null | undefined>, peers: Seen) => (message: Mail): message is AgentMail =>
 	message.from.kind === "agent" &&
-	sessions.has(message.from.sessionId) &&
+	mayHearReply(message.from.sessionId, worker, peers) &&
 	!kin.has(message.from.sessionId) &&
 	!(message.meta?.tags ?? []).includes(TALK_BACK_TAG);
 
@@ -98,7 +105,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 			const session = sessions.get(entry.sessionId);
 			const mailbox = await mailboxAfter(tend, entry.sessionId, entry.heard?.mail ?? 0);
 			const revision = session?.conversation?.revision ?? 0;
-			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(kinOf(entry, entries), sessions))
+			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), sessions))
 				.map((message): Relay => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
@@ -106,7 +113,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 	};
 
 	const hasGoneSender = (entry: RosterEntry, sessions: Seen): boolean =>
-		(entry.owed ?? []).some((relay) => !sessions.has(relay.from));
+		(entry.owed ?? []).some((relay) => !mayHearReply(relay.from, entry, sessions));
 
 	const record = async (heard: readonly Heard[], sessions: Seen, entries: readonly RosterEntry[]): Promise<void> => {
 		if (heard.length === 0 && !entries.some((entry) => hasGoneSender(entry, sessions))) return;
@@ -114,7 +121,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		return roster.mutate((current) => ({
 			entries: current.map((entry) => {
 				const each = bySlot.get(entry.slot);
-				const owed = owedAfter((entry.owed ?? []).filter((relay) => sessions.has(relay.from)), each?.asked ?? []);
+				const owed = owedAfter((entry.owed ?? []).filter((relay) => mayHearReply(relay.from, entry, sessions)), each?.asked ?? []);
 				const withOwed = owed.length === 0 ? omit(entry, "owed") : { ...entry, owed };
 				return each === undefined ? withOwed : { ...withOwed, heard: each.heard };
 			}),
