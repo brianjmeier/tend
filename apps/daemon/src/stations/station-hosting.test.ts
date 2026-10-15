@@ -1,3 +1,4 @@
+import { StationBuilding } from "./station-building"
 import { carryOwnerWithoutTrees } from "../test-support/carry-hosting"
 import { inProcessDiscoveryWorker } from "../test-support/in-process-discovery-worker"
 import type { StationDiscoveryWorker } from "./station-discovery-worker-protocol"
@@ -768,7 +769,7 @@ test("a restart that serves before its first pass marks each station building, r
   expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([
     { kind: "building", detail: "Building this station; it goes live when its build finishes." },
   ])
-  await expect(restarted.host.invokeAction("workers", "version", {})).rejects.toThrow('The station "workers" is still building; it takes calls once it is live.')
+  await expect(restarted.host.invokeAction("workers", "version", {})).rejects.toBeInstanceOf(StationBuilding)
   await restarted.host.reconcileBeforeServing()
   expect(stationsOf(restarted.writer).find(c => c.id === "workers")?.conditions).toEqual([])
   expect(await restarted.host.invokeAction("workers", "version", {})).toEqual({ answer: "pinned" })

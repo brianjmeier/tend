@@ -1294,7 +1294,9 @@ machine runs another build) reads `updating{from, to, loading}` instead:
 `dev-brian · updating to alpha.86` while it deploys, and live once the new
 remote has published its first snapshot (`machine-update.ts`). The new remote
 serves before its own first station pass, so a station it is still building
-says so in its own row; the machine is not held for the Mac's re-sync of each
+says so in its own row, and a stamped call to it answers as an infrastructure
+failure the caller retries under the same invocation id, as it would while the
+machine was updating; the machine is not held for the Mac's re-sync of each
 station it owns. A first pass that fails retries on a 1 s → 30 s backoff and
 stops waiting as soon as any pass (the Mac's poll, a re-sync, or the retry)
 brings the stations live. The wire keeps `loading` (always `null` from this build) so

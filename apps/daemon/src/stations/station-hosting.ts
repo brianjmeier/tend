@@ -9,6 +9,7 @@ import { realpathSync } from "node:fs"
 import { basename, dirname, isAbsolute, join } from "node:path"
 import { Cause, Effect, Either, Runtime } from "effect"
 import { MachineUnavailable, PublicationAuthorityBusy } from "../machines/machine-failures"
+import { StationBuilding } from "./station-building"
 
 import {
   discoverStationDirectories,
@@ -1247,7 +1248,7 @@ export const startStationHosting = (options: {
     if (activation === undefined) {
       const record = writer.current().stations.find(candidate => candidate.id === stationId)
       if (record?.conditions.some(condition => condition.kind === "building")) {
-        throw new Error(`The station "${stationId}" is still building; it takes calls once it is live.`)
+        throw new StationBuilding(stationId)
       }
       throw new Error(`The station "${stationId}" is not running.`)
     }

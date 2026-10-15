@@ -32,6 +32,7 @@ import type { SnapshotSource } from "../../../../packages/protocol/src/snapshot-
 import { projectAgentActionTools } from "../transport/procedures"
 import { openStateWriter } from "../state/state-writer"
 import { MachineUnavailable } from "./machine-failures"
+import { StationBuilding } from "../stations/station-building"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
 
 const localSource: SnapshotSource = {
@@ -1070,6 +1071,103 @@ test("a forwarded remote action keeps the originating agent identity and callsig
     expect(remoteInvocationKeys).toHaveLength(1)
     expect(JSON.parse(remoteInvocationKeys[0]!)[0]).toBe("agent")
     expect(remoteInvocationKeys[0]).not.toContain(token)
+  } finally {
+    await readingServer.stop()
+    await hostingServer.stop()
+    merger.stop()
+    await readingWriter.close()
+    await hostingWriter.close()
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+test("a stamped call forwarded to a station the machine is still building stays retryable on both daemons and lands once the station is live", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-remote-building-"))
+  const machineId = "brian@dev.internal"
+  const hostingSocket = join(root, "hosting.sock")
+  const readingSocket = join(root, "reading.sock")
+  const hostingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+    stateDirectory: join(root, "hosting"),
+  })
+  const readingWriter = await openStateWriter({ now: testClock({ startsAt: 1_000_000_000_000 }).now, scope: runtime.scope("writer"),
+    stateDirectory: join(root, "reading"),
+  })
+  let live = false
+  let calls = 0
+  const hostingServer = await startDaemonServer({
+    randomId: TEST_IDS,
+    clock: testClock({ startsAt: 0 }),
+    scope: runtime.scope("services"),
+    socketPath: hostingSocket,
+    writer: hostingWriter,
+    procedures: {},
+    resolveProcedure: (name) =>
+      name === "actions.workers.run"
+        ? async () => {
+            calls += 1
+            if (!live) throw new StationBuilding("workers")
+            return { ran: calls }
+          }
+        : undefined,
+  })
+  const client = createDaemonChannelClient({ now: testClock({ startsAt: 0 }).now, timers: testClock({ startsAt: 0 }).timers,
+    socketPath: hostingSocket,
+    machineId,
+  })
+  const merger = createInstallationView({ local: localSource })
+  const machine = merger.machine(machineId, "dev-brian")
+  machine.registerStation("workers", "Workers")
+  machine.beginStream("daemon", "stream").publish({
+    revision: 1,
+    stations: [{ id: "workers", title: "Workers", updatedRevision: 1, draw: null, view: null, sessions: [], frame: null }],
+  })
+  const routed = createRemoteProcedureRouter({
+    local: {},
+    localAction: () => undefined,
+    view: merger,
+    remote: {
+      activate: async (_stationId, fingerprint) => ({ fingerprint: fingerprint ?? "synced", revision: 1 }),
+      clientForStation: (stationId) => stationId === "workers" ? client : undefined,
+      updatingTo: () => null,
+      clientForMachine: (candidate) => candidate === machineId ? client : undefined,
+      terminalForStation: () => "zellij",
+      machineIds: () => [machineId],
+      wrapAttach: (_machineId, command) => command,
+    },
+    admitAgentAction: (_call, forward) => forward(),
+    localFacts: () => undefined,
+  })
+  const readingServer = await startDaemonServer({
+    randomId: TEST_IDS,
+    clock: testClock({ startsAt: 0 }),
+    scope: runtime.scope("services"),
+    socketPath: readingSocket,
+    writer: readingWriter,
+    procedures: routed.procedures,
+    resolveProcedure: routed.resolveProcedure,
+  })
+  const unixFetch = fetch as typeof fetch & {
+    (url: string | URL | Request, init: RequestInit & { readonly unix: string }): Promise<Response>
+  }
+  const call = (socket: string, body: Record<string, unknown>) => unixFetch("http://tend.local/v1/rpc/actions.workers.run", {
+    unix: socket, method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
+  })
+
+  try {
+    const plain = await call(hostingSocket, {})
+    expect(plain.status).toBe(400)
+    expect((await plain.json()).error.message).toBe('The station "workers" is still building; it takes calls once it is live.')
+
+    const building = await call(readingSocket, { invocationId: "while-building" })
+    expect(building.status).toBe(500)
+    await building.body?.cancel()
+    expect(hostingWriter.current().invocations).toEqual({})
+    expect(readingWriter.current().invocations).toEqual({})
+
+    live = true
+    const retried = await call(readingSocket, { invocationId: "while-building" })
+    expect(retried.status).toBe(200)
+    expect(await retried.json()).toEqual({ ran: 3 })
   } finally {
     await readingServer.stop()
     await hostingServer.stop()

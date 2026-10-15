@@ -2,6 +2,7 @@ import { armDeadline, type ArmedDeadline } from "../../../../packages/protocol/s
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
 import { MachineUnavailable } from "../machines/machine-failures"
+import { StationBuilding } from "../stations/station-building"
 import { MACHINE_UNAVAILABLE_CODE } from "../../../../packages/protocol/src/connection-state"
 import { acceptsStreamObjects } from "../../../../packages/protocol/src/stream-objects"
 import { createConversationPager } from "../conversations/conversation-pages"
@@ -826,7 +827,7 @@ export const startDaemonServer = async (options: {
       return { outcome: "result", result: result === undefined ? {} : result }
     } catch (error) {
       if (error instanceof ProcedureInfrastructureFailure || error instanceof ConversationReadFailure) throw error
-      if (error instanceof MachineUnavailable && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
+      if ((error instanceof MachineUnavailable || error instanceof StationBuilding) && execution?.invocationId !== undefined) throw new ProcedureInfrastructureFailure(error.message)
       if (error instanceof MachineUnavailable) return { outcome: "error", message: speakable(error), code: MACHINE_UNAVAILABLE_CODE }
       if (isStationRefusal(error)) return { outcome: "error", message: speakable(error), code: error.code }
       return { outcome: "error", message: speakable(error) }
