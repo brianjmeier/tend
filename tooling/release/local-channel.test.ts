@@ -21,7 +21,6 @@ import {
 } from "./local-channel"
 import type { Command } from "../build/build-id"
 import { signer } from "./test-signer"
-import { FIRST_ROUTE_RELAY_BUILD } from "./cutover-floor"
 
 const scratch: string[] = []
 afterEach(async () => {
@@ -471,6 +470,7 @@ test("uninstalling boots the agent out, waits until launchd lets it go, and remo
   expect(await uninstallLocalUpdates({ ...world.host, probe: async () => 113 })).toBe(`Stopped serving local updates; removed ${plist}`)
 })
 
+const FLOOR = "0.0.1-alpha.150"
 const KEY = "untrusted comment: rsign encrypted secret key\nRWRTY0Iy-KEY-BODY-7f3a\n"
 const PASSWORD = "PASSWORD-91c2"
 const PIN_PATHS = ["native/tend-shell/tauri.conf.json", "native/tend-shell/Cargo.toml", "native/tend-shell/Cargo.lock", "packages/protocol/src/wire-vocabulary.ts"]
@@ -479,7 +479,8 @@ const pins = (version: string, pubkey: string): Record<string, string> => ({
   "native/tend-shell/tauri.conf.json": `{\n  "productName": "Tend",\n  "version": "${version}",\n  "identifier": "dev.example.tend",\n  "plugins": {\n    "updater": { "pubkey": "${pubkey}" },\n    "version": "untouched"\n  }\n}\n`,
   "native/tend-shell/Cargo.toml": `[package]\nname = "tend-native"\nversion = "${version}"\n\n[dependencies]\nserde = { version = "1" }\n`,
   "native/tend-shell/Cargo.lock": `[[package]]\nname = "serde"\nversion = "1.0.0"\n\n[[package]]\nname = "tend-native"\nversion = "${version}"\ndependencies = [\n "serde",\n]\n`,
-  "packages/protocol/src/wire-vocabulary.ts": `export const WIRE_PROTOCOL_VERSION = 1\n\nexport const TEND_BUILD_VERSION = "${version}"\n\nexport const TEND_CUTOVER_FLOOR = "${FIRST_ROUTE_RELAY_BUILD}"\n`,
+  "packages/protocol/src/wire-vocabulary.ts": `export const WIRE_PROTOCOL_VERSION = 1\n\nexport const TEND_BUILD_VERSION = "${version}"\n\nexport const TEND_CUTOVER_FLOOR = "${FLOOR}"\n`,
+  "native/tend-shell/src/desktop/wire_vocabulary.rs": `        assert_eq!(super::tend_cutover_floor(), "${FLOOR}");\n`,
 })
 
 const writeFiles = async (root: string, files: Record<string, string>) => {
@@ -551,8 +552,9 @@ test("a rerun after a failed publish reuses the unpublished bump commit instead 
 
 test("a rerun that reuses an unpublished bump commit still refuses a cutover floor above its release and starts nothing", async () => {
   const world = await installWorld({ version: "0.0.1-alpha.191", published: "0.0.1-alpha.190", subject: "chore(release): 0.0.1-alpha.191" })
-  const vocabulary = join(world.root, "packages/protocol/src/wire-vocabulary.ts")
-  await writeFile(vocabulary, (await readFile(vocabulary, "utf8")).replace(/TEND_CUTOVER_FLOOR = "[^"]+"/, 'TEND_CUTOVER_FLOOR = "0.0.1-alpha.300"'))
+  for (const path of ["packages/protocol/src/wire-vocabulary.ts", "native/tend-shell/src/desktop/wire_vocabulary.rs"]) {
+    await writeFile(join(world.root, path), (await readFile(join(world.root, path), "utf8")).replace(FLOOR, "0.0.1-alpha.300"))
+  }
   await expect(installLocal(world.host, "changed")).rejects.toThrow("TEND_CUTOVER_FLOOR is 0.0.1-alpha.300, above the release 0.0.1-alpha.191 itself")
   expect(world.commits()).toEqual([])
   expect(world.detached).toEqual([])
@@ -690,18 +692,18 @@ test("the key and the password never reach a log line, a notification, a command
   expect(outcomes.filter(text => text.includes("KEY-BODY") || text.includes(PASSWORD))).toEqual([])
 })
 
-test("a bump refuses a cutover floor below the first route-relay build and changes nothing", async () => {
+test("a bump refuses a cutover floor its Rust anchor does not pin, and changes nothing", async () => {
   const repo = await mkdtemp(join(tmpdir(), "tend-local-channel-floor-"))
   scratch.push(repo)
   await git(repo, ["init", "-q", "-b", "main"], "2026-10-08T08:00:00Z")
   const lowered = { ...pins("0.0.1-alpha.190", "pubkey") }
-  lowered["packages/protocol/src/wire-vocabulary.ts"] = lowered["packages/protocol/src/wire-vocabulary.ts"]!.replace(FIRST_ROUTE_RELAY_BUILD, "0.0.1-alpha.93")
+  lowered["packages/protocol/src/wire-vocabulary.ts"] = lowered["packages/protocol/src/wire-vocabulary.ts"]!.replace(FLOOR, "0.0.1-alpha.160")
   await writeFiles(repo, lowered)
   await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
   await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
   const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", HOME: repo, GIT_CONFIG_NOSYSTEM: "1" }
   await expect(bumpVersion({ ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", ...identity } }, "0.0.1-alpha.191"))
-    .rejects.toThrow(`TEND_CUTOVER_FLOOR is 0.0.1-alpha.93, below ${FIRST_ROUTE_RELAY_BUILD}`)
+    .rejects.toThrow("TEND_CUTOVER_FLOOR is 0.0.1-alpha.160 but the Rust anchor tend_cutover_floor()")
   expect(await git(repo, ["log", "-1", "--format=%s"], "2026-10-08T09:00:00Z")).toBe("A")
   expect(await git(repo, ["status", "--porcelain"], "2026-10-08T09:00:00Z")).toBe("")
 })

@@ -8,16 +8,18 @@ grants).
 
 ## Before the release commit
 
-1. **The cutover floor is the release that carries this branch.**
-   `TEND_CUTOVER_FLOOR` in `packages/protocol/src/wire-vocabulary.ts` names
-   `0.0.1-alpha.108`, the first release on the route relay
-   (`FIRST_ROUTE_RELAY_BUILD` in `tooling/release/cutover-floor.ts`); the Rust
-   shell reads the same line through `include_str!`. The version bump in
-   `bun run install:local` and the tagged release's validation refuse a floor
-   below it or above the version being released. If main ships another
-   release before this branch lands, raise the floor, the
-   `tend_cutover_floor()` test and `FIRST_ROUTE_RELAY_BUILD` to the release
-   that carries it.
+1. **Set the cutover floor to the release that carries this branch.** The
+   floor is declared once, as `TEND_CUTOVER_FLOOR` in
+   `packages/protocol/src/wire-vocabulary.ts`; the Rust shell reads that line
+   through `include_str!`, and the anchor test `tend_cutover_floor()` in
+   `native/tend-shell/src/desktop/wire_vocabulary.rs` pins the same value.
+   The `0.0.1-alpha.108` on the branch is a placeholder: alpha.108 ships
+   without this branch. When it merges, set both lines to the version of the
+   release that first carries it. The version bump in
+   `bun run install:local` (on every path, a bump or a rerun) and the tagged
+   release's validation refuse a floor the anchor does not pin and a floor
+   above the version being released; nothing can tell that the floor is too
+   low, so set it before the release commit.
 2. **Deploy the route relay.** `wss://tend-door.tend-relay.workers.dev` is the
    built-in origin (`DEFAULT_RELAY_URL` in `apps/daemon/src/phone/relay-link.ts`,
    `RELAY_ORIGIN` in `apps/mobile/bootstrap/launcher.js`). On 2026-10-15 it
