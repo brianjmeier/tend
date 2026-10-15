@@ -1172,6 +1172,19 @@ test("a session listing its Tend tools is what its first turn waits for", async 
   await runtime.dispose(); await writer.close()
 })
 
+test("a Tend tool the catalogue lists as a read meets the checker like a verb", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Requester", launch: { executable: "sh" } })) as { id: string }).id
+  const asked: string[] = []
+  await writer.write((document) => ({ ...document, stations: [...document.stations, bareStation("safety")], agents: { ...document.agents, permissions: { checker: "safety", gated: ["tend"], warnAfter: 3, stopAfter: 5 } } }))
+  sessions.wireHosting({ runChecker: async (_checker: string, call: { tool: string }) => { asked.push(call.tool); return { allow: false, reason: "Nothing gets through." } }, mailRelations: () => [] } as never)
+  const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  await sessions.verbsFor("workers").mintGrant!({ sessionId, for: "session", resources: ["workers"], operations: ["requests.list"], epoch: "requests" })
+  await expect(procedures["requests.list"]!({ stationId: "workers" }, as)).rejects.toThrow("PERMISSION_DENIED")
+  expect(asked).toEqual(["requests.list"])
+  await runtime.dispose(); await writer.close()
+})
+
 test("a reviewed grant shadows base mail to the sessions it covers: the grantee's send passes the review, every other agent's needs no grant", async () => {
   const { writer, sessions, procedures } = await openWorld({}, true)
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id
