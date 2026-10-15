@@ -220,7 +220,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				});
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await quietly(lead.tick(tend, ctx.sessions));
-				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[prs] the lead's watch ${failure.id} could not mail: ${failure.message}`);
+				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input), ctx.sessions)) console.warn(`[prs] the lead's watch ${failure.id} could not mail: ${failure.message}`);
 				const { monitor: reading } = await tickStation(standing, monitor, now());
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);

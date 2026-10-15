@@ -85,6 +85,6 @@ test("a PR the station gave up on, or one that left the page, meets the lead's w
   }) }, now: () => NOW, newId: () => "watch-1" })
   scratches.push(lead.spec.watch.root)
   await lead.watches.actions.watch.run(undefined, { subjects: ["1", "2"], when: FINISHED }, { caller: agentCaller("sess-lead"), sessions: [{ id: "sess-lead", refs: lead.refs() }] })
-  await lead.watches.pass(async (input) => { mailed.push(input.id) })
+  await lead.watches.pass(async (input) => { mailed.push(input.id) }, [{ id: "sess-lead" }])
   expect(mailed).toEqual(["sess-lead"])
 })

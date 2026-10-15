@@ -581,7 +581,7 @@ export const createWorkersStation = (
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
 				await publish(tend, ctx, projection);
-				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[${id}] the Lead Worker's watch ${failure.id} could not mail: ${failure.message}`);
+				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input), ctx.sessions)) console.warn(`[${id}] the Lead Worker's watch ${failure.id} could not mail: ${failure.message}`);
 			},
 		},
 		arrival: {

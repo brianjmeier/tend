@@ -28,7 +28,7 @@ const world = (root = realpathSync(mkdtempSync(join(tmpdir(), "tend-lead-watch-"
   const sent: { id: string; body: string; tags: string[] }[] = []
   let refusing = false
   const send = async (input: { id: string; body: string; tags: string[] }) => {
-    if (refusing) throw new Error("The lead is gone.")
+    if (refusing) throw new Error("The daemon is busy.")
     sent.push(input)
   }
   const ctx = (caller: Parameters<typeof agentCaller>[0] | "user") => ({
@@ -36,7 +36,8 @@ const world = (root = realpathSync(mkdtempSync(join(tmpdir(), "tend-lead-watch-"
     sessions: [{ id: "sess-lead", refs: [{ kind: "desk-lead" }] }, { id: "sess-worker" }],
   })
   const arm = (subjects: string[], when: { fact: string; in: string[] }[]) => watches.actions.watch.run(undefined, { subjects, when }, ctx("sess-lead"))
-  return { root, standing, watches, sent, send, arm, ctx, refuse: (on: boolean) => { refusing = on } }
+  const pass = (sessions = ctx("sess-lead").sessions) => watches.pass(send, sessions)
+  return { root, standing, watches, sent, send, arm, ctx, pass, refuse: (on: boolean) => { refusing = on } }
 }
 
 const FINISHED = [{ fact: "fixer", in: ["resting", "none"] }, { fact: "gaveUp", in: ["yes"] }]
@@ -46,14 +47,14 @@ test("a watch on two pull requests mails its lead exactly once, when both are me
   w.standing.set("412", { fixer: "working", gaveUp: "no" })
   w.standing.set("413", { fixer: "working", gaveUp: "no" })
   expect(await w.arm(["412", "413"], FINISHED)).toEqual({ id: "watch-1", met: false })
-  await w.watches.pass(w.send)
+  await w.pass()
   expect(w.sent).toEqual([])
   w.standing.set("412", { fixer: "resting", gaveUp: "no" })
-  await w.watches.pass(w.send)
+  await w.pass()
   expect(w.sent).toEqual([])
   w.standing.set("413", { fixer: "resting", gaveUp: "no" })
-  await w.watches.pass(w.send)
-  await w.watches.pass(w.send)
+  await w.pass()
+  await w.pass()
   expect(w.sent).toHaveLength(1)
   expect(w.sent[0]).toMatchObject({ id: "sess-lead", tags: [WATCH_TAG] })
   expect(w.sent[0]!.body).toContain("- 412: fixer resting, gaveUp no")
@@ -66,7 +67,7 @@ test("a pull request given up meets the watch as well as a finished fixer does",
   await w.arm(["412", "413"], FINISHED)
   w.standing.set("412", { fixer: "resting", gaveUp: "no" })
   w.standing.set("413", { fixer: "working", gaveUp: "yes" })
-  await w.watches.pass(w.send)
+  await w.pass()
   expect(w.sent).toHaveLength(1)
 })
 
@@ -77,10 +78,24 @@ test("a watch survives a restart, and one that cannot be mailed is kept for the 
   const after = world(w.root)
   after.standing.set("412", { fixer: "resting", gaveUp: "no" })
   after.refuse(true)
-  expect(await after.watches.pass(after.send)).toEqual([{ id: "watch-1", message: "The lead is gone." }])
+  expect(await after.pass()).toEqual([{ id: "watch-1", message: "The daemon is busy." }])
   after.refuse(false)
-  await after.watches.pass(after.send)
+  await after.pass()
   expect(after.sent).toHaveLength(1)
+})
+
+test("a watch whose lead left the board is let go, met or not, rather than retried on every pass or held forever", async () => {
+  const w = world()
+  w.standing.set("412", { fixer: "resting", gaveUp: "no" })
+  w.standing.set("413", { fixer: "working", gaveUp: "no" })
+  await w.arm(["412"], FINISHED)
+  await w.arm(["413"], FINISHED)
+  w.refuse(true)
+  expect(await w.pass([{ id: "sess-worker" }])).toEqual([])
+  w.refuse(false)
+  w.standing.set("413", { fixer: "resting", gaveUp: "no" })
+  await w.pass()
+  expect(w.sent).toEqual([])
 })
 
 test("only the lead arms a watch, on facts the station declares, with values those facts take; it can drop its own", async () => {
@@ -93,6 +108,6 @@ test("only the lead arms a watch, on facts the station declares, with values tho
   const { id } = await w.arm(["412"], [{ fact: "fixer", in: ["resting"] }])
   expect(await w.watches.actions.unwatch.run(undefined, { id }, w.ctx("sess-lead"))).toEqual({ dropped: true })
   w.standing.set("412", { fixer: "resting", gaveUp: "no" })
-  await w.watches.pass(w.send)
+  await w.pass()
   expect(w.sent).toEqual([])
 })
