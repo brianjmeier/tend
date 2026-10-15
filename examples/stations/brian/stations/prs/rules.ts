@@ -68,7 +68,7 @@ export const isRereviewAskedSinceHeld = rule("isRereviewAskedSinceHeld", "not as
 export const isEjected            = rule("isEjected",            "not ejected from the merge queue", (pr) => pr.gh.dequeued !== null)
 export const isNotOnItsWay        = rule("isNotOnItsWay",        "in the merge queue or set to merge", (pr) => !pr.gh.isQueued && !pr.gh.isAutoMergeOn)
 export const isCiGreenToQueue     = wait("isCiGreenToQueue",     "CI not green",          (pr) => pr.gh.isCiGreen)
-export const isParentNotOwingFix =wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
+export const isParentNotOwingFix  = wait("isParentNotOwingFix", "waiting for its parent", (pr, me) => pr.parent === null || !owesFix(pr.parent, me))
 
 const NUDGE_AFTER_MS = 30 * 60_000
 

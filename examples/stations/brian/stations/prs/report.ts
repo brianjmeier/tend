@@ -128,11 +128,11 @@ export const reportOf = (input: InferActionInput<typeof reportInput>, lane: Lane
 	}
 };
 
-const ONLY_FROM: Partial<Record<Report["kind"], LaneName>> = { pushed: "fix", ready: "fix", ejection: "verdict" };
+const ONLY_FROM: Readonly<Record<Report["kind"], LaneName | null>> = { pushed: "fix", ready: "fix", ejection: "verdict", reviewed: null, question: null, nothing: null, failed: null };
 
 export const reportRefusalOf = (pr: PullRequest, lane: LaneName, report: Report): string | null => {
 	const only = ONLY_FROM[report.kind];
-	if (only !== undefined) return lane === only ? null : `cannot file ${report.kind} from the ${lane} assignment`;
+	if (only !== null) return lane === only ? null : `cannot file ${report.kind} from the ${lane} assignment`;
 	if (report.kind !== "reviewed") return null;
 	if (lane !== "review" && lane !== "self-review") return `cannot file reviewed from the ${lane} assignment`;
 	if (lane === "review" && report.land && pr.memory.draft !== null) {

@@ -81,8 +81,6 @@ const PROMOTED: Readonly<Record<string, { readonly what: string; readonly after:
   false: { what: "PR", after: "" },
 }
 
-export type FlakyTickets = { team: string; project: string }
-
 export const verdictBrief = (pr: PullRequest, ejected: Dequeued) => lines([
   `The merge queue ejected PR #${pr.gh.number} (${pr.gh.headRef} → ${pr.gh.baseRef}) at ${ejected.at} (${ejected.reason}), at head ${short(pr.gh.head)}. The PR's own checks can be green: what failed ran on the merge group, not on this branch.`,
   "Answer one question: is the queue's failure flaky, or real? The station does everything that follows from your answer; you change nothing.",
@@ -94,8 +92,7 @@ export const verdictBrief = (pr: PullRequest, ejected: Dequeued) => lines([
   "- kind `failed` with `reason` when you could not read the runs.",
 ])
 
-export const REBASE_REFUSED = "GitHub could not, because it conflicts"
-const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: ${REBASE_REFUSED}. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
+const rebaseRefusedLine = (pr: PullRequest) => `- The merge queue ejected this PR for a real failure and the station asked GitHub to rebase it onto ${pr.gh.baseRef}: GitHub could not, because it conflicts. ${rebaseOnto(pr)}, resolve the conflicts, and push with \`--force-with-lease\`.`
 
 export const fixBrief = (pr: PullRequest, me: string) => {
   const threadsOwed = threadsAwaitingAuthor(pr.gh, me).length

@@ -288,8 +288,10 @@ const isAgentNote = (body: string) => MARKER.test(body) || body.replace(HTML_COM
 const isBot = (author: Comment["author"]) => author.__typename === "Bot" || author.login.endsWith("[bot]")
 export const isReviewFeedbackComment = (reviewBot: string) => (comment: Pick<Comment, "author" | "body">) =>
   (!isBot(comment.author) || comment.author.login === reviewBotLoginOf(reviewBot)) && !isAgentNote(comment.body)
-const isStandaloneReviewCommentAtHead = (author: string, who: Pick<Who, "me" | "reviewBot">, committedAt: number) => (comment: Comment) =>
-  comment.author.login !== who.me && comment.author.login !== author && Date.parse(comment.createdAt) > committedAt && isReviewFeedbackComment(who.reviewBot)(comment)
+const isStandaloneReviewCommentAtHead = (author: string, who: Pick<Who, "me" | "reviewBot">, committedAt: number) => {
+  const isFeedback = isReviewFeedbackComment(who.reviewBot)
+  return (comment: Comment) => comment.author.login !== who.me && comment.author.login !== author && Date.parse(comment.createdAt) > committedAt && isFeedback(comment)
+}
 const isRereviewAskOf = (author: string, me: string, myLastReviewedAt: string) => {
   const relevant = isRelevantRereviewComment(author, me)
   const reviewedAt = Date.parse(myLastReviewedAt)

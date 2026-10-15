@@ -20,7 +20,10 @@ export const heldSelfReviewOf = (pr: PullRequest): Review | null => {
 export const owesSelfReviewFix = (pr: PullRequest) => heldSelfReviewOf(pr) !== null
 
 export const EJECTION = "drop:"
-export const VERDICT_OF_FLAKINESS = { true: "flaky", false: "real" } as const
+export const ejectionIdOf = (event: string) => `${EJECTION}${event}`
+export const ejectionEventOf = (id: string) => id.slice(EJECTION.length)
+export const FLAKY = "flaky"
+export const REAL = "real"
 export const refusedRebaseAt = (head: string) => `refused:${head}`
 export const isRebaseRefused = (pr: PullRequest) => pr.memory.acted.rebase === refusedRebaseAt(pr.gh.head)
 

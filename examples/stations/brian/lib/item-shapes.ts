@@ -152,21 +152,19 @@ const isFileAndSpec = (value: unknown): value is FileAndSpec =>
 	(value.team === undefined || boundedLine(value.team, KEY_AT_MOST)) && (value.project === undefined || boundedLine(value.project, TITLE_AT_MOST)) &&
 	bytesOf(value) <= REQUEST_AT_MOST_BYTES;
 
-const present = <K extends string, V>(key: K, value: V | undefined): Partial<Record<K, V>> => (value === undefined ? {} : ({ [key]: value } as Record<K, V>));
+const filled = <K extends string>(key: K, value: string | undefined): Partial<Record<K, string>> => (value === undefined || value === "" ? {} : ({ [key]: value } as Record<K, string>));
 
 export const fileAndSpecOf = (input: FileAndSpec): FileAndSpec => {
 	const title = lineOf(input.title);
 	if (title === "") throw new Error("A ticket's title needs some words.");
-	const notes = input.notes?.trim() ?? "";
-	const repository = input.repository?.trim() ?? "";
-	const encoded: FileAndSpec = { title, ...(notes === "" ? {} : { notes }), ...(repository === "" ? {} : { repository }), ...present("team", input.team?.trim()), ...present("project", input.project?.trim()) };
+	const encoded: FileAndSpec = { title, ...filled("notes", input.notes?.trim()), ...filled("repository", input.repository?.trim()), ...filled("team", input.team?.trim()), ...filled("project", input.project?.trim()) };
 	if (!isFileAndSpec(encoded)) throw new Error(`A file-and-spec request carries at most ${REQUEST_AT_MOST_BYTES / 1024} KiB: say less in the notes.`);
 	return encoded;
 };
 
 export const decodeFileAndSpec = (value: unknown): FileAndSpec | null => {
 	if (!isFileAndSpec(value)) return null;
-	return { title: value.title, ...present("notes", value.notes), ...present("repository", value.repository), ...present("team", value.team), ...present("project", value.project) };
+	return { title: value.title, ...filled("notes", value.notes), ...filled("repository", value.repository), ...filled("team", value.team), ...filled("project", value.project) };
 };
 
 export const decodeFiledAndSpeccing = (value: unknown): FiledAndSpeccing | null => {
