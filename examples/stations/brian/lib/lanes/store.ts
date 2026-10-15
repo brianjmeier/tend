@@ -291,16 +291,17 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
   const noteStopped = (key: K, lane: L, stopped: Stopped) => { stoppedNow.set(key, new Map(stoppedNow.get(key) ?? []).set(lane, stopped)) }
 
   const hasTurnBegun = (before: Session | undefined, after: Session) => before?.running === false && after.running
-  const withTurnsBegun = (before: Memory<D, L, C>, synced: Memory<D, L, C>, subject: S | undefined): Memory<D, L, C> => {
+  const withTurnsBegun = (current: StoreState<S, D, L, W, K, C>, key: K, before: Memory<D, L, C>, synced: Memory<D, L, C>): Memory<D, L, C> => {
     const begun = sessionsOf(synced).filter(([lane, session]) => isOwned(lane) && hasTurnBegun(before.sessions[lane], session))
-    if (subject === undefined || begun.length === 0) return synced
+    const subject = begun.length === 0 ? undefined : subjectIn(current, key)
+    if (subject === undefined) return synced
     const progress = source.progressOf(subject)
     return { ...synced, sessions: { ...synced.sessions, ...Object.fromEntries(begun.map(([lane, session]) => [lane, wokenAt(session, progress)])) } }
   }
 
   const rosterMemories = (current: StoreState<S, D, L, W, K, C>, roster: Session[], observedAt: number) => {
     const memories = new Map([...current.memories].map(([key, memory]) => {
-      const updated = withTurnsBegun(memory, withRoster(memory, roster, keeps, observedAt), subjectIn(current, key))
+      const updated = withTurnsBegun(current, key, memory, withRoster(memory, roster, keeps, observedAt))
       return [key, JSON.stringify(updated.sessions) === JSON.stringify(memory.sessions) ? memory : updated] as const
     }))
     const quits = [...memories].flatMap(([key, memory]) => quitsSince(current.memories.get(key), memory, isOwned).map(([lane, session]) => {

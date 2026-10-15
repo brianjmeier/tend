@@ -1,6 +1,6 @@
 import { isRecord } from "./lib/decode"
 
-export const SPEC_ATTEMPTS = 5
+const SPEC_ATTEMPTS = 5
 const FIRST_RETRY_MS = 60_000
 
 export type OwedSpec = {

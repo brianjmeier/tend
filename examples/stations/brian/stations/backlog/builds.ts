@@ -1,6 +1,6 @@
 import { isRecord } from "./lib/decode"
 
-export type Build = { ticket: string; since: number }
+export type Build = { ticket: string }
 
 export type Builds = {
   has: (ticket: string) => boolean
@@ -12,11 +12,11 @@ export type Builds = {
 type BuildsSave = (builds: readonly Build[]) => Promise<void>
 
 const isBuild = (value: unknown): value is Build =>
-  isRecord(value) && typeof value.ticket === "string" && value.ticket !== "" && Number.isFinite(value.since)
+  isRecord(value) && typeof value.ticket === "string" && value.ticket !== ""
 
-export const decodeBuilds = (value: unknown): Build[] => (Array.isArray(value) ? value.filter(isBuild) : [])
+export const decodeBuilds = (value: unknown): Build[] => (Array.isArray(value) ? value.filter(isBuild).map(({ ticket }) => ({ ticket })) : [])
 
-export const buildsOf = (initial: readonly Build[], save: BuildsSave, now: () => number): Builds => {
+export const buildsOf = (initial: readonly Build[], save: BuildsSave): Builds => {
   const held = new Map(initial.map((build) => [build.ticket, build]))
   const saved = () => save([...held.values()])
   return {
@@ -24,7 +24,7 @@ export const buildsOf = (initial: readonly Build[], save: BuildsSave, now: () =>
     all: () => [...held.values()],
     add: async (ticket) => {
       if (held.has(ticket)) return
-      held.set(ticket, { ticket, since: now() })
+      held.set(ticket, { ticket })
       await saved()
     },
     remove: async (tickets) => {

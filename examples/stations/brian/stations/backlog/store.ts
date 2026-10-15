@@ -12,7 +12,7 @@ import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import { TicketNotFound, type Draft, type Patch, type Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
-import type { Build, Builds } from "./builds"
+import type { Builds } from "./builds"
 import type { OwedSpecs } from "./owed-specs"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 

@@ -81,7 +81,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now), owedSpecs: owedSpecsOf([], async () => {}, () => now),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}), owedSpecs: owedSpecsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",

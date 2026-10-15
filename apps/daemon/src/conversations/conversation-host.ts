@@ -1051,7 +1051,7 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
-const turnEndOf = (entry: Pick<Running, "stop">, ended: TurnEnd): TurnEnd => entry.stop.kind === "none" ? ended : { kind: "interrupted", by: entry.stop.by }
+const turnEndOf = (stop: ConversationStop, ended: TurnEnd): TurnEnd => stop.kind === "none" ? ended : { kind: "interrupted", by: stop.by }
 
 type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
@@ -1784,7 +1784,7 @@ export const createConversationHost = (options: {
     dropHeld(entry.sessionId, "its agent program exited")
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
-    if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "exited", code: exit.code }) }
+    if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false)
   }
@@ -1877,7 +1877,7 @@ export const createConversationHost = (options: {
       entry.stop = NO_STOP
       entry.state = { ...entry.state, turnEnd: null }
     }
-    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "ended" }) }
+    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "ended" }) }
   }
 
   const wearStatus = (entry: Running, status: "idle" | "running"): void => {
@@ -2376,7 +2376,7 @@ export const createConversationHost = (options: {
     entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
     await writeSummary(entry)
     await takeChild(entry)
-    entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry, { kind: "ended" }) } : withRest(entry.state)
+    entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry.stop, { kind: "ended" }) } : withRest(entry.state)
     broadcast(id, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false, cause === "idle" ? true : undefined)
   }
