@@ -746,7 +746,7 @@ function IsolatedRegionView({ station, client, revision, onPresentationSettled }
           }
           if (frame.current === null) return
           try {
-            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.postFrame, status => {
+            channel.current = openIsolatedViewChannel(frame.current, station.id, client.dispatchAction, isolated.sharesMachine, isolated.postFrame, status => {
               if (status.kind === "error") retire(status.message)
               else { setError(null); if (station.view !== null) settled.current?.(station.view.fingerprint) }
             })

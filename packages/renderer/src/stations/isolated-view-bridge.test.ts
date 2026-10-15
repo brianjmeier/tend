@@ -34,7 +34,7 @@ test("an action without a station keeps pressing its own station", async () => {
   const calls: unknown[] = []
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     calls.push({ station, action, input }); release(); return { accepted: true }
-  }, (_frame, port) => { visitor = port })
+  }, () => true, (_frame, port) => { visitor = port })
   visitor!.postMessage({ kind: "sign", audience: "home.home-seal" })
   visitor!.postMessage({ kind: "action", id: 1, name: "fix", input: { pr: 42 } })
   await acted
@@ -52,7 +52,7 @@ test("an action may name the station it presses, so a peer view reaches another 
   const calls: unknown[] = []
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     calls.push({ station, action, input }); release(); return { accepted: true }
-  }, (_frame, port) => { visitor = port })
+  }, () => true, (_frame, port) => { visitor = port })
   visitor!.postMessage({ kind: "action", id: 2, name: "fix", stationId: "prs", input: { pr: 42 } })
   await acted
   expect(calls).toEqual([{ station: "prs", action: "fix", input: { pr: 42 } }])
@@ -79,7 +79,7 @@ test("a refused station answers the frame with the parent's refusal and the port
   const channel = openIsolatedViewChannel(frame, "workers", async (station, action, input) => {
     if (station === "vanished") throw new Error('The station "vanished" has no known owner.')
     return { station, action, input }
-  }, (_frame, port) => {
+  }, () => true, (_frame, port) => {
     visitor = port
     port.onmessage = (event: MessageEvent<unknown>) => {
       const data = event.data
@@ -92,5 +92,32 @@ test("a refused station answers the frame with the parent's refusal and the port
   expect(await errorSeen.promise).toEqual({ kind: "action-error", id: 9, message: 'The station "vanished" has no known owner.' })
   visitor!.postMessage({ kind: "action", id: 10, name: "run", stationId: "workers", input: { pr: 7 } })
   expect(await resultSeen.promise).toEqual({ kind: "action-result", id: 10, result: { station: "workers", action: "run", input: { pr: 7 } } })
+  channel.close()
+})
+
+test("an action naming a station on another machine than the frame's is refused and never dispatched", async () => {
+  let visitor: MessagePort | undefined
+  const frame = document.createElement("iframe")
+  frame.setAttribute("sandbox", "allow-scripts")
+  const errorSeen = Promise.withResolvers<unknown>()
+  const resultSeen = Promise.withResolvers<unknown>()
+  const calls: string[] = []
+  const owners = new Map([["workers", "brian@peer"], ["prs", "brian@peer"], ["tunnels", "local"]])
+  const channel = openIsolatedViewChannel(frame, "workers", async (station) => { calls.push(station); return {} },
+    (left, right) => owners.get(left) !== undefined && owners.get(left) === owners.get(right),
+    (_frame, port) => {
+      visitor = port
+      port.onmessage = (event: MessageEvent<unknown>) => {
+        const data = event.data
+        if (typeof data !== "object" || data === null || !("kind" in data)) return
+        if (data.kind === "action-error") errorSeen.resolve(data)
+        if (data.kind === "action-result") resultSeen.resolve(data)
+      }
+    })
+  visitor!.postMessage({ kind: "action", id: 1, name: "open", stationId: "tunnels", input: {} })
+  expect(await errorSeen.promise).toEqual({ kind: "action-error", id: 1, message: 'The station "tunnels" is not on this view\'s machine.' })
+  visitor!.postMessage({ kind: "action", id: 2, name: "fix", stationId: "prs", input: {} })
+  expect(await resultSeen.promise).toEqual({ kind: "action-result", id: 2, result: {} })
+  expect(calls).toEqual(["prs"])
   channel.close()
 })

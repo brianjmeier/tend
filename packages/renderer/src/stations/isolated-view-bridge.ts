@@ -38,6 +38,7 @@ export const viewPayloadFits = (source: string, props: unknown): boolean =>
   encoder.encode(source).byteLength <= MAX_SOURCE_BYTES && bytes(props) <= MAX_PROPS_BYTES
 
 type IsolatedFramePost = NonNullable<TendClientPort["isolatedViews"]>["postFrame"]
+type IsolatedSharesMachine = NonNullable<TendClientPort["isolatedViews"]>["sharesMachine"]
 
 export const postIsolatedViewPort: IsolatedFramePost = (frame, port) => {
   const receiver = frame.contentWindow
@@ -49,6 +50,7 @@ export const openIsolatedViewChannel = (
   frame: HTMLIFrameElement,
   stationId: string,
   dispatch: (stationId: string, action: string, input: object) => Promise<object>,
+  sharesMachine: IsolatedSharesMachine,
   postFrame: IsolatedFramePost,
   onStatus?: (status: { readonly kind: "rendered" } | { readonly kind: "error"; readonly message: string }) => void,
 ): { readonly port: MessagePort; readonly close: () => void } => {
@@ -66,8 +68,13 @@ export const openIsolatedViewChannel = (
     const action = decodeViewAction(event.data)
     if (action === null || pending.size >= MAX_PENDING_ACTIONS || seen.size >= MAX_ACTIONS_PER_FRAME || seen.has(action.id)) return
     seen.add(action.id)
+    const target = action.stationId ?? stationId
+    if (!sharesMachine(stationId, target)) {
+      channel.port1.postMessage({ kind: "action-error", id: action.id, message: `The station "${target}" is not on this view's machine.` })
+      return
+    }
     pending.add(action.id)
-    void dispatch(action.stationId ?? stationId, action.name, action.input).then(
+    void dispatch(target, action.name, action.input).then(
       (result) => {
         if (bytes(result) <= MAX_ACTION_BYTES) channel.port1.postMessage({ kind: "action-result", id: action.id, result })
         else channel.port1.postMessage({ kind: "action-error", id: action.id, message: "The action result is too large for the isolated view." })

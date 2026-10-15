@@ -27,7 +27,7 @@ const source = (initial: TendBoardSnapshot) => {
     isStopped: () => stops > 0,
     connected: () => fake.getState().status === "ready",
     fetchViewBundle: async href => { calls.push(href); direct.push(href); return "opaque source" },
-    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, fetchBundle: async href => { calls.push(href); framed.push(href); return "opaque source" } },
+    isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {}, sharesMachine: () => true, fetchBundle: async href => { calls.push(href); framed.push(href); return "opaque source" } },
     chat: { ...fake.chat, subscribe: id => { calls.push(`chat:${id}`); return () => { calls.push(`closed:${id}`) } } },
   }
   return { client, calls, direct, framed, stops: () => stops, publish: fake.publish, restart: () => { generation += 1 }, answer: (name: string, value: unknown) => { answers.set(name, value) } }
@@ -50,6 +50,17 @@ test("home and peer stations coexist, and remote actions, reads, views and conve
   await client.stop()
   expect(home.stops()).toBe(1)
   expect(peer.stops()).toBe(1)
+})
+
+test("a frame's stations share a machine only when one machine owns both", async () => {
+  const twoStations: TendBoardSnapshot = { revision: 1, stations: [...snapshot("workers").stations, ...snapshot("prs").stations] }
+  const home = source(snapshot("tunnels")), peer = source(twoStations)
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  await client.start()
+  expect(client.isolatedViews!.sharesMachine("workers", "prs")).toBe(true)
+  expect(client.isolatedViews!.sharesMachine("workers", "tunnels")).toBe(false)
+  expect(client.isolatedViews!.sharesMachine("workers", "vanished")).toBe(false)
+  await client.stop()
 })
 
 test("without a frame the page imports only its own machine's view, and another machine's view is refused", async () => {

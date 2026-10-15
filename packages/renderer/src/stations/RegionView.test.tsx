@@ -160,6 +160,7 @@ const isolatedFrame = (fetchBundle: (href: string) => Promise<string>) => {
   return {
     frameUrl: "/isolated-view.html",
     fetchBundle,
+    sharesMachine: () => true,
     postFrame: (frame: HTMLIFrameElement, port: MessagePort) => { ports.set(frame, port) },
     portFor: (frame: HTMLIFrameElement): MessagePort => {
       const port = ports.get(frame)

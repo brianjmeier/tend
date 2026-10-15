@@ -36,7 +36,7 @@ const client = {
   fetchViewBundle: async () => { throw new Error("Authored code must not run in the parent.") },
   dispatchAction: async () => ({}),
   stationPrograms: async () => { throw new Error("No program request in this fixture.") },
-  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source, postFrame: postIsolatedViewPort },
+  isolatedViews: { frameUrl: "/isolated-view.html", fetchBundle: async () => source, sharesMachine: () => true, postFrame: postIsolatedViewPort },
 }
 function Parent() {
   const now = useNow()

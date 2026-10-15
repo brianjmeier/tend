@@ -41,7 +41,7 @@ const OWN_MACHINE = "local"
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
-  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle"> | null
+  readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle" | "sharesMachine"> | null
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
 }): InstallationTendClient => {
@@ -288,6 +288,11 @@ export const createInstallationTendClient = (options: {
     if (source.machineId !== OWN_MACHINE) throw new Error("A view from another machine runs only in an isolated frame.")
     return source.client.fetchViewBundle(href)
   }
+  const sharesMachine = (stationId: string, otherStationId: string): boolean => {
+    const owner = view.stationOwner(stationId)
+    const other = view.stationOwner(otherStationId)
+    return owner.kind === "machine" && other.kind === "machine" && owner.machineId === other.machineId
+  }
   const attachmentOwners = new Map<string, Source>()
   const client: InstallationTendClient = {
     ...ports,
@@ -342,7 +347,7 @@ export const createInstallationTendClient = (options: {
       catch (error) { let cancelled = false; queueMicrotask(() => { if (!stopped && !cancelled) { if (handlers.onProtocolFailure) handlers.onProtocolFailure(String(error)); else handlers.onClosed() } }); return () => { cancelled = true } }
     } },
     fetchViewBundle: href => options.isolatedViews === null ? fetchBundle(href) : Promise.reject(new Error("Machine views run only in an isolated frame.")),
-    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle } }),
+    ...(options.isolatedViews === null ? {} : { isolatedViews: { ...options.isolatedViews, fetchBundle, sharesMachine } }),
   }
   return client
 }
