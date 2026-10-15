@@ -2,7 +2,7 @@
  * `/v1/lines` answer. This writes no credential: the one device key stays in
  * the existing vault on this installation origin. */
 import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
-import { decodeLinesAnswer, type LinesAnswer, type MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { decodeLinesAnswer, isSealFingerprint, type LinesAnswer, type MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { readBoundedResponseText } from "../../../../packages/protocol/src/bounded-response"
 import type { FetchLike } from "../../../../packages/renderer/src/shell/pairing"
 import { wirePath } from "../../../../packages/renderer/src/shell/wire-path"
@@ -35,7 +35,7 @@ const isSealedLine = (url: URL): boolean =>
   (url.protocol === "ws:" || url.protocol === "wss:") && !url.username && !url.password && !url.search && !url.hash
 
 const catalogOf = (answer: LinesAnswer, expectedFingerprint?: string): HomeMachineCatalog | null => {
-  if (answer.machines === undefined || answer.fingerprint === null || !/^[a-z2-7]{32}$/.test(answer.fingerprint) ||
+  if (answer.machines === undefined || answer.fingerprint === null || !isSealFingerprint(answer.fingerprint) ||
       (expectedFingerprint !== undefined && answer.fingerprint !== expectedFingerprint)) return null
   const home = answer.lines.find(line => line.kind === "relay")
   if (home === undefined) return null
@@ -86,7 +86,7 @@ export const decodeMountedMachineCatalog = (value: unknown, trustedOrigin: strin
     if (!object(candidate) || Object.keys(candidate).some(key => !["kind", "lines", "fingerprint", "baseUrl", "audience"].includes(key)) ||
         (candidate.kind !== undefined && candidate.kind !== "sealed") || !Array.isArray(candidate.lines) || candidate.lines.length === 0 || candidate.lines.length > maximumLines ||
         candidate.lines.some(line => typeof line !== "string" || line.length > 2048) || typeof candidate.fingerprint !== "string" ||
-        !/^[a-z2-7]{32}$/.test(candidate.fingerprint) || typeof candidate.baseUrl !== "string" ||
+        !isSealFingerprint(candidate.fingerprint) || typeof candidate.baseUrl !== "string" ||
         (candidate.audience !== undefined && typeof candidate.audience !== "string")) throw refused()
     nativeApiBase(candidate.baseUrl, trustedOrigin)
     return { lines: [...candidate.lines] as string[], fingerprint: candidate.fingerprint, baseUrl: candidate.baseUrl, audience: candidate.audience }

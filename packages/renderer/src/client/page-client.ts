@@ -82,27 +82,19 @@ export class DeviceUnpairedError extends Error {
   }
 }
 
-const refusalCode = (status: number, text: string): string | undefined => {
-  if (status !== 401) return undefined
+const errorCodeOf = (text: string): string | undefined => {
   try {
-    const parsed = JSON.parse(text) as { error?: { code?: string } }
-    return parsed.error?.code
+    return (JSON.parse(text) as { error?: { code?: string } }).error?.code
   } catch {
     return undefined
   }
 }
 const isDeviceUnpaired = (status: number, text: string): boolean =>
-  refusalCode(status, text) === DEVICE_UNPAIRED_CODE
+  status === 401 && errorCodeOf(text) === DEVICE_UNPAIRED_CODE
 const isSessionExpired = (status: number, text: string): boolean =>
-  refusalCode(status, text) === SESSION_EXPIRED_CODE
-const isGatewayBusy = (status: number, text: string): boolean => {
-  if (status !== GATEWAY_BUSY_STATUS) return false
-  try {
-    return (JSON.parse(text) as { error?: { code?: string } }).error?.code === GATEWAY_BUSY_CODE
-  } catch {
-    return false
-  }
-}
+  status === 401 && errorCodeOf(text) === SESSION_EXPIRED_CODE
+const isGatewayBusy = (status: number, text: string): boolean =>
+  status === GATEWAY_BUSY_STATUS && errorCodeOf(text) === GATEWAY_BUSY_CODE
 
 const pump = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,

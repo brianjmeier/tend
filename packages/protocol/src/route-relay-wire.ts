@@ -85,7 +85,7 @@ const base32Encode = (bytes: Uint8Array): string => {
   return out
 }
 
-const base64UrlEncode = (bytes: Uint8Array): string => {
+export const base64UrlEncode = (bytes: Uint8Array): string => {
   let binary = ""
   for (const byte of bytes) binary += String.fromCharCode(byte)
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")

@@ -16,6 +16,7 @@ export const SEAL_BROKEN_CODE = 4400
 export const SEAL_OVERLOADED_CODE = 1013
 const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for", "x-tend-base"] as const
 const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
+const BUSY_BODY = new TextEncoder().encode(gatewayBusyBody())
 
 export type SealedDoor = {
   receive(bytes: Uint8Array): void
@@ -159,9 +160,8 @@ export const openSealedDoor = (options: {
   }
 
   const refuseBusy = (id: number): void => {
-    const body = new TextEncoder().encode(gatewayBusyBody())
     if (!out.control({ t: "res", id, status: GATEWAY_BUSY_STATUS, headers: BUSY_HEADERS })) return
-    if (!out.chunk(id, body)) return
+    if (!out.chunk(id, BUSY_BODY)) return
     out.control({ t: "end", id })
   }
 

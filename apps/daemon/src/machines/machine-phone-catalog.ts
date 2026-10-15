@@ -2,12 +2,11 @@
  * pin. A matching live binding confirms it; an offline machine retains the
  * saved pin. Live data alone cannot create or change catalog authority. No
  * relay credential, endpoint secret or grant enters this catalog. */
-import type { MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
+import { isSealFingerprint, type MachineLine } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { routePath } from "../../../../packages/protocol/src/route-relay-wire"
 import type { MachineEndpointIntent } from "./machine-endpoint-ledger"
 import type { MachineSealBinding } from "./machine-endpoint"
 
-const FINGERPRINT = /^[a-z2-7]{32}$/
 
 export const machinePhoneCatalog = async (input: {
   readonly installationId: string
@@ -21,7 +20,7 @@ export const machinePhoneCatalog = async (input: {
   }
   const lineFor = async (intent: MachineEndpointIntent): Promise<MachineLine | undefined> => {
     if (intent.route.kind !== "recorded" || intent.route.phoneActivationPending === true ||
-        intent.route.fingerprint === undefined || !FINGERPRINT.test(intent.route.fingerprint) ||
+        intent.route.fingerprint === undefined || !isSealFingerprint(intent.route.fingerprint) ||
         intent.installationId !== input.installationId) return undefined
     const route = intent.route
     const fingerprint = intent.route.fingerprint
@@ -29,7 +28,7 @@ export const machinePhoneCatalog = async (input: {
     try { binding = await input.bindingFor(intent) } catch { binding = undefined }
     if (binding !== undefined && (binding.version !== 1 || binding.machineId !== intent.machineId ||
         binding.installationId !== input.installationId || binding.machineRouteId !== route.machineRouteId ||
-        !FINGERPRINT.test(binding.fingerprint))) return undefined
+        !isSealFingerprint(binding.fingerprint))) return undefined
     if (binding !== undefined && binding.fingerprint !== fingerprint) return undefined
     const line = new URL(relay)
     line.pathname = routePath(route.machineRouteId, "pipe")

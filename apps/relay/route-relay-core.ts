@@ -17,6 +17,7 @@ import {
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
   ROUTE_REPLACED_CODE,
+  base64UrlEncode,
 } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
 import { BUILD_IDENTITY_MAX, TEND_BUILD_ID, withBuildMetadata } from "../../packages/protocol/src/wire-vocabulary"
@@ -144,12 +145,6 @@ export const routeBrowserGuidance = (method: string): Response => {
       "x-content-type-options": "nosniff",
     },
   })
-}
-
-const nonceOf = (bytes: Uint8Array): string => {
-  let binary = ""
-  for (const byte of bytes) binary += String.fromCharCode(byte)
-  return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "")
 }
 
 export const hostOfRequest = (request: Request): string => request.headers.get("host") ?? new URL(request.url).host
@@ -430,7 +425,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   }
 
   const endpointOpened: RouteRelayCore["endpointOpened"] = (socket, route, request) => {
-    const nonce = nonceOf(options.random(32))
+    const nonce = base64UrlEncode(options.random(32))
     return buildEndpoint(socket, route, request, {
       phase: "challenged",
       nonce,

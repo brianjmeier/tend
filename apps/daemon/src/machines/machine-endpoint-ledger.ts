@@ -6,6 +6,7 @@ import { dirname, join } from "node:path"
 import { isRemoteMachineId } from "./machine-id"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { isRouteId } from "../../../../packages/protocol/src/route-relay-wire"
+import { isSealFingerprint } from "../../../../packages/protocol/src/phone-gateway-wire"
 import { readStableRegularFile } from "../state/stable-regular-file"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { decodeMachineSealBinding, type MachineSealBinding } from "./machine-endpoint"
@@ -16,7 +17,6 @@ const LEGACY_DOCUMENT_NAME = "ledger-v1.json"
 const MAXIMUM_DOCUMENT_BYTES = 256 * 1024
 const MAXIMUM_MACHINES = 1_024
 const MAXIMUM_INTERRUPTED_WRITES = 64
-const FINGERPRINT = /^[a-z2-7]{32}$/
 const TEMPORARY_DOCUMENT =
   /^ledger-v2[.]json[.][0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}[.]tmp$/
 
@@ -84,7 +84,7 @@ const decodeRoute = (value: unknown): MachineEndpointRoute => {
       hasExactKeys(value, ["kind", "machineRouteId", "fingerprint", "phoneActivationPending"])) ||
     typeof value.machineRouteId !== "string" ||
     !isRouteId(value.machineRouteId) ||
-    (value.fingerprint !== undefined && (typeof value.fingerprint !== "string" || !FINGERPRINT.test(value.fingerprint))) ||
+    (value.fingerprint !== undefined && (typeof value.fingerprint !== "string" || !isSealFingerprint(value.fingerprint))) ||
     (value.phoneActivationPending !== undefined && value.phoneActivationPending !== true)
   ) {
     throw refused()
