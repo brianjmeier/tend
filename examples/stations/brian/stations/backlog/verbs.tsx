@@ -11,7 +11,7 @@ export type Stage = RegionProps["stage"];
 export type Verb = { readonly id: string; readonly label: string; readonly icon: IconName; readonly action: string; readonly input: object; readonly danger?: true; readonly title?: string };
 export type Hands = { readonly openPr: (row: DrawnRow) => void; readonly openOutside: (url: string) => void; readonly openSession: (id: string) => void; readonly copy: (text: string) => void };
 
-export const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "send", answer: "send", post: "send", stop: "square", unmute: "bell_off", retry: "refresh" };
+export const PRESS_ICON: Readonly<Record<NonNullable<PressId>, IconName>> = { spec: "pencil", start: "bolt", open: "send", answer: "send", post: "send", stop: "square", unmute: "bell_off", retry: "refresh", retrySpec: "refresh" };
 
 export const verbOn = (row: Pick<DrawnRow, "id">, id: string, label: string, icon: IconName, more: Partial<Pick<Verb, "action" | "input" | "danger" | "title">> = {}): Verb =>
 	({ id, label, icon, action: id, input: { id: row.id }, ...more });

@@ -180,7 +180,7 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer", "buildOnceSpecced", "retry"])).toEqual(Array(17).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer", "buildOnceSpecced", "retrySpec", "retry"])).toEqual(Array(18).fill("user"))
   expect([actions.start?.delegable, actions.buildOnceSpecced?.delegable]).toEqual([true, true])
   expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
@@ -1083,14 +1083,14 @@ test("Retry on a spec that did not start tries the owed flow again from the star
   let why: string | null = "Linear is down"
   const f = await stalledFlake(() => why)
   const rowOf = () => f.lastDraw().rows.find((row) => row.id === "THE-100")!
-  expect(rowOf()).toMatchObject({ state: "needs", press: "retry", headline: expect.stringContaining("Linear is down") })
+  expect(rowOf()).toMatchObject({ state: "needs", press: "retrySpec", headline: expect.stringContaining("Linear is down") })
   why = "Linear refused the status"
-  await f.invoke("retry", { id: "THE-100" })
+  await f.invoke("retrySpec", { id: "THE-100" })
   for (let passes = 0; passes < 40; passes += 1) {
     f.pass(10)
     await f.loop()
   }
-  expect(rowOf()).toMatchObject({ state: "needs", press: "retry", headline: "Spec did not start · Linear refused the status" })
+  expect(rowOf()).toMatchObject({ state: "needs", press: "retrySpec", headline: "Spec did not start · Linear refused the status" })
 })
 
 test("Retry is refused while the owed spec is still being tried, so its tries never stretch past the limit", async () => {
@@ -1099,15 +1099,15 @@ test("Retry is refused while the owed spec is still being tried, so its tries ne
   await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-early-retry" })
   f.pass(1)
   await f.loop()
-  await expect(f.invoke("retry", { id: "THE-100" })).rejects.toThrow("THE-100's spec is still being tried")
-  await expect(f.invoke("retry", { id: "THE-1" })).rejects.toThrow("No spec is owed on THE-1")
+  await expect(f.invoke("retrySpec", { id: "THE-100" })).rejects.toThrow("THE-100's spec is still being tried")
+  await expect(f.invoke("retrySpec", { id: "THE-1" })).rejects.toThrow("No spec is owed on THE-1")
 })
 
 test("Retry on a spec that did not start resumes the build flow: the ticket goes to In progress, keeps build once specced, and a builder follows its spec", async () => {
   let why: string | null = "Linear is down"
   const f = await stalledFlake(() => why)
   why = null
-  await f.invoke("retry", { id: "THE-100" })
+  await f.invoke("retrySpec", { id: "THE-100" })
   for (let passes = 0; passes < 2; passes += 1) {
     f.pass(1)
     await f.loop()

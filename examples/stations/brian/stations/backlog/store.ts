@@ -306,7 +306,7 @@ export const makeStore = (outer: Io) => {
       else await io.builds.remove([id])
       core.amend(id, withBuild(io.builds))
     },
-    retry: async (id: string) => {
+    retrySpec: async (id: string) => {
       await io.owedSpecs.retry(id)
       core.amend(id, withOwedSpec(io.owedSpecs))
     },

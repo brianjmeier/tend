@@ -16,7 +16,7 @@ export type { PostedSpec } from "./rules"
 
 export type Plate = "now" | "next" | "later" | "notNow"
 export type Tone = "bad" | "warn" | "ok" | "none"
-export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | "retry" | null
+export type Press = "spec" | "start" | "open" | "answer" | "post" | "stop" | "unmute" | "retry" | "retrySpec" | null
 export type RowState = "needs" | "working" | "broken" | "resting"
 
 export { PLATE_OF_STATUS }
@@ -102,7 +102,7 @@ export const SITUATIONS: Situation[] = [
   { holds: hasBuildLanded,                   press: null,     headline: builtHeadline,                            tone: "ok",   state: "resting" },
   { holds: isInReview,                       press: null,     headline: () => "In review",                        tone: "ok",   state: "resting" },
   { holds: hasBuilder,                       press: null,     headline: () => "Building",                         tone: "ok",   state: "working" },
-  { holds: hasSpecStalled,                   press: "retry",   headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
+  { holds: hasSpecStalled,                   press: "retrySpec", headline: (s) => `Spec did not start · ${s.specStalled}`, tone: "bad", state: "needs" },
   { holds: (f) => hasGivenUp(f) && !f.isSpecced,      press: "spec", headline: gaveUpHeadline,                    tone: "bad",  state: "needs" },
   { holds: hasGivenUp,                       press: "start",  headline: gaveUpHeadline,                           tone: "bad",  state: "needs" },
   { holds: isBackToSpec,                     press: "spec",   headline: () => "Back to spec",                     tone: "warn", state: "resting" },

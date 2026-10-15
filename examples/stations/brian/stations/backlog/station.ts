@@ -66,7 +66,7 @@ const BACKLOG_TITLES: Readonly<Record<string, string>> = {
   stop: "Stop the spec worker",
   notNow: "Not now",
   buildOnceSpecced: "Build a ticket once specced",
-  retry: "Retry a spec that did not start",
+  retrySpec: "Retry a spec that did not start",
   unmute: "Unmute a ticket",
   retry: "Retry archiving all spec workers that could not leave",
   setSwitch: "Set a lane switch",
@@ -427,10 +427,10 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         input: buildOnceSpeccedInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof buildOnceSpeccedInput>>((standing, input, ctx) => standing.actions.buildOnceSpecced(input.id, input.on, ctx.caller.kind === "agent" ? "agent" : "person")),
       },
-      retry: {
+      retrySpec: {
         description: "Try a spec that did not start again: the same flow, from its first try.",
         input: idInput, access: "user", delegable: true,
-        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.retry(input.id)),
+        run: press<InferActionInput<typeof idInput>>((standing, input) => standing.actions.retrySpec(input.id)),
       },
       notNow: {
         description: "Not now: the ticket leaves the page until Unmute; the source keeps it.",
