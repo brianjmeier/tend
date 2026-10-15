@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 
 import { wireVerbs as wireVerbsWith, type ProcedureCall } from "./shared-verbs"
-import { createRideOut } from "../../../protocol/src/ride-out"
+import { createRideOut, SustainedAway, type RideOut } from "../../../protocol/src/ride-out"
 import { TransientFailure } from "../../../protocol/src/connection-state"
 import { testClock } from "../../../protocol/src/test-clock"
 import type { TendStation } from "../../../protocol/src/client"
@@ -27,6 +27,51 @@ describe("an action a person takes carries one invocation id and rides a machine
     await clock.next()
     await expect(pressed).resolves.toEqual({ pressed: true })
     expect(calls).toEqual(Array.from({ length: 3 }, () => ({ name: "stations.press", body: { stationId: "prs", action: "refresh", input: {}, page: "PRs", invocationId: "inv-1" } })))
+  })
+
+  const memoisingDaemon = () => {
+    const applied: string[] = []
+    const answered = new Map<string, unknown>()
+    let isAnswerLost = true
+    const call: ProcedureCall = async (name, body) => {
+      const { invocationId, ...input } = body as { invocationId: string }
+      if (!answered.has(invocationId)) {
+        applied.push(JSON.stringify([name, input]))
+        answered.set(invocationId, name === "stations.press" ? { pressed: true } : null)
+      }
+      if (isAnswerLost) throw new TransientFailure('The machine "dev-brian" is unreachable.')
+      return answered.get(invocationId)
+    }
+    let minted = 0
+    const awayAtOnce: RideOut = async (attempt) => {
+      try {
+        return await attempt(`inv-${++minted}`)
+      } catch (error) {
+        if (error instanceof TransientFailure) throw new SustainedAway(error.message, { cause: error })
+        throw error
+      }
+    }
+    return { ports: wireVerbsWith(call, awayAtOnce), applied, answerArrives: () => { isAnswerLost = false } }
+  }
+
+  test("a press whose answers were lost while the machine stayed away, pressed again, is applied once", async () => {
+    const daemon = memoisingDaemon()
+    await expect(daemon.ports.pressAction("prs", "refresh", { pr: 7 }, "PRs")).rejects.toThrow("unreachable")
+    daemon.answerArrives()
+    await expect(daemon.ports.pressAction("prs", "refresh", { pr: 7 }, "PRs")).resolves.toEqual({ pressed: true })
+    expect(daemon.applied).toEqual([JSON.stringify(["stations.press", { stationId: "prs", action: "refresh", input: { pr: 7 }, page: "PRs" }])])
+  })
+
+  test("a move whose answers were lost while the machine stayed away, moved again, is applied once", async () => {
+    const daemon = memoisingDaemon()
+    await expect(daemon.ports.sessions.move("sess-1", "planner")).rejects.toThrow("unreachable")
+    daemon.answerArrives()
+    await daemon.ports.sessions.move("sess-1", "planner")
+    await daemon.ports.sessions.move("sess-1", "workers")
+    expect(daemon.applied).toEqual([
+      JSON.stringify(["sessions.move", { id: "sess-1", stationId: "planner" }]),
+      JSON.stringify(["sessions.move", { id: "sess-1", stationId: "workers" }]),
+    ])
   })
 
   test("reads stay plain calls without an invocation id", async () => {

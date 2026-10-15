@@ -435,10 +435,8 @@ export interface ProcedurePorts {
 }
 
 export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts => {
-  const act = (name: string, body: object): Promise<unknown> =>
-    rideOut((invocationId) => call(name, { ...body, invocationId }))
   const unlanded = new Map<string, string>()
-  const actUntilLanded = async (name: string, body: object): Promise<unknown> => {
+  const act = async (name: string, body: object): Promise<unknown> => {
     const intent = JSON.stringify([name, body])
     try {
       const answer = await rideOut((minted) => {
@@ -517,16 +515,16 @@ export const wireVerbs = (call: ProcedureCall, rideOut: RideOut): ProcedurePorts
       },
     },
     boardComments: {
-      draft: async (input) => decodeDraftAnswer(await actUntilLanded("board.comments.draft", input)),
-      send: async (input) => decodeSentAnswer(await actUntilLanded("board.comments.send", input)),
+      draft: async (input) => decodeDraftAnswer(await act("board.comments.draft", input)),
+      send: async (input) => decodeSentAnswer(await act("board.comments.send", input)),
       reply: async (input) => {
-        await actUntilLanded("board.comments.reply", input)
+        await act("board.comments.reply", input)
       },
       resolve: async (input) => {
-        await actUntilLanded("board.comments.resolve", input)
+        await act("board.comments.resolve", input)
       },
       delete: async (input) => {
-        await actUntilLanded("board.comments.delete", input)
+        await act("board.comments.delete", input)
       },
     },
     presence: {
