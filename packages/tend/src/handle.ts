@@ -1311,6 +1311,7 @@ export type BoardCommentsListAnswer = {
  *  pressing hand painted it, so the daemon keeps the point's place on the
  *  shape even when the painted shape was ahead of the committed one. */
 export type BoardCommentDraftInput = BoardCommentsAddress & {
+  id?: string
   comment?: string
   target?: BoardCommentTarget
   body: string

@@ -3,6 +3,7 @@ import type { ConversationRead } from "../../protocol/src/conversation-pages"
 import { CONVERSATION_DRAFT_MAX_BYTES } from "../../protocol/src/wire-vocabulary"
 import {
   BOARD_COMMENT_MAX_CHARS,
+  BOARD_COMMENT_MAX_ID_CHARS,
   BOARD_COMMENT_MAX_QUOTE_CHARS,
   BOARD_COMMENT_MAX_REPLIES,
   BOARD_COMMENT_MAX_SELECTOR_CHARS,
@@ -781,7 +782,7 @@ export const TEND_TOOL_DEFINITIONS = [
     name: "board.comments.draft",
     kind: "verb",
     description:
-      `The person's hand only: start a draft comment — {session|station, board, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. ANSWERS {comment}: the draft's id.`,
+      `The person's hand only: start a draft comment — {session|station, board, id?, target: {shape, element?: {selector, text}, at: {x, y}, box?: {x, y, w, h}}, body} — or rewrite a draft's words: {session|station, board, comment, body}. \`element\` picks one element inside an HTML shape by a selector and the words it showed; \`at\` is the board point pressed, and \`box\` the shape as the pressing hand painted it — the point keeps its place on the shape as committed, so a press during a move still in flight lands where it was aimed. A draft is the person's own until it is sent: it syncs to every device the person holds and no other read shows it. At most ${BOARD_MAX_COMMENTS} comments on a board; body at most ${BOARD_COMMENT_MAX_CHARS} characters. A new draft's \`id\`, when given, is the client's choice, so a retry finds the draft it already made: letters, digits, _ and -, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters, unique on the board. ANSWERS {comment}: the draft's id.`,
     input: {
       type: "object",
       additionalProperties: false,
@@ -790,6 +791,7 @@ export const TEND_TOOL_DEFINITIONS = [
         session: nonEmptyStringToolSchema,
         station: nonEmptyStringToolSchema,
         board: nonEmptyStringToolSchema,
+        id: { type: "string", minLength: 1, maxLength: BOARD_COMMENT_MAX_ID_CHARS },
         comment: nonEmptyStringToolSchema,
         target: {
           type: "object",

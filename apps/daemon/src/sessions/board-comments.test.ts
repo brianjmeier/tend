@@ -155,6 +155,43 @@ const refusal = async (attempt: Promise<unknown>): Promise<string> => {
 }
 
 describe("the person's drafts", () => {
+  test("a new draft takes the id its client chose, and a retry of that comment answers the same id and keeps one comment", async () => {
+    const world = await openWorld()
+    expect(await world.comments.draft({ ...review, id: "bc-client-1", target: onTitle, body: "Shorter heading." }, person)).toEqual({ comment: "bc-client-1" })
+    expect(await world.comments.draft({ ...review, id: "bc-client-1", target: onTitle, body: "Shorter heading." }, phone)).toEqual({ comment: "bc-client-1" })
+    expect(world.board().comments?.map((comment) => [comment.id, comment.body])).toEqual([["bc-client-1", "Shorter heading."]])
+    expect(await world.comments.draft({ ...review, id: "bc-client-1", target: onTitle, body: "Shorter, bolder heading." }, person)).toEqual({ comment: "bc-client-1" })
+    expect(world.board().comments?.map((comment) => [comment.id, comment.body])).toEqual([["bc-client-1", "Shorter, bolder heading."]])
+  })
+
+  test("two clients drafting the same words on the same shape at once keep two comments, each under its own id", async () => {
+    const world = await openWorld()
+    const [desk, pad] = await Promise.all([
+      world.comments.draft({ ...review, id: "bc-desk", target: onNote, body: "Same words." }, person),
+      world.comments.draft({ ...review, id: "bc-pad", target: onNote, body: "Same words." }, phone),
+    ])
+    expect([desk, pad]).toEqual([{ comment: "bc-desk" }, { comment: "bc-pad" }])
+    expect(world.board().comments?.map((comment) => comment.id).sort()).toEqual(["bc-desk", "bc-pad"])
+  })
+
+  test("a client id that names another comment, a malformed id, or an id beside a rewrite is refused", async () => {
+    const world = await openWorld()
+    await world.comments.draft({ ...review, id: "bc-taken", target: onTitle, body: "First." }, person)
+    expect(await refusal(world.comments.draft({ ...review, id: "bc-taken", target: onNote, body: "Elsewhere." }, person))).toContain('already names another comment')
+    expect(await refusal(world.comments.draft({ ...review, id: "has space", target: onNote, body: "x" }, person))).toContain("comment id")
+    expect(await refusal(world.comments.draft({ ...review, id: "x".repeat(65), target: onNote, body: "x" }, person))).toMatch(/\bid\b/)
+    expect(await refusal(world.comments.draft({ ...review, id: "bc-other", comment: "bc-taken", body: "x" }, person))).toContain("rewrite")
+    expect(world.board().comments?.map((comment) => comment.id)).toEqual(["bc-taken"])
+  })
+
+  test("a retry of a draft that was already sent answers its id and changes nothing", async () => {
+    const world = await openWorld()
+    await world.comments.draft({ ...review, id: "bc-gone-out", target: onNote, body: "Bigger." }, person)
+    await world.comments.send({ ...review, to: "sess-plan" }, person)
+    expect(await world.comments.draft({ ...review, id: "bc-gone-out", target: onNote, body: "Bigger." }, person)).toEqual({ comment: "bc-gone-out" })
+    expect(world.board().comments?.map((comment) => [comment.id, comment.state, comment.body])).toEqual([["bc-gone-out", "sent", "Bigger."]])
+  })
+
   test("a draft is kept with the board: pinned where it was made, at the drawing's revision, on every device, across a restart", async () => {
     const world = await openWorld()
     const revision = world.board().revision

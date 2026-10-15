@@ -1,6 +1,7 @@
 
 import {
   BOARD_COMMENT_MAX_CHARS,
+  BOARD_COMMENT_MAX_ID_CHARS,
   BOARD_COMMENT_MAX_REPLIES,
   BOARD_COMMENTS_MAX_BYTES,
   BOARD_MAX_COMMENTS,
@@ -38,6 +39,8 @@ import {
 import { MAIL_MAX_BODY_BYTES, messageBodyBytes, withMailTo } from "./session-mail"
 
 type CallOptions = { assertLive?: () => void }
+
+const CLIENT_COMMENT_ID = new RegExp(`^[A-Za-z0-9][A-Za-z0-9_-]{0,${BOARD_COMMENT_MAX_ID_CHARS - 1}}$`, "u")
 
 export type BoardComments = {
   list(input: unknown, caller: BoardCaller): Promise<BoardCommentsListAnswer>
@@ -169,8 +172,15 @@ export const createBoardComments = (options: {
     if (rewriting === undefined && target === undefined) {
       speakably("A new draft needs its target: {shape, at}, and an element for a place inside an HTML shape.")
     }
-    let id = rewriting ?? ""
-    await writer.write((document) => {
+    const chosen = decoded.id as string | undefined
+    if (chosen !== undefined && rewriting !== undefined) {
+      speakably("A rewrite names its draft by `comment`; `id` names a new draft.")
+    }
+    if (chosen !== undefined && !CLIENT_COMMENT_ID.test(chosen)) {
+      speakably(`A comment id is letters, digits, _ and -, starting with a letter or digit, at most ${BOARD_COMMENT_MAX_ID_CHARS} characters.`)
+    }
+    let id = rewriting ?? chosen ?? ""
+    await writer.writeIfChanged((document) => {
       callOptions?.assertLive?.()
       const { held } = holderIn(document, decoded, caller, "board.comments.draft")
       const board = boardIn(held, boardId)
@@ -182,6 +192,14 @@ export const createBoardComments = (options: {
         return held.withBoard(document, boardId, withComments(board, replaceComment(board, { ...standing, body }), boardId))
       }
       const aimed = target!
+      const named = chosen === undefined ? undefined : board.comments?.find((comment) => comment.id === chosen)
+      if (named !== undefined) {
+        if (named.target.shape !== aimed.shape || named.target.element?.selector !== aimed.element?.selector) {
+          speakably(`The comment id "${chosen}" already names another comment on the board "${boardId}".`)
+        }
+        if (named.state !== "draft" || named.body === body) return undefined
+        return held.withBoard(document, boardId, withComments(board, replaceComment(board, { ...named, body }), boardId))
+      }
       if (!Number.isFinite(aimed.at.x) || !Number.isFinite(aimed.at.y)) {
         speakably("A comment's point must be finite board coordinates.")
       }
@@ -210,7 +228,7 @@ export const createBoardComments = (options: {
           `The board "${boardId}" already holds ${BOARD_MAX_COMMENTS} comments; delete resolved ones before adding another.`,
         )
       }
-      id = mintId()
+      id = chosen ?? mintId()
       if (standing.some((comment) => comment.id === id)) {
         speakably(`The comment id "${id}" is already on the board "${boardId}"; try again.`)
       }
