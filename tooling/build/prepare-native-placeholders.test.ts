@@ -89,3 +89,21 @@ test("the placeholders are written once, a real artifact is kept, and an empty f
     await rm(root, { recursive: true, force: true })
   }
 })
+
+test("a resource named as a directory is prepared as a directory, and an old empty file in its place becomes one", async () => {
+  const root = await mkdtemp(join(tmpdir(), "tend-native-placeholder-directory-"))
+  try {
+    const shell = resolve(root, "native/tend-shell")
+    const placeholders = nativePlaceholders({ bundle: { resources: { "binaries/tend-station-sources/": "tend-station-sources" } } }, "aarch64-apple-darwin", shell)
+    expect(placeholders).toEqual([{ path: `${shell}/binaries/tend-station-sources`, kind: "directory" }])
+    await mkdir(join(shell, "binaries"), { recursive: true })
+    await writeFile(join(shell, "binaries/tend-station-sources"), "")
+    expect((await preparePlaceholders(placeholders)).created).toEqual([`${shell}/binaries/tend-station-sources`])
+    expect((await stat(join(shell, "binaries/tend-station-sources"))).isDirectory()).toBe(true)
+    await writeFile(join(shell, "binaries/tend-station-sources/manifest.json"), "{}")
+    expect((await preparePlaceholders(placeholders)).kept).toEqual([`${shell}/binaries/tend-station-sources`])
+    expect(await readFile(join(shell, "binaries/tend-station-sources/manifest.json"), "utf8")).toBe("{}")
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})

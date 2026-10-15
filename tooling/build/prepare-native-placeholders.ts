@@ -1,8 +1,8 @@
-import { mkdir, stat, writeFile } from "node:fs/promises"
+import { mkdir, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import { preparePatchedWry } from "./prepare-wry-android"
 
-export type PlaceholderKind = "executable" | "json" | "empty" | "html"
+export type PlaceholderKind = "executable" | "json" | "empty" | "html" | "directory"
 
 export type Placeholder = {
   readonly path: string
@@ -50,8 +50,10 @@ const resourceSources = (config: TauriPlaceholderConfig): ReadonlyArray<string> 
   throw new Error("tauri.conf.json: bundle.resources must be a list or a map.")
 }
 
-const kindOfResource = (path: string): PlaceholderKind =>
-  path.endsWith(".json") ? "json" : "empty"
+const kindOfResource = (path: string): PlaceholderKind => {
+  if (path.endsWith("/")) return "directory"
+  return path.endsWith(".json") ? "json" : "empty"
+}
 
 export const nativePlaceholders = (
   config: TauriPlaceholderConfig,
@@ -75,11 +77,19 @@ export const nativePlaceholders = (
   return placeholders
 }
 
-const contents: Record<PlaceholderKind, string> = {
+const contents: Record<Exclude<PlaceholderKind, "directory">, string> = {
   executable: "#!/bin/sh\nexit 0\n",
   json: "{}\n",
   empty: "",
   html: "<!doctype html><title>Tend placeholder</title>\n",
+}
+
+const isDirectory = async (path: string): Promise<boolean> => {
+  try {
+    return (await stat(path)).isDirectory()
+  } catch {
+    return false
+  }
 }
 
 const holdsBytes = async (path: string): Promise<boolean> => {
@@ -97,12 +107,23 @@ export const preparePlaceholders = async (
   const created: string[] = []
   const kept: string[] = []
   for (const placeholder of placeholders) {
+    if (placeholder.kind === "directory") {
+      if (await isDirectory(placeholder.path)) {
+        kept.push(placeholder.path)
+        continue
+      }
+      await rm(placeholder.path, { force: true })
+      await mkdir(placeholder.path, { recursive: true })
+      created.push(placeholder.path)
+      continue
+    }
     if (await holdsBytes(placeholder.path)) {
       kept.push(placeholder.path)
       continue
     }
     await mkdir(dirname(placeholder.path), { recursive: true })
-    await writeFile(placeholder.path, contents[placeholder.kind], {
+    const kind: Exclude<PlaceholderKind, "directory"> = placeholder.kind
+    await writeFile(placeholder.path, contents[kind], {
       mode: placeholder.kind === "executable" ? 0o755 : 0o644,
     })
     created.push(placeholder.path)
