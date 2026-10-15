@@ -18,6 +18,7 @@ import { dirname, join } from "node:path"
 import {
   buildStationBundle,
   loadStationBundle,
+  stationOwningFailure,
 } from "./station-build"
 
 const temporaryRoots: string[] = []
@@ -387,5 +388,49 @@ describe("buildStationBundle", () => {
     expect((await loadStationBundle({ timers: testClock({ startsAt: 0 }).timers, bundlePath: retainedPath })).title).toBe(
       "Sample",
     )
+  })
+})
+
+const FAILING_STATION = VALID_STATION.replace(
+  'machine: local({ terminal }),',
+  `machine: local({ terminal }),
+  actions: {
+    fail: { description: "Fail in the station's own code", input: {}, run: () => { throw new Error("the station failed") } },
+    call: { description: "Call what it is handed", input: {}, run: (_tend: unknown, input: { readonly boom: () => void }) => { input.boom(); return null } },
+  },`,
+)
+
+describe("which station a failure belongs to", () => {
+  const failureOf = (run: () => unknown): unknown => {
+    try {
+      run()
+    } catch (error) {
+      return error
+    }
+    throw new Error("expected a failure")
+  }
+  const built = async () => (await buildStationBundle({ timers: testClock({ startsAt: 0 }).timers, ...(await writeStation(FAILING_STATION)), runtime })).config
+  const runOf = (config: Awaited<ReturnType<typeof built>>, name: string) => config.actions![name]!.run as (tend: unknown, input: unknown) => unknown
+
+  test("a failure whose top frame is a running station's own code is that station's", async () => {
+    const config = await built()
+    const failure = failureOf(() => runOf(config, "fail")(undefined, {}))
+    expect(stationOwningFailure(failure, [config])).toBe("sample")
+  })
+
+  test("a failure thrown by daemon code a station called stays the daemon's", async () => {
+    const config = await built()
+    const failure = failureOf(() => runOf(config, "call")(undefined, { boom: () => { throw new Error("a daemon defect") } }))
+    expect(stationOwningFailure(failure, [config])).toBeNull()
+  })
+
+  test("a failure is no station's when the code it ran in is no longer running", async () => {
+    const config = await built()
+    const failure = failureOf(() => runOf(config, "fail")(undefined, {}))
+    expect(stationOwningFailure(failure, [])).toBeNull()
+  })
+
+  test("a rejection that carries no stack is no station's", async () => {
+    expect(stationOwningFailure("a bare string", [await built()])).toBeNull()
   })
 })

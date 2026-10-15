@@ -141,16 +141,20 @@ export type StationBundle = {
 }
 
 let evaluationCounter = 0
-const bundleOwners = new Map<string, string>()
+const EVALUATED_FROM = Symbol("evaluatedFrom")
+type Evaluated = { readonly [EVALUATED_FROM]?: string }
 
-export const stationOwningFailure = (reason: unknown): string | null => {
-  const stack = reason instanceof Error ? reason.stack ?? "" : ""
-  let nearest: { at: number; stationId: string } | null = null
-  for (const [path, stationId] of bundleOwners) {
-    const at = stack.indexOf(path)
-    if (at >= 0 && (nearest === null || at < nearest.at)) nearest = { at, stationId }
+const topFrameOf = (reason: unknown): string | undefined =>
+  reason instanceof Error ? reason.stack?.split("\n").find((line) => /^\s+at /.test(line)) : undefined
+
+export const stationOwningFailure = (reason: unknown, running: Iterable<tendSdk.StationConfig>): string | null => {
+  const top = topFrameOf(reason)
+  if (top === undefined) return null
+  for (const config of running) {
+    const path = (config as Evaluated)[EVALUATED_FROM]
+    if (path !== undefined && top.includes(path)) return config.id
   }
-  return nearest?.stationId ?? null
+  return null
 }
 
 export const loadStationBundle = async (options: {
@@ -182,8 +186,7 @@ export const loadStationBundle = async (options: {
   }
   try {
     const config = tendSdk.defineStation(module.default as tendSdk.StationConfig)
-    bundleOwners.set(options.bundlePath, config.id)
-    return config
+    return Object.freeze({ ...config, [EVALUATED_FROM]: options.bundlePath })
   } catch (error) {
     throw new Error(
       describeFailure("The station's exported value is invalid", error),

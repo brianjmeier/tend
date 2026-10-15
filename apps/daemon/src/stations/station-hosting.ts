@@ -2411,7 +2411,7 @@ export const startStationHosting = (options: {
   }
 
   const containFailure = (reason: unknown): boolean => {
-    const stationId = stationOwningFailure(reason)
+    const stationId = stationOwningFailure(reason, [...directories.values()].flatMap((state) => state.activation === undefined ? [] : [state.activation.config]))
     if (stationId === null) return false
     logLine("error", `[tend] the station "${stationId}" failed with nobody listening; restarting it:`, reason)
     if (stopped || restarting.has(stationId)) return true

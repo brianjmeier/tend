@@ -257,12 +257,14 @@ failure when it happens, not at the end. Four rules, each mechanical:
   `process.on("unhandledRejection")` and `process.on("uncaughtException")`
   report the failure through the daemon log and run the same memoized
   shutdown a signal runs, exiting 1; a lost rejection never skips the drain.
-  The one exception is a failure whose stack runs through a station's loaded
-  bundle (`stationOwningFailure` in `stations/station-build.ts`): hosting's
-  `containFailure` logs it against that station, restarts that station alone
-  from its pin, and frames it `restarted-after-failure`. A failure no station's
-  code can be traced to — a daemon defect, or a station rejecting with a value
-  that carries no stack — stays fatal.
+  The one exception is a failure thrown by a running station's own code: its
+  top stack frame is in the bundle that station's live activation was
+  evaluated from (`stationOwningFailure` in `stations/station-build.ts`,
+  handed hosting's live activations). Hosting's `containFailure` logs it
+  against that station, restarts that station alone from its pin, and frames
+  it `restarted-after-failure`. Anything else stays fatal: a daemon defect,
+  daemon code a station called that threw, code from a version no longer
+  running, or a rejection that carries no stack.
   `bootstrap/daemon-sidecar.ts` installs them through `installFatalHandlers`
   (`daemon-sidecar-lifecycle.ts`), handing it `process`; the gate follows
   exactly that one hop into the sibling module and requires both handlers
