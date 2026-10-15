@@ -1,3 +1,5 @@
+import { isRecord } from "./wire-vocabulary"
+
 /** A code mode run as a program's transport reads it onto its tool part's
  *  `detail.codeMode`, whichever program ran it: still running, or what the
  *  program returned or why it failed; its log lines; the calls it made,
@@ -24,29 +26,25 @@ export const CODE_MODE_RUNNING: CodeModeRun = Object.freeze({
 })
 
 export const countedCallsOf = (tools: readonly string[]): CountedCall[] =>
-  [...new Set(tools)].map(tool => ({ tool, count: tools.filter(name => name === tool).length }))
+  [...tools.reduce((counts, tool) => counts.set(tool, (counts.get(tool) ?? 0) + 1), new Map<string, number>())].map(([tool, count]) => ({ tool, count }))
 
-type Json = Record<string, unknown>
-const recordOf = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
 const isString = (value: unknown): value is string => typeof value === "string"
 
-const outcomeOf = (value: unknown): CodeModeOutcome | null => {
-  const outcome = recordOf(value)
-  if (outcome?.kind === "running") return { kind: "running" }
-  if (outcome?.kind === "returned" && isString(outcome.text)) return { kind: "returned", text: outcome.text }
-  if (outcome?.kind === "failed" && isString(outcome.reason)) return { kind: "failed", reason: outcome.reason }
+const outcomeOf = (outcome: unknown): CodeModeOutcome | null => {
+  if (!isRecord(outcome)) return null
+  if (outcome.kind === "running") return { kind: "running" }
+  if (outcome.kind === "returned" && isString(outcome.text)) return { kind: "returned", text: outcome.text }
+  if (outcome.kind === "failed" && isString(outcome.reason)) return { kind: "failed", reason: outcome.reason }
   return null
 }
 
-const isCountedCall = (value: unknown): value is CountedCall => {
-  const call = recordOf(value)
-  return call !== null && isString(call.tool) && typeof call.count === "number"
-}
+const isCountedCall = (call: unknown): call is CountedCall =>
+  isRecord(call) && isString(call.tool) && typeof call.count === "number"
 
 /** The run a tool part's detail carries, or null when it carries none. */
 export const codeModeRunOf = (detail: unknown): CodeModeRun | null => {
-  const run = recordOf(recordOf(detail)?.codeMode)
-  if (run === null) return null
+  const run = isRecord(detail) ? detail.codeMode : undefined
+  if (!isRecord(run)) return null
   const outcome = outcomeOf(run.outcome)
   const { logs, calls, elapsedMs } = run
   if (outcome === null || !Array.isArray(logs) || !logs.every(isString) || !Array.isArray(calls) || !calls.every(isCountedCall)) return null

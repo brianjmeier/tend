@@ -572,8 +572,8 @@ const countedCallOf = (words: string): CountedCall => {
   return counted === null ? { tool: words, count: 1 } : { tool: counted[1]!, count: Number(counted[2]) }
 }
 
-const codeModeRunOf = ({ output: report, isFailed: isError }: { readonly output: string; readonly isFailed: boolean }): CodeModeRun => {
-  const text = TOOL_ERROR.exec(report)?.[1] ?? report
+const reportRunOf = ({ output, isFailed }: { readonly output: string; readonly isFailed: boolean }): CodeModeRun => {
+  const text = TOOL_ERROR.exec(output)?.[1] ?? output
   const callsAt = text.lastIndexOf(CALLS)
   const listed = text.slice(callsAt + CALLS.length)
   const hasCalls = callsAt !== -1 && !listed.includes("\n")
@@ -582,14 +582,14 @@ const codeModeRunOf = ({ output: report, isFailed: isError }: { readonly output:
   const head = logAt === -1 ? logged : logged.slice(0, logAt)
   const reason = head.startsWith(FAILED) ? head.slice(FAILED.length) : head
   return {
-    outcome: isError ? { kind: "failed", reason } : { kind: "returned", text: head },
+    outcome: isFailed ? { kind: "failed", reason } : { kind: "returned", text: head },
     logs: logAt === -1 ? [] : logged.slice(logAt + LOG.length).split("\n"),
     calls: hasCalls ? listed.split(", ").map(countedCallOf) : [],
     elapsedMs: null,
   }
 }
 
-const claudeTool = toolBodyWith({ tool: CLAUDE_CODE_MODE.tool, runOf: codeModeRunOf })
+const claudeTool = toolBodyWith({ tool: CLAUDE_CODE_MODE.tool, runOf: reportRunOf })
 
 const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<string, string>>, recorded: unknown): ToolPart[] => {
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []

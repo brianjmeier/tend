@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react"
-import { CodeModeToolBody, codeModeRunOf, Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
+import { CodeModeToolBody, Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
 type Json = Record<string, unknown>
 const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
@@ -124,9 +124,7 @@ const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | nu
   },
 }
 
-export function ConversationToolBody(props: ConversationToolBodyProps) {
-  const { tool, fallback, Diff } = props
-  if (codeModeRunOf(tool.detail) !== null) return <CodeModeToolBody {...props} />
+function OwnToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>
   const args = record(tool.call.arguments)
@@ -134,4 +132,8 @@ export function ConversationToolBody(props: ConversationToolBodyProps) {
   const body = BODY_OF_TOOL[tool.toolName]
   const drawn = body === undefined ? null : body({ args, text: tool.result === null ? null : resultText(tool.result.content), result: tool.result, Diff })
   return drawn === null ? <>{fallback}</> : <>{drawn}</>
+}
+
+export function ConversationToolBody(props: ConversationToolBodyProps) {
+  return <CodeModeToolBody {...props} fallback={<OwnToolBody {...props} />} />
 }

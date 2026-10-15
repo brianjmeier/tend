@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react"
 
 import { codeModeRunOf, type CodeModeRun, type CountedCall } from "../../protocol/src/code-mode-run"
+import { isRecord } from "../../protocol/src/wire-vocabulary"
 import { CodePreview, ToolOutput } from "./code-preview"
 import type { ConversationToolBodyProps, ConversationToolFacts } from "./conversation"
 import { Icon } from "./icons"
@@ -20,8 +21,7 @@ const elapsedOf = (ms: number): string => ms < 1000 ? `${String(ms)}ms` : `${(ms
 
 const codeOf = (tool: ConversationToolFacts): string | null => {
   const args = tool.call?.arguments
-  const code = typeof args === "object" && args !== null && !Array.isArray(args) ? (args as Record<string, unknown>).code : undefined
-  return typeof code === "string" ? code : null
+  return isRecord(args) && typeof args.code === "string" ? args.code : null
 }
 
 const outputOf = (tool: ConversationToolFacts, run: CodeModeRun): string => {

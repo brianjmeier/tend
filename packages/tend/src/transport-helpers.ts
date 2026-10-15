@@ -108,9 +108,11 @@ export type CodeModeReading = {
  *  its result reads as the run. */
 export const toolBodyWith = (codeMode: CodeModeReading): typeof toolBody => (callId, name, input, state, rest = {}) => {
   const part = toolBody(callId, name, input, state, rest)
-  if (name !== codeMode.tool || (state !== "running" && rest.output === undefined)) return part
-  const run = state === "running" ? CODE_MODE_RUNNING : codeMode.runOf({ output: rest.output!, isFailed: state === "failed", detail: rest.detail })
-  return { ...part, detail: { ...(isRecord(rest.detail) ? rest.detail : {}), codeMode: run } }
+  const withRun = (run: CodeModeRun): ToolPart => ({ ...part, detail: { ...(isRecord(rest.detail) ? rest.detail : {}), codeMode: run } })
+  if (name !== codeMode.tool) return part
+  if (state === "running") return withRun(CODE_MODE_RUNNING)
+  if (rest.output === undefined) return part
+  return withRun(codeMode.runOf({ output: rest.output, isFailed: state === "failed", detail: rest.detail }))
 }
 
 const parsedOrUndefined = (text: string): unknown => {
@@ -125,15 +127,12 @@ const parsedOrUndefined = (text: string): unknown => {
  *  reads as far as it stands, complete members stay, and a member not yet
  *  readable is left out. Undefined when nothing is readable yet. */
 export const partialJsonOf = (text: string): unknown => {
-  const whole = parsedOrUndefined(text)
-  if (whole !== undefined) return whole
-  const closers: string[] = []
+  let closing = ""
   let cut: { readonly at: number; readonly closing: string } | undefined
   let isInString = false
   let isEscaped = false
   let escapeAt = 0
   let hexLeft = 0
-  const cutAt = (at: number): void => { cut = { at, closing: [...closers].reverse().join("") } }
   for (let index = 0; index < text.length; index += 1) {
     const char = text[index]
     if (isInString) {
@@ -148,17 +147,17 @@ export const partialJsonOf = (text: string): unknown => {
     } else if (char === '"') {
       isInString = true
     } else if (char === "{" || char === "[") {
-      closers.push(char === "{" ? "}" : "]")
-      cutAt(index + 1)
+      closing = `${char === "{" ? "}" : "]"}${closing}`
+      cut = { at: index + 1, closing }
     } else if (char === "}" || char === "]") {
-      closers.pop()
-      cutAt(index + 1)
+      closing = closing.slice(1)
+      cut = { at: index + 1, closing }
     } else if (char === ",") {
-      cutAt(index)
+      cut = { at: index, closing }
     }
   }
   const standing = isInString ? `${isEscaped || hexLeft > 0 ? text.slice(0, escapeAt) : text}"` : text
-  const read = parsedOrUndefined(`${standing}${[...closers].reverse().join("")}`)
+  const read = parsedOrUndefined(`${standing}${closing}`)
   if (read !== undefined || cut === undefined) return read
   return parsedOrUndefined(`${text.slice(0, cut.at)}${cut.closing}`)
 }

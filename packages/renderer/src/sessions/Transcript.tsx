@@ -232,6 +232,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
   const running = !tool.done && tool.hasCall !== false
   const open = choice ?? (running || tool.isError)
   const hasResult = "resultContent" in tool || tool.resultText !== null
+  const detail = "resultDetails" in tool ? tool.resultDetails : tool.details
   const facts: ConversationToolFacts = {
     sessionId: presentation.sessionId, epoch: presentation.epoch, entryKey,
     toolCallId: tool.toolCallId || null, toolName: tool.toolName || null,
@@ -239,13 +240,13 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     inputCompleteness: tool.inputCompleteness ?? "complete",
     result: !hasResult ? null : {
       content: "resultContent" in tool ? tool.resultContent : tool.resultText,
-      details: "resultDetails" in tool ? tool.resultDetails : tool.details,
+      details: detail,
       isError: tool.resultIsError ?? null,
       completeness: tool.resultCompleteness ?? "preview",
     },
     partialText: tool.partial,
     phase: hasResult ? "completed" : running ? "running" : "unknown",
-    detail: "resultDetails" in tool ? tool.resultDetails : tool.details,
+    detail,
   }
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"

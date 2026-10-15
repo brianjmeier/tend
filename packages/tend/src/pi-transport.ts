@@ -454,8 +454,8 @@ const nestedToolsOf = (detail: unknown): string[] => {
   return Array.isArray(nested) ? nested.flatMap(call => isRecord(call) && typeof call.name === "string" ? [call.name] : []) : []
 }
 
-const scriptRunOf = ({ output: text, isFailed, detail }: { readonly output: string; readonly isFailed: boolean; readonly detail: unknown }): CodeModeRun => {
-  const lines = text.split("\n")
+const scriptRunOf = ({ output: report, isFailed, detail }: { readonly output: string; readonly isFailed: boolean; readonly detail: unknown }): CodeModeRun => {
+  const lines = report.split("\n")
   const status = SCRIPT_STATUS.exec(lines[0] ?? "")
   const afterStatus = status === null ? 0 : 1
   const wall = WALL_TIME.exec(lines[afterStatus] ?? "")
