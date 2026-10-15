@@ -101,7 +101,6 @@ const harness = (transport: MockChannelTransport, options: {
   let client: DaemonChannelClient | undefined
   const supervisor = createRemoteMachineSupervisor({
     runtime,
-    ownedStations: () => ["workers"],
     report,
     machine: {
       id: machineId,

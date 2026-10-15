@@ -1735,7 +1735,7 @@ test("an updating machine whose station fails to load counts it as settled and s
   await world.coordinator.stop()
 })
 
-test("an updating machine counts its owned stations as they load and clears after the last one is confirmed", async () => {
+test("an updating machine reads live once its new daemon answers, without counting its stations through the Mac's own syncs", async () => {
   const landed = Promise.withResolvers<void>()
   const world = fakeWorld([null, null], { update: { convergence: { from: "0.0.1-alpha.85", to: "0.0.1-alpha.86" }, landed: landed.promise }, snapshot: updatedSnapshot })
   const machine = world.merger.machine("brian@dev.internal", "dev-brian")
@@ -1746,14 +1746,11 @@ test("an updating machine counts its owned stations as they load and clears afte
   expect(machine.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null })
   expect(frames()).toEqual(["dev-brian · updating to alpha.86", "dev-brian · updating to alpha.86"])
 
-  const loading: string[] = []
-  world.merger.subscribe(() => {
-    const state = machine.connectionState()
-    loading.push(state.kind === "updating" && state.loading !== null ? `${state.loading.activated} of ${state.loading.of}` : state.kind)
-  })
+  const states: string[] = []
+  world.merger.subscribe(() => { states.push(machine.connectionState().kind) })
   landed.resolve()
   await Promise.all([workers, pantry])
-  expect([...new Set(loading)]).toEqual(["0 of 2", "1 of 2", "connected"])
+  expect([...new Set(states)]).toEqual(["updating", "connected"])
   expect(frames()).toEqual([null, null])
   await world.coordinator.stop()
 })
@@ -1802,7 +1799,7 @@ const twoMachineWorld = (options: { readonly updatingB: Promise<void>; readonly 
   return { merger, coordinator, activations, gates, b: merger.machine(b.id, b.label) }
 }
 
-test("a station that loaded on one machine and moves to an updating one counts as loaded there only once it activates there", async () => {
+test("a machine that finished updating reads live while a station moving onto it is still activating there", async () => {
   const landed = Promise.withResolvers<void>()
   const workersOnB = Promise.withResolvers<void>()
   const world = twoMachineWorld({
@@ -1820,14 +1817,15 @@ test("a station that loaded on one machine and moves to an updating one counts a
   landed.resolve()
   await pantrySync
   for (let turn = 0; !world.activations.some(({ machine, stationId }) => machine === "b" && stationId === "workers") && turn < 100; turn += 1) await Bun.sleep(0)
-  expect(world.b.connectionState()).toEqual({ kind: "updating", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: { activated: 1, of: 2 } })
+  for (let turn = 0; world.b.connectionState().kind === "updating" && turn < 100; turn += 1) await Bun.sleep(0)
+  expect(world.b.connectionState()).toEqual({ kind: "connected" })
   workersOnB.resolve()
   await moving
   expect(world.b.connectionState()).toEqual({ kind: "connected" })
   await world.coordinator.stop()
 })
 
-test("an updating machine whose station's retirement fails still counts that station as loaded", async () => {
+test("an updating machine whose station's retirement fails still reads live once its new daemon answers", async () => {
   const landed = Promise.withResolvers<void>()
   const world = twoMachineWorld({
     updatingB: landed.promise,

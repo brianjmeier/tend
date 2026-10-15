@@ -1291,10 +1291,12 @@ the same failure reads as `exhausted{attempts}` while the redial keeps its
 cap — the redial never stops; a deployment whose daemon never came up reads
 `daemon-not-running`. A deployment the provisioner judges `converge` (the
 machine runs another build) reads `updating{from, to, loading}` instead:
-`dev-brian · updating to alpha.86` while it deploys, then
-`dev-brian · alpha.86 · loading 3 of 7 stations` as each station the machine
-owns settles there, and live once all have settled and the new remote has
-published its first snapshot (`machine-update.ts`). While the update stands
+`dev-brian · updating to alpha.86` while it deploys, and live once the new
+remote has published its first snapshot (`machine-update.ts`). The new remote
+serves before its own first station pass, so a station it is still building
+says so in its own row; the machine is not held for the Mac's re-sync of each
+station it owns. The wire keeps `loading` (always `null` from this build) so
+older phones still decode the state. While the update stands
 the supervisor keeps those words against any reconnect a call meets; a failed
 deployment or a lost stream drops it for the failure's own state. The merger
 keeps the machine's last snapshot under the updating frame, and routing

@@ -1046,18 +1046,7 @@ export const createRemoteStationCoordinator = (options: {
   const operations = scope.child()
   let publicationAuthorityGated = false
   let admittedOperations = 0
-  const settle = (stationId: string): void => {
-    const owner = ownership.get(stationId)?.machine.id
-    if (!stopped && owner !== undefined) machines.get(owner)?.supervisor.stationSettled(stationId)
-  }
   const unreachable = (machineId: string): void => machines.get(machineId)?.supervisor.unreachable()
-  const settles = async (stationId: string, current: () => boolean, sync: () => Promise<void>): Promise<void> => {
-    try {
-      await sync()
-    } finally {
-      if (current()) settle(stationId)
-    }
-  }
 
   function stop(): Promise<void> {
     return scope.close()
@@ -1203,9 +1192,6 @@ export const createRemoteStationCoordinator = (options: {
           return client
         },
       },
-      ownedStations: () => [...ownership.values()]
-        .filter((declaration) => declaration.machine.id === machine.id)
-        .map((declaration) => declaration.stationId),
       snapshots,
       ...(options.onLinkUp === undefined ? {} : { onLinkUp: options.onLinkUp }),
       prepareSnapshot: async (client, snapshot, signal) => {
@@ -1438,9 +1424,9 @@ export const createRemoteStationCoordinator = (options: {
     },
     retirePublication: stationId => {
       sourceIntents.set(stationId, (sourceIntents.get(stationId) ?? 0) + 1)
-      return admit(signal => settles(stationId, () => true, async () => {
+      return admit(async signal => {
         if (!(await retireStation(stationId, signal, true))) throw new Error("The publication's previous execution host is not retired yet.")
-      }),
+      },
         async () => { throw new Error("Remote publication retirement is shutting down.") })
     },
     ownershipClaims: () =>
@@ -1458,7 +1444,7 @@ export const createRemoteStationCoordinator = (options: {
     syncStation: (input, beforeSync, publicationSync) => {
       const intent = sourceIntents.get(input.stationId) ?? 0
       const current = () => (sourceIntents.get(input.stationId) ?? 0) === intent
-      return admit(signal => settles(input.stationId, current, async () => {
+      return admit(async signal => {
       await ready
       if (stopped || !current()) return
       let files: StationTransferFile[] | undefined
@@ -1771,7 +1757,7 @@ export const createRemoteStationCoordinator = (options: {
       }
       pruneViewSources(machine.id, input.stationId)
       await carries.carryTrees(input, machine, client, snapshots, signal)
-      }), async () => {})
+      }, async () => {})
     },
     reconcileSources: (directoryNames, localSources = []) => admit(async signal => {
       await ready
