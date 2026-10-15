@@ -113,7 +113,7 @@ export const toolBodyWith = (codeMode: CodeModeReading): typeof toolBody => (cal
   return { ...part, detail: { ...(isRecord(rest.detail) ? rest.detail : {}), codeMode: run } }
 }
 
-const parsedOrUndefined =(text: string): unknown => {
+const parsedOrUndefined = (text: string): unknown => {
   try {
     return JSON.parse(text)
   } catch {
@@ -163,7 +163,7 @@ export const partialJsonOf = (text: string): unknown => {
   return parsedOrUndefined(`${text.slice(0, cut.at)}${cut.closing}`)
 }
 
-type TranscriptSelect =NonNullable<ChildTransport["transcript"]>["select"]
+type TranscriptSelect = NonNullable<ChildTransport["transcript"]>["select"]
 
 export const selectOf = (rowsOf: (lines: readonly unknown[]) => readonly { item: ConversationItem; cursor: string }[]): TranscriptSelect =>
   (lines, page) => {
