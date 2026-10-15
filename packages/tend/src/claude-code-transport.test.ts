@@ -1199,11 +1199,6 @@ describe("code mode in a Claude Code session", () => {
   const home = Object.freeze({ HOME: "/home/me" })
   const launch = (options: Parameters<typeof claudeCode>[0]) =>
     claudeCode(options).command({ newId: () => "11111111-1111-4111-8111-111111111111", stateDir: "/s", files: { "tend-claude-code.md": "/g" }, environment: home }).args
-  const init = (fields: Record<string, unknown>) => ({ type: "system", subtype: "init", session_id: "88888888-8888-4888-8888-888888888888", cwd: "/w", model: "claude-sonnet-5", ...fields })
-  const codeModeOf = (frame: unknown): unknown => {
-    const described = claudeCodeTransport().decode(frame, CLAUDE_MEMO0).events.find(event => event.kind === "described")
-    return ((described as { program: { detail?: { codeMode?: unknown } } } | undefined)?.program.detail)?.codeMode
-  }
 
   test("the setup's plugin directories ride the launch, each as --plugin-dir, before the author's own arguments; the model catalog still reads", () => {
     const args = launch({ plugins: ["/opt/claude-codemode", "/opt/other"], args: ["--add-dir", "/src"] })
@@ -1214,16 +1209,6 @@ describe("code mode in a Claude Code session", () => {
     expect(launch({})).not.toContain("--plugin-dir")
     expect(() => claudeCode({ plugins: ["claude-codemode"] })).toThrow(/plugins are absolute directories/)
     expect(() => claudeCode({ plugins: "/opt/claude-codemode" } as never)).toThrow(/plugins are absolute directories/)
-  })
-
-  test("the program's own tools at start say whether code mode is offered; a plugin that failed to load is the reason it is not", () => {
-    expect(codeModeOf(init({ tools: ["Read", "Bash", "mcp__codemode__run", "mcp__tend__sessions_messages"] }))).toEqual({ isOffered: true, tool: "mcp__codemode__run" })
-    expect(codeModeOf(init({
-      tools: ["Read", "mcp__tend__sessions_messages"],
-      plugin_errors: [{ plugin: "inline[0]", type: "path-not-found", message: "Path not found: /opt/claude-codemode", path: "/opt/claude-codemode" }],
-    }))).toEqual({ isOffered: false, reason: "Claude Code started without mcp__codemode__run. Path not found: /opt/claude-codemode" })
-    expect(codeModeOf(init({ tools: ["Read"], plugin_errors: null }))).toEqual({ isOffered: false, reason: "Claude Code started without mcp__codemode__run." })
-    expect(codeModeOf(init({}))).toBeUndefined()
   })
 
   const code = 'const a = await tool("Read", { file_path: "a.txt" }); const m = await tool("mcp__tend__sessions_messages", {}); log("done"); return { a: a.text }'

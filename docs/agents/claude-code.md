@@ -60,7 +60,7 @@ completion never offers this control.
 | `model` | The model alias or name to launch on (`--model opus`). The line shows it from the first describe, until the program names what runs (its next turn's init). The lane's worn `model` setting re-applies over it at every revive — an accepted `set_model` retires the launch's model from the line, and the init names the next. |
 | `permissionMode` | A non-empty mode, passed as given (`default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk`, `auto` — the CLI's own list). Tend checks only that it is a non-empty string; the program answers for whether it supports the mode. None is supplied by default. |
 | `effort` | `low` … `max` (`--effort`), a launch fact only. The line shows it beside the model from the first describe (as the reserved `effort` setting, a text value: read, never pressed — `/effort` and ⌥↑ ⌥↓ open no picker); omitted, nothing is shown for it — the program's own default is not guessed at, and neither is the effort an earlier incarnation was launched with. |
-| `plugins` | Absolute plugin directories, each passed as `--plugin-dir`, so the session loads them whatever its home enables — the codemode mod, for one. Where they live is setup configuration. A directory Claude Code cannot load does not stop the session: the program names it among its plugin errors, and the program's description reports code mode as not offered, with that reason (see *Code mode* below). |
+| `plugins` | Absolute plugin directories, each passed as `--plugin-dir`, so the session loads them whatever its home enables — the codemode mod, for one. Where they live is setup configuration. A directory Claude Code cannot load does not stop the session; the session runs without that plugin. |
 | `bare` | `--bare`: no hooks, no `CLAUDE.md` discovery, no keychain. The program then authenticates strictly through `ANTHROPIC_API_KEY` — a subscription login is not read (verified against 2.1.273). Default `false`. |
 | `guidance` | `{ source }` adds an authored skill with matching name and description frontmatter beside the required `tend` skill. Omitted or `false` adds no authored skill. |
 
@@ -231,10 +231,8 @@ Tend's included, and only its returned value reaches the conversation.
 - **Loading it.** A launch keeps the user's settings, so a mod enabled at
   user scope (`claude plugin install`) loads in every Tend session; the
   `plugins` option passes a directory instead. `bare` loads no plugins.
-- **Offered or not.** The init frame's tools decide: the program's
-  description carries `detail.codeMode`, `{ isOffered: true, tool }` or
-  `{ isOffered: false, reason }`, the reason naming any plugin Claude Code
-  could not load. A session without it starts and works as before.
+- **Offered or not.** A session without the mod starts and works as before;
+  its model calls each tool directly.
 - **Tend's tools.** They stay ordinary MCP tools: Claude Code has no switch
   that hides a server's tools from the model yet keeps them callable from a
   program, and a `--disallowedTools` rule would refuse the program's calls
