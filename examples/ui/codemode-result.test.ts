@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { readCodemodeResult } from "./codemode-result"
+import { readCodemodeCalls, readCodemodeOutcome, readCodemodeResult } from "./codemode-result"
 
 describe("reading a codemode result", () => {
   test("the completed preamble becomes facts and the output stands alone", () => {
@@ -24,5 +24,20 @@ describe("reading a codemode result", () => {
     const text = "Reading both sources…\nWall time is not a preamble here"
     expect(readCodemodeResult(text)).toEqual({ failed: false, wallTime: null, output: text })
     expect(readCodemodeResult("Script completed")).toEqual({ failed: false, wallTime: null, output: "" })
+  })
+})
+
+describe("reading a run the program decoded", () => {
+  test("a decoded outcome reads its log lines then its value; anything else is not one", () => {
+    expect(readCodemodeOutcome({ codeMode: { outcome: { kind: "returned", text: "ok" }, logs: ["one", "two"], calls: [] } })).toEqual({ failed: false, wallTime: null, output: "one\ntwo\nok" })
+    expect(readCodemodeOutcome({ codeMode: { outcome: { kind: "failed", reason: "Error: no" }, logs: [], calls: [] } })).toEqual({ failed: true, wallTime: null, output: "Error: no" })
+    for (const details of [null, { raw: true }, { codeMode: { outcome: { kind: "returned" } } }, "text"]) expect(readCodemodeOutcome(details)).toBeNull()
+  })
+
+  test("calls come counted from a decoded run, or counted by name from pi's nested calls, else none", () => {
+    expect(readCodemodeCalls({ codeMode: { calls: [{ tool: "Read", count: 3 }, { tool: 4 }] } })).toEqual([{ tool: "Read", count: 3 }])
+    expect(readCodemodeCalls({ nestedCalls: { calls: [{ name: "a" }, { name: "b" }, { name: "a" }, { nope: 1 }] } })).toEqual([{ tool: "a", count: 2 }, { tool: "b", count: 1 }])
+    expect(readCodemodeCalls(null)).toEqual([])
+    expect(readCodemodeCalls({ nestedCalls: "x" })).toEqual([])
   })
 })

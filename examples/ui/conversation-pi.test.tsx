@@ -105,6 +105,42 @@ describe("the authored codemode row", () => {
     expect(view.getByText("generic fallback")).toBeDefined()
   })
 
+  test("a pi script's nested calls are listed under its output, counted by tool", () => {
+    const nested = { nestedCalls: { complete: true, calls: [{ name: "mcp__tend__board_read", arguments: {}, status: "done" }, { name: "read", arguments: {}, status: "done" }, { name: "mcp__tend__board_read", arguments: {}, status: "done" }] } }
+    const view = row(codemode("text(1);", { ...done("Script completed\nOutput:\nok")!, details: nested }))
+    expect([...view.container.querySelectorAll("[data-codemode-calls] li")].map(item => item.textContent)).toEqual(["mcp__tend__board_read ×2", "read"])
+  })
+
+  const claudeRun = (outcome: Record<string, unknown>, isError: boolean) => codemode("const a = await tool(\"Read\", { file_path: \"a.txt\" }); return a.text", {
+    content: [{ type: "text", text: "the program's report" }],
+    details: { codeMode: { outcome, logs: ["read a.txt"], calls: [{ tool: "Read", count: 2 }, { tool: "mcp__tend__sessions_messages", count: 1 }] } },
+    completeness: "complete", isError,
+  }, { toolName: "mcp__codemode__run" })
+
+  test("a Claude Code codemode run draws like pi's: the program, what it logged and returned, and the calls it made", () => {
+    const view = row(claudeRun({ kind: "returned", text: "Both sources agree." }, false))
+    expect(view.getByText("codemode")).toBeDefined()
+    expect(view.getByText("done")).toBeDefined()
+    expect(view.container.querySelector("[data-code-preview]")!.textContent).toContain("await tool(\"Read\"")
+    expect(view.container.querySelector("[data-tool-output]")!.textContent).toBe("read a.txt\nBoth sources agree.")
+    expect(view.container.textContent).not.toContain("the program's report")
+    expect([...view.container.querySelectorAll("[data-codemode-calls] li")].map(item => item.textContent)).toEqual(["Read ×2", "mcp__tend__sessions_messages"])
+  })
+
+  test("a failed Claude Code run reads failed with its reason in red, and keeps the calls that already ran", () => {
+    const view = row(claudeRun({ kind: "failed", reason: "Error: boom on purpose" }, true))
+    expect(view.getByText("failed").className).toContain("text-red")
+    expect(view.container.querySelector("[data-tool-output]")!.textContent).toBe("read a.txt\nError: boom on purpose")
+    expect(view.container.querySelectorAll("[data-codemode-calls] li")).toHaveLength(2)
+  })
+
+  test("a Claude Code program being written is a codemode row that says running", () => {
+    const view = row(codemode("", null, { toolName: "mcp__codemode__run", call: { arguments: {}, completeness: "preview" }, inputCompleteness: "preview" }))
+    expect(view.getByText("codemode")).toBeDefined()
+    expect(view.getByText("running")).toBeDefined()
+    expect(view.queryByText("generic fallback")).toBeNull()
+  })
+
   test("the body alone draws the script and output without a second header or original-data row", () => {
     const html = render(codemode("text(1);", done("Script completed\nOutput:\nok")))
     expect(html).toContain("data-code-preview")

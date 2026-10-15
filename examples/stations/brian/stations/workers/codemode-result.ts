@@ -24,3 +24,42 @@ export const readCodemodeResult = (text: string): CodemodeResult => {
     output: output.trim() === "" ? "" : output,
   }
 }
+
+export type CodemodeCall = {
+  readonly tool: string
+  readonly count: number
+}
+
+type Json = Record<string, unknown>
+const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
+const isString = (value: unknown): value is string => typeof value === "string"
+
+const countedCallOf = (value: unknown): CodemodeCall[] => {
+  const call = record(value)
+  return call !== null && isString(call.tool) && typeof call.count === "number" ? [{ tool: call.tool, count: call.count }] : []
+}
+
+const countedByName = (names: readonly string[]): CodemodeCall[] =>
+  [...new Set(names)].map(tool => ({ tool, count: names.filter(name => name === tool).length }))
+
+const nameOf = (value: unknown): string[] => {
+  const name = record(value)?.name
+  return isString(name) ? [name] : []
+}
+
+export const readCodemodeCalls = (details: unknown): readonly CodemodeCall[] => {
+  const codeMode = record(record(details)?.codeMode)
+  if (codeMode !== null && Array.isArray(codeMode.calls)) return codeMode.calls.flatMap(countedCallOf)
+  const nested = record(record(details)?.nestedCalls)
+  return nested !== null && Array.isArray(nested.calls) ? countedByName(nested.calls.flatMap(nameOf)) : []
+}
+
+export const readCodemodeOutcome = (details: unknown): CodemodeResult | null => {
+  const codeMode = record(record(details)?.codeMode)
+  const outcome = record(codeMode?.outcome)
+  const isFailed = outcome?.kind === "failed"
+  const head = isFailed ? outcome?.reason : outcome?.text
+  if (!isString(head)) return null
+  const logs = Array.isArray(codeMode?.logs) ? codeMode.logs.filter(isString) : []
+  return { failed: isFailed, wallTime: null, output: [...logs, head].join("\n") }
+}
