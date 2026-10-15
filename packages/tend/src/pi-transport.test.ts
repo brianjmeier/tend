@@ -239,6 +239,21 @@ describe("decode folds the fake-pi tape into Tend's events", () => {
     }
   })
 
+  test("an automatic compaction outside a turn ends idle unless pi says it will retry, so a preflight compaction never leaves a turn running", () => {
+    for (const reason of ["threshold", "overflow"]) {
+      const preflight = fold([
+        { type: "compaction_start", reason },
+        { type: "compaction_end", reason, aborted: false, willRetry: false },
+        { type: "response", id: "tend-cmd-1", command: "prompt", success: false, error: "Authentication failed" },
+      ])
+      expect(preflight.events.filter((event) => event.kind === "status").at(-1)).toEqual({ kind: "status", status: "idle" })
+      const failed = fold([{ type: "compaction_start", reason }, { type: "compaction_end", reason, aborted: false, willRetry: false, errorMessage: "compaction failed" }])
+      expect(failed.events.at(-2)).toEqual({ kind: "status", status: "idle" })
+      const retrying = fold([{ type: "compaction_start", reason }, { type: "compaction_end", reason, aborted: false, willRetry: true }])
+      expect(retrying.events.at(-2)).toEqual({ kind: "status", status: "running" })
+    }
+  })
+
   test("the queue lands whole under either of pi's spellings; the draft and widgets ride their own events", () => {
     expect(fold([{ type: "queue_update", steering: ["also check the tests"], followUp: ["then bump the version"] }]).events)
       .toEqual([{ kind: "queue", queued: [{ delivery: "steer", message: "also check the tests" }, { delivery: "queue", message: "then bump the version" }] }])

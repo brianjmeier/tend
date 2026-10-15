@@ -876,7 +876,7 @@ const decode: ChildTransport["decode"] = (frame, previous) => {
       return { events: [statusEvent(next)], memo: next }
     }
     case "compaction_end": {
-      const next: PiMemo = { ...memo, compacting: false, status: frame.reason === "manual" ? "idle" : "running" }
+      const next: PiMemo = { ...memo, compacting: false, status: frame.willRetry === true ? "running" : memo.status }
       return { events: [statusEvent(next), { kind: "settled" }], memo: next }
     }
     case "message_start":
