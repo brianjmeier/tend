@@ -255,6 +255,16 @@ test("moving the workflow's frame moves the whole drawing there, and an unchange
 	expect((await f.record()).drawing.place).toEqual({ kind: "at", x: 300, y: 200 });
 });
 
+test("a drawing the board refuses is said in the answer, and the structure stands", async () => {
+	const f = fixture();
+	(f.tend.board as unknown as { patch: () => Promise<never> }).patch = async () => { throw new Error("A board holds 2000 shapes."); };
+	const answer = await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER)) as { notDrawn?: string };
+	expect(answer.notDrawn).toContain("A board holds 2000 shapes.");
+	expect((await f.record()).nodes.map((each) => each.id)).toEqual(["research", "build", "review"]);
+	const planned = await f.actions.planTasks.run(f.tend, { tasks: [{ id: "a", node: "build", goal: "g", after: [] }] } as never, props(OWNER)) as { notDrawn?: string };
+	expect(planned.notDrawn).toContain("A board holds 2000 shapes.");
+});
+
 test("dragging the whole drawing by any distance, fractions included, moves it there without drawing anything back", async () => {
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));

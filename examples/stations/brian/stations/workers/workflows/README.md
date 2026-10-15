@@ -16,8 +16,9 @@ Workers offers the workflow tool; the orchestrator lends it the drawing.
   drag moves the whole drawing. Each draw reconciles the board with the
   record: a workflow shape changed or erased by hand is drawn back, and the
   next `defineWorkflow` or `planTasks` answer says how many (`redrew`).
-  Moving the frame moves the drawing: the frame's position is adopted as the
-  workflow's place.
+  A drawing the board refuses leaves the structure saved, and that answer
+  says why (`notDrawn`). Moving the frame moves the drawing: the frame's
+  position is adopted as the workflow's place.
 - **The record owns the structure** (`workflow-record.ts`, version 5): nodes,
   edges, tasks and task arrows, with no shape ids or coordinates, plus the
   drawing's place and a fingerprint of each shape as last drawn.

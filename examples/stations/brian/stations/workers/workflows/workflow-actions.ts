@@ -5,7 +5,7 @@ import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
 import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
-import { workflowDrawing } from "./workflow-board";
+import { workflowDrawing, type Drawing } from "./workflow-board";
 import { ROOT } from "./workflow-graph";
 import type { GivenHandoff } from "./workflow-handoff";
 import { agentOf, workflowLaunch, type Launcher } from "./workflow-launch";
@@ -129,8 +129,11 @@ export type WorkflowIo<Region, Card> = {
 	readonly checkouts: Checkouts<Region, Card>;
 };
 
-const redrawn = (count: number): { redrew?: string } =>
-	count === 0 ? {} : { redrew: `Workers drew back ${count} shape${count === 1 ? "" : "s"} of your workflow that had been changed by hand. The board is yours; the workflow's drawing follows its structure, so change it with defineWorkflow and planTasks.` };
+const drawingSaid = (drawing: Drawing): { redrew?: string; notDrawn?: string } => {
+	if (drawing.kind === "refused") return { notDrawn: `Workers kept your workflow's structure but could not draw it on board "${drawing.record.board}": ${drawing.reason} It draws again as Workers move through the workflow, or when you call defineWorkflow.` };
+	const count = drawing.redrew;
+	return count === 0 ? {} : { redrew: `Workers drew back ${count} shape${count === 1 ? "" : "s"} of your workflow that had been changed by hand. The board is yours; the workflow's drawing follows its structure, so change it with defineWorkflow and planTasks.` };
+};
 
 export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 	type Handle = Tend<Region, Card>;
@@ -202,13 +205,13 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 					notes: current?.notes ?? [],
 				};
 			});
-			const { redrew } = await drawn(tend, record);
+			const drawnNow = await drawn(tend, record);
 			const starts = input.edges.filter((edge) => edge.from === ROOT).map((edge) => `"${edge.to}"`);
 			return {
 				workflow: workflowName(record),
 				board: record.board,
 				nodes: nodes.map((node) => ({ id: node.id, title: node.title, ...opt("program", node.program) })),
-				...redrawn(redrew),
+				...drawingSaid(drawnNow),
 				next: `delegate { role: "background", goal, node } starts a sub-Worker in ${starts.join(", ")}.`,
 			};
 		},
@@ -283,7 +286,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const after = await tasks.plan(tend, ctx, owner, input);
 			return {
 				tasks: after.record.tasks.map((task) => ({ id: task.id, state: task.status.state })),
-				...redrawn(after.redrew),
+				...drawingSaid(after),
 				next: "Tasks that wait on nothing have started; the others wait on the tasks they are after. A held task waits for startTask or cancelTask.",
 			};
 		},

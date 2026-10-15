@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { BoardOp, Tend } from "tend";
 import { readWholeBoard } from "tend/kit";
 
-import { quietly } from "../lib/errors";
+import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
 import type { Placement, WorkflowRecord, WorkflowRecords } from "./workflow-record";
 
@@ -121,7 +121,9 @@ const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardS
 
 const chunks = <T>(items: readonly T[], size: number): T[][] => Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size));
 
-export type Drawing = { readonly record: WorkflowRecord; readonly redrew: number };
+export type Drawing =
+	| { readonly kind: "drawn"; readonly record: WorkflowRecord; readonly redrew: number }
+	| { readonly kind: "refused"; readonly record: WorkflowRecord; readonly reason: string };
 
 export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "update">; readonly drawnBy: string }) => {
 	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> => {
@@ -138,11 +140,12 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		const drawn = Object.fromEntries(wanted.flatMap((want) => (standing.has(want.id) ? [[want.id, `${fingerprint(want)}:${fingerprint(standing.get(want.id))}`]] : [])));
 		for (const body of withLooseText(record.notes, loose)) await tend.sessions.send({ id: record.owner, body, delivery: "queue", tags: ["workflow"] });
 		const isSame = loose.length === 0 && canonical({ place: record.drawing.place, drawn: record.drawing.drawn, replaced: record.drawing.replaced, notes: record.notes }) === canonical({ place: { kind: "at", ...at }, drawn, replaced: [], notes: [] });
-		if (isSame) return { record, redrew: plan.redrew };
+		if (isSame) return { kind: "drawn", record, redrew: plan.redrew };
 		const updated = await records.update(record.owner, (current) => ({ ...current, drawing: { place: { kind: "at", x: at.x, y: at.y }, drawn, replaced: [] }, notes: current.notes.filter((note) => !record.notes.includes(note)) }));
-		return { record: updated, redrew: plan.redrew };
+		return { kind: "drawn", record: updated, redrew: plan.redrew };
 	};
-	const drawn = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> => (await quietly(drawOnce(tend, record))) ?? { record, redrew: 0 };
+	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> =>
+		drawOnce(tend, record).catch((error: unknown): Drawing => ({ kind: "refused", record, reason: messageOf(error) }));
 	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
 	return { draw, drawn };
 };
