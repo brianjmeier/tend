@@ -57,7 +57,7 @@ export const startVerbOf = (row: DrawnRow): Verb => verbOn(row, "start", "Start"
 
 const buildVerbOf = (row: DrawnRow): Verb =>
 	row.buildsOnceSpecced
-		? verbOn(row, "buildOnceSpecced", "Don't build once specced", "x", { input: { id: row.id, on: false } })
+		? verbOn(row, "buildOnceSpecced", "Don't build once specced", "hand", { input: { id: row.id, on: false } })
 		: verbOn(row, "buildOnceSpecced", "Build once specced", "wrench", { input: { id: row.id, on: true }, title: "Once its spec lands, a builder starts on the ticket, even with Starting off." });
 
 export const hoverVerbsOf = (row: DrawnRow): Verb[] => [
@@ -65,7 +65,7 @@ export const hoverVerbsOf = (row: DrawnRow): Verb[] => [
 	...(row.changedSinceSpec && row.pending === null ? [keepVerbOf(row)] : []),
 	...(row.pending === null && row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [startVerbOf(row)] : []),
 	...(row.draft === null ? [] : [verbOn(row, "discard", "Discard", "x", { danger: true })]),
-	buildVerbOf(row),
+	...(row.canSetBuildOnceSpecced ? [buildVerbOf(row)] : []),
 	...muteVerbsOf(row),
 	...(row.sessions.spec?.running === true && row.press !== "stop" ? [verbOn(row, "stop", "Stop", "square", { danger: true })] : []),
 ];

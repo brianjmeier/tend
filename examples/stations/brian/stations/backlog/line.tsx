@@ -39,11 +39,12 @@ function FoldChip({ count, open, onToggle }: { readonly count: number; readonly 
 	);
 }
 
-function BuildsOnceSpeccedMark() {
+function AutoBuildMark() {
 	return (
-		<Tip text="Builds once specced">
-			<span role="img" aria-label="Builds once specced" className="ml-2 inline-flex flex-none text-muted"><Icon name="wrench" size={11} /></span>
-		</Tip>
+		<span data-auto-build="" className="ml-2 inline-flex flex-none items-center gap-[3px] font-mono text-fact text-muted">
+			<Icon name="wrench" size={11} />
+			auto-build
+		</span>
 	);
 }
 
@@ -139,7 +140,7 @@ export function Line({ node, depth, controls, stage, hands, folds, onFold, keys,
 				<span className={cx("flex min-w-0 items-center", NARROW.title)} style={depth === 0 ? undefined : { paddingLeft: depth * 16 }}>
 					{depth === 0 ? null : <Icon name="chevron_r" size={10} className="mr-1 flex-none text-faint" />}
 					<span className="truncate text-row-title font-medium text-ink">{row.title}</span>
-					{row.buildsOnceSpecced ? <BuildsOnceSpeccedMark /> : null}
+					{row.buildsOnceSpecced ? <AutoBuildMark /> : null}
 					{chip === undefined ? null : <span className="flex-none">{chip}</span>}
 					{pr === null ? null : <span data-refs="" className={cx("ml-2 flex-none", NARROW.refs)} onClick={(event) => event.stopPropagation()}><RefChip reference={pr} onOpen={() => hands.openPr(row)} /></span>}
 				</span>
@@ -176,7 +177,7 @@ export function PhoneLine({ node, depth, stage }: { readonly node: Node; readonl
 			<div data-ticket-row={row.id} data-phone-row="" className="grid min-h-[52px] grid-cols-[14px_minmax(0,1fr)] items-center gap-x-[10px] border-b border-line px-4 py-2" style={depth === 0 ? undefined : { paddingLeft: 16 + depth * 16 }} onClick={() => stage.open(row.id)}>
 				<StateDot state={row.state} className={dotClassOf(row.state)} />
 				<span className="flex min-w-0 flex-col gap-[2px]">
-					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span></span>
+					<span className="flex min-w-0 items-baseline gap-2"><span className="font-mono text-fact text-faint">{row.id}</span><span className="truncate text-row-title font-medium text-ink">{row.title}</span>{row.buildsOnceSpecced ? <AutoBuildMark /> : null}</span>
 					<span className="truncate text-meta">{factsOf(row)}{age === undefined ? null : <span className="text-faint"> · {age}</span>}</span>
 				</span>
 			</div>

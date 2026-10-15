@@ -973,7 +973,7 @@ test("build once specced is turned on and off from a ticket's row with a glyph, 
   expect(rowOf().buildsOnceSpecced).toBe(true)
   expect(buildRecordsOf(f)).toEqual([{ ticket: "THE-1", since: NOW, by: "person" }])
   const off = hoverVerbsOf(rowOf()).find((verb) => verb.action === "buildOnceSpecced")!
-  expect(off).toMatchObject({ label: "Don't build once specced", icon: "x", input: { id: "THE-1", on: false } })
+  expect(off).toMatchObject({ label: "Don't build once specced", icon: "hand", input: { id: "THE-1", on: false } })
   await f.invoke(off.action, off.input)
   expect(rowOf().buildsOnceSpecced).toBe(false)
   expect(buildRecordsOf(f)).toEqual([])

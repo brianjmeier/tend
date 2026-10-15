@@ -10,7 +10,8 @@ import BacklogView from "./region";
 import { Desk } from "./tend.view";
 import { drawOf } from "./testing/board";
 import { NOW, type World, type WorldTicket } from "./testing/world";
-import { NOT_DONE, type BacklogDrawLike } from "./presentation";
+import { NOT_DONE, type BacklogDrawLike, type DrawnRow } from "./presentation";
+import { hoverVerbsOf } from "./verbs";
 
 afterEach(() => { cleanup(); setScreenWidth(1440); window.localStorage.clear(); });
 
@@ -314,10 +315,27 @@ describe("the Backlog page", () => {
 		expect(view.getAllByRole("menuitem").map((item) => item.textContent)).toEqual(["Spec again", "Build once specced", "Not now", "Open in Linear", "Copy id"]);
 	});
 
-	test("a ticket that builds once specced carries the wrench beside its title; the others do not", () => {
+	test("a ticket that builds once specced says auto-build beside its title, glyph and word; the others do not", () => {
 		const { view } = mount(drawOf({ ...world, tickets: world.tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, buildsOnceSpecced: true } } : ticket)) }));
-		expect(within(lineOf(view, "THE-1")).getByRole("img", { name: "Builds once specced" })).toBeDefined();
-		expect(view.getAllByRole("img", { name: "Builds once specced" })).toHaveLength(1);
+		const mark = lineOf(view, "THE-1").querySelector("[data-auto-build]");
+		expect(mark?.textContent).toBe("auto-build");
+		expect(mark?.querySelector("svg")).not.toBeNull();
+		expect(view.container.querySelectorAll("[data-auto-build]")).toHaveLength(1);
+	});
+
+	test("the build-once-specced toggle is offered only where it can matter: not done, not in review, no live builder; and its off glyph is not Discard's", () => {
+		const draw = drawOf({ ...world, tickets: [
+			{ id: "THE-31", title: "Open", status: "prioritized" },
+			{ id: "THE-32", title: "On", status: "inProgress", remembered: { buildsOnceSpecced: true } },
+			{ id: "THE-33", title: "Shipped", status: "done" },
+			{ id: "THE-34", title: "Reviewing", status: "inReview" },
+			{ id: "THE-35", title: "Building", status: "inProgress", remembered: { sessions: { start: { id: "sess-build", state: "running" } } } },
+		] });
+		const toggleOf = (id: string) => hoverVerbsOf(draw.rows.find((row) => row.id === id) as DrawnRow).find((verb) => verb.action === "buildOnceSpecced");
+		expect(toggleOf("THE-31")).toMatchObject({ label: "Build once specced", icon: "wrench" });
+		expect(toggleOf("THE-32")).toMatchObject({ label: "Don't build once specced" });
+		expect(toggleOf("THE-32")?.icon).not.toBe("x");
+		expect([toggleOf("THE-33"), toggleOf("THE-34"), toggleOf("THE-35")]).toEqual([undefined, undefined, undefined]);
 	});
 });
 
@@ -587,6 +605,12 @@ describe("the phone", () => {
 		expect(view.container.querySelector("[data-column-headers]")).toBeNull();
 		fireEvent.click(row);
 		expect(happened).toEqual([{ kind: "opened", key: "THE-1" }]);
+	});
+
+	test("a ticket that builds once specced says auto-build on the phone too, not only in a tooltip", () => {
+		setScreenWidth(390);
+		const { view } = mount(drawOf({ ...world, tickets: world.tickets.map((ticket) => (ticket.id === "THE-1" ? { ...ticket, remembered: { ...ticket.remembered, buildsOnceSpecced: true } } : ticket)) }));
+		expect(lineOf(view, "THE-1").querySelector("[data-auto-build]")?.textContent).toBe("auto-build");
 	});
 });
 

@@ -36,7 +36,7 @@ export type Row = {
   headlineTone: Tone
   press: Press
   isSpecced: boolean; changedSinceSpec: boolean
-  buildsOnceSpecced: boolean
+  buildsOnceSpecced: boolean; canSetBuildOnceSpecced: boolean
   landing: Landed<LaneName> | null
   question: string | null; draft: Proposal | null; stacked: readonly Stacked[]; instruction: string | null
   sessions: Partial<Record<LaneName, Session>>
@@ -128,6 +128,9 @@ const plateOf = (s: Subject): Plate => (isMuted(s) ? "notNow" : PLATE_OF_STATUS[
 const HOUR_MS = 3_600_000
 const ageHoursOf = (updatedAt: string, now: number) => (updatedAt === "" ? 0 : Math.max(0, now - Date.parse(updatedAt)) / HOUR_MS)
 
+const BUILT_OR_BUILDING: readonly Status[] = ["done", "inReview"]
+const canSetBuildOnceSpecced = (subject: Subject) => !BUILT_OR_BUILDING.includes(subject.ticket.status) && !hasBuilder(subject)
+
 const standsInNow = (status: Status) => PLATE_OF_STATUS[status] === "now"
 export const asStarted = (s: Subject): Subject => ({ ...s, ticket: { ...s.ticket, status: standsInNow(s.ticket.status) ? s.ticket.status : "inProgress" } })
 
@@ -153,6 +156,7 @@ export const rowOf = (subject: Subject, me: string, now: number, ledger: Ledger)
     headline: situation.headline(subject, me, ledger), headlineTone: situation.tone, press,
     isSpecced: facts.isSpecced, changedSinceSpec: hasChangedSinceSpec(facts),
     buildsOnceSpecced: subject.buildsOnceSpecced === true,
+    canSetBuildOnceSpecced: canSetBuildOnceSpecced(subject),
     landing: memory.landing,
     question: memory.question?.text ?? null, draft: firstWaitingOf(subject), stacked: stackedOf(subject), instruction: memory.instruction === null ? null : memory.instruction.text,
     sessions: memory.sessions, session: currentSession(memory),
