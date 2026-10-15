@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn the_cutover_floor_is_the_build_that_moved_phones_to_the_new_relay() {
-        assert_eq!(super::tend_cutover_floor(), "0.0.1-alpha.93");
+        assert_eq!(super::tend_cutover_floor(), "0.0.1-alpha.108");
     }
 
     #[test]

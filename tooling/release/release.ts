@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { buildIdOf, TEND_BUILD_ID, versionOfBuild } from "../../packages/protocol/src/wire-vocabulary"
+import { cutoverFloorRefusal, RUST_FLOOR_ANCHOR_PATH, WIRE_VOCABULARY_PATH } from "./cutover-floor"
 import { buildWithSourceDigest, cargoProfileDirectory, processBuildIdHost } from "../build/build-id"
 import { buildIdAsset, publishUpdaterManifest, UPDATE_CHANNELS, updaterAsset, UPDATER_KEYS, type DesktopTarget, type UpdaterKey } from "./updater"
 
@@ -142,6 +143,11 @@ async function validate(tag: string, mobile: boolean) {
   const version = releaseVersion(tag, desktop.version)
   assertVersionsAgree({ version, cargo: cargo.package.version, buildId: TEND_BUILD_ID })
   updaterPublicKey(desktop)
+  const floorRefusal = cutoverFloorRefusal({
+    vocabulary: await readFile(join(root, WIRE_VOCABULARY_PATH), "utf8"),
+    anchor: await readFile(join(root, RUST_FLOOR_ANCHOR_PATH), "utf8"),
+  })
+  if (floorRefusal !== undefined) throw new Error(floorRefusal)
   if (mobile) {
     const android = await Bun.file(join(native, "tauri.android.conf.json")).json()
     const ios = await Bun.file(join(native, "tauri.ios.conf.json")).json()

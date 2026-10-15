@@ -8,15 +8,16 @@ grants).
 
 ## Before the release commit
 
-1. **Set the cutover floor to the release that carries this branch.**
-   `TEND_CUTOVER_FLOOR` in `packages/protocol/src/wire-vocabulary.ts` still
-   names `0.0.1-alpha.93`, the next release when the branch was cut. Main has
-   since shipped alpha.93 through alpha.107 without the route relay, so a floor
-   of alpha.93 lets `tend rollback`, the updater and devbox artifact selection
-   accept a build that still has the plaintext arm and the old relay. In the
-   release commit, set the floor to that commit's own `TEND_BUILD_VERSION`, and
-   update the Rust anchor test in `native/tend-shell/src/desktop/wire_vocabulary.rs`
-   (`tend_cutover_floor()`). Both must name the same version.
+1. **The cutover floor is the release that carries this branch.**
+   `TEND_CUTOVER_FLOOR` in `packages/protocol/src/wire-vocabulary.ts` and the
+   Rust anchor test `tend_cutover_floor()` in
+   `native/tend-shell/src/desktop/wire_vocabulary.rs` both name
+   `0.0.1-alpha.108`, the first release on the route relay
+   (`FIRST_ROUTE_RELAY_BUILD` in `tooling/release/cutover-floor.ts`). The
+   version bump in `bun run install:local` and the tagged release's validation
+   refuse a floor below it, or a TypeScript floor and Rust anchor that differ.
+   If main ships another release before this branch lands, raise all three to
+   the release that carries it.
 2. **Deploy the route relay.** `wss://tend-door.tend-relay.workers.dev` is the
    built-in origin (`DEFAULT_RELAY_URL` in `apps/daemon/src/phone/relay-link.ts`,
    `RELAY_ORIGIN` in `apps/mobile/bootstrap/launcher.js`). On 2026-10-15 it

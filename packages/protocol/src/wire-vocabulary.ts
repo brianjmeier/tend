@@ -180,7 +180,7 @@ export const WIRE_PROTOCOL_VERSION = 1
 
 export const TEND_BUILD_VERSION = "0.0.1-alpha.110"
 
-export const TEND_CUTOVER_FLOOR = "0.0.1-alpha.93"
+export const TEND_CUTOVER_FLOOR = "0.0.1-alpha.108"
 
 declare const TEND_BUILD_METADATA: string | undefined
 
