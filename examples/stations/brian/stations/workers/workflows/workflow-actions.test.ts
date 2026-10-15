@@ -1024,3 +1024,31 @@ test("a workflow drawn by its agent before Workers drew it is adopted on the nex
 	await settle(f);
 	expect(f.mail.length).toBe(mails);
 });
+
+test("adopting a version-4 workflow infers no edge from the orchestrator into a stage a task arrow brought its Worker into", async () => {
+	const { mkdirSync, writeFileSync } = await import("node:fs");
+	const f = fixture();
+	mkdirSync(f.records.root, { recursive: true });
+	const stay = (session: string) => ({ session, enteredAt: "2026-09-30T12:00:00.000Z" });
+	const started = (session: string) => ({ state: "started", worker: { slot: `slot-${session}`, session } });
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({
+		version: 4,
+		workflow: {
+			owner: OWNER, board: "plan", name: "wheel fix",
+			nodes: [
+				{ id: "research", title: "Research", shape: "b1", prompt: "p", stays: [stay("sess-r")] },
+				{ id: "build", title: "Build", shape: "b2", prompt: "p", stays: [stay("sess-w")] },
+				{ id: "review", title: "Review", shape: "b3", prompt: "p", stays: [stay("sess-r")] },
+			],
+			edges: [{ from: "research", to: "build", shape: "a1", kind: "spawn", taken: [] }, { from: "build", to: "review", shape: "a2", kind: "move", taken: [] }],
+			tasks: [
+				{ id: "parse", shape: "c1", goal: "g", node: "research", status: started("sess-r") },
+				{ id: "wire", shape: "c2", goal: "g", node: "build", status: started("sess-w") },
+				{ id: "check", shape: "c3", goal: "g", node: "review", status: started("sess-r") },
+			],
+			taskArrows: [{ from: "parse", to: "wire", kind: "spawn", shape: "t1" }, { from: "parse", to: "check", kind: "move", shape: "t2" }],
+		},
+	}));
+	const adopted = await f.record();
+	expect(adopted.edges.filter((edge) => edge.from === "orchestrator").map((edge) => [edge.to, edge.taken.map((each) => each.session)])).toEqual([["research", ["sess-r"]]]);
+});

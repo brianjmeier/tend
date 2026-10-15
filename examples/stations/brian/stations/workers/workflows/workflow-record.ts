@@ -286,26 +286,30 @@ const upgradedFromV3 = (workflow: V3Record): V4Record => ({ ...workflow, tasks: 
 
 const unshaped = <T>({ shape: _, ...rest }: Shaped<T>): T => rest as unknown as T;
 
-const isExplained = (edges: readonly WorkflowEdge[], node: WorkflowNode) => (stay: Stay): boolean =>
-	edges.some((edge) => edge.to === node.id && edge.taken.some((taken) => taken.session === stay.session));
+type Structure = Pick<WorkflowRecord, "nodes" | "edges" | "tasks" | "taskArrows">;
 
-const rootEdgeInto = (node: WorkflowNode, edges: readonly WorkflowEdge[]): WorkflowEdge => ({
+const isAfterAnother = (record: Structure, task: Task): boolean => record.taskArrows.some((arrow) => arrow.to === task.id);
+
+const isExplained = (record: Structure, node: WorkflowNode) => (stay: Stay): boolean =>
+	record.edges.some((edge) => edge.to === node.id && edge.taken.some((taken) => taken.session === stay.session)) ||
+	record.tasks.some((task) => task.node === node.id && workerOf(task.status)?.session === stay.session && isAfterAnother(record, task));
+
+const rootEdgeInto = (record: Structure, node: WorkflowNode): WorkflowEdge => ({
 	from: ROOT,
 	to: node.id,
 	kind: "spawn",
-	taken: node.stays.filter((stay) => !isExplained(edges, node)(stay)).map((stay) => ({ session: stay.session, at: stay.enteredAt })),
+	taken: node.stays.filter((stay) => !isExplained(record, node)(stay)).map((stay) => ({ session: stay.session, at: stay.enteredAt })),
 });
 
-export const adoptedRootEdges = (record: Pick<WorkflowRecord, "nodes" | "edges" | "tasks" | "taskArrows">): WorkflowEdge[] => {
+const adoptedRootEdges = (record: Structure): WorkflowEdge[] => {
 	const isEnteredFromRoot = (node: WorkflowNode): boolean =>
-		node.stays.some((stay) => !isExplained(record.edges, node)(stay)) ||
-		record.tasks.some((task) => task.node === node.id && !record.taskArrows.some((arrow) => arrow.to === task.id));
+		node.stays.some((stay) => !isExplained(record, node)(stay)) || record.tasks.some((task) => task.node === node.id && !isAfterAnother(record, task));
 	const isRooted = (node: WorkflowNode): boolean => record.edges.some((edge) => edge.from === ROOT && edge.to === node.id);
-	const inferred = record.nodes.filter((node) => !isRooted(node) && isEnteredFromRoot(node)).map((node) => rootEdgeInto(node, record.edges));
+	const inferred = record.nodes.filter((node) => !isRooted(node) && isEnteredFromRoot(node)).map((node) => rootEdgeInto(record, node));
 	const nodes = record.nodes.map((node) => node.id);
 	const strandedNow = (): string | undefined => unreachable(nodes, [...record.edges, ...inferred])[0];
 	for (let stranded = strandedNow(); stranded !== undefined; stranded = strandedNow()) {
-		inferred.push(rootEdgeInto(record.nodes.find((node) => node.id === stranded)!, record.edges));
+		inferred.push(rootEdgeInto(record, record.nodes.find((node) => node.id === stranded)!));
 	}
 	return inferred;
 };
