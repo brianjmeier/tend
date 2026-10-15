@@ -981,7 +981,7 @@ export function Shell({
     openPage: () => openTab(pageTab(station.id)),
     closeTab: () => closeTab(pageTab(station.id)),
   })
-  const machineNames = machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine)
+  const machineNames = [...new Set(machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine))]
   const offersFor = (failing: TendBoardStation) =>
     failureOffersFor(failing, stations, ({ offerer, action }) => {
       void client
@@ -1695,7 +1695,7 @@ export function Shell({
     order: preferences.stationOrder ?? [],
     budget: phone ? PHONE_SIDEBAR_ROW_BUDGET : SIDEBAR_ROW_BUDGET,
   })
-  const machines = new Set([...machinePins.values()].map((pin) => pin.pinned)).size
+  const machines = new Set([...machinePins.values()].map((pin) => pin.machineId)).size
   const openRow = (row: SidebarRowModel, event: MouseEvent<HTMLElement>) => {
     if (drag.consumedClick()) return
     openTab(row.tab, event.metaKey || event.ctrlKey ? "tab" : "replace")

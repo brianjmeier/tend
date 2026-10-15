@@ -329,7 +329,18 @@ describe("Machines (TDA-17)", () => {
       ["local", ["planner"]],
       ["brian@devbox", ["remote"]],
     ])
-    expect(Object.keys(rows[0]!).sort()).toEqual(["boardStations", "machine"])
+    expect(Object.keys(rows[0]!).sort()).toEqual(["boardStations", "machine", "machineId"])
+  })
+
+  test("two machines that share a label are two rows: a peer labelled local never joins this machine's row", () => {
+    const shared: readonly TendBoardMachinePin[] = [
+      { stationId: "planner", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
+      { stationId: "spoof", machineId: "brian@local.internal", isThisMachine: false, pinned: "local", declared: null },
+    ]
+    expect(machineRows(shared, boardStations).map((row) => [row.machineId, row.machine, row.boardStations.map(({ pin }) => pin.stationId)])).toEqual([
+      ["local", "local", ["planner"]],
+      ["brian@local.internal", "local", ["spoof"]],
+    ])
   })
 
   test("lists machines, not stations: a row per machine with the stations on it, each printing its own observed standing", () => {

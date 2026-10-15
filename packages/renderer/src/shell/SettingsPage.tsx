@@ -107,6 +107,7 @@ export const boardStanding = (
 }
 
 export type MachineRow = {
+  readonly machineId: string
   readonly machine: string
   readonly boardStations: readonly { readonly pin: TendBoardMachinePin; readonly boardStation: TendBoardStation | undefined }[]
 }
@@ -116,13 +117,13 @@ export const machineRows = (
   boardStations: readonly TendBoardStation[],
 ): readonly MachineRow[] => {
   const byId = new Map(boardStations.map((boardStation) => [boardStation.id, boardStation]))
-  const machines = new Map<string, MachineRow["boardStations"][number][]>()
+  const machines = new Map<string, { machine: string; boardStations: MachineRow["boardStations"][number][] }>()
   for (const pin of pins) {
-    const rows = machines.get(pin.pinned) ?? []
-    rows.push({ pin, boardStation: byId.get(pin.stationId) })
-    machines.set(pin.pinned, rows)
+    const row = machines.get(pin.machineId) ?? { machine: pin.pinned, boardStations: [] }
+    row.boardStations.push({ pin, boardStation: byId.get(pin.stationId) })
+    machines.set(pin.machineId, row)
   }
-  return [...machines.entries()].map(([machine, rows]) => ({ machine, boardStations: rows }))
+  return [...machines.entries()].map(([machineId, row]) => ({ machineId, ...row }))
 }
 
 export const NOT_ON_BOARD: ReturnType<typeof boardStanding> = { dot: "gone", word: "not on the board" }
@@ -443,7 +444,7 @@ export function SettingsPage({
     })
   }
   const machines = machineRows(pins, boardStations)
-  const machineNames = machines.map((machine) => machine.machine)
+  const machineNames = [...new Set(machines.map((machine) => machine.machine))]
   const pinsById = new Map(pins.map((pin) => [pin.stationId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
   const isShipped = (boardStation: TendBoardStation): boolean => stationOf(natives, boardStation.id) !== undefined
@@ -820,7 +821,7 @@ export function SettingsPage({
               <EmptyState icon="bolt">No machines yet</EmptyState>
             ) : (
               machines.map((machine) => (
-                <section key={machine.machine} aria-label={machine.machine} data-machine-row={machine.machine}>
+                <section key={machine.machineId} aria-label={machine.machine} data-machine-row={machine.machine}>
                   <div className={row}>
                     <Icon name="bolt" size={14} className="text-faint" />
                     <span className="min-w-0 flex-1 truncate font-mono font-medium">{machine.machine}</span>
