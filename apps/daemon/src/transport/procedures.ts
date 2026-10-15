@@ -1,6 +1,6 @@
 
 import { callerOf, type Caller } from "./caller"
-import type { Procedure, ProcedureCaller } from "./daemon-server"
+import type { Procedure, ProcedureCaller, ProcedureExecutionContext } from "./daemon-server"
 import { ProcedureInfrastructureFailure, objectProcedure } from "./daemon-server"
 import { StationLoadPendingError } from "../stations/station-load"
 import { decodeShippedStationHistory } from "../stations/station-change-log"
@@ -226,6 +226,15 @@ const blockedReviewedMailTargets = (grants: readonly GrantScope[]): string[] => 
 const grantedResourcesFor = (grants: readonly GrantScope[], operation: string, principal: "session" | "user"): string[] =>
   unique(grants.filter((grant) => grant.for === principal && grant.operations.includes(operation))
     .flatMap((grant) => grant.resources))
+
+export const agentActionProjection = (sessions: Pick<SessionHost, "agentGrants">) =>
+  async (tools: readonly ActionTool[], execution: ProcedureExecutionContext): Promise<ActionTool[]> => {
+    const caller = execution.caller
+    if (caller?.kind !== "agent" || "forwarded" in caller) {
+      throw new Error("Remote action discovery requires a local session identity.")
+    }
+    return projectAgentActionTools(tools, await sessions.agentGrants(caller.sessionId, caller.stationId))
+  }
 
 export const projectAgentActionTools = (tools: readonly ActionTool[], grants: readonly GrantScope[]): ActionTool[] =>
   tools.flatMap((tool): ActionTool[] => {

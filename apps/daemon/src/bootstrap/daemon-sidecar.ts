@@ -67,7 +67,7 @@ import {
   supervisingPidFromArgument,
   watchSupervisingProcess,
 } from "./daemon-supervisor"
-import { buildProcedures, makeActionProcedureResolver, projectAgentActionTools } from "../transport/procedures"
+import { agentActionProjection, buildProcedures, makeActionProcedureResolver } from "../transport/procedures"
 import {
   assertEmbeddedProgramAdapterSources,
   createProgramAdapterPathPolicy,
@@ -776,14 +776,7 @@ const boot = bootDaemonWithRollback({
             remote: remoteStations,
             localFacts: hosting.declaredFacts,
             admitAgentAction: hosting.admitRemoteAgentAction,
-            projectAgentActions: async (tools, execution) => {
-              const caller = execution.caller
-              if (caller?.kind !== "agent" || "forwarded" in caller) {
-                throw new Error("Remote action discovery requires a local session identity.")
-              }
-              await sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
-              return projectAgentActionTools(tools, await sessions.agentGrants(caller.sessionId, caller.stationId))
-            },
+            projectAgentActions: agentActionProjection(sessions),
           })
         : undefined
     proceduresServed.resolve(routedProcedures?.procedures ?? localProcedures)

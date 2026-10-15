@@ -10,7 +10,7 @@ import { describe, expect, test } from "bun:test"
 import { join } from "node:path"
 
 import { digestEncodedStationTransferFiles } from "../stations/station-transfer"
-import { buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
+import { agentActionProjection, buildProcedures, makeActionProcedureResolver, SEND_WITHHELD_BY_REVIEW } from "./procedures"
 import { createRemoteUpdateLine, createUpdateLine } from "./update-status"
 import { createAgentSettings, type AgentAccountsPort, type AgentStationsPort } from "../conversations/agent-settings"
 import { TEND_BUILD_ID } from "../../../../packages/protocol/src/wire-vocabulary"
@@ -1324,6 +1324,26 @@ test("agent discovery refreshes station capabilities before projecting action to
   } }) as { tools: Array<{ name: string }> }).tools.map((tool) => tool.name)
   expect(refreshes).toBe(1)
   expect(listed).toContain("actions.workers.delegate")
+  await runtime.dispose(); await writer.close()
+})
+
+test("a tools read routed across machines declares the session's capabilities once: the remote actions are projected on the grants the local read committed", async () => {
+  const tools = [
+    { name: "actions.workers.delegate", description: "Start work.", input: { type: "object", additionalProperties: false, properties: {}, required: [] }, grantFor: "session" as const },
+  ]
+  const { writer, procedures, sessions } = await openWorld({ actionTools: () => [] as never }, true)
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Worker", launch: { executable: "sh" } })) as { id: string }).id
+  let declarations = 0
+  sessions.ensureAgentCapabilities = async (declaredSessionId, issuer) => {
+    declarations += 1
+    await sessions.verbsFor(issuer).mintGrant!({ sessionId: declaredSessionId, for: "session", resources: ["@action"], operations: ["actions.workers.delegate"], epoch: `declared-${declarations}` })
+    return "base"
+  }
+  const caller = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  await procedures.tools!({}, caller)
+  const projected = await agentActionProjection(sessions)(tools as never, caller)
+  expect(declarations).toBe(1)
+  expect(projected.map((tool) => tool.name)).toEqual(["actions.workers.delegate"])
   await runtime.dispose(); await writer.close()
 })
 
