@@ -3,10 +3,8 @@ import { afterEach, describe, expect, test } from "bun:test";
 
 import { LANDING_JUDGMENT } from "./lib/landing-judgment";
 import { CLOSER_REVIEW } from "./briefs";
-import { LEAD_NAME } from "./lead";
-import { viaOf } from "./lib/lead";
 import { idOf } from "./testing/ledger"
-import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, type Tend } from "./testing/tend";
+import { AN_AGENT, firstBriefing, FLAKY_TICKETS, tendOf, THE_LEAD, type Tend } from "./testing/tend";
 import { headOf, ME, type Happened, type World, type WorldPull } from "./testing/world";
 
 const stands: Tend[] = [];
@@ -366,12 +364,13 @@ describe("a pressed Fix", () => {
 		expect(spoken(tend)).toMatchObject([first, { session: "sess-1", words: expect.stringContaining("Fix PR #3260"), from: "station" }, { session: "sess-1", words: "now squash to one commit", from: "user" }]);
 	});
 
-	test("words the PRs lead relays for Brian on Fix follow the brief as his turn, still marked as relayed", async () => {
+	test("words the PRs lead speaks for Brian on Fix start a fix, and ride the brief under the lead's own callsign", async () => {
 		const tend = await standing({ prs: [mine(3260)] });
-		await tend.press.fix(3260, `${viaOf(LEAD_NAME)} rebase onto main and squash the fixups`);
+		await tend.press.fix(3260, "rebase onto main and squash the fixups", "lead");
 		await tend.tick();
-		hearsAfterBrief(tend, `${viaOf(LEAD_NAME)} rebase onto main and squash the fixups`);
-		expect(firstBriefing(tend).started.goal).not.toContain("squash the fixups");
+		expect(started(tend)).toHaveLength(1);
+		expect(spoken(tend)).toEqual([]);
+		expect(firstBriefing(tend).started.goal).toContain(`${THE_LEAD} says: rebase onto main and squash the fixups`);
 	});
 
 	test("Fix with words on a draft of his starts a fixer, while Fixing and a wordless Fix still leave drafts alone", async () => {
@@ -2578,17 +2577,17 @@ describe("a question's option armed with a press runs in the station when picked
 		expect(tend.happened.filter((event) => event.kind === "gitPushed")).toEqual([]);
 	});
 
-	test("a pick the PRs lead makes for Brian reaches the worker in his voice, marked as relayed", async () => {
+	test("a pick the PRs lead makes for Brian reaches the worker in the lead's own voice", async () => {
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
-		await tend.press.choose(3260, 1, "user", (label) => `${viaOf(LEAD_NAME)} ${label}`);
-		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: `${viaOf(LEAD_NAME)} Rewrite it`, from: "user" }]);
+		await tend.press.choose(3260, 1, "lead");
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Rewrite it", from: "agent" }]);
 	});
 
-	test("the PRs lead's Push for Brian, when the station cannot push, reaches the fixer marked as relayed", async () => {
+	test("the PRs lead's Push for Brian, when the station cannot push, reaches the fixer in the lead's own voice", async () => {
 		const tend = await questioned(red(3260), { fixing: "on" }, fixQuestion);
 		tend.gitRefusesPushOnce("the fixer's clone is no longer at the prepared commit");
-		await tend.press.choose(3260, 0, "user", (label) => `${viaOf(LEAD_NAME)} ${label}`);
-		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: `${viaOf(LEAD_NAME)} Push it`, from: "user" }]);
+		await tend.press.choose(3260, 0, "lead");
+		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "Push it", from: "agent" }]);
 	});
 
 	test("only a person picks Push, and a question already answered has no choice left to pick", async () => {

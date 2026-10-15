@@ -4,7 +4,9 @@ import { findOrCreateSession } from "./find-or-create-session";
 
 export type HandKind = "user" | "agent";
 
-export type Hand = { kind: HandKind; said: (text: string) => string };
+/** Whose hand a press is made with. `reserved` is the station's reason when
+ *  the lead stands as an agent on this subject and may not speak words there. */
+export type Hand = { kind: HandKind; reserved: string | null };
 
 export type Subject = { label: string; names: readonly string[]; reserved: string | null };
 
@@ -62,25 +64,24 @@ const escaped = (name: string): string => name.replace(/[.*+?^${}()|[\]\\]/g, "\
 export const namesSubject = (word: string, names: readonly string[]): boolean =>
 	names.some((name) => name.trim() !== "" && new RegExp(`(?<![\\w-])${escaped(name)}(?![\\w-])`, "i").test(word));
 
-export const viaOf = (name: string): string => `(via ${name})`;
-
-export const isRelayed = (text: string): boolean => /^\s*\(via [^)]*\)/.test(text);
-
 export const leadPolicyOf = (name: string): string =>
 	`When the ${name} calls this, it acts with Brian's own hand. Allow it only on a subject Brian asked about in any of his messages to the ${name}, not only the newest, and never on one he said to leave alone.`;
 
-const handFor = (subject: Subject, name: string): Hand => {
-	if (subject.reserved === null) return { kind: "user", said: (text) => (isRelayed(text) ? text : `${viaOf(name)} ${text}`) };
-	const reserved = subject.reserved;
-	return { kind: "agent", said: () => { throw new Error(reserved); } };
+const handFor = (subject: Subject): Hand =>
+	subject.reserved === null ? { kind: "user", reserved: null } : { kind: "agent", reserved: subject.reserved };
+
+/** Words the hand may speak: refused where the lead stands only as an agent. */
+export const speakable = (hand: Hand, words: string): string => {
+	if (hand.reserved !== null) throw new Error(hand.reserved);
+	return words;
 };
 
-export const handOn = (subject: Subject, words: readonly string[], name: string): Hand => {
+export const handOn = (subject: Subject, words: readonly string[]): Hand => {
 	if (!words.some((word) => namesSubject(word, subject.names))) throw new Error(`Brian has not named ${subject.label} in this conversation: act on it only when he names it.`);
-	return handFor(subject, name);
+	return handFor(subject);
 };
 
-const sameHand = (kind: HandKind): Hand => ({ kind, said: (text) => text });
+const sameHand = (kind: HandKind): Hand => ({ kind, reserved: null });
 
 type Called = { caller: ActionCaller; sessions: readonly Worn[]; checked: CheckedCall | null };
 
@@ -100,9 +101,9 @@ export const createLead = (spec: LeadConfig) => {
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
 	const handOfLead = async (sessions: Reader, lead: string, checked: CheckedCall | null, subject: Subject): Promise<Hand> => {
-		if (checked !== null && checked !== undefined) return handFor(subject, spec.name);
+		if (checked !== null && checked !== undefined) return handFor(subject);
 		const { items } = await sessions.transcript({ id: lead });
-		return handOn(subject, wordsOf(items), spec.name);
+		return handOn(subject, wordsOf(items));
 	};
 	const operations = [...spec.actions.map((action) => `actions.${spec.station}.${action}`), ...spec.extraActions];
 	const epoch = `lead-${fingerprintOf(operations.join(","))}`;
@@ -156,12 +157,11 @@ export const createLead = (spec: LeadConfig) => {
 		press: <T extends { sessions: Reader }, I, C extends Called, R>(
 			run: (tend: T, input: I, ctx: C) => R,
 			subjectOf: (input: I, ctx: C) => Subject | Promise<Subject>,
-			words: (input: I, say: (text: string) => string) => I = (input) => input,
 		) => async (tend: T, input: I, ctx: C): Promise<Awaited<R>> => {
 			const lead = leadOf(ctx.caller, ctx.sessions);
 			if (lead === null) return await run(tend, input, ctx);
 			const hand = await handOfLead(tend.sessions, lead, ctx.checked, await subjectOf(input, ctx));
-			return await run(tend, words(input, hand.said), hand.kind === "user" ? asPersonCtx(ctx) : ctx);
+			return await run(tend, input, hand.kind === "user" ? asPersonCtx(ctx) : ctx);
 		},
 		asPerson: <T, I, C extends Called, R>(run: (tend: T, input: I, ctx: C) => R) => (tend: T, input: I, ctx: C): R =>
 			run(tend, input, leadOf(ctx.caller, ctx.sessions) === null ? ctx : asPersonCtx(ctx)),

@@ -11,6 +11,7 @@ import { itemsPath, readItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
+import type { Lead } from "./lib/lead";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
@@ -26,11 +27,12 @@ import { GitHubRateLimited } from "./store";
 import type { PrsDraw } from "./view";
 
 export type PrsTend = Tend<PrsDraw, WorkerCard> & WorkerTend & ManagedCommandHost;
-export type Activation = { tend: PrsTend; ctx: StationProps };
+/** One pass or action. `lead` is the PRs lead whose action this is, or null. */
+export type Activation = { tend: PrsTend; ctx: StationProps; lead: string | null };
 
 export const githubRunnersOf = (budget: { gate: RateLimitGate; now: () => number; sleep: (ms: number, signal: AbortSignal | undefined) => Promise<void>; runnerFor: (tend: PrsTend) => ManagedCommandRunner }) => {
 	const runners = new WeakMap<object, ManagedCommandRunner>();
-	return ({ tend, ctx }: Activation): ManagedCommandRunner => {
+	return ({ tend, ctx }: Pick<Activation, "tend" | "ctx">): ManagedCommandRunner => {
 		const runner = runners.get(tend) ?? budgetedRunner(budget.runnerFor(tend), budget);
 		runners.set(tend, runner);
 		return {
@@ -74,7 +76,8 @@ export type PrsWorld = {
 	readonly now: () => number;
 	readonly environment: Readonly<Record<string, string | undefined>>;
 	readonly gate: RateLimitGate;
-	readonly githubRunnerOf: (activation: Activation) => ManagedCommandRunner;
+	readonly githubRunnerOf: (activation: Pick<Activation, "tend" | "ctx">) => ManagedCommandRunner;
+	readonly lead: Pick<Lead, "deliver">;
 	readonly databaseWrites: DatabaseWritesReader;
 	readonly workersStationId: string;
 	readonly squashCheckout: () => Promise<string>;
@@ -215,8 +218,12 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				await continueSession(sessions, session, body, tags);
 			},
 			relay: async (session, said) => {
-				const { tend, ctx } = current();
+				const { tend, ctx, lead } = current();
 				if (session.offBoard === true) await tend.sessions.restore(session.id);
+				if (lead !== null) {
+					await world.lead.deliver(tend.sessions, session.id, said.text);
+					return;
+				}
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);
 				await relaySaid(tend.sessions, { id: session.id, isAlive }, said);
 			},

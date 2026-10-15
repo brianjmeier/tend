@@ -1,0 +1,104 @@
+import { stationIoFixture } from "../../testing/station-io"
+
+import { afterEach, expect, test } from "bun:test"
+import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import type { ActionProps, StationProps, Tend } from "tend"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { LEAD_NAME } from "./lead"
+import { settingsOf } from "./lib/prs-settings"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createPrsStation } from "./station"
+import { nodeOf, tendOf } from "./testing/tend"
+import { ME, NOW, type World } from "./testing/world"
+import type { PrsDraw } from "./view"
+
+const scratches: string[] = []
+afterEach(async () => {
+  for (const scratch of scratches.splice(0)) await rm(scratch, { recursive: true, force: true })
+})
+
+const LAST_WORDS = "Rebased onto main; the suite is green."
+
+const standing = async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-talk-back-")))
+  scratches.push(scratch)
+  const now = Date.parse(NOW)
+  const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+  const kit = conversationTestKit()
+  const worker = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: {} })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: {} })
+  const world: World = { prs: [{ number: 1, author: ME, ci: "failing", remembered: { session: { id: worker.id, state: "running", role: "fix" } } }] }
+  const remembered = await tendOf(world)
+  const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+  const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+    if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+    return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: [nodeOf(world.prs![0]!, world, now, now - 60_000)], pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+  } }) } }
+  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  world.me = settings.me
+  await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+  await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
+  remembered.dispose()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  await roster.mutate(() => ({
+    entries: [{ slot: "fix-1", role: "background", origin: { kind: "station", stationId: "prs", goal: "Fix #1" }, supervisor: null, root: "fix-1", goal: "Fix #1", sessionId: worker.id, workspace: { mode: "foreign" }, createdAt: NOW }],
+    result: undefined,
+  }))
+  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const transcript = async ({ id }: { id: string }) => ({
+    items: id === lead.id
+      ? [{ item: { role: "user", parts: [{ kind: "text", text: "tell #1 to rebase onto main" }] } }]
+      : [{ item: { role: "agent", parts: [{ kind: "text", text: LAST_WORDS }] } }],
+  })
+  const tend = { sessions: { ...kit.sessions, transcript, messages: async () => ({ messages: [], revision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
+  const open = () => createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+  const pass = (station: ReturnType<typeof open>) => station.loop!.run(tend, ctx({ kind: "user" }))
+  const carried = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("lead-carry"))
+  return { kit, worker, lead, open, pass, ctx, tend, carried }
+}
+
+test("a Worker the PRs lead relayed to mails its last message back to the lead once, when it rests", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  await station.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
+  expect(s.kit.get(s.worker.id).sends).toEqual([{ body: "rebase onto main", delivery: "queue" }])
+  expect(s.kit.get(s.worker.id).prompts).toEqual([])
+  await s.pass(station)
+  expect(s.carried()).toEqual([])
+  s.kit.rest(s.worker.id)
+  await s.pass(station)
+  await s.pass(station)
+  expect(s.carried()).toHaveLength(1)
+  expect(s.carried()[0]!.body).toContain(LAST_WORDS)
+})
+
+test("a Worker that rests after only Brian's own words, in his own voice, mails the PRs lead nothing", async () => {
+  const s = await standing()
+  const station = s.open()
+  await s.pass(station)
+  await station.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx({ kind: "user" }))
+  expect(s.kit.get(s.worker.id).prompts.at(-1)).toMatchObject({ message: "rebase onto main", recall: "rebase onto main" })
+  s.kit.rest(s.worker.id)
+  await s.pass(station)
+  expect(s.carried()).toEqual([])
+})
+
+test("a relay the PRs lead made before a restart still comes back when the Worker rests after it", async () => {
+  const s = await standing()
+  const before = s.open()
+  await s.pass(before)
+  await before.actions!.send!.run(s.tend, { pr: 1, text: "rebase onto main" } as never, s.ctx(agentCaller(s.lead.id)))
+  const after = s.open()
+  s.kit.rest(s.worker.id)
+  await s.pass(after)
+  await s.pass(after)
+  expect(s.carried()).toHaveLength(1)
+  expect(s.carried()[0]!.body).toContain(LAST_WORDS)
+})

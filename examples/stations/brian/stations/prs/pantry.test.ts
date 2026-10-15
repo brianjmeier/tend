@@ -27,6 +27,8 @@ import type { PrsDraw } from "./view";
 import type { Report } from "./memory";
 import { testClock } from "../../../../../packages/protocol/src/test-clock";
 
+const NO_LEAD = { deliver: async () => ({ delivery: "queue" as const }) };
+
 const CONNECT = { apiUrl: "http://127.0.0.1:55021", dbUrl: "postgresql://postgres:postgres@127.0.0.1:55022/postgres", anonKey: "anon", serviceRoleKey: "service" };
 const authored = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
 
@@ -88,8 +90,8 @@ const cardWorld = async () => {
 	};
 	const ctx = (): StationProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props(), ...requests.props("prs"), fallback: null, signal: new AbortController().signal });
 	const writes = databaseWritesOf(profile, environment);
-	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx() }), {
-		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers", squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); },
+	const owner = () => tendIoOf(settingsOf(environment, profile.identity.login, profile.repositories.catalog, null), delegation, mailboxOf<Report>(join(scratch, "reports.json"), { next: profile.execution.newId, file: mailboxFiles }), () => ({ tend, ctx: ctx(), lead: null }), {
+		now: clock.now, environment, databaseWrites: writes, gate: createRateLimitGate({ now: clock.now, random: () => 0 }), githubRunnerOf: () => runner, workersStationId: "workers", lead: NO_LEAD, squashCheckout: async () => { throw new Error("no clone here"); }, localRunnerOf: () => { throw new Error("no git here"); },
 	});
 	const holder = { sessionId: id, station: "prs", cwd: checkout, repository: "monorepo" };
 	let minted = 0;

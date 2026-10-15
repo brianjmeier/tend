@@ -94,11 +94,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   review re-review the diff since (`rereviewBrief`, the one Post gives a
   moved head), and a second hold's comment says it read the new commits;
   no brief carries a name — it says "a person". The brief is the station's
-  turn: Brian's own words (and words the PRs lead relays for him, marked
-  `(via PRs lead)`) follow it as his own turn, relayed with their recall,
+  turn: Brian's own words follow it as his own turn, relayed with their recall,
   once to each session: a fixer or reviewer re-briefed on the same session
   in the round does not hear them again, and a new session does. Words an
-  agent left ride at the brief's end under its callsign (`<callsign> says:`,
+  agent left — the PRs lead's among them — ride at the brief's end under its callsign (`<callsign> says:`,
   its session id when the station does not hold it); words the station
   phrased (a conflicting Rebase or Squash) ride there as they are. A hold also names
   `heldFor` — which of the judgment's seven reasons it is for, by the names in

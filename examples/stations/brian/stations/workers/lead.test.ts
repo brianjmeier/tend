@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
 
-import { handOn, viaOf } from "./lib/lead";
+import { handOn } from "./lib/lead";
 import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
 
 const NO_RELAYS = { note: async () => {} };
 
-const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word], LEAD_NAME);
+const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word]);
 
 const row = (over: Partial<WorkerRow>): WorkerRow => ({
 	slot: "slot-1", sessionId: "sess-1", name: "Fix the registry", life: "working", work: "working", word: "working",
@@ -60,10 +60,6 @@ describe("Brian names a Worker", () => {
 		expect(brian("THE-123 is done", named).kind).toBe("user");
 		expect(brian("push 3850", named).kind).toBe("user");
 		expect(() => brian("the one on 1234", named)).toThrow("Brian has not named");
-	});
-
-	test("words reach it in his voice, marked as relayed by the Lead Worker", () => {
-		expect(brian("@amber-otter", named).said("push it")).toBe(`${viaOf(LEAD_NAME)} push it`);
 	});
 
 	test("a loose session is named by its callsign or id", () => {

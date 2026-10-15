@@ -724,24 +724,24 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const answered = (n: number) => core.write(n, { ...core.memoryOf(n), question: null })
 
-  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, speaker: Speaker, said: (label: string) => string) => Promise<void>>> = {
-    push: async (pr, option, speaker, said) => {
-      if (speaker.by !== "user") throw new Error("Only a person can approve pushing a held fix.")
+  const OPTION_RUNS: Readonly<Record<OptionPress, (pr: PullRequest, option: QuestionOption, speaker: Speaker, authority: CallerKind, spoken: (label: string) => string) => Promise<void>>> = {
+    push: async (pr, option, speaker, authority, spoken) => {
+      if (authority !== "user") throw new Error("Only a person can approve pushing a held fix.")
       if (pr.gh.isAdr) {
         const session = pr.memory.sessions.fix
         if (session === undefined) throw new Error(`PR #${pr.gh.number} has no fixer to carry out your Push.`)
         await approveAdrPush(pr, "answer", pr.gh.head, session.id, pr.memory.bindings.fix?.assignmentId ?? null)
-        return core.actions.answer(pr.gh.number, { ...speaker, text: said(option.label) })
+        return core.actions.answer(pr.gh.number, { ...speaker, text: spoken(option.label) })
       }
       if (await pushedByStation(pr, `your answer “${option.label}” went to the fixer`, pr.memory.bindings.fix?.assignmentId ?? null)) return answered(pr.gh.number)
-      return core.actions.answer(pr.gh.number, { ...speaker, text: said(option.label) })
+      return core.actions.answer(pr.gh.number, { ...speaker, text: spoken(option.label) })
     },
     approve: async (pr) => { await postPrepared(pr, "APPROVE"); await answered(pr.gh.number) },
     "request-changes": async (pr) => { await postPrepared(pr, "REQUEST_CHANGES"); await answered(pr.gh.number) },
     "mark-ready": async (pr) => { await actions.setDraft(pr.gh.number, false); await answered(pr.gh.number) },
     "convert-to-draft": async (pr) => { await actions.setDraft(pr.gh.number, true); await answered(pr.gh.number) },
-    guided: async (pr, option, speaker) => {
-      if (speaker.by !== "user") throw new Error("Only a person sends a pick to a cheaper model.")
+    guided: async (pr, option, _speaker, authority) => {
+      if (authority !== "user") throw new Error("Only a person sends a pick to a cheaper model.")
       if (pr.gh.isAdr) throw new Error(`#${pr.gh.number} is an ADR: its fixer carries out your pick itself.`)
       const guided = io.settings.guided
       const fixer = pr.memory.sessions.fix
@@ -761,14 +761,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     },
   }
 
-  /** A pick of one option. `said` words its label as the one who picked
-   *  says it — the PRs lead's pick for Brian is marked as relayed. */
-  const choose = async (n: number, option: number, speaker: Speaker, said: (label: string) => string) => {
+  /** A pick of one option. `speaker` is whose voice the label reaches the
+   *  worker in, `authority` whose hand runs a press, and `spoken` refuses words
+   *  the picker may not speak on this PR. */
+  const choose = async (n: number, option: number, speaker: Speaker, authority: CallerKind, spoken: (label: string) => string) => {
     const pr = core.subjectOf(n)
     const picked = pr?.memory.question?.options[option]
     if (pr === undefined || picked === undefined) throw new Error(`#${n} has no open question with that choice: it was answered already.`)
-    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { ...speaker, text: said(picked.label) })
-    return OPTION_RUNS[picked.press](pr, picked, speaker, said)
+    if (picked.press === null || !isOptionPress(picked.press)) return core.actions.answer(n, { ...speaker, text: spoken(picked.label) })
+    return OPTION_RUNS[picked.press](pr, picked, speaker, authority, spoken)
   }
 
   type HandoffClaim = { effectId: string; intent: EffectIntent; handoff: HandoffPayload | null }
@@ -954,14 +955,14 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
 
   const actions = {
     choose,
-    fix:       (n: number, words: string | null, speaker: Speaker) => {
+    fix:       (n: number, words: string | null, speaker: Speaker, authority: CallerKind) => {
       const pr = core.subjectOf(n)
-      if (speaker.by === "agent" && pr?.gh.isAdr) {
+      if (authority === "agent" && pr?.gh.isAdr) {
         if (pr.memory.landing?.by === "fix" && pr.memory.landing.land === false)
           throw new Error("The ADR fix is held for a person; only the person's Push can release it.")
         if (words !== null) throw new Error("Only a person may instruct an ADR fixer; an agent may request a proposal without words.")
       }
-      const asks = speaker.by === "user" && words !== null
+      const asks = authority === "user" && words !== null
       const said = saidOf(words, speaker)
       if (pr !== undefined && !owesFixOnPress(pr, asks && said !== null ? presses.ask(pr.memory, "fix", said, null) : presses.press(pr.memory, "fix", said))) throw new Error(`Cannot fix #${n}: nothing owed.`)
       return core.actions.press(n, "fix", said, { asks })

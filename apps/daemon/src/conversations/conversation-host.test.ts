@@ -10244,10 +10244,10 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
       },
     },
     {
-      started: "a Lead relaying the person's words",
+      started: "a station relaying the person's words",
       start: async host => {
         const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Relayed", program: fakeProgram })
-        await host.prompt(id, { delivery: "queue", recall: "sleep (via PRs lead)", message: "sleep (via PRs lead)" }, PERSON)
+        await host.prompt(id, { delivery: "queue", recall: "sleep", message: "sleep" }, PERSON)
         return id
       },
     },

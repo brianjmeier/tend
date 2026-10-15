@@ -25,7 +25,13 @@ const OLDER_HEAD = "f".repeat(40)
 const MINUTE_MS = 60_000
 export const FLAKY_TICKETS = { team: "THE", project: "Flaky tests" }
 export const AN_AGENT = "amber-otter"
-const speakerOf = (caller: "user" | "agent"): Speaker => (caller === "user" ? { by: "user" } : { by: "agent", callsign: AN_AGENT })
+export const THE_LEAD = "steady-lead"
+/** Who presses: the person, another agent, or the PRs lead with Brian's hand
+ *  speaking in its own voice. */
+type Presser = "user" | "agent" | "lead"
+const SPEAKERS: Readonly<Record<Presser, Speaker>> = { user: { by: "user" }, agent: { by: "agent", callsign: AN_AGENT }, lead: { by: "agent", callsign: THE_LEAD } }
+const AUTHORITY: Readonly<Record<Presser, "user" | "agent">> = { user: "user", agent: "agent", lead: "user" }
+const speakerOf = (caller: Presser): Speaker => SPEAKERS[caller]
 const HOUR_MS = 60 * MINUTE_MS
 
 const iso = (ms: number) => new Date(ms).toISOString()
@@ -763,16 +769,16 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       roster.set(session, child === null ? { ...live, heldBy: null } : { ...live, running: true, heldBy: child })
     },
     press: {
-      review: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
-      fix: (pr: number, words?: string, caller: "user" | "agent" = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller)),
+      review: (pr: number, words?: string, caller: Presser = "user") => store.actions.review(pr, words ?? null, speakerOf(caller)),
+      fix: (pr: number, words?: string, caller: Presser = "user") => store.actions.fix(pr, words ?? null, speakerOf(caller), AUTHORITY[caller]),
       stop: (pr: number) => store.actions.stop(pr),
       toWorkers: (pr: number, sender: Sender = { kind: "person" }) => store.actions.toWorkers(pr, sender),
       post: (pr: number) => store.actions.post(pr),
       reconcile: (pr: number) => store.actions.reconcile(pr),
       discard: (pr: number) => store.actions.discard(pr),
-      talk: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.send(pr, words, speakerOf(caller)),
-      answer: (pr: number, words: string, caller: "user" | "agent" = "user") => store.actions.answer(pr, words, speakerOf(caller)),
-      choose: (pr: number, option: number, caller: "user" | "agent" = "user", said: (label: string) => string = (label) => label) => store.actions.choose(pr, option, speakerOf(caller), said),
+      talk: (pr: number, words: string, caller: Presser = "user") => store.actions.send(pr, words, speakerOf(caller)),
+      answer: (pr: number, words: string, caller: Presser = "user") => store.actions.answer(pr, words, speakerOf(caller)),
+      choose: (pr: number, option: number, caller: Presser = "user") => store.actions.choose(pr, option, speakerOf(caller), AUTHORITY[caller], (label) => label),
       mute: (pr: number) => store.actions.mute(pr),
       unmute: (pr: number) => store.actions.unmute(pr),
       push: (pr: number, caller: "user" | "agent" = "user") => store.actions.push(pr, caller),

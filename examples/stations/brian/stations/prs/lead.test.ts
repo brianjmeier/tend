@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import { handOn, viaOf } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, overviewOf, prsLead, prSubject } from "./lead";
+import { handOn, speakable } from "./lib/lead";
+import { LEAD_ACTIONS, overviewOf, prsLead, prSubject } from "./lead";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
@@ -17,7 +17,7 @@ const standing = async (prs: WorldPull[]): Promise<Tend> => {
 	stands.push(tend);
 	return tend;
 };
-const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), [word], LEAD_NAME);
+const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(prSubject({ ...pr, callsigns: [] }), [word]);
 
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
@@ -38,13 +38,13 @@ describe("the PRs lead", () => {
 	});
 
 	test("Brian may name a PR by one of its workers' callsigns too", () => {
-		expect(handOn(prSubject({ number: 412, isAdr: false, callsigns: ["amber-otter"] }), ["tell @amber-otter to rebase"], LEAD_NAME).kind).toBe("user");
+		expect(handOn(prSubject({ number: 412, isAdr: false, callsigns: ["amber-otter"] }), ["tell @amber-otter to rebase"]).kind).toBe("user");
 	});
 
 	test("on an ADR PR the lead stays an agent: Push and words there are Brian's own", () => {
 		const hand = brian("push 7", { number: 7, isAdr: true });
 		expect(hand.kind).toBe("agent");
-		expect(() => hand.said("ship it")).toThrow("ADR");
+		expect(() => speakable(hand, "ship it")).toThrow("ADR");
 	});
 });
 
@@ -55,12 +55,11 @@ describe("the lead's press is the same press", () => {
 		expect(tend.happened.filter((event) => event.kind === "spoken")).toMatchObject([{ session: "fixer-412", words: "Push it.", from: "station" }]);
 	});
 
-	test("words to a worker reach it in Brian's voice, marked as relayed", async () => {
+	test("words the lead speaks to a worker reach it in the lead's own voice", async () => {
 		const tend = await standing([{ number: 412, author: ME, remembered: { session: { id: "fixer-412", state: "running", role: "fix" } } }]);
-		const hand = brian("tell 412 to rebase", { number: 412, isAdr: false });
-		await tend.press.talk(412, hand.said("rebase onto main"), hand.kind);
+		await tend.press.talk(412, "rebase onto main", "lead");
 		await tend.tick();
-		expect(tend.happened.filter((event) => event.kind === "spoken")).toMatchObject([{ session: "fixer-412", words: `${viaOf(LEAD_NAME)} rebase onto main`, from: "user" }]);
+		expect(tend.happened.filter((event) => event.kind === "spoken")).toMatchObject([{ session: "fixer-412", words: "rebase onto main", from: "agent" }]);
 	});
 });
 
