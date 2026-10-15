@@ -614,6 +614,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       writer: world.writer,
       machineId: sessionRecord(world, id)!.machine,
       port: {
+        isReadyFor: () => true,
         revive: async () => {},
         deliverMail: async (_id, message) => {
           afterRestart.push(message)
@@ -621,6 +622,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
         },
       },
     })
+    next.start()
     await next.settled()
 
     expect(afterRestart).toEqual([])
@@ -644,6 +646,7 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
       writer: world.writer,
       machineId: sessionRecord(world, id)!.machine,
       port: {
+        isReadyFor: () => true,
         revive: async () => {},
         deliverMail: async (_id, message) => {
           afterRestart.push(message)
@@ -651,10 +654,50 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
         },
       },
     })
+    next.start()
     await next.settled()
 
     expect(afterRestart).toHaveLength(1)
     expect(afterRestart[0]).toContain("held when the daemon stopped")
+  })
+
+  test("mail owed to a resting conversation at boot waits for conversations to attach, then is delivered without a refusal", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "exited", revision: 4 }, false)
+    await world.host.mail.send({ id, delivery: "queue", body: "owed at boot" }, asUser)
+    await world.host.mailDelivery.settled()
+
+    const reports: string[] = []
+    const delivered: string[] = []
+    const revived: string[] = []
+    const booted = createSessionHost({
+      randomId: TEST_IDS,
+      scope: runtime.scope("services"),
+      writer: world.writer,
+      socketPath: "/tmp/test-tend-mail-boot.sock",
+      clock: { now: () => MAIL_CLOCK_AT, ...fakeTimers().timers },
+      report: (message) => { reports.push(message) },
+    })
+    booted.registerAdapter("workers", world.terminal)
+    booted.wireHosting(hostingWith(() => []))
+    await booted.mailDelivery.settled()
+    expect(reports).toEqual([])
+    expect(delivered).toEqual([])
+
+    booted.wireConversations({
+      revive: async (revivedId: string) => { revived.push(revivedId) },
+      deliverMail: async (_id: string, message: string) => {
+        delivered.push(message)
+        return { spoken: Promise.resolve() }
+      },
+    } as never)
+    await booted.mailDelivery.settled()
+
+    expect(reports).toEqual([])
+    expect(revived).toEqual([id])
+    expect(delivered).toHaveLength(1)
+    expect(delivered[0]).toContain("owed at boot")
   })
 
   test("concurrent mail shares one wake of a resting session", async () => {

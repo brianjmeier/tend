@@ -17,11 +17,14 @@ import { mailDeliveryText, type MailHeader } from "../../../../packages/protocol
 export type HandedMail = { readonly spoken: Promise<void> }
 
 export type MailDeliveryPort = {
+  isReadyFor(session: SessionRecord): boolean
   revive(id: string): Promise<void>
   deliverMail(id: string, message: string, delivery: MessageDelivery): Promise<HandedMail>
 }
 
 export type MailDelivery = {
+  start(): void
+  recheck(): void
   settled(): Promise<void>
   heard(id: string, through: number): void
 }
@@ -153,7 +156,7 @@ export const createMailDelivery = (options: {
 
   const deliver = async (id: string): Promise<boolean> => {
     const session = findLive(writer.current(), id)
-    if (session === undefined || !mine(session)) return false
+    if (session === undefined || !mine(session) || !port.isReadyFor(session)) return false
     const mailbox = session.mail
     if (mailbox === undefined) return false
     const watermark = handed.get(id) ?? mailbox.spoken
@@ -198,16 +201,15 @@ export const createMailDelivery = (options: {
 
   let unsubscribe = () => {}
   scope.own(() => unsubscribe())
+  const isOwed = (session: SessionRecord): boolean =>
+    (session.mail?.revision ?? 0) > (handed.get(session.id) ?? 0) &&
+    refused.get(session.id) !== session &&
+    port.isReadyFor(session)
   const look = (document: StateDocument): void => {
     const onTheBoard = new Set<string>()
-    for (const station of document.stations) {
-      for (const session of station.sessions) {
-        if (!mine(session)) continue
-        onTheBoard.add(session.id)
-        if ((session.mail?.revision ?? 0) <= (handed.get(session.id) ?? 0)) continue
-        if (refused.get(session.id) === session) continue
-        schedule(session.id)
-      }
+    for (const session of document.stations.flatMap((station) => station.sessions).filter(mine)) {
+      onTheBoard.add(session.id)
+      if (isOwed(session)) schedule(session.id)
     }
     let departed: string[] | undefined
     for (const id of handed.keys()) {
@@ -224,10 +226,18 @@ export const createMailDelivery = (options: {
       unspoken.delete(id)
     }
   }
-  unsubscribe = writer.subscribe(look)
-  look(writer.current())
+  let isStarted = false
 
   return {
+    start: () => {
+      if (isStarted) return
+      isStarted = true
+      unsubscribe = writer.subscribe(look)
+      look(writer.current())
+    },
+    recheck: () => {
+      if (isStarted) look(writer.current())
+    },
     settled: async () => {
       while (running.size + recording.size > 0) await Promise.allSettled([...running.values(), ...recording])
     },

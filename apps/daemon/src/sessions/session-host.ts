@@ -657,7 +657,9 @@ export const createSessionHost = (options: {
     scope,
     writer,
     machineId,
+    report,
     port: {
+      isReadyFor: (session) => session.run?.kind !== "conversation" || conversationCustody !== undefined,
       revive: (id) => reviveSession(id, undefined, undefined, { then: "continue" }, "automatic"),
       deliverMail: (id, message, delivery) => conversationsOr().deliverMail(id, message, delivery),
     },
@@ -3457,6 +3459,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     return undefined
   }
 
+  mailDelivery.start()
+
   return {
     mail,
     requests,
@@ -3643,6 +3647,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     wireConversations: (custody) => {
       conversationCustody = custody
+      mailDelivery.recheck()
     },
     attachCommandFor,
     registerAdapter: (stationId, terminal) => {
