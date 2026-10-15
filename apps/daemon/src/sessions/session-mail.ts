@@ -8,6 +8,8 @@ import type {
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
 import { sendFingerprintOf } from "../state/mail-tail"
+import { everySession } from "../state/state-document"
+import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { preRenameDigest } from "../state/pre-rename-spelling"
 import type { OwnerClock } from "../runtime/timers"
 import type {
@@ -128,20 +130,16 @@ const emptyPage = (afterRevision: number): SessionMessagesAnswer => ({
   nextRevision: afterRevision,
 })
 
-const copyAuthor = (from: MessageAuthor): MessageAuthor =>
-  from.kind === "agent"
-    ? { kind: "agent", sessionId: from.sessionId }
-    : from.kind === "station"
-      ? { kind: "station", stationId: from.stationId }
-      : { kind: "user" }
-
-const copyParty = (party: MessageParty): MessageParty =>
+const partyOf = (party: MessageParty | ActionCaller): MessageParty =>
   party.kind === "agent" ? { kind: "agent", sessionId: party.sessionId } : { kind: "user" }
+
+const copyAuthor = (from: MessageAuthor): MessageAuthor =>
+  from.kind === "station" ? { kind: "station", stationId: from.stationId } : partyOf(from)
 
 const copyVia = (via: MessageVia): MessageVia =>
   via.action === undefined
     ? { stationId: via.stationId }
-    : { stationId: via.stationId, action: via.action, pressedBy: copyParty(via.pressedBy) }
+    : { stationId: via.stationId, action: via.action, pressedBy: partyOf(via.pressedBy) }
 
 const copyMeta = (meta: MessageMeta): MessageMeta => ({
   delivery: meta.delivery,
@@ -165,9 +163,6 @@ const copyMessage = (message: SessionMessage): SessionMessage => ({
 const authorOf = (sender: MailSender): MessageAuthor =>
   sender.kind === "station" ? { kind: "station", stationId: sender.stationId } : sender
 
-const pressedByOf = (caller: ActionCaller): MessageParty =>
-  caller.kind === "agent" ? { kind: "agent", sessionId: caller.sessionId } : { kind: "user" }
-
 const sameParty = (left: MessageParty | undefined, right: MessageParty | undefined): boolean =>
   left?.kind === right?.kind &&
   (left?.kind !== "agent" || (right?.kind === "agent" && left.sessionId === right.sessionId))
@@ -175,16 +170,17 @@ const sameParty = (left: MessageParty | undefined, right: MessageParty | undefin
 const sameRun = (left: MessageVia | undefined, right: MessageVia | undefined): boolean =>
   left?.action === right?.action && sameParty(left?.pressedBy, right?.pressedBy)
 
-const sameTags = (left: MessageMeta, right: MessageMeta): boolean =>
-  (left.tags ?? []).join(" ") === (right.tags ?? []).join(" ")
-
-/** A retry from the same run must stamp the same tags. A station's retry
- *  from another run — a pass that went again inside somebody else's press —
- *  is the same mail: the run that committed it first keeps its stamp. */
-const sameMeta = (left: MessageMeta, right: MessageMeta, author: MessageAuthor): boolean =>
-  left.delivery === right.delivery &&
-  left.via?.stationId === right.via?.stationId &&
-  (sameRun(left.via, right.via) ? sameTags(left, right) : author.kind === "station")
+/** The kept fingerprint says whether a retry is the same send; while the
+ *  first stands, a station's retry from the same run must also stamp the
+ *  same tags. */
+const isSameSend = (
+  previous: SessionMessage,
+  next: Omit<SessionMessage, "revision">,
+): boolean =>
+  sendFingerprintOf(previous) === sendFingerprintOf(next) &&
+  (next.from.kind !== "station" ||
+    !sameRun(previous.meta.via, next.meta.via) ||
+    (previous.meta.tags ?? []).join(" ") === (next.meta.tags ?? []).join(" "))
 
 const stableMessageId = (
   recipientId: string,
@@ -192,24 +188,6 @@ const stableMessageId = (
   requestId: string,
 ): string =>
   `msg-req-${preRenameDigest([recipientId, author, requestId])}`
-
-const isSameSend = (
-  previous: SessionMessage,
-  next: Omit<SessionMessage, "revision">,
-): boolean =>
-  previous.body === next.body &&
-  previous.from.kind === next.from.kind &&
-  (previous.from.kind === "user" ||
-    (previous.from.kind === "agent" &&
-      next.from.kind === "agent" &&
-      previous.from.sessionId === next.from.sessionId) ||
-    (previous.from.kind === "station" &&
-      next.from.kind === "station" &&
-      previous.from.stationId === next.from.stationId)) &&
-  previous.to?.kind === next.to?.kind &&
-  previous.expectedInputRevision === next.expectedInputRevision &&
-  previous.advanceInputRevision === next.advanceInputRevision &&
-  sameMeta(previous.meta, next.meta, next.from)
 
 export const appendToMailbox = (
   mailbox: MailboxRecord | undefined,
@@ -334,7 +312,7 @@ export const createSessionMail = (options: {
     }
     const related = author.kind === "agent" ? relations(stationId, author.sessionId, recipient) : []
     return {
-      via: { stationId, action: running.action, pressedBy: pressedByOf(running.caller) },
+      via: { stationId, action: running.action, pressedBy: partyOf(running.caller) },
       tags: joinMessageTags([running.tags, related, inline], `The action "${stationId}.${running.action}" mail`),
     }
   }
@@ -343,18 +321,13 @@ export const createSessionMail = (options: {
     ({ delivery: delivery === "steer" && canSteer(id) ? "steer" : "queue" })
 
   const relayedAuthorOf = (said: unknown): MessageAuthor => {
-    if (typeof said !== "object" || said === null) speakably(RELAY_SAID_MESSAGE)
-    const record = said as Record<string, unknown>
-    if (record.kind === "user" && Object.keys(record).length === 1) return { kind: "user" }
-    if (record.kind !== "agent" || typeof record.session !== "string" || Object.keys(record).length !== 2) {
+    if (!isRecord(said)) speakably(RELAY_SAID_MESSAGE)
+    if (said.kind === "user" && hasExactKeys(said, ["kind"])) return { kind: "user" }
+    if (said.kind !== "agent" || typeof said.session !== "string" || !hasExactKeys(said, ["kind", "session"])) {
       speakably(RELAY_SAID_MESSAGE)
     }
-    const named = record.session as string
-    const document = writer.current()
-    const speaker = [
-      ...document.stations.flatMap((station) => station.sessions),
-      ...document.archived.map((entry) => entry.session),
-    ].find((session) => session.id === named || session.callsign === named)
+    const named = said.session
+    const speaker = everySession(writer.current()).find((session) => session.id === named || session.callsign === named)
     if (speaker === undefined) {
       speakably(`A relay passes on a session's words; "${named}" is no session on this daemon.`)
     }

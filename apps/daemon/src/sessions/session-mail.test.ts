@@ -1153,6 +1153,25 @@ describe("metadata is stamped from the send's path, never its input", () => {
     await expect(world.host.verbsFor("workers").send({ ...input, body: "Something else" }, agentAction(worker, []))).rejects.toThrow("changed on retry")
   })
 
+  test("relayed words retried under another press are the same message, standing or let go", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    world.host.wireConversations({ revive: async () => {}, deliverMail: async () => ({ spoken: Promise.resolve() }) } as never)
+    const input = { id, delivery: "queue" as const, body: "Keep both.", requestId: "said-1", said: { kind: "user" as const } }
+    const first = await world.host.verbsFor("workers").relay(input, userAction([]))
+    await world.host.mailDelivery.settled()
+
+    expect(await world.host.verbsFor("workers").relay(input, agentAction("sess-a", []))).toEqual(first)
+    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+      await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
+      await world.host.mailDelivery.settled()
+    }
+    const before = sessionRecord(world, id)!.mail!.revision
+    expect(await world.host.verbsFor("workers").relay(input, agentAction("sess-a", []))).toEqual(first)
+    expect(sessionRecord(world, id)!.mail!.revision).toBe(before)
+  })
+
   test("the message id of a pass's mail is the same whoever pressed the action it ran inside", async () => {
     const world = await openWorld()
     const recipients = [await spawn(world, "First"), await spawn(world, "Second"), await spawn(world, "Third")]
