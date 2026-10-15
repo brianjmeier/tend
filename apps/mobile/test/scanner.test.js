@@ -376,13 +376,15 @@ test("a saved home whose native shell cannot open never silently selects a peer 
 
 const refusedSentence = "The sealed line closed (4403 the phone expects another home).";
 
-test("a refused saved line forgets the launcher's lines and shows the scan", async () => {
+test("a home line closed before the seal, which the relay could forge, forgets nothing and offers the scan", async () => {
   const view = await launcher("", "granted", {
+    home: homeLine,
     openLine: async () => { throw new Error(refusedSentence); },
   });
   await tick();
   await tick();
-  expect(view.calls.filter(command => command === "forget_trust")).toHaveLength(1);
+  expect(view.calls).not.toContain("forget_trust");
+  expect(JSON.parse(view.window.localStorage.getItem("tend.home-line"))).toEqual(homeLine);
   expect(view.requests.filter(request => request.command === "open_line")).toHaveLength(1);
   expect(view.window.document.body.dataset.screen).toBe("form");
   expect(view.window.getComputedStyle(form(view.window)).display).not.toBe("none");

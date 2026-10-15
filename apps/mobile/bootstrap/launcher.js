@@ -128,9 +128,8 @@ const openSealed = async (line, fragment, remember, pairingCode) => {
     if (isSealRefused && line.audience === "home") {
       opening = false;
       chooseConnection();
-      say(mainStatus, "Scan the pairing QR from Tend on your computer.");
+      say(mainStatus, "Tend at home answered as another computer. Scan the pairing QR from Tend on your computer.");
       show("form");
-      await invoke("forget_trust").catch(() => {});
       return;
     }
     if (isSealRefused) {

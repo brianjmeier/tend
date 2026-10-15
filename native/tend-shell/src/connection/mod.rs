@@ -132,9 +132,20 @@ fn origin_directory_clean(directory: &Path, owned_stage: Option<&Path>) -> Resul
     Ok(())
 }
 
+#[derive(Debug)]
+enum OriginReadError { Unreadable, Refused }
+
+impl From<String> for OriginReadError {
+    fn from(_: String) -> Self { Self::Unreadable }
+}
+
+impl From<OriginReadError> for String {
+    fn from(_: OriginReadError) -> Self { origin_error() }
+}
+
 struct OriginIndex { path: PathBuf, directory: std::fs::Metadata, before: Option<std::fs::Metadata>, value: Origins }
 impl OriginIndex {
-    fn read(root: &Path) -> Result<Self, String> {
+    fn read(root: &Path) -> Result<Self, OriginReadError> {
         let mut builder = std::fs::DirBuilder::new(); builder.recursive(true);
         #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
         let mut missing = Vec::new();
@@ -146,7 +157,7 @@ impl OriginIndex {
                     missing.push(ancestor.to_path_buf());
                     ancestor = ancestor.parent().ok_or_else(origin_error)?;
                 }
-                _ => return Err(origin_error()),
+                _ => return Err(OriginReadError::Unreadable),
             }
         }
         builder.create(root).map_err(|_| origin_error())?;
@@ -155,35 +166,35 @@ impl OriginIndex {
                 .and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
         }
         let root_metadata = std::fs::symlink_metadata(root).map_err(|_| origin_error())?;
-        if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() { return Err(origin_error()); }
+        if !root_metadata.is_dir() || root_metadata.file_type().is_symlink() { return Err(OriginReadError::Unreadable); }
         let directory_path = root.join("sealed-origins");
         let fresh = match builder.recursive(false).create(&directory_path) {
             Ok(()) => true,
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => false,
-            Err(_) => return Err(origin_error()),
+            Err(_) => return Err(OriginReadError::Unreadable),
         };
         if fresh {
             std::fs::File::open(root).and_then(|file| file.sync_all()).map_err(|_| origin_error())?;
         }
         let directory = std::fs::symlink_metadata(&directory_path).map_err(|_| origin_error())?;
-        if !private_metadata(&directory, &root_metadata, true) { return Err(origin_error()); }
+        if !private_metadata(&directory, &root_metadata, true) { return Err(OriginReadError::Unreadable); }
         origin_directory_clean(&directory_path, None)?;
         let path = directory_path.join("origins-v1.json");
         let before = match std::fs::symlink_metadata(&path) {
             Ok(metadata) => Some(metadata),
             Err(error) if fresh && error.kind() == std::io::ErrorKind::NotFound => None,
-            Err(_) => return Err(origin_error()),
+            Err(_) => return Err(OriginReadError::Unreadable),
         };
         let value = if let Some(metadata) = &before {
-            if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(origin_error()); }
+            if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(OriginReadError::Unreadable); }
             let mut file = std::fs::File::open(&path).map_err(|_| origin_error())?;
-            if !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error()); }
+            if !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(OriginReadError::Unreadable); }
             let mut bytes = Vec::new();
             (&mut file).take(131073).read_to_end(&mut bytes).map_err(|_| origin_error())?;
-            if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error()); }
-            let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| origin_error())?;
+            if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| origin_error())?) { return Err(origin_error().into()); }
+            let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| OriginReadError::Refused)?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
-            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(origin_error()); }
+            if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(OriginReadError::Refused); }
             decoded
         } else { Origins { version: 1, origins: Vec::new(), catalog: None } };
         let mut index = Self { path, directory, before, value };
@@ -248,10 +259,11 @@ fn forget_origins(root: &Path) -> Result<(), String> {
 fn origins_or_unpaired(root: &Path) -> Result<Option<OriginIndex>, String> {
     match OriginIndex::read(root) {
         Ok(index) => Ok(Some(index)),
-        Err(_) => {
+        Err(OriginReadError::Refused) => {
             forget_origins(root)?;
             Ok(None)
         }
+        Err(OriginReadError::Unreadable) => Err(origin_error()),
     }
 }
 
@@ -573,14 +585,18 @@ impl Held {
     pub(crate) async fn forget(&self, root: &Path) -> Result<(), String> {
         let mut slot = self.0.lock().await;
         self.clear_pairing_intent();
-        if let Some(previous) = slot.take() {
+        let previous = slot.take();
+        drop(slot);
+        let forgotten = forget_origins(root);
+        if let Some(previous) = previous {
             let drained = previous.door.close_joined().await;
             let sealed = previous.keeper.close_checked().await;
+            forgotten?;
             drained?;
             sealed?;
+            return Ok(());
         }
-        drop(slot);
-        forget_origins(root)
+        forgotten
     }
 }
 
@@ -793,6 +809,24 @@ mod tests {
         held.forget(&root).await.unwrap();
         assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err());
         assert!(held.0.lock().await.is_none());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_index_the_phone_cannot_read_right_now_is_kept_not_forgotten() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = std::env::temp_dir().join(format!("tend-keep-unreadable-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let mut index = OriginIndex::read(&root).unwrap();
+        index.value.origins.push(Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
+        index.save().unwrap();
+        let saved = root.join("sealed-origins").join("origins-v1.json");
+        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o000)).unwrap();
+
+        assert!(origins_or_unpaired(&root).is_err(), "an unreadable index refuses the open");
+        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(std::fs::symlink_metadata(&saved).is_ok(), "the saved origins survive a read error");
+        assert_eq!(OriginIndex::read(&root).unwrap().value.origins.len(), 1);
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[tokio::test]

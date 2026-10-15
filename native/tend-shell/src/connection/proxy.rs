@@ -578,6 +578,27 @@ fn body_of(mut body: LineBody) -> impl futures_util::Stream<Item = Result<Frame<
 mod tests {
     use super::*;
 
+    #[tokio::test]
+    async fn forgetting_trust_clears_the_saved_origins_even_when_the_previous_door_cannot_drain() {
+        let root = std::env::temp_dir().join(format!("tend-forget-drain-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+        let lines = vec!["wss://relay.test/r/abcdefghijklmnopqrstuvwxyz/pipe".to_string()];
+        let pin = "abcdefghijklmnopqrstuvwxyz234567";
+        let mut index = super::super::OriginIndex::read(&root).unwrap();
+        index.value.origins.push(super::super::Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
+        index.save().unwrap();
+        let (group, endpoint) = super::super::selection_identity(&lines, pin, super::super::HOME_ROUTE).unwrap();
+        let keeper = Arc::new(LineKeeper::new(lines, pin.into(), super::super::HOME_ROUTE.into()));
+        let door = open(keeper.clone()).await.unwrap();
+        door.serving.lock().unwrap().as_ref().unwrap().abort();
+        let held = super::super::Held::default();
+        *held.0.lock().await = Some(super::super::Selection { group, endpoint, keeper, door });
+
+        assert!(held.forget(&root).await.is_err(), "the drain failure is still reported");
+        assert!(std::fs::symlink_metadata(root.join("sealed-origins").join("origins-v1.json")).is_err(), "the saved origins are gone anyway");
+        assert!(held.0.lock().await.is_none());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn api_preflights_only_admit_canonical_data_methods_and_exact_supported_headers() {
         assert!(api_preflight("/v1/session", Some("POST"), Some("Content-Type, Accept")));
