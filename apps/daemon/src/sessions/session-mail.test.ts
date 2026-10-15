@@ -510,6 +510,27 @@ test("a message lands in the mailbox and the snapshot carries its summary", asyn
     await expect(world.host.mail.send({ id, delivery: "queue", body: "Second status.", requestId: "status" }, agent)).rejects.toThrow("The sessions.send request changed on retry.")
   })
 
+  test("a station's retry from another run is the same mail after the tail let the first go", async () => {
+    const world = await openWorld()
+    const id = await spawn(world)
+    await becomeConversation(world, id, { status: "idle", revision: 4 })
+    world.host.wireConversations({ revive: async () => {}, deliverMail: async () => ({ spoken: Promise.resolve() }) } as never)
+    const input = { id, delivery: "queue" as const, body: "Your Worker failed to launch.", requestId: "launch-failure-1" }
+    const pressed = { kind: "action", action: "reply", caller: { kind: "agent", sessionId: "sess-a", callsign: "called-a" }, tags: ["answer"] } as const
+    const first = await world.host.verbsFor("workers").send(input, pressed)
+    await world.host.mailDelivery.settled()
+    for (let index = 1; index <= MAIL_SETTLED_KEPT + 2; index += 1) {
+      await world.host.mail.send({ id, delivery: "queue", body: `note ${index}`, requestId: `note-${index}` }, asUser)
+      await world.host.mailDelivery.settled()
+    }
+    expect(sessionRecord(world, id)!.mail!.messages.map((message) => message.body)).not.toContain(input.body)
+    const before = sessionRecord(world, id)!.mail!.revision
+
+    expect(await world.host.verbsFor("workers").send(input, STATION_CLOSURE)).toEqual(first)
+    expect(sessionRecord(world, id)!.mail!.revision).toBe(before)
+    await expect(world.host.verbsFor("workers").send({ ...input, body: "Something else" }, STATION_CLOSURE)).rejects.toThrow("changed on retry")
+  })
+
   test("a session's own note to the person is not spoken back to it", async () => {
     const world = await openWorld()
     const id = await spawn(world)

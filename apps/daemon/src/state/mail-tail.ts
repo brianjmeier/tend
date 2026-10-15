@@ -9,18 +9,22 @@ export const MAIL_FORGOTTEN_KEPT = 256
 const bodyBytes = (body: string): number => Buffer.byteLength(body, "utf8")
 
 /** What a send said, apart from who sent it (its id names the sender) and
- *  when: two sends under one key are the same send when these agree. */
-export const sendFingerprintOf = (message: Omit<SessionMessage, "revision">): string =>
-  preRenameDigest([
+ *  when: two sends under one key are the same send when these agree. A
+ *  station's mail is the same whichever run sent it, so the run's stamp —
+ *  its action and that action's tags — is not part of what it said. */
+export const sendFingerprintOf = (message: Omit<SessionMessage, "revision">): string => {
+  const runStamped = message.from.kind !== "station"
+  return preRenameDigest([
     message.body,
     message.to?.kind ?? null,
     message.expectedInputRevision ?? null,
     message.advanceInputRevision ?? null,
     message.meta.delivery,
     message.meta.via?.stationId ?? null,
-    message.meta.via?.action ?? null,
-    message.meta.tags ?? [],
+    runStamped ? message.meta.via?.action ?? null : null,
+    runStamped ? message.meta.tags ?? [] : [],
   ])
+}
 
 const forgottenOf = (message: SessionMessage): ForgottenSend => ({ id: message.id, send: sendFingerprintOf(message) })
 
