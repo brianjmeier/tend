@@ -183,3 +183,11 @@ still different questions asked at different moments.
   directly; the station either posts the validated report or parks it for Brian.
 - **Worker** — a bounded LLM session the station owns. The station is the
   orchestrator; a Worker never decides what work exists.
+- **Declared grant** — a `for: "session"` grant Tend mints itself from a
+  station's `sessionCapabilities`, under an epoch starting `declared:` that no
+  station may mint into. It lives only while its session is alive in the
+  station that declared it: a re-declaration rewrites only the scopes that
+  changed, and compaction drops a declared grant once its session is gone or it
+  is revoked, unless a journalled call still names it. Not to be confused with a
+  grant a station mints with `grants.mint` under its own epoch, which stays
+  until revoked and leaves a revoked-epoch tombstone behind.

@@ -109,3 +109,36 @@ An agent reads Tend's update line (`updates.status`, the words the board and
 Settings show) without a grant. It names no station, session or workflow and
 carries nothing an agent could act on. Only the daemon on the computer that
 runs the Tend app holds the line; a remote machine's daemon refuses it.
+
+## Amendment 2026-10-15: grants and calls are compacted
+
+"No fixed lifetime count on past calls or grants" made both stores grow without
+bound. On dev-brian on 2026-10-15 they held 45,722 grant records and 14,707
+call records, all read back at every boot, and most grants belonged to sessions
+long gone. Both now keep a bounded history.
+
+- **Grants.** The store compacts once its records reach twice what the last
+  compaction kept, and never below 1,000. It keeps:
+  - every active grant a station minted with `grants.mint`;
+  - every active declared grant (epoch `declared:…`) whose session is alive in
+    the station that declared it;
+  - any grant a journalled call still names, active or revoked, so the
+    journal can always resolve its issuer.
+
+  It drops a declared grant that is revoked or whose session is gone; Tend
+  mints those under fresh random epochs and a station may not mint under
+  `declared:`, so none can come back. A revoked station-minted grant it drops
+  leaves a revoked-epoch tombstone, so "a revoked epoch cannot be minted
+  again" still holds. A revived session declares again.
+- **Calls.** The journal keeps its newest 2,000 calls once it holds 4,000, and
+  every call still running, in admission order; it removes the answers of the
+  calls it drops. Calls predating the record files are kept as they are.
+- **Cursors.** A `grants.calls` cursor naming a pruned call answers "unknown
+  grant-call cursor", as any unknown cursor does; the reader starts again from
+  the beginning of what is kept.
+- **Swap.** Each store rewrites what it keeps into a sibling directory and
+  swaps it in by rename. Opening over an interrupted swap finishes or discards
+  it, and the record format is unchanged, so an older build still reads it.
+
+This replaces "there is no fixed lifetime count or document-size ceiling on
+past calls or grants" above. Each read page and input stays bounded.
