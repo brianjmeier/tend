@@ -12,7 +12,7 @@ import { reportRefusalOf } from "./report"
 import { isNow, matchingSpecCommentOf, specBeforeOf, specBodyOf, specCommentOf, stampOf, stampThrough, stampWithComment } from "./rules"
 import type { Draft, Patch, Ticket } from "./sources/contract"
 import type { StackInput, Stacked } from "./stacks"
-import type { Builds } from "./builds"
+import type { Build, Builds } from "./builds"
 import { asStarted, drawnRowOf, type DeskFacts, type Row } from "./view"
 
 const fingerprintOf = (subjects: Subject[]) =>
@@ -303,5 +303,14 @@ export const makeStore = (outer: Io) => {
     setSwitch: core.actions.setSwitch,
   }
 
-  return { io, read: core.read, rows, listed, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
+  const isFinished = (build: Build) => {
+    const subject = core.subjectOf(build.ticket)
+    if (subject === undefined) return core.read().refreshedAt > build.since
+    return subject.ticket.isGone || subject.ticket.status === "done"
+  }
+  const pruneBuilds = async () => {
+    for (const build of io.builds.all().filter(isFinished)) await io.builds.remove(build.ticket)
+  }
+
+  return { io, read: core.read, rows, listed, pruneBuilds, factsOf: (subject: Subject) => factsOf(subject, core.read().engine, io.settings.me), subjectOf: core.subjectOf, memoryOf: core.memoryOf, explain, validateReport, load: core.load, refresh: core.refresh, quicken: core.quicken, tick: core.tick, restingUntil: core.restingUntil, actions }
 }

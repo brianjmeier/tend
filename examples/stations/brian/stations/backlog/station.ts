@@ -355,6 +355,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await refreshIndex()
           await startUnstarted()
           await standing.tick()
+          await standing.pruneBuilds()
           await publish(standing, ctx)
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()

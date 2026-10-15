@@ -107,7 +107,7 @@ export const backlogIo = (world: IoWorld): Io => {
   const stacks = stacksOf(stored.ok ? stored.value : {}, (held) => saveDurableFile(stacksFile, held), now)
   const buildsFile = join(dirname(settings.statePath), BUILDS_FILE)
   const storedBuilds = loadDurableFileSync(buildsFile, { decode: decodeBuilds, missing: () => [] })
-  const builds = buildsOf(storedBuilds.ok ? storedBuilds.value : [], (held) => saveDurableFile(buildsFile, held))
+  const builds = buildsOf(storedBuilds.ok ? storedBuilds.value : [], (held) => saveDurableFile(buildsFile, held), now)
 
   return {
     settings,

@@ -93,4 +93,5 @@ export const isInNow      = rule("isInNow",      "not in Now",           (s) => 
 export const ME = "me"
 export const isMine       = rule("isMine",       "not yours",            (s) => s.ticket.assignee === ME)
 export const isUnblocked  = rule("isUnblocked",  "blocked",              (s) => s.ticket.blockedBy.length === 0)
-export const hasNoBuilder = rule("hasNoBuilder", "a builder is on it",   (s) => !hasBuilder(s))
+export const hasBuildFailedHere = (s: Subject) => s.buildsOnceSpecced === true && !isRunning(s.memory.sessions.start) && s.memory.failedAt === stampOf(s) && s.memory.failedCount > 0
+export const hasNoBuilder = rule("hasNoBuilder", "a builder is on it",   (s) => !hasBuilder(s) || hasBuildFailedHere(s))

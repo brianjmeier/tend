@@ -80,7 +80,7 @@ const standing = async (tickets: (Given & { hoursAgo?: number })[], switches: Pa
     filter: () => DEFAULT_FILTER,
     asks: () => [],
     conversations: () => new Map(),
-    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}),
+    stacks: stacksOf({}, async () => {}, () => now), builds: buildsOf([], async () => {}, () => now),
     ledger: { append: async (record) => { ledger.push(record) } },
     tickets: {
       name: "Linear · THE",
@@ -435,6 +435,18 @@ describe("speccing", () => {
       await tend.tick(5)
       expect(tend.row("THE-1")).toMatchObject({ isSpecced: true, changedSinceSpec: false })
       expect(started(tend)).toEqual([])
+    })
+
+    test("a ticket that builds once specced asks Workers for a new builder after one fails, Starting off, while the intent stands", async () => {
+      const tend = await specOnTicket()
+      await tend.io.builds.add("THE-1")
+      await tend.tick()
+      const [first] = delegated(tend).map((event) => tend.workersLaunch(event.handle))
+      expect(first).toBeDefined()
+      tend.report(first!, { kind: "failed", reason: "no access" })
+      await tend.tick()
+      await tend.tick()
+      expect(delegated(tend)).toHaveLength(2)
     })
 
     test("a builder that fails after a worded Start leaves it specced: Start is not refused for no spec, and no spec worker starts", async () => {

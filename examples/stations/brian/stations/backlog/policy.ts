@@ -1,7 +1,7 @@
 import { evaluateObligations, generationOf, minted, obligations, type Ledger, type Location, type ObligationEvaluation, type ObligationId } from "./lib/rules-engine"
 import type { AccountingSelection, ReportIdentity } from "./lib/lanes/bridge"
 import { specLane, startLane } from "./lanes"
-import { isSpeccedOnSource } from "./rules"
+import { hasBuildFailedHere, isSpeccedOnSource } from "./rules"
 import { pressSkip } from "./lib/lanes/lane"
 import type { Facts, LaneName, Report, Subject } from "./memory"
 
@@ -14,6 +14,7 @@ type StartFacts = { subject: Subject; spec: ObligationEvaluation; id: Obligation
 const specAssignmentIds = (f: StartFacts) => f.spec.assigned.flatMap((standing) => standing.assignmentIds)
 const START_OWED = obligations<StartFacts>([
   { name: "builder", when: () => true, owed: (f) => [{ id: f.id, reason: "Start builder" }] },
+  { name: "rebuild", when: (f) => hasBuildFailedHere(f.subject), owed: (f) => [{ id: `start:${f.subject.ticket.id}:rebuild:${f.subject.memory.failedCount}`, reason: "the builder failed; build again" }] },
 ], [{
   name: "specNotOwed",
   holds: (f) => f.spec.outstanding.length === 0 && f.spec.assigned.length === 0,

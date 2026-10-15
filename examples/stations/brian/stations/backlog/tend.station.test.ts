@@ -1,7 +1,7 @@
 import { stationIoFixture } from "../../testing/station-io";
 
 import { afterEach, expect, test } from "bun:test"
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs"
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
@@ -115,6 +115,8 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   return {
     station, kit, requests, draws, mail, happened, invoke, loop, worker, state, workspaces, readied, warmed, tend, profile, ctx,
     linearAdd: (given: Partial<Ticket> & { id: string }) => { listed = [...listed, ticket(given)] },
+    linearSet: (id: string, change: Partial<Ticket>) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, ...change } : candidate)) },
+    linearDelete: (id: string) => { listed = listed.filter((candidate) => candidate.id !== id) },
     linearComments: (id: string, comments: TicketComment[]) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, comments } : candidate)) },
     linearText: (id: string, text: string) => { listed = listed.map((candidate) => (candidate.id === id ? { ...candidate, text } : candidate)) },
     pass: (minutes: number) => { clock += minutes * 60_000 },
@@ -847,6 +849,55 @@ test("an automated file-and-spec builds itself: an agent specs the ticket in its
   const delegated = f.requests.props("backlog").asked.filter((request) => request.kind === "delegate").map((request) => (request.input as { refs: { id: string }[] }).refs[0]!.id)
   expect(delegated).toEqual(["THE-100"])
   expect(f.lastDraw().switches).toEqual({ speccing: "off", starting: "off" })
+})
+
+const buildsOf = (f: Awaited<ReturnType<typeof fixture>>): unknown => {
+  try { return (JSON.parse(readFileSync(join(f.state, "tend", "backlog", "backlog.builds-once-specced.json"), "utf8")) as { ticket: string }[]).map((build) => build.ticket) } catch { return [] }
+}
+const builtFlake = async (id: string) => {
+  const f = await fixture()
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", notes: "It passed on rerun.", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id })
+  f.pass(1)
+  await f.loop()
+  return f
+}
+
+test("a build intent is kept until its ticket is done, canceled or deleted, then dropped, so the intents file stays bounded", async () => {
+  for (const finish of ["done", "deleted"] as const) {
+    const f = await builtFlake(`spec-bound-${finish}`)
+    expect(buildsOf(f)).toEqual(["THE-100"])
+    if (finish === "done") f.linearSet("THE-100", { status: "done", state: "Canceled" })
+    else f.linearDelete("THE-100")
+    for (let passes = 0; passes < 2; passes += 1) {
+      f.pass(10)
+      await f.loop()
+    }
+    expect(buildsOf(f)).toEqual([])
+  }
+})
+
+test("a build intent outlives a builder that failed: Workers refusing the builder leaves the ticket to build, and a new builder is asked for it", async () => {
+  const f = await builtFlake("spec-retry-1")
+  f.pass(1)
+  await f.loop()
+  const spec = f.kit.props().find((session) => session.displayName.includes("Spec ticket THE-100"))!
+  await f.invoke("report", { kind: "spec", body: "## Make e2e reliable", land: true, why: "the run names the test", assignmentId: f.assignmentId(spec.id) }, agentCaller(spec.id))
+  f.kit.rest(spec.id)
+  for (let passes = 0; passes < 3; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  const delegates = () => f.requests.props("backlog").asked.filter((request) => request.kind === "delegate")
+  const [first] = delegates()
+  expect(first).toBeDefined()
+  await f.requests.person().settle({ id: first!.id, refusal: "Workers is full." })
+  for (let passes = 0; passes < 4; passes += 1) {
+    f.pass(1)
+    await f.loop()
+  }
+  expect(buildsOf(f)).toEqual(["THE-100"])
+  expect(delegates().filter((request) => request.id !== first!.id).length).toBeGreaterThan(0)
 })
 
 test("once the ticket is created a file-and-spec request is settled with it: a later step that fails answers spec not started, and Backlog finishes the build on that same ticket on a later tick", async () => {
