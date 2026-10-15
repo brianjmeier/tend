@@ -1220,12 +1220,15 @@ export const createConversationHost = (options: {
   const remember = (program: AgentProgram | undefined): void => {
     if (program?.transport !== undefined) transportsById.set(program.id, program.transport)
   }
+  const isTurnActive = (state: ConversationState): boolean => {
+    const status = summarizeConversation(state).status
+    return status === "running" || status === "waiting"
+  }
   const takenAtShutdown = new Map<string, { epoch: number; activeTurn: boolean }>()
   const scope = options.scope.child(() => {
     updateLease = undefined
     for (const [id, entry] of running) {
-      const status = summarizeConversation(entry.state).status
-      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: (status === "running" || status === "waiting") && entry.stop !== "turn" })
+      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: isTurnActive(entry.state) && entry.stop !== "turn" })
     }
     running.clear()
   })
@@ -4531,14 +4534,15 @@ export const createConversationHost = (options: {
       ? entry.continuationStop?.turn === entry.turnSequence ? entry.continuationStop : { turn: entry.turnSequence, accepted: false, settled: false }
       : undefined
     if (stopped !== undefined) entry.continuationStop = stopped
-    entry.stop = "turn"
+    const previousStop = entry.stop
+    if (isTurnActive(entry.state)) entry.stop = "turn"
     await writeSummary(entry)
     try {
       await request(entry, { kind: "abort" })
       if (entry.continuationStop === stopped && stopped !== undefined && stopped.turn === entry.turnSequence) stopped.accepted = true
       publishContinuation(entry)
     } catch (error) {
-      entry.stop = "none"
+      entry.stop = previousStop
       if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
       publishContinuation(entry)
       await writeSummary(entry)

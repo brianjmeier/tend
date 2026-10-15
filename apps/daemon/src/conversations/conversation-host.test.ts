@@ -10296,6 +10296,17 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     expect(runOf(writer, id).interruptedTurn).toBeUndefined()
   })
 
+  test("a Stop that met no turn does not keep the next turn from continuing after a restart", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopped idle", program: fakeProgram })
+    await host.abort(id)
+    await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
+    const rebooted = await restart(directory)
+    expect(rebooted.swept).toEqual({ attempted: [id], failed: [] })
+    await until(() => said(rebooted.host, id).includes(CONTINUED) ? true : undefined, "the cut-off turn continued")
+  })
+
   test("a turn the person put to rest mid-turn does not continue after a restart", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Rested", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
