@@ -266,7 +266,7 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     expect(asked).toHaveLength(1)
   })
 
-  test("a late deny refuses cleanly: told to the agent and journalled, with nothing held for the call", async () => {
+  test("a late deny is a refusal like any other: told to the agent, journalled, counted this turn, and the same call again is refused without asking", async () => {
     const checker = slow()
     const { gate, asked, advance, settle, told } = world({ check: checker.check })
     const pending = gate.judge(callOf("bun run wipe-staging"))
@@ -276,13 +276,25 @@ describe("a verdict that comes after the agent stopped waiting", () => {
     advance(60_000)
     checker.answers[0]!({ allow: false, reason: "Nobody asked to wipe staging." })
     await settle()
-    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash bun run wipe-staging\nReason: Nobody asked to wipe staging.\n\nThe checker answered after your call stopped waiting; the call did not run. Do not retry this call or variants to route around the decision; other unrelated calls are still fine." }])
+    expect(told).toEqual([{ sessionId: "worker-1", text: "PERMISSION_DENIED\nCall: Bash bun run wipe-staging\nReason: Nobody asked to wipe staging.\n\nThe checker answered after your call stopped waiting; the call did not run. Note: refusal 1 this turn. Do not retry this call or variants to route around the decision; other unrelated calls are still fine." }])
     expect(gate.checks({})).toMatchObject([{ verdict: "refused", by: "checker", reason: "Nobody asked to wipe staging." }])
-    const again = gate.judge(callOf("bun run wipe-staging"))
+    expect(await gate.judge(callOf("bun run wipe-staging"))).toMatchObject({ verdict: "refused", reason: "This exact call was already refused this turn." })
+    expect(asked).toHaveLength(1)
+  })
+
+  test("late denies count toward the turn's limit: the one that reaches it stops the turn and says so", async () => {
+    const checker = slow()
+    const { gate, advance, settle, told, stopped } = world({ check: checker.check })
+    for (const subject of ["one", "two", "three"]) {
+      const pending = gate.judge(callOf(subject))
+      await settle()
+      advance(CHECK_DEADLINE_MS)
+      expect(await pending).toMatchObject({ verdict: "pending" })
+    }
+    for (const answer of checker.answers) answer({ allow: false, reason: "No." })
     await settle()
-    expect(asked).toHaveLength(2)
-    checker.answers[1]!({ allow: false, reason: "Still no." })
-    expect(await again).toMatchObject({ verdict: "refused", reason: "Still no." })
+    expect(stopped).toEqual(["worker-1"])
+    expect(told.at(-1)?.text).toStartWith("PERMISSION_BLOCK\n3 refusals this turn (limit 3). This turn is stopped.")
   })
 
   test("the same call made again while its check is still deciding waits for that same verdict", async () => {

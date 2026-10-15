@@ -20,6 +20,7 @@ export type GateAnswer =
   | { readonly verdict: "unavailable"; readonly reason: string; readonly text: string }
   | { readonly verdict: "pending"; readonly reason: string; readonly text: string }
 
+type Refusal = Extract<GateAnswer, { verdict: "refused" }>
 type CheckVerdict = PermissionVerdict
 type CheckDecider = PermissionDecider
 export type CheckEntry = PermissionCheck
@@ -75,8 +76,7 @@ const pendingText = (call: GatedCall): string => [
 const lateAllowedText = (call: GatedCall, reason: string): string =>
   `The checker allowed \`${labelOf(call)}\` after your call stopped waiting: ${reason} Make the same call again within ${String(LATE_PASS_MS / 60_000)} minutes if you still need it; it runs once, at once.`
 
-const lateRefusedText = (call: GatedCall, reason: string): string =>
-  `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\nThe checker answered after your call stopped waiting; the call did not run. Do not retry this call or variants to route around the decision; other unrelated calls are still fine.`
+const HEARD_LATE = "The checker answered after your call stopped waiting; the call did not run. "
 
 const decisionOf = (answer: unknown): Decision => {
   const verdict = verdictOf(answer)
@@ -131,7 +131,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     }
   }
 
-  const refuse = async (call: GatedCall, permissions: AgentPermissions, reason: string, by: CheckDecider): Promise<GateAnswer> => {
+  const refuse = async (call: GatedCall, permissions: AgentPermissions, reason: string, by: CheckDecider, heard: "waiting" | "late"): Promise<Refusal> => {
     record(call, "refused", reason, by)
     const turn = turnOf(call.sessionId)
     turn.refused.push(keyOf(call))
@@ -142,7 +142,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       const list = turn.labels.map((label) => `- ${label}`).join("\n")
       return { verdict: "refused", reason, stopsTurn: true, text: `PERMISSION_BLOCK\n${String(count)} refusals this turn (limit ${String(permissions.stopAfter)}). This turn is stopped. Refused calls:\n${list}\n\nReason for the last: ${reason}` }
     }
-    return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${refusalFooter(count, permissions)}` }
+    return { verdict: "refused", reason, stopsTurn: false, text: `PERMISSION_DENIED\nCall: ${labelOf(call)}\nReason: ${reason}\n\n${heard === "late" ? HEARD_LATE : ""}${refusalFooter(count, permissions)}` }
   }
 
   const unavailable = (call: GatedCall, reason: string): GateAnswer => {
@@ -158,28 +158,29 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
     return fresh
   }
 
-  const settleLate = async (call: GatedCall, key: string, checker: string, decision: Decision): Promise<void> => {
+  const settleLate = async (call: GatedCall, key: string, permissions: AgentPermissions, decision: Decision): Promise<void> => {
+    const checker = permissions.checker
     if (decision.kind === "unavailable") {
       record(call, "unavailable", decision.reason, "checker")
       await options.tell(checker, call.sessionId, unavailableText(call, decision.reason))
       return
     }
     if (!decision.allow) {
-      record(call, "refused", decision.reason, "checker")
-      await options.tell(checker, call.sessionId, lateRefusedText(call, decision.reason))
+      const refused = await refuse(call, permissions, decision.reason, "checker", "late")
+      await options.tell(checker, call.sessionId, refused.text)
       return
     }
     passOf(call.sessionId).set(key, { reason: decision.reason, by: "checker", until: options.clock.now() + LATE_PASS_MS })
     await options.tell(checker, call.sessionId, lateAllowedText(call, decision.reason))
   }
 
-  const decidingOf = (call: GatedCall, key: string, checker: string): Deciding => {
+  const decidingOf = (call: GatedCall, key: string, permissions: AgentPermissions): Deciding => {
     const id = `${call.sessionId}\u0000${key}`
     const standing = decidings.get(id)
     if (standing !== undefined) return standing
     const deciding: Deciding = { waiter: null }
     decidings.set(id, deciding)
-    withDeadline(() => options.check(checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
+    withDeadline(() => options.check(permissions.checker, call).then(decisionOf), { ms: CHECK_PATIENCE_MS, timers: options.clock, expired: (): Decision => ({ kind: "unavailable", reason: PATIENCE_MISSED }) })
       .catch((error: unknown): Decision => ({ kind: "unavailable", reason: clamp(messageOf(error), MAX_REASON_LENGTH) }))
       .then(async (decision) => {
         decidings.delete(id)
@@ -188,7 +189,7 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
           waiter(decision)
           return
         }
-        await settleLate(call, key, checker, decision)
+        await settleLate(call, key, permissions, decision)
       })
       .catch((error: unknown) => { options.report("[tend] a permission verdict that came after its call stopped waiting could not be told:", error) })
     return deciding
@@ -221,11 +222,11 @@ export const createCallGate = (options: CallGateOptions): CallGate => {
       record(call, "allowed", pass.reason, pass.by)
       return { verdict: "allowed", reason: pass.reason }
     }
-    if (turnOf(call.sessionId).refused.includes(key)) return refuse(call, permissions, REPEATED, "repeat")
-    const decision = await heardWithin(decidingOf(call, key, permissions.checker), until - options.clock.now())
+    if (turnOf(call.sessionId).refused.includes(key)) return refuse(call, permissions, REPEATED, "repeat", "waiting")
+    const decision = await heardWithin(decidingOf(call, key, permissions), until - options.clock.now())
     if (decision === null) return { verdict: "pending", reason: STILL_DECIDING, text: pendingText(call) }
     if (decision.kind === "unavailable") return unavailable(call, decision.reason)
-    if (!decision.allow) return refuse(call, permissions, decision.reason, "checker")
+    if (!decision.allow) return refuse(call, permissions, decision.reason, "checker", "waiting")
     record(call, "allowed", decision.reason, "checker")
     return { verdict: "allowed", reason: decision.reason }
   }
