@@ -718,6 +718,94 @@ test("a burst of declarations while the board changes under every grant write en
   expect(declarations).toBeLessThanOrEqual(4)
 })
 
+const moveOtherStation = (writer: StateWriter) => writer.write((document) => ({ ...document, stations: document.stations.map((station) => station.id === "planner" ? { ...station, updatedRevision: station.updatedRevision + 1 } : station) }))
+
+const declaredScopesOf = (sessionId: string) => [
+  { resources: ["@action"], operations: ["actions.workers.delegate", "actions.workers.ask"] },
+  { resources: ["@tool"], operations: ["sessions.await"] },
+  { resources: [sessionId], operations: ["sessions.draw", "sessions.messages", "sessions.await"] },
+  { resources: ["workers"], operations: ["sessions.send"] },
+]
+
+const churningWorkers = async (count: number) => {
+  let grantWrites = 0
+  const world = await openWorld({
+    grants: true,
+    grantWrite: (writer) => async (path, text, mode) => {
+      grantWrites += 1
+      await moveOtherStation(writer)
+      await writeOwnerFile(path, text, mode)
+    },
+  })
+  const sessions = []
+  for (let index = 0; index < count; index += 1) {
+    sessions.push(await world.host.verbsFor("workers").spawn({ displayName: `Worker ${index}`, launch: { executable: "sh" } }))
+  }
+  world.host.wireHosting(hostingPort({
+    declaredFacts: () => ({ machine: "local", terminal: "fake" }),
+    runSessionCapabilities: async (_issuer, summary) => {
+      await moveOtherStation(world.writer)
+      return declaredScopesOf(summary.id)
+    },
+  }))
+  let toolChanges = 0
+  world.host.subscribeToolChanges(() => { toolChanges += 1 })
+  const redeclareAll = () => Promise.allSettled(sessions.map((session) => world.host.ensureAgentCapabilities(session.id, "workers")))
+  const settle = async (bound: number): Promise<number> => {
+    let rounds = 0
+    let seen = -1
+    while (seen !== toolChanges && rounds < bound) {
+      seen = toolChanges
+      rounds += 1
+      await redeclareAll()
+    }
+    return rounds
+  }
+  return { ...world, sessions, redeclareAll, settle, grantWrites: () => grantWrites }
+}
+
+test("live sessions that re-declare on every tool change, as their bridges do, settle while the board keeps moving", async () => {
+  const world = await churningWorkers(5)
+  const rounds = await world.settle(30)
+  expect(rounds).toBeLessThan(30)
+  for (const session of world.sessions) {
+    const held = (await world.grantStore!.list()).filter((grant) => grant.sessionId === session.id && grant.state === "active")
+    expect(held.map((grant) => grant.resources).sort()).toEqual(declaredScopesOf(session.id).map((scope) => scope.resources).sort())
+  }
+  expect(world.grantWrites()).toBe(5 * declaredScopesOf("").length)
+})
+
+test("a session whose declared capabilities hold writes and revokes no grant however often it re-declares", async () => {
+  const world = await churningWorkers(3)
+  await world.settle(30)
+  const settled = world.grantWrites()
+  for (let read = 0; read < 10; read += 1) await world.redeclareAll()
+  expect(world.grantWrites()).toBe(settled)
+})
+
+test("a declaration that changes one scope replaces only that grant and keeps the ones it still declares", async () => {
+  let grantWrites = 0
+  const { host, grantStore } = await openWorld({
+    grants: true,
+    grantWrite: () => async (path, text, mode) => {
+      grantWrites += 1
+      await writeOwnerFile(path, text, mode)
+    },
+  })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Growing worker", launch: { executable: "sh" } })
+  let declared = declaredScopesOf(session.id)
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runSessionCapabilities: async () => declared }))
+  await host.ensureAgentCapabilities(session.id, "workers")
+  const before = (await grantStore!.list()).filter((grant) => grant.state === "active")
+  grantWrites = 0
+  declared = declared.map((scope) => scope.resources[0] === "workers" ? { resources: ["workers", "planner"], operations: ["sessions.send"] } : scope)
+  await host.ensureAgentCapabilities(session.id, "workers")
+  const after = (await grantStore!.list()).filter((grant) => grant.state === "active")
+  expect(grantWrites).toBe(2)
+  expect(after.filter((grant) => before.some((kept) => kept.id === grant.id)).map((grant) => grant.resources[0]).sort()).toEqual(["@action", "@tool", session.id].sort())
+  expect(after.map((grant) => grant.resources).sort()).toEqual(declared.map((scope) => scope.resources).sort())
+})
+
 test("a token or activation change while mail policy is evaluated fails closed", async () => {
   const { host, writer } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Stale mail policy", launch: { executable: "sh" } })

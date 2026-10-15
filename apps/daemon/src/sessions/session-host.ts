@@ -828,6 +828,20 @@ export const createSessionHost = (options: {
       resources: [...scope.resources].sort(), operations: [...scope.operations].sort(),
     })).sort((left, right) => JSON.stringify(left).localeCompare(JSON.stringify(right))))
 
+  const grantChangesFor = <Grant extends { resources: readonly string[]; operations: readonly string[] }>(
+    managed: readonly Grant[],
+    scopes: readonly { resources: readonly string[]; operations: readonly string[] }[],
+  ) => {
+    const unclaimed = [...managed]
+    const minting = scopes.filter((scope) => {
+      const fingerprint = exactScopeFingerprint([scope])
+      const index = unclaimed.findIndex((grant) => exactScopeFingerprint([grant]) === fingerprint)
+      if (index >= 0) unclaimed.splice(index, 1)
+      return index < 0
+    })
+    return { revoked: unclaimed, minting }
+  }
+
   const validScopeLabels = (labels: unknown): labels is string[] =>
     Array.isArray(labels) && labels.length > 0 && labels.length <= 128 &&
     labels.every((label) => typeof label === "string" && label.length > 0 && label.length <= 128 && !/[\u0000-\u001f\u007f]/u.test(label)) &&
@@ -923,12 +937,13 @@ export const createSessionHost = (options: {
       try {
         assertDeclarationLive()
         if (store !== undefined && exactScopeFingerprint(managed) !== exactScopeFingerprint(scopes)) {
-          for (const grant of managed) {
+          const { revoked, minting } = grantChangesFor(managed, scopes)
+          for (const grant of revoked) {
             assertDeclarationLive()
             await store.revoke({ issuer, id: grant.id })
             assertDeclarationLive()
           }
-          for (const capability of scopes) {
+          for (const capability of minting) {
             assertDeclarationLive()
             const grant = await store.mint({ issuer, sessionId, for: "session", resources: [...capability.resources],
               operations: [...capability.operations], epoch: `declared:${randomId()}` })
