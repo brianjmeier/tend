@@ -1127,6 +1127,9 @@ export const createConversationHost = (options: {
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
   turnBegan: (sessionId: string) => void
   personPrompted: (sessionId: string, words: string) => void
+  /** Settles once the session's Tend tools are listed, or its wait for them
+   *  is given up; it never rejects. A fresh conversation's first prompt waits on it. */
+  toolsListed: (sessionId: string) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it. */
@@ -2312,6 +2315,7 @@ export const createConversationHost = (options: {
         await seed(entry)
         writeSummaryReported(entry)
         if (input.prompt !== undefined && input.prompt.message !== "") {
+          await options.toolsListed(id)
           const outcome = await sendPrompt(entry, { kind: "prompt", message: input.prompt.message, delivery: "start" }, input.prompt.voice)
           if (outcome.kind === "refused") speakably(`The conversation refused its first prompt: ${outcome.message}.`)
         }

@@ -1011,6 +1011,7 @@ export const buildProcedures = (options: {
           : { ...tool, description: `${tool.description} You are session ${callsign}: name that callsign when you ask to be mailed back.`, input: projectedInput }]
       })
       const discoveredActions = projectAgentActionTools(options.actionTools({ kind: "agent", stationId: caller.stationId }), grants)
+      options.sessions.noteToolsListed(caller.sessionId)
       return {
         tools: [
           ...discoveredAgentTools,

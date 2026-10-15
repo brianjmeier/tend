@@ -28,6 +28,7 @@ import { join } from "node:path"
 import {
   ARCHIVE_CLEANUP_RETRY_MS,
   createSessionHost,
+  FIRST_TURN_TOOLS_MS,
   GRANT_REVIEW_TIMEOUT_MS,
   type HostingPort,
   type SessionHost,
@@ -1255,6 +1256,38 @@ test("a terminal session's identity comes from the host's injected id source", a
   const { host } = await openWorld({ randomId: testIds(700) })
   const { id } = await host.verbsFor("workers").spawn({ displayName: "Controlled identity", launch: { executable: "sh" } })
   expect(id).toBe("sess-000002be-0000")
+})
+
+describe("a session's Tend tools before its first turn", () => {
+  test("the wait ends when the session lists its tools, whether it listed them before or after the wait began", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const { host } = await openWorld({ clock })
+    let early = false
+    host.noteToolsListed("sess-early")
+    await host.whenToolsListed("sess-early").then(() => { early = true })
+    expect(early).toBe(true)
+    let late = false
+    const waiting = host.whenToolsListed("sess-late").then(() => { late = true })
+    await clock.whenPending((pending) => pending.includes(FIRST_TURN_TOOLS_MS))
+    expect(late).toBe(false)
+    host.noteToolsListed("sess-late")
+    await waiting
+    expect(late).toBe(true)
+  })
+
+  test("a session that never lists its tools is waited for no longer than the deadline, and the give-up is reported", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const { host, reports } = await openWorld({ clock })
+    let done = false
+    const waiting = host.whenToolsListed("sess-silent").then(() => { done = true })
+    await clock.whenPending((pending) => pending.includes(FIRST_TURN_TOOLS_MS))
+    await clock.advance(FIRST_TURN_TOOLS_MS - 1)
+    expect(done).toBe(false)
+    await clock.advance(1)
+    await waiting
+    expect(done).toBe(true)
+    expect(reports.lines.map(([message]) => message)).toContain(`[tend] the session "sess-silent" had not listed its Tend tools after ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds; its first turn starts without waiting longer.`)
+  })
 })
 
 describe("the call gate on Tend calls", () => {

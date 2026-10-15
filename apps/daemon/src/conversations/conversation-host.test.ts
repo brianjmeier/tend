@@ -388,6 +388,7 @@ const world = async (fileOptions: {
   policy?: ConversationPolicy
   memory?: Parameters<typeof createConversationHost>[0]["memory"]
   gate?: { gated: (door: string) => boolean; judgeCall: Parameters<typeof createConversationHost>[0]["judgeCall"] }
+  toolsListed?: (sessionId: string) => Promise<void>
 } = {}): Promise<{
   host: ConversationHost
   writer: StateWriter
@@ -430,6 +431,7 @@ const world = async (fileOptions: {
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
     personPrompted: (sessionId, words) => { prompted.push({ sessionId, words }) },
+    toolsListed: fileOptions.toolsListed ?? (async () => {}),
     gated: fileOptions.gate?.gated ?? (() => false),
     judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false })),
     spawnProcess: fileOptions.spawnProcess,
@@ -468,7 +470,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
-    turnBegan: () => {}, personPrompted: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
+    turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
     timers: realTimers,
     clock: realClock,
@@ -618,6 +620,18 @@ test("a late stop acknowledgement cannot offer Continue for a newer turn", async
   child.release()
   await stopped
   expect(offered()).toBe(false)
+})
+
+test("a fresh conversation's first prompt waits until its Tend tools are listed", async () => {
+  const listed = Promise.withResolvers<void>()
+  const asked: string[] = []
+  const { host } = await world({ toolsListed: (sessionId) => { asked.push(sessionId); return listed.promise } })
+  const spawned = host.spawnInto("workers", { by: "person", displayName: "Fresh", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
+  const id = await until(() => asked[0], "the wait for its tools")
+  expect(said(host, id)).not.toContain("hello")
+  listed.resolve()
+  expect(await spawned).toEqual({ id })
+  await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first prompt")
 })
 
 test("every prompt that starts a turn on a settled conversation tells the host a turn began", async () => {
@@ -1035,7 +1049,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, toolsListed: async () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", { by: "person",
       displayName: "Uncertain source",

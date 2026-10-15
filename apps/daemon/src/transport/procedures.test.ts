@@ -1160,6 +1160,18 @@ test("a provider failure during fresh mail evaluation is terminal without anothe
   expect(world.mailbox()).toEqual([])
 })
 
+test("a session listing its Tend tools is what its first turn waits for", async () => {
+  const { writer, sessions, procedures } = await openWorld({}, true)
+  const sessionId = ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName: "Fresh", launch: { executable: "sh" } })) as { id: string }).id
+  const as = { caller: { kind: "agent" as const, sessionId, callsign: `called-${sessionId}`, stationId: "workers", token: "0123456789abcdef0123456789abcdef" } }
+  let listed = false
+  const waiting = sessions.whenToolsListed(sessionId).then(() => { listed = true })
+  await procedures.tools!({}, as)
+  await waiting
+  expect(listed).toBe(true)
+  await runtime.dispose(); await writer.close()
+})
+
 test("a reviewed grant shadows base mail to the sessions it covers: the grantee's send passes the review, every other agent's needs no grant", async () => {
   const { writer, sessions, procedures } = await openWorld({}, true)
   const spawn = async (displayName: string) => ((await procedures["sessions.spawn"]!({ stationId: "workers", displayName, launch: { executable: "sh" } })) as { id: string }).id

@@ -136,6 +136,8 @@ export const SESSION_LIFECYCLE_HOOK_TIMEOUT_MS = 60_000
 const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
   "the hook did not answer within 60 seconds"
 export const GRANT_REVIEW_TIMEOUT_MS = 120_000
+export const FIRST_TURN_TOOLS_MS = 20_000
+const TOOLS_LISTED_KEPT = 1_000
 const GRANT_REVIEW_TIMEOUT_MESSAGE = "The review did not answer within 2 minutes."
 const MALFORMED_GRANT_REVIEW = "The review answered neither { allow: true } nor { allow: false, reason }."
 const clampReviewReason = (reason: string): string =>
@@ -539,6 +541,8 @@ export type SessionHost = {
   readonly gate: CallGate
   personPrompted(sessionId: string, words: string): void
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
+  noteToolsListed(sessionId: string): void
+  whenToolsListed(sessionId: string): Promise<void>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
@@ -1175,6 +1179,30 @@ export const createSessionHost = (options: {
   const judgeProgramCall = async (sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer> => {
     if (!gate.covers(request.door)) return { verdict: "unavailable", reason: NO_LONGER_GATED, text: `PERMISSION_CHECKER_UNAVAILABLE\n${NO_LONGER_GATED}`, stopsTurn: false }
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
+  }
+
+  const toolsListed = new Set<string>()
+  const toolListingWaiters = new Map<string, () => void>()
+  const noteToolsListed = (sessionId: string): void => {
+    const waiter = toolListingWaiters.get(sessionId)
+    if (waiter === undefined) {
+      toolsListed.add(sessionId)
+      const [oldest] = toolsListed
+      if (toolsListed.size > TOOLS_LISTED_KEPT && oldest !== undefined) toolsListed.delete(oldest)
+      return
+    }
+    waiter()
+  }
+  const whenToolsListed = async (sessionId: string): Promise<void> => {
+    if (toolsListed.delete(sessionId)) return
+    const listed = Promise.withResolvers<boolean>()
+    toolListingWaiters.set(sessionId, () => listed.resolve(true))
+    try {
+      const isListed = await withDeadline(listed.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => false })
+      if (!isListed) report(`[tend] the session "${sessionId}" had not listed its Tend tools after ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds; its first turn starts without waiting longer.`)
+    } finally {
+      toolListingWaiters.delete(sessionId)
+    }
   }
 
   const checkTendCall = async (use: GrantUse & { input: unknown; policy: ActionPolicy | null }): Promise<CheckedCall | null> => {
@@ -3618,6 +3646,8 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       void hostingPort.runPrompted(owner.id, { session: capabilitySummary(sessionId, session), words }).catch((error: unknown) => report(`[tend] "${owner.id}" could not hear the prompt to "${sessionId}":`, messageOf(error)))
     },
     judgeProgramCall,
+    noteToolsListed,
+    whenToolsListed,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null),
     recordPersonCall,
     readStationCalls,
