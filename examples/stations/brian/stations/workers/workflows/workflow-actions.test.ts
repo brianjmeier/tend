@@ -1052,3 +1052,21 @@ test("adopting a version-4 workflow infers no edge from the orchestrator into a 
 	const adopted = await f.record();
 	expect(adopted.edges.filter((edge) => edge.from === "orchestrator").map((edge) => [edge.to, edge.taken.map((each) => each.session)])).toEqual([["research", ["sess-r"]]]);
 });
+
+test("adopting a version-4 workflow keeps text anchored to a page, whose offsets only look like a place inside the old frame", async () => {
+	const { mkdirSync, writeFileSync } = await import("node:fs");
+	const page = { id: "notes", kind: "html", x: 2000, y: 2000, w: 400, h: 300, html: "<p id=\"p1\">x</p>" } as BoardShape;
+	const pinned = { id: "pinned", kind: "text", x: 10, y: 10, text: "Ask Brian", anchor: { page: "notes", element: "p1" } } as BoardShape;
+	const f = fixture([
+		{ id: `wf-${createHash("sha256").update(OWNER).digest("hex").slice(0, 8)}-frame`, kind: "rect", x: 0, y: 0, w: 800, h: 400, color: "muted" } as BoardShape,
+		box("b1", "Research"), page, pinned,
+	]);
+	mkdirSync(f.records.root, { recursive: true });
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({
+		version: 4,
+		workflow: { owner: OWNER, board: "plan", name: "wheel fix", nodes: [{ id: "research", title: "Research", shape: "b1", prompt: "p", stays: [] }], edges: [], tasks: [], taskArrows: [] },
+	}));
+	await settle(f);
+	expect(f.shape("pinned")).toEqual(pinned);
+	expect(f.mail.map((each) => each.body).join("\n")).not.toContain("Ask Brian");
+});

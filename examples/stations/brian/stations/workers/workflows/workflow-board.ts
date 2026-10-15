@@ -61,7 +61,7 @@ const isInside = (box: Box, point: Point): boolean => point.x >= box.x && point.
 const looseText = (record: WorkflowRecord, board: Board): (BoardShape & { readonly kind: "text" })[] => {
 	const frame = adoptedFrame(record, board);
 	if (frame === null) return [];
-	return board.shapes.filter((shape): shape is BoardShape & { readonly kind: "text" } => shape.kind === "text" && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id) && isInside(frame, shape));
+	return board.shapes.filter((shape): shape is BoardShape & { readonly kind: "text" } => shape.kind === "text" && shape.anchor === undefined && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id) && isInside(frame, shape));
 };
 
 const withLooseText = (notes: readonly string[], loose: readonly { readonly text: string }[]): string[] => {
