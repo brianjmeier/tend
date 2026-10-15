@@ -618,7 +618,7 @@ export const createPhoneGateway = async (options: {
       subtle: options.subtle,
       ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
       ...(sealKey === undefined ? {} : { sealKey }),
-      answer: (request) => answer(request, homeDoor),
+      answer: (request, admit) => answer(request, homeDoor, admit),
       dial: relay.dial,
       log: relay.log,
       timers: relay.timers,
@@ -774,10 +774,10 @@ export const createPhoneGateway = async (options: {
       limits: SEALED_DOOR_LIMITS,
       scope: sealedDoors,
       key: sealKey,
-      answer: (request) => answer(request, homeDoor),
+      answer: (request, admit) => answer(request, homeDoor, admit),
       send: socket.send,
       close: socket.close,
-      sealed: () => {},
+      admitted: () => {},
       buffered: socket.buffered,
       timers: options.timers,
       now,
@@ -951,6 +951,7 @@ export const createPhoneGateway = async (options: {
     signal: AbortSignal,
     readInput: (bound: number) => Promise<BoundedBody>,
     authorized: (deviceId: string, paired: () => boolean, boundJson?: boolean) => void,
+    admit: () => void,
   ): Promise<Response> => {
     const daemon = routes
     if (daemon === undefined) return new Response(null, { status: 404 })
@@ -978,7 +979,11 @@ export const createPhoneGateway = async (options: {
     if (request.method === "GET" && pathname === "/v1/session/nonce") {
       return Response.json({ nonce: sessions.nonce() }, { headers: { "cache-control": "no-store" } })
     }
-    if (request.method === "POST" && pathname === "/v1/session") return serveSession(request, via)
+    if (request.method === "POST" && pathname === "/v1/session") {
+      const opened = await serveSession(request, via)
+      if (opened.ok) admit()
+      return opened
+    }
 
     const sessionId = sessionCookieOf(request.headers.get("cookie"))
     const stillPaired = (): GatewayDevice | undefined =>
@@ -1009,7 +1014,7 @@ export const createPhoneGateway = async (options: {
   }
 
   const deviceAnswers = new Map<Request, { deviceId?: string; paired?: () => boolean; boundJson?: boolean; close(): Promise<void> }>()
-  const answer = (request: Request, via: DoorLabel): Promise<Response> => {
+  const answer = (request: Request, via: DoorLabel, admit: () => void): Promise<Response> => {
     if (!acceptingAnswers || !answers.accepting) return Promise.resolve(new Response(null, { status: 503 }))
     let inputReader: ReadableStreamDefaultReader<Uint8Array> | undefined
     try { inputReader = request.body?.getReader() }
@@ -1101,7 +1106,7 @@ export const createPhoneGateway = async (options: {
     request.signal.addEventListener("abort", onAbort, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        const response = await routeAnswer(request, via, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson })
+        const response = await routeAnswer(request, via, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson; admit() }, admit)
         reader = response.body?.getReader()
         await cancelInput()
         if (retired) {
@@ -1387,7 +1392,7 @@ export const createPhoneGateway = async (options: {
         return { receive() {}, close: async () => {}, sealed: false }
       }
       let door: SealedDoor
-      door = openSealedDoor({ limits: SEALED_DOOR_LIMITS, scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, timers: options.timers, now,
+      door = openSealedDoor({ limits: SEALED_DOOR_LIMITS, scope: sealedDoors, key: sealKey, answer: (request, admit) => answer(request, machineDoor, admit), ...carrier, timers: options.timers, now,
         close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
       })
       carriedDoors.set(door, carrier.close)
@@ -1395,7 +1400,7 @@ export const createPhoneGateway = async (options: {
         try { await door.close() } finally { carriedDoors.delete(door) }
       } }
     },
-    answerFromAway: (request) => answer(request, homeDoor),
+    answerFromAway: (request) => answer(request, homeDoor, () => {}),
     open: async (daemon) => {
       if (!acceptingTransitions) throw new Error("The phone gateway has stopped.")
       routes = daemon

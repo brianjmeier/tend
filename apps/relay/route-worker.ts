@@ -105,7 +105,7 @@ export class TendRouteDoor extends DurableObject<Env> {
       this.sessions.set(held.ws, this.core.restoreEndpoint(this.routeSocket(held.ws), held.facts.route, state))
     }
     for (const held of pipes) {
-      const session = this.core.restorePipe(this.routeSocket(held.ws), held.facts.route, held.facts.id, held.facts.sealed)
+      const session = this.core.restorePipe(this.routeSocket(held.ws), held.facts.route, held.facts.id, held.facts.admitted)
       if ("refused" in session) {
         held.ws.close(session.refused, session.reason)
       } else {

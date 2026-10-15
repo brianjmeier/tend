@@ -12,7 +12,7 @@ export const ROUTE_ENDPOINT_AWAY_CODE = 4502
 export const ROUTE_PIPES_FULL_CODE = 4429
 export const ROUTE_PIPE_BACKLOG_CODE = 4413
 export const ROUTE_PIPES_PER_ROUTE = 32
-export const ROUTE_PRESEAL_PIPES = 8
+export const ROUTE_UNADMITTED_PIPES = 8
 export const ROUTE_PIPE_BACKLOG_BOUND = 2 * REQUEST_FRAME_BOUND
 export const ROUTE_PIPE_ACK_BYTES = 64 * 1024
 export const ROUTE_PING_INTERVAL_MS = 30_000
@@ -63,7 +63,7 @@ export type RouteControl =
   | { t: "pipe-open"; id: number }
   | { t: "pipe-close"; id: number; code: number; reason: string }
   | { t: "pipe-ack"; id: number; bytes: number }
-  | { t: "pipe-sealed"; id: number }
+  | { t: "pipe-admitted"; id: number }
   | { t: "refused"; reason: string }
 
 const ECDSA = { name: "ECDSA", namedCurve: "P-256" } as const
@@ -277,10 +277,10 @@ export const parseRouteControl = (text: string): RouteControl | undefined => {
       if (!isPipeId(control.id)) return undefined
       if (!isAckBytes(control.bytes)) return undefined
       return { t: "pipe-ack", id: control.id, bytes: control.bytes }
-    case "pipe-sealed":
+    case "pipe-admitted":
       if (!hasExactKeys(control, ["t", "id"])) return undefined
       if (!isPipeId(control.id)) return undefined
-      return { t: "pipe-sealed", id: control.id }
+      return { t: "pipe-admitted", id: control.id }
     case "refused":
       if (!hasExactKeys(control, ["t", "reason"])) return undefined
       if (!isBoundedString(control.reason)) return undefined

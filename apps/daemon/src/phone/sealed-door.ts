@@ -17,6 +17,7 @@ export const SEAL_BROKEN_CODE = 4400
 export const SEAL_OVERLOADED_CODE = 1013
 export const SEAL_SILENT_CODE = 4408
 export const SEAL_OPEN_DEADLINE_MS = 10_000
+export const SEAL_ADMISSION_DEADLINE_MS = 30_000
 const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for"] as const
 const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
 const BUSY_BODY = new TextEncoder().encode(gatewayBusyBody())
@@ -48,10 +49,10 @@ export const openSealedDoor = (options: {
   key: SealKey
   limits: SealedDoorLimits
   subtle?: SubtleCrypto
-  answer: (request: Request) => Promise<Response>
+  answer: (request: Request, admit: () => void) => Promise<Response>
   send: (bytes: Uint8Array) => boolean
   close: (code: number, reason: string) => void
-  sealed: () => void
+  admitted: () => void
   buffered?: () => number | undefined
   headers?: Record<string, string>
   timers: Timers
@@ -69,7 +70,7 @@ export const openSealedDoor = (options: {
   const scope = options.scope.child(() => { gone = true })
   const answerer = createFrameAnswerer({
     scope,
-    answer: options.answer,
+    answer: (request) => options.answer(request, admit),
     timers: options.timers,
     now: options.now,
     report,
@@ -93,10 +94,21 @@ export const openSealedDoor = (options: {
   let staged = 0
   let holdsOverBudgetFrame = false
   let preseal = 0
+  let isAdmitted = false
+  let admission: unknown
+  function admit(): void {
+    if (isAdmitted || gone) return
+    isAdmitted = true
+    options.timers.clearTimeout(admission)
+    options.admitted()
+  }
   const opening = options.timers.setTimeout(() => {
     if (seal === undefined) finish(SEAL_SILENT_CODE, "the pipe did not seal in time")
   }, SEAL_OPEN_DEADLINE_MS)
-  scope.own(async () => { options.timers.clearTimeout(opening) })
+  scope.own(async () => {
+    options.timers.clearTimeout(opening)
+    options.timers.clearTimeout(admission)
+  })
 
   const give = (plain: Uint8Array): boolean => {
     if (gone || !scope.accepting || seal === undefined) return false
@@ -218,7 +230,9 @@ export const openSealedDoor = (options: {
         finish(1011, "the carrier stopped accepting frames")
         return
       }
-      options.sealed()
+      admission = options.timers.setTimeout(() => {
+        if (!isAdmitted) finish(SEAL_SILENT_CODE, "the pipe opened no device session in time")
+      }, SEAL_ADMISSION_DEADLINE_MS)
       return
     }
     const read = await readSealed(seal, bytes)

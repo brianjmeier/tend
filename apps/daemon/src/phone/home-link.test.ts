@@ -225,7 +225,7 @@ describe("the home link", () => {
       .toEqual([{ t: "pipe-ack", id: 1, bytes: ROUTE_PIPE_ACK_BYTES }])
   })
 
-  test("a pipe whose seal opens is announced to the relay, so it no longer counts among the pipes waiting for one", async () => {
+  test("a pipe is announced as admitted only once a device session opens on it, not when its seal opens", async () => {
     const relay = relayOn()
     const sealKey = await mintSealKey(crypto.subtle)
     const { key, route } = await mintedKey()
@@ -251,15 +251,21 @@ describe("the home link", () => {
           addEventListener: raw.addEventListener.bind(raw) as LinkSocket["addEventListener"],
         }
       },
-      answer: async () => new Response("sealed answer"),
+      answer: async (request, admit) => {
+        if (new URL(request.url).pathname === "/v1/session") admit()
+        return new Response("sealed answer")
+      },
     })
     running.push(link)
     link.connect()
     await until(() => link.status().state === "connected")
     const socket = new WebSocket(`ws://127.0.0.1:${relay.port}/r/${route}/pipe`) as unknown as SealSocket
     const line = await openSealedLine({ timers: realClock, socket, fingerprint: await sealFingerprint(crypto.subtle, sealKey.publicJwk) })
-    await until(() => frames.some((frame) => frame.includes("pipe-sealed")))
-    expect(frames.filter((frame) => frame.includes("pipe-sealed")).map((frame) => JSON.parse(frame))).toEqual([{ t: "pipe-sealed", id: 1 }])
+    await line.fetch("/v1/health")
+    expect(frames.some((frame) => frame.includes("pipe-admitted"))).toBe(false)
+    await line.fetch("/v1/session", { method: "POST", body: "{}" })
+    await until(() => frames.some((frame) => frame.includes("pipe-admitted")))
+    expect(frames.filter((frame) => frame.includes("pipe-admitted")).map((frame) => JSON.parse(frame))).toEqual([{ t: "pipe-admitted", id: 1 }])
     line.close()
     await line.closed
   })

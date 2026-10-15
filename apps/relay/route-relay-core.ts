@@ -14,7 +14,7 @@ import {
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPES_PER_ROUTE,
-  ROUTE_PRESEAL_PIPES,
+  ROUTE_UNADMITTED_PIPES,
   ROUTE_PIPE_BACKLOG_BOUND,
   parsePipeAck,
   ROUTE_PONG_GRACE_MS,
@@ -66,7 +66,7 @@ export type RouteEndpointFacts =
     readonly heardAt: number
   }
 
-export type RoutePipeFacts = { readonly role: "pipe"; readonly route: string; readonly id: number; readonly sealed: boolean }
+export type RoutePipeFacts = { readonly role: "pipe"; readonly route: string; readonly id: number; readonly admitted: boolean }
 
 export type RouteRetiredFacts = { readonly role: "retired" }
 
@@ -105,7 +105,7 @@ export type RouteRelayCore = {
   classify(request: Request): { kind: "endpoint" | "pipe" | "page"; route: string } | { kind: "elsewhere" }
   endpointOpened(socket: RouteSocket, route: string, request: Request): EndpointSession
   restoreEndpoint(socket: RouteSocket, route: string, state: RestoredEndpointState): EndpointSession
-  restorePipe(socket: RouteSocket, route: string, id: number, sealed: boolean): PipeSession | { refused: number; reason: string }
+  restorePipe(socket: RouteSocket, route: string, id: number, admitted: boolean): PipeSession | { refused: number; reason: string }
   pipeOpened(socket: RouteSocket, route: string): PipeSession | { refused: number; reason: string }
   sweep(): void
   liveRoutes(): readonly string[]
@@ -158,7 +158,7 @@ type Pipe = {
   readonly socket: RouteSocket
   toPhone: number
   toEndpoint: number
-  sealed: boolean
+  admitted: boolean
 }
 
 type Endpoint = {
@@ -395,11 +395,11 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         hangUp(pipe.socket, control.code, control.reason)
         return
       }
-      if (control.t === "pipe-sealed") {
+      if (control.t === "pipe-admitted") {
         const pipe = current.pipes.get(control.id)
-        if (pipe === undefined || pipe.sealed) return
-        pipe.sealed = true
-        options.remember(pipe.socket, { role: "pipe", route, id: control.id, sealed: true })
+        if (pipe === undefined || pipe.admitted) return
+        pipe.admitted = true
+        options.remember(pipe.socket, { role: "pipe", route, id: control.id, admitted: true })
         return
       }
       if (control.t === "pipe-ack") {
@@ -472,13 +472,13 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     return buildEndpoint(socket, route, request, { phase: "claimed", nextPipeId: state.nextPipeId, heardAt: state.heardAt })
   }
 
-  const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id, sealed) => {
+  const restorePipe: RouteRelayCore["restorePipe"] = (socket, route, id, admitted) => {
     const endpoint = endpoints.get(route)
     if (endpoint === undefined) return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "no endpoint holds this route" }
     if (endpoint.pipes.has(id) || id >= endpoint.nextPipe) {
       return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "that pipe is not this route's" }
     }
-    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0, sealed }
+    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0, admitted }
     endpoint.pipes.set(id, pipe)
     return pipeSession(endpoint, id, pipe)
   }
@@ -486,19 +486,19 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   const pipeOpened: RouteRelayCore["pipeOpened"] = (socket, route) => {
     const endpoint = endpoints.get(route)
     if (endpoint === undefined) return { refused: ROUTE_ENDPOINT_AWAY_CODE, reason: "no endpoint holds this route" }
-    const waiting = [...endpoint.pipes].filter(([, pipe]) => !pipe.sealed)
-    if (waiting.length >= ROUTE_PRESEAL_PIPES) {
+    const waiting = [...endpoint.pipes].filter(([, pipe]) => !pipe.admitted)
+    if (waiting.length >= ROUTE_UNADMITTED_PIPES) {
       const [oldestId, oldest] = waiting[0]!
-      dropPipe(endpoint, oldestId, oldest, ROUTE_PIPES_FULL_CODE, "a newer pipe is waiting for its seal", "a newer pipe is waiting for its seal")
+      dropPipe(endpoint, oldestId, oldest, ROUTE_PIPES_FULL_CODE, "a newer pipe is waiting to be admitted", "a newer pipe is waiting to be admitted")
     }
     if (endpoint.pipes.size >= ROUTE_PIPES_PER_ROUTE) {
       return { refused: ROUTE_PIPES_FULL_CODE, reason: "too many pipes on this route" }
     }
     const id = endpoint.nextPipe
     endpoint.nextPipe += 1
-    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0, sealed: false }
+    const pipe: Pipe = { socket, toPhone: 0, toEndpoint: 0, admitted: false }
     endpoint.pipes.set(id, pipe)
-    options.remember(socket, { role: "pipe", route, id, sealed: false })
+    options.remember(socket, { role: "pipe", route, id, admitted: false })
     options.remember(endpoint.socket, claimedFacts(endpoint))
     tellEndpoint(endpoint, { t: "pipe-open", id })
     return pipeSession(endpoint, id, pipe)

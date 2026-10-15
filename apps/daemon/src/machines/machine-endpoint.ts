@@ -20,7 +20,7 @@ export const openMachineEndpoint = async (options: {
   readonly relayUrl: string
   readonly dial: (url: string) => LinkSocket
   readonly log: RelayLinkLog
-  readonly answer: (request: Request) => Promise<Response>
+  readonly answer: (request: Request, admit: () => void) => Promise<Response>
   readonly openSealedPipe: SealedPipeFactory
   readonly key: MachineEndpointKey
   readonly subtle: SubtleCrypto

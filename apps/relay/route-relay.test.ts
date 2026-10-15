@@ -17,7 +17,8 @@ import {
   ROUTE_PIPE_BACKLOG_CODE,
   ROUTE_PIPES_FULL_CODE,
   ROUTE_PIPE_BACKLOG_BOUND,
-  ROUTE_PRESEAL_PIPES,
+  ROUTE_UNADMITTED_PIPES,
+  ROUTE_PIPES_PER_ROUTE,
   encodePipeAck,
   ROUTE_PONG_GRACE_MS,
   ROUTE_REFUSED_CODE,
@@ -407,33 +408,47 @@ test("pipes are bounded", async () => {
   for (let index = 0; index < 32; index += 1) {
     const opened = core.pipeOpened(fakeSocket(), route)
     expect("refused" in opened).toBe(false)
-    await endpoint.session.text(encodeRouteControl({ t: "pipe-sealed", id: lastPipeOpenId(endpoint.socket) }))
+    await endpoint.session.text(encodeRouteControl({ t: "pipe-admitted", id: lastPipeOpenId(endpoint.socket) }))
   }
   const overflow = core.pipeOpened(fakeSocket(), route)
   expect("refused" in overflow).toBe(true)
   if ("refused" in overflow) expect(overflow.refused).toBe(ROUTE_PIPES_FULL_CODE)
 })
 
-test("at most ROUTE_PRESEAL_PIPES pipes wait for their seal: a newer one makes the oldest give way, and a sealed pipe never does", async () => {
+test("at most ROUTE_UNADMITTED_PIPES pipes wait to be admitted: a newer one makes the oldest give way, and an admitted pipe never does", async () => {
   const core = coreFor(testClock({ startsAt: 0 }))
   const machine = await mintRelayKey(subtle)
   const route = await routeOfKey(machine)
   const endpoint = await openEndpoint(core, route, machine)
   const real = fakeSocket()
   if ("refused" in core.pipeOpened(real, route)) throw new Error("the real phone was refused")
-  await endpoint.session.text(encodeRouteControl({ t: "pipe-sealed", id: lastPipeOpenId(endpoint.socket) }))
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-admitted", id: lastPipeOpenId(endpoint.socket) }))
 
-  const silent = Array.from({ length: ROUTE_PRESEAL_PIPES }, () => fakeSocket())
+  const silent = Array.from({ length: ROUTE_UNADMITTED_PIPES }, () => fakeSocket())
   for (const socket of silent) expect("refused" in core.pipeOpened(socket, route)).toBe(false)
-  const firstSilentId = lastPipeOpenId(endpoint.socket) - ROUTE_PRESEAL_PIPES + 1
+  const firstSilentId = lastPipeOpenId(endpoint.socket) - ROUTE_UNADMITTED_PIPES + 1
   expect(silent.flatMap((socket) => socket.closes)).toEqual([])
 
   const another = fakeSocket()
   expect("refused" in core.pipeOpened(another, route)).toBe(false)
-  expect(silent[0]!.closes).toEqual([{ code: ROUTE_PIPES_FULL_CODE, reason: "a newer pipe is waiting for its seal" }])
+  expect(silent[0]!.closes).toEqual([{ code: ROUTE_PIPES_FULL_CODE, reason: "a newer pipe is waiting to be admitted" }])
   expect(controls(endpoint.socket).some((control) => control.t === "pipe-close" && control.id === firstSilentId)).toBe(true)
   expect(real.closes).toEqual([])
   expect(another.closes).toEqual([])
+})
+
+test("thirty-two pipes that sealed but never opened a device session cannot lock a real phone out", async () => {
+  const core = coreFor(testClock({ startsAt: 0 }))
+  const machine = await mintRelayKey(subtle)
+  const route = await routeOfKey(machine)
+  const endpoint = await openEndpoint(core, route, machine)
+  const flood = Array.from({ length: ROUTE_PIPES_PER_ROUTE }, () => fakeSocket())
+  for (const socket of flood) expect("refused" in core.pipeOpened(socket, route)).toBe(false)
+  const phone = fakeSocket()
+  expect("refused" in core.pipeOpened(phone, route)).toBe(false)
+  await endpoint.session.text(encodeRouteControl({ t: "pipe-admitted", id: lastPipeOpenId(endpoint.socket) }))
+  for (const socket of Array.from({ length: ROUTE_PIPES_PER_ROUTE }, () => fakeSocket())) expect("refused" in core.pipeOpened(socket, route)).toBe(false)
+  expect(phone.closes).toEqual([])
 })
 
 const MIB = 1024 * 1024
