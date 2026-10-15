@@ -9,15 +9,15 @@ grants).
 ## Before the release commit
 
 1. **The cutover floor is the release that carries this branch.**
-   `TEND_CUTOVER_FLOOR` in `packages/protocol/src/wire-vocabulary.ts` and the
-   Rust anchor test `tend_cutover_floor()` in
-   `native/tend-shell/src/desktop/wire_vocabulary.rs` both name
+   `TEND_CUTOVER_FLOOR` in `packages/protocol/src/wire-vocabulary.ts` names
    `0.0.1-alpha.108`, the first release on the route relay
-   (`FIRST_ROUTE_RELAY_BUILD` in `tooling/release/cutover-floor.ts`). The
-   version bump in `bun run install:local` and the tagged release's validation
-   refuse a floor below it, or a TypeScript floor and Rust anchor that differ.
-   If main ships another release before this branch lands, raise all three to
-   the release that carries it.
+   (`FIRST_ROUTE_RELAY_BUILD` in `tooling/release/cutover-floor.ts`); the Rust
+   shell reads the same line through `include_str!`. The version bump in
+   `bun run install:local` and the tagged release's validation refuse a floor
+   below it or above the version being released. If main ships another
+   release before this branch lands, raise the floor, the
+   `tend_cutover_floor()` test and `FIRST_ROUTE_RELAY_BUILD` to the release
+   that carries it.
 2. **Deploy the route relay.** `wss://tend-door.tend-relay.workers.dev` is the
    built-in origin (`DEFAULT_RELAY_URL` in `apps/daemon/src/phone/relay-link.ts`,
    `RELAY_ORIGIN` in `apps/mobile/bootstrap/launcher.js`). On 2026-10-15 it
@@ -41,7 +41,10 @@ grants).
 
 **Rollback.** The relay rolls back by redeploying the route relay Worker; it
 holds no secret and no state a redeploy loses beyond live pipes, which the
-phone and endpoints redial. The daemon never rolls back below the cutover:
+phone and endpoints redial. It never rolls back past this branch's relay:
+daemons from this release on send `pipe-ack` and `pipe-admitted` and phones
+send acknowledgement frames on their pipes, which an older relay refuses as
+malformed, and an older relay counts no backlog. The daemon never rolls back below the cutover:
 `tend rollback`, the updater and devbox artifact selection all refuse a build
 older than `TEND_CUTOVER_FLOOR`. A bad release is fixed forward. A phone that
 reaches a refused session forgets every saved trust and shows the QR; re-pair
@@ -77,7 +80,7 @@ injected transport; these prove the shipped binaries.
 | Row | On the device |
 | --- | --- |
 | Pairing | A fresh QR pairs the phone and the iPad; a QR from before a re-key, and the same QR scanned twice, are refused. |
-| Desktop peer view | On the Mac, a peer's station draws its region inside the sandboxed frame (`/isolated-view.html` from `tauri://localhost`, an opaque origin), and its actions press only that peer's stations; HOME's own stations still import directly. If the frame shows "The trusted isolated frame could not load", WebKit refused the frame's module scripts across the opaque origin and the shell must answer those assets with `Access-Control-Allow-Origin: *`. |
+| Desktop peer view | On the Mac, a peer's station draws its region inside the sandboxed frame (`/isolated-view.html` from `tauri://localhost`, an opaque origin), and its actions press only that peer's stations; HOME's own stations still import directly. The shell answers the frame page and the files it loads with `Access-Control-Allow-Origin: *` and names `tauri://localhost` beside `'self'` in the frame page's policy; if the frame shows "The trusted isolated frame could not load", one of those files was missed. |
 | Topology | The phone reads HOME and two peers; with HOME off it reopens cold and still reads both peers; it never reads a peer through HOME. |
 | Revoke at a peer | With HOME off, `tend call devices.revoke id=<device>` on a devbox ends the phone's session there at once; the phone keeps reading HOME's other machines. |
 | Revoke at HOME | Revoking at HOME removes the phone from every reachable machine; an unreachable devbox shows pending until it acknowledges. |
