@@ -9701,7 +9701,7 @@ describe("a usage limit", () => {
       await clock.advance(2 * MINUTE)
       await until(() => runOf(writer, id).program === "fake-a" ? true : undefined, "the return that stood")
       expect(runOf(writer, id).fallbackFrom).toBeUndefined()
-      await host.rest(id)
+      await host.rest(id, "person")
     }, 20_000)
 
     test("a conversation that rests between failed returns starts its waits over from the first when it is revived", async () => {
@@ -9712,18 +9712,18 @@ describe("a usage limit", () => {
       await clock.whenPending(pending => pending.includes(MINUTE))
       await clock.advance(MINUTE)
       await clock.whenPending(pending => pending.includes(2 * MINUTE))
-      await host.rest(id)
+      await host.rest(id, "person")
       await host.revive(id, { by: "person", then: "continue", program: programs[1]! })
       expect(runOf(writer, id).program).toBe("fake-b")
       await clock.advance(0)
       await clock.whenPending(pending => pending.some(delay => delay >= MINUTE))
       expect(clock.pending().filter(delay => delay >= MINUTE)).toEqual([MINUTE])
-      await host.rest(id)
+      await host.rest(id, "person")
     }, 20_000)
 
     test("a resting conversation revived after the reset comes back on the agent it came from, once, and its first prompt runs there", async () => {
       const { host, writer, id, target, passReset, childExits } = await movedBeforeReset()
-      await host.rest(id)
+      await host.rest(id, "person")
       await passReset()
       const launched = childExits.length
       const resting = recordOf(writer, id)?.inputRevision ?? 0
@@ -9739,16 +9739,16 @@ describe("a usage limit", () => {
       expect(lines[0]!.text).toContain("first attempt")
       expect(runOf(writer, id).program).toBe("fake-a")
       expect(childExits).toHaveLength(launched + 1)
-      await host.rest(id)
+      await host.rest(id, "person")
     }, 20_000)
 
     test("a resting conversation revived before the reset comes back on the fallback", async () => {
       const { host, writer, id, target } = await movedBeforeReset()
-      await host.rest(id)
+      await host.rest(id, "person")
       await host.revive(id, { by: "person", then: "continue", program: target })
       expect(runOf(writer, id).program).toBe("fake-b")
       expect(runOf(writer, id).fallbackFrom).toEqual({ choice: { program: "fake-a" }, window: "seven_day", resetsAt: RESETS })
-      await host.rest(id)
+      await host.rest(id, "person")
     }, 20_000)
 
     test("a resting conversation a fallback moved still goes back after it is revived", async () => {
@@ -10314,7 +10314,7 @@ describe("sessions.prompt answers what became of the words", () => {
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Held", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the long turn")
     expect(await host.prompt(id, { delivery: "queue", recall: null, message: "held words" }, PERSON)).toEqual({ turn: "held" })
-    await host.abort(id)
+    await host.abort(id, "person")
   })
 
   test("a retry under a requestId whose words already went answers that it was repeated", async () => {
@@ -10355,7 +10355,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
       started: "mail from another agent that woke it",
       start: async host => {
         const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Mailed", program: fakeProgram })
-        await host.rest(id)
+        await host.rest(id, "tend")
         await host.revive(id, { by: "automatic", then: "continue", program: fakeProgram })
         await (await host.deliverMail(id, "from session called-lead: sleep", "queue")).spoken
         return id
@@ -10391,7 +10391,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopped", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
-    await host.abort(id)
+    await host.abort(id, "person")
     await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
     const rebooted = await restart(directory)
     expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
@@ -10404,7 +10404,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopping", program: fakeProgram })
     child.speak({ type: "agent_start" })
     await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn running")
-    const stopped = host.abort(id)
+    const stopped = host.abort(id, "person")
     await until(() => child.written.some(frame => frame.type === "abort") ? true : undefined, "the stop sent")
     child.release()
     await stopped
@@ -10417,7 +10417,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
   test("a Stop that met no turn does not keep the next turn from continuing after a restart", async () => {
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopped idle", program: fakeProgram })
-    await host.abort(id)
+    await host.abort(id, "person")
     await host.prompt(id, { delivery: "queue", recall: null, message: "sleep" }, PERSON)
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
     const rebooted = await restart(directory)
@@ -10429,7 +10429,7 @@ describe("a restart continues every turn it cut off, whoever started it", () => 
     const { host, writer, directory } = await world()
     const { id } = await host.spawnInto("workers", { by: "person", displayName: "Rested", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
     await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
-    await host.rest(id)
+    await host.rest(id, "person")
     const rebooted = await restart(directory)
     expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
     expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
