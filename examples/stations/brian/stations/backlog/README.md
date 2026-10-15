@@ -185,7 +185,8 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   its `ticket` ref, running or compacting, not archived, not the sender)
   hears it as a steer and it settles `mailed` with that callsign; otherwise
   it is a comment on the ticket signed with the sender's callsign and the
-  ticket's project, settled `commented`; a ticket the source cannot read is
+  project the sender wears (found among the peers of each project ref, which
+  point at Backlog), settled `commented`; a ticket the source cannot read is
   refused with the source's reason. A resting or idle session is never mailed,
   so nothing is woken, and nothing is started. A failed write leaves the
   request pending for the next pass. Agents send one through the `ticketNote`

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { readFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
-import type { ActionProps, SessionPeer, SessionPeerRef, Tend } from "tend"
+import type { ActionProps, SessionPeer, SessionPeerRef, SessionRef, Tend } from "tend"
 import { conversationTestKit, requestTestKit, agentCaller } from "tend/testing"
 
 import { createBacklogStation, type BacklogDraw } from "./station"
@@ -110,8 +110,9 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const mail: { id: string; body: string; delivery?: string }[] = []
   const elsewhere: SessionPeer[] = []
   const carries = (refs: readonly SessionPeerRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id)
+  const pointsAtBacklog = (refs: readonly SessionRef[] | undefined, ref: SessionPeerRef) => (refs ?? []).some((carried) => carried.kind === ref.kind && carried.id === ref.id && carried.target?.station === "backlog")
   const peers = async (ref: SessionPeerRef) => {
-    if (!kit.conversations.some((lane) => carries(lane.refs, ref))) throw new Error(`A station asks only for a ref its sessions carry: no session of "backlog" carries the ref ${ref.kind} "${ref.id}".`)
+    if (![...kit.conversations, ...elsewhere].some((session) => pointsAtBacklog(session.refs, ref)) && !kit.conversations.some((lane) => carries(lane.refs, ref))) throw new Error(`A station asks only for a ref its sessions carry or one that points at it: no session of "backlog" carries the ref ${ref.kind} "${ref.id}".`)
     const standing = new Set(kit.props().map((session) => session.id))
     const own = kit.conversations.filter((lane) => carries(lane.refs, ref)).map((lane): SessionPeer => ({ id: lane.id, callsign: `called-${lane.id}`, displayName: lane.displayName, subtitle: null, refs: lane.refs ?? [], station: { id: "backlog", name: "Backlog" }, archived: !standing.has(lane.id), glance: { ...lane.glance } }))
     return { sessions: [...own, ...elsewhere.filter((peer) => carries(peer.refs, ref))] }
@@ -1310,13 +1311,33 @@ test("a Worker building the ticket holds it: the note reaches the Worker, not th
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
 })
 
-test("a note for a ticket nobody holds lands on it in Linear, signed with the sender's callsign and project", async () => {
+const SHIPPED = { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }
+const commentBodies = (f: Awaited<ReturnType<typeof fixture>>) => f.happened.flatMap((event) => (event.kind === "commented" ? [event.body] : []))
+
+test("a note for a ticket nobody holds lands on it in Linear, signed with the sender's callsign and the sender's own project", async () => {
   const f = await fixture()
+  await f.loop()
+  f.elsewhere.push({ ...workerOn("s-sender", "THE-80", "running"), refs: [{ kind: "ticket", id: "THE-80" }, SHIPPED] })
   expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "commented", ticket: "THE-1" })
-  const comments = f.happened.filter((event) => event.kind === "commented")
-  expect(comments).toEqual([{ kind: "commented", ticket: "THE-1", body: expect.stringContaining(NOTE) }])
-  expect(comments[0]!.kind === "commented" && comments[0]!.body).toContain("called-s-sender, on Deadlines")
+  expect(f.happened.filter((event) => event.kind === "commented")).toEqual([{ kind: "commented", ticket: "THE-1", body: expect.stringContaining(NOTE) }])
+  expect(commentBodies(f)[0]).toContain("— called-s-sender, on Shipped, through Tend")
   expect(f.mail).toEqual([])
+})
+
+test("a sender on no project signs a note with its callsign alone, never with the ticket's project", async () => {
+  const f = await fixture()
+  await f.loop()
+  await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)
+  expect(commentBodies(f)[0]).toContain("— called-s-sender, through Tend")
+  expect(commentBodies(f)[0]).not.toContain("Deadlines")
+})
+
+test("a builder Backlog started on a ticket it never specced holds it through the ref pointing at Backlog: the note reaches it as a steer, and no comment is written", async () => {
+  const f = await fixture()
+  f.elsewhere.push({ ...workerOn("w-unspecced", "THE-1", "running"), refs: [{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES] })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: "called-w-unspecced" })
+  expect(f.mail).toEqual([expect.objectContaining({ id: "w-unspecced", delivery: "steer" })])
+  expect(commentBodies(f)).toEqual([])
 })
 
 test("a resting lane on the ticket is never woken: the note lands on the ticket instead", async () => {

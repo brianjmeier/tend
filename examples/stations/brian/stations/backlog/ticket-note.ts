@@ -19,6 +19,7 @@ export type NoteStanding = { kind: "answered"; answer: Answer<Noted> } | { kind:
 export type NoteWorld = {
   source: string
   holders: (ticket: string) => Promise<readonly SessionPeer[]>
+  projectOf: (callsign: string) => Promise<string | null>
   read: (ticket: string) => Promise<Ticket>
   comment: (ticket: string, text: string) => Promise<string>
   mail: (to: SessionPeer, body: string, requestId: string) => Promise<void>
@@ -38,9 +39,9 @@ export const noteIdOf = (sessionId: string, note: TicketNote): string =>
 
 const markerOf = (id: string) => `<!-- tend-backlog-note:${id} -->`
 
-const signatureOf = (from: string, ticket: Ticket) => (ticket.project === null ? `— ${from}, through Tend` : `— ${from}, on ${ticket.project.name}, through Tend`)
+const signatureOf = (from: string, project: string | null) => (project === null ? `— ${from}, through Tend` : `— ${from}, on ${project}, through Tend`)
 
-const commentOf = (id: string, note: TicketNote, ticket: Ticket) => [note.body, "", signatureOf(note.from, ticket), "", markerOf(id)].join("\n")
+const commentOf = (id: string, note: TicketNote, project: string | null) => [note.body, "", signatureOf(note.from, project), "", markerOf(id)].join("\n")
 
 const mailOf = (note: TicketNote) => `${note.from} left a note on ${note.ticket}, which you hold:\n\n${note.body}`
 
@@ -89,7 +90,7 @@ const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): 
       await world.mail(step.to, mailOf(note), id)
       return { kind: "answered", answer: { result: { outcome: "mailed", to: step.to.callsign } } }
     case "comment":
-      await world.comment(step.ticket.id, commentOf(id, note, step.ticket))
+      await world.comment(step.ticket.id, commentOf(id, note, await world.projectOf(note.from)))
       return { kind: "answered", answer: { result: { outcome: "commented", ticket: note.ticket } } }
   }
 }

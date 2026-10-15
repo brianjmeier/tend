@@ -230,9 +230,16 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     }
   }
 
+  const peersOn = async (tend: BacklogTend, ref: { kind: string; id: string }) => (await quietly(tend.sessions.peers(ref)))?.sessions ?? []
   const noteWorldOf = (standing: Store, tend: BacklogTend): NoteWorld => ({
     source: standing.io.tickets.name,
-    holders: async (ticket) => (await quietly(tend.sessions.peers({ kind: "ticket", id: ticket })))?.sessions ?? [],
+    holders: (ticket) => peersOn(tend, { kind: "ticket", id: ticket }),
+    projectOf: async (callsign) => {
+      for (const project of (await projectIndexNow()).projects) {
+        if ((await peersOn(tend, { kind: "project", id: project.id })).some((peer) => peer.callsign === callsign)) return project.name
+      }
+      return null
+    },
     read: (id) => standing.io.tickets.read(id),
     comment: (id, text) => standing.io.tickets.comment(id, text),
     mail: async (to, body, requestId) => { await tend.sessions.send({ id: to.id, body, delivery: "steer", requestId }) },
