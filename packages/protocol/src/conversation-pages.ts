@@ -104,7 +104,7 @@ export type StationTitles = {
 
 /** Who pressed the action a letter was sent on: the person, or a session
  *  by its callsign. */
-export type Presser = { readonly kind: "user" } | { readonly kind: "session"; readonly name: string }
+export type Presser = Extract<Speaker, { readonly kind: "user" | "session" }>
 
 /** The press a letter was sent on: the action's title and who pressed it. */
 export type MailPress = { readonly action: string; readonly by: Presser }

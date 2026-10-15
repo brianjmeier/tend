@@ -298,14 +298,9 @@ const decodeLetterContent = (value: unknown, where: string, refuse: Refuse): Let
 }
 
 const decodePresser = (value: unknown, where: string, refuse: Refuse): Presser => {
-  const record = expectRecord(value, where, refuse)
-  const kind = expectOneOf(record.kind, ["user", "session"] as const, `${where}.kind`, refuse)
-  if (kind === "user") {
-    expectKeys(record, ["kind"], [], where, refuse)
-    return { kind }
-  }
-  expectKeys(record, ["kind", "name"], [], where, refuse)
-  return { kind, name: expectNonEmptyString(record.name, `${where}.name`, refuse) }
+  const speaker = decodeSpeaker(value, where, refuse)
+  if (speaker.kind === "user" || speaker.kind === "session") return speaker
+  return refuse(`${where}.kind must be "user" or "session"`)
 }
 
 const decodeMailPress = (value: unknown, where: string, refuse: Refuse): MailPress => {
