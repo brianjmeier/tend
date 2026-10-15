@@ -148,12 +148,15 @@ different id depending on who triggered the pass, which broke exactly-once.
    by id or callsign, and is required. The message is signed as them, with
    the press beside it when an action relays it. A station's
    `mail.relations` is asked for a relayed agent's words, not for the
-   station's own.
+   station's own. Relay is on the station's handle only, never an agent
+   tool: an agent's own words go out with `send`, signed from its session.
 4. **A station's mail id is the station's.** It digests the station as the
    sender, so a pass's mail has one id whoever pressed the action it ran in.
    A retry from another run (a different action or presser) is the same
    mail, and the run that committed it first keeps its stamp. A retry from
-   the same run must still stamp the same tags.
+   the same run must still stamp the same tags while the first stands; once
+   the tail has let it go, the kept fingerprint of a station's mail leaves
+   the run's stamp out, so a retry from any run is still the same mail.
 5. **Storage.** The `mailPressedBy` rung gives each older action message the
    `pressedBy` it was signed with, which under the old §3 was its author.
 

@@ -170,6 +170,7 @@ void futureTopLevelVerb
 expectTypeOf<"manage">().not.toExtend<TendVerbName>()
 expectTypeOf<"stations.host">().not.toExtend<TendVerbName>()
 expectTypeOf<"stations.release">().not.toExtend<TendVerbName>()
+expectTypeOf<"sessions.relay">().not.toExtend<TendVerbName>()
 
 test("agent resource projection keeps target precedence and targetless defaults", () => {
   expect(agentToolResource("board.read", { session: "session-a", station: "station-b" })).toBe("session-a")
