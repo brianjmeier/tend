@@ -285,6 +285,27 @@ test("the journal keeps its newest calls once it holds twice what it retains, an
   expect((await readdir(`${path}.answers`)).length).toBe(RETAINED_CALLS)
 })
 
+test("a prune that fails before its swap keeps the call that came due and the journal admitting", async () => {
+  const path = await setup()
+  let n = 0
+  let isFailing = true
+  const reports: string[] = []
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS, report: (message) => { reports.push(message) }, write: async (target, text, mode) => {
+    if (isFailing && target.includes(".calls.next")) throw new Error("disk went away")
+    await writeOwnerFile(target, text, mode)
+  } })
+  for (let index = 0; index < 2 * RETAINED_CALLS; index += 1) {
+    const call = await journal.admit(admission({ index }))
+    await journal.finish(call.id, "succeeded", null)
+  }
+  expect(reports).toEqual(["[tend] the grant-call journal could not be pruned; it keeps every call and tries again:"])
+  isFailing = false
+  const later = await journal.admit(admission({ index: "later" }))
+  await journal.finish(later.id, "succeeded", null)
+  expect(await callFiles(path)).toHaveLength(RETAINED_CALLS)
+  expect((await journal.list()).at(-1)).toMatchObject({ id: later.id, outcome: "succeeded" })
+})
+
 test("pruning never drops a call that is still running", async () => {
   const path = await setup()
   let n = 0

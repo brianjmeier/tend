@@ -823,6 +823,24 @@ test("a declaration compacts the grant records once they come due, keeping only 
   expect(readdirSync(join(directory, "grants.json.records"))).toHaveLength(declaredScopesOf(session.id).length + 1)
 })
 
+test("a compaction that fails leaves the declaration that came due standing and says so in the log", async () => {
+  let isFailing = true
+  const { host, grantStore, reports } = await openWorld({ grants: true, grantWrite: () => async (path, text, mode) => {
+    if (isFailing && path.includes(".records.next")) throw new Error("disk went away")
+    await writeOwnerFile(path, text, mode)
+  } })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Long-lived worker", launch: { executable: "sh" } })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runSessionCapabilities: async (_issuer, summary) => declaredScopesOf(summary.id) }))
+  for (let round = 0; round < 1_000; round += 1) {
+    await grantStore!.mint({ issuer: "workers", sessionId: "sess-gone", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: `declared:spent-${round}` })
+  }
+  expect(await host.ensureAgentCapabilities(session.id, "workers")).toBe("base")
+  expect(reports.lines.filter(([message]) => message === "[tend] the session grant records could not be compacted:")).toHaveLength(1)
+  isFailing = false
+  await host.ensureAgentCapabilities(session.id, "workers")
+  expect((await grantStore!.list()).every((grant) => grant.sessionId === session.id)).toBe(true)
+})
+
 test("the log names a session's first failed declaration once, and again only after one settles", async () => {
   const { host, reports } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Refused worker", launch: { executable: "sh" } })

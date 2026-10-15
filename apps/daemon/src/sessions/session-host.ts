@@ -1016,7 +1016,9 @@ export const createSessionHost = (options: {
     const store = options.grantStore
     if (compacting !== undefined) return compacting
     if (store === undefined || !store.isCompactionDue()) return Promise.resolve()
-    const running = store.compact(grantRetention).finally(() => { compacting = undefined })
+    const running = store.compact(grantRetention)
+      .catch((error: unknown) => { report("[tend] the session grant records could not be compacted:", error) })
+      .finally(() => { compacting = undefined })
     compacting = running
     return running
   }

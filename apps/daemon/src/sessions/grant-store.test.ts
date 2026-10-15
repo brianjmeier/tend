@@ -332,6 +332,27 @@ test("a compaction that dies before its swap leaves the store as it was", async 
   expect(readdirSync(join(path, "..")).filter((name) => name.endsWith(".next") || name.endsWith(".old"))).toEqual([])
 })
 
+test("a compaction that fails before its swap leaves the running store serving every grant", async () => {
+  const path = await setup()
+  let next = 0
+  let isFailing = false
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}`, write: async (target, text, mode) => {
+    if (isFailing && target.includes(".records.next")) throw new Error("disk went away")
+    await writeOwnerFile(target, text, mode)
+  } })
+  const held = await store.mint({ issuer: "workers", sessionId: "one", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:one" })
+  const spent = await store.mint({ issuer: "workers", sessionId: "gone", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:gone" })
+  isFailing = true
+  await expect(store.compact({ isDeclaredHeld: (grant) => grant.sessionId === "one", isReferenced: () => false })).rejects.toThrow("disk went away")
+  isFailing = false
+  const use = { sessionId: "one", issuer: "workers", for: "session" as const, operation: "actions.workers.ask", resource: "@action" }
+  expect(await store.resolve(use)).toMatchObject({ id: held.id })
+  expect(store.identity(spent.id)).toEqual({ issuer: "workers", epoch: "declared:gone" })
+  await store.mint({ issuer: "workers", sessionId: "one", for: "session", resources: ["@tool"], operations: ["sessions.await"], epoch: "declared:later" })
+  await store.compact({ isDeclaredHeld: (grant) => grant.sessionId === "one", isReferenced: () => false })
+  expect((await store.list()).map((grant) => grant.epoch)).toEqual(["declared:one", "declared:later"])
+})
+
 test("a compaction that dies between its two renames is finished when the store opens", async () => {
   const path = await setup()
   let next = 0

@@ -255,7 +255,8 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
     const isKept = (grant: SessionGrant): boolean => retention.isReferenced(grant.id) ||
       (grant.state === "active" && (!isDeclaredEpoch(grant) || retention.isDeclaredHeld(grant)))
     const kept = recorded.filter(isKept)
-    for (const grant of recorded) if (!isKept(grant)) identityById.delete(grant.id)
+    const dropped = recorded.filter((grant) => !isKept(grant))
+    for (const grant of dropped) identityById.delete(grant.id)
     const tombstones = recorded
       .filter((grant) => !isKept(grant) && grant.state === "revoked" && !isDeclaredEpoch(grant))
       .map((grant): GrantEpoch => ({ issuer: grant.issuer, sessionId: grant.sessionId, epoch: grant.epoch }))
@@ -276,6 +277,12 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
         if (entry.kind === "grant") grantPaths.push(join(directory, recordName(sequence, entry)))
       }
       await syncOwnerDirectory(next)
+    } catch (error) {
+      for (const grant of dropped) identityById.set(grant.id, { issuer: grant.issuer, epoch: grant.epoch })
+      await rm(next, { recursive: true, force: true }).catch(() => undefined)
+      throw error
+    }
+    try {
       if (await privateDirectory(directory)) await rename(directory, `${directory}.old`)
       await rename(next, directory)
       await syncOwnerDirectory(dirname(directory))

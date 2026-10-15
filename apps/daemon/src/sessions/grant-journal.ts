@@ -3,6 +3,7 @@ import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import { reporterOf, type Report } from "../runtime/report"
 import { canonicalJson } from "../../../../packages/tend/src/canonical-json"
 import type { CallVia, GrantCallReview } from "../../../../packages/tend/src/handle"
 
@@ -51,6 +52,7 @@ type JournalOptions = {
   id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
   retainedCalls?: number
+  report?: Report
 }
 type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
 
@@ -287,6 +289,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
     await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
   }
   const retainedCalls = options.retainedCalls ?? RETAINED_CALLS
+  const report = reporterOf(options.report)
   const pruneIfDue = async (): Promise<void> => {
     const recorded = history.slice(legacy.calls.length)
     if (recorded.length < 2 * retainedCalls) return
@@ -305,6 +308,12 @@ export const openGrantJournal = async (options: JournalOptions) => {
         await write(join(next, callName(sequence, call.id)), JSON.stringify(onDisk(call)), 0o600)
       }
       await syncOwnerDirectory(next)
+    } catch (error) {
+      report("[tend] the grant-call journal could not be pruned; it keeps every call and tries again:", error)
+      await rm(next, { recursive: true, force: true }).catch(() => undefined)
+      return
+    }
+    try {
       await rename(directory, `${directory}.old`)
       await rename(next, directory)
       await syncOwnerDirectory(dirname(directory))
