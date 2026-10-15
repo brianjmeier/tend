@@ -572,12 +572,50 @@ const userPartsOf = (message: Record<string, unknown>): { role: ConversationItem
   return { role: "user", parts: [...(text === "" ? [] : [{ kind: "text" as const, text }]), ...images] }
 }
 
-const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<string, string>>, detail: unknown): ToolPart[] => {
+/** A code mode run as its report reads: the returned value or the failure,
+ *  the program's log lines, and the calls it made, counted by tool. */
+export type CodeModeRun = {
+  readonly outcome: { readonly kind: "returned"; readonly text: string } | { readonly kind: "failed"; readonly reason: string }
+  readonly logs: readonly string[]
+  readonly calls: readonly { readonly tool: string; readonly count: number }[]
+}
+
+const TOOL_ERROR = /^<tool_use_error>([\s\S]*)<\/tool_use_error>$/
+const CALLS = "\n\ntool calls: "
+const LOG = "\n\nlog:\n"
+const FAILED = "The program failed: "
+const COUNTED = /^(.+) ×(\d+)$/
+
+const countedCallOf = (words: string): CodeModeRun["calls"][number] => {
+  const counted = COUNTED.exec(words)
+  return counted === null ? { tool: words, count: 1 } : { tool: counted[1]!, count: Number(counted[2]) }
+}
+
+const codeModeRunOf = (report: string, isError: boolean): CodeModeRun => {
+  const text = TOOL_ERROR.exec(report)?.[1] ?? report
+  const callsAt = text.lastIndexOf(CALLS)
+  const listed = callsAt === -1 ? "\n" : text.slice(callsAt + CALLS.length)
+  const hasCalls = !listed.includes("\n")
+  const logged = hasCalls ? text.slice(0, callsAt) : text
+  const logAt = logged.lastIndexOf(LOG)
+  const head = logAt === -1 ? logged : logged.slice(0, logAt)
+  return {
+    outcome: isError ? { kind: "failed", reason: head.startsWith(FAILED) ? head.slice(FAILED.length) : head } : { kind: "returned", text: head },
+    logs: logAt === -1 ? [] : logged.slice(logAt + LOG.length).split("\n"),
+    calls: hasCalls ? listed.split(", ").map(countedCallOf) : [],
+  }
+}
+
+const toolResultsOf = (message: Record<string, unknown>, names: Readonly<Record<string, string>>, recorded: unknown): ToolPart[] => {
   const blocks = Array.isArray(message.content) ? message.content.filter(isRecord) : []
   return blocks.flatMap((block): ToolPart[] => {
     if (block.type !== "tool_result" || typeof block.tool_use_id !== "string") return []
-    return [toolBody(block.tool_use_id, names[block.tool_use_id] ?? "tool", undefined, block.is_error === true ? "failed" : "done", {
-      output: textOf(block.content),
+    const name = names[block.tool_use_id] ?? "tool"
+    const isError = block.is_error === true
+    const output = textOf(block.content)
+    const detail = name === CLAUDE_CODE_MODE.tool ? { codeMode: codeModeRunOf(output, isError) } : recorded
+    return [toolBody(block.tool_use_id, name, undefined, isError ? "failed" : "done", {
+      output,
       ...(detail === undefined ? {} : { detail }),
     })]
   })

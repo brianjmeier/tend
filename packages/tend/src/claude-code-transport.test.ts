@@ -1225,4 +1225,52 @@ describe("code mode in a Claude Code session", () => {
     expect(codeModeOf(init({ tools: ["Read"], plugin_errors: null }))).toEqual({ isOffered: false, reason: "Claude Code started without mcp__codemode__run." })
     expect(codeModeOf(init({}))).toBeUndefined()
   })
+
+  const code = 'const a = await tool("Read", { file_path: "a.txt" }); const m = await tool("mcp__tend__sessions_messages", {}); log("done"); return { a: a.text }'
+  const returned = '{"a":"1\\thello","m":"{\\"messages\\":[]}"}\n\nlog:\ndone\nsecond line\n\ntool calls: Read ×2, mcp__tend__sessions_messages'
+  const failed = "<tool_use_error>The program failed: Error: boom on purpose\n\nlog:\ngot false\n\ntool calls: mcp__tend__sessions_messages</tool_use_error>"
+  const called = { type: "assistant", uuid: "u1", message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_cm", name: "mcp__codemode__run", input: { code } }] }, parent_tool_use_id: null, session_id: "s" }
+  const answered = (content: string, isError: boolean, recorded: string) => ({
+    type: "user", uuid: "u2", parentUuid: "u1",
+    message: { role: "user", content: [{ type: "tool_result", tool_use_id: "toolu_cm", content, ...(isError ? { is_error: true } : {}) }] },
+    parent_tool_use_id: null, session_id: "s", tool_use_result: recorded, toolUseResult: recorded,
+  })
+  const toolPartsOf = (events: readonly ConversationEvent[]) =>
+    events.flatMap(event => event.kind === "item" ? event.item.parts.filter(part => part.kind === "tool") : [])
+
+  test("a codemode run reads as its program, its returned value, its log lines and the calls it made, counted by tool", () => {
+    const { events } = fold([called, answered(returned, false, returned)])
+    const [call, result] = toolPartsOf(events)
+    expect(call).toMatchObject({ kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", input: { code } })
+    expect(result).toEqual({
+      kind: "tool", callId: "toolu_cm", name: "mcp__codemode__run", state: "done", output: returned,
+      detail: { codeMode: {
+        outcome: { kind: "returned", text: '{"a":"1\\thello","m":"{\\"messages\\":[]}"}' },
+        logs: ["done", "second line"],
+        calls: [{ tool: "Read", count: 2 }, { tool: "mcp__tend__sessions_messages", count: 1 }],
+      } },
+    })
+  })
+
+  test("a failed run reads as the failure's reason, with the log and the calls that already ran", () => {
+    const { events } = fold([called, answered(failed, true, `Error: ${failed.slice("<tool_use_error>".length, -"</tool_use_error>".length)}`)])
+    expect(toolPartsOf(events)[1]).toMatchObject({ state: "failed", detail: { codeMode: {
+      outcome: { kind: "failed", reason: "Error: boom on purpose" },
+      logs: ["got false"],
+      calls: [{ tool: "mcp__tend__sessions_messages", count: 1 }],
+    } } })
+  })
+
+  test("a run that made no calls and logged nothing is only its value; another tool's result keeps the program's own record", () => {
+    const { events } = fold([called, answered("(no value returned)", false, "(no value returned)")])
+    expect(toolPartsOf(events)[1]!.detail).toEqual({ codeMode: { outcome: { kind: "returned", text: "(no value returned)" }, logs: [], calls: [] } })
+    const read = { ...called, message: { role: "assistant", content: [{ type: "tool_use", id: "toolu_cm", name: "Read", input: { file_path: "a.txt" } }] } }
+    expect(toolPartsOf(fold([read, answered("1\thello", false, "raw record")]).events)[1]!.detail).toBe("raw record")
+  })
+
+  test("the resting transcript reads a run the same way", () => {
+    const rows = claudeTranscriptRowsOf([{ ...called, sessionId: "s" }, answered(returned, false, returned)])
+    expect(rows.map(row => row.item.role)).toEqual(["agent", "tool"])
+    expect(rows[1]!.item.parts[0]).toMatchObject({ name: "mcp__codemode__run", detail: { codeMode: { logs: ["done", "second line"], calls: [{ tool: "Read", count: 2 }, { tool: "mcp__tend__sessions_messages", count: 1 }] } } })
+  })
 })
