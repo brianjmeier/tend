@@ -1,3 +1,4 @@
+import { isAbsolute } from "node:path"
 import type { AgentProgram, AgentWear, ProgramEffort } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
 import { CLAUDE_CODE_MODE, presenceFor, tendSkillFor } from "../agent-guidance"
@@ -41,6 +42,10 @@ const NO_WEAR: AgentWear = Object.freeze({})
  *   shows it beside the model from the first describe; a mid-conversation
  *   change is refused. Omitted, nothing is shown for it: the program's own
  *   default is not guessed at.
+ * - `plugins`: absolute plugin directories, each passed as `--plugin-dir`, so
+ *   the session loads them whatever the home enables (a code mode plugin,
+ *   for one). Where they live is the setup's to say; one Claude Code cannot
+ *   load is named in the program's report, and the session starts without it.
  * - `bare`: `--bare` — no hooks, no CLAUDE.md discovery, no keychain: the
  *   program then authenticates strictly through `ANTHROPIC_API_KEY`
  *   (verified: a subscription login is not read). Default false.
@@ -65,10 +70,11 @@ export const claudeCode = (options?: {
   model?: string
   permissionMode?: string
   effort?: string
+  plugins?: readonly string[]
   bare?: boolean
   guidance?: false | { source: string }
 }): AgentProgram => {
-  expectOptions("claudeCode", options, ["executable", "args", "model", "permissionMode", "effort", "bare", "guidance"])
+  expectOptions("claudeCode", options, ["executable", "args", "model", "permissionMode", "effort", "plugins", "bare", "guidance"])
   const executable = expectExecutable("claudeCode", options?.executable ?? "claude")
   const extra = expectArgs("claudeCode", options?.args ?? [])
   const model = options?.model
@@ -79,6 +85,9 @@ export const claudeCode = (options?: {
   }
   const effort = options?.effort
   if (effort !== undefined && (typeof effort !== "string" || !CLAUDE_EFFORTS.includes(effort))) speakably('claudeCode(...) effort takes "low", "medium", "high", "xhigh" or "max".')
+  const plugins = options?.plugins ?? []
+  if (!Array.isArray(plugins) || plugins.some(plugin => typeof plugin !== "string" || !isAbsolute(plugin))) speakably("claudeCode(...) plugins are absolute directories.")
+  const pluginArgs = plugins.flatMap(plugin => ["--plugin-dir", plugin])
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
   const skills = Object.freeze(skillsOf("claudeCode", options?.guidance, tendSkillFor(CLAUDE_CODE_MODE)))
@@ -129,6 +138,7 @@ export const claudeCode = (options?: {
           "--append-system-prompt-file", presence!,
           "--mcp-config", claudeCodeMcpConfig(),
           ...(carried === undefined ? [] : ["--plugin-dir", carried.root]),
+          ...pluginArgs,
           ...(wornModel === undefined ? [] : ["--model", wornModel]),
           ...(gated ? ["--dangerously-skip-permissions", "--settings", CLAUDE_GATE_SETTINGS] : modeArgs),
           ...(wornEffort === undefined ? [] : ["--effort", wornEffort]),

@@ -17,6 +17,7 @@ import type {
 import { join, resolve } from "node:path"
 import { attachedFileLine, withAttachmentManifest } from "../../protocol/src/conversation-pages"
 import { modelNameOf } from "./agent-model"
+import { CLAUDE_CODE_MODE } from "./agent-guidance"
 import { catalogUnavailable, elicitationAsk, elicitationResult, isRecord, numberOf, selectOf, speakably, stringOf, textBlocksOf as textOf, tokensOf, toolBody, UNNAMED_LIMIT_WINDOW, usageLimitOf, withoutKey, type ToolPart } from "./transport-helpers"
 
 const CATALOG_REQUEST_ID = "tend-model-catalog"
@@ -419,7 +420,24 @@ export type ClaudeMemo = {
     readonly contextTokens?: number
     readonly contextModel?: string
     readonly windows?: Readonly<Record<string, number>>
+    readonly codeMode?: CodeModeOffer
   }
+}
+
+/** Whether the session can run a code mode program, read from the tools the
+ *  program reported when it started. */
+export type CodeModeOffer =
+  | { readonly isOffered: true; readonly tool: string }
+  | { readonly isOffered: false; readonly reason: string }
+
+const pluginErrorsOf = (value: unknown): string[] =>
+  Array.isArray(value) ? value.flatMap(error => (isRecord(error) && typeof error.message === "string" ? [error.message] : [])) : []
+
+const codeModeOfferOf = (frame: Record<string, unknown>): CodeModeOffer | undefined => {
+  if (!Array.isArray(frame.tools)) return undefined
+  const { tool } = CLAUDE_CODE_MODE
+  if (frame.tools.includes(tool)) return { isOffered: true, tool }
+  return { isOffered: false, reason: [`Claude Code started without ${tool}.`, ...pluginErrorsOf(frame.plugin_errors)].join(" ") }
 }
 
 export const CLAUDE_MEMO0: ClaudeMemo = Object.freeze({
@@ -496,6 +514,7 @@ const descriptionOf = (memo: ClaudeMemo): Partial<ProgramDescription> => {
       ...(facts.outputStyle === undefined ? {} : { outputStyle: facts.outputStyle }),
       ...(facts.outputStyles === undefined ? {} : { outputStyles: facts.outputStyles }),
       ...(facts.models === undefined ? {} : { models: menu }),
+      ...(facts.codeMode === undefined ? {} : { codeMode: facts.codeMode }),
     },
   }
 }
@@ -745,6 +764,7 @@ const askOf = (requestId: string, request: Record<string, unknown>): { readonly 
 const decodeInit = (memo: ClaudeMemo, frame: Record<string, unknown>, launched: ClaudeResume | undefined): Fold => {
   const sessionId = stringOf(frame.session_id)
   const cwd = stringOf(frame.cwd)
+  const codeMode = codeModeOfferOf(frame)
   const facts: ClaudeMemo["facts"] = {
     ...memo.facts,
     ...(sessionId === undefined ? {} : { sessionId }),
@@ -754,6 +774,7 @@ const decodeInit = (memo: ClaudeMemo, frame: Record<string, unknown>, launched: 
     ...(typeof frame.permissionMode === "string" ? { permissionMode: frame.permissionMode } : {}),
     ...(typeof frame.output_style === "string" ? { outputStyle: frame.output_style } : {}),
     ...(memo.facts.commands === undefined && commandsOf(frame.slash_commands) !== undefined ? { commands: commandsOf(frame.slash_commands) } : {}),
+    ...(codeMode === undefined ? {} : { codeMode }),
   }
   const next = { ...memo, facts }
   const keptHome = launched?.configDir !== undefined && launched.sessionId === sessionId ? { configDir: launched.configDir } : {}

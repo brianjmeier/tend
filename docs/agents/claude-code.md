@@ -60,6 +60,7 @@ completion never offers this control.
 | `model` | The model alias or name to launch on (`--model opus`). The line shows it from the first describe, until the program names what runs (its next turn's init). The lane's worn `model` setting re-applies over it at every revive — an accepted `set_model` retires the launch's model from the line, and the init names the next. |
 | `permissionMode` | A non-empty mode, passed as given (`default`, `acceptEdits`, `plan`, `bypassPermissions`, `dontAsk`, `auto` — the CLI's own list). Tend checks only that it is a non-empty string; the program answers for whether it supports the mode. None is supplied by default. |
 | `effort` | `low` … `max` (`--effort`), a launch fact only. The line shows it beside the model from the first describe (as the reserved `effort` setting, a text value: read, never pressed — `/effort` and ⌥↑ ⌥↓ open no picker); omitted, nothing is shown for it — the program's own default is not guessed at, and neither is the effort an earlier incarnation was launched with. |
+| `plugins` | Absolute plugin directories, each passed as `--plugin-dir`, so the session loads them whatever its home enables — the codemode mod, for one. Where they live is setup configuration. A directory Claude Code cannot load does not stop the session: the program names it among its plugin errors, and Tend shows code mode as not offered with that reason (see *Code mode* below). |
 | `bare` | `--bare`: no hooks, no `CLAUDE.md` discovery, no keychain. The program then authenticates strictly through `ANTHROPIC_API_KEY` — a subscription login is not read (verified against 2.1.273). Default `false`. |
 | `guidance` | `{ source }` adds an authored skill with matching name and description frontmatter beside the required `tend` skill. Omitted or `false` adds no authored skill. |
 
@@ -73,6 +74,7 @@ on the launch of that one process:
   skill is registered separately.
 - `--plugin-dir <skills-root>`: this run's verified program and conversation
   skills; no user plugin or configuration is changed.
+- `--plugin-dir <plugin>` for each `plugins` entry the setup names.
 - `--mcp-config` names Tend's MCP server (`tend mcp`) for this process
   only; your own servers and `.mcp.json` stay as they are.
 - The private launch path contains the MCP server executable, and the scoped
@@ -219,6 +221,29 @@ The conversation's Provider menu lists Claude Code in one of two states:
 ## Tend's MCP tools
 
 Each launch registers Tend's MCP server through Claude Code's `--mcp-config`, merged with the user's configured servers. Calls follow Claude Code's normal permission policy. Claude Code 2.1.287 negotiates protocol revision 2026-07-28 and refreshes the session-scoped catalogue after `notifications/tools/list_changed`. Tend reads the current scope-projected catalogue afresh under the session credential; schema projection and invocation checks are described in [Providers](providers.md#mcp-catalogue-scopes). The daemon checks each call again. Agents use Tend through this MCP server.
+
+## Code mode
+
+Claude Code offers code mode when the session loads the codemode mod
+(`mcp__codemode__run`): one JavaScript program calls the session's tools,
+Tend's included, and only its returned value reaches the conversation.
+
+- **Loading it.** A launch keeps the user's settings, so a mod enabled at
+  user scope (`claude plugin install`) loads in every Tend session; the
+  `plugins` option passes a directory instead. `bare` loads no plugins.
+- **Offered or not.** The init frame's tools decide: the program's
+  description carries `detail.codeMode`, `{ isOffered: true, tool }` or
+  `{ isOffered: false, reason }`, the reason naming any plugin Claude Code
+  could not load. A session without it starts and works as before.
+- **Tend's tools.** They stay ordinary MCP tools: Claude Code has no switch
+  that hides a server's tools from the model yet keeps them callable from a
+  program, and a `--disallowedTools` rule would refuse the program's calls
+  too. The guidance tells the model to put several calls in one program.
+- **Permissions.** Every call a program makes runs Claude Code's permission
+  path with its own arguments and its own PreToolUse hooks, so a gated
+  session's calls each reach Tend's gate under the session's credential. The
+  program call itself raises no PreToolUse hook (verified against 2.1.301):
+  the gate judges what a program does, call by call, not the program.
 
 ## The provider home
 
