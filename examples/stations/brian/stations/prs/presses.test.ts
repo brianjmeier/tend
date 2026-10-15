@@ -699,6 +699,15 @@ describe("Rebase and Squash from the PR's menu", () => {
 		expect(words[0]).toStartWith("Squash #3462: rebase it onto origin/main");
 		expect(words[0]).toContain(`assignmentId: "${second}"`);
 		expect(words[0]!.length).toBeLessThan(600);
+		expect(words[0]).toEndWith(`actions.prs.report({ pr: 3462, assignmentId: "${second}", kind, ...fields })`);
+	});
+
+	test("every brief ends with the literal report call, its PR and assignment filled in", async () => {
+		const tend = await standing({ prs: [mine({ ci: "failing" })] });
+		await tend.press.fix(3462);
+		await tend.tick();
+		const assignment = tend.explain(3462).lanes.fix.assigned[0]!.assignmentIds[0]!;
+		expect(started(tend)[0]!.goal).toEndWith(`actions.prs.report({ pr: 3462, assignmentId: "${assignment}", kind, ...fields })`);
 	});
 
 	test("a rebase that conflicts where GitHub's merge would not starts a fixer for the lead's Rebase and Squash too", async () => {

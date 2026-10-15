@@ -63,16 +63,22 @@ const refOf = (pr: PullRequest) => ({ kind: "pr", id: `#${pr.gh.number}`, url: p
 
 export const PROMPT_CACHE_LIFE_MS = 5 * 60_000
 
-const assignmentBrief = (brief: string, execution: Execution): string =>
-  execution.kind === "assignment" ? `${brief}\nFile this work's reports with \`assignmentId: "${execution.assignment.id}"\`. Do not use a later assignment's ID for this work.` : brief
+const assignmentFieldOf = (execution: Execution): string => (execution.kind === "assignment" ? `, assignmentId: "${execution.assignment.id}"` : "")
+export const reportCallOf = (pr: PullRequest, execution: Execution): string => `actions.prs.report({ pr: ${pr.gh.number}${assignmentFieldOf(execution)}, kind, ...fields })`
+const assignmentBrief = (pr: PullRequest, brief: string, execution: Execution): string => lines([
+  brief,
+  execution.kind === "assignment" && `File this work's reports with \`assignmentId: "${execution.assignment.id}"\`. Do not use a later assignment's ID for this work.`,
+  reportCallOf(pr, execution),
+])
 
 const rebriefOf = (pr: PullRequest, said: Said | null, assignment: Assignment): string => lines([
   othersWords(said),
   `This is new work on #${pr.gh.number} at the same head ${short(pr.gh.head)}; the brief you have stands.`,
   `File this work's reports with \`assignmentId: "${assignment.id}"\`. Do not use the earlier assignment's ID for this work.`,
+  reportCallOf(pr, { kind: "assignment", assignment }),
 ])
 
-export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
+export const startWorker = (pr: PullRequest, lane: LaneName, io: Io, brief: string, instruction: Said | null, handoff: Handoff<PullRequest, LaneName>, execution: Execution, launch: { model?: string; thinkingLevel?: string; checkout?: string } = {}): Promise<Outcome> => startLaneWorker(pr, lane, io, { brief: assignmentBrief(pr, brief, execution), instruction, stamp: pr.gh.head, branch: pr.gh.headRef, handoff, refs: [refOf(pr)], launch, compactAfterIdleMs: PROMPT_CACHE_LIFE_MS })
 
 export const AGENT = "tend"
 const NAME = "Tend"

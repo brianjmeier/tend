@@ -251,7 +251,7 @@ test("the station's report action refuses a person, and a worker no pull request
   }
 })
 
-test("the station's report action files a worker's report, and the next pass shows it on the row; a person's report is still refused", async () => {
+test("the station's report action files a worker's report naming its own PR, and the next pass shows it on the row; another PR's number and a person's report are refused", async () => {
   const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-report-")))
   try {
     const now = Date.parse(NOW)
@@ -279,7 +279,9 @@ test("the station's report action files a worker's report, and the next pass sho
     const question = { kind: "question", question: "Rename the export or keep it?", head: headOf(1), options: [], assignmentId } as never
     await station.loop!.run(tend, ctx)
     await expect(Promise.resolve(station.actions!.report!.run(tend, question, ctx))).rejects.toThrow("Only a worker files a report.")
-    expect(await station.actions!.report!.run(tend, question, { ...ctx, caller: agentCaller("sess-1") })).toEqual({ accepted: true, pr: 1 })
+    const named = (pr: number) => ({ ...(question as object), pr }) as never
+    await expect(Promise.resolve(station.actions!.report!.run(tend, named(2), { ...ctx, caller: agentCaller("sess-1") }))).rejects.toThrow("This session works on #1.")
+    expect(await station.actions!.report!.run(tend, named(1), { ...ctx, caller: agentCaller("sess-1") })).toEqual({ accepted: true, pr: 1 })
     await station.loop!.run(tend, ctx)
     expect(draws.at(-1)!.rows.find((row) => row.number === 1)).toMatchObject({ plate: "needsYou", headline: "asks you · Rename the export or keep it?" })
   } finally {

@@ -29,6 +29,7 @@ export const reportAction = <T extends ReportTend, C extends ReportCalled>({ sto
 			throw new Error(`No pull request remembers session ${caller.sessionId}, so this ${input.kind} report has nowhere to settle. Ask a person to press Fix or Review on its PR.`);
 		}
 		const { pr, lane } = subject;
+		if (input.pr !== undefined && input.pr !== pr) throw new Error(`This session works on #${pr}.`);
 		const report = await reportOnto(standing, pr, input, lane, { canGuide: standing.canGuide, askDrawn: () => askIsDrawn(tend.board.read, caller.sessionId) }).catch(async (error: unknown) => {
 			await tend.draw(drawOf(standing));
 			throw error;

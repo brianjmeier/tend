@@ -13,7 +13,7 @@ import { DEV, ME, type Pull } from "./testing/world";
 const pull = (given: Pull, instruction: string | null = null, speaker: Speaker = { by: "user" }): PullRequest => ({ gh: factsOf(given, { prs: [given] }), memory: { ...EMPTY_MEMORY, instruction: saidOf(instruction, speaker) }, parent: null, providerWallUntil: 0, flakeFiling: null });
 
 type Kind = Report["kind"];
-type Field = Exclude<keyof typeof reportInput, "kind">;
+type Field = Exclude<keyof typeof reportInput, "kind" | "pr">;
 const FILLED: Record<Field, unknown> = { assignmentId: "assignment-12", phase: "initial", head: "a".repeat(40), summary: "s", verdict: "APPROVE", findings: [], simplification: "kept the parser", land: true, why: "w", heldFor: ["first-time"], question: "q", options: [], reason: "r", isFlaky: true, check: "c" };
 const FIELDS = Object.keys(FILLED) as Field[];
 const requiredOf = (kind: Kind): Field[] => FIELDS.filter((field) => {
