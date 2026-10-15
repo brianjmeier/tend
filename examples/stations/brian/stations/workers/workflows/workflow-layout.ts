@@ -44,10 +44,10 @@ export const frameShapeId = (record: Pick<WorkflowRecord, "owner">): string => i
 export const frameSideShapeId = (record: Pick<WorkflowRecord, "owner">, side: FrameSide): string => idOf(record, "frame", side);
 export const rootShapeId = (record: Pick<WorkflowRecord, "owner">): string => idOf(record, "root");
 export const stageShapeId = (record: Pick<WorkflowRecord, "owner">, node: string): string => idOf(record, "n", node);
-export const edgeShapeId = (record: Pick<WorkflowRecord, "owner">, edge: Pick<WorkflowEdge, "from" | "to">): string => idOf(record, "e", edge.from, edge.to);
+export const edgeShapeId = (record: Pick<WorkflowRecord, "owner">, edge: Pick<WorkflowEdge, "from" | "to">): string => idOf(record, "e", `${edge.from}_${edge.to}`);
 export const chipShapeId = (record: Pick<WorkflowRecord, "owner">, node: string, session: string): string => idOf(record, "c", node, sessionHash(session));
 export const queuedShapeId = (record: Pick<WorkflowRecord, "owner">, task: string): string => idOf(record, "t", task);
-export const taskArrowShapeId = (record: Pick<WorkflowRecord, "owner">, arrow: { readonly from: string; readonly to: string }): string => idOf(record, "a", arrow.from, arrow.to);
+export const taskArrowShapeId = (record: Pick<WorkflowRecord, "owner">, arrow: { readonly from: string; readonly to: string }): string => idOf(record, "a", `${arrow.from}_${arrow.to}`);
 
 type Chip = { readonly id: string; readonly session: string | null; readonly tasks: readonly Task[]; readonly stay: Stay | null };
 

@@ -217,3 +217,21 @@ test("for any workflow, the board places every arrow's label clear of every othe
 		expect({ seed, clashes }).toEqual({ seed, clashes: [] });
 	}
 });
+
+test("hyphenated node and task ids never give two arrows one shape id", () => {
+	const stage = (id: string): WorkflowNode => ({ id, title: id, prompt: "p", stays: [] });
+	const queued = (id: string, node: string): Task => ({ id, goal: "g", node, status: { state: "queued" } });
+	const spawn = (from: string, to: string): WorkflowEdge => ({ from, to, kind: "spawn", taken: [] });
+	const record: WorkflowRecord = {
+		owner: "sess-owner",
+		board: "plan",
+		nodes: ["a", "a-b", "b-c", "c"].map(stage),
+		edges: [spawn(ROOT, "a"), spawn(ROOT, "a-b"), spawn("a-b", "c"), spawn("a", "b-c")],
+		tasks: [queued("x", "a"), queued("x-y", "a-b"), queued("y-z", "b-c"), queued("z", "c")],
+		taskArrows: [{ from: "x-y", to: "z", kind: "spawn" }, { from: "x", to: "y-z", kind: "spawn" }],
+		drawing: UNDRAWN,
+		notes: [],
+	};
+	const ids = layoutWorkflow(record, { x: 0, y: 0 }).shapes.map((shape) => shape.id);
+	expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+});
