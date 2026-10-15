@@ -1004,8 +1004,28 @@ export const createSessionHost = (options: {
     return latest
   }
 
-  const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> =>
-    (await declareLatest(sessionId, issuer)).policy
+  const grantRetention = {
+    isDeclaredHeld: (grant: { issuer: string; sessionId: string }): boolean =>
+      writer.current().stations.some((station) => station.id === grant.issuer &&
+        station.sessions.some((session) => session.id === grant.sessionId && session.alive)),
+    isReferenced: (grantId: string): boolean => options.grantJournal?.references(grantId) ?? false,
+  }
+
+  let compacting: Promise<void> | undefined
+  const compactGrantsIfDue = (): Promise<void> => {
+    const store = options.grantStore
+    if (compacting !== undefined) return compacting
+    if (store === undefined || !store.isCompactionDue()) return Promise.resolve()
+    const running = store.compact(grantRetention).finally(() => { compacting = undefined })
+    compacting = running
+    return running
+  }
+
+  const ensureAgentCapabilities = async (sessionId: string, issuer: string): Promise<SessionMailPolicy> => {
+    const { policy } = await declareLatest(sessionId, issuer)
+    await compactGrantsIfDue()
+    return policy
+  }
 
   const prepareAgentMail = async (sessionId: string, issuer: string): Promise<PreparedAgentMail> => {
     const current = requireSession(sessionId)

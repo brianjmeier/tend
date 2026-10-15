@@ -6,6 +6,8 @@ import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
 import { openGrantJournal } from "./grant-journal"
 
+const RETAINED_CALLS = 20
+
 const directories: string[] = []
 const setup = async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-grant-journal-"))
@@ -254,4 +256,45 @@ test("answers live beside the calls, so a call file stays exactly the shape an o
   expect(Object.keys(JSON.parse(await Bun.file(file!).text())).sort()).toEqual(["at", "grantId", "id", "input", "operation", "outcome", "resource", "sessionId"])
   expect((await lstat(`${path}.answers`)).mode & 0o777).toBe(0o700)
   expect((await (await openGrantJournal({ id: testIds(0), path })).list())[0]!.answer).toBe("Not while the person is away.")
+})
+
+test("the journal keeps its newest calls once it holds twice what it retains, and pages and answers stay whole", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
+  journal.indexIssuers((grantId) => ({ issuer: "workers", epoch: grantId }))
+  for (let index = 0; index < 2 * RETAINED_CALLS - 1; index += 1) {
+    const call = await journal.admit({ ...admission({ index }), grantId: `grant-${index}` })
+    await journal.finish(call.id, "succeeded", `answer ${index}`)
+  }
+  expect(await callFiles(path)).toHaveLength(2 * RETAINED_CALLS - 1)
+  const last = await journal.admit({ ...admission({ index: "last" }), grantId: "grant-last" })
+  await journal.finish(last.id, "succeeded", "the last answer")
+  expect(await callFiles(path)).toHaveLength(RETAINED_CALLS)
+  expect(journal.references("grant-0")).toBe(false)
+  expect(journal.references("grant-last")).toBe(true)
+  const reopened = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
+  reopened.indexIssuers((grantId) => ({ issuer: "workers", epoch: grantId }))
+  for (const held of [journal, reopened]) {
+    const listed = await held.list()
+    expect(listed).toHaveLength(RETAINED_CALLS)
+    expect(listed.at(-1)).toMatchObject({ id: last.id, outcome: "succeeded", answer: "the last answer" })
+    expect((await held.issuerPage("workers", undefined, 1)).calls.map((call) => call.id)).toEqual([listed[0]!.id])
+    expect((await held.sessionTail("agent", 1)).map((call) => call.id)).toEqual([last.id])
+  }
+  expect((await readdir(`${path}.answers`)).length).toBe(RETAINED_CALLS)
+})
+
+test("pruning never drops a call that is still running", async () => {
+  const path = await setup()
+  let n = 0
+  const journal = await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })
+  const running = await journal.admit(admission({ running: true }))
+  for (let index = 0; index < 2 * RETAINED_CALLS; index += 1) {
+    const call = await journal.admit(admission({ index }))
+    await journal.finish(call.id, "succeeded", null)
+  }
+  expect(await callFiles(path)).toHaveLength(2 * RETAINED_CALLS + 1)
+  await journal.finish(running.id, "succeeded", null)
+  expect((await journal.list())[0]).toMatchObject({ id: running.id, outcome: "succeeded" })
 })

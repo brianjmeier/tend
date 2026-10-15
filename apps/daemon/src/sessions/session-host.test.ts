@@ -22,6 +22,7 @@ afterRuntime(() => runtime.dispose())
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp as createTemporaryDirectory, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
+import { readdirSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -804,6 +805,22 @@ test("a declaration that changes one scope replaces only that grant and keeps th
   expect(grantWrites).toBe(2)
   expect(after.filter((grant) => before.some((kept) => kept.id === grant.id)).map((grant) => grant.resources[0]).sort()).toEqual(["@action", "@tool", session.id].sort())
   expect(after.map((grant) => grant.resources).sort()).toEqual(declared.map((scope) => scope.resources).sort())
+})
+
+test("a declaration compacts the grant records once they come due, keeping only live authority and journalled grants", async () => {
+  const { host, grantStore, grantJournal, directory } = await openWorld({ grants: true })
+  const session = await host.verbsFor("workers").spawn({ displayName: "Long-lived worker", launch: { executable: "sh" } })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), runSessionCapabilities: async (_issuer, summary) => declaredScopesOf(summary.id) }))
+  const journalled = await grantStore!.mint({ issuer: "workers", sessionId: "sess-gone", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:journalled" })
+  await grantJournal!.admit({ grantId: journalled.id, sessionId: "sess-gone", operation: "actions.workers.ask", resource: "@action", input: {}, at: "instant" })
+  await grantStore!.revoke({ issuer: "workers", id: journalled.id })
+  for (let round = 0; round < 1_000; round += 1) {
+    await grantStore!.mint({ issuer: "workers", sessionId: "sess-gone", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: `declared:spent-${round}` })
+  }
+  await host.ensureAgentCapabilities(session.id, "workers")
+  const grants = await grantStore!.list()
+  expect(grants.map((grant) => grant.sessionId).sort()).toEqual([...declaredScopesOf(session.id).map(() => session.id), "sess-gone"].sort())
+  expect(readdirSync(join(directory, "grants.json.records"))).toHaveLength(declaredScopesOf(session.id).length + 1)
 })
 
 test("a token or activation change while mail policy is evaluated fails closed", async () => {

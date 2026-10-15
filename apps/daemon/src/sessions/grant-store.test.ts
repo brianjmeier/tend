@@ -1,7 +1,7 @@
 import { testIds } from "../test-support/ids"
 import { afterEach, expect, test } from "bun:test"
 import { readdirSync } from "node:fs"
-import { lstat, readdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { lstat, readdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { OwnerFileCommitUncertainError, writeOwnerFile } from "../state/owner-file"
@@ -271,4 +271,91 @@ test("a reviewed grant keeps its review across restart and gates every call it c
   expect((await restarted.list()).map((grant) => grant.review)).toEqual(["issuer", undefined])
   await restarted.revoke({ issuer: "day", id: reviewed.id })
   expect(await restarted.resolve(use)).not.toHaveProperty("review")
+})
+
+const recordFiles = (path: string): string[] => readdirSync(`${path}.records`).filter((name) => name.endsWith(".json")).sort()
+
+test("compaction keeps live authority, referenced grants and revoked epochs, and drops spent declarations", async () => {
+  const path = await setup()
+  let next = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const declare = (sessionId: string, round: number) =>
+    store.mint({ issuer: "workers", sessionId, for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: `declared:${sessionId}-${round}` })
+  for (let round = 0; round < 20; round += 1) {
+    const live = await declare("live", round)
+    if (round < 19) await store.revoke({ issuer: "workers", id: live.id })
+  }
+  const gone = await declare("gone", 0)
+  const audited = await declare("audited", 0)
+  await store.revoke({ issuer: "workers", id: audited.id })
+  await store.mint({ issuer: "workers", sessionId: "gone", for: "user", resources: ["ticket"], operations: ["answer"], epoch: "afk" })
+  const spent = await store.mint({ issuer: "workers", sessionId: "gone", for: "user", resources: ["ticket"], operations: ["answer"], epoch: "spent" })
+  await store.revoke({ issuer: "workers", id: spent.id })
+  await store.compact({
+    isDeclaredHeld: (grant) => grant.sessionId === "live",
+    isReferenced: (grantId) => grantId === audited.id,
+  })
+  const reopened = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  for (const held of [store, reopened]) {
+    expect((await held.list()).map((grant) => [grant.sessionId, grant.epoch, grant.state])).toEqual([
+      ["live", "declared:live-19", "active"],
+      ["audited", "declared:audited-0", "revoked"],
+      ["gone", "afk", "active"],
+    ])
+    expect(held.identity(audited.id)).toEqual({ issuer: "workers", epoch: "declared:audited-0" })
+    expect(held.identity(gone.id)).toBeUndefined()
+    await expect(held.mint({ issuer: "workers", sessionId: "gone", for: "user", resources: ["ticket"], operations: ["answer"], epoch: "spent" })).rejects.toThrow("revoked")
+  }
+  expect(recordFiles(path)).toHaveLength(4)
+  const after = await reopened.mint({ issuer: "workers", sessionId: "live", for: "session", resources: ["@tool"], operations: ["sessions.await"], epoch: "declared:live-tool" })
+  await reopened.revoke({ issuer: "workers", id: after.id })
+  expect((await openSessionGrantStore({ path, id: () => `grant-${++next}` })).identity(after.id)).toEqual({ issuer: "workers", epoch: "declared:live-tool" })
+})
+
+test("a compaction that dies before its swap leaves the store as it was", async () => {
+  const path = await setup()
+  let next = 0
+  let writes = 0
+  let isFailing = false
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}`, write: async (target, text, mode) => {
+    if (isFailing && ++writes === 2) throw new Error("disk went away")
+    await writeOwnerFile(target, text, mode)
+  } })
+  for (const sessionId of ["one", "two", "three"]) {
+    await store.mint({ issuer: "workers", sessionId, for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: `declared:${sessionId}` })
+  }
+  isFailing = true
+  await expect(store.compact({ isDeclaredHeld: () => true, isReferenced: () => false })).rejects.toThrow("disk went away")
+  const reopened = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  expect((await reopened.list()).map((grant) => grant.sessionId)).toEqual(["one", "two", "three"])
+  expect(readdirSync(join(path, "..")).filter((name) => name.endsWith(".next") || name.endsWith(".old"))).toEqual([])
+})
+
+test("a compaction that dies between its two renames is finished when the store opens", async () => {
+  const path = await setup()
+  let next = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  const kept = await store.mint({ issuer: "workers", sessionId: "one", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:one" })
+  const spent = await store.mint({ issuer: "workers", sessionId: "one", for: "session", resources: ["@tool"], operations: ["sessions.await"], epoch: "declared:spent" })
+  await store.revoke({ issuer: "workers", id: spent.id })
+  await store.compact({ isDeclaredHeld: () => true, isReferenced: () => false })
+  await rename(`${path}.records`, `${path}.records.next`)
+  const reopened = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  expect((await reopened.list()).map((grant) => grant.id)).toEqual([kept.id])
+})
+
+test("compaction comes due as records outgrow twice what the last compaction kept", async () => {
+  const path = await setup()
+  let next = 0
+  const store = await openSessionGrantStore({ path, id: () => `grant-${++next}` })
+  for (let round = 0; round < 999; round += 1) {
+    const grant = await store.mint({ issuer: "workers", sessionId: "busy", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: `declared:${round}` })
+    await store.revoke({ issuer: "workers", id: grant.id })
+  }
+  expect(store.isCompactionDue()).toBe(false)
+  await store.mint({ issuer: "workers", sessionId: "busy", for: "session", resources: ["@action"], operations: ["actions.workers.ask"], epoch: "declared:last" })
+  expect(store.isCompactionDue()).toBe(true)
+  await store.compact({ isDeclaredHeld: () => true, isReferenced: () => false })
+  expect(store.isCompactionDue()).toBe(false)
+  expect(recordFiles(path)).toHaveLength(1)
 })

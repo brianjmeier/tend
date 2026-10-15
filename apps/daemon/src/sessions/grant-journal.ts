@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, readdir } from "node:fs/promises"
+import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { OwnerFileCommitUncertainError, syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
@@ -13,6 +13,7 @@ const MAX_LEGACY_ENTRIES = 2_000
 const MAX_CALL_BYTES = 32 * 1024
 const MAX_INPUT_BYTES = 16 * 1024
 const MAX_LABEL_LENGTH = 256
+const RETAINED_CALLS = 2_000
 export const MAX_REVIEW_REASON_LENGTH = 2_000
 export const MAX_ANSWER_LENGTH = 2_000
 const VERSION = 1
@@ -49,6 +50,7 @@ type JournalOptions = {
   write?: typeof writeOwnerFile
   id: () => string
   observeRead?: (kind: "visited" | "cloned") => void
+  retainedCalls?: number
 }
 type Admission = Omit<GrantCall, "id" | "outcome" | "answer">
 
@@ -174,9 +176,20 @@ const loadAnswers = async (directory: string): Promise<Map<string, string>> => {
   return answers
 }
 
+const recoverPrune = async (directory: string): Promise<void> => {
+  const next = `${directory}.next`
+  if (!await privateDirectory(directory) && await privateDirectory(next)) {
+    await rename(next, directory)
+    await syncOwnerDirectory(dirname(directory))
+  }
+  await rm(next, { recursive: true, force: true })
+  await rm(`${directory}.old`, { recursive: true, force: true })
+}
+
 export const openGrantJournal = async (options: JournalOptions) => {
   const directory = `${options.path}.calls`
   const answersDirectory = `${options.path}.answers`
+  await recoverPrune(directory)
   const legacy = await loadLegacy(options.path)
   const stored = await loadCalls(directory)
   const answers = await loadAnswers(answersDirectory)
@@ -223,7 +236,30 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positions.push(index)
     positionsBySession.set(call.sessionId, positions)
   }
-  history.forEach((call, index) => { indexStation(call, index); indexCaller(call, index) })
+  const references = new Map<string, number>()
+  const indexReference = (call: JournalEntry): void => {
+    if (isPersonCall(call)) return
+    references.set(call.grantId, (references.get(call.grantId) ?? 0) + 1)
+  }
+  history.forEach((call, index) => { indexStation(call, index); indexCaller(call, index); indexReference(call) })
+  const reindex = (): void => {
+    positionById.clear()
+    positionsByStation.clear()
+    stationCursorById.clear()
+    positionsBySession.clear()
+    references.clear()
+    if (positionsByIssuer !== undefined) {
+      positionsByIssuer = new Map()
+      cursorById = new Map()
+    }
+    history.forEach((call, index) => {
+      positionById.set(call.id, index)
+      indexStation(call, index)
+      indexCaller(call, index)
+      indexReference(call)
+      if (positionsByIssuer !== undefined) indexCall(call, index)
+    })
+  }
   const tailOf = (positions: readonly number[], limit: number): JournalEntry[] =>
     positions.slice(Math.max(0, positions.length - limit)).map((index) => JSON.parse(JSON.stringify(history[index])) as JournalEntry)
   let fenced = false
@@ -250,6 +286,38 @@ export const openGrantJournal = async (options: JournalOptions) => {
     } catch (error) { fenceIfUncertain(error); throw error }
     await save(join(answersDirectory, answerName(id)), JSON.stringify({ answer }))
   }
+  const retainedCalls = options.retainedCalls ?? RETAINED_CALLS
+  const pruneIfDue = async (): Promise<void> => {
+    const recorded = history.slice(legacy.calls.length)
+    if (recorded.length < 2 * retainedCalls) return
+    const firstUnfinished = recorded.findIndex((call) => call.outcome === "admitted")
+    const cut = firstUnfinished < 0
+      ? recorded.length - retainedCalls
+      : Math.min(recorded.length - retainedCalls, firstUnfinished)
+    if (cut < retainedCalls) return
+    const retained = recorded.slice(cut)
+    const next = `${directory}.next`
+    const retainedPaths = retained.map((call, sequence) => join(directory, callName(sequence, call.id)))
+    try {
+      await rm(next, { recursive: true, force: true })
+      await mkdir(next, { mode: 0o700 })
+      for (const [sequence, call] of retained.entries()) {
+        await write(join(next, callName(sequence, call.id)), JSON.stringify(onDisk(call)), 0o600)
+      }
+      await syncOwnerDirectory(next)
+      await rename(directory, `${directory}.old`)
+      await rename(next, directory)
+      await syncOwnerDirectory(dirname(directory))
+    } catch (error) { fenced = true; throw error }
+    const dropped = recorded.slice(0, cut)
+    history.splice(legacy.calls.length, history.length, ...retained)
+    paths.splice(legacy.calls.length, paths.length, ...retainedPaths)
+    stored.paths.splice(0, stored.paths.length, ...retainedPaths)
+    for (const call of dropped) ids.delete(call.id)
+    reindex()
+    await rm(`${directory}.old`, { recursive: true, force: true })
+    for (const call of dropped) await rm(join(answersDirectory, answerName(call.id)), { force: true })
+  }
   const commit = async (entry: JournalEntry, identity?: { issuer: string; epoch: string }): Promise<void> => {
     const text = JSON.stringify(onDisk(entry))
     if (Buffer.byteLength(text, "utf8") > MAX_CALL_BYTES) throw new Error("Invalid grant invocation.")
@@ -269,7 +337,9 @@ export const openGrantJournal = async (options: JournalOptions) => {
     positionById.set(entry.id, history.length - 1)
     indexStation(entry, history.length - 1)
     indexCaller(entry, history.length - 1)
+    indexReference(entry)
     if (positionsByIssuer !== undefined) indexCall(entry, history.length - 1, identity)
+    await pruneIfDue()
   }
   const freshId = (): string => {
     const id = options.id()
@@ -352,6 +422,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
       if (fenced) throw invalid()
       return tailOf(positionsBySession.get(sessionId) ?? [], limit) as GrantCall[]
     }),
+    references: (grantId: string): boolean => references.has(grantId),
     list: (): Promise<JournalEntry[]> => serialize(async () => {
       if (fenced) throw invalid()
       return JSON.parse(JSON.stringify(history)) as JournalEntry[]
