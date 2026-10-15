@@ -43,6 +43,19 @@ describe("tend hook claude-code", () => {
     expect(JSON.parse(out.join(""))).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } })
   })
 
+  test("a call a codemode program makes is judged like any other: its own tool and arguments, as the session, and a refusal denies it", async () => {
+    const nested = JSON.stringify({
+      session_id: "s", transcript_path: "/home/me/.claude/projects/-work-tend/s.jsonl", cwd: "/work/tend", prompt_id: "p", permission_mode: "bypassPermissions",
+      hook_event_name: "PreToolUse", tool_name: "mcp__tend__board_patch", mcp_server: "tend",
+      tool_input: { board: "notes", ops: [] }, tool_use_id: "toolu_plugin_8dda0d39005f4005801f211c16a82217",
+    })
+    const text = "PERMISSION_DENIED\nCall: mcp__tend__board_patch notes\nReason: Not this board."
+    const { io, out, asked } = world({ stdin: nested, answer: async () => Response.json({ verdict: "refused", reason: "Not this board.", text }) })
+    expect(await runTendHook(["claude-code"], io)).toBe(0)
+    expect(asked).toEqual([{ url: "http://tend.local/v1/rpc/permissions.judge", body: { door: "claude-code", tool: "mcp__tend__board_patch", input: { board: "notes", ops: [] }, cwd: "/work/tend" }, authorization: `Bearer ${TOKEN}` }])
+    expect(JSON.parse(out.join(""))).toEqual({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text } })
+  })
+
   test("anything that keeps the gate from answering blocks the call, never lets it through", async () => {
     const down = world({ answer: async () => { throw Object.assign(new Error("connect ENOENT /tmp/tend.sock"), { code: "ENOENT" }) } })
     expect(await runTendHook(["claude-code"], down.io)).toBe(2)
