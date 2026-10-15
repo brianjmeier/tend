@@ -178,10 +178,10 @@ export type UserTurnDelivery = "sending" | "accepted" | "failed"
 /** A user turn: a paper-deep block, right-aligned; the edit pencil only on
  *  hover (h3). A queued turn is an ordinary bubble with a muted caption
  *  under it — 'Steering…' / 'Queued…' — that goes when pi reads it
- *  (Brian's ruling, ledger 65 / the queued-rows ruling). A send walks its
- *  own retry ladder under the same caption slot — 'Sending…', then
- *  'Retrying…' with the reason — and a spent ladder stands as 'Not
- *  delivered' with Retry and Delete presses. */
+ *  (Brian's ruling, ledger 65 / the queued-rows ruling). A send stands as
+ *  his own turn at once with a quiet clock under it while it walks its
+ *  retry ladder, and a spent ladder stands as 'Not delivered' with Retry
+ *  and Delete presses. */
 export function UserTurn({
   children,
   queued,
@@ -220,12 +220,7 @@ export function UserTurn({
         />
       )}
       <div className="flex min-w-0 max-w-[88%] flex-col items-end">
-        <div
-          className={cx(
-            "max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch",
-            inFlight && "opacity-60",
-          )}
-        >
+        <div className="max-w-full rounded-pane bg-turn px-3 py-2 text-prose leading-[1.5] text-ink [overflow-wrap:anywhere] phone:text-touch">
           {children}
         </div>
         <TurnCaption
@@ -271,10 +266,9 @@ function TurnCaption({
       )
     case "sending":
       return (
-        <div className="mt-[3px] flex max-w-full flex-col items-end pr-1 text-meta text-faint">
-          <span role="status">{reason === undefined ? "Sending…" : "Retrying…"}</span>
-          {detail}
-        </div>
+        <span role="status" aria-label="Sending" title={reason} className="mt-[3px] flex pr-1 text-faint" data-pending-mark="">
+          <Icon name="clock" size={11} />
+        </span>
       )
     default:
       if (queued === undefined) return null
