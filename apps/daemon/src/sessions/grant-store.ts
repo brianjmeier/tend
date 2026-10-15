@@ -1,8 +1,9 @@
 import { createHash } from "node:crypto"
-import { lstat, mkdir, readdir, rename, rm } from "node:fs/promises"
+import { lstat, mkdir, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { syncOwnerDirectory, writeOwnerFile } from "../state/owner-file"
 import { readStableRegularFile } from "../state/stable-regular-file"
+import { commitDirectorySwap, finishDirectorySwap, recoverDirectorySwap, stageDirectorySwap } from "../state/directory-swap"
 import { reporterOf, type Report } from "../runtime/report"
 
 const MAX_DOCUMENT_BYTES = 256 * 1024
@@ -152,21 +153,11 @@ const loadRecords = async (directory: string): Promise<{ records: RecordEntry[];
 }
 
 export const DECLARED_EPOCH = "declared:"
-const isDeclaredEpoch = (grant: SessionGrant): boolean => grant.epoch.startsWith(DECLARED_EPOCH)
-
-const recoverCompaction = async (directory: string): Promise<void> => {
-  const next = `${directory}.next`
-  if (!await privateDirectory(directory) && await privateDirectory(next)) {
-    await rename(next, directory)
-    await syncOwnerDirectory(dirname(directory))
-  }
-  await rm(next, { recursive: true, force: true })
-  await rm(`${directory}.old`, { recursive: true, force: true })
-}
+export const isDeclaredEpoch = (epoch: string): boolean => epoch.startsWith(DECLARED_EPOCH)
 
 export const openSessionGrantStore = async (options: StoreOptions) => {
   const directory = `${options.path}.records`
-  await recoverCompaction(directory)
+  await recoverDirectorySwap(directory, privateDirectory)
   const legacy = await load(options.path)
   const stored = await loadRecords(directory)
   const grants = legacy.grants.map((grant) => ({ ...grant }))
@@ -189,7 +180,7 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
   }), false)
   const identityById = new Map(document.grants.map((grant) => [grant.id, { issuer: grant.issuer, epoch: grant.epoch }]))
   let recordCount = stored.records.length
-  let compactedSize = 0
+  let compactionDueAt = COMPACTION_FLOOR
   let fenced = false
   let tail: Promise<void> = Promise.resolve()
   const toolChangeListeners = new Set<(change: GrantChange) => void>()
@@ -254,12 +245,13 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       .map((grant) => ({ kind: "revoke", id: grant.id }))
     const recorded = document.grants.slice(legacy.grants.length)
     const isKept = (grant: SessionGrant): boolean => retention.isReferenced(grant.id) ||
-      (grant.state === "active" && (!isDeclaredEpoch(grant) || retention.isDeclaredHeld(grant)))
-    const kept = recorded.filter(isKept)
-    const dropped = recorded.filter((grant) => !isKept(grant))
+      (grant.state === "active" && (!isDeclaredEpoch(grant.epoch) || retention.isDeclaredHeld(grant)))
+    const kept: SessionGrant[] = []
+    const dropped: SessionGrant[] = []
+    for (const grant of recorded) (isKept(grant) ? kept : dropped).push(grant)
     for (const grant of dropped) identityById.delete(grant.id)
-    const tombstones = recorded
-      .filter((grant) => !isKept(grant) && grant.state === "revoked" && !isDeclaredEpoch(grant))
+    const tombstones = dropped
+      .filter((grant) => grant.state === "revoked" && !isDeclaredEpoch(grant.epoch))
       .map((grant): GrantEpoch => ({ issuer: grant.issuer, sessionId: grant.sessionId, epoch: grant.epoch }))
     const epochs = [...document.revokedEpochs.slice(legacy.revokedEpochs.length), ...tombstones]
     const entries: RecordEntry[] = [
@@ -267,38 +259,26 @@ export const openSessionGrantStore = async (options: StoreOptions) => {
       ...epochs.map((epoch): RecordEntry => ({ kind: "epoch", epoch })),
       ...legacyRevokes,
     ]
-    const next = `${directory}.next`
-    const grantPaths: string[] = []
+    const files = entries.map((entry, sequence) => ({ name: recordName(sequence, entry), text: JSON.stringify(entry) }))
     try {
-      await rm(next, { recursive: true, force: true })
-      await mkdir(next, { mode: 0o700 })
-      for (const [sequence, entry] of entries.entries()) {
-        const path = join(next, recordName(sequence, entry))
-        await (options.write ?? writeOwnerFile)(path, JSON.stringify(entry), 0o600)
-        if (entry.kind === "grant") grantPaths.push(join(directory, recordName(sequence, entry)))
-      }
-      await syncOwnerDirectory(next)
+      await stageDirectorySwap(directory, files, options.write ?? writeOwnerFile)
     } catch (error) {
       for (const grant of dropped) identityById.set(grant.id, { issuer: grant.issuer, epoch: grant.epoch })
-      await rm(next, { recursive: true, force: true }).catch(() => undefined)
       throw error
     }
     try {
-      if (await privateDirectory(directory)) await rename(directory, `${directory}.old`)
-      await rename(next, directory)
-      await syncOwnerDirectory(dirname(directory))
+      await commitDirectorySwap(directory, privateDirectory)
     } catch (error) { fence(); throw error }
     document.grants = [...legacyGrants, ...kept]
     document.revokedEpochs = [...legacy.revokedEpochs, ...epochs]
-    stored.grantPaths.splice(0, stored.grantPaths.length, ...grantPaths)
+    stored.grantPaths.splice(0, stored.grantPaths.length,
+      ...files.filter((_, sequence) => entries[sequence]!.kind === "grant").map((file) => join(directory, file.name)))
     recordCount = entries.length
-    compactedSize = entries.length
-    identityById.clear()
-    for (const grant of document.grants) identityById.set(grant.id, { issuer: grant.issuer, epoch: grant.epoch })
-    await rm(`${directory}.old`, { recursive: true, force: true })
+    compactionDueAt = Math.max(COMPACTION_FLOOR, 2 * entries.length)
+    await finishDirectorySwap(directory)
   }
   return {
-    isCompactionDue: (): boolean => recordCount >= Math.max(COMPACTION_FLOOR, 2 * compactedSize),
+    isCompactionDue: (): boolean => recordCount >= compactionDueAt,
     compact: (retention: GrantRetention): Promise<void> => serialize(async () => {
       if (fenced) throw refused()
       await compactInto(retention)

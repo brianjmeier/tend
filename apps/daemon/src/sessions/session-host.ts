@@ -30,7 +30,7 @@ import type {
   StateDocument,
 } from "../state/state-document"
 import type { StateWriter } from "../state/state-writer"
-import { DECLARED_EPOCH, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
+import { DECLARED_EPOCH, isDeclaredEpoch, type GrantUse, type SessionGrant, type SessionGrantStore } from "./grant-store"
 import { createCallGate, type CallGate } from "../permissions/call-gate"
 import { programCallOf, type ProgramCall } from "../../../../packages/tend/src/program-calls"
 
@@ -608,7 +608,7 @@ export const createSessionHost = (options: {
   })
   const stopGrantToolChanges = options.grantStore?.subscribeToolChanges((change) => {
     if (change.kind === "store") grantGenerations.clear()
-    else grantGenerations.set(change.sessionId, {})
+    else grantGenerations.delete(change.sessionId)
     publishToolChange()
   })
   if (stopGrantToolChanges !== undefined) scope.own(stopGrantToolChanges)
@@ -840,14 +840,18 @@ export const createSessionHost = (options: {
     managed: readonly Grant[],
     scopes: readonly { resources: readonly string[]; operations: readonly string[] }[],
   ) => {
-    const unclaimed = [...managed]
+    const unclaimed = new Map<string, Grant[]>()
+    for (const grant of managed) {
+      const fingerprint = exactScopeFingerprint([grant])
+      unclaimed.set(fingerprint, [...unclaimed.get(fingerprint) ?? [], grant])
+    }
+    const claimed = new Set<Grant>()
     const minting = scopes.filter((scope) => {
-      const fingerprint = exactScopeFingerprint([scope])
-      const index = unclaimed.findIndex((grant) => exactScopeFingerprint([grant]) === fingerprint)
-      if (index >= 0) unclaimed.splice(index, 1)
-      return index < 0
+      const grant = unclaimed.get(exactScopeFingerprint([scope]))?.shift()
+      if (grant !== undefined) claimed.add(grant)
+      return grant === undefined
     })
-    return { revoked: unclaimed, minting }
+    return { revoked: managed.filter((grant) => !claimed.has(grant)), minting }
   }
 
   const validScopeLabels = (labels: unknown): labels is string[] =>
@@ -869,8 +873,6 @@ export const createSessionHost = (options: {
   type EvaluatedAgentCapabilities = Readonly<{
     policy: SessionMailPolicy
     snapshot: StateDocument
-    port: HostingPort | undefined
-    generation: string | undefined
     grants: object
   }>
 
@@ -880,8 +882,8 @@ export const createSessionHost = (options: {
   }): Promise<EvaluatedAgentCapabilities> => afterStationMove(issuer, () => withGrantTransition(sessionId, async () => {
     admission?.assertOwnerLive()
     const port = hostingPort
-    const receipt = (policy: SessionMailPolicy, snapshot: StateDocument, generation?: string): EvaluatedAgentCapabilities =>
-      ({ policy, snapshot, port, generation, grants: grantGenerationOf(sessionId) })
+    const receipt = (policy: SessionMailPolicy, snapshot: StateDocument): EvaluatedAgentCapabilities =>
+      ({ policy, snapshot, grants: grantGenerationOf(sessionId) })
     if (port === undefined) return receipt("base", writer.current())
     const hasCapabilityHooks = port.sessionCapabilityGeneration !== undefined ||
       port.runSessionCapabilities !== undefined || port.runSessionMailPolicy !== undefined
@@ -932,7 +934,7 @@ export const createSessionHost = (options: {
       snapshot = writer.current()
       const managed = store === undefined ? [] : (await store.list()).filter((grant) =>
         grant.sessionId === sessionId && grant.issuer === issuer && grant.for === "session" &&
-        grant.state === "active" && grant.epoch.startsWith(DECLARED_EPOCH))
+        grant.state === "active" && isDeclaredEpoch(grant.epoch))
       assertOwnerLive()
       const isHeld = (): boolean => isRepeatOnHeldSummary ? ownSummaryNow() === summaryFingerprint : writer.current() === snapshot
       if (!isHeld()) continue
@@ -944,7 +946,7 @@ export const createSessionHost = (options: {
       const minted: string[] = []
       try {
         assertDeclarationLive()
-        if (store !== undefined && exactScopeFingerprint(managed) !== exactScopeFingerprint(scopes)) {
+        if (store !== undefined) {
           const { revoked, minting } = grantChangesFor(managed, scopes)
           for (const grant of revoked) {
             assertDeclarationLive()
@@ -960,7 +962,7 @@ export const createSessionHost = (options: {
           }
         }
         assertDeclarationLive()
-        return receipt(policy, snapshot, generation)
+        return receipt(policy, snapshot)
       } catch (error) {
         const failures: unknown[] = []
         for (const id of minted) {
@@ -974,34 +976,32 @@ export const createSessionHost = (options: {
     throw new CapabilitiesUnsettled()
   }))
 
-  const rerunsOwed = new Map<string, { again: boolean }>()
-  const declarations = new Map<string, Promise<EvaluatedAgentCapabilities>>()
+  const declarations = new Map<string, { again: boolean; latest: Promise<EvaluatedAgentCapabilities> }>()
   const declareLatest = (sessionId: string, issuer: string): Promise<EvaluatedAgentCapabilities> => {
     const key = JSON.stringify([issuer, sessionId])
     const standing = declarations.get(key)
-    const owed = rerunsOwed.get(key)
-    if (standing !== undefined && owed !== undefined) {
-      owed.again = true
-      return standing
+    if (standing !== undefined) {
+      standing.again = true
+      return standing.latest
     }
-    const rerun = { again: false }
-    rerunsOwed.set(key, rerun)
+    const latest = Promise.withResolvers<EvaluatedAgentCapabilities>()
+    const declaration = { again: false, latest: latest.promise }
+    declarations.set(key, declaration)
     const run = async (): Promise<EvaluatedAgentCapabilities> => {
       try {
-        for (;;) {
-          rerun.again = false
-          const round = evaluateAgentCapabilities(sessionId, issuer)
+        let round: Promise<EvaluatedAgentCapabilities>
+        do {
+          declaration.again = false
+          round = evaluateAgentCapabilities(sessionId, issuer)
           await Promise.allSettled([round])
-          if (!rerun.again) return await round
-        }
+        } while (declaration.again)
+        return await round
       } finally {
-        rerunsOwed.delete(key)
         declarations.delete(key)
       }
     }
-    const latest = run()
-    declarations.set(key, latest)
-    return latest
+    run().then(latest.resolve, latest.reject)
+    return latest.promise
   }
 
   const grantRetention = {
@@ -1071,9 +1071,7 @@ export const createSessionHost = (options: {
         assertIdentityLive,
         assertBaseLive: () => {
           assertIdentityLive()
-          if (!isOwnerHeld() || !isAuthorityHeld() || hostingPort !== evaluated.port ||
-            evaluated.port?.sessionCapabilityGeneration?.(issuer) !== evaluated.generation ||
-            grantGenerationOf(sessionId) !== evaluated.grants) throw stale
+          if (!isOwnerHeld() || !isAuthorityHeld() || grantGenerationOf(sessionId) !== evaluated.grants) throw stale
         },
         isSnapshotStale: error => error === stale,
         refresh: () => prepare(evaluated.policy),
@@ -1260,7 +1258,7 @@ export const createSessionHost = (options: {
       epoch: decoded.epoch as string,
       ...(decoded.review === "issuer" ? { review: "issuer" as const } : {}),
     }
-    if (mint.epoch.startsWith(DECLARED_EPOCH)) speakably(`Grant epochs starting "${DECLARED_EPOCH}" are Tend's own declarations; choose another epoch.`)
+    if (isDeclaredEpoch(mint.epoch)) speakably(`Grant epochs starting "${DECLARED_EPOCH}" are Tend's own declarations; choose another epoch.`)
     return afterStationMove(stationId, () => withGrantTransition(mint.sessionId, async () => {
       lease?.assertLive()
       const owner = requireSession(mint.sessionId)

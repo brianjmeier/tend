@@ -821,14 +821,13 @@ export const startDaemonServer = async (options: {
     if (!WATCHED_FAILURES.test(name)) return answerOf(procedure, input, execution)
     const caller = execution?.caller
     const call = caller?.kind === "agent" ? `${name} from session "${caller.sessionId}"` : name
-    const note = failureNoteOf(call)
     try {
       const answer = await answerOf(procedure, input, execution)
-      if (answer.outcome === "error") note.note(`[tend] ${call} refused:`, answer.message)
+      if (answer.outcome === "error") failureNoteOf(call).note(`[tend] ${call} refused:`, answer.message)
       else failureNotes.delete(call)
       return answer
     } catch (error) {
-      note.note(`[tend] ${call} failed:`, error)
+      failureNoteOf(call).note(`[tend] ${call} failed:`, error)
       throw error
     }
   }

@@ -1064,9 +1064,8 @@ export const createChatController = (
     const release = { isOver: () => isSettled(message), wake: () => { sleepers.delete(release); released.resolve() } }
     sleepers.add(release)
     void turn.catch(() => {}).then(release.wake)
-    const settled = released.promise
-    deliveries = settled
-    void settled.then(() => { if (deliveries === settled) deliveries = null })
+    deliveries = released.promise
+    void released.promise.then(() => { if (deliveries === released.promise) deliveries = null })
     return turn
   }
 
