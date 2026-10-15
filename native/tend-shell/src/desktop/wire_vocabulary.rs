@@ -200,6 +200,34 @@ pub(crate) fn build_identity_cases() -> Vec<(String, bool)> {
 }
 
 #[cfg(test)]
+pub(crate) fn cutover_floor_cases() -> Vec<(String, String, bool)> {
+    #[derive(serde::Deserialize)]
+    struct Case {
+        build: String,
+        floor: String,
+        below: bool,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Table {
+        cutover_floor_cases: Vec<Case>,
+    }
+
+    let table: Table = serde_json::from_str(BUILD_IDENTITY_CASES)
+        .expect("packages/protocol/src/build-identity-cases.json is not the shape both sides read");
+    assert!(
+        table.cutover_floor_cases.iter().any(|case| case.below)
+            && table.cutover_floor_cases.iter().any(|case| !case.below),
+        "packages/protocol/src/build-identity-cases.json must carry floor cases of both verdicts"
+    );
+    table
+        .cutover_floor_cases
+        .into_iter()
+        .map(|case| (case.build, case.floor, case.below))
+        .collect()
+}
+
+#[cfg(test)]
 pub(crate) fn artifact_generation_cases() -> Vec<(String, bool)> {
     #[derive(serde::Deserialize)]
     struct Case {

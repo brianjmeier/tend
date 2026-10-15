@@ -91,9 +91,18 @@ pub fn is_newer_build(than: &str, candidate: &str) -> bool {
     }
 }
 
+const LAST_DEVELOPMENT_PATCH: u64 = 96;
+
+fn is_development_build(version: &semver::Version) -> bool {
+    version.major == 0 && version.minor == 1 && version.patch <= LAST_DEVELOPMENT_PATCH && version.pre.is_empty()
+}
+
 pub fn is_below_floor(build: &str, floor: &str) -> bool {
     match (semver::Version::parse(build), semver::Version::parse(floor)) {
-        (Ok(build), Ok(floor)) => build.cmp_precedence(&floor).is_lt(),
+        (Ok(build), Ok(floor)) => match (!is_development_build(&build)).cmp(&!is_development_build(&floor)) {
+            std::cmp::Ordering::Equal => build.cmp_precedence(&floor).is_lt(),
+            lineage => lineage.is_lt(),
+        },
         _ => true,
     }
 }
@@ -1342,6 +1351,13 @@ mod tests {
         assert!(!is_newer_build("0.0.1-alpha.86", "0.0.1-alpha.85+bbbbbbbbbbbb"));
         assert!(!is_newer_build("0.0.1-alpha.86", "not a build"));
         assert!(is_newer_build("0.0.1-alpha.9", "0.0.1-alpha.10"));
+    }
+
+    #[test]
+    fn rust_agrees_with_the_shared_floor_table() {
+        for (build, floor, below) in crate::desktop::wire_vocabulary::cutover_floor_cases() {
+            assert_eq!(is_below_floor(&build, &floor), below, "{build} below {floor}");
+        }
     }
 
     #[test]

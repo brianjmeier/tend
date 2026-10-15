@@ -10,6 +10,7 @@ import {
   sameBuild,
   sameVersion,
 } from "./build-version"
+import cases from "./build-identity-cases.json"
 import { isBuildIdentity } from "./wire-vocabulary"
 
 describe("build-version", () => {
@@ -90,6 +91,13 @@ describe("build-version", () => {
     expect(isBelowFloor("0.0.1-alpha.93+abcdef012345", "0.0.1-alpha.93")).toBe(false)
     expect(isBelowFloor("0.0.1-alpha.100", "0.0.1-alpha.93")).toBe(false)
   })
+
+  test.each(cases.cutoverFloorCases.map(entry => [entry.build, entry.floor, entry.below] as const))(
+    "TypeScript agrees with the shared floor table: %s below %s is %p",
+    (build, floor, below) => {
+      expect(isBelowFloor(build, floor)).toBe(below)
+    },
+  )
 
   test("relateBuilds names the remote's side of the order", () => {
     expect(relateBuilds("0.0.1-alpha.16", "0.0.1-alpha.16")).toBe("same")

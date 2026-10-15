@@ -119,5 +119,26 @@
       "accepted": false,
       "why": "absence is represented by no field, never an empty generation"
     }
+  ],
+  "cutoverFloorWhy": [
+    "The cutover floor is compared twice: Rust's `is_below_floor`",
+    "(native/tend-shell/src/desktop/updater.rs) decides whether the shell offers or",
+    "stages an update; TypeScript's `isBelowFloor` (src/build-version.ts) decides",
+    "whether rollback and devbox selection accept a build. The 0.1.x development",
+    "builds predate the alpha line, so both count them below every alpha floor."
+  ],
+  "cutoverFloorCases": [
+    { "build": "0.0.1-alpha.107", "floor": "0.0.1-alpha.108", "below": true, "why": "the alpha before the floor" },
+    { "build": "0.0.1-alpha.107+abcdef012345", "floor": "0.0.1-alpha.108", "below": true, "why": "a digest never lifts a build" },
+    { "build": "0.0.1-alpha.108", "floor": "0.0.1-alpha.108", "below": false, "why": "the floor itself is admitted" },
+    { "build": "0.0.1-alpha.108+abcdef012345", "floor": "0.0.1-alpha.108", "below": false, "why": "the floor with its digest is admitted" },
+    { "build": "0.0.1-alpha.120", "floor": "0.0.1-alpha.108", "below": false, "why": "a later alpha" },
+    { "build": "0.1.0", "floor": "0.0.1-alpha.108", "below": true, "why": "the first development build predates the alpha line" },
+    { "build": "0.1.96", "floor": "0.0.1-alpha.108", "below": true, "why": "the last development build predates the alpha line" },
+    { "build": "0.1.96+abcdef012345", "floor": "0.0.1-alpha.108", "below": true, "why": "a digested development build predates it too" },
+    { "build": "0.1.97", "floor": "0.0.1-alpha.108", "below": false, "why": "past the development line, plain precedence" },
+    { "build": "0.1.8", "floor": "0.1.0", "below": false, "why": "development builds order among themselves" },
+    { "build": "0.1.0", "floor": "0.1.8", "below": true, "why": "development builds order among themselves" },
+    { "build": "nonsense", "floor": "0.0.1-alpha.108", "below": true, "why": "what is not a version counts as below" }
   ]
 }
