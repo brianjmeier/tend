@@ -561,6 +561,11 @@ describe("the pen", () => {
     })
   })
 
+  test("a copy is drawn by whoever duplicated it, so it does not carry the original's drawnBy", () => {
+    const drawn: BoardShape = { id: "a", kind: "rect", x: 0, y: 0, w: 100, h: 40, text: "a", drawnBy: "workers" }
+    expect(duplicateOps([drawn], new Set(["a"]), () => "copy").ops).toEqual([{ op: "add", shape: { id: "copy", kind: "rect", x: 10, y: 10, w: 100, h: 40, text: "a" } }])
+  })
+
   test("a curved arrow is hit on its painted bend, not its straight chord", () => {
     const curved: BoardShape = {
       id: "curve",

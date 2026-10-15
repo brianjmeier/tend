@@ -490,7 +490,7 @@ export const duplicateOps = (
   const ops: BoardOp[] = shapes.flatMap((shape) => {
     const copy = copies.get(shape.id)
     if (copy === undefined) return []
-    const { link: _link, group, ...bare } = shape
+    const { link: _link, drawnBy: _drawnBy, group, ...bare } = shape
     let made: BoardShape
     switch (bare.kind) {
       case "rect":
