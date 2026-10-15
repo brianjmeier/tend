@@ -59,9 +59,10 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   facts since it was woken, is no failure — the store lets its assignment go
   and the obligations table decides from the facts whether work is still
   owed; a turn the person interrupted from the chat is never one. A turn that
-  ended by itself with nothing moved is a strike: each wake stamps the
-  session with the source's fingerprint of the subject (`progress`), and an
-  end at the same fingerprint, judged on a read begun after the end was seen, counts
+  ended by itself with nothing moved is a strike: each wake, and each turn
+  the roster sees begin (one the person starts in the chat included), stamps
+  the session with the source's `progressOf(subject)` (`progress`), and an
+  end at the same progress, judged on a read begun after the end was seen, counts
   toward giving up as the worker's own `failed` reason when it filed one, else
   `its turn ended with nothing changed`. A Tend interrupt, a non-zero exit, an
   error, a stall or a worker gone from the roster is a failure too, named by

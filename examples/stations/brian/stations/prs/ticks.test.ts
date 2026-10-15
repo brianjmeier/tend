@@ -273,6 +273,23 @@ describe("a pressed Fix", () => {
 		expect(row(tend, 3938).plate).not.toBe("needsYou");
 	});
 
+	test("after a turn that moved the PR and left nothing owed, a turn he starts himself in the chat that moves nothing more is a strike", async () => {
+		const threads = [{ id: "thread-0", lastId: "comment-0", by: "alanpog", in: "CHANGES_REQUESTED" as const }];
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3938, { remembered: { selfReviewedAtHead: true }, changeRequestsAtHead: [{ id: "alan-review", by: "alanpog" }], changesRequestedBy: ["alanpog"], threads })] });
+		await tend.tick();
+		tend.github(3938, { head: PUSHED, lastCommitBy: ME, ci: "running", changeRequestsAtHead: [], changesRequestedBy: [], changesRequestedAtOlderHeadBy: ["alanpog"], threads: threads.map((thread) => ({ ...thread, lastId: `${thread.lastId}-reply`, lastBy: ME })) });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(spoken(tend)).toEqual([]);
+		tend.worker("sess-1", "running");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect(tend.store().read().memories.get(3938)?.failedCount).toBe(1);
+	});
+
 	test("a worker whose program crashes is woken again, up to three times at a head; the fourth crash leaves the PR to him, and Fix re-arms one more try", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
