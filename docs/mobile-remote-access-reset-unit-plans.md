@@ -9,8 +9,8 @@ Base for future unit branches: `origin/main` at `aaa3e665bc1f56b79298877a3dde106
 
 ## Unit 2 — `admission`
 
-Branch: `claude/mra-admission`  
-Worktree: `.claude/worktrees/mra-admission`  
+Branch: `claude/mra-admission`\
+Worktree: `.claude/worktrees/mra-admission`\
 Plan scope: S4, every sealed door: HOME, machine routes, and carried doors.
 
 ### States, owners, and refusals
@@ -58,8 +58,8 @@ Blocked decisions: none known beyond Brian approving this unit contract before b
 
 ## Unit 3 — `owner-truth`
 
-Branch: `claude/mra-owner-truth`  
-Worktree: `.claude/worktrees/mra-owner-truth`  
+Branch: `claude/mra-owner-truth`\
+Worktree: `.claude/worktrees/mra-owner-truth`\
 Plan scope: S1, S5, and the install-handover `updating` fix.
 
 ### States, owners, and refusals

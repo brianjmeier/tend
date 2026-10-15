@@ -188,4 +188,3 @@ test("maintenance refuses malformed seal and linked gateway evidence without rep
     expect(await readFile(other, "utf8")).toBe(JSON.stringify(projection))
   } finally { await rm(root, { recursive: true, force: true }) }
 })
-

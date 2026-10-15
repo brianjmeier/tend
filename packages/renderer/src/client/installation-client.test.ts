@@ -54,7 +54,7 @@ test("home and peer stations coexist, and remote actions, reads, views and conve
 
 test("without a frame the page imports only its own machine's view, and another machine's view is refused", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   expect(await client.fetchViewBundle("/v1/views/tunnels/abc")).toBe("opaque source")
   expect(home.direct).toEqual(["/v1/views/tunnels/abc"])
@@ -66,7 +66,7 @@ test("without a frame the page imports only its own machine's view, and another 
 
 test("with a frame every machine's view is fetched through the frame, the page's own machine included", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
   await client.start()
   expect(await client.isolatedViews!.fetchBundle("/v1/views/tunnels/abc")).toBe("opaque source")
   expect(await client.isolatedViews!.fetchBundle("/v1/views/workers/abc")).toBe("opaque source")
@@ -96,7 +96,7 @@ test("home loss and peer loss retain only that source's reconnect frame, while a
 
 test("an action naming a station no machine serves is refused before any client is called", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.dispatchAction("vanished", "run", {})).rejects.toThrow("has no known owner")
   expect(home.calls.every(call => call === "sessions.archived:{}")).toBe(true)
@@ -107,7 +107,7 @@ test("an action naming a station no machine serves is refused before any client 
 test("a peer HOME says is updating keeps its rows under HOME's words, and a press there gets the desktop's refusal without reaching the peer", async () => {
   const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
   const home = source(updating), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   const workers = () => client.getState().snapshot?.stations.find(station => station.id === "workers")
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
@@ -123,14 +123,14 @@ test("a peer HOME says is updating keeps its rows under HOME's words, and a pres
   home.publish({ status: "ready", settings, snapshot: { ...snapshot("tunnels"), revision: 3 } })
   expect(workers()?.frame).toBeNull()
   await client.dispatchAction("workers", "run", {})
-  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["sessions.transcript:{\"id\":\"workers-session\"}", "actions.workers.run:{}"])
+  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["sessions.transcript:{\"id\":\"workers-session\"}", "actions.workers.run:{\"invocationId\":\"inv\"}"])
   await client.stop()
 })
 
 test("when HOME goes away its updating word lapses, so a peer back ready shows its rows and takes a press", async () => {
   const updating = { ...snapshot("tunnels"), machineUpdates: [{ machineId: "brian@peer", label: "dev-brian", from: "0.0.1-alpha.85", to: "0.0.1-alpha.86", loading: null }] }
   const home = source(updating), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: null })
   await client.start()
   const workers = () => client.getState().snapshot?.stations.find(station => station.id === "workers")
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
@@ -138,7 +138,7 @@ test("when HOME goes away its updating word lapses, so a peer back ready shows i
   peer.publish({ status: "ready", settings, snapshot: { ...snapshot("workers"), revision: 2 } })
   expect(workers()?.frame).toBeNull()
   await client.dispatchAction("workers", "run", {})
-  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.workers.run:{}"])
+  expect(peer.calls.filter(call => call !== "sessions.archived:{}")).toEqual(["actions.workers.run:{\"invocationId\":\"inv\"}"])
   home.publish({ status: "ready", settings, snapshot: updating })
   expect(workers()?.frame).toEqual({ kind: "provisioning", detail: "dev-brian · updating to alpha.86" })
   await client.stop()
@@ -293,12 +293,12 @@ test("retiring a source aborts its pending heartbeat catalog callback before it 
 test("home plus two peers survive a cold reopen with home off and no peer falls back to home", async () => {
   const home = source(snapshot("tunnels")), p = source(snapshot("p-station")), q = source(snapshot("q-station"))
   home.publish({ status: "unavailable", settings, snapshot: snapshot("tunnels"), issue: { code: "daemon-unavailable", message: "Mac is off" } })
-  const client = createInstallationTendClient({ machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer-p", client: p.client }, { machineId: "peer-q", client: q.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer-p", client: p.client }, { machineId: "peer-q", client: q.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
   await client.start()
   expect(client.getState().status).toBe("ready")
   expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["tunnels", "p-station", "q-station"])
   await client.dispatchAction("p-station", "run", { opaque: true })
-  expect(p.calls.filter(call => call !== "sessions.archived:{}")).toEqual(['actions.p-station.run:{"opaque":true}'])
+  expect(p.calls.filter(call => call !== "sessions.archived:{}")).toEqual(['actions.p-station.run:{"opaque":true,"invocationId":"inv"}'])
   expect(q.calls.filter(call => call !== "sessions.archived:{}")).toEqual([])
   expect(home.calls.every(call => call === "sessions.archived:{}")).toBe(true)
   await client.isolatedViews!.fetchBundle("/v1/views/q-station/abc")
