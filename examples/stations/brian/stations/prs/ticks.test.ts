@@ -230,6 +230,21 @@ describe("a pressed Fix", () => {
 		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
 	});
 
+	test("a turn he started himself with words in the chat that ends with nothing moved is a strike too, measured from where the last turn left the facts", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true }, threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-1" }] })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		tend.github(3260, { threads: [{ by: "reviewer-alpha", id: "thread-1", lastId: "comment-2", lastBy: ME }] });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(0);
+		tend.worker("sess-1", "running");
+		await tend.tick();
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		expect(tend.store().read().memories.get(3260)?.failedCount).toBe(1);
+	});
+
 	test("his own stop from the chat is no failure: the worker he interrupted is never counted for it, however often", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
