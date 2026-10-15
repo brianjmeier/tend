@@ -124,7 +124,7 @@ export type SessionVerbs = {
   grantCalls?(input?: GrantCallsInput): Promise<GrantCallsAnswer>
   permissionChecks?(input?: PermissionChecksInput): Promise<PermissionChecksAnswer>
   allowOnce?(input: PermissionAllowOnceInput): Promise<PermissionCheck>
-  prompt(input: ConversationPromptInput): Promise<ConversationPromptAnswer>
+  prompt(input: ConversationPromptInput, running: StationMailRun): Promise<ConversationPromptAnswer>
   draft(input: ConversationDraftInput): Promise<void>
   fork(input: ConversationForkInput): Promise<ConversationForkAnswer>
   restart(id: string): Promise<void>
@@ -562,7 +562,7 @@ export const makeTendHandle = (options: {
       },
       prompt: async (input) => {
         assertLive()
-        return sessionVerbs.prompt(input)
+        return sessionVerbs.prompt(input, options.running)
       },
       draft: async (input) => {
         assertLive()

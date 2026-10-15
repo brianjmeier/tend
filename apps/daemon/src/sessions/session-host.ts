@@ -12,7 +12,7 @@ import { decodeAgentModel, decodeAgentOverride } from "../../../../packages/prot
 import { NO_AGENT_OVERRIDE, offeredProgramsOf, resolveStationChoice, stationAgentsOf, type StationAgents } from "../conversations/agent-policy"
 import { hasExactKeys, isRecord } from "../../../../packages/protocol/src/wire-vocabulary"
 import { createProgramAdapterPathPolicy } from "../agents/source"
-import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail } from "./session-mail"
+import { createSessionMail, PreCommitSnapshotStaleError, type SessionMail, type StationMailRun } from "./session-mail"
 import { requireExpectedRevision, requireRevisionShape } from "./input-revision"
 import { createStationRequests, type StationRequests } from "../stations/station-requests"
 import { createMailDelivery, type HandedMail, type MailDelivery } from "./mail-delivery"
@@ -163,11 +163,11 @@ const requireReviveThen = (options: SessionReviveOptions | undefined): void => {
   }
 }
 
-/** Who speaks a prompt: the person's own words come from their composer,
- *  or from a station relaying what they typed (its recall); a prompt a
- *  station wrote, which nobody typed, is the station's. */
-const promptVoiceOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptVoice =>
-  withinStationId === undefined || input.recall !== null ? PERSON : spokenByStation(withinStationId)
+/** Who speaks a station's prompt: the person, only when the person's own
+ *  action relays what they typed (its recall); anything else a station
+ *  prompts, an agent's action and its own closures included, is the station's. */
+const stationPromptVoiceOf = (input: ConversationPromptInput, stationId: string, running: StationMailRun): PromptVoice =>
+  input.recall !== null && running.kind === "action" && running.caller.kind === "user" ? PERSON : spokenByStation(stationId)
 
 const promptAdmissionOf = (input: ConversationPromptInput, withinStationId: string | undefined): PromptAdmission => {
   const { requestId, expectedInputRevision } = input
@@ -1574,6 +1574,7 @@ export const createSessionHost = (options: {
   const conversationPrompt = async (
     input: ConversationPromptInput,
     wakesWith: ReviveThen,
+    voice: PromptVoice,
     withinStationId?: string,
   ): Promise<ConversationPromptAnswer> => {
     const clause = "a station prompts only its own sessions"
@@ -1594,7 +1595,7 @@ export const createSessionHost = (options: {
           : { attachments: input.attachments }),
         delivery: input.delivery,
         recall: input.recall,
-      }, promptVoiceOf(input, withinStationId))
+      }, voice)
     } catch (error) {
       if (admission.request !== undefined) await forgetPromptRequest(input.id, admission.request.key)
       throw error
@@ -3528,7 +3529,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       draw: (id, card) =>
         drawCard(id, card, "station", stationId, lease),
       reveal: (id, what) => revealSession(id, what, stationId, lease),
-      prompt: (input) => conversationPrompt(input, "continue", stationId),
+      prompt: (input, running) => conversationPrompt(input, "continue", stationPromptVoiceOf(input, stationId, running), stationId),
       draft: (input) => conversationDraft(input, stationId),
       fork: (input) => conversationFork(input, stationId),
       restart: (id) => conversationRestart(id, stationId, lease),
@@ -3559,7 +3560,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       desk: (id, desk) => rememberDesk(id, desk),
       draw: (id, card) => drawCard(id, card, "station"),
       reveal: (id, what) => revealSession(id, what),
-      prompt: (input) => conversationPrompt(input, "words"),
+      prompt: (input) => conversationPrompt(input, "words", PERSON),
       draft: (input) => conversationDraft(input),
       fork: (input) => conversationFork(input),
       restart: (id) => conversationRestart(id),

@@ -10,6 +10,7 @@ import type { ConversationPromptInput, ReviveThen } from "../../../../packages/t
 import { createSessionHost, type ConversationCustody } from "./session-host"
 import type { PromptVoice } from "../conversations/conversation-host"
 import { testClock } from "../../../../packages/protocol/src/test-clock"
+import { STATION_CLOSURE, type StationMailRun } from "./session-mail"
 
 const cleanup: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -161,7 +162,7 @@ test("the person's prompt to a conversation the daemon released wakes it for his
 
 test("a station's prompt to a conversation the daemon released wakes it to continue, then queues the station's words", async () => {
   const { host, delivered, revived } = await world("released")
-  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null })
+  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null }, STATION_CLOSURE)
   expect(revived).toEqual([{ id: ID, then: "continue" }])
   expect(delivered).toEqual([{ id: ID, message: "CI went red." }])
 })
@@ -175,7 +176,7 @@ test("the person's prompt to a conversation he rested wakes it for his words and
 
 test("a station's prompt to a conversation the person rested does not wake it: his rest stands against a station", async () => {
   const { host, revived } = await world("rested")
-  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null }).catch(() => undefined)
+  await host.verbsFor("workers").prompt({ id: ID, message: "CI went red.", delivery: "queue", recall: null }, STATION_CLOSURE).catch(() => undefined)
   expect(revived).toEqual([])
 })
 
@@ -211,10 +212,15 @@ test("compacting an awake conversation neither wakes it nor speaks", async () =>
   expect(steps).toEqual(["configure compact"])
 })
 
-test("who speaks a prompt: the person's composer and a station relaying what they typed are the person; a station's own words are the station's", async () => {
+test("who speaks a prompt: the person's composer, and the person's own action relaying what they typed, are the person; a station's closure or an agent's action relaying a recall, and a station's own words, are the station's", async () => {
   const { host } = await world()
+  const station: PromptVoice = { kind: "spoken", by: { kind: "station", stationId: "workers" } }
+  const byPerson: StationMailRun = { kind: "action", action: "replyToWorker", caller: { kind: "user" }, tags: [] }
+  const byAgent: StationMailRun = { kind: "action", action: "replyToWorker", caller: { kind: "agent", sessionId: "sess-lead", callsign: "called-lead" }, tags: [] }
   await host.userVerbs().prompt({ id: ID, message: "Ship it.", recall: "Ship it.", delivery: "queue" })
-  await host.verbsFor("workers").prompt({ id: ID, message: "(via Lead Worker) Ship it.", recall: "(via Lead Worker) Ship it.", delivery: "queue" })
-  await host.verbsFor("workers").prompt({ id: ID, message: "Push it.", recall: null, delivery: "queue" })
-  expect(voices).toEqual([{ kind: "person" }, { kind: "person" }, { kind: "spoken", by: { kind: "station", stationId: "workers" } }])
+  await host.verbsFor("workers").prompt({ id: ID, message: "Ship it.", recall: "Ship it.", delivery: "queue" }, byPerson)
+  await host.verbsFor("workers").prompt({ id: ID, message: "(via Lead Worker) Ship it.", recall: "(via Lead Worker) Ship it.", delivery: "queue" }, STATION_CLOSURE)
+  await host.verbsFor("workers").prompt({ id: ID, message: "Ship it now.", recall: "Ship it now.", delivery: "queue" }, byAgent)
+  await host.verbsFor("workers").prompt({ id: ID, message: "Push it.", recall: null, delivery: "queue" }, byPerson)
+  expect(voices).toEqual([{ kind: "person" }, { kind: "person" }, station, station, station])
 })
