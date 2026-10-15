@@ -117,6 +117,8 @@ fn same_directory(a: &std::fs::Metadata, b: &std::fs::Metadata) -> bool {
     #[cfg(unix)] { use std::os::unix::fs::MetadataExt; a.dev() == b.dev() && a.ino() == b.ino() }
     #[cfg(not(unix))] { a.is_dir() == b.is_dir() && a.is_file() == b.is_file() && a.created().ok() == b.created().ok() }
 }
+const ORIGIN_INDEX_MAX_BYTES: u64 = 131_072;
+
 fn private_metadata(metadata: &std::fs::Metadata, parent: &std::fs::Metadata, directory: bool) -> bool {
     if metadata.file_type().is_symlink() || (directory && !metadata.is_dir()) || (!directory && !metadata.is_file()) { return false; }
     #[cfg(unix)] { use std::os::unix::fs::MetadataExt; metadata.uid() == parent.uid() && metadata.mode() & 0o777 == if directory { 0o700 } else { 0o600 } && (directory || metadata.nlink() == 1) }
@@ -178,12 +180,12 @@ impl OriginIndex {
             Err(_) => return Err(OriginReadError::Unreadable),
         };
         let value = if let Some(metadata) = &before {
-            if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(OriginReadError::Refused); }
+            if !private_metadata(metadata, &directory, false) || metadata.len() > ORIGIN_INDEX_MAX_BYTES { return Err(OriginReadError::Refused); }
             let mut file = std::fs::File::open(&path).map_err(|_| OriginReadError::Unreadable)?;
             if !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let mut bytes = Vec::new();
-            (&mut file).take(131073).read_to_end(&mut bytes).map_err(|_| OriginReadError::Unreadable)?;
-            if bytes.len() > 131072 { return Err(OriginReadError::Refused); }
+            (&mut file).take(ORIGIN_INDEX_MAX_BYTES + 1).read_to_end(&mut bytes).map_err(|_| OriginReadError::Unreadable)?;
+            if bytes.len() as u64 > ORIGIN_INDEX_MAX_BYTES { return Err(OriginReadError::Refused); }
             if !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| OriginReadError::Refused)?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
@@ -200,7 +202,7 @@ impl OriginIndex {
 
     fn save(&self) -> Result<(), String> {
         let bytes = serde_json::to_vec(&self.value).map_err(|_| origin_error())?;
-        if bytes.len() > 131072 || self.value.origins.len() > 256 { return Err(origin_error()); }
+        if bytes.len() as u64 > ORIGIN_INDEX_MAX_BYTES || self.value.origins.len() > 256 { return Err(origin_error()); }
         let parent = self.path.parent().ok_or_else(origin_error)?;
         if !same_directory(&self.directory, &std::fs::symlink_metadata(parent).map_err(|_| origin_error())?) { return Err(origin_error()); }
         origin_directory_clean(parent, None)?;
@@ -835,7 +837,7 @@ mod tests {
             if spoil == "shared" {
                 std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o644)).unwrap();
             } else {
-                std::fs::write(&saved, vec![b' '; 131_073]).unwrap();
+                std::fs::write(&saved, vec![b' '; ORIGIN_INDEX_MAX_BYTES as usize + 1]).unwrap();
             }
 
             assert!(origins_or_unpaired(&root).unwrap().is_none(), "{spoil}");

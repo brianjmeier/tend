@@ -502,7 +502,6 @@ export const createSnapshotMerger = (options: {
         candidate !== undefined &&
         pin.stationId === candidate.stationId &&
         pin.machineId === candidate.machineId &&
-        pin.isThisMachine === candidate.isThisMachine &&
         pin.pinned === candidate.pinned &&
         pin.declared === candidate.declared
       )

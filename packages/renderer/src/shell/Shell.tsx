@@ -154,7 +154,7 @@ import { SessionPane } from "./SessionPane"
 import { RenameSessionDialog } from "./RenameSessionDialog"
 import { getUpdatesPort } from "../platform/updates"
 import { UpdateSlot, type DaemonStanding } from "./UpdateSettings"
-import { SettingsPage, isSettingsSection, machineRows, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
+import { SettingsPage, isSettingsSection, machineNames, settingsSectionLabel, type SettingsSection } from "./SettingsPage"
 import { Sidebar, SIDEBAR_MAX, SIDEBAR_MIN, SIDEBAR_WIDTH } from "./Sidebar"
 import { stationOf } from "./station-of"
 import { dismissNotice, INFO_NOTICE_MS, readNoticeMemory, settleNotices, writeNoticeMemory, type NoticeState } from "./station-notices"
@@ -981,7 +981,7 @@ export function Shell({
     openPage: () => openTab(pageTab(station.id)),
     closeTab: () => closeTab(pageTab(station.id)),
   })
-  const machineNames = [...new Set(machineRows(snapshot?.machinePins ?? [], stations).map((machine) => machine.machine))]
+  const machineChoices = machineNames(snapshot?.machinePins ?? [])
   const offersFor = (failing: TendBoardStation) =>
     failureOffersFor(failing, stations, ({ offerer, action }) => {
       void client
@@ -999,7 +999,7 @@ export function Shell({
       schema: station.settings.schema,
       values: station.settings.values,
       file: station.settings.file,
-      machines: machineNames,
+      machines: machineChoices,
       ...(station.needsSetup === undefined ? {} : { needsSetup: station.needsSetup }),
       configure: (values) => client.configureStation(station.name, values).then(() => refreshStations()),
     }

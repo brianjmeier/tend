@@ -230,9 +230,7 @@ export const openSealedDoor = (options: {
         finish(1011, "the carrier stopped accepting frames")
         return
       }
-      admission = options.timers.setTimeout(() => {
-        if (!isAdmitted) finish(SEAL_SILENT_CODE, "the pipe opened no device session in time")
-      }, SEAL_ADMISSION_DEADLINE_MS)
+      admission = options.timers.setTimeout(() => finish(SEAL_SILENT_CODE, "the pipe opened no device session in time"), SEAL_ADMISSION_DEADLINE_MS)
       return
     }
     const read = await readSealed(seal, bytes)

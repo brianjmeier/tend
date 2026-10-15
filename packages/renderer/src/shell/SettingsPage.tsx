@@ -126,6 +126,9 @@ export const machineRows = (
   return [...machines.entries()].map(([machineId, row]) => ({ machineId, ...row }))
 }
 
+export const machineNames = (pins: readonly TendBoardMachinePin[]): readonly string[] =>
+  [...new Set(pins.map((pin) => pin.pinned))]
+
 export const NOT_ON_BOARD: ReturnType<typeof boardStanding> = { dot: "gone", word: "not on the board" }
 
 export const stationStanding = (
@@ -444,7 +447,7 @@ export function SettingsPage({
     })
   }
   const machines = machineRows(pins, boardStations)
-  const machineNames = [...new Set(machines.map((machine) => machine.machine))]
+  const names = machineNames(pins)
   const pinsById = new Map(pins.map((pin) => [pin.stationId, pin]))
   const natives = stations.filter((station) => station.origin === "native")
   const isShipped = (boardStation: TendBoardStation): boolean => stationOf(natives, boardStation.id) !== undefined
@@ -587,7 +590,7 @@ export function SettingsPage({
                             schema={station.settings.schema}
                             values={station.settings.values}
                             file={station.settings.file}
-                            machines={machineNames}
+                            machines={names}
                             saving={stationsBusy.has(station.name)}
                             {...(refusal === undefined ? {} : { refusal: stationRefusal(refusal) })}
                             onSave={(values) => saveConfigure(station, values)}
@@ -674,7 +677,7 @@ export function SettingsPage({
                             schema={stationSettings.schema}
                             values={stationSettings.values}
                             file={stationSettings.file}
-                            machines={machineNames}
+                            machines={names}
                             saving={stationsBusy.has(station.name)}
                             {...(stationFailure === undefined ? {} : { refusal: stationRefusal(stationFailure) })}
                             onSave={(values) => saveConfigure(station, values)}

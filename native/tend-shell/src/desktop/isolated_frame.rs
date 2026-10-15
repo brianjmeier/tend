@@ -18,9 +18,13 @@ impl IsolatedFrameFiles {
             if files.contains(&path) {
                 continue;
             }
+            if ![".html", ".css", ".js"].iter().any(|kind| path.ends_with(kind)) {
+                files.insert(path);
+                continue;
+            }
             let Some(bytes) = read(&path) else { continue };
             let text = String::from_utf8_lossy(&bytes);
-            waiting.extend(references_of(&path, &text).into_iter().filter(|next| !files.contains(next)));
+            waiting.extend(references_of(&path, &text));
             files.insert(path);
         }
         Self(files)

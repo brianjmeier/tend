@@ -995,6 +995,7 @@ export const createPhoneGateway = async (options: {
         : errorResponse("This session has ended.", { status: 401, code: SESSION_EXPIRED_CODE })
     }
     authorized(device.id, () => stillPaired() !== undefined)
+    admit()
     if (sessionId !== undefined) sessions.heartbeat(sessionId)
     await touch(device.id, doorOf(request)).catch(() => {})
     if (request.method === "POST" && pathname === "/v1/session/heartbeat") {
@@ -1106,7 +1107,7 @@ export const createPhoneGateway = async (options: {
     request.signal.addEventListener("abort", onAbort, { once: true })
     owner.runFork(Effect.promise(async () => {
       try {
-        const response = await routeAnswer(request, via, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson; admit() }, admit)
+        const response = await routeAnswer(request, via, abort.signal, readInput, (deviceId, paired, boundJson) => { authorization.deviceId = deviceId; authorization.paired = paired; authorization.boundJson = boundJson }, admit)
         reader = response.body?.getReader()
         await cancelInput()
         if (retired) {
