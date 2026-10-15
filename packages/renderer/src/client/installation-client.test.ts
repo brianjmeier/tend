@@ -33,7 +33,7 @@ const source = (initial: TendBoardSnapshot) => {
 
 test("home and peer stations coexist, and remote actions, reads, views and conversations address only their owner", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "brian@peer", client: peer.client }], isolatedViews: { frameUrl: "/isolated-view.html", postFrame: () => {} } })
   await client.start()
   expect(client.getState().snapshot?.stations.map(station => station.id)).toEqual(["workers", "tunnels"])
   await client.dispatchAction("workers", "run", { opaque: true })
@@ -52,7 +52,7 @@ test("home and peer stations coexist, and remote actions, reads, views and conve
 
 test("home loss and peer loss retain only that source's reconnect frame, while another owner stays usable", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers")), other = source(snapshot("other"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }, { machineId: "other", client: other.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }, { machineId: "other", client: other.client }], isolatedViews: null })
   await client.start()
   home.publish({ status: "unavailable", settings, snapshot: snapshot("tunnels"), issue: { code: "daemon-unavailable", message: "Mac is off" } })
   expect(client.getState().status).toBe("ready")
@@ -71,7 +71,7 @@ test("archive reads merge source claims and restore addresses the peer owner whi
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   const archived = { id: "old", callsign: "called-old", stationId: "workers", displayName: "Old worker" }
   peer.answer("sessions.archived", { sessions: [archived] })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   home.publish({ status: "unavailable", settings, issue: { code: "daemon-unavailable", message: "Mac is off" } })
   expect(await client.sessions.archived()).toEqual([archived])
@@ -89,7 +89,7 @@ test("archive reads merge source claims and restore addresses the peer owner whi
 test.each(["local", "peer"])("the first session write refuses a live peer id claimed by an unseen %s archive", async archiveMachine => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   ;(archiveMachine === "local" ? home : peer).answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
   await expect(client.chat.prompt("workers-session", { message: "work", delivery: "queue", recall: null })).rejects.toThrow("More than one machine")
@@ -101,7 +101,7 @@ test.each(["local", "peer"])("the first session write refuses a live peer id cla
 test("a known offline archive claim keeps writes refused until exact refresh clears it or the catalog retires its source", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
   home.answer("sessions.archived", { sessions: [{ id: "workers-session", callsign: "called-workers-session", stationId: "retired", displayName: "Archived duplicate" }] })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("workers-session")).rejects.toThrow("More than one machine")
   home.publish({ status: "unavailable", settings, issue: { code: "daemon-unavailable", message: "Mac is off" } })
@@ -124,7 +124,7 @@ test("a known offline archive claim keeps writes refused until exact refresh cle
 
 test("an older complete archive reply cannot clear a newer observed owner claim", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await client.sessions.archived()
   const stale = Promise.withResolvers<unknown>()
@@ -146,7 +146,7 @@ test("an older complete archive reply cannot clear a newer observed owner claim"
 
 test("only a pinned home refusal unpairs the installation and joins every other source", async () => {
   const home = source(snapshot("tunnels")), peer = source(snapshot("workers"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   peer.publish({ status: "unavailable", settings, issue: { code: "device-unpaired", message: "peer grant missing" } })
   expect(client.getState().status).toBe("ready")
@@ -161,7 +161,7 @@ test("only a pinned home refusal unpairs the installation and joins every other 
 
 test("duplicate station or session ownership refuses writes and a removed peer never falls back to home", async () => {
   const home = source(snapshot("tunnels", "duplicate-session")), peer = source(snapshot("workers", "duplicate-session"))
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }, { machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   await expect(client.sessions.archive("duplicate-session")).rejects.toThrow("More than one machine")
   home.publish({ status: "ready", settings, snapshot: { ...snapshot("workers", "local-session"), revision: 2 } })
@@ -176,7 +176,7 @@ test("duplicate station or session ownership refuses writes and a removed peer n
 
 test("a restarted owner may publish a lower source revision, and stop suppresses stale callbacks", async () => {
   const peer = source({ ...snapshot("workers"), revision: 100 })
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "peer", client: peer.client }], isolatedViews: null })
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "peer", client: peer.client }], isolatedViews: null })
   await client.start()
   const revision = client.getState().snapshot!.revision
   peer.restart()
@@ -194,7 +194,7 @@ test("retiring a source aborts its pending heartbeat catalog callback before it 
   let entered!: () => void
   const arrived = new Promise<void>(resolve => { entered = resolve })
   let callbackSignal: AbortSignal | undefined
-  const client = createInstallationTendClient({ rideOut: immediate, machines: async () => [{ machineId: "local", client: home.client }], isolatedViews: null,
+  const client = createInstallationTendClient({ rideOut: immediate, mintCommentId: () => "bc-test", machines: async () => [{ machineId: "local", client: home.client }], isolatedViews: null,
     onHeartbeat: async (_id, installation, signal) => {
       callbackSignal = signal
       entered()

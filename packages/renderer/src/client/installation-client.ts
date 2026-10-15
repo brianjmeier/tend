@@ -37,6 +37,7 @@ type Source = InstallationMachineClient & {
 export const createInstallationTendClient = (options: {
   readonly machines: () => Promise<readonly InstallationMachineClient[]>
   readonly rideOut: RideOut
+  readonly mintCommentId: () => string
   readonly isolatedViews: Omit<NonNullable<TendClientPort["isolatedViews"]>, "fetchBundle"> | null
   readonly onReady?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
   readonly onHeartbeat?: (machineId: string, client: InstallationTendClient, signal: AbortSignal) => Promise<void>
@@ -260,6 +261,7 @@ export const createInstallationTendClient = (options: {
   const attachmentOwners = new Map<string, Source>()
   const client: InstallationTendClient = {
     ...ports,
+    boardComments: { ...ports.boardComments, mintCommentId: options.mintCommentId },
     getState: () => state,
     subscribe: listener => { listeners.add(listener); return () => listeners.delete(listener) },
     start: () => starting ??= track((async () => {

@@ -409,6 +409,10 @@ export interface TendBoardCommentsPort {
   readonly delete: (input: BoardCommentDeleteInput) => Promise<void>
 }
 
+export interface TendBoardCommentsClient extends TendBoardCommentsPort {
+  readonly mintCommentId: () => string
+}
+
 export interface TendReloadReceipt {
   readonly fingerprint: string
   readonly revision: number
@@ -618,7 +622,7 @@ export interface TendClientPort {
   ) => Promise<void>
   readonly patchBoard: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive: TendBoardArchivePort
-  readonly boardComments: TendBoardCommentsPort
+  readonly boardComments: TendBoardCommentsClient
   readonly presence: TendBoardPresencePort
   readonly releaseStation: (stationId: string) => Promise<void>
   readonly listStations: () => Promise<TendStationCatalog>
@@ -685,7 +689,7 @@ export interface FakeTendClientOptions {
   readonly configureStationDefaults?: TendClientPort["configureStationDefaults"]
   readonly patchBoard?: (input: BoardPatchRequest) => Promise<void>
   readonly boardArchive?: TendBoardArchivePort
-  readonly boardComments?: TendBoardCommentsPort
+  readonly boardComments?: TendBoardCommentsClient
   readonly presence?: TendBoardPresencePort
   readonly sessions?: TendSessionVerbsPort
   readonly attachment?: TendAttachmentPort
@@ -744,7 +748,8 @@ const boardArchiveUnavailable: TendBoardArchivePort = {
   delete: noDaemon,
 }
 
-const boardCommentsUnavailable: TendBoardCommentsPort = {
+const boardCommentsUnavailable: TendBoardCommentsClient = {
+  mintCommentId: () => { throw new Error("There is no daemon behind this board.") },
   draft: noDaemon,
   send: noDaemon,
   reply: noDaemon,

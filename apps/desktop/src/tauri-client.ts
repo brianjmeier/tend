@@ -1024,7 +1024,7 @@ export const createTauriTendClient = (
     agents: ports.agents,
     patchBoard: ports.patchBoard,
     boardArchive: ports.boardArchive,
-    boardComments: ports.boardComments,
+    boardComments: { ...ports.boardComments, mintCommentId: () => `bc-${options.mintInvocationId()}` },
     presence: ports.presence,
     sessions: ports.sessions,
     machineFiles: ports.machineFiles,

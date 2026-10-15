@@ -3462,7 +3462,7 @@ export function BoardCanvas({
   const addDraft = (target: BoardCommentTarget, body: string, boardId = activeId ?? "") => {
     if (activeId === undefined) return
     const onBoard = boardFrom(boards, boardId)
-    outbox.add(commentHolder(boardId), { ...commentAddress(boardId), target, body }, onBoard?.comments ?? [], onBoard?.revision ?? 0)
+    outbox.add(commentHolder(boardId), { ...commentAddress(boardId), target, body }, onBoard?.revision ?? 0)
     setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))
   }
   const rewriteDraft = (id: string, body: string, boardId = activeId ?? "") => {

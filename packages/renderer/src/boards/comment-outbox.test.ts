@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import type { BoardComment } from "../../../boards/src/board-comments"
-import type { TendBoardCommentsPort } from "../../../protocol/src/client"
+import type { TendBoardCommentsClient } from "../../../protocol/src/client"
 import { wireVerbs, type ProcedureCall } from "../client/shared-verbs"
 import { createRideOut } from "../../../protocol/src/ride-out"
 import { TransientFailure } from "../../../protocol/src/connection-state"
@@ -17,14 +17,16 @@ const landed = (id: string, body: string, extra: Partial<BoardComment> = {}): Bo
 
 type Call = { readonly name: string; readonly input: object; readonly answer: ReturnType<typeof Promise.withResolvers<unknown>> }
 
-const heldPort = () => {
+const heldPort = (mintPrefix = "bc") => {
   const calls: Call[] = []
+  let minted = 0
   const held = <T,>(name: string, input: object): Promise<T> => {
     const answer = Promise.withResolvers<unknown>()
     calls.push({ name, input, answer })
     return answer.promise as Promise<T>
   }
-  const port: TendBoardCommentsPort = {
+  const port: TendBoardCommentsClient = {
+    mintCommentId: () => `${mintPrefix}-${++minted}`,
     draft: (input) => held("draft", input),
     send: (input) => held("send", input),
     reply: (input) => held("reply", input),
@@ -34,7 +36,7 @@ const heldPort = () => {
   return { port, calls }
 }
 
-const outboxOver = (port: TendBoardCommentsPort) => {
+const outboxOver = (port: TendBoardCommentsClient) => {
   let keys = 0
   const reports: unknown[] = []
   const outbox = createCommentOutbox({ port, mintKey: () => `pending-${++keys}`, now: () => "2026-10-15T15:35:00.000Z", report: (error) => { reports.push(error) } })
@@ -43,20 +45,20 @@ const outboxOver = (port: TendBoardCommentsPort) => {
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
-test("a new comment shows the instant it is added, marked as going, before the daemon answers", () => {
+test("a new comment shows the instant it is added, under the id its client chose, marked as going, before the daemon answers", () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  const key = outbox.add(HOLDER, { ...at, target, body: "Rename it" }, [], 3)
+  const key = outbox.add(HOLDER, { ...at, target, body: "Rename it" }, 3)
   const shown = outbox.shown(HOLDER, [])
-  expect(shown.comments.map((comment) => [comment.id, comment.body, comment.state])).toEqual([[key, "Rename it", "draft"]])
-  expect(shown.marks.get(key)).toEqual({ phase: "going", key, kind: "add" })
-  expect(calls.map((call) => call.name)).toEqual(["draft"])
+  expect(shown.comments.map((comment) => [comment.id, comment.body, comment.state])).toEqual([["bc-1", "Rename it", "draft"]])
+  expect(shown.marks.get("bc-1")).toEqual({ phase: "going", key, kind: "add" })
+  expect(calls.map((call) => [call.name, (call.input as { id?: string }).id])).toEqual([["draft", "bc-1"]])
 })
 
-test("the daemon's comment takes the new comment's place with no duplicate, whether the board or the answer arrives first", async () => {
+test("the daemon's comment takes the new comment's place by its id with no duplicate, whether the board or the answer arrives first", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  outbox.add(HOLDER, { ...at, target, body: "Board first" }, [], 3)
+  outbox.add(HOLDER, { ...at, target, body: "Board first" }, 3)
   const real = [landed("bc-1", "Board first")]
   outbox.reconcile(HOLDER, real)
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
@@ -64,43 +66,62 @@ test("the daemon's comment takes the new comment's place with no duplicate, whet
   await settle()
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
 
-  const key = outbox.add(HOLDER, { ...at, target, body: "Answer first" }, real, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Answer first" }, 3)
   calls[1]!.answer.resolve({ comment: "bc-2" })
   await settle()
-  expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1", key])
+  expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1", "bc-2"])
   const both = [...real, landed("bc-2", "Answer first")]
   outbox.reconcile(HOLDER, both)
   expect(outbox.shown(HOLDER, both).comments.map((comment) => comment.id)).toEqual(["bc-1", "bc-2"])
   expect(outbox.shown(HOLDER, both).marks.size).toBe(0)
 })
 
+test("two clients making the same comment on the same shape at once never take each other's place", async () => {
+  const desk = heldPort("bc-desk")
+  const pad = heldPort("bc-pad")
+  const fromDesk = outboxOver(desk.port).outbox
+  const fromPad = outboxOver(pad.port).outbox
+  fromDesk.add(HOLDER, { ...at, target, body: "Same words" }, 3)
+  fromPad.add(HOLDER, { ...at, target, body: "Same words" }, 3)
+  const onlyPad = [landed("bc-pad-1", "Same words")]
+  fromDesk.reconcile(HOLDER, onlyPad)
+  fromPad.reconcile(HOLDER, onlyPad)
+  expect(fromDesk.shown(HOLDER, onlyPad).comments.map((comment) => comment.id)).toEqual(["bc-pad-1", "bc-desk-1"])
+  expect(fromDesk.shown(HOLDER, onlyPad).marks.get("bc-desk-1")?.phase).toBe("going")
+  expect(fromPad.shown(HOLDER, onlyPad).comments.map((comment) => comment.id)).toEqual(["bc-pad-1"])
+  const both = [...onlyPad, landed("bc-desk-1", "Same words")]
+  fromDesk.reconcile(HOLDER, both)
+  expect(fromDesk.shown(HOLDER, both).comments.map((comment) => comment.id)).toEqual(["bc-pad-1", "bc-desk-1"])
+  expect(fromDesk.shown(HOLDER, both).marks.size).toBe(0)
+})
+
 test("a slow first comment does not hold the second: both go at once and each lands on its own", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  const first = outbox.add(HOLDER, { ...at, target, body: "Slow" }, [], 3)
-  const second = outbox.add(HOLDER, { ...at, target, body: "Quick" }, [], 3)
+  outbox.add(HOLDER, { ...at, target, body: "Slow" }, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Quick" }, 3)
   expect(calls.map((call) => (call.input as { body: string }).body)).toEqual(["Slow", "Quick"])
   calls[1]!.answer.resolve({ comment: "bc-2" })
   await settle()
   const real = [landed("bc-2", "Quick")]
   outbox.reconcile(HOLDER, real)
   const shown = outbox.shown(HOLDER, real)
-  expect(shown.comments.map((comment) => comment.id)).toEqual(["bc-2", first])
-  expect(shown.marks.get(first)?.phase).toBe("going")
-  expect(shown.marks.has(second)).toBe(false)
+  expect(shown.comments.map((comment) => comment.id)).toEqual(["bc-2", "bc-1"])
+  expect(shown.marks.get("bc-1")?.phase).toBe("going")
+  expect(shown.marks.has("bc-2")).toBe(false)
 })
 
-test("a failed comment stays shown with its error, and Retry sends the same words again", async () => {
+test("a failed comment stays shown with its error, and Retry sends the same words under the same id", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  const key = outbox.add(HOLDER, { ...at, target, body: "Stays" }, [], 3)
+  const key = outbox.add(HOLDER, { ...at, target, body: "Stays" }, 3)
   calls[0]!.answer.reject(new Error('The machine "brian_theoai_ai@dev-brian" is unreachable.'))
   await settle()
-  expect(outbox.shown(HOLDER, []).marks.get(key)).toEqual({ phase: "failed", error: 'The machine "brian_theoai_ai@dev-brian" is unreachable.', key, kind: "add" })
+  expect(outbox.shown(HOLDER, []).marks.get("bc-1")).toEqual({ phase: "failed", error: 'The machine "brian_theoai_ai@dev-brian" is unreachable.', key, kind: "add" })
   expect(outbox.shown(HOLDER, []).comments.map((comment) => comment.body)).toEqual(["Stays"])
   outbox.retry(key)
   expect(calls[1]!.input).toEqual(calls[0]!.input)
-  expect(outbox.shown(HOLDER, []).marks.get(key)?.phase).toBe("going")
+  expect(outbox.shown(HOLDER, []).marks.get("bc-1")?.phase).toBe("going")
   outbox.discard(key)
   expect(outbox.shown(HOLDER, []).comments).toEqual([])
 })
@@ -108,32 +129,34 @@ test("a failed comment stays shown with its error, and Retry sends the same word
 test("a comment that failed while its first attempt landed late is shown once, and a retry rides the first attempt's invocation id", async () => {
   const clock = testClock({ startsAt: 0 })
   let minted = 0
+  let comments = 0
   let isAway = true
   const bodies: Array<Record<string, unknown>> = []
   const call: ProcedureCall = async (_name, body) => {
     bodies.push(body as Record<string, unknown>)
     if (isAway) throw new TransientFailure('The machine "brian_theoai_ai@dev-brian" is unreachable.')
-    return { comment: "bc-1" }
+    return { comment: (body as { id: string }).id }
   }
   const ports = wireVerbs(call, createRideOut({ timers: clock.timers, mintInvocationId: () => `inv-${++minted}` }))
-  const { outbox } = outboxOver(ports.boardComments)
-  const key = outbox.add(HOLDER, { ...at, target, body: "Late" }, [], 3)
-  for (let rung = 0; rung < 40 && outbox.shown(HOLDER, []).marks.get(key)?.phase === "going"; rung += 1) {
+  const { outbox } = outboxOver({ ...ports.boardComments, mintCommentId: () => `bc-${++comments}` })
+  const key = outbox.add(HOLDER, { ...at, target, body: "Late" }, 3)
+  for (let rung = 0; rung < 40 && outbox.shown(HOLDER, []).marks.get("bc-1")?.phase === "going"; rung += 1) {
     await clock.next()
     await settle()
   }
-  expect(outbox.shown(HOLDER, []).marks.get(key)?.phase).toBe("failed")
+  expect(outbox.shown(HOLDER, []).marks.get("bc-1")?.phase).toBe("failed")
   isAway = false
   outbox.retry(key)
   await settle()
   expect(new Set(bodies.map((body) => body.invocationId))).toEqual(new Set(["inv-1"]))
+  expect(new Set(bodies.map((body) => body.id))).toEqual(new Set(["bc-1"]))
   const real = [landed("bc-1", "Late")]
   outbox.reconcile(HOLDER, real)
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
 
-  const failed = outbox.add(HOLDER, { ...at, target, body: "Landed while away" }, real, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Landed while away" }, 3)
   isAway = true
-  for (let rung = 0; rung < 40 && outbox.shown(HOLDER, real).marks.get(failed)?.phase === "going"; rung += 1) {
+  for (let rung = 0; rung < 40 && outbox.shown(HOLDER, real).marks.get("bc-2")?.phase === "going"; rung += 1) {
     await clock.next()
     await settle()
   }

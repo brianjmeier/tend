@@ -26,6 +26,7 @@ import type {
   TendRequestOutcome,
   TendArchivedSession,
   TendArchivedBoard,
+  TendBoardCommentsPort,
   TendBoardPresencePort,
   TendChatPort,
   TendUploadedFile,
@@ -420,7 +421,7 @@ export interface ProcedurePorts {
   readonly configureStationDefaults: TendClientPort["configureStationDefaults"]
   readonly patchBoard: TendClientPort["patchBoard"]
   readonly boardArchive: TendClientPort["boardArchive"]
-  readonly boardComments: TendClientPort["boardComments"]
+  readonly boardComments: TendBoardCommentsPort
   readonly presence: TendBoardPresencePort
   readonly sessions: TendClientPort["sessions"]
   readonly machineFiles: TendClientPort["machineFiles"]

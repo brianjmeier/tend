@@ -18,7 +18,7 @@ import type {
   FakeTendClient,
   FakeTendClientOptions,
   TendBoardArchivePort,
-  TendBoardCommentsPort,
+  TendBoardCommentsClient,
   TendArchivedSession,
   TendBoardStation,
   TendStationRequest,
@@ -2986,10 +2986,12 @@ const withComments = (board: BoardRecord, comments: readonly BoardComment[]): Bo
   const { comments: _held, ...rest } = board
   return comments.length === 0 ? rest : { ...rest, comments: [...comments] }
 }
-export function visualBoardCommentsPort(): TendBoardCommentsPort {
+function mintVisualCommentId(): string { return `bc-${(commentSerial += 1).toString(36).padStart(4, "0")}` }
+export function visualBoardCommentsPort(): TendBoardCommentsClient {
   return {
+  mintCommentId: mintVisualCommentId,
   draft: async (input) => {
-    const id = input.comment ?? `bc-${(commentSerial += 1).toString(36).padStart(4, "0")}`
+    const id = input.comment ?? input.id ?? mintVisualCommentId()
     rewriteBoard(input, (board) => {
       const held = board.comments ?? []
       if (input.comment !== undefined) {
