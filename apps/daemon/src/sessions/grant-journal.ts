@@ -293,12 +293,9 @@ export const openGrantJournal = async (options: JournalOptions) => {
   const pruneIfDue = async (): Promise<void> => {
     const recorded = history.slice(legacy.calls.length)
     if (recorded.length < 2 * retainedCalls) return
-    const firstUnfinished = recorded.findIndex((call) => call.outcome === "admitted")
-    const cut = firstUnfinished < 0
-      ? recorded.length - retainedCalls
-      : Math.min(recorded.length - retainedCalls, firstUnfinished)
-    if (cut < retainedCalls) return
-    const retained = recorded.slice(cut)
+    const cut = recorded.length - retainedCalls
+    const retained = [...recorded.slice(0, cut).filter((call) => call.outcome === "admitted"), ...recorded.slice(cut)]
+    if (retained.length >= recorded.length) return
     const next = `${directory}.next`
     const retainedPaths = retained.map((call, sequence) => join(directory, callName(sequence, call.id)))
     try {
@@ -318,7 +315,7 @@ export const openGrantJournal = async (options: JournalOptions) => {
       await rename(next, directory)
       await syncOwnerDirectory(dirname(directory))
     } catch (error) { fenced = true; throw error }
-    const dropped = recorded.slice(0, cut)
+    const dropped = recorded.slice(0, cut).filter((call) => call.outcome !== "admitted")
     history.splice(legacy.calls.length, history.length, ...retained)
     paths.splice(legacy.calls.length, paths.length, ...retainedPaths)
     stored.paths.splice(0, stored.paths.length, ...retainedPaths)

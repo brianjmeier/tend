@@ -315,7 +315,8 @@ test("pruning never drops a call that is still running", async () => {
     const call = await journal.admit(admission({ index }))
     await journal.finish(call.id, "succeeded", null)
   }
-  expect(await callFiles(path)).toHaveLength(2 * RETAINED_CALLS + 1)
+  expect((await callFiles(path)).length).toBeLessThan(2 * RETAINED_CALLS)
   await journal.finish(running.id, "succeeded", null)
   expect((await journal.list())[0]).toMatchObject({ id: running.id, outcome: "succeeded" })
+  expect((await (await openGrantJournal({ path, id: () => `call-${++n}`, retainedCalls: RETAINED_CALLS })).list())[0]).toMatchObject({ id: running.id, outcome: "succeeded" })
 })
