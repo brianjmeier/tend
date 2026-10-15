@@ -178,12 +178,13 @@ impl OriginIndex {
             Err(_) => return Err(OriginReadError::Unreadable),
         };
         let value = if let Some(metadata) = &before {
-            if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(OriginReadError::Unreadable); }
+            if !private_metadata(metadata, &directory, false) || metadata.len() > 131072 { return Err(OriginReadError::Refused); }
             let mut file = std::fs::File::open(&path).map_err(|_| OriginReadError::Unreadable)?;
             if !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let mut bytes = Vec::new();
             (&mut file).take(131073).read_to_end(&mut bytes).map_err(|_| OriginReadError::Unreadable)?;
-            if bytes.len() > 131072 || !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
+            if bytes.len() > 131072 { return Err(OriginReadError::Refused); }
+            if !same_file(metadata, &file.metadata().map_err(|_| OriginReadError::Unreadable)?) { return Err(OriginReadError::Unreadable); }
             let decoded: Origins = serde_json::from_slice(&bytes).map_err(|_| OriginReadError::Refused)?;
             let mut groups = std::collections::HashSet::new(); let mut ports = std::collections::HashSet::new();
             if decoded.version != 1 || decoded.origins.len() > 256 || decoded.origins.iter().any(|origin| origin.port < 1024 || origin.group.is_empty() || origin.group.len() > 4096 || !groups.insert(&origin.group) || !ports.insert(origin.port)) || decoded.catalog.as_ref().is_some_and(|catalog| !catalog_valid(catalog)) { return Err(OriginReadError::Refused); }
@@ -806,19 +807,42 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn an_index_the_phone_cannot_read_right_now_is_kept_not_forgotten() {
-        use std::os::unix::fs::PermissionsExt;
         let root = std::env::temp_dir().join(format!("tend-keep-unreadable-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
         let mut index = OriginIndex::read(&root).unwrap();
         index.value.origins.push(Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
         index.save().unwrap();
         let saved = root.join("sealed-origins").join("origins-v1.json");
-        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o000)).unwrap();
+        let stray = root.join("sealed-origins").join("origins-0000000000000000.tmp");
+        std::fs::write(&stray, b"half a save").unwrap();
 
-        assert!(origins_or_unpaired(&root).is_err(), "an unreadable index refuses the open");
-        std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o600)).unwrap();
-        assert!(std::fs::symlink_metadata(&saved).is_ok(), "the saved origins survive a read error");
+        assert!(origins_or_unpaired(&root).is_err(), "an index beside a stray save refuses the open");
+        std::fs::remove_file(&stray).unwrap();
+        assert!(std::fs::symlink_metadata(&saved).is_ok(), "the saved origins survive a read that could not finish");
         assert_eq!(OriginIndex::read(&root).unwrap().value.origins.len(), 1);
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn an_index_that_is_not_private_or_is_oversized_is_refused_and_forgotten_so_the_phone_can_pair_again() {
+        use std::os::unix::fs::PermissionsExt;
+        for spoil in ["shared", "oversized"] {
+            let root = std::env::temp_dir().join(format!("tend-forget-{spoil}-{}", rand_core::RngCore::next_u64(&mut rand_core::OsRng)));
+            let mut index = OriginIndex::read(&root).unwrap();
+            index.value.origins.push(Origin { group: "installation:https://relay.test/another".into(), port: 49152 });
+            index.save().unwrap();
+            let saved = root.join("sealed-origins").join("origins-v1.json");
+            if spoil == "shared" {
+                std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o644)).unwrap();
+            } else {
+                std::fs::write(&saved, vec![b' '; 131_073]).unwrap();
+            }
+
+            assert!(origins_or_unpaired(&root).unwrap().is_none(), "{spoil}");
+            assert!(std::fs::symlink_metadata(&saved).is_err(), "the {spoil} index is forgotten");
+            assert!(OriginIndex::read(&root).unwrap().value.origins.is_empty());
+            std::fs::remove_dir_all(root).unwrap();
+        }
     }
 
     #[tokio::test]
