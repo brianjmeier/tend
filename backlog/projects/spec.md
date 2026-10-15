@@ -167,7 +167,8 @@ requests.open({ to: "backlog", kind: "ticket-note",
 
 Backlog settles deterministically, in this order:
 
-1. a live session holds the ticket → forward as mail (`steer`), settle `mailed`;
+1. live sessions hold the ticket → forward as mail (`steer`) to every one
+   working on it, settle `mailed` with their callsigns;
 2. otherwise → a Linear comment on the ticket through
    `backlog/sources/linear.ts`, signed with the sender's callsign and project,
    settle `commented`.

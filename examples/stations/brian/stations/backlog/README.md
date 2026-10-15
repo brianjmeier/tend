@@ -181,9 +181,10 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
 - **ticket-note.ts** — words for a ticket the sender does not hold, a
   durable `ticket-note` request (`{ticket, from, body}`) Backlog settles by
   one table, no model involved: a comment already carrying the note's
-  marker settles `commented`; a session working on the ticket now (a peer of
-  its `ticket` ref, running or compacting, not archived, not the sender)
-  hears it as a steer and it settles `mailed` with that callsign; otherwise
+  marker settles `commented`; every session working on the ticket now (a
+  peer of its `ticket` ref, running or compacting, not archived, not the
+  sender) hears it as a steer and it settles `mailed` with their callsigns
+  (`to`, a list); otherwise
   it is a comment on the ticket signed with the sender's callsign and the
   project the sender wears (found among the peers of each project ref, which
   point at Backlog), settled `commented`; a ticket the source cannot read is

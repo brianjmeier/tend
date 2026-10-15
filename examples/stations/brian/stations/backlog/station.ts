@@ -601,7 +601,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
         }),
       },
       ticketNote: {
-        description: "Leave a note for whoever works a ticket you do not hold. A session working on it now hears it as a steer; otherwise it lands on the ticket as a comment signed with your callsign and project, for whoever Brian starts on it. A session resting on the ticket is not woken. Nothing is started.",
+        description: "Leave a note for whoever works a ticket you do not hold. Every session working on it now hears it as a steer, and the result names them all (`to`); otherwise it lands on the ticket as a comment signed with your callsign and project, for whoever Brian starts on it. A session resting on the ticket is not woken. Nothing is started.",
         input: noteInput, access: "all",
         run: ticketNote,
       },

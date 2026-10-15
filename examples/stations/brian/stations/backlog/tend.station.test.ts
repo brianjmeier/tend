@@ -1299,10 +1299,20 @@ const workerOn = (id: string, ticket: string, status: "running" | "idle"): Sessi
 test("a note for a ticket a working session holds reaches it as a steer in the sender's name, and no comment is written", async () => {
   const f = await fixture()
   const { id } = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: `called-${id}` })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${id}`] })
   expect(f.mail).toEqual([expect.objectContaining({ id, delivery: "steer", body: expect.stringContaining(NOTE) })])
   expect(f.mail[0]!.body).toContain("called-s-sender")
   expect(f.happened.filter((event) => event.kind === "commented")).toEqual([])
+})
+
+test("every session working on the ticket hears the note, each once; the sender does not mail itself", async () => {
+  const f = await fixture()
+  const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false, prompt: "Spec THE-1." } })
+  f.elsewhere.push(workerOn("w-builder", "THE-1", "running"), { ...workerOn("w-reviewer", "THE-1", "running"), glance: { program: "pi", status: "compacting", revision: 1, epoch: 1, pendingRequests: 0 } }, workerOn("s-sender", "THE-1", "running"))
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: [`called-${spec.id}`, "called-w-builder", "called-w-reviewer"] })
+  await f.loop()
+  expect(f.mail.map((sent) => sent.id)).toEqual([spec.id, "w-builder", "w-reviewer"])
+  expect(commentBodies(f)).toEqual([])
 })
 
 test("a Worker building the ticket holds it: the note reaches the Worker, not the spec session that rests", async () => {
@@ -1310,7 +1320,7 @@ test("a Worker building the ticket holds it: the note reaches the Worker, not th
   const spec = await f.kit.sessions.spawn({ displayName: "Spec · THE-1", refs: onTicket("THE-1"), conversation: { keepAlive: false } })
   await f.kit.sessions.archive(spec.id)
   f.elsewhere.push(workerOn("w-builder", "THE-1", "running"))
-  expect(await f.invoke("ticketNote", { ticket: "the-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: "called-w-builder" })
+  expect(await f.invoke("ticketNote", { ticket: "the-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-builder"] })
   expect(f.mail.map((sent) => sent.id)).toEqual(["w-builder"])
 })
 
@@ -1338,7 +1348,7 @@ test("a sender on no project signs a note with its callsign alone, never with th
 test("a builder Backlog started on a ticket it never specced holds it through the ref pointing at Backlog: the note reaches it as a steer, and no comment is written", async () => {
   const f = await fixture()
   f.elsewhere.push({ ...workerOn("w-unspecced", "THE-1", "running"), refs: [{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES] })
-  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: "called-w-unspecced" })
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toEqual({ outcome: "mailed", to: ["called-w-unspecced"] })
   expect(f.mail).toEqual([expect.objectContaining({ id: "w-unspecced", delivery: "steer" })])
   expect(commentBodies(f)).toEqual([])
 })
