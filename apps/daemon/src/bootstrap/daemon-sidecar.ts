@@ -1,4 +1,5 @@
 import { createRemoteUpdateLine, createUpdateLine } from "../transport/update-status"
+import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { secureRandom } from "../phone/relay-identity"
 
 import { createDaemonRuntime, type DaemonScope } from "../runtime/daemon-runtime"
@@ -814,10 +815,11 @@ const boot = bootDaemonWithRollback({
       snapshots: snapshotProjections.desktop,
       gatewaySnapshots: snapshotProjections.phone,
       subscribeToolChanges: sessions.subscribeToolChanges,
-      agentToolSurface: (sessionId) => {
-        const surface = sessions.toolSurfaceOf(sessionId)
-        return surface === undefined ? undefined : JSON.stringify([surface, hosting.actionToolsRevision()])
-      },
+      agentToolInputs: agentToolInputsOf({
+        surfaceOf: sessions.toolSurfaceOf,
+        actionToolsRevision: hosting.actionToolsRevision,
+        snapshots: snapshotProjections.desktop,
+      }),
       procedures: routedProcedures?.procedures ?? localProcedures,
       views: {
         get: (stationId, fingerprint) => {
