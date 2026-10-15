@@ -1,5 +1,5 @@
 import { askFollowThrough } from "../../../kit/src/ask-follow-through"
-import { PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
+import { EditToolBody } from "../../test-support/edit-tool-body"
 import { presentFixtureStation } from "../../../../tooling/visual/src/presentation-fixtures"
 
 import "../../test-support/test-dom"
@@ -2698,7 +2698,7 @@ describe("authored conversation parts", () => {
   })
 })
 
-const reviewMount = (snapshot: Snapshot, options: Parameters<typeof mount>[1] = {}) => mount(snapshot, { ...options, presentation: { ToolBody: PiConversationToolBody } })
+const reviewMount = (snapshot: Snapshot, options: Parameters<typeof mount>[1] = {}) => mount(snapshot, { ...options, presentation: { ToolBody: EditToolBody } })
 const reviewDiff = { status: "running", items: [callItem("edit-review", "edit", { path: "a.ts", oldText: "old", newText: "new" }), resultItem("edit-review", "edit", "edited")] }
 const addReviewNote = (view: ReturnType<typeof render>, note: string) => {
   if (view.queryAllByRole("button", { name: /Annotate line/ }).length === 0) fireEvent.click(view.getByRole("button", { name: /edit edit-review/ }))
@@ -2788,7 +2788,7 @@ test("pending notes cannot transfer into another session", async () => {
   const { view, client } = reviewMount(reviewDiff, { byId: { s2: { ...reviewDiff, draft: "Other draft" } } })
   await ready(view)
   addReviewNote(view, "Only s1")
-  const surface = (id: string) => <SessionSurface presentation={{ ToolBody: PiConversationToolBody }} client={client} session={session(id)} station={boardStation()} sessions={new Map([[id, session(id)]])} />
+  const surface = (id: string) => <SessionSurface presentation={{ ToolBody: EditToolBody }} client={client} session={session(id)} station={boardStation()} sessions={new Map([[id, session(id)]])} />
   view.rerender(surface("s2"))
   await waitFor(() => expect(field(view).value).toBe("Other draft"))
   expect(view.queryByRole("button", { name: "Add notes to draft" })).toBeNull()

@@ -1,6 +1,6 @@
-import { PiConversationTool, PiConversationToolBody } from "../../../examples/ui/conversation-pi"
+import { ConversationToolBody } from "../../../examples/stations/brian/stations/workers/conversation-tools"
 import { useEffect, useState } from "react"
-import { DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
+import { CodeModeTool, DefaultConversationFooter, Press, type ConversationFooterProps, type ConversationPresentation } from "../../../packages/kit/src/index"
 import { createFakeTendClient, type TendBoardStation, type TendBoardSession, type TendChatPort } from "../../../packages/protocol/src/client"
 import type { RelatedSession } from "../../../packages/protocol/src/presentation"
 import { SessionSurface } from "../../../packages/renderer/src/sessions/SessionSurface"
@@ -45,8 +45,8 @@ function CustomFooter(props: ConversationFooterProps) {
   </div>
 }
 const custom: ConversationPresentation = {
-  Tool: PiConversationTool,
-  ToolBody: PiConversationToolBody,
+  Tool: CodeModeTool,
+  ToolBody: ConversationToolBody,
   Footer: CustomFooter,
   Activity: ({ status, word }) => <div role="status" className="py-1 text-meta text-muted">{status === "busy" ? `Custom ${word ?? "busy"} status` : "Custom working status"}</div>,
   InitialLoading: () => <div role="status" className="py-3 text-meta">Custom first connection…</div>,

@@ -175,22 +175,21 @@ describe("install-station-types", () => {
     const station = join(root, "stations", "demo")
     mkdirSync(station, { recursive: true })
     mkdirSync(join(root, "ui"))
-    const adapter = readFileSync(join(import.meta.dir, "../../../../examples/ui/conversation-pi.tsx"), "utf8")
-    writeFileSync(join(root, "ui", "conversation-pi.tsx"), adapter)
-    writeFileSync(join(root, "ui", "codemode-result.ts"), readFileSync(join(import.meta.dir, "../../../../examples/ui/codemode-result.ts"), "utf8"))
+    const adapter = readFileSync(join(import.meta.dir, "../../../../examples/stations/brian/stations/workers/conversation-tools.tsx"), "utf8")
+    writeFileSync(join(root, "ui", "conversation-tools.tsx"), adapter)
     writeFileSync(join(station, "tend.station.ts"), "export default {}")
-    const view = (specifier: string) => `import { PiConversationToolBody } from "${specifier}"; export const conversation = { ToolBody: PiConversationToolBody }; export default () => null`
-    writeFileSync(join(station, "tend.view.tsx"), view("../../ui/conversation-pi"))
+    const view = (specifier: string) => `import { ConversationToolBody } from "${specifier}"; export const conversation = { ToolBody: ConversationToolBody }; export default () => null`
+    writeFileSync(join(station, "tend.view.tsx"), view("../../ui/conversation-tools"))
     await expect(collectStationTransferSnapshotInProcess(station)).rejects.toThrow("outside that station")
-    writeFileSync(join(station, "tend.view.tsx"), view("@ui/conversation-pi"))
+    writeFileSync(join(station, "tend.view.tsx"), view("@ui/conversation-tools"))
     const captured = await collectStationTransferSnapshotInProcess(station)
-    expect(captured.files.find(file => file.path === ".tend-ui/conversation-pi.tsx")).toBeDefined()
-    expect(await buildStationViewModule(join(station, "tend.view.tsx"))).toContain("PiConversationToolBody")
+    expect(captured.files.find(file => file.path === ".tend-ui/conversation-tools.tsx")).toBeDefined()
+    expect(await buildStationViewModule(join(station, "tend.view.tsx"))).toContain("ConversationToolBody")
   })
 
-  test("the selected shared Pi adapter bundles through the real Workers view", async () => {
+  test("the Workers conversation tools bundle through the real Workers view", async () => {
     const source = await buildStationViewModule(join(import.meta.dir, "../../../../examples/stations/brian/stations/workers/tend.view.tsx"))
-    expect(source).toContain("PiConversationToolBody")
+    expect(source).toContain("ConversationToolBody")
     expect(source).toContain("ToolBody")
     expect(source).not.toMatch(/from ["']@ui\//)
   })

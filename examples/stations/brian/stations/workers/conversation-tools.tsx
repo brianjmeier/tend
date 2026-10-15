@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react"
-import { CodePreview, Icon, IconButton, Press, StateDot, ToolOutput, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
+import { CodeModeToolBody, codeModeRunOf, Press, type ConversationToolBodyProps, type ConversationToolDiffProps } from "tend/kit"
 
-import { readCodemodeCalls, readCodemodeOutcome, readCodemodeResult, record, type CountedCall, type Json } from "./codemode-result"
+type Json = Record<string, unknown>
+const record = (value: unknown): Json | null => typeof value === "object" && value !== null && !Array.isArray(value) ? value as Json : null
 
 const word = (value: unknown): string | null => typeof value === "string" && value !== "" ? value : null
 
@@ -123,78 +124,9 @@ const BODY_OF_TOOL: Readonly<Record<string, (facts: ToolFacts) => ReactNode | nu
   },
 }
 
-type CodemodeState = "running" | "done" | "failed"
-const codeOf = (tool: ConversationToolBodyProps["tool"]): unknown => record(tool.call?.arguments)?.code
-const CODEMODE_TOOLS: readonly string[] = ["codemode", "mcp__codemode__run"]
-const isCodemodeTool = (tool: ConversationToolBodyProps["tool"]): boolean => tool.toolName !== null && CODEMODE_TOOLS.includes(tool.toolName)
-const isCodemode = (tool: ConversationToolBodyProps["tool"]): boolean => isCodemodeTool(tool) && typeof codeOf(tool) === "string" && tool.phase !== "unknown"
-const codemodeTextOf = (tool: ConversationToolBodyProps["tool"]): string | null => tool.result === null ? tool.partialText : resultText(tool.result.content)
-
-const STATE_WORD: Readonly<Record<CodemodeState, ReactNode>> = {
-  running: <span className="inline-flex items-center gap-1.5"><StateDot state="working" size={6} />running</span>,
-  done: <span className="text-faint">done</span>,
-  failed: <span className="text-red">failed</span>,
-}
-
-function CodemodeHeader({ state, wallTime, original }: { readonly state: CodemodeState; readonly wallTime: string | null; readonly original: { readonly open: boolean; readonly toggle: () => void } | null }) {
-  return <div className="flex h-7 min-w-0 items-center gap-2 text-meta text-muted">
-    <Icon name="terminal" size={12} />
-    <span className="font-medium text-ink">codemode</span>
-    {STATE_WORD[state]}
-    <span className="flex-1" />
-    {wallTime === null ? null : <span className="font-mono text-fact text-faint">{wallTime}</span>}
-    {original === null ? null : <IconButton name="list" label="Original tool data" size={13} box={24} tone="faint" active={original.open} onClick={original.toggle} />}
-  </div>
-}
-
-type CodemodeRun = { readonly output: string; readonly wallTime: string | null; readonly failed: boolean; readonly calls: readonly CountedCall[] }
-const runOf = (tool: ConversationToolBodyProps["tool"]): CodemodeRun => {
-  const details = tool.result === null ? null : tool.result.details
-  const read = readCodemodeOutcome(details) ?? readCodemodeResult(codemodeTextOf(tool) ?? "")
-  return { output: read.output, wallTime: read.wallTime, failed: tool.result?.isError === true || read.failed, calls: readCodemodeCalls(details) }
-}
-const stateOf = (tool: ConversationToolBodyProps["tool"], run: CodemodeRun): CodemodeState => {
-  if (tool.result === null) return "running"
-  return run.failed ? "failed" : "done"
-}
-
-function CodemodeBody({ tool, run }: { readonly tool: ConversationToolBodyProps["tool"]; readonly run: CodemodeRun }) {
-  return <>
-    <CodePreview source={String(codeOf(tool))} streaming={tool.inputCompleteness === "preview" && tool.result === null} />
-    {run.output === "" ? null : <ToolOutput text={run.output} tone={run.failed ? "error" : "plain"} />}
-    {run.calls.length === 0 ? null : <CodemodeCalls calls={run.calls} />}
-  </>
-}
-
-const callLabel = (call: CountedCall): string => call.count === 1 ? call.tool : `${call.tool} ×${String(call.count)}`
-
-function CodemodeCalls({ calls }: { readonly calls: readonly CountedCall[] }) {
-  return <ul data-codemode-calls="" className="my-1 flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-fact text-faint">
-    {calls.map(call => <li key={call.tool} className="inline-flex items-center gap-1"><Icon name="wrench" size={11} />{callLabel(call)}</li>)}
-  </ul>
-}
-
-function CodemodeCall({ tool, original }: { readonly tool: ConversationToolBodyProps["tool"]; readonly original: ReactNode }) {
-  const [open, setOpen] = useState(false)
-  const run = runOf(tool)
-  return <div data-codemode="">
-    <CodemodeHeader state={stateOf(tool, run)} wallTime={run.wallTime} original={tool.result === null ? null : { open, toggle: () => setOpen(value => !value) }} />
-    <div className="pl-5">
-      <CodemodeBody tool={tool} run={run} />
-      {open ? <div className="my-2">{original}</div> : null}
-    </div>
-  </div>
-}
-
-export function PiConversationTool(props: ConversationToolBodyProps) {
-  const { tool } = props
-  if (isCodemodeTool(tool) && tool.inputCompleteness === "preview" && tool.phase === "running" && codeOf(tool) === undefined && tool.result === null) return <CodemodeHeader state="running" wallTime={null} original={null} />
-  const readable = tool.result === null || resultText(tool.result.content) !== null
-  return isCodemode(tool) && readable ? <CodemodeCall tool={tool} original={props.original ?? props.fallback} /> : <>{props.fallback}</>
-}
-
-export function PiConversationToolBody({ tool, fallback, Diff }: ConversationToolBodyProps) {
-  if (isCodemode(tool)) return tool.result !== null && codemodeTextOf(tool) === null ? <>{fallback}</> : <CodemodeBody tool={tool} run={runOf(tool)} />
+export function ConversationToolBody(props: ConversationToolBodyProps) {
+  const { tool, fallback, Diff } = props
+  if (codeModeRunOf(tool.detail) !== null) return <CodeModeToolBody {...props} />
   if (tool.phase === "unknown" || tool.call?.completeness !== "complete") return <>{fallback}</>
   if (tool.result !== null && (tool.result.completeness !== "complete" || tool.result.isError === true)) return <>{fallback}</>
   const args = record(tool.call.arguments)

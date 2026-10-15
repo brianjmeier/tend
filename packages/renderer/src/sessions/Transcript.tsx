@@ -245,6 +245,7 @@ function ToolTrace({ tool, entryKey }: { readonly tool: ToolCallView; readonly e
     },
     partialText: tool.partial,
     phase: hasResult ? "completed" : running ? "running" : "unknown",
+    detail: "resultDetails" in tool ? tool.resultDetails : tool.details,
   }
   const fallback = <GenericToolBody tool={facts} />
   const label = tool.toolName || "Tool result"

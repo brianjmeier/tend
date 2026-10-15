@@ -535,6 +535,21 @@ describe("the chat controller", () => {
     w.controller.stop()
   })
 
+  test("a running call carries the program's detail as it stands, and its result's detail replaces it", () => {
+    const w = world()
+    w.emit({ kind: "hello", epoch: 1 })
+    w.emit(snapshotOf(1, [], 1, { status: "running" }))
+    const running = { codeMode: { outcome: { kind: "running" }, logs: [], calls: [], elapsedMs: null } }
+    const returned = { codeMode: { outcome: { kind: "returned", text: "ok" }, logs: [], calls: [], elapsedMs: null } }
+    w.progress(2, { kind: "delta", delta: { part: 0, op: "open", body: { kind: "tool", callId: "cm", name: "run", input: { code: "text(1)" }, state: "running", detail: running } } })
+    w.flush()
+    expect(w.controller.getModel().live?.tools[0]).toMatchObject({ details: running, done: false })
+    w.progress(3, { kind: "delta", delta: { part: 0, op: "close", body: { kind: "tool", callId: "cm", name: "run", state: "done", output: "ok", detail: returned } } })
+    w.flush()
+    expect(w.controller.getModel().live?.tools[0]).toMatchObject({ details: returned, done: true })
+    w.controller.stop()
+  })
+
   test("a later durable cursor does not remount the confirmed outgoing row", async () => {
     const w = world()
     w.emit(snapshotAt(1, []))

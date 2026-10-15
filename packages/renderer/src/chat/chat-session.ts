@@ -162,7 +162,7 @@ const toolViewOf = (part: ToolPart, preview: ConversationPreview | undefined): T
   args: part.input ?? {},
   partial: null,
   resultText: null,
-  details: null,
+  details: part.detail ?? null,
   isError: false,
   done: part.state !== "running",
   omitted: null,
@@ -891,6 +891,7 @@ export const createChatController = (
       const tool = liveTools.get(toolPart.callId)!
       if (delta.op === "open") {
         tool.partial = toolPart.output ?? null
+        tool.details = toolPart.detail ?? null
         tool.args = toolPart.input ?? tool.args
         tool.callCompleteness = toolPart.inputCompleteness ?? "complete"
         tool.inputCompleteness = toolPart.inputCompleteness ?? "complete"
@@ -914,8 +915,10 @@ export const createChatController = (
             tool.toolName = body.name
             tool.callCompleteness = body.inputCompleteness ?? "complete"
             tool.inputCompleteness = body.inputCompleteness ?? "complete"
-            if (body.state === "running") tool.partial = body.output ?? null
-            else applyResult(tool, body, undefined, null)
+            if (body.state === "running") {
+              tool.partial = body.output ?? null
+              tool.details = body.detail ?? null
+            } else applyResult(tool, body, undefined, null)
             parts[index] = { kind: "tool", callId: body.callId }
           } else if (body.kind === "text" || body.kind === "thinking") {
             parts[index] = { kind: body.kind, text: body.text, open: true }

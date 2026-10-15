@@ -45,6 +45,8 @@ export type ConversationToolFacts = ConversationIdentity & {
   readonly result: { readonly content: unknown; readonly details: unknown; readonly isError: boolean | null; readonly completeness: "complete" | "preview" } | null
   readonly partialText: string | null
   readonly phase: "running" | "completed" | "unknown"
+  /** The program's detail on this call as it last stood: the running call's, then its result's. */
+  readonly detail: unknown
 }
 /** Presentational lines only. Anchors name the supplied file: a new-side line,
  * -N for an old-side line, or null when numbering is unavailable. The stable

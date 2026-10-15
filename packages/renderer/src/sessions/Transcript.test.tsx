@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from "bun:test"
 import { cleanup, fireEvent, render, waitFor } from "../../test-support/render"
 
 import { renderOnClock } from "../../../kit/test-support/render-on-clock"
-import { PiConversationTool, PiConversationToolBody } from "../../../../examples/ui/conversation-pi"
+import { CodeModeTool, CodeModeToolBody } from "../../../kit/src/code-mode"
+import { EditToolBody } from "../../test-support/edit-tool-body"
 import { AnnotationContext, annotationText } from "../chat/DiffAnnotation"
 import type { ChatEntry, ToolCallView } from "../chat/chat-session"
 import { installExternalLinkPort } from "../platform/external-links"
@@ -15,10 +16,11 @@ afterEach(() => {
   installExternalLinkPort()
 })
 
-test("an authored codemode row keeps only its title and live source, and stays visible after completion", () => {
-  const tool: ToolCallView = { toolCallId: "cm", toolName: "codemode", args: { code: "const evidence = 1;" }, partial: null, resultText: null, details: null, isError: false, done: false, callCompleteness: "preview", inputCompleteness: "preview", omitted: null, content: null }
+test("a code mode row keeps only its title and live source, and stays visible after completion", () => {
+  const run = (outcome: Record<string, unknown>) => ({ codeMode: { outcome, logs: [], calls: [], elapsedMs: null } })
+  const tool: ToolCallView = { toolCallId: "cm", toolName: "mcp__codemode__run", args: { code: "const evidence = 1;" }, partial: null, resultText: null, details: run({ kind: "running" }), isError: false, done: false, callCompleteness: "preview", inputCompleteness: "preview", omitted: null, content: null }
   const entry: ChatEntry = { kind: "assistant", key: "agent-cm", textParts: ["Gathering sources."], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }
-  const tree = () => <ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, row: PiConversationTool, component: PiConversationToolBody }}><Entry entry={{ ...entry, tools: [{ ...tool }] }} /></ToolPresentationContext.Provider>
+  const tree = () => <ToolPresentationContext.Provider value={{ sessionId: "s", epoch: 1, row: CodeModeTool, component: CodeModeToolBody }}><Entry entry={{ ...entry, tools: [{ ...tool }] }} /></ToolPresentationContext.Provider>
   const view = render(tree())
   expect(view.getByText("codemode")).toBeDefined()
   expect(view.container.querySelector("[data-trace]")).toBeNull()
@@ -26,7 +28,7 @@ test("an authored codemode row keeps only its title and live source, and stays v
   tool.done = true
   tool.callCompleteness = "complete"
   tool.inputCompleteness = "complete"
-  Object.assign(tool, { resultText: "Read complete", resultContent: "Read complete", resultIsError: false, resultCompleteness: "complete" })
+  Object.assign(tool, { resultText: "Read complete", resultContent: "Read complete", resultDetails: run({ kind: "returned", text: "Read complete" }), resultIsError: false, resultCompleteness: "complete" })
   view.rerender(tree())
   expect(view.container.querySelector("[data-code-preview]")).not.toBeNull()
   expect(view.container.querySelector("[data-code-caret]")).toBeNull()
@@ -290,11 +292,11 @@ describe("selected tool body custody", () => {
 })
 
 
-test("selected Pi edit uses the stable host annotation component and each session's port", async () => {
+test("a selected edit body uses the stable host annotation component and each session's port", async () => {
   const collected: string[][] = [[], []]
   const tool = { toolCallId: "edit-call", toolName: "edit", args: { path: "file.ts", oldText: "old", newText: "new" }, callCompleteness: "complete" as const, resultContent: "edited", resultDetails: null, resultCompleteness: "complete" as const, resultIsError: false, partial: null, resultText: "edited", details: null, isError: false, done: true, omitted: null, content: null }
   const entry: ChatEntry = { kind: "assistant", key: "a", textParts: [], thinkingParts: [], tools: [tool], aborted: false, errorMessage: null }
-  const tree = () => <>{collected.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ collect: note => { collected[index]!.push(annotationText(note)) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: PiConversationToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
+  const tree = () => <>{collected.map((_, index) => <div key={index} data-session={index}><AnnotationContext.Provider value={{ collect: note => { collected[index]!.push(annotationText(note)) } }}><ToolPresentationContext.Provider value={{ sessionId: `session-${index}`, epoch: 1, component: EditToolBody }}><Entry entry={entry} /></ToolPresentationContext.Provider></AnnotationContext.Provider></div>)}</>
   const view = render(tree())
   for (const button of view.getAllByRole("button", { name: /edit actual|edit edit-call/ })) fireEvent.click(button)
   fireEvent.click(view.getAllByRole("button", { name: "Annotate line 2" })[0]!)
