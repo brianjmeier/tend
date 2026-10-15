@@ -143,7 +143,7 @@ async function validate(tag: string, mobile: boolean) {
   const version = releaseVersion(tag, desktop.version)
   assertVersionsAgree({ version, cargo: cargo.package.version, buildId: TEND_BUILD_ID })
   updaterPublicKey(desktop)
-  const floorRefusal = await cutoverFloorRefusalAt(path => readFile(join(root, path), "utf8"))
+  const floorRefusal = await cutoverFloorRefusalAt(path => readFile(join(root, path), "utf8"), version)
   if (floorRefusal !== undefined) throw new Error(floorRefusal)
   if (mobile) {
     const android = await Bun.file(join(native, "tauri.android.conf.json")).json()

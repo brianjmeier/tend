@@ -61,7 +61,7 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
   const committed = signer()
   const other = signer()
   await mkdir(join(root, "native/tend-shell"), { recursive: true })
-  await writeFile(join(root, "native/tend-shell/tauri.conf.json"), JSON.stringify({ version: "0.0.1-alpha.90", identifier: "dev.example.tend", plugins: { updater: { pubkey: committed.pubkey } } }))
+  await writeFile(join(root, "native/tend-shell/tauri.conf.json"), JSON.stringify({ version: "0.0.1-alpha.190", identifier: "dev.example.tend", plugins: { updater: { pubkey: committed.pubkey } } }))
   const runs: Command[] = []
   const pokes: string[] = []
   const captures: Command[] = []
@@ -159,12 +159,12 @@ const fixture = async (overrides: Partial<Script> & { environment?: Record<strin
 test("a tested build publishes its signed tarball and a manifest whose notes carry the full build id", async () => {
   const world = await fixture()
   const outcome = await releaseLocal(world.host, "changed")
-  expect(outcome).toEqual({ buildId: "0.0.1-alpha.90+0123456789ab", directory: world.updates, check: "checking" })
-  const tarball = "Tend-0.0.1-alpha.90-macos-arm64.app.tar.gz"
+  expect(outcome).toEqual({ buildId: "0.0.1-alpha.190+0123456789ab", directory: world.updates, check: "checking" })
+  const tarball = "Tend-0.0.1-alpha.190-macos-arm64.app.tar.gz"
   const signature = (await readFile(join(world.updates, `${tarball}.sig`), "utf8")).trim()
   expect(await world.manifest()).toEqual({
-    version: "0.0.1-alpha.90",
-    notes: "0.0.1-alpha.90+0123456789ab",
+    version: "0.0.1-alpha.190",
+    notes: "0.0.1-alpha.190+0123456789ab",
     pub_date: "2026-10-09T13:00:00.000Z",
     platforms: { "darwin-aarch64": { url: `http://127.0.0.1:5198/${tarball}`, signature } },
   })
@@ -243,10 +243,10 @@ test("a worktree whose node_modules is a link into another checkout is refused b
 test("a version already published is refused before anything installs or builds", async () => {
   const world = await fixture()
   await mkdir(world.updates, { recursive: true })
-  await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.90", notes: "0.0.1-alpha.90+aaaaaaaaaaaa" }))
-  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.90 is already published")
-  await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.91", notes: "0.0.1-alpha.91+aaaaaaaaaaaa" }))
-  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.91 is already published in")
+  await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.190", notes: "0.0.1-alpha.190+aaaaaaaaaaaa" }))
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.190 is already published")
+  await writeFile(join(world.updates, "latest.json"), JSON.stringify({ version: "0.0.1-alpha.191", notes: "0.0.1-alpha.191+aaaaaaaaaaaa" }))
+  await expect(releaseLocal(world.host, "changed")).rejects.toThrow("0.0.1-alpha.191 is already published in")
   await expect(releaseLocal(world.host, "changed")).rejects.toThrow("bun run install:local bumps past it")
   expect(world.runs).toEqual([])
 })
@@ -256,7 +256,7 @@ test("--untested writes a receipt marked untested and needs no Chromium", async 
   await releaseLocal(world.host, "untested")
   expect(world.receiptCommand()).toEqual(["receipt", "0123456789ab", "--untested"])
   expect(JSON.parse(await readFile(join(world.root, ".cache/gate-receipts/0123456789ab.json"), "utf8")).untested).toBe(true)
-  expect((await world.manifest()).notes).toBe("0.0.1-alpha.90+0123456789ab untested")
+  expect((await world.manifest()).notes).toBe("0.0.1-alpha.190+0123456789ab untested")
 })
 
 test("by default the shards whose roots changed since the last tested receipt run, then the gate", async () => {
@@ -343,7 +343,7 @@ test("the test mode reads --full or --untested, never both", () => {
 test("the local server serves the manifest and the artifacts, never a listing, and binds loopback only", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-local-updates-"))
   scratch.push(directory)
-  await writeFile(join(directory, "latest.json"), "{\"version\":\"0.0.1-alpha.90\"}")
+  await writeFile(join(directory, "latest.json"), "{\"version\":\"0.0.1-alpha.190\"}")
   await mkdir(join(directory, "nested"))
   await writeFile(join(directory, ".hidden"), "secret")
   await writeFile(join(directory, "latest.json.4242.partial"), "{\"version\":")
@@ -351,7 +351,7 @@ test("the local server serves the manifest and the artifacts, never a listing, a
   try {
     const manifest = await fetch(new URL("/latest.json", server.url))
     expect(manifest.status).toBe(200)
-    expect(await manifest.text()).toBe("{\"version\":\"0.0.1-alpha.90\"}")
+    expect(await manifest.text()).toBe("{\"version\":\"0.0.1-alpha.190\"}")
     for (const path of ["/", "/nested", "/.hidden", "/..%2Flatest.json", "/missing.json", "/latest.json.4242.partial"]) {
       expect((await fetch(new URL(path, server.url))).status).toBe(404)
     }
@@ -480,7 +480,6 @@ const pins = (version: string, pubkey: string): Record<string, string> => ({
   "native/tend-shell/Cargo.toml": `[package]\nname = "tend-native"\nversion = "${version}"\n\n[dependencies]\nserde = { version = "1" }\n`,
   "native/tend-shell/Cargo.lock": `[[package]]\nname = "serde"\nversion = "1.0.0"\n\n[[package]]\nname = "tend-native"\nversion = "${version}"\ndependencies = [\n "serde",\n]\n`,
   "packages/protocol/src/wire-vocabulary.ts": `export const WIRE_PROTOCOL_VERSION = 1\n\nexport const TEND_BUILD_VERSION = "${version}"\n\nexport const TEND_CUTOVER_FLOOR = "${FIRST_ROUTE_RELAY_BUILD}"\n`,
-  "native/tend-shell/src/desktop/wire_vocabulary.rs": `        assert_eq!(super::tend_cutover_floor(), "${FIRST_ROUTE_RELAY_BUILD}");\n`,
 })
 
 const writeFiles = async (root: string, files: Record<string, string>) => {
@@ -498,7 +497,7 @@ const installWorld = async (overrides: Partial<Script> & { environment?: Record<
   })
   const home = world.host.home
   const caches = join(home, "Library/Caches/ms-playwright")
-  await writeFiles(world.root, { ...pins(overrides.version ?? "0.0.1-alpha.90", world.committed.pubkey), "tooling/release/local-channel.ts": "" })
+  await writeFiles(world.root, { ...pins(overrides.version ?? "0.0.1-alpha.190", world.committed.pubkey), "tooling/release/local-channel.ts": "" })
   await writeFiles(home, { ".tauri/tend.key": KEY, ".tauri/tend.key.password": `${PASSWORD}\n` })
   await writeFiles(caches, {
     "chromium-1134/chrome-mac/Chromium.app/Contents/MacOS/Chromium": "",
@@ -515,27 +514,27 @@ const installWorld = async (overrides: Partial<Script> & { environment?: Record<
 const pinsAt = (version: string, pubkey: string) => Object.fromEntries(PIN_PATHS.map(path => [path, pins(version, pubkey)[path]]))
 
 test("the next version is one past the newer of the committed and the published version", () => {
-  expect(releaseVersion("0.0.1-alpha.95", "0.0.1-alpha.90", "fix: x")).toEqual({ version: "0.0.1-alpha.96", bump: true })
-  expect(releaseVersion("0.0.1-alpha.90", "0.0.1-alpha.93", "fix: x")).toEqual({ version: "0.0.1-alpha.94", bump: true })
-  expect(releaseVersion("0.0.1-alpha.90", "0.0.1-alpha.90", "fix: x")).toEqual({ version: "0.0.1-alpha.91", bump: true })
-  expect(releaseVersion("0.0.1-alpha.90", null, "fix: x")).toEqual({ version: "0.0.1-alpha.91", bump: true })
-  expect(releaseVersion("0.0.1-alpha.91", "0.0.1-alpha.90", "chore(release): 0.0.1-alpha.91")).toEqual({ version: "0.0.1-alpha.91", bump: false })
-  expect(releaseVersion("0.0.1-alpha.91", null, "chore(release): 0.0.1-alpha.91")).toEqual({ version: "0.0.1-alpha.91", bump: false })
-  expect(releaseVersion("0.0.1-alpha.91", "0.0.1-alpha.91", "chore(release): 0.0.1-alpha.91")).toEqual({ version: "0.0.1-alpha.92", bump: true })
+  expect(releaseVersion("0.0.1-alpha.195", "0.0.1-alpha.190", "fix: x")).toEqual({ version: "0.0.1-alpha.196", bump: true })
+  expect(releaseVersion("0.0.1-alpha.190", "0.0.1-alpha.193", "fix: x")).toEqual({ version: "0.0.1-alpha.194", bump: true })
+  expect(releaseVersion("0.0.1-alpha.190", "0.0.1-alpha.190", "fix: x")).toEqual({ version: "0.0.1-alpha.191", bump: true })
+  expect(releaseVersion("0.0.1-alpha.190", null, "fix: x")).toEqual({ version: "0.0.1-alpha.191", bump: true })
+  expect(releaseVersion("0.0.1-alpha.191", "0.0.1-alpha.190", "chore(release): 0.0.1-alpha.191")).toEqual({ version: "0.0.1-alpha.191", bump: false })
+  expect(releaseVersion("0.0.1-alpha.191", null, "chore(release): 0.0.1-alpha.191")).toEqual({ version: "0.0.1-alpha.191", bump: false })
+  expect(releaseVersion("0.0.1-alpha.191", "0.0.1-alpha.191", "chore(release): 0.0.1-alpha.191")).toEqual({ version: "0.0.1-alpha.192", bump: true })
   expect(() => releaseVersion("1.2.0", null, "fix: x")).toThrow("native/tend-shell/tauri.conf.json holds version 1.2.0, not 0.0.1-alpha.N")
 })
 
 test("install:local bumps the four pins, commits them, and starts the publish in the background with the key, the password and the newest Chromium", async () => {
-  const world = await installWorld({ published: "0.0.1-alpha.88" })
+  const world = await installWorld({ published: "0.0.1-alpha.188" })
   const outcome = await installLocal(world.host, "changed")
-  expect(outcome).toEqual({ version: "0.0.1-alpha.91", log: join(world.root, ".cache/install/0.0.1-alpha.91.log") })
-  expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.91", world.committed.pubkey))
-  expect(world.commits()).toEqual([["git", "commit", "--quiet", "-m", "chore(release): 0.0.1-alpha.91", "--", ...PIN_PATHS]])
+  expect(outcome).toEqual({ version: "0.0.1-alpha.191", log: join(world.root, ".cache/install/0.0.1-alpha.191.log") })
+  expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.191", world.committed.pubkey))
+  expect(world.commits()).toEqual([["git", "commit", "--quiet", "-m", "chore(release): 0.0.1-alpha.191", "--", ...PIN_PATHS]])
   expect(world.captures.map(command => command.join(" "))).toContain("git fetch --quiet origin")
   expect(world.runs).toEqual([])
   expect(world.detached).toHaveLength(1)
   const [child] = world.detached
-  expect(child!.command).toEqual([BUN, join(world.root, "tooling/release/local-channel.ts"), "publish", "0.0.1-alpha.91"])
+  expect(child!.command).toEqual([BUN, join(world.root, "tooling/release/local-channel.ts"), "publish", "0.0.1-alpha.191"])
   expect(child!.log).toBe(outcome.log)
   expect(child!.environment.TAURI_SIGNING_PRIVATE_KEY).toBe(KEY)
   expect(child!.environment.TAURI_SIGNING_PRIVATE_KEY_PASSWORD).toBe(PASSWORD)
@@ -543,16 +542,16 @@ test("install:local bumps the four pins, commits them, and starts the publish in
 })
 
 test("a rerun after a failed publish reuses the unpublished bump commit instead of bumping again", async () => {
-  const world = await installWorld({ version: "0.0.1-alpha.91", published: "0.0.1-alpha.90", subject: "chore(release): 0.0.1-alpha.91" })
-  expect((await installLocal(world.host, "changed")).version).toBe("0.0.1-alpha.91")
+  const world = await installWorld({ version: "0.0.1-alpha.191", published: "0.0.1-alpha.190", subject: "chore(release): 0.0.1-alpha.191" })
+  expect((await installLocal(world.host, "changed")).version).toBe("0.0.1-alpha.191")
   expect(world.commits()).toEqual([])
-  expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.91", world.committed.pubkey))
-  expect(world.detached.map(child => child.command[3])).toEqual(["0.0.1-alpha.91"])
+  expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.191", world.committed.pubkey))
+  expect(world.detached.map(child => child.command[3])).toEqual(["0.0.1-alpha.191"])
 })
 
 test("a bump commit that was already published is bumped past", async () => {
-  const world = await installWorld({ version: "0.0.1-alpha.91", published: "0.0.1-alpha.91", subject: "chore(release): 0.0.1-alpha.91" })
-  expect((await installLocal(world.host, "changed")).version).toBe("0.0.1-alpha.92")
+  const world = await installWorld({ version: "0.0.1-alpha.191", published: "0.0.1-alpha.191", subject: "chore(release): 0.0.1-alpha.191" })
+  expect((await installLocal(world.host, "changed")).version).toBe("0.0.1-alpha.192")
   expect(world.commits()).toHaveLength(1)
 })
 
@@ -569,10 +568,10 @@ test("install:local refuses, before bumping or starting anything, off main, with
     await expect(installLocal(world.host, "changed")).rejects.toThrow(refusal)
     expect(world.commits()).toEqual([])
     expect(world.detached).toEqual([])
-    expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.90", world.committed.pubkey))
+    expect(await world.pinned()).toEqual(pinsAt("0.0.1-alpha.190", world.committed.pubkey))
   }
   const untracked = await installWorld({ untracked: ["notes.md"] })
-  expect((await installLocal(untracked.host, "changed")).version).toBe("0.0.1-alpha.91")
+  expect((await installLocal(untracked.host, "changed")).version).toBe("0.0.1-alpha.191")
   await expect(installLocal({ ...(await installWorld()).host, platform: "linux-x64" }, "changed")).rejects.toThrow("darwin-aarch64 only, and this is linux-x64")
 })
 
@@ -639,12 +638,12 @@ test("the background publish signs with the key, publishes, pushes the bump, and
   expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
   expect(world.environments.length).toBeGreaterThan(0)
   expect(world.environments.every(environment => environment.TAURI_SIGNING_PRIVATE_KEY === KEY && environment.TAURI_SIGNING_PRIVATE_KEY_PASSWORD === PASSWORD)).toBe(true)
-  expect(JSON.parse(await readFile(join(world.root, ".cache/updates/latest.json"), "utf8")).version).toBe("0.0.1-alpha.91")
+  expect(JSON.parse(await readFile(join(world.root, ".cache/updates/latest.json"), "utf8")).version).toBe("0.0.1-alpha.191")
   expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin main")
-  expect(world.captures.map(command => command.join(" "))).toEqual(expect.arrayContaining(["git tag v0.0.1-alpha.91", "git push --quiet origin refs/tags/v0.0.1-alpha.91"]))
-  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.91+0123456789ab and pushed chore(release): 0.0.1-alpha.91 to origin/main. Tend is checking for it now.")
+  expect(world.captures.map(command => command.join(" "))).toEqual(expect.arrayContaining(["git tag v0.0.1-alpha.191", "git push --quiet origin refs/tags/v0.0.1-alpha.191"]))
+  expect(world.lines.at(-1)).toBe("Published 0.0.1-alpha.191+0123456789ab and pushed chore(release): 0.0.1-alpha.191 to origin/main. Tend is checking for it now.")
   expect(child.notices).toHaveLength(1)
-  expect(child.notices[0]).toContain("Published 0.0.1-alpha.91+0123456789ab")
+  expect(child.notices[0]).toContain("Published 0.0.1-alpha.191+0123456789ab")
 })
 
 test("a failed background publish keeps the bump commit local, pushes nothing, and says so", async () => {
@@ -653,17 +652,17 @@ test("a failed background publish keeps the bump commit local, pushes nothing, a
   expect(await publishInstall(child.host, child.version, "changed")).toBe(false)
   expect(world.captures.map(command => command.join(" "))).not.toContain("git push --quiet origin main")
   expect(world.captures.map(command => command.join(" ")).some(line => line.startsWith("git tag "))).toBe(false)
-  expect(world.lines.at(-1)).toStartWith("0.0.1-alpha.91 was not published: ")
-  expect(world.lines.at(-1)).toEndWith("The commit chore(release): 0.0.1-alpha.91 stays local; bun run install:local tries it again.")
+  expect(world.lines.at(-1)).toStartWith("0.0.1-alpha.191 was not published: ")
+  expect(world.lines.at(-1)).toEndWith("The commit chore(release): 0.0.1-alpha.191 stays local; bun run install:local tries it again.")
 })
 
 test("a refused push after a publish says the build is out and the commit needs pushing", async () => {
   const world = await installWorld({ pushed: "refused" })
   const child = await childOf(world)
   expect(await publishInstall(child.host, child.version, "changed")).toBe(true)
-  expect(world.lines.at(-1)).toContain("Pushing chore(release): 0.0.1-alpha.91 to origin/main failed, so push it by hand")
-  expect(world.lines.at(-1)).toContain("the build is tag v0.0.1-alpha.91")
-  expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin refs/tags/v0.0.1-alpha.91")
+  expect(world.lines.at(-1)).toContain("Pushing chore(release): 0.0.1-alpha.191 to origin/main failed, so push it by hand")
+  expect(world.lines.at(-1)).toContain("the build is tag v0.0.1-alpha.191")
+  expect(world.captures.map(command => command.join(" "))).toContain("git push --quiet origin refs/tags/v0.0.1-alpha.191")
 })
 
 test("the key and the password never reach a log line, a notification, a command or an error", async () => {
@@ -686,13 +685,13 @@ test("a bump refuses a cutover floor below the first route-relay build and chang
   const repo = await mkdtemp(join(tmpdir(), "tend-local-channel-floor-"))
   scratch.push(repo)
   await git(repo, ["init", "-q", "-b", "main"], "2026-10-08T08:00:00Z")
-  const lowered = { ...pins("0.0.1-alpha.90", "pubkey") }
-  for (const path of ["packages/protocol/src/wire-vocabulary.ts", "native/tend-shell/src/desktop/wire_vocabulary.rs"]) lowered[path] = lowered[path]!.replace(FIRST_ROUTE_RELAY_BUILD, "0.0.1-alpha.93")
+  const lowered = { ...pins("0.0.1-alpha.190", "pubkey") }
+  lowered["packages/protocol/src/wire-vocabulary.ts"] = lowered["packages/protocol/src/wire-vocabulary.ts"]!.replace(FIRST_ROUTE_RELAY_BUILD, "0.0.1-alpha.93")
   await writeFiles(repo, lowered)
   await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
   await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
   const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", HOME: repo, GIT_CONFIG_NOSYSTEM: "1" }
-  await expect(bumpVersion({ ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", ...identity } }, "0.0.1-alpha.91"))
+  await expect(bumpVersion({ ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", ...identity } }, "0.0.1-alpha.191"))
     .rejects.toThrow(`TEND_CUTOVER_FLOOR is 0.0.1-alpha.93, below ${FIRST_ROUTE_RELAY_BUILD}`)
   expect(await git(repo, ["log", "-1", "--format=%s"], "2026-10-08T09:00:00Z")).toBe("A")
   expect(await git(repo, ["status", "--porcelain"], "2026-10-08T09:00:00Z")).toBe("")
@@ -702,14 +701,14 @@ test("the bump commit holds exactly the four version pins, even beside untracked
   const repo = await mkdtemp(join(tmpdir(), "tend-local-channel-bump-"))
   scratch.push(repo)
   await git(repo, ["init", "-q", "-b", "main"], "2026-10-08T08:00:00Z")
-  await writeFiles(repo, { ...pins("0.0.1-alpha.90", "pubkey"), "README.md": "tend\n" })
+  await writeFiles(repo, { ...pins("0.0.1-alpha.190", "pubkey"), "README.md": "tend\n" })
   await git(repo, ["add", "."], "2026-10-08T08:00:00Z")
   await git(repo, ["commit", "-q", "-m", "A"], "2026-10-08T08:00:00Z")
   await writeFiles(repo, { "scratch.md": "untracked\n" })
   const identity = { GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", HOME: repo, GIT_CONFIG_NOSYSTEM: "1" }
-  await bumpVersion({ ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", ...identity } }, "0.0.1-alpha.91")
-  expect(await git(repo, ["log", "-1", "--format=%s"], "2026-10-08T09:00:00Z")).toBe("chore(release): 0.0.1-alpha.91")
+  await bumpVersion({ ...processLocalChannelHost(repo), environment: { PATH: process.env.PATH ?? "/usr/bin", ...identity } }, "0.0.1-alpha.191")
+  expect(await git(repo, ["log", "-1", "--format=%s"], "2026-10-08T09:00:00Z")).toBe("chore(release): 0.0.1-alpha.191")
   expect((await git(repo, ["show", "--name-only", "--format=", "HEAD"], "2026-10-08T09:00:00Z")).split("\n").sort()).toEqual([...PIN_PATHS].sort())
   expect(await git(repo, ["status", "--porcelain"], "2026-10-08T09:00:00Z")).toBe("?? scratch.md")
-  expect(await git(repo, ["show", "HEAD:native/tend-shell/Cargo.lock"], "2026-10-08T09:00:00Z")).toBe(pins("0.0.1-alpha.91", "pubkey")["native/tend-shell/Cargo.lock"]!.trim())
+  expect(await git(repo, ["show", "HEAD:native/tend-shell/Cargo.lock"], "2026-10-08T09:00:00Z")).toBe(pins("0.0.1-alpha.191", "pubkey")["native/tend-shell/Cargo.lock"]!.trim())
 })

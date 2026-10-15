@@ -325,7 +325,7 @@ export const releaseVersion = (current: string, published: string | null, headSu
 }
 
 export const bumpVersion = async (host: LocalChannelHost, version: string): Promise<void> => {
-  const floorRefusal = await cutoverFloorRefusalAt(path => host.readText(join(host.root, path)))
+  const floorRefusal = await cutoverFloorRefusalAt(path => host.readText(join(host.root, path)), version)
   if (floorRefusal !== undefined) throw new Error(`${floorRefusal}; nothing was changed`)
   const bumped = await Promise.all(VERSION_PINS.map(async ({ path, pattern }) => {
     const text = await host.readText(join(host.root, path))
