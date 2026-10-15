@@ -85,7 +85,7 @@ const startTestDaemon = async (
   artifactGeneration?: ArtifactGeneration,
   streaming: Partial<Pick<
     Parameters<typeof startDaemonServer>[0],
-    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
+    "conversationStreamProxy" | "conversations" | "gatewaySnapshots" | "subscribeToolChanges" | "agentToolSurface" | "keepaliveMs" | "traces" | "machineSealBinding" | "machineGrants" | "relayOwnerProof" | "clock" | "randomId" | "listen" | "updates" | "report"
   >> = {},
   testRuntime = runtime,
 ) => {
@@ -2773,6 +2773,43 @@ test("server stop removes the board subscription and heartbeat on both arms", as
   } finally {
     await Promise.allSettled([desktop.cancel(), phone.cancel()])
   }
+})
+
+test("a session's changes feed says changed only when its own tool surface or a station's actions move, never on an unrelated board change", async () => {
+  const token = "0123456789abcdef0123456789abcdef"
+  let current = { revision: 7, stations: [{ id: "workers", sessions: [], draw: { note: "one" }, actions: [{ name: "ask" }] }] } as unknown as ReturnType<SnapshotSource["current"]>
+  const snapshotListeners = new Set<(snapshot: typeof current) => void>()
+  const toolListeners = new Set<() => void>()
+  const surfaces = new Map([["sess-own", "grants-1"], ["sess-other", "grants-1"]])
+  const source: SnapshotSource = {
+    current: () => current,
+    subscribe(listener) { snapshotListeners.add(listener); return () => { snapshotListeners.delete(listener) } },
+  }
+  const move = (next: typeof current) => {
+    current = next
+    for (const listener of snapshotListeners) listener(current)
+  }
+  const { socketPath } = await startTestDaemon({}, source, {
+    resolveAgent: (presented) => presented === token ? { sessionId: "sess-own", stationId: "workers", callsign: "brisk-otter" } : undefined,
+  }, undefined, {
+    subscribeToolChanges(listener) { toolListeners.add(listener); return () => { toolListeners.delete(listener) } },
+    agentToolSurface: (sessionId) => surfaces.get(sessionId),
+  })
+  const changes = await readStreamLinesKeepOpen(await call(socketPath, "/v1/board/changes", { headers: { authorization: `Bearer ${token}` } }), 3)
+  const opened = changes.lines[2]!.sequence as number
+  let hasHeard = false
+  const heard = changes.read(1).then((lines) => { hasHeard = true; return lines })
+  move({ ...current, revision: 8, stations: [{ id: "workers", sessions: [], draw: { note: "two" }, actions: [{ name: "ask" }] }] } as unknown as typeof current)
+  surfaces.set("sess-other", "grants-2")
+  for (const listener of toolListeners) listener()
+  for (let turn = 0; turn < 20; turn += 1) await new Promise((resolve) => setImmediate(resolve))
+  expect(hasHeard).toBe(false)
+  surfaces.set("sess-own", "grants-2")
+  for (const listener of toolListeners) listener()
+  expect((await heard)[0]).toMatchObject({ type: "changed", sequence: opened + 1 })
+  move({ ...current, revision: 9, stations: [{ id: "workers", sessions: [], draw: { note: "two" }, actions: [{ name: "ask" }, { name: "delegate" }] }] } as unknown as typeof current)
+  expect((await changes.read(1))[0]).toMatchObject({ type: "changed", sequence: opened + 2 })
+  await changes.cancel()
 })
 
 test("grant-only changes notify the changes feed without changing a snapshot and release on cancel", async () => {

@@ -527,6 +527,7 @@ export type SessionHost = {
   resolveGrant(input: GrantUse): Promise<SessionGrant | undefined>
   agentGrants(sessionId: string, issuer: string): Promise<SessionGrant[]>
   ensureAgentCapabilities(sessionId: string, issuer: string): Promise<SessionMailPolicy>
+  toolSurfaceOf(sessionId: string): string | undefined
   prepareAgentMail(sessionId: string, issuer: string): Promise<PreparedAgentMail>
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
@@ -585,14 +586,10 @@ export const createSessionHost = (options: {
     }
   >()
   const toolChangeListeners = new Set<() => void>()
-  const grantGenerations = new Map<string, object>()
-  const grantGenerationOf = (sessionId: string): object => {
-    const standing = grantGenerations.get(sessionId)
-    if (standing !== undefined) return standing
-    const fresh = {}
-    grantGenerations.set(sessionId, fresh)
-    return fresh
-  }
+  const grantGenerations = new Map<string, number>()
+  let grantChanges = 0
+  let grantStoreEpoch = 0
+  const grantGenerationOf = (sessionId: string): string => `${grantStoreEpoch}:${grantGenerations.get(sessionId) ?? 0}`
   const publishToolChange = (): void => {
     for (const listener of toolChangeListeners) {
       try { listener() }
@@ -607,8 +604,11 @@ export const createSessionHost = (options: {
     }
   })
   const stopGrantToolChanges = options.grantStore?.subscribeToolChanges((change) => {
-    if (change.kind === "store") grantGenerations.clear()
-    else grantGenerations.delete(change.sessionId)
+    grantChanges += 1
+    if (change.kind === "store") {
+      grantStoreEpoch = grantChanges
+      grantGenerations.clear()
+    } else grantGenerations.set(change.sessionId, grantChanges)
     publishToolChange()
   })
   if (stopGrantToolChanges !== undefined) scope.own(stopGrantToolChanges)
@@ -873,7 +873,7 @@ export const createSessionHost = (options: {
   type EvaluatedAgentCapabilities = Readonly<{
     policy: SessionMailPolicy
     snapshot: StateDocument
-    grants: object
+    grants: string
   }>
 
   const evaluateAgentCapabilities = (sessionId: string, issuer: string, admission?: {
@@ -1021,6 +1021,14 @@ export const createSessionHost = (options: {
       .finally(() => { compacting = undefined })
     compacting = running
     return running
+  }
+
+  const toolSurfaceOf = (sessionId: string): string | undefined => {
+    const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
+    const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
+    if (owner === undefined || session === undefined) return undefined
+    return JSON.stringify([owner.id, capabilitySummary(sessionId, session),
+      hostingPort?.sessionCapabilityGeneration?.(owner.id) ?? null, grantGenerationOf(sessionId)])
   }
 
   const declarationFailures = new Map<string, StateReport>()
@@ -3583,6 +3591,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     },
     resolveGrant: resolveCurrentGrant,
     ensureAgentCapabilities,
+    toolSurfaceOf,
     prepareAgentMail,
     admitGrantedCall,
     checkGrantedCall,

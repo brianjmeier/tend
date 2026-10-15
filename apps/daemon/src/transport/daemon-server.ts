@@ -67,6 +67,7 @@ import type { OwnerClock } from "../runtime/timers"
 const MAX_STORED_INVOCATIONS = 512
 const stationViewRoutePattern = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 type WireArm = "socket" | "gateway"
+type ToolScope = (snapshot: ReturnType<SnapshotSource["current"]>) => string
 const WATCHED_FAILURES = /^(?:sessions\.(?:send|prompt)|board\.comments\.[a-z]+|tools)$/u
 
 export type { PairedPhone } from "./caller"
@@ -241,6 +242,7 @@ export const startDaemonServer = async (options: {
   snapshots?: SnapshotSource
   gatewaySnapshots?: SnapshotSource
   subscribeToolChanges?: (listener: () => void) => () => void
+  agentToolSurface?: (sessionId: string) => string | undefined
   procedures: Record<string, Procedure>
   machineSealBinding?: (expected: MachineSealBindingRequest) => Omit<MachineSealBinding, "daemonInstanceId"> | undefined
   /** Private managed-channel grant owner; never part of the SDK or phone arm. */
@@ -643,7 +645,23 @@ export const startDaemonServer = async (options: {
     } })
   }
 
-  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes") => {
+  const stationActionsSeen = new WeakMap<object, string>()
+  const stationActionsOf = (snapshot: ReturnType<SnapshotSource["current"]>): string => {
+    const seen = stationActionsSeen.get(snapshot)
+    if (seen !== undefined) return seen
+    const actions = JSON.stringify(snapshot.stations.map((station) => [station.id, station.actions ?? null]))
+    stationActionsSeen.set(snapshot, actions)
+    return actions
+  }
+  const agentToolScopeOf = (request: Request): ToolScope | undefined => {
+    const match = /^Bearer ([0-9a-f]{32})$/.exec(request.headers.get("authorization") ?? "")
+    const identity = match === null ? undefined : options.resolveAgent?.(match[1]!)
+    const surfaceOf = options.agentToolSurface
+    if (identity === undefined || surfaceOf === undefined) return undefined
+    return (snapshot) => JSON.stringify([surfaceOf(identity.sessionId) ?? null, stationActionsOf(snapshot)])
+  }
+
+  const boardStream = (source: SnapshotSource, lifetime: StreamLifetime, shape: "snapshots" | "changes", toolScope: ToolScope | undefined) => {
     const envelope = createStreamEnvelopeWriter({ daemonInstanceId, streamId: options.randomId(), buildId: TEND_BUILD_ID, ...deploymentIdentity })
     const text = new TextEncoder()
     const greeting = [
@@ -668,10 +686,18 @@ export const startDaemonServer = async (options: {
         : () => envelope.wrap({ type: "changed" }),
       onCancel: () => unsubscribe(),
     })
-    latest.publish(source.current())
-    stopSubscription = source.subscribe(snapshot => latest.publish(snapshot))
+    let publishedScope: string | undefined
+    const publish = (snapshot: ReturnType<SnapshotSource["current"]>): void => {
+      if (toolScope === undefined) return latest.publish(snapshot)
+      const scope = toolScope(snapshot)
+      if (scope === publishedScope) return
+      publishedScope = scope
+      latest.publish(snapshot)
+    }
+    publish(source.current())
+    stopSubscription = source.subscribe(publish)
     if (shape === "changes" && options.subscribeToolChanges !== undefined) {
-      stopToolChanges = options.subscribeToolChanges(() => latest.publish(source.current()))
+      stopToolChanges = options.subscribeToolChanges(() => publish(source.current()))
     }
     const reader = latest.stream.getReader()
     const body = new ReadableStream<Uint8Array>({
@@ -1485,7 +1511,9 @@ export const startDaemonServer = async (options: {
             ? gatewaySnapshots
             : request.headers.has("authorization") ? credentialedSnapshots : snapshots
           return new Response(
-            boardStream(source, lifetime, pathname === "/v1/board/stream" ? "snapshots" : "changes"),
+            pathname === "/v1/board/stream"
+              ? boardStream(source, lifetime, "snapshots", undefined)
+              : boardStream(source, lifetime, "changes", agentToolScopeOf(request)),
             {
               headers: {
                 "cache-control": "no-store",

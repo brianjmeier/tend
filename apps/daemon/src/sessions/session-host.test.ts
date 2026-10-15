@@ -893,6 +893,24 @@ test("the log names a session's first failed declaration once, and again only af
   expect(failures()).toHaveLength(2)
 })
 
+test("a session's tool surface moves with its own grants and record, not with another station's board or another session's grants", async () => {
+  const { host, writer } = await openWorld({ grants: true })
+  host.wireHosting(hostingPort({ declaredFacts: () => ({ machine: "local", terminal: "fake" }) }))
+  const own = await host.verbsFor("workers").spawn({ displayName: "Own", launch: { executable: "sh" } })
+  const other = await host.verbsFor("workers").spawn({ displayName: "Other", launch: { executable: "sh" } })
+  const before = host.toolSurfaceOf(own.id)
+  await moveOtherStation(writer)
+  await host.verbsFor("workers").mintGrant!({ sessionId: other.id, for: "user", resources: ["ticket"], operations: ["answer"], epoch: "other" })
+  expect(host.toolSurfaceOf(own.id)).toBe(before)
+  await host.verbsFor("workers").mintGrant!({ sessionId: own.id, for: "user", resources: ["ticket"], operations: ["answer"], epoch: "own" })
+  const granted = host.toolSurfaceOf(own.id)
+  expect(granted).not.toBe(before)
+  await writer.write((document) => ({ ...document, stations: document.stations.map((station) => ({ ...station,
+    sessions: station.sessions.map((session) => session.id === own.id ? { ...session, refs: [{ kind: "role", id: "lead" }] } : session) })) }))
+  expect(host.toolSurfaceOf(own.id)).not.toBe(granted)
+  expect(host.toolSurfaceOf("sess-missing")).toBeUndefined()
+})
+
 test("a token or activation change while mail policy is evaluated fails closed", async () => {
   const { host, writer } = await openWorld({ grants: true })
   const session = await host.verbsFor("workers").spawn({ displayName: "Stale mail policy", launch: { executable: "sh" } })

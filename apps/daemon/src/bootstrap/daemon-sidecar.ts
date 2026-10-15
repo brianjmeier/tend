@@ -814,6 +814,10 @@ const boot = bootDaemonWithRollback({
       snapshots: snapshotProjections.desktop,
       gatewaySnapshots: snapshotProjections.phone,
       subscribeToolChanges: sessions.subscribeToolChanges,
+      agentToolSurface: (sessionId) => {
+        const surface = sessions.toolSurfaceOf(sessionId)
+        return surface === undefined ? undefined : JSON.stringify([surface, hosting.actionToolsRevision()])
+      },
       procedures: routedProcedures?.procedures ?? localProcedures,
       views: {
         get: (stationId, fingerprint) => {

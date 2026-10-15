@@ -507,6 +507,7 @@ export type StationHost = {
   ): Promise<unknown>
   drawStation(stationId: string, view: unknown): Promise<void>
   actionTools(audience: ActionToolAudience): ActionTool[]
+  actionToolsRevision(): string
   localStationActions(): StationActionListing[]
   admitRemoteAgentAction: AdmitRemoteAgentAction
   sessionCapabilityGeneration(stationId: string): string | undefined
@@ -1360,6 +1361,20 @@ export const startStationHosting = (options: {
     const local = new Set(here.map((listing) => listing.station))
     return [...here, ...remote.filter((listing) => !local.has(listing.station))]
   }
+
+  const activationSerials = new WeakMap<Activation, number>()
+  let nextActivationSerial = 0
+  const activationSerialOf = (activation: Activation): number => {
+    const known = activationSerials.get(activation)
+    if (known !== undefined) return known
+    nextActivationSerial += 1
+    activationSerials.set(activation, nextActivationSerial)
+    return nextActivationSerial
+  }
+  const actionToolsRevision = (): string => JSON.stringify(writer.current().stations.map((station) => {
+    const activation = activationOf(station.id)
+    return [station.id, activation === undefined ? null : activationSerialOf(activation)]
+  }))
 
   const actionTools = (audience: ActionToolAudience) => {
     const tools: ActionTool[] = []
@@ -4150,6 +4165,7 @@ export const startStationHosting = (options: {
       }).draw(view)
     },
     actionTools,
+    actionToolsRevision,
     declaredFacts,
     publicationGeneration: stationId => {
       for (const state of hostedStates()) {
