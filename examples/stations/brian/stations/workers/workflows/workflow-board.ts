@@ -5,7 +5,7 @@ import { readWholeBoard } from "tend/kit";
 
 import { messageOf } from "../lib/errors";
 import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
-import type { Placement, WorkflowRecord, WorkflowRecords } from "./workflow-record";
+import { inTurnsPerOwner, type Placement, type WorkflowRecord, type WorkflowRecords } from "./workflow-record";
 
 export type Board = Awaited<ReturnType<typeof readWholeBoard>>;
 
@@ -125,8 +125,11 @@ export type Drawing =
 	| { readonly kind: "drawn"; readonly record: WorkflowRecord; readonly redrew: number }
 	| { readonly kind: "refused"; readonly record: WorkflowRecord; readonly reason: string };
 
-export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "update">; readonly drawnBy: string }) => {
-	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> => {
+export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<WorkflowRecords, "read" | "update">; readonly drawnBy: string }) => {
+	const inTurn = inTurnsPerOwner();
+	const drawOnce = async (tend: Pick<Tend, "board" | "sessions">, given: WorkflowRecord): Promise<Drawing> => {
+		const record = await records.read(given.owner);
+		if (record === null) return { kind: "drawn", record: given, redrew: 0 };
 		const board = await readWorkflowBoard(tend, record);
 		const at = placeOf(record, board);
 		const wanted = wantedShapes(record, at, drawnBy);
@@ -145,7 +148,7 @@ export const workflowDrawing = ({ records, drawnBy }: { readonly records: Pick<W
 		return { kind: "drawn", record: updated, redrew: plan.redrew };
 	};
 	const drawn = (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<Drawing> =>
-		drawOnce(tend, record).catch((error: unknown): Drawing => ({ kind: "refused", record, reason: messageOf(error) }));
+		inTurn(record.owner, () => drawOnce(tend, record)).catch((error: unknown): Drawing => ({ kind: "refused", record, reason: messageOf(error) }));
 	const draw = async (tend: Pick<Tend, "board" | "sessions">, record: WorkflowRecord): Promise<WorkflowRecord> => (await drawn(tend, record)).record;
 	return { draw, drawn };
 };

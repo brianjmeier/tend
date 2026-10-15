@@ -1063,6 +1063,19 @@ test("adopting a version-4 workflow infers no edge from the orchestrator into a 
 	expect(adopted.edges.filter((edge) => edge.from === "orchestrator").map((edge) => [edge.to, edge.taken.map((each) => each.session)])).toEqual([["research", ["sess-r"]]]);
 });
 
+test("adopting a version-4 workflow mails the orchestrator once, even when a tick and a landing draw it at the same moment", async () => {
+	const { mkdirSync, writeFileSync } = await import("node:fs");
+	const f = fixture([box("b1", "Research")]);
+	mkdirSync(f.records.root, { recursive: true });
+	writeFileSync(join(f.records.root, `${OWNER}.json`), JSON.stringify({
+		version: 4,
+		workflow: { owner: OWNER, board: "plan", name: "wheel fix", nodes: [{ id: "research", title: "Research", shape: "b1", prompt: "p", stays: [{ session: "sess-r", enteredAt: "2026-09-30T12:00:00.000Z" }] }], edges: [], tasks: [], taskArrows: [] },
+	}));
+	await Promise.all([settle(f), settle(f), land(f, "slot-x", "sess-x", "research")]);
+	expect(f.mail.filter((each) => each.tags?.[0] === "workflow")).toHaveLength(1);
+	expect(chipShape(f, "research", "sess-x")).toBeDefined();
+});
+
 test("adopting a version-4 workflow keeps text anchored to a page, whose offsets only look like a place inside the old frame", async () => {
 	const { mkdirSync, writeFileSync } = await import("node:fs");
 	const page = { id: "notes", kind: "html", x: 2000, y: 2000, w: 400, h: 300, html: "<p id=\"p1\">x</p>" } as BoardShape;

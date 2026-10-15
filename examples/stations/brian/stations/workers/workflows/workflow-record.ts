@@ -348,6 +348,17 @@ const loadRecord = (path: string): Promise<DurableFileLoad<Decoded>> => loadDura
 
 const isRetired = (loaded: DurableFileLoad<Decoded>): boolean => loaded.ok && loaded.value.kind === "retired";
 
+export const inTurnsPerOwner = () => {
+	const locks = new Map<string, Promise<unknown>>();
+	return <R>(owner: string, operation: () => Promise<R>): Promise<R> => {
+		const next = (locks.get(owner) ?? Promise.resolve()).then(operation, operation);
+		const settled = next.then(() => undefined, () => undefined);
+		locks.set(owner, settled);
+		void settled.then(() => { if (locks.get(owner) === settled) locks.delete(owner); });
+		return next;
+	};
+};
+
 export type WorkflowRecords = ReturnType<typeof workflowRecords>;
 
 export const workflowRecords = ({ root }: { root: string }) => {
@@ -363,14 +374,7 @@ export const workflowRecords = ({ root }: { root: string }) => {
 		await saveDurableFile(path(record.owner), { version: VERSION, workflow: record });
 		return record;
 	};
-	const locks = new Map<string, Promise<unknown>>();
-	const serialized = <R>(owner: string, operation: () => Promise<R>): Promise<R> => {
-		const next = (locks.get(owner) ?? Promise.resolve()).then(operation, operation);
-		const settled = next.then(() => undefined, () => undefined);
-		locks.set(owner, settled);
-		void settled.then(() => { if (locks.get(owner) === settled) locks.delete(owner); });
-		return next;
-	};
+	const serialized = inTurnsPerOwner();
 	const mutate = (owner: string, change: (held: WorkflowRecord | null) => WorkflowRecord): Promise<WorkflowRecord> =>
 		serialized(owner, async () => write(change(await read(owner))));
 	const transact = <R>(owner: string, change: (record: WorkflowRecord) => { readonly record: WorkflowRecord; readonly result: R }): Promise<R> =>
