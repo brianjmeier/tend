@@ -19,6 +19,7 @@
     "windows": [
       {
         "label": "main",
+        "create": false,
         "title": "Tend",
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,
