@@ -549,6 +549,15 @@ test("a rerun after a failed publish reuses the unpublished bump commit instead 
   expect(world.detached.map(child => child.command[3])).toEqual(["0.0.1-alpha.191"])
 })
 
+test("a rerun that reuses an unpublished bump commit still refuses a cutover floor above its release and starts nothing", async () => {
+  const world = await installWorld({ version: "0.0.1-alpha.191", published: "0.0.1-alpha.190", subject: "chore(release): 0.0.1-alpha.191" })
+  const vocabulary = join(world.root, "packages/protocol/src/wire-vocabulary.ts")
+  await writeFile(vocabulary, (await readFile(vocabulary, "utf8")).replace(/TEND_CUTOVER_FLOOR = "[^"]+"/, 'TEND_CUTOVER_FLOOR = "0.0.1-alpha.300"'))
+  await expect(installLocal(world.host, "changed")).rejects.toThrow("TEND_CUTOVER_FLOOR is 0.0.1-alpha.300, above the release 0.0.1-alpha.191 itself")
+  expect(world.commits()).toEqual([])
+  expect(world.detached).toEqual([])
+})
+
 test("a bump commit that was already published is bumped past", async () => {
   const world = await installWorld({ version: "0.0.1-alpha.191", published: "0.0.1-alpha.191", subject: "chore(release): 0.0.1-alpha.191" })
   expect((await installLocal(world.host, "changed")).version).toBe("0.0.1-alpha.192")

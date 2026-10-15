@@ -387,6 +387,8 @@ export const installLocal = async (host: LocalChannelHost, mode: TestMode): Prom
   if (desktop === undefined) throw new Error(`${host.root} has no ${DESKTOP_CONFIG}`)
   const published = await readJson<LocalManifest>(host, join(host.root, ".cache/updates", MANIFEST_NAME))
   const { version, bump } = releaseVersion(desktop.version, published?.version ?? null, await git(["log", "-1", "--format=%s"]))
+  const floorRefusal = await cutoverFloorRefusalAt(path => host.readText(join(host.root, path)), version)
+  if (floorRefusal !== undefined) throw new Error(`${floorRefusal}; nothing was changed`)
   if (bump) await bumpVersion(host, version)
   const log = join(host.root, ".cache/install", `${version}.log`)
   const environment: Environment = { ...host.environment, ...signing, ...(chromium === undefined ? {} : { TEND_CHROMIUM: chromium }) }
