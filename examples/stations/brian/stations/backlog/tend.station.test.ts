@@ -62,6 +62,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
   const unreadable = new Set<string>()
   let loseCommentReceipt = false
   let refusedPrompts = 0
+  let readFailure: Error | null = null
   const happened: ({ kind: "created"; id: string; draft: Draft } | { kind: "commented"; ticket: string; body: string } | { kind: "updated"; ticket: string; patch: Patch })[] = []
   const profile = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
   const workspaces: ManagedWorkspaces = { prepare: async ({ slot, repository, branch }) => ({ slot, repository, branch: branch ?? "main", checkout: `/work/${slot}`, head: "0000000", created: false }), remove: async () => {}, list: async () => [], pruneSpares: async () => {} }
@@ -78,6 +79,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
       list: async () => listed.filter((candidate) => !filteredOut.has(candidate.id) && !trashed.has(candidate.id)),
       read: async (id) => {
         if (unreadable.has(id)) throw new Error("Linear could not be reached")
+        if (readFailure !== null) throw readFailure
         const found = listed.find((candidate) => candidate.id === id)
         if (found === undefined) throw new TicketNotFound("Linear refused: Entity not found: Issue")
         return { ...found, isGone: trashed.has(id) }
@@ -166,6 +168,7 @@ const fixture = async (tickets: (Partial<Ticket> & { id: string })[] = [{ id: "T
     refuseNextPrompt: () => { refusedPrompts += 1 },
     loseNextCommentReceipt: () => { loseCommentReceipt = true },
     failPeers: (failure: Error | null) => { peersFailure = failure },
+    failReads: (failure: Error | null) => { readFailure = failure },
     lastDraw: () => draws.at(-1)!,
     assignmentId: (sessionId: string) => {
       const prompt = mail.filter((entry) => entry.id === sessionId && entry.body.includes("Assignment ID:")).at(-1)?.body ?? kit.conversations.find((conversation) => conversation.id === sessionId)?.details.prompt
@@ -1447,6 +1450,27 @@ test("a note is said once: the same note again, or a request whose comment lande
   expect(f.requests.props("asker").asked.find((request) => request.id === "note-twice")?.outcome).toMatchObject({ state: "settled", result: { outcome: "commented", ticket: "THE-1" } })
   expect(f.happened.filter((event) => event.kind === "commented").map((event) => event.kind === "commented" && event.body.split("\n")[0])).toEqual([NOTE, "Second thought."])
   expect(f.requests.props("backlog").asked).toEqual([])
+})
+
+test("a note whose comment landed but whose answer was lost is never mailed too when a holder then runs, even on a pass Linear cannot be read on", async () => {
+  const f = await fixture()
+  f.loseNextCommentReceipt()
+  expect(await f.invoke("ticketNote", { ticket: "THE-1", body: NOTE }, SENDER)).toMatchObject({ outcome: "pending" })
+  const holder = (status: "running" | "idle"): SessionPeer => ({ ...workerOn("w-late", "THE-1", status), refs: [{ kind: "ticket", id: "THE-1", target: { station: "backlog", desk: "THE-1" } }, DEADLINES] })
+  f.elsewhere.push(holder("idle"))
+  await f.loop()
+  f.elsewhere.splice(0, 1, holder("running"))
+  f.failReads(new Error("Linear is unreachable"))
+  await f.loop()
+  await f.loop()
+  expect(f.mail).toEqual([])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toHaveLength(1)
+  f.failReads(null)
+  await f.loop()
+  await f.loop()
+  expect(f.mail).toEqual([])
+  expect(commentBodies(f)).toEqual([expect.stringContaining(NOTE)])
+  expect(f.requests.standing.filter((request) => request.kind === TICKET_NOTE)).toEqual([])
 })
 
 test("a note never starts work: no worker is asked for, no lane starts, nothing is ranked", async () => {

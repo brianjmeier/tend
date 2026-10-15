@@ -55,6 +55,7 @@ type Facts = { id: string; note: TicketNote; source: string; working: readonly S
 type Step =
   | { kind: "answer"; noted: Noted }
   | { kind: "mail"; to: readonly SessionPeer[] }
+  | { kind: "retry"; why: string }
   | { kind: "hold"; for: readonly SessionPeer[] }
   | { kind: "comment"; ticket: Ticket }
   | { kind: "refuse"; why: string }
@@ -75,7 +76,8 @@ const notes = engineFor<Facts>()
 
 const NOTE = notes.table<Step>([
   notes.branch("noted", [notes.check("isNoted", "no comment on the ticket carries this note", isNoted)], (f) => ({ kind: "answer", noted: { outcome: "commented", ticket: f.note.ticket } })),
-  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "mail", to: f.working })),
+  notes.branch("worked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0), notes.check("isChecked", "the ticket could not be read for this note's comment", (f) => f.read.kind === "read")], (f) => ({ kind: "mail", to: f.working })),
+  notes.branch("unchecked", [notes.check("isWorked", "no working session holds the ticket", (f) => f.working.length > 0)], (f) => ({ kind: "retry", why: `${f.note.ticket} could not be read to see whether this note is already on it: ${whyUnread(f.read)}` })),
   notes.branch("waiting", [notes.check("isWaitedOn", "no session holds the ticket", (f) => f.waiting.length > 0)], (f) => ({ kind: "hold", for: f.waiting })),
   notes.branch("unheld", [notes.guard("isRead", "the source could not read the ticket", (f): f is Facts & { read: { kind: "read" } } => f.read.kind === "read")], (f) => ({ kind: "comment", ticket: f.read.ticket })),
 ], notes.otherwise("unknown", (f) => ({ kind: "refuse", why: `${f.note.ticket} is not a ticket Backlog can read on ${f.source}: ${whyUnread(f.read)}` })))
@@ -98,6 +100,7 @@ const run = async (world: NoteWorld, id: string, note: TicketNote, step: Step): 
     case "answer": return { kind: "answered", answer: { result: step.noted } }
     case "refuse": return { kind: "answered", answer: { refusal: step.why } }
     case "hold": return { kind: "held", for: step.for.map((holder) => holder.callsign) }
+    case "retry": return { kind: "pending", why: step.why }
     case "mail":
       for (const holder of step.to) await world.mail(holder, mailOf(note), id)
       return { kind: "answered", answer: { result: { outcome: "mailed", to: step.to.map((holder) => holder.callsign) } } }

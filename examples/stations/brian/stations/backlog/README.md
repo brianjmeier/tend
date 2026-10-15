@@ -184,7 +184,9 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   marker settles `commented`; every session working on the ticket now (a
   peer of its `ticket` ref, running or compacting, not archived, not the
   sender) hears it as a steer and it settles `mailed` with their callsigns
-  (`to`, a list); when every holder left (not archived, not the sender)
+  (`to`, a list), once Linear has answered that no comment carries the
+  marker: a pass Linear cannot be read on leaves the note pending, so a
+  comment whose receipt was lost is never mailed too; when every holder left (not archived, not the sender)
   rests, idles or waits, the request stays pending and the action answers
   `held` with their callsigns (`for`): each pass looks again, mails the
   holders once one runs on its own, and turns it into the comment once they
