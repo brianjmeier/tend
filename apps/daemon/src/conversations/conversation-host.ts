@@ -1050,8 +1050,7 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
-const INTERRUPTED_TURN: TurnEnd = Object.freeze({ kind: "interrupted" })
-const turnEndOf = (stop: ConversationStop): TurnEnd => stop === "none" ? { kind: "ended" } : INTERRUPTED_TURN
+const turnEndOf = (stop: ConversationStop, ended: TurnEnd): TurnEnd => stop === "none" ? ended : { kind: "interrupted" }
 
 type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
@@ -1784,7 +1783,7 @@ export const createConversationHost = (options: {
     dropHeld(entry.sessionId, "its agent program exited")
     const endsTurn = entry.state.status === "running"
     entry.state = withExit(entry.state, exit)
-    if (endsTurn) entry.state = { ...entry.state, turnEnd: entry.stop === "none" ? { kind: "exited", code: exit.code } : INTERRUPTED_TURN }
+    if (endsTurn) entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "exited", code: exit.code }) }
     broadcast(entry.sessionId, { type: "snapshot", state: entry.state })
     await writeSummary(entry, false)
   }
@@ -1874,7 +1873,7 @@ export const createConversationHost = (options: {
 
   const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
     if (status === "running" && entry.state.status !== "running") entry.state = { ...entry.state, turnEnd: null }
-    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop) }
+    if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry.stop, { kind: "ended" }) }
   }
 
   const wearStatus = (entry: Running, status: "idle" | "running"): void => {

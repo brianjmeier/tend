@@ -4,7 +4,7 @@ export type Builds = {
   add: (ticket: string) => Promise<void>
 }
 
-export type BuildsSave = (tickets: readonly string[]) => Promise<void>
+type BuildsSave = (tickets: readonly string[]) => Promise<void>
 
 export const decodeBuilds = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((entry): entry is string => typeof entry === "string" && entry !== "") : []
@@ -14,6 +14,7 @@ export const buildsOf = (initial: readonly string[], save: BuildsSave): Builds =
   return {
     has: (ticket) => held.has(ticket),
     add: async (ticket) => {
+      if (held.has(ticket)) return
       held.add(ticket)
       await save([...held])
     },

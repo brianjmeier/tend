@@ -65,6 +65,7 @@ import type { AgentModel, AgentOverride, ReviveThen } from "../../../../packages
 import type { PermissionAllowOnceInput, PermissionChecksInput } from "../../../../packages/tend/src/permissions"
 import { decodeAgentChoice, decodeAgentModel, decodeAgentOverride, decodeAgentFallback, decodeAgentRelease, decodeAgentPermissions } from "../../../../packages/protocol/src/decode"
 import { speakably } from "../../../../packages/protocol/src/errors"
+import { CREDENTIAL_CANNOT_REACH } from "../../../../packages/protocol/src/station-refusals"
 import { REARM_REASONS, type RearmReason } from "../../../../packages/protocol/src/connection-state"
 import type { UpdateLine } from "./update-status"
 import type { Reports } from "../reports/reports"
@@ -119,7 +120,7 @@ const localAgentToken = (
   caller: Extract<ProcedureCaller, { readonly kind: "agent" }>,
 ): string => {
   if (!("token" in caller)) {
-    speakably("The Tend session credential cannot reach that procedure.")
+    speakably(CREDENTIAL_CANNOT_REACH)
   }
   return caller.token
 }
@@ -127,7 +128,7 @@ const localAgentToken = (
 const requestCallerOf = (execution: Parameters<Procedure>[1]): Caller => {
   const caller = callerOf(execution)
   if (caller.kind === "agent" && "forwarded" in caller) {
-    speakably("The Tend session credential cannot reach that procedure.")
+    speakably(CREDENTIAL_CANNOT_REACH)
   }
   return caller
 }
@@ -460,7 +461,7 @@ export const buildProcedures = (options: {
   })
   const requireUser = (execution: Parameters<Procedure>[1]): void => {
     if (execution?.caller?.kind === "agent") {
-      speakably("The Tend session credential cannot reach that procedure.")
+      speakably(CREDENTIAL_CANNOT_REACH)
     }
   }
   const requireDesktop = (
@@ -772,8 +773,8 @@ export const buildProcedures = (options: {
       ), options.sessions.sessionIdOf)
       const caller = execution?.caller
       if (caller?.kind !== "agent") return implementation(decoded, execution)
-      if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
-      if (!("agent" in definition)) speakably("The Tend session credential cannot reach that procedure.")
+      if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
+      if (!("agent" in definition)) speakably(CREDENTIAL_CANNOT_REACH)
       const resource = agentToolResource(definition.name, decoded)
       let mailAdmission = definition.name === "sessions.send"
         ? await options.sessions.prepareAgentMail(caller.sessionId, caller.stationId)
@@ -917,7 +918,7 @@ export const buildProcedures = (options: {
     if (Object.keys(body).length > 0) speakably("tools takes no input.")
     const caller = execution?.caller
     if (caller?.kind === "agent") {
-      if ("forwarded" in caller) speakably("The Tend session credential cannot reach that procedure.")
+      if ("forwarded" in caller) speakably(CREDENTIAL_CANNOT_REACH)
       const mailPolicy = await options.sessions.ensureAgentCapabilities(caller.sessionId, caller.stationId)
       const grants = await options.sessions.agentGrants(caller.sessionId, caller.stationId)
       const discoveredAgentTools = agentTools.flatMap((tool) => {

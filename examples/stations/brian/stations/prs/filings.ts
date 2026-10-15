@@ -39,8 +39,7 @@ export const readFlakeFilings = (text: string | null): Map<number, FlakeFiling> 
 
 export const answeredFiling = (filing: FlakeFiling, answer: TicketRequestOutcome | undefined): FlakeFiling => {
   if (filing.state !== "pending" || answer === undefined) return filing
-  const { event, attempt, request } = filing
-  if (answer.state === "settled") return { event, attempt, request, state: "accepted" }
-  if (answer.state === "refused") return { event, attempt, request, state: "refused", refusal: answer.refusal }
+  if (answer.state === "settled") return { ...filing, state: "accepted" }
+  if (answer.state === "refused") return { ...filing, state: "refused", refusal: answer.refusal }
   return filing
 }

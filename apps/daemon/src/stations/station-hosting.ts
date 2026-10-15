@@ -130,7 +130,7 @@ import type {
 } from "../sessions/session-host"
 import { TEND_BUILD_ID, isRecord, isStationId, isVersionFingerprint, type CarryFrameKind, type FrameKind } from "../../../../packages/protocol/src/wire-vocabulary"
 import { LOCAL_CARRIES_REFUSAL } from "../../../../packages/tend/src/station-admission"
-import { stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
+import { CREDENTIAL_CANNOT_REACH, stationHeldElsewhere } from "../../../../packages/protocol/src/station-refusals"
 import { report } from "../runtime/report"
 import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
 import { actionFailureLine } from "./action-failure-line"
@@ -1200,7 +1200,7 @@ export const startStationHosting = (options: {
     const identity = options.sessions?.resolveAgent?.(agent)
     if (identity === undefined) {
       throw new Error(
-        "The Tend session credential cannot reach that procedure.",
+        CREDENTIAL_CANNOT_REACH,
       )
     }
     return invokeAs(stationId, actionName, input, { kind: "agent", ...identity }, start, from)
@@ -1280,7 +1280,7 @@ export const startStationHosting = (options: {
     const isDelegated = action.delegable === true && isPublished
     if (isForeignAgent && !(action.access === "all" && isPublished) && !isDelegated) {
       throw new Error(
-        "The Tend session credential cannot reach that procedure.",
+        CREDENTIAL_CANNOT_REACH,
       )
     }
     if (route.kind === "on-behalf" && action.confirm !== undefined) {
@@ -1373,7 +1373,7 @@ export const startStationHosting = (options: {
   const admitRemoteAgentAction: AdmitRemoteAgentAction = async (call, forward) => {
     const operation = `actions.${call.station}.${call.action}`
     const listing = (await options.remoteStations?.actionListings?.() ?? []).find((each) => each.operation === operation)
-    if (listing === undefined) throw new Error("The Tend session credential cannot reach that procedure.")
+    if (listing === undefined) throw new Error(CREDENTIAL_CANNOT_REACH)
     const input = isRecord(call.input) ? call.input : {}
     if (listing.confirm !== undefined && input[listing.confirm] !== true) {
       throw new Error(`The action "${call.action}" asks for confirmation: a call sets ${listing.confirm}: true.`)

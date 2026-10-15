@@ -131,12 +131,13 @@ const retired = <D, L extends string, C extends string>({ handled, handledSource
 
 export const STALLED_WITHOUT_A_WORD = "stalled without a word"
 export const QUIT_WITHOUT_REPORTING = "quit without reporting"
-const turnEndWordOf = (session: Session | null): string | null => {
-  const ended = session?.turnEnd
-  if (ended?.kind === "interrupted") return "its turn was interrupted"
-  if (ended?.kind === "exited" && ended.code !== 0) return `its program exited with code ${ended.code ?? "unknown"}`
+const turnEndFailureOf = (ended: TurnEnd): string | null => {
+  if (ended.kind === "interrupted") return "its turn was interrupted"
+  if (ended.kind === "exited" && ended.code !== 0) return `its program exited with code ${ended.code ?? "unknown"}`
   return null
 }
+const turnEndWordOf = (session: Session | null): string | null =>
+  session?.turnEnd === undefined ? null : turnEndFailureOf(session.turnEnd)
 const failedWhyOfOutcome = (outcome: Extract<Outcome<unknown, string>, { kind: "failed" }>): string =>
   (outcome.why ?? outcome.error?.message ?? turnEndWordOf(outcome.session) ?? (outcome.session === null ? STALLED_WITHOUT_A_WORD : QUIT_WITHOUT_REPORTING)).slice(0, 160)
 export const failedWhyOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): string => memory.failedWhy ?? QUIT_WITHOUT_REPORTING
@@ -200,7 +201,7 @@ export const presses = {
 export const isRunning = (session: Session | null | undefined) => session?.running === true
 export const hasEndedByItself = (session: Session): boolean =>
   session.offBoard !== true && session.error === undefined &&
-  (session.turnEnd?.kind === "ended" || (session.turnEnd?.kind === "exited" && session.turnEnd.code === 0))
+  session.turnEnd !== undefined && turnEndFailureOf(session.turnEnd) === null
 export const sessionsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): [L, Session][] => Object.entries(memory.sessions) as [L, Session][]
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null

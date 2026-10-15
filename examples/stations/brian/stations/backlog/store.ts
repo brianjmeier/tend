@@ -32,10 +32,7 @@ const withStacks = (subjects: Subject[], stacks: ReadonlyMap<string, readonly St
   })
 
 const withBuilds = (subjects: Subject[], builds: Builds): Subject[] =>
-  subjects.map((subject) => {
-    const { buildsOnceSpecced: _, ...rest } = subject
-    return builds.has(subject.ticket.id) ? { ...rest, buildsOnceSpecced: true } : rest
-  })
+  subjects.map((subject) => (builds.has(subject.ticket.id) ? { ...subject, buildsOnceSpecced: true } : subject))
 
 export const LANE_DRAFT = "draft"
 

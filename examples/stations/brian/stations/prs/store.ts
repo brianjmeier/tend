@@ -304,17 +304,15 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     return task
   }
   const openFiling = (n: number, filing: FlakeFiling) => quietly(io.tickets.fileAndSpec(filingRequestIdOf(n, filing), filing.request))
-  const fileFlake = async (n: number, event: string, request: FileAndSpec) => {
-    const filing: FlakeFiling = { event, attempt: 1, request, state: "pending" }
+  const pend = async (n: number, filing: FlakeFiling) => {
     await changeFilings((next) => { next.set(n, filing) })
     await openFiling(n, filing)
   }
+  const fileFlake = (n: number, event: string, request: FileAndSpec) => pend(n, { event, attempt: 1, request, state: "pending" })
   const refile = async (n: number) => {
     const standing = flakeFilings.get(n)
     if (standing === undefined || standing.state !== "refused") throw new Error(`#${n} has no refused flake ticket to file again.`)
-    const filing: FlakeFiling = { event: standing.event, attempt: standing.attempt + 1, request: standing.request, state: "pending" }
-    await changeFilings((next) => { next.set(n, filing) })
-    await openFiling(n, filing)
+    await pend(n, { event: standing.event, attempt: standing.attempt + 1, request: standing.request, state: "pending" })
     core.quicken()
   }
   const syncFilings = async () => {

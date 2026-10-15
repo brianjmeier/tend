@@ -53,17 +53,13 @@ const resultOf = (answer: unknown) => {
 }
 
 
-/* Only a refused credential is final: the daemon booting, capabilities
-   settling or their owner changing mid-declaration all read again. */
-const isNotYet = (error: unknown): boolean => !isCredentialRefusal(error)
-
 /* A list asked while the daemon is not ready waits for it. */
 const settledCatalogue = async (api: TendApi, io: McpIo, signal: AbortSignal) => {
   for (let attempt = 0; ; attempt += 1) {
     try {
       return await api.catalogue(signal)
     } catch (error) {
-      if (!isNotYet(error) || signal.aborted) throw error
+      if (isCredentialRefusal(error) || signal.aborted) throw error
     }
     await new Promise<void>((resolve, reject) => {
       const onAbort = () => {
@@ -86,8 +82,7 @@ const scopeOf = async (api: TendApi, signal: AbortSignal): Promise<string | unde
   try {
     return scopeText(await api.catalogue(signal))
   } catch (error) {
-    if (isNotYet(error)) return undefined
-    return scopeText([])
+    return isCredentialRefusal(error) ? scopeText([]) : undefined
   }
 }
 
@@ -153,7 +148,7 @@ export const runTendMcp = async (io: McpIo): Promise<number> => {
   try {
     known = scopeText(await api.catalogue())
   } catch (error) {
-    if (!isNotYet(error)) {
+    if (isCredentialRefusal(error)) {
       io.stderr(`tend mcp: ${refusalOf(error, io.socketPath).sentence}\n`)
       return EXIT_REFUSED
     }

@@ -120,7 +120,7 @@ import { startRestingModelCatalogRead } from "../conversations/resting-model-cat
 import { publicModelChoices } from "../conversations/program-palette"
 import { reporterOf, reportOnChange, type Report, type StateReport } from "../runtime/report"
 import { speakably, messageOf } from "../../../../packages/protocol/src/errors"
-import { CapabilitiesUnsettled } from "../../../../packages/protocol/src/station-refusals"
+import { CapabilitiesUnsettled, CREDENTIAL_CANNOT_REACH, CREDENTIAL_INVALID } from "../../../../packages/protocol/src/station-refusals"
 import type { ConversationStatus } from "../../../../packages/protocol/src/wire-vocabulary"
 import type { StartedBy } from "../machines/memory-admission"
 
@@ -902,7 +902,7 @@ export const createSessionHost = (options: {
       return speakably("The station's session capability policy is unavailable.")
     }
     const current = requireSession(sessionId)
-    if (current.stationId !== issuer || !current.session.alive) speakably("The Tend session credential cannot reach that procedure.")
+    if (current.stationId !== issuer || !current.session.alive) speakably(CREDENTIAL_CANNOT_REACH)
     const generation = port.sessionCapabilityGeneration(issuer)
     if (generation === undefined) speakably(`The station "${issuer}" is not running for session capabilities.`)
     const changed = (): never => speakably("The session capability owner changed during declaration.")
@@ -2821,7 +2821,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       credentialToken !== undefined &&
       found.session.token !== credentialToken
     ) {
-      speakably("The Tend session credential is invalid.")
+      speakably(CREDENTIAL_INVALID)
     }
     requireOwnership(id, found.stationId, withinStationId, words.clause)
     const lifecycleOwner = lifecycleOwnerOf(found.stationId, found.session)
@@ -2866,7 +2866,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
             credentialToken !== undefined &&
             current.session.token !== credentialToken
           ) {
-            speakably("The Tend session credential is invalid.")
+            speakably(CREDENTIAL_INVALID)
           }
           if (
             withinStationId !== undefined &&
@@ -3238,7 +3238,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     const target = revealTargetOf(what as Parameters<typeof revealTargetOf>[0], (detail) => speakably(`${detail}.`))
     const found = requireSession(id)
     if (credentialToken !== undefined && found.session.token !== credentialToken) {
-      speakably("The Tend session credential is invalid.")
+      speakably(CREDENTIAL_INVALID)
     }
     requireOwnership(id, found.stationId, withinStationId, "a station reveals only on its own sessions' desks")
     if (target.kind === "file") {
@@ -3322,7 +3322,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
       credentialToken !== undefined &&
       found.session.token !== credentialToken
     ) {
-      speakably("The Tend session credential is invalid.")
+      speakably(CREDENTIAL_INVALID)
     }
     requireOwnership(
       id,
@@ -3343,7 +3343,7 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
         credentialToken !== undefined &&
         current.session.token !== credentialToken
       ) {
-        speakably("The Tend session credential is invalid.")
+        speakably(CREDENTIAL_INVALID)
       }
       requireOwnership(
         id,
