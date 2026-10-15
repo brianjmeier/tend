@@ -45,6 +45,10 @@ export type WorkerLaunch = {
 	workflow?: WorkerLaunchWorkflow;
 };
 
+/** An agent owed a Worker's reply: the sender, its newest message, and the
+ *  Worker's conversation revision when that message was heard. */
+export type Owed = { from: string; mail: number; revision: number; at: string };
+
 export type RosterEntry = {
 	slot: string;
 	role: WorkerRole;
@@ -78,7 +82,7 @@ export type RosterEntry = {
 	 *  the sender, its newest message, and the Worker's conversation revision
 	 *  when that message was heard. A sender leaves the list once its reply
 	 *  is carried back. */
-	owed?: ReadonlyArray<{ from: string; mail: number; revision: number; at: string }>;
+	owed?: readonly Owed[];
 	leaving?: { at: string; reach: "worker" | "tree"; by?: Extract<WorkerOrigin, { kind: "user" | "session" }> };
 	/** Why this Worker's archive did not land, and when. */
 	leavingFailure?: { at: string; message: string };

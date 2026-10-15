@@ -28,10 +28,17 @@ export type LeadWatchRecord = {
 	at: string;
 };
 
-export type WatchFailure = { id: string; message: string };
+/** Where a lead's watches live and what its station lets them watch. */
+export type LeadWatchConfig = { root: string; facts: LeadFacts; now: () => string; newId: () => string };
+
+type WatchFailure = { id: string; message: string };
 
 export const WATCH_TAG = "watch";
-export const WATCHES_PER_LEAD = 10;
+const WATCHES_PER_LEAD = 10;
+
+/** The facts a station declares, one line each, as a lead reads them. */
+export const factLinesOf = (facts: LeadFacts): string[] =>
+	Object.entries(facts.facts).map(([fact, declared]) => `\`${fact}\` (${declared.values.join(" | ")}) — ${declared.means}`);
 export const WATCH_ACTIONS = ["watch", "unwatch"] as const;
 
 const WATCHES_FILE = "lead-watches.json";
@@ -88,13 +95,9 @@ const bodyOf = (declared: LeadFacts, watch: LeadWatchRecord, standing: ReadonlyM
 /** A lead's watches: armed in one call, kept on disk, and checked on every
  *  station pass against the facts the station publishes. A watch mails its
  *  lead exactly once, when every subject meets it, and is then gone. */
-export const createLeadWatches = ({ root, facts, now, newId, leadOf }: {
-	root: string;
-	facts: LeadFacts;
-	now: () => string;
-	newId: () => string;
-	leadOf: (caller: ActionCaller, sessions: readonly { id: string; refs?: readonly { kind: string }[] }[]) => string | null;
-}) => {
+type Standing = readonly { id: string; refs?: readonly { kind: string }[] }[];
+
+export const createLeadWatches = ({ root, facts, now, newId, leadOf }: LeadWatchConfig & { leadOf: (caller: ActionCaller, sessions: Standing) => string | null }) => {
 	const list = privateListOf({
 		root,
 		name: WATCHES_FILE,
@@ -105,19 +108,17 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: {
 		shapeError: SHAPE_ERROR,
 	});
 
-	const factLines = Object.entries(facts.facts).map(([fact, declared]) => `${fact} (${declared.values.join(" | ")}): ${declared.means}`).join("; ");
-
 	const watchInput = {
 		subjects: { type: "array", items: { type: "string" }, description: `The ${facts.subject}s to watch, by id.` },
 		when: {
 			type: "array",
-			description: `What to wait for: a ${facts.subject} is met when any one clause holds for it, and the watch mails you once every ${facts.subject} is met. Facts: ${factLines}.`,
+			description: `What to wait for: a ${facts.subject} is met when any one clause holds for it, and the watch mails you once every ${facts.subject} is met. Facts: ${factLinesOf(facts).join("; ")}.`,
 			items: { type: "object", properties: { fact: { type: "string", description: "A fact the station publishes." }, in: { type: "array", items: { type: "string" }, description: "The values that meet the clause." } } },
 		},
 	} as const;
 	const unwatchInput = { id: { type: "string", description: "The watch to drop, as watch answered it." } } as const;
 
-	type Called = { caller: ActionCaller; sessions: readonly { id: string; refs?: readonly { kind: string }[] }[] };
+	type Called = { caller: ActionCaller; sessions: Standing };
 	const leadCalling = (ctx: Called): string => {
 		const lead = leadOf(ctx.caller, ctx.sessions);
 		if (lead === null) throw new Error("Only the station's lead arms a watch; anyone else waits on their own mail.");
@@ -170,9 +171,10 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: {
 		pass: async (send: (input: { id: string; body: string; delivery: "queue"; tags: string[] }) => Promise<unknown>, sessions: readonly { id: string }[]): Promise<WatchFailure[]> => {
 			const watches = await list.read();
 			if (watches.length === 0) return [];
-			const standing = await facts.read([...new Set(watches.flatMap((each) => each.subjects))]);
+			const leads = new Set(sessions.map((session) => session.id));
+			const standing = await facts.read([...new Set(watches.filter((each) => leads.has(each.lead)).flatMap((each) => each.subjects))]);
 			const failures: WatchFailure[] = [];
-			for (const due of await claim(standing, new Set(sessions.map((session) => session.id)))) {
+			for (const due of await claim(standing, leads)) {
 				try {
 					await send({ id: due.lead, body: bodyOf(facts, due, standing), delivery: "queue", tags: [WATCH_TAG] });
 				} catch (error) {
@@ -184,5 +186,3 @@ export const createLeadWatches = ({ root, facts, now, newId, leadOf }: {
 		},
 	};
 };
-
-export type LeadWatches = ReturnType<typeof createLeadWatches>;

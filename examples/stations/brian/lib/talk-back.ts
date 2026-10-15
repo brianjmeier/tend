@@ -6,18 +6,16 @@ import { laneTitleOf } from "./supervisor-mail";
 import { finalMessageOf, itemOf, textOf, type WorkerTranscript } from "./worker-diagnostics";
 import { mailboxAfter } from "./worker-mailbox";
 import { laneAtRest } from "./worker-projection";
-import type { RosterEntry, WorkerRoster } from "./worker-roster";
+import type { Owed, RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerTend } from "./worker-tend";
 
 export type TalkBackFailure = { slot: string; message: string };
 
-type Relay = NonNullable<RosterEntry["owed"]>[number];
+type Relayed = RosterEntry & { sessionId: string; owed: readonly Owed[] };
 
-type Relayed = RosterEntry & { sessionId: string; owed: readonly Relay[] };
+type Heard = { slot: string; heard: NonNullable<RosterEntry["heard"]>; asked: readonly Owed[] };
 
-type Heard = { slot: string; heard: NonNullable<RosterEntry["heard"]>; asked: readonly Relay[] };
-
-type Carry = { slot: string; relay: Relay; sessionId: string; title: string; ended: "rested" | "was archived"; reply: string | null };
+type Carry = { slot: string; relay: Owed; sessionId: string; title: string; ended: "rested" | "was archived"; reply: string | null };
 
 export const TALK_BACK_TAG = "talk-back";
 
@@ -55,8 +53,10 @@ const hasNewInput = (entry: RosterEntry, sessions: Seen): entry is RosterEntry &
 
 /** The senders still owed a reply once new mail is heard: each sender once,
  *  at its newest message. */
-const owedAfter = (owed: readonly Relay[], asked: readonly Relay[]): Relay[] =>
+const owedAfter = (owed: readonly Owed[], asked: readonly Owed[]): Owed[] =>
 	[...new Map([...owed, ...asked].map((relay) => [relay.from, relay])).values()];
+
+const withOwed = (entry: RosterEntry, owed: readonly Owed[]): RosterEntry => (owed.length === 0 ? omit(entry, "owed") : { ...entry, owed });
 
 const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.sessionId !== undefined &&
@@ -77,7 +77,7 @@ const isDelivered = (items: readonly unknown[], mail: number): boolean =>
 /** The Worker's own reply to the mail: its last message, and only one written
  *  after the mail reached it — found by the delivery turn, or, when that turn
  *  is beyond the transcript page, by a later conversation revision. */
-const replyOf = (relay: Relay, snapshot: WorkerTranscript): string | null => {
+const replyOf = (relay: Owed, snapshot: WorkerTranscript): string | null => {
 	const reply = finalMessageOf(snapshot);
 	if (isDelivered(snapshot.items, relay.mail)) return reply;
 	return snapshot.revision !== undefined && snapshot.revision > relay.revision ? reply : null;
@@ -106,7 +106,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 			const mailbox = await mailboxAfter(tend, entry.sessionId, entry.heard?.mail ?? 0);
 			const revision = session?.conversation?.revision ?? 0;
 			const asked = entry.heard === undefined ? [] : mailbox.messages.filter(asksAReply(entry, kinOf(entry, entries), sessions))
-				.map((message): Relay => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
+				.map((message): Owed => ({ from: message.from.sessionId, mail: message.revision, revision, at: now() }));
 			heard.push({ slot: entry.slot, heard: { input: session?.inputRevision ?? 0, mail: mailbox.revision }, asked });
 		}
 		return heard;
@@ -122,8 +122,8 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 			entries: current.map((entry) => {
 				const each = bySlot.get(entry.slot);
 				const owed = owedAfter((entry.owed ?? []).filter((relay) => mayHearReply(relay.from, entry, sessions)), each?.asked ?? []);
-				const withOwed = owed.length === 0 ? omit(entry, "owed") : { ...entry, owed };
-				return each === undefined ? withOwed : { ...withOwed, heard: each.heard };
+				const kept = withOwed(entry, owed);
+				return each === undefined ? kept : { ...kept, heard: each.heard };
 			}),
 			result: undefined,
 		}));
@@ -150,7 +150,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 		return carries;
 	};
 
-	const isTheRelay = (relay: Relay, carry: Carry): boolean => relay.from === carry.relay.from && relay.mail === carry.relay.mail;
+	const isTheRelay = (relay: Owed, carry: Carry): boolean => relay.from === carry.relay.from && relay.mail === carry.relay.mail;
 
 	const claim = async (carries: readonly Carry[]): Promise<Carry[]> => {
 		if (carries.length === 0) return [];
@@ -161,7 +161,7 @@ export const createTalkBack = ({ roster, now }: { roster: WorkerRoster; now: () 
 				if (mine.length === 0) return entry;
 				claimed.push(...mine);
 				const owed = (entry.owed ?? []).filter((relay) => !mine.some((carry) => isTheRelay(relay, carry)));
-				return owed.length === 0 ? omit(entry, "owed") : { ...entry, owed };
+				return withOwed(entry, owed);
 			});
 			return { entries, result: claimed };
 		});

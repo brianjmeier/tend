@@ -151,10 +151,12 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 	} as const;
 	const prFacts = async (ids: readonly string[]) => {
 		const standing = await storeOf();
-		const rows = standing.rows();
+		const subjects = new Map(standing.listed().map((pr) => [`${pr.gh.number}`, pr]));
+		const rows = new Map(standing.rows().map((row) => [`${row.number}`, row]));
 		return new Map(ids.map((id) => {
-			const subject = standing.listed().find((pr) => `${pr.gh.number}` === id.replace(/^#/, ""));
-			const row = rows.find((candidate) => candidate.number === subject?.gh.number);
+			const number = id.replace(/^#/, "");
+			const subject = subjects.get(number);
+			const row = rows.get(number);
 			return [id, subject === undefined || row === undefined ? UNLISTED_PR : prFactsOf({ fixer: subject.memory.sessions.fix, gaveUp: hasGivenUp(subject), plate: row.plate })] as const;
 		}));
 	};
@@ -220,7 +222,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				});
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await quietly(lead.tick(tend, ctx.sessions));
-				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input), ctx.sessions)) console.warn(`[prs] the lead's watch ${failure.id} could not mail: ${failure.message}`);
+				await lead.passWatches(tend, ctx.sessions);
 				const { monitor: reading } = await tickStation(standing, monitor, now());
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
@@ -360,7 +362,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: {}, title: "Refresh pull requests", access: "user", delegable: true,
 				run: pressing(async (standing) => { standing.quicken(); await standing.tick(); }),
 			},
-			watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, () => lead.watches.actions.watch.run(tend, input, ctx)) },
+			watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within(activationOf(tend, ctx), () => lead.watches.actions.watch.run(tend, input, ctx)) },
 			unwatch: lead.watches.actions.unwatch,
 			lead: {
 				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",

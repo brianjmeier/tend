@@ -1,7 +1,9 @@
 import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
-import { createLeadWatches, WATCH_ACTIONS, type LeadFacts } from "./lead-watch";
+import { createLeadWatches, factLinesOf, WATCH_ACTIONS, type LeadWatchConfig } from "./lead-watch";
+
+export type { LeadWatchConfig };
 
 export type HandKind = "user" | "agent";
 
@@ -25,9 +27,6 @@ export type LeadConfig = {
 	skill: LeadSkill;
 	watch: LeadWatchConfig;
 };
-
-/** Where the lead's watches live and what the station lets them watch. */
-export type LeadWatchConfig = { root: string; facts: LeadFacts; now: () => string; newId: () => string };
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
 
@@ -94,8 +93,7 @@ const fingerprintOf = (text: string): string => {
 type LeadTend = Pick<Tend, "sessions" | "grants">;
 
 export const createLead = (spec: LeadConfig) => {
-	const factLines = Object.entries(spec.watch.facts.facts).map(([fact, declared]) => `\`${fact}\` (${declared.values.join(" | ")}) — ${declared.means}`);
-	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLines } });
+	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLinesOf(spec.watch.facts) } });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
@@ -117,13 +115,16 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
-	const watches = createLeadWatches({ root: spec.watch.root, facts: spec.watch.facts, now: spec.watch.now, newId: spec.watch.newId, leadOf });
+	const watches = createLeadWatches({ ...spec.watch, leadOf });
 	return {
 		spec,
 		skill,
 		/** The lead's watches: the watch and unwatch actions the station
 		 *  serves, and the pass that mails each watch that is met. */
 		watches,
+		passWatches: async (tend: Pick<Tend, "sessions">, sessions: readonly { id: string }[]): Promise<void> => {
+			for (const failure of await watches.pass((input) => tend.sessions.send(input), sessions)) console.warn(`[${spec.station}] ${spec.name}'s watch ${failure.id} could not mail: ${failure.message}`);
+		},
 		isLead,
 		leadOf,
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>

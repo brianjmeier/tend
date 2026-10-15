@@ -3,6 +3,7 @@ import { exactKeys, isRecord, opt, renamedKey } from "./decode";
 import type { ManagedRepositories } from "./managed-workspaces";
 import type {
 	CleanupIntent,
+	Owed,
 	RosterEntry,
 	WorkerLaunch,
 	WorkerLaunchLink,
@@ -238,7 +239,7 @@ const exactHeard = (value: unknown): NonNullable<RosterEntry["heard"]> => {
 	return { input: count(heard.input), mail: count(heard.mail) };
 };
 
-const exactRelay = (value: unknown): NonNullable<RosterEntry["owed"]>[number] => {
+const exactOwed = (value: unknown): Owed => {
 	const relay = exactly(value, ["from", "mail", "revision", "at"], []);
 	return { from: text(relay.from), mail: count(relay.mail), revision: count(relay.revision), at: text(relay.at) };
 };
@@ -340,7 +341,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
 		...optional(record, "leaving", exactLeaving),
-		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactRelay) : shape())),
+		...optional(record, "owed", (value) => (Array.isArray(value) ? value.map(exactOwed) : shape())),
 		...optional(record, "heard", exactHeard),
 		...optional(record, "named", exactNamed),
 	};
