@@ -1067,7 +1067,13 @@ export const startStationHosting = (options: {
     const activation = stopped ? undefined : activationOf(stationId)
     const prompted = activation?.config.prompted
     if (activation === undefined || prompted === undefined) return
-    await prompted.run(activation.handle, event, propsOf(activation))
+    const running = Promise.resolve(prompted.run(activation.handle, event, propsOf(activation)))
+    activation.inFlight.add(running)
+    try {
+      await running
+    } finally {
+      activation.inFlight.delete(running)
+    }
   }
 
   const sessionCapabilityGeneration = (stationId: string): string | undefined => {

@@ -1126,7 +1126,6 @@ export const createConversationHost = (options: {
   policy?: ConversationPolicy
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
   turnBegan: (sessionId: string) => void
-  /** The person's prompt was accepted, with the words it carried. */
   personPrompted: (sessionId: string, words: string) => void
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>

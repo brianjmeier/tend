@@ -6293,6 +6293,39 @@ export default defineStation({
     expect(stationsOf(writer).find((station) => station.id === "bystander")?.draw).toBeNull()
   })
 
+  test("a reload lets a heard prompt still running finish before it retires the activation that heard it", async () => {
+    const { stationsRoot, host, sessions } = await openWorld()
+    const gateKey = `tend-prompted-drain-${crypto.randomUUID()}`
+    const heard: boolean[] = []
+    let noteEntered!: () => void
+    const entered = new Promise<void>((resolve) => { noteEntered = resolve })
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    Reflect.set(globalThis, Symbol.for(gateKey), async (signal: AbortSignal) => {
+      noteEntered()
+      await gate
+      heard.push(signal.aborted)
+    })
+    try {
+      const holding = (version: string) => stationSource("holder", "Holder", version).replace("  loop: {", `
+        prompted: { async run(tend, event, ctx) { await (globalThis as any)[Symbol.for(${JSON.stringify(gateKey)})](ctx.signal) } },
+        loop: {`)
+      const directory = await writeStationDirectory(stationsRoot, "holder", holding("one"))
+      await host.tick()
+      const spawn = await sessions.verbsFor("holder").spawn({ displayName: "Draft", launch: { executable: "sh" } })
+      sessions.personPrompted(spawn.id, "Fix the flaky test")
+      await entered
+      await writeFile(join(directory, "tend.station.ts"), holding("two"))
+      await host.tick()
+      await host.reload("holder", await wholeOf(directory))
+      release()
+      await eventually(() => expect(heard).toEqual([false]))
+    } finally {
+      Reflect.deleteProperty(globalThis, Symbol.for(gateKey))
+      release()
+    }
+  })
+
   test("a view-only reload retains the current activation's arrival failure", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(stationsRoot, "greeting", stationSource("greeting", "Greeting", "same loop").replace("  loop: {", `
