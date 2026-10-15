@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
 import { cx, FOCUS_RING, Icon, StateDot } from "tend/kit";
 
-import { LIFE_OF_ATTENTION, type Attention } from "../inbox";
+import { LIFE_OF_ATTENTION, type Attention, type InboxCell } from "../inbox";
 import type { Project, ProjectCell } from "./index";
 
 /** What a project cell folds by inside its scope (a tier, or a plate's tier). */
-const projectFoldOf = (scope: string, project: Pick<Project, "id">): string => `${scope}:${project.id}`;
-
 const foldOfCell = (scope: string, cell: ProjectCell<unknown>): string | null =>
-	cell.headed && cell.project !== null ? projectFoldOf(scope, cell.project) : null;
+	cell.headed ? `${scope}:${cell.project.id}` : null;
 
 /** A bare cell is always open; a headed one unless the person folded it. */
 export const isProjectCellOpen = (scope: string, cell: ProjectCell<unknown>, folds: ReadonlySet<string>): boolean => {
@@ -47,18 +45,17 @@ function ProjectGroup({ project, attention, count, open, onToggle, children }: {
 }
 
 /** A cell's rows: bare, or under its project's header when headed. */
-export function ProjectCellRows({ cell, attention, scope, folds, onToggle, children }: {
-	readonly cell: ProjectCell<unknown>;
-	readonly attention: Attention;
+export function ProjectCellRows({ cell, scope, folds, onToggle, children }: {
+	readonly cell: InboxCell<unknown>;
 	readonly scope: string;
 	readonly folds: ReadonlySet<string>;
 	readonly onToggle: (fold: string) => void;
 	readonly children: ReactNode;
 }) {
 	const fold = foldOfCell(scope, cell);
-	if (fold === null || cell.project === null) return <>{children}</>;
+	if (fold === null || !cell.headed) return <>{children}</>;
 	return (
-		<ProjectGroup project={cell.project} attention={attention} count={cell.rows.length} open={!folds.has(fold)} onToggle={() => onToggle(fold)}>
+		<ProjectGroup project={cell.project} attention={cell.rows[0]!.attention} count={cell.rows.length} open={!folds.has(fold)} onToggle={() => onToggle(fold)}>
 			{children}
 		</ProjectGroup>
 	);

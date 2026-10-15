@@ -625,12 +625,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
     const now = io.now()
     return openPrs().map((pr) => rowOf(pr, io.settings.me, switches, now, core.read().engine, filing, departures.get(pr.gh.number) ?? null))
   }
-  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows.map((row) => row.project))
+  const projectsOf = (rows: readonly Row[]): Project[] => projectsNamed(filing.index.projects, rows)
   const tick = async () => {
     await reconcileSelfReviews()
-    const published = await io.backlog()
-    const refs = await io.sessionRefs()
-    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refsOf: (sessionId) => refs.get(sessionId) ?? [] }
+    const [published, refs] = await Promise.all([io.backlog(), io.sessionRefs()])
+    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs }
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }

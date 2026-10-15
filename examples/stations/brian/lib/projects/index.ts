@@ -71,12 +71,13 @@ export const builtTicketsOf = (items: Items, repository: string): ((number: numb
 export const ticketKeyOf = (prefixes: readonly string[], ...texts: readonly (string | null | undefined)[]): TicketKey | null => {
 	if (prefixes.every((prefix) => prefix.trim().length === 0)) return null;
 	const finder = ticketFinder(prefixes);
-	const keys = texts.flatMap((text) => {
-		if (text === null || text === undefined) return [];
-		const key = finder.inBranch(text) ?? finder.inText(text);
-		return key === undefined ? [] : [key];
-	});
-	return keys[0] ?? null;
+	const keyIn = (text: string | null | undefined): TicketKey | undefined =>
+		text === null || text === undefined ? undefined : finder.inBranch(text) ?? finder.inText(text);
+	for (const text of texts) {
+		const key = keyIn(text);
+		if (key !== undefined) return key;
+	}
+	return null;
 };
 
 export const PROJECT_REF_KIND = "project";
@@ -97,30 +98,32 @@ export const projectRefOf = (index: ProjectIndex, ticket: TicketKey, backlog: st
 	return project === null ? null : { kind: PROJECT_REF_KIND, id: project.id, target: { station: backlog, desk: projectDeskOf(project) } };
 };
 
+const isProjectRef = (ref: SessionPeerRef): boolean => ref.kind === PROJECT_REF_KIND;
+
 /** The project ref a session wears, as it wears it. */
 export const projectOfSession = <R extends SessionPeerRef>(refs: readonly R[]): R | null =>
-	refs.find((ref) => ref.kind === PROJECT_REF_KIND) ?? null;
+	refs.find(isProjectRef) ?? null;
 
 export type ProjectFacts = { readonly refs: readonly SessionPeerRef[]; readonly ticket: TicketKey | null };
 
-const projectsWorn = (index: ProjectIndex, refs: readonly SessionPeerRef[]): Project[] =>
-	refs.flatMap((ref) => {
-		const project = ref.kind === PROJECT_REF_KIND ? index.projectWithId(ref.id) : null;
-		return project === null ? [] : [project];
-	});
+const projectWorn = (index: ProjectIndex, refs: readonly SessionPeerRef[]): Project | null =>
+	refs.filter(isProjectRef).map((ref) => index.projectWithId(ref.id)).find((project) => project !== null) ?? null;
 
 /** A row's project: the first project ref its session wears that the index
  *  can name, else its ticket's. */
 export const projectFiled = (index: ProjectIndex, { refs, ticket }: ProjectFacts): Project | null =>
-	projectsWorn(index, refs)[0] ?? (ticket === null ? null : index.projectOf(ticket));
+	projectWorn(index, refs) ?? (ticket === null ? null : index.projectOf(ticket));
 
 /** The projects some row files under, in `order`: what a draw carries. */
-export const projectsNamed = (order: readonly Project[], filed: readonly (Project | null)[]): Project[] => {
-	const named = new Set(filed.flatMap((project) => (project === null ? [] : [project.id])));
+export const projectsNamed = (order: readonly Project[], filed: readonly { readonly project: Project | null }[]): Project[] => {
+	const named = new Set(filed.flatMap(({ project }) => (project === null ? [] : [project.id])));
 	return order.filter((project) => named.has(project.id));
 };
 
-export type ProjectCell<R> = { readonly project: Project | null; readonly rows: readonly R[]; readonly headed: boolean };
+export type ProjectCell<R> = { readonly rows: readonly R[] } & (
+	| { readonly headed: true; readonly project: Project }
+	| { readonly headed: false; readonly project: Project | null }
+);
 
 const NO_PROJECT = Symbol("no project");
 
@@ -133,7 +136,7 @@ export const projectCellsOf = <R>(rows: readonly R[], projectOf: (row: R) => Pro
 	return [...groupBy(rows, (row) => projectOf(row)?.id ?? NO_PROJECT).values()]
 		.map((members): ProjectCell<R> => {
 			const project = projectOf(members[0]!);
-			return { project, rows: members, headed: project !== null && members.length >= 2 };
+			return project !== null && members.length >= 2 ? { project, rows: members, headed: true } : { project, rows: members, headed: false };
 		})
 		.sort((a, b) => cellOrder(a.project) - cellOrder(b.project));
 };

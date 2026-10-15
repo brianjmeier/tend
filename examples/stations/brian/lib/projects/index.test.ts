@@ -152,7 +152,7 @@ describe("projectFiled", () => {
 
 describe("projectsNamed", () => {
 	test("the ordered projects some row files under, in their order", () => {
-		expect(projectsNamed([NAMER, INBOX, { id: "p-quiet", name: "Quiet" }], [INBOX, null, NAMER, INBOX])).toEqual([NAMER, INBOX]);
+		expect(projectsNamed([NAMER, INBOX, { id: "p-quiet", name: "Quiet" }], [INBOX, null, NAMER, INBOX].map((project) => ({ project })))).toEqual([NAMER, INBOX]);
 	});
 });
 

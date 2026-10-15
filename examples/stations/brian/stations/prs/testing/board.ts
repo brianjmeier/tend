@@ -169,7 +169,7 @@ export const pullsOf = (world: World): PullRequest[] => {
 export const indexOfWorld = (world: World) => projectIndexOf(world.backlog ?? NO_ITEMS)
 
 export const rowsOf = (world: World): Row[] =>
-  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), { index: indexOfWorld(world), builtTicketOf: builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), refsOf: (sessionId) => world.refs?.[sessionId] ?? [] }, null))
+  pullsOf(world).filter((pr) => !pr.gh.isMerged).map((pr) => rowOf(pr, world.me ?? DEV, { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" }, Date.parse(world.now ?? NOW), emptyLedger(), { index: indexOfWorld(world), builtTicketOf: builtTicketsOf(world.backlog ?? NO_ITEMS, "monorepo"), refs: new Map(Object.entries(world.refs ?? {})) }, null))
 
 const seenOf = (row: Row): Seen => ({
   number: row.number,
@@ -208,7 +208,7 @@ const checksReadingOf = (pull: WorldPull, at: number): ChecksReading => {
 
 export const drawOf = (world: World) => ({
   rows: rowsOf(world),
-  projects: projectsNamed(indexOfWorld(world).projects, rowsOf(world).map((row) => row.project)),
+  projects: projectsNamed(indexOfWorld(world).projects, rowsOf(world)),
   readings: Object.fromEntries(world.prs.filter((pull) => pull.isMerged !== true).map((pull) => [pull.number, prReadingOf(factsOf(pull, world), checksReadingOf(pull, Date.parse(world.now ?? NOW) - 60_000))])),
   switches: { fixing: world.switches?.fixing ?? "off", reviewing: world.switches?.reviewing ?? "off" },
   repository: world.repository ?? "acme/repo",
@@ -239,7 +239,7 @@ export const cellsOfPage = (drawn: Page): Partial<Record<Attention, CellSeen[]>>
 
 export const cells = (world: World): Partial<Record<Attention, CellSeen[]>> => {
   const rows = rowsOf(world)
-  return cellsOfPage(pageOf(rows, projectsNamed(indexOfWorld(world).projects, rows.map((row) => row.project))))
+  return cellsOfPage(pageOf(rows, projectsNamed(indexOfWorld(world).projects, rows)))
 }
 
 export { ME }

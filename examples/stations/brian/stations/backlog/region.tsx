@@ -264,9 +264,9 @@ export default function BacklogView({ draw, dispatch, stage, filtersOpen = false
 									{open && screen.kind !== "phone" ? <ColumnHeaders /> : null}
 								</div>
 								{open ? screenOf[id].tiers.flatMap((tier) => tier.cells.map((cell) => {
-									const headed = cell.headed && cell.project !== null ? cell.project.id : null;
+									const headed = cell.headed ? cell.project.id : null;
 									return (
-										<ProjectCellRows key={`${tier.attention}:${cell.project?.id ?? ""}`} cell={cell} attention={tier.attention} scope={`${id}:${tier.attention}`} folds={projectFolds} onToggle={toggleProject}>
+										<ProjectCellRows key={`${tier.attention}:${cell.project?.id ?? ""}`} cell={cell} scope={`${id}:${tier.attention}`} folds={projectFolds} onToggle={toggleProject}>
 											{cell.rows.map(({ item: node }) => (screen.kind === "phone"
 												? <PhoneLine key={node.row.id} node={node} depth={0} stage={stage} />
 												: <Line key={node.row.id} node={node} depth={0} controls={controls} stage={stage} hands={hands} folds={rowFolds} onFold={toggleRow} keys={keys} carrying={{ carry, zone: id }} headed={headed} />

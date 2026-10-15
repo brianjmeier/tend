@@ -484,15 +484,15 @@ export type PrsDraw = {
 export type PrFiling = {
   readonly index: ProjectIndex
   readonly builtTicketOf: (number: number) => TicketKey | null
-  readonly refsOf: (sessionId: string) => readonly SessionPeerRef[]
+  readonly refs: ReadonlyMap<string, readonly SessionPeerRef[]>
 }
 
-export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, refsOf: () => [] }
+export const NO_FILING: PrFiling = { index: NO_PROJECTS, builtTicketOf: () => null, refs: new Map() }
 
 export const rowOf = (bare: PullRequest, me: string, switches: Switches, now: number, ledger: Ledger, filing: PrFiling, departure: Departure | null): Row => {
   const { gh, memory } = bare
   const ticket = ticketKeyOf(filing.index.prefixes, gh.headRef, gh.title) ?? filing.builtTicketOf(gh.number)
-  const refs = Object.values(memory.sessions).flatMap((session) => (session === undefined ? [] : filing.refsOf(session.id)))
+  const refs = Object.values(memory.sessions).flatMap((session) => (session === undefined ? [] : filing.refs.get(session.id) ?? []))
   const facts = factsOfRow(bare, me, switches, ledger)
   const { pr, fix, review } = facts
   const reviewing = underMode(bare, switches.reviewing)

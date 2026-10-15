@@ -19,7 +19,7 @@ import type { PrsDraw, Row } from "./view";
 
 
 const FOLDED_BY_DEFAULT: readonly Attention[] = ["idle"];
-const NO_FOLDS: ReadonlySet<string> = new Set();
+const NO_FOLDS: ReadonlySet<never> = new Set();
 
 const keep = (rows: readonly Row[], filters: FilterValue, query: string): Row[] =>
 	rows.filter((row) => matchesPrFilters({
@@ -162,8 +162,8 @@ export default function PrsView({ draw, sessions, dispatch, stage, filters: init
 									) : null}
 								</div>
 								{open ? cells.map((cell) => (
-									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} attention={id} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
-										{cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? new Set() : rowFolds} onFold={toggleRow} />)}
+									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} scope={id} folds={filtering ? NO_FOLDS : projectFolds} onToggle={toggleProject}>
+										{cell.rows.map(({ item: node }) => <Line key={node.row.number} node={node} depth={0} project={cell.headed ? null : cell.project} controls={controls} stage={stage} folds={filtering ? NO_FOLDS : rowFolds} onFold={toggleRow} />)}
 									</ProjectCellRows>
 								)) : null}
 							</div>

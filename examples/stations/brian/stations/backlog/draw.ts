@@ -45,7 +45,7 @@ export const backlogDrawOf = (standing: Store, world: DrawWorld): BacklogDrawLik
   const saved = filters.saved()
   return {
     rows: rows.map((row) => ({ ...row, ask: rowAskOf(world.asks, row), wait: rowWaitOf(world.asks, row) })),
-    projects: projectsNamed(known, rows.map((row) => row.project)),
+    projects: projectsNamed(known, rows),
     switches: state.switches,
     sources: [standing.io.tickets.name],
     filter: {

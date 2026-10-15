@@ -133,7 +133,7 @@ export const drawOf = (world: World): BacklogDrawLike => {
   const filter = world.filter ?? {}
   return {
     rows,
-    projects: projectsNamed(projectsKnown(world), rows.map((row) => row.project)),
+    projects: projectsNamed(projectsKnown(world), rows),
     switches: { speccing: world.switches?.speccing ?? "off", starting: world.switches?.starting ?? "off" },
     sources: world.sources ?? ["Linear · THE"],
     filter: {

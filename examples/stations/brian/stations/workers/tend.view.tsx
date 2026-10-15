@@ -605,7 +605,7 @@ export default function WorkersView({ draw, sessions: everySession, dispatch, st
 									</div>
 								)}
 								{!open ? null : plate.cells === undefined ? plate.rows.map((row) => withMetaClick(row, <Row {...rowProps(row, false, zone)} />)) : plate.cells.map((cell) => (
-									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} attention={cell.rows[0]!.attention} scope={cell.rows[0]!.attention} folds={projectFolds} onToggle={toggleProject}>
+									<ProjectCellRows key={cell.project?.id ?? ""} cell={cell} scope={cell.rows[0]!.attention} folds={projectFolds} onToggle={toggleProject}>
 										{cell.rows.map(({ item: row }) => withMetaClick(row, <Row {...rowProps(row, false, zone, cell.headed ? null : cell.project)} />))}
 									</ProjectCellRows>
 								))}

@@ -44,6 +44,6 @@ export const workersFiled = (workers: readonly Filable[], sessions: readonly Fil
 		.filter(({ filing }) => filing.ticket !== null || filing.project !== null);
 	return {
 		filed: Object.fromEntries(filed.map(({ slot, filing }) => [slot, filing])),
-		projects: projectsNamed(index.projects, filed.map(({ filing }) => filing.project)),
+		projects: projectsNamed(index.projects, filed.map(({ filing }) => filing)),
 	};
 };
