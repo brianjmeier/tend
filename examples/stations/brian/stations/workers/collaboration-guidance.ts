@@ -46,15 +46,20 @@ four stages are common, and more than six usually adds overhead.
 
 To create or change a workflow, use Workers' workflow tool. You give it the
 structure; it draws for you. \`defineWorkflow\` takes your board, the nodes
-(an id, a short title with no status text, the standing brief, and optional
-program, model and effort) and the edges. You are the root, \`orchestrator\`:
+(an id, a short title with no status text, the standing brief, the program,
+model and effort — each exact, or \`"default"\` for Workers' default — and
+the artefacts it produces, \`[]\` for none), the workflow's name, and the
+edges. You are the root, \`orchestrator\`:
 list an edge from \`orchestrator\` into each node where you start work, and
 make every node reachable from you. Each edge has a kind: \`move\` (the same
 Worker goes on, keeping its conversation and checkout) or \`spawn\` (a new
 background Worker of yours starts in the next node; the one that took the edge
 stays, done, and ends its turn). An edge from \`orchestrator\` always spawns.
-Declare artefacts on the node that produces them and name them on the edge that
-carries them. A structure that leaves a node hanging off nothing is refused.
+Declare artefacts on the node that produces them. Every edge says what it
+carries — an artefact of the node it leaves, or \`"nothing"\` — and its path:
+where carried files land in the receiver's checkout, or \`"handoffs"\` to leave
+them in the handoff store (the path of any edge that carries text or
+nothing). A structure that leaves a node hanging off nothing is refused.
 
 The board stays yours. Workers lays the workflow out on it as your delegate —
 your card at the root, stages in a row, a chip under a stage for every Worker

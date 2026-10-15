@@ -193,8 +193,11 @@ the orchestrator card sat below the frame with no edge, root tasks and
 Workers already drawn as chips.
 
 - **The agent gives structure; Workers draws.** `defineWorkflow { board,
-  name?, nodes: [{ id, title, prompt, program?, model?, thinkingLevel?,
-  produces? }], edges: [{ from, to, kind, handoff? }] }` and
+  name, nodes: [{ id, title, prompt, program, model, thinkingLevel,
+  produces }], edges: [{ from, to, kind, carries, path }] }`, every field
+  required: `"default"` picks Workers' default program, model or effort,
+  `[]` produces nothing, `carries: "nothing"` and `path: "handoffs"` say an
+  edge carries none or leaves files in the handoff store, and
   `planTasks { tasks: [{ id, node, goal, after: [{ task, kind }] }] }` take
   no shape ids or coordinates.
 - **The power relationship.** The orchestrator stays the owner of its board.

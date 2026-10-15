@@ -100,20 +100,24 @@ const fixture = (shapes: BoardShape[] = []) => {
 	return { ...faked, entries, records, actions, restart, record, launches, launching, live, checkouts, station };
 };
 
+const edge = (from: string, to: string, kind: string, carries = "nothing", path = "handoffs") => ({ from, to, kind, carries, path });
+
+const node = (id: string, over: Record<string, unknown> = {}) => ({ id, title: id, prompt: "x", program: "default", model: "default", thinkingLevel: "default", produces: [], ...over });
+
 const stages = {
 	board: "plan",
 	name: "wheel fix",
 	nodes: [
 		{ id: "research", title: "Research", prompt: "Name the files the change touches.", program: "claude-code", model: "opus", thinkingLevel: "high", produces: [{ name: "findings", kind: "text", description: "The files, one line each." }] },
-		{ id: "build", title: "Build", prompt: "Build what research named.", program: "codex" },
-		{ id: "review", title: "Review", prompt: "Review the diff." },
+		{ id: "build", title: "Build", prompt: "Build what research named.", program: "codex", model: "default", thinkingLevel: "default", produces: [] },
+		{ id: "review", title: "Review", prompt: "Review the diff.", program: "default", model: "default", thinkingLevel: "default", produces: [] },
 	],
 	edges: [
-		{ from: "research", to: "build", kind: "move", handoff: { name: "findings" } },
-		{ from: "build", to: "review", kind: "move" },
-		{ from: "orchestrator", to: "research", kind: "spawn" },
-		{ from: "orchestrator", to: "build", kind: "spawn" },
-		{ from: "orchestrator", to: "review", kind: "spawn" },
+		edge("research", "build", "move", "findings"),
+		edge("build", "review", "move"),
+		edge("orchestrator", "research", "spawn"),
+		edge("orchestrator", "build", "spawn"),
+		edge("orchestrator", "review", "spawn"),
 	],
 };
 
@@ -141,15 +145,20 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 	const define = (input: unknown) => f.actions.defineWorkflow.run(f.tend, input as never, props(OWNER));
 	await expect(f.actions.defineWorkflow.run(f.tend, stages as never, props(null))).rejects.toThrow("Only an agent's session");
 	await expect(define({ board: "plan", nodes: [] })).rejects.toThrow("1–12 nodes");
-	await expect(define({ board: "plan", nodes: [{ id: "a", title: "A", prompt: "x", program: "gemini" }], edges: [] })).rejects.toThrow('names the program "gemini"');
-	await expect(define({ board: "plan", nodes: [{ id: "a", prompt: "x" }], edges: [] })).rejects.toThrow('Node "a" needs a title');
-	await expect(define({ board: "plan", nodes: [{ id: "orchestrator", title: "Me", prompt: "x" }], edges: [] })).rejects.toThrow("names you");
+	await expect(define({ board: "plan", name: "w", nodes: [node("a", { program: "gemini" })], edges: [edge("orchestrator", "a", "spawn")] })).rejects.toThrow('names the program "gemini"');
+	await expect(define({ board: "plan", name: "w", nodes: [node("a", { title: undefined })], edges: [] })).rejects.toThrow('Node "a" needs a title');
+	await expect(define({ board: "plan", name: "w", nodes: [node("a", { model: undefined })], edges: [] })).rejects.toThrow('Node "a" needs model: an exact choice, or "default"');
+	await expect(define({ board: "plan", name: "w", nodes: [node("a", { produces: [{ name: "nothing", kind: "text", description: "d" }] })], edges: [] })).rejects.toThrow('cannot name an artefact "nothing"');
+	await expect(define({ board: "plan", name: "w", nodes: [node("orchestrator")], edges: [] })).rejects.toThrow("names you");
+	await expect(define({ ...stages, name: undefined })).rejects.toThrow("1–60 characters");
+	await expect(define({ ...stages, edges: [{ ...ROOTED[0], carries: "findings" }, ...ROOTED.slice(1), stages.edges[0], stages.edges[1]] })).rejects.toThrow('carries "nothing"');
+	await expect(define({ ...stages, edges: [edge("build", "review", "move", "nothing", "src/"), ...ROOTED] })).rejects.toThrow('its path is "handoffs"');
 	await expect(define({ ...stages, name: "n".repeat(61) })).rejects.toThrow("1–60 characters");
-	await expect(define({ ...stages, edges: [...stages.edges, { from: "research", to: "deploy", kind: "move" }] })).rejects.toThrow('reaches "deploy", which is not a node');
-	await expect(define({ ...stages, edges: [{ from: "build", to: "review", kind: "move", handoff: { name: "diff" } }, ...ROOTED] })).rejects.toThrow('produces no "diff"');
-	await expect(define({ ...stages, edges: [{ from: "research", to: "build" }, ...ROOTED] })).rejects.toThrow("needs a kind: move or spawn");
-	await expect(define({ ...stages, edges: [{ from: "orchestrator", to: "research", kind: "move" }] })).rejects.toThrow("must spawn");
-	await expect(define({ ...stages, edges: [ROOTED[0], { from: "build", to: "review", kind: "move" }] })).rejects.toThrow('Node "build" would hang off nothing');
+	await expect(define({ ...stages, edges: [...stages.edges, edge("research", "deploy", "move")] })).rejects.toThrow('reaches "deploy", which is not a node');
+	await expect(define({ ...stages, edges: [edge("build", "review", "move", "diff"), ...ROOTED] })).rejects.toThrow('produces no "diff"');
+	await expect(define({ ...stages, edges: [{ from: "research", to: "build", carries: "nothing", path: "handoffs" }, ...ROOTED] })).rejects.toThrow("needs a kind: move or spawn");
+	await expect(define({ ...stages, edges: [edge("orchestrator", "research", "move")] })).rejects.toThrow("must spawn");
+	await expect(define({ ...stages, edges: [ROOTED[0], edge("build", "review", "move")] })).rejects.toThrow('Node "build" would hang off nothing');
 	expect(f.hosted).toEqual([]);
 	expect(f.shapes).toEqual([]);
 
@@ -250,8 +259,8 @@ test("a re-define that would strand a node is refused, even one that only drops 
 	const f = fixture();
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [stages.edges[0], ROOTED[0], ROOTED[1]] } as never, props(OWNER))).rejects.toThrow('Node "review" would hang off nothing');
-	await f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "build", to: "research", kind: "spawn" }, stages.edges[1], ROOTED[1]] } as never, props(OWNER));
-	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [{ from: "build", to: "research", kind: "spawn" }, stages.edges[1]] } as never, props(OWNER))).rejects.toThrow("would hang off nothing");
+	await f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [edge("build", "research", "spawn"), stages.edges[1], ROOTED[1]] } as never, props(OWNER));
+	await expect(f.actions.defineWorkflow.run(f.tend, { ...stages, edges: [edge("build", "research", "spawn"), stages.edges[1]] } as never, props(OWNER))).rejects.toThrow("would hang off nothing");
 	expect((await f.record()).edges.map((edge) => `${edge.from}→${edge.to}`)).toEqual(["build→research", "build→review", "orchestrator→build"]);
 });
 

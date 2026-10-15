@@ -4,7 +4,7 @@ import type { WorkflowMachineAuthoring } from "../lib/workflow-machine-authoring
 import { boundedProse } from "../lib/durable-file";
 import { opt } from "../lib/decode";
 import { quietly } from "../lib/errors";
-import { refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
+import { chosen, DEFAULT, handoffOf, refuseDroppingOccupied, refuseDroppingPlanned, requireDistinct, requireEdges, requireRootEdge, titleOf, carriageOf, type DefineEdgeInput, type DefineNodeInput, type PlanTasksInput } from "./workflow-arrows";
 import { workflowDrawing } from "./workflow-board";
 import { ROOT } from "./workflow-graph";
 import type { GivenHandoff } from "./workflow-handoff";
@@ -36,7 +36,7 @@ const handoffInput = {
 
 const defineInput = {
 	board: { type: "string" as const, description: "Your board Workers draws the workflow on, for you; it creates the board when you have none by that id. The rest of the board stays yours." },
-	name: { type: "string" as const, optional: true, description: "The workflow's name, one line of at most 60 characters; it heads your card at the root of the drawing." },
+	name: { type: "string" as const, description: "The workflow's name, one line of at most 60 characters; it heads your card at the root of the drawing." },
 	nodes: {
 		type: "array" as const,
 		description: "One entry per stage, at most twelve. `prompt` is the stage's standing brief, never one task's specifics.",
@@ -46,10 +46,10 @@ const defineInput = {
 				id: { type: "string" as const, description: "1–24 lowercase letters, digits and hyphens, unique in this workflow; not \"orchestrator\", which names you." },
 				title: { type: "string" as const, description: "What the stage box says: one line, at most 60 characters, no status." },
 				prompt: { type: "string" as const, description: "What any sub-Worker does in this node." },
-				program: { type: "string" as const, optional: true, description: "The offered program a sub-Worker delegated here starts on, by catalog id. Absent: Workers' default." },
-				model: { type: "string" as const, optional: true, description: "An exact model id from `models` for that program. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself." },
-				thinkingLevel: { type: "string" as const, optional: true, description: "The node's effort." },
-				produces: { type: "array" as const, optional: true, description: "The artefacts a sub-Worker here hands on.", items: artefactInput },
+				program: { type: "string" as const, description: "The offered program a sub-Worker delegated here starts on, by catalog id, or \"default\" for Workers' default program." },
+				model: { type: "string" as const, description: "An exact model id from `models` for that program, or \"default\" for the program's default. If the model you were asked for is not offered, ask the person which to use instead; never pick a different one yourself." },
+				thinkingLevel: { type: "string" as const, description: "The node's effort, or \"default\" for the program's default." },
+				produces: { type: "array" as const, description: "The artefacts a sub-Worker here hands on; [] when it hands on none.", items: artefactInput },
 			},
 		},
 	},
@@ -62,21 +62,14 @@ const defineInput = {
 				from: { type: "string" as const, description: "The node the edge leaves, or \"orchestrator\"." },
 				to: { type: "string" as const, description: "The node it reaches." },
 				kind: { type: "string" as const, enum: ["move", "spawn"], description: "move: the same Worker goes on. spawn: a new Worker starts in `to`." },
-				handoff: {
-					type: "object" as const,
-					optional: true,
-					description: "What the arrow carries.",
-					properties: {
-						name: { type: "string" as const, description: "An artefact `from` produces." },
-						path: { type: "string" as const, optional: true, description: "For files: where they land in the receiver's own checkout, relative to its root." },
-					},
-				},
+				carries: { type: "string" as const, description: "An artefact `from` produces, handed to the Worker that takes the edge; \"nothing\" when it carries none, always so from \"orchestrator\"." },
+				path: { type: "string" as const, description: "For files: where they land in the receiver's own checkout, relative to its root; \"handoffs\" leaves them in the workflow's handoff store, and is the path of an edge that carries text or nothing." },
 			},
 		},
 	},
 } as const;
 
-type DefineInput = { board: string; name?: string; nodes: DefineNodeInput[]; edges: DefineEdgeInput[] };
+type DefineInput = { board: string; name: string; nodes: DefineNodeInput[]; edges: DefineEdgeInput[] };
 
 const enterInput = {
 	node: { type: "string" as const, description: "The node to move it into." },
@@ -158,9 +151,9 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 			const owner = agentOf(ctx);
 			if ((await stays.standingAnywhere(owner)) !== null) throw new Error("You stand in a node; define from Workers, where you orchestrate.");
 			requireDistinct(input.nodes);
-			if (input.name !== undefined && (input.name.trim() === "" || input.name.length > 60 || input.name.includes("\n"))) throw new Error("A workflow's name is one line of 1–60 characters: it heads your card at the root of the drawing.");
+			if (typeof input.name !== "string" || input.name.trim() === "" || input.name.length > 60 || input.name.includes("\n")) throw new Error("A workflow's name is one line of 1–60 characters: it heads your card at the root of the drawing.");
 			for (const node of input.nodes) {
-				if (node.program !== undefined && !offered.has(node.program)) throw new Error(`Node "${node.id}" names the program "${node.program}"; Workers offers ${[...offered].join(", ")}.`);
+				if (node.program !== DEFAULT && !offered.has(node.program)) throw new Error(`Node "${node.id}" names the program "${node.program}"; Workers offers ${[...offered].join(", ")}, or "${DEFAULT}".`);
 				boundedProse(node.prompt, `node "${node.id}"'s prompt`, 4000);
 			}
 			const held = await records.read(owner);
@@ -173,17 +166,17 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				id: node.id,
 				title: titleOf(node),
 				prompt: node.prompt.trim(),
-				...opt("program", node.program),
-				...opt("model", node.model),
-				...opt("thinkingLevel", node.thinkingLevel),
-				...opt("produces", node.produces),
+				...opt("program", chosen(node.program)),
+				...opt("model", chosen(node.model)),
+				...opt("thinkingLevel", chosen(node.thinkingLevel)),
+				...opt("produces", node.produces.length === 0 ? undefined : node.produces),
 			}));
 			const edgesOver = (current: WorkflowRecord | null): WorkflowEdge[] =>
 				input.edges.map((edge) => ({
 					from: edge.from,
 					to: edge.to,
 					kind: edge.kind,
-					...opt("handoff", edge.handoff),
+					...opt("handoff", handoffOf(edge)),
 					taken: (current === null ? undefined : edgeOf(current, edge.from, edge.to))?.taken ?? [],
 				}));
 			const home = ctx.id;
@@ -200,7 +193,7 @@ export const workflowActions = <Region, Card>(io: WorkflowIo<Region, Card>) => {
 				return {
 					owner,
 					board: input.board,
-					...opt("name", input.name ?? current?.name),
+					name: input.name.trim(),
 					nodes: nodes.map((node) => ({ ...node, stays: current?.nodes.find((candidate) => candidate.id === node.id)?.stays ?? [] })),
 					edges: edgesOver(current),
 					tasks: current?.tasks ?? [],

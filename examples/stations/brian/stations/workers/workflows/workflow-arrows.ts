@@ -8,8 +8,17 @@ const MAXIMUM_NODES = 12;
 const MAXIMUM_TASKS = 24;
 const MAXIMUM_TITLE = 60;
 
-export type DefineNodeInput = { id: string; title: string; prompt: string; program?: string; model?: string; thinkingLevel?: string; produces?: Artefact[] };
-export type DefineEdgeInput = { from: string; to: string; kind: EdgeKind; handoff?: { name: string; path?: string } };
+export const DEFAULT = "default";
+export const NOTHING = "nothing";
+export const HANDOFFS = "handoffs";
+
+export type DefineNodeInput = { id: string; title: string; prompt: string; program: string; model: string; thinkingLevel: string; produces: Artefact[] };
+export type DefineEdgeInput = { from: string; to: string; kind: EdgeKind; carries: string; path: string };
+
+export const chosen = (value: string): string | undefined => (value === DEFAULT ? undefined : value);
+
+export const handoffOf = (edge: DefineEdgeInput): { readonly name: string; readonly path?: string } | undefined =>
+	edge.carries === NOTHING ? undefined : { name: edge.carries, ...opt("path", edge.path === HANDOFFS ? undefined : edge.path) };
 type AfterInput = { task: string; kind: EdgeKind };
 type PlanTaskInput = { id: string; node: string; goal: string; after: AfterInput[] };
 export type PlanTasksInput = { tasks: PlanTaskInput[] };
@@ -39,6 +48,12 @@ export const requireDistinct = (nodes: readonly DefineNodeInput[]): void => {
 		if (ids.has(node.id)) throw new Error(`Node "${node.id}" is named twice.`);
 		ids.add(node.id);
 		titleOf(node);
+		for (const field of ["program", "model", "thinkingLevel"] as const) {
+			if (typeof node[field] !== "string" || node[field].trim() === "") throw new Error(`Node "${node.id}" needs ${field}: an exact choice, or "${DEFAULT}" for Workers' default.`);
+		}
+		if (!Array.isArray(node.produces)) throw new Error(`Node "${node.id}" needs produces: the artefacts it hands on, or [].`);
+		const named = node.produces.find((artefact) => artefact.name === NOTHING);
+		if (named !== undefined) throw new Error(`Node "${node.id}" cannot name an artefact "${NOTHING}": that word says an edge carries none.`);
 	}
 };
 
@@ -69,14 +84,15 @@ export const requireEdges = (nodes: readonly DefineNodeInput[], edges: readonly 
 		requireKind(edge.kind, named);
 		if (seen.has(edgeKey(edge.from, edge.to))) throw new Error(`${named} is listed twice.`);
 		seen.add(edgeKey(edge.from, edge.to));
+		if (typeof edge.carries !== "string" || typeof edge.path !== "string") throw new Error(`${named} needs carries (an artefact of "${edge.from}", or "${NOTHING}") and path (where files land, or "${HANDOFFS}").`);
+		if (edge.carries === NOTHING && edge.path !== HANDOFFS) throw new Error(`${named} carries nothing, so its path is "${HANDOFFS}".`);
 		if (edge.from === ROOT) {
 			if (edge.kind !== "spawn") throw new Error(`${named} must spawn: you stay in Workers and start a new Worker there.`);
-			if (edge.handoff !== undefined) throw new Error(`${named} carries nothing: you brief the Worker you start there in its goal.`);
+			if (edge.carries !== NOTHING) throw new Error(`${named} carries "${NOTHING}": you brief the Worker you start there in its goal.`);
 			continue;
 		}
-		const carried = edge.handoff?.name;
 		const from = byId.get(edge.from)!;
-		if (carried !== undefined && !(from.produces ?? []).some((artefact) => artefact.name === carried)) throw new Error(`Node "${from.id}" produces no "${carried}"; add it to its produces.`);
+		if (edge.carries !== NOTHING && !from.produces.some((artefact) => artefact.name === edge.carries)) throw new Error(`Node "${from.id}" produces no "${edge.carries}"; add it to its produces.`);
 	}
 	requireReachable(nodes.map((node) => node.id), edges);
 };
