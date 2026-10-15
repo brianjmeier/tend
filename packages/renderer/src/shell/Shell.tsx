@@ -133,6 +133,7 @@ import { builderStationIdOn, DOCS_HREF, paletteSections, type PaletteEntry } fro
 import { PaneTree, type PaneTreeHandlers, type TabFacts } from "./PaneTree"
 import { shortMachine } from "../sessions/names"
 import { childrenIndexOf } from "../sessions/subagents"
+import { aimAtMail } from "../sessions/mail-aim"
 import type { Archiving } from "../sessions/leaving"
 import { listedStations } from "../../../protocol/src/listed-sessions"
 import { isTransientFailure } from "../../../protocol/src/connection-state"
@@ -1024,7 +1025,8 @@ export function Shell({
       },
       openSession: (sessionId, how, options) => {
         if (sessionsById.has(sessionId) && !sessionsByIdRef.current.has(sessionId)) return
-        openSessionNow(sessionId, how, undefined, options?.compose)
+        if (options !== undefined && "atMail" in options) aimAtMail(sessionId, options.atMail)
+        openSessionNow(sessionId, how, undefined, options !== undefined && "compose" in options ? options.compose : undefined)
       },
       openDesk: (target, how = "replace") => openTab(deskTab(target.station, target.desk), how),
       openStation: (stationId, how = "replace") => {

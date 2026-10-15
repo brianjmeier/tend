@@ -14,6 +14,7 @@ import { useDeskAim } from "../../../kit/src/desk"
 import { ConversationPart, DefaultConversationTool, DefaultConversationToolBody, DefaultConversationToolHeading, type ConversationToolHeadingProps, type ConversationToolBodyProps, type ConversationToolFacts } from "../../../kit/src/conversation"
 import { answerOfQuestions, askOf, nextCardOf, type AskFacts, type QuestionDraft, type QuestionFacts } from "./option-cards"
 import { shortModel } from "./names"
+import { AimedMailContext } from "./mail-aim"
 
 const gistOf = (body: string): string => body.split("\n").find((line) => line.trim() !== "")?.trim() ?? ""
 
@@ -81,8 +82,18 @@ function CommentPlace({ board, comment }: { readonly board: CommentBoard; readon
  *  to who said it and its first line; waiting while its program has yet to
  *  hear it. Board comments fold to the board and how many there are. */
 function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly waiting: boolean }) {
+  const revision = letter.mail?.revision ?? null
+  const aimed = useContext(AimedMailContext)
   const [open, setOpen] = useState(false)
   const toggle = () => setOpen((held) => !held)
+  useEffect(() => {
+    if (aimed !== null && aimed === revision) setOpen(true)
+  }, [aimed, revision])
+  const row = <LetterTurn letter={letter} waiting={waiting} open={open} onToggle={toggle} />
+  return revision === null ? row : <div data-mail-revision={revision}>{row}</div>
+}
+
+function LetterTurn({ letter, waiting, open, onToggle: toggle }: { readonly letter: Letter; readonly waiting: boolean; readonly open: boolean; readonly onToggle: () => void }) {
   const word = waiting ? "waiting" : null
   const provenance = provenanceOf(letter.mail)
   const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-said-provenance="">{provenance}</p>

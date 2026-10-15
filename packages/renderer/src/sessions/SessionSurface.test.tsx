@@ -21,6 +21,7 @@ import { installMachineFileLinkPort } from "../platform/machine-file-links"
 import type { ConversationAskRequest, ConversationItem, ProgramDescription } from "../../../tend/src/index"
 import { SessionSurface } from "./SessionSurface"
 import { Ask } from "./Transcript"
+import { aimAtMail, mailAimOf } from "./mail-aim"
 import { ClockContext, makeMinuteClock, MINUTE_MS, type Clock } from "../shell/clock"
 import { MachineRecoveryProvider, type MachineRecovery } from "../shell/machine-recovery"
 import { manualTimers } from "../shell/manual-timers.test-support"
@@ -831,6 +832,32 @@ describe("the composer", () => {
       expect(row.querySelector("[data-said-provenance]")!.textContent).toBe("via workers/reply · workers/brief · message 2")
       fireEvent.click(toggle)
       expect(row.querySelector("[data-folded-body]")).toBeNull()
+    })
+
+    test("a transcript aimed at a message brings that letter into view, open, and spends the aim", async () => {
+      const scrolled: string[] = []
+      const scrollIntoView = HTMLElement.prototype.scrollIntoView
+      HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) { scrolled.push(this.dataset.mailRevision ?? "") }
+      try {
+        const earlier = { letters: [{ ...mail.letters[0]!, mail: { ...mail.letters[0]!.mail, revision: 1 }, content: { kind: "words" as const, body: "Earlier words." } }] }
+        aimAtMail("s1", 2)
+        const { view } = mount({ status: "idle", items: [{ item: user("[tend mail] earlier"), cursor: "c1", said: earlier }, { item: user(framed), cursor: "c2", said: mail }, say("On it.")] }, { also: [lead], onOpenSession: () => {} })
+        const row = await shown(view, '[data-mail-revision="2"]')
+        await waitFor(() => expect(scrolled).toEqual(["2"]))
+        expect(row.querySelector("[data-folded-body]")!.textContent).toContain("Then run every gate and report back.")
+        expect(view.container.querySelector('[data-mail-revision="1"] [data-folded-body]')).toBeNull()
+        expect(mailAimOf("s1")).toBeNull()
+      } finally {
+        HTMLElement.prototype.scrollIntoView = scrollIntoView
+      }
+    })
+
+    test("an aim at a letter the transcript never shows is spent once there is nothing earlier, and nothing opens", async () => {
+      aimAtMail("s1", 9)
+      const { view } = mount({ status: "idle", items: [{ item: user(framed), cursor: "c2", said: mail }] }, { also: [lead], onOpenSession: () => {} })
+      await shown(view, '[data-mail-revision="2"]')
+      await waitFor(() => expect(mailAimOf("s1")).toBeNull())
+      expect(view.container.querySelector("[data-folded-body]")).toBeNull()
     })
 
     test("the sender opens its own session and leaves the row folded", async () => {
@@ -2610,6 +2637,20 @@ test("the earlier button reads an actual older page and prepends its messages", 
   await view.findByText("history-0")
   expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
   expect(view.getByText("history-29")).toBeDefined()
+})
+
+test("a transcript aimed at a message on an older page reads earlier pages until the letter is drawn, then opens it", async () => {
+  const letter = { letters: [{ from: { kind: "session" as const, name: "called-s2" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words" as const, body: "The payload moved to ISO dates." } }] }
+  const older = paged(0, 20, "older")
+  const queries: unknown[] = []
+  aimAtMail("s1", 4)
+  const { view } = mount(paged(20, 30), { transcript: async (_id, query) => {
+    queries.push(query)
+    return { ...older, items: older.items.map((entry, at) => (at === 3 ? { ...entry, said: letter } : entry)), held: true }
+  } })
+  await waitFor(() => expect(view.container.querySelector('[data-mail-revision="4"] [data-folded-body]')?.textContent).toContain("The payload moved to ISO dates."))
+  expect(queries).toEqual([{ read: "older", cursor: "older-cursor" }])
+  expect(mailAimOf("s1")).toBeNull()
 })
 
 test("a deferred draft is explicit and cannot be edited as a truncated draft", async () => {

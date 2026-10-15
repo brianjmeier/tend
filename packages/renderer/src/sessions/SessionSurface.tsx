@@ -72,6 +72,7 @@ import { isLongMessage, longMessageFile } from "../../../protocol/src/long-messa
 import { completeMention, composerCommandOf, mentionQueryOf, mentionRowsOf, slashQueryOf } from "./composer-keys"
 import { useFileDrop } from "./file-drop"
 import { shortMachine, shortModel } from "./names"
+import { AimedMailContext, settleMailAim, useMailAim } from "./mail-aim"
 import { askOf, nextCardOf } from "./option-cards"
 import { placeholderOf } from "./placeholder"
 import { printFactsOf } from "./print-line"
@@ -1201,6 +1202,19 @@ function Connected({
   const lost = model.exit !== null && alive || model.connection === "lost" || model.connection === "over"
   const loading = !machineAway && !model.hasSynced && !lost && model.entries.length === 0 && model.live === null
   const needsYou = pendingAsks.length > 0
+  const mailAim = useMailAim(sessionId)
+  useLayoutEffect(() => {
+    if (mailAim === null || loading) return
+    const letter = scroller.current?.querySelector<HTMLElement>(`[data-mail-revision="${mailAim}"]`)
+    if (letter) {
+      pinned.current = false
+      letter.scrollIntoView({ block: "center" })
+      settleMailAim(sessionId, mailAim)
+    } else if (start > 0) setReveal({ boundary, count: model.entries.length })
+    else if (model.history?.before) {
+      if (!model.history.loading) void loadHistory("older")
+    } else settleMailAim(sessionId, mailAim)
+  }, [mailAim, loading, model.entries, model.history, start])
   const asks: readonly ConversationAskRequest[] = [
     ...model.pendingRequests,
     ...Object.values(answered)
@@ -1425,6 +1439,7 @@ function Connected({
         {
 
 }
+        <AimedMailContext.Provider value={mailAim}>
         <div className="mx-auto w-full max-w-[800px]" data-column="">
           {presentationError ? <p className="text-meta text-muted" role="status">Custom conversation unavailable. Showing defaults. {presentationError}</p> : null}
           {loading ? <ConversationPart component={parts.InitialLoading} facts={identity} fallback={<DefaultConversationInitialLoading {...identity} />} label="initial loading" /> : null}
@@ -1472,6 +1487,7 @@ function Connected({
             <QueuedRow key={queued.key} queued={queued} onRetry={retryDelivery} onDelete={deleteFailedDelivery} {...(model.steers ? { onSteer: steerQueued } : {})} />
           ))}
         </div>
+        </AimedMailContext.Provider>
       </div>
       </ToolPresentationContext.Provider>
       </AnnotationContext.Provider>

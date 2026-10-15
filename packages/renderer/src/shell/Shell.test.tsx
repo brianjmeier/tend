@@ -16,6 +16,7 @@ import { manualTimers } from "./manual-timers.test-support"
 import { resetViewFailures } from "../stations/view-failures"
 import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
+import { mailAimOf } from "../sessions/mail-aim"
 import {
   createFakeTendClient,
   type TendBoardStation,
@@ -1862,6 +1863,29 @@ describe("a view opens a session with words waiting in its composer", () => {
     expect(drafts).toEqual([["w1", "About THE-12: why is it held?"]])
     await waitFor(() => expect(view.getByRole("region", { name: "Extract Sprint on stage" }).querySelector("textarea")?.value).toBe("About THE-12: why is it held?"))
     expect(prompts).toEqual([])
+  })
+
+  test("openSession at a mail revision opens the session beside the page with its transcript aimed at that letter, and drafts nothing", async () => {
+    leftAs({ active: "workers", tree: { kind: "tile", tabs: ["workers"], active: "workers" } })
+    const state = world()
+    const workers = { ...state.snapshot!.stations[0]!, view: { href: "/v1/views/workers/mailfp", fingerprint: "mailfp" } }
+    const drafts: [string, string][] = []
+    const client = createFakeTendClient(
+      { ...state, snapshot: { ...state.snapshot!, stations: [workers, ...state.snapshot!.stations.slice(1)] } },
+      {
+        chat: composingChat(drafts, []),
+        fetchViewBundle: async () =>
+          [
+            `const runtime = globalThis[globalThis.Symbol.for("tend.view.react")]`,
+            `export default ({ stage }) => runtime.createElement("button", { onClick: () => stage.openSession("w1", "beside", { atMail: 7 }) }, "Open at the message")`,
+          ].join("\n"),
+      },
+    )
+    const view = render(<TendApp client={client} />)
+    fireEvent.click(await view.findByRole("button", { name: "Open at the message" }))
+    expect(mailAimOf("w1")).toBe(7)
+    await waitFor(() => expect(tabIds(view)).toEqual(["workers", "d:workers/session:w1"]))
+    expect(drafts).toEqual([])
   })
 
   test("openSession without compose leaves the session's draft alone", async () => {
