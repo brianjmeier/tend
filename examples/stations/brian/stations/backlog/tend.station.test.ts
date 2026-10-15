@@ -1093,6 +1093,16 @@ test("Retry on a spec that did not start tries the owed flow again from the star
   expect(rowOf()).toMatchObject({ state: "needs", press: "retry", headline: "Spec did not start · Linear refused the status" })
 })
 
+test("Retry is refused while the owed spec is still being tried, so its tries never stretch past the limit", async () => {
+  const f = await fixture(undefined, { beforeUpdate: async (_id, patch) => { if (patch.status === "inProgress") throw new Error("Linear is down") } })
+  await f.loop()
+  await f.requests.handle("asker").open({ to: "backlog", kind: FILE_AND_SPEC, input: { title: "Flaky: e2e", placement: { kind: "backlog-default" }, flow: { kind: "build" } }, id: "spec-early-retry" })
+  f.pass(1)
+  await f.loop()
+  await expect(f.invoke("retry", { id: "THE-100" })).rejects.toThrow("THE-100's spec is still being tried")
+  await expect(f.invoke("retry", { id: "THE-1" })).rejects.toThrow("No spec is owed on THE-1")
+})
+
 test("Retry on a spec that did not start resumes the build flow: the ticket goes to In progress, keeps build once specced, and a builder follows its spec", async () => {
   let why: string | null = "Linear is down"
   const f = await stalledFlake(() => why)

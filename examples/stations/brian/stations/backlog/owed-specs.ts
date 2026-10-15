@@ -61,6 +61,7 @@ export const owedSpecsOf = (initial: readonly OwedSpec[], save: OwedSave, now: (
     retry: async (ticket) => {
       const spec = held.get(ticket)
       if (spec === undefined) throw new Error(`No spec is owed on ${ticket}.`)
+      if (!isStalled(spec)) throw new Error(`${ticket}'s spec is still being tried; Retry waits until it gives up.`)
       held.set(ticket, { ...spec, attempts: 0, nextAt: now(), why: "" })
       await saved()
     },
