@@ -23,6 +23,11 @@ Three moments this makes ordinary:
    change of approach. The PR agent steers the Workers still building tickets
    of the same project.
 
+**What a project is not:** a mandate. Being on a project never means
+finishing it. A project can run for several cycles; Linear priority and
+cycles, and Brian, decide what is worked on. This feature only lets agents
+already at work — work Brian started — reach each other. See R16.
+
 And one place for Brian: **the project desk** on Backlog shows a project's
 tickets, Workers, PRs and the talk between their agents, with **a project
 lead** he can ask about any of it.
@@ -45,6 +50,7 @@ lead** he can ask about any of it.
 | R12 | Brian's place | One project desk on Backlog: tickets, Workers, PRs, thread, lead. |
 | R13 | Project lead | One per active project, started by Backlog on the first peer, resting while no peer is live, woken by Brian or by mail. |
 | R14 | Lead's power | Reads the thread and peers' transcripts, messages and steers peers, sends ticket notes. Nothing else unless Brian grants it from the full action list. |
+| R16 | Projects never drive work | Nothing in this feature starts, wakes or proposes work. No agent is told to finish, advance or "keep moving" a project; the lead never picks the next ticket; a note to an unheld ticket informs whoever Brian later starts on it. What is worked on stays Brian's call (Linear priority, cycles, his starts). |
 | R15 | Delivery of the work | Feature branch `feat/projects`; one commit per slice with tests; ADR for the core reads; no install and no ai-sharing mirror until Brian says. |
 
 ## Why the split between convention and core
@@ -155,10 +161,12 @@ requests.open({ to: "backlog", kind: "ticket-note",
 Backlog settles deterministically, in this order:
 
 1. a live session holds the ticket → forward as mail (`steer`), settle `mailed`;
-2. a spec lane rests on it → wake it with the note, settle `woken`;
-3. otherwise → a Linear comment on the ticket through
+2. otherwise → a Linear comment on the ticket through
    `backlog/sources/linear.ts`, signed with the sender's callsign and project,
    settle `commented`.
+
+A resting lane is **not** woken (R16): resting may be Brian parking it. The
+comment is there when he next starts it.
 
 ## 4. The project desk (Backlog)
 
@@ -176,15 +184,19 @@ UI is shown to Brian as screenshots (light, dark, narrow) before its commit.
 
 ## 5. The project lead
 
-- **Life:** Backlog starts one when a project gets its first peer; it rests
-  while no peer is live; Brian opening the desk, a message to it, or a new
-  peer wakes it. It carries the project ref, so it is a peer like any other.
+- **Life:** Backlog starts one when a project gets its first peer — a session
+  Brian's own work put there; it rests while no peer is live; Brian opening
+  the desk, a message to it, or a new peer wakes it. Its existence is
+  bookkeeping of work already running, never a signal to do more. It carries the project ref, so it is a peer like any other.
 - **Power:** read the thread and peers' transcripts, `sessions.send`
   (steer by default), `ticket-note`. Every other Backlog/Workers action is on
   the list Brian may grant it later; none by default.
 - **Brief:** what the project is, who its peers are, that its job is to keep
-  the project's tickets consistent with each other and to answer Brian about
-  the project; land or hold with a reason (autonomy ruling).
+  the work already running consistent with itself and to answer Brian about
+  the project. It must not: start or suggest starting tickets, rank or pick
+  what comes next, push peers to finish, or treat unstarted tickets as
+  owed. It may tell Brian that an unstarted ticket is affected (a ticket
+  note does that), never that it should be started.
 
 ## 6. Guidance for every peer
 
@@ -193,6 +205,10 @@ The station briefs (never Brian's messages) say: you are on project P;
 peer when what you learned changes their ticket, as a steer unless it cannot
 change work in flight; send `ticket-note` for a ticket nobody holds; the
 project lead watches the whole project; act on what peers tell you and say why.
+
+And the fence (R16): your ticket is your scope. A peer's message can change
+how you do your ticket, never add another ticket to it. Do not start, take or
+finish other tickets of the project, and do not read the project as work owed.
 
 ## 7. Walkthroughs
 
@@ -218,12 +234,14 @@ project lead watches the whole project; act on what peers tell you and say why.
 3. **Stamping** — Backlog, Workers (incl. sub-Workers), PRs, arrival hooks.
    Test: a session moved Backlog → Workers → PRs keeps its ref and stays
    findable.
-4. **`ticket-note`** — three settles; Linear comment through the source
+4. **`ticket-note`** — two settles; a resting lane is never woken; Linear comment through the source
    adapter's fake in tests.
 5. **Core `sessions.mailAmong`.** Tests: only messages between ref-sharers;
    reach refused without the ref.
 6. **Project desk** — work, thread, lead slot; screenshots to Brian.
-7. **Project lead** — life, power, brief.
+7. **Project lead** — life, power, brief. Test: with peers live and
+   unstarted tickets in the project, the lead starts nothing and its brief
+   carries the R16 fence.
 8. **Guidance** — briefs for Backlog, Workers, PRs.
 
 Each slice: test first → Opus adversarial review → one `/simplify` pass →
