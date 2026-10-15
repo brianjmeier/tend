@@ -1,8 +1,10 @@
 import { describe, expect, test } from "bun:test";
 
 import { handOn } from "./lib/lead";
-import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead } from "./lead";
+import { LEAD_ACTIONS, LEAD_NAME, ORGANIZING, overviewOf, PRESSES, STARTS, workerSubject, workersLead, WORKER_FACTS } from "./lead";
 import type { WorkerRow } from "./view-model-rows";
+
+const WATCH = { root: "/no-watches", facts: { subject: "Worker", facts: WORKER_FACTS, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
 
 const brian = (word: string, named: Parameters<typeof workerSubject>[0]) => handOn(workerSubject(named), [word]);
 
@@ -15,7 +17,7 @@ const row = (over: Partial<WorkerRow>): WorkerRow => ({
 
 describe("the Lead Worker", () => {
 	test("wears its own ref and holds the Workers presses, its reads, and the organizing actions", () => {
-		const lead = workersLead("workers");
+		const lead = workersLead("workers", WATCH);
 		expect(lead.refs()).toEqual([{ kind: "workers-lead", id: "lead" }]);
 		expect(lead.grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.workers.${action}`), "actions.backlog.collaborate"]));
 		expect([...PRESSES].sort()).toEqual(["answer", "archive", "cancel", "closeDone", "delete", "removeMonitor", "retry", "setMonitor", "stopTree", "to-prs"]);
@@ -25,19 +27,19 @@ describe("the Lead Worker", () => {
 	});
 
 	test("its skill names every read, press and organizing action", () => {
-		for (const action of LEAD_ACTIONS) expect(workersLead("workers").skill).toContain(`actions.workers.${action}`);
-		expect(workersLead("workers").skill).toContain("actions.backlog.collaborate");
+		for (const action of LEAD_ACTIONS) expect(workersLead("workers", WATCH).skill).toContain(`actions.workers.${action}`);
+		expect(workersLead("workers", WATCH).skill).toContain("actions.backlog.collaborate");
 	});
 
 	test("its words to a Worker are ordinary mail, and the Worker's reply comes back to it", () => {
-		const skill = workersLead("workers").skill;
+		const skill = workersLead("workers", WATCH).skill;
 		expect(skill).toContain("`sessions.send`");
 		expect(skill).toContain("`talk-back`");
 		expect(skill).not.toContain("messageWorker");
 	});
 
 	test("its skill archives a parent once, with the list form and the tree reach", () => {
-		const skill = workersLead("workers").skill;
+		const skill = workersLead("workers", WATCH).skill;
 		expect(skill).toContain('{workers: [{by: "sessionId", id, reach: "worker" | "tree"}]}');
 		expect(skill).toContain("frontline Workers included");
 		expect(skill).not.toContain('{by: "sessionId", id}');

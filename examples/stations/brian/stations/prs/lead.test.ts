@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
 import { handOn, speakable } from "./lib/lead";
-import { LEAD_ACTIONS, overviewOf, prsLead, prSubject } from "./lead";
+import { LEAD_ACTIONS, overviewOf, prsLead, prSubject, PR_FACTS } from "./lead";
 import { attentionOf } from "./page";
 import { tendOf, type Tend } from "./testing/tend";
 import { ME, type WorldPull } from "./testing/world";
+
+const WATCH = { root: "/no-watches", facts: { subject: "pull request", facts: PR_FACTS, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" };
 
 const stands: Tend[] = [];
 afterEach(() => {
@@ -19,15 +21,15 @@ const brian = (word: string, pr: { number: number; isAdr: boolean }) => handOn(p
 
 describe("the PRs lead", () => {
 	test("keeps the ref it shipped with, and holds every PR press and the three reads, never a worker's report or babysit", () => {
-		expect(prsLead("prs").refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
+		expect(prsLead("prs", WATCH).refs()).toEqual([{ kind: "prs-lead", id: "lead" }]);
 		expect([...LEAD_ACTIONS].sort()).toEqual(["answer", "auto-merge", "choose", "close", "discard", "explain", "fix", "fixing", "inspectPr", "mute", "overview", "post", "push", "rebase", "reconcile", "refresh", "review", "reviewing", "send", "set-draft", "squash", "stop", "to-workers", "unmute"]);
-		expect(prsLead("prs").grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
+		expect(prsLead("prs", WATCH).grants("lead-1")[0]!.operations).toEqual(expect.arrayContaining([...LEAD_ACTIONS.map((action) => `actions.prs.${action}`), "actions.backlog.collaborate"]));
 	});
 
 	test("its skill names every read and press", () => {
-		for (const action of LEAD_ACTIONS) expect(prsLead("prs").skill).toContain(`actions.prs.${action}`);
-		expect(prsLead("prs").skill).toContain("actions.backlog.collaborate");
-		expect(prsLead("prs").skill).toContain("use your program's own Slack plugin or MCP tool directly");
+		for (const action of LEAD_ACTIONS) expect(prsLead("prs", WATCH).skill).toContain(`actions.prs.${action}`);
+		expect(prsLead("prs", WATCH).skill).toContain("actions.backlog.collaborate");
+		expect(prsLead("prs", WATCH).skill).toContain("use your program's own Slack plugin or MCP tool directly");
 	});
 
 	test("Brian names a PR by its number, matched whole", () => {

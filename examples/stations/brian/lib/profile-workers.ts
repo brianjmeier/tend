@@ -31,6 +31,8 @@ import type { ProfileMachine, WorkflowProfile } from "./workflow-profile";
 export type ProfileWorkers = {
 	delegation: WorkerDelegation;
 	roster: WorkerRoster;
+	/** The directory this profile's Workers keep their private state in. */
+	stateRoot: string;
 	cloneNamespace: string;
 	monitors: MonitorStore;
 	/** The sibling station's records, for a session that moves in from it. */
@@ -121,6 +123,7 @@ export const createProfileWorkers = (
 	const monitors = createMonitorStore({ root: rosterRoot });
 	return {
 		roster,
+		stateRoot: rosterRoot,
 		cloneNamespace,
 		monitors,
 		peers: peersOf,

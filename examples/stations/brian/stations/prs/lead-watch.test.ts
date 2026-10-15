@@ -1,0 +1,90 @@
+import { stationIoFixture } from "../../testing/station-io"
+
+import { afterEach, expect, test } from "bun:test"
+import { agentCaller, conversationTestKit, requestTestKit } from "tend/testing"
+import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { dirname, join } from "node:path"
+import type { ActionProps, StationProps, Tend } from "tend"
+import { EXAMPLE_WORKFLOW_SETTINGS } from "./example-settings"
+import { LEAD_NAME, PR_FACTS, prFactsOf, prsLead, UNLISTED_PR } from "./lead"
+import { settingsOf } from "./lib/prs-settings"
+import type { WorkerCard } from "./lib/worker-delegation"
+import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster"
+import { createWorkflowProfile } from "./lib/workflow-profile"
+import { createPrsStation } from "./station"
+import { nodeOf, tendOf } from "./testing/tend"
+import { ME, NOW, type World } from "./testing/world"
+import type { PrsDraw } from "./view"
+
+const scratches: string[] = []
+afterEach(async () => {
+  for (const scratch of scratches.splice(0)) await rm(scratch, { recursive: true, force: true })
+})
+
+const FINISHED = [{ fact: "fixer", in: ["resting", "none"] }, { fact: "gaveUp", in: ["yes"] }, { fact: "listed", in: ["no"] }]
+
+const standing = async () => {
+  const scratch = await realpath(await mkdtemp(join(tmpdir(), "tend-prs-lead-watch-")))
+  scratches.push(scratch)
+  const now = Date.parse(NOW)
+  const environment = { XDG_STATE_HOME: scratch, PRS_REPOSITORY: "a/b" }
+  const kit = conversationTestKit()
+  const first = await kit.sessions.spawn({ displayName: "worker:fix-1 · Fix #1", conversation: {} })
+  const second = await kit.sessions.spawn({ displayName: "worker:fix-2 · Fix #2", conversation: {} })
+  const lead = await kit.sessions.spawn({ displayName: LEAD_NAME, refs: [{ kind: "prs-lead", id: "lead" }], conversation: {} })
+  const world: World = { prs: [
+    { number: 1, author: ME, ci: "failing", remembered: { session: { id: first.id, state: "running", role: "fix" } } },
+    { number: 2, author: ME, ci: "failing", remembered: { session: { id: second.id, state: "running", role: "fix" } } },
+  ] }
+  const remembered = await tendOf(world)
+  const base = createWorkflowProfile(EXAMPLE_WORKFLOW_SETTINGS, stationIoFixture().io)
+  const profile = { ...base, execution: { ...base.execution, commands: () => ({ run: async (argv: readonly string[]) => {
+    if (argv[0] !== "gh" || argv[1] !== "api" || argv[2] !== "graphql") throw new Error("Only a GitHub read is available")
+    return { exitCode: 0, stderr: "", stdout: JSON.stringify({ data: { repository: { pullRequests: { nodes: world.prs!.map((pr) => nodeOf(pr, world, now, now - 60_000)), pageInfo: { hasNextPage: false, endCursor: null } } } } }) }
+  } }) } }
+  const settings = settingsOf(environment, profile.identity.login, profile.repositories.catalog, null)
+  world.me = settings.me
+  await mkdir(dirname(settings.statePath), { recursive: true, mode: 0o700 })
+  await writeFile(settings.statePath, remembered.stateFile(), { mode: 0o600 })
+  remembered.dispose()
+  const roster = createWorkerRoster({ root: defaultRosterRoot(environment, profile.state.namespace("prs")), catalog: profile.repositories.catalog })
+  const entry = (slot: string, sessionId: string) => ({ slot, role: "background" as const, origin: { kind: "station" as const, stationId: "prs", goal: slot }, supervisor: null, root: slot, goal: slot, sessionId, workspace: { mode: "foreign" as const }, createdAt: NOW, heard: { input: 0, mail: 0 } })
+  await roster.mutate(() => ({ entries: [entry("fix-1", first.id), entry("fix-2", second.id)], result: undefined }))
+  const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
+  const tend = { sessions: { ...kit.sessions, transcript: async () => ({ items: [] }), messages: async () => ({ messages: [], nextRevision: 0 }), draw: async () => {} }, requests: requests.handle("prs"), board: { read: async () => ({ boards: {} }), patch: async () => {} }, draw: async () => {} } as unknown as Tend<PrsDraw, WorkerCard>
+  const ctx = (caller: ActionProps["caller"]): StationProps & ActionProps => ({ id: "prs", title: "Pull Requests", machine: "local", sessions: kit.props().map((session) => ({ ...session, machine: "local" })), ...requests.props("prs"), fallback: null, caller, agentChoice: { kind: "not-requested" }, checked: null, signal: new AbortController().signal }) as unknown as StationProps & ActionProps
+  const station = createPrsStation(profile, settings, { now: () => now, environment, sleep: async () => {}, random: () => 0 })
+  const pass = () => station.loop!.run(tend, ctx({ kind: "user" }))
+  const watched = () => kit.get(lead.id).sends.filter((sent) => sent.tags?.includes("watch"))
+  return { kit, first, second, lead, station, pass, ctx, tend, watched }
+}
+
+test("the PRs lead arms one watch on two PRs' fixers and is mailed exactly once, when both have finished", async () => {
+  const s = await standing()
+  await s.pass()
+  const armed = await s.station.actions!.watch!.run(s.tend, { subjects: ["#1", "2"], when: FINISHED } as never, s.ctx(agentCaller(s.lead.id)))
+  expect(armed).toMatchObject({ met: false })
+  s.kit.rest(s.first.id)
+  await s.pass()
+  expect(s.watched()).toEqual([])
+  s.kit.rest(s.second.id)
+  await s.pass()
+  await s.pass()
+  expect(s.watched()).toHaveLength(1)
+  expect(s.watched()[0]!.body).toContain("- #1: fixer resting")
+  expect(s.watched()[0]!.body).toContain("- 2: fixer resting")
+})
+
+test("a PR the station gave up on, or one that left the page, meets the lead's watch too", async () => {
+  const read = (standing: Record<string, Readonly<Record<string, string>>>) => async (ids: readonly string[]) => new Map(ids.map((id) => [id, standing[id]!]))
+  const mailed: string[] = []
+  const lead = prsLead("prs", { root: (await realpath(await mkdtemp(join(tmpdir(), "tend-prs-gave-up-")))), facts: { subject: "pull request", facts: PR_FACTS, read: read({
+    "1": prFactsOf({ fixer: { running: true }, gaveUp: true, plate: "needsYou" }),
+    "2": UNLISTED_PR,
+  }) }, now: () => NOW, newId: () => "watch-1" })
+  scratches.push(lead.spec.watch.root)
+  await lead.watches.actions.watch.run(undefined, { subjects: ["1", "2"], when: FINISHED }, { caller: agentCaller("sess-lead"), sessions: [{ id: "sess-lead", refs: lead.refs() }] })
+  await lead.watches.pass(async (input) => { mailed.push(input.id) })
+  expect(mailed).toEqual(["sess-lead"])
+})

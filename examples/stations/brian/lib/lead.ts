@@ -1,6 +1,7 @@
 import type { ActionCaller, ActionSection, CheckedCall, ConversationTranscriptRow, Tend } from "tend";
 
 import { findOrCreateSession } from "./find-or-create-session";
+import { createLeadWatches, WATCH_ACTIONS, type LeadFacts } from "./lead-watch";
 
 export type HandKind = "user" | "agent";
 
@@ -22,7 +23,11 @@ export type LeadConfig = {
 	actions: readonly string[];
 	extraActions: readonly string[];
 	skill: LeadSkill;
+	watch: LeadWatchConfig;
 };
+
+/** Where the lead's watches live and what the station lets them watch. */
+export type LeadWatchConfig = { root: string; facts: LeadFacts; now: () => string; newId: () => string };
 
 type Worn = { id: string; refs?: readonly { kind: string }[] };
 
@@ -89,7 +94,8 @@ const fingerprintOf = (text: string): string => {
 type LeadTend = Pick<Tend, "sessions" | "grants">;
 
 export const createLead = (spec: LeadConfig) => {
-	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill });
+	const factLines = Object.entries(spec.watch.facts.facts).map(([fact, declared]) => `\`${fact}\` (${declared.values.join(" | ")}) — ${declared.means}`);
+	const skill = leadSkillOf({ ref: spec.ref, station: spec.station, name: spec.name, ...spec.skill, waits: { subject: spec.watch.facts.subject, facts: factLines } });
 	const isLead = (session: Worn): boolean => session.refs?.some((ref) => ref.kind === spec.ref) ?? false;
 	const leadOf = (caller: ActionCaller, sessions: readonly Worn[]): string | null =>
 		caller.kind === "agent" && sessions.some((session) => session.id === caller.sessionId && isLead(session)) ? caller.sessionId : null;
@@ -111,16 +117,20 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
+	const watches = createLeadWatches({ root: spec.watch.root, facts: spec.watch.facts, now: spec.watch.now, newId: spec.watch.newId, leadOf });
 	return {
 		spec,
 		skill,
+		/** The lead's watches: the watch and unwatch actions the station
+		 *  serves, and the pass that mails each watch that is met. */
+		watches,
 		isLead,
 		leadOf,
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),
 		refs: () => [{ kind: spec.ref, id: "lead" }],
 		grants: (sessionId: string) => [
-			{ operations: [...spec.actions, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
+			{ operations: [...spec.actions, ...WATCH_ACTIONS, ...BOARD_HELPERS].map((action) => `actions.${spec.station}.${action}`).concat([...spec.extraActions]), resources: ["@action"] },
 			{ operations: ["sessions.draw", "sessions.messages", "sessions.await"], resources: [sessionId] },
 			{ operations: ["sessions.await"], resources: ["@tool"] },
 			{ operations: [...BOARD_TOOLS], resources: ["@tool", sessionId] },
@@ -186,7 +196,7 @@ export const readSession = async (tend: Pick<Tend, "sessions" | "board">, sessio
 	return { boards: board, transcript: await tend.sessions.transcript({ id: sessionId }) };
 };
 
-export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[] };
+export type SkillParts = { ref: string; station: string; name: string; who: string; reads: readonly string[]; presses: readonly string[]; rules: readonly string[]; waits: { subject: string; facts: readonly string[] } };
 
 export const leadSkillOf = (parts: SkillParts): string => [
 	"---",
@@ -209,6 +219,10 @@ export const leadSkillOf = (parts: SkillParts): string => [
 	"",
 	"## Speak to a Worker yourself",
 	"Words of your own to a Worker are ordinary mail: `sessions.send` with `{id, body, delivery: \"queue\"}`. Tend stamps you as the sender, as it does any agent, and a resting Worker is revived to read it. Mail is you speaking, not his hand, so it needs no word from Brian. When that Worker next rests, Tend mails you its last message (tagged `talk-back`): wait for that mail instead of reading its transcript.",
+	"",
+	"## Wait without polling",
+	`To wait for something on ${parts.station} — a worker to finish, a ${parts.waits.subject} to reach a state — arm a watch: \`actions.${parts.station}.watch\` with \`{subjects, when: [{fact, in}]}\`. A ${parts.waits.subject} is met when any one clause holds for it; the watch mails you once (tagged \`watch\`) when every ${parts.waits.subject} you named is met, then it is gone. Never poll, never re-read in a loop, and never hand the waiting back to Brian: arm the watch, end your turn, and act on the mail. Drop a watch you no longer need with \`actions.${parts.station}.unwatch\` \`{id}\`. The facts you can watch:`,
+	...parts.waits.facts.map((line) => `- ${line}`),
 	"",
 	"## Act only on his word",
 	"Act only when Brian tells you to, and only on what he has named in this conversation. Each press is the same one his own hand makes on the page:",

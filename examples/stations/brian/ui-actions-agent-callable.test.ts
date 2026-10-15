@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { existsSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { stationActionFacts, type ActionSection, type StationConfig } from "tend"
+import type { LeadWatchConfig } from "./lib/lead"
 
 const STATIONS = ["backlog", "prs", "workers", "retrospective", "tunnels", "shells", "safety", "upkeep"] as const
 
@@ -157,7 +158,9 @@ test("Workers' archive takes a required Worker list, each with a required name a
 	expect(Object.values(archive.input as Record<string, { optional?: boolean }>).filter((field) => field.optional === true)).toEqual([])
 })
 
-type LeadOf = (station: string) => { userGrant(sessionId: string): { operations: readonly string[] } }
+type LeadOf = (station: string, watch: LeadWatchConfig) => { userGrant(sessionId: string): { operations: readonly string[] } }
+
+const NO_WATCH: LeadWatchConfig = { root: "/no-watches", facts: { subject: "thing", facts: {}, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" }
 const leadOf = async (station: "prs" | "workers"): Promise<LeadOf> => {
 	const module = await import(`./stations/${station}/lead.ts`)
 	return (station === "prs" ? module.prsLead : module.workersLead) as LeadOf
@@ -188,7 +191,7 @@ for (const station of ["prs", "workers"] as const) test(`${station}'s lead holds
 	const lead = await leadOf(station)
 	const declared = await config.sessionCapabilities!.forSession({ id: "lead-1", displayName: "lead", refs: [{ kind: ref, id: "lead" }], alive: true }, { sessions: [] } as never)
 	const sessionOps = new Set(declared.flatMap((scope) => scope.resources.includes("@action") ? scope.operations : []))
-	const userOps = new Set(lead(config.id).userGrant("lead-1").operations)
+	const userOps = new Set(lead(config.id, NO_WATCH).userGrant("lead-1").operations)
 	const presses = (await uiActionsOf(station)).filter((name) => isAgentCallable(actions[name]!) && exempt[name] === undefined)
 	const reachable = (name: string) => (actions[name]!.access === "user" ? userOps : sessionOps).has(`actions.${config.id}.${name}`)
 	expect(presses.filter((name) => !reachable(name))).toEqual([])

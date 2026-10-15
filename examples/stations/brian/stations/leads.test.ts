@@ -2,14 +2,16 @@ import { describe, expect, test } from "bun:test"
 import { agentCaller } from "tend/testing"
 
 import type { Lead, Subject } from "../lib/lead"
-import { prsLead, prSubject } from "./prs/lead"
-import { workersLead, workerSubject } from "./workers/lead"
+import { PR_FACTS, prsLead, prSubject } from "./prs/lead"
+import { WORKER_FACTS, workersLead, workerSubject } from "./workers/lead"
+
+const watchOf = (subject: string, facts: Readonly<Record<string, { means: string; values: readonly string[] }>>) => ({ root: "/no-watches", facts: { subject, facts, read: async () => new Map() }, now: () => "2026-10-15T12:00:00.000Z", newId: () => "watch-1" })
 
 type Configured = { station: string; lead: Lead; subject: Subject; word: string }
 
 const CONFIGURED: readonly Configured[] = [
-  { station: "Workers", lead: workersLead("workers"), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
-  { station: "Pull Requests", lead: prsLead("prs"), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
+  { station: "Workers", lead: workersLead("workers", watchOf("Worker", WORKER_FACTS)), subject: workerSubject({ sessionId: "sess-worker", slot: "iso", callsign: "amber-otter" }), word: "archive @amber-otter" },
+  { station: "Pull Requests", lead: prsLead("prs", watchOf("pull request", PR_FACTS)), subject: prSubject({ number: 412, isAdr: false, callsigns: [] }), word: "push 412" },
 ]
 
 const said = (text: string) => ({ item: { role: "user" as const, parts: [{ kind: "text" as const, text }] } })
@@ -26,6 +28,13 @@ for (const configured of CONFIGURED) describe(`the ${configured.station} lead is
     expect(configured.lead.skill).toContain("`sessions.send`")
     expect(configured.lead.skill).toContain("it needs no word from Brian")
     expect(configured.lead.skill).toContain("`talk-back`")
+  })
+
+  test("it waits by arming a watch on the facts its station publishes, never by polling, and holds the watch actions", () => {
+    expect(configured.lead.skill).toContain("## Wait without polling")
+    expect(configured.lead.skill).toContain("`actions." + configured.lead.spec.station + ".watch`")
+    expect(configured.lead.skill).toContain("Never poll")
+    expect(configured.lead.grants("sess-lead")[0]!.operations).toEqual(expect.arrayContaining(["watch", "unwatch"].map((action) => `actions.${configured.lead.spec.station}.${action}`)))
   })
 
   test("a press it makes acts with Brian's hand only on what he named", async () => {

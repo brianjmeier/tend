@@ -79,7 +79,7 @@ import { createWorkerRoster, defaultRosterRoot } from "./lib/worker-roster";
 import { databaseWritesOf } from "./lib/database-writes";
 import { guidedMachine } from "./worker-program";
 import { workerInteractionFor } from "./worker-interaction";
-import { LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, workerSubject, workersLead } from "./lead";
+import { GONE_WORKER, LEAD_REF, ORGANIZING, overviewOf, PRESSES, READS, STARTS, WORKER_FACTS, workerFactsOf, workerSubject, workersLead } from "./lead";
 import type { Subject } from "./lib/lead";
 import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
@@ -203,7 +203,7 @@ export const createWorkersStation = (
 	const sleep = io.wait;
 	const machine = guidedMachine(profile);
 	const prsId = profile.state.stationId("prs");
-	const { delegation: workerController, roster, monitors: monitorStore, cloneNamespace, cloneFor, peers } = createProfileWorkers(profile, {
+	const { delegation: workerController, roster, stateRoot: workersRoot, monitors: monitorStore, cloneNamespace, cloneFor, peers } = createProfileWorkers(profile, {
 		namespace: "workers",
 		environment,
 		now,
@@ -483,7 +483,14 @@ export const createWorkersStation = (
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
-	const lead = workersLead(id);
+	const workerFacts = async (ids: readonly string[]) => {
+		const workers = standing?.workers ?? [];
+		return new Map(ids.map((key) => {
+			const worker = workers.find((candidate) => candidate.sessionId === key || candidate.slot === key || candidate.workerId === key);
+			return [key, worker === undefined ? GONE_WORKER : workerFactsOf(worker)] as const;
+		}));
+	};
+	const lead = workersLead(id, { root: workersRoot, facts: { subject: "Worker", facts: WORKER_FACTS, read: workerFacts }, now: stamp, newId: profile.execution.newId });
 	const leadRepository = profile.repositories.default;
 	const leadClone = (tend: Handle) => async () => {
 		if (leadRepository === undefined) throw new Error("The Lead Worker has no repository to clone: set Workers' default repository.");
@@ -568,6 +575,7 @@ export const createWorkersStation = (
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
+				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[${id}] the Lead Worker's watch ${failure.id} could not mail: ${failure.message}`);
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
 				return publish(tend, ctx, projection);
@@ -833,6 +841,8 @@ export const createWorkersStation = (
 					monitorActions.remove(input, callerOf(ctx.caller)),
 			},
 
+			watch: lead.watches.actions.watch,
+			unwatch: lead.watches.actions.unwatch,
 			lead: {
 				description: "Open the Lead Worker: one conversation beside the page that sees every Worker, maps them on its board, proposes what to finish first, and presses for you on your word.",
 				input: {},

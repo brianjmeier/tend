@@ -1,4 +1,5 @@
-import { createLead, type LeadSkill, type Subject } from "./lib/lead";
+import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
+import type { WorkerSummary } from "./lib/worker-projection";
 import { attentionOf, type WorkerRow } from "./view-model-rows";
 
 export const LEAD_NAME = "Lead Worker";
@@ -77,4 +78,15 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const workersLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station) });
+export const workersLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
+
+/** What the Lead Worker may watch on a Worker, by its session id, slot or callsign. */
+export const WORKER_FACTS = {
+	state: { means: "where the Worker stands: running a turn, resting, returned to the Worker that delegated it, pending launch, failed, leaving, departed or archived, or gone once it left the page", values: ["running", "resting", "returned", "pending", "failed", "leaving", "departed", "archived", "gone"] },
+	done: { means: "whether it said its work is done", values: ["yes", "no"] },
+} as const;
+
+export const GONE_WORKER: Readonly<Record<keyof typeof WORKER_FACTS, string>> = { state: "gone", done: "no" };
+
+export const workerFactsOf = (worker: Pick<WorkerSummary, "state" | "done">): Readonly<Record<keyof typeof WORKER_FACTS, string>> =>
+	({ state: worker.state, done: worker.done === undefined ? "no" : "yes" });

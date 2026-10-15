@@ -25,7 +25,8 @@ import { CHECKS_FIELDS, prMonitor, tickStation } from "./checks";
 import type { Settings } from "./lanes";
 import { mailboxFiles, mailboxOf } from "./lib/lanes/mailbox";
 import { currentSession, type Mode, type Report } from "./memory";
-import { overviewOf, prsLead, prSubject } from "./lead";
+import { overviewOf, PR_FACTS, prFactsOf, prsLead, prSubject, UNLISTED_PR } from "./lead";
+import { hasGivenUp } from "./rules";
 import { pageInput, readSession, speakable, type Hand, type HandKind } from "./lib/lead";
 import { deterministicSlot } from "./lib/managed-workspaces";
 import { reportAction } from "./report-action";
@@ -86,7 +87,7 @@ export type PrsSeams = Pick<ProfileWorkersOptions, "workspacesFor"> & {
 export const createPrsStation = (profile: WorkflowProfile, settings: Settings, { now, environment, sleep, random, ...seams }: PrsSeams) => {
 	const gate = createRateLimitGate({ now, random });
 	const githubRunnerOf = githubRunnersOf({ gate, now, sleep, runnerFor: profile.execution.commands });
-	const { delegation, roster, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
+	const { delegation, roster, stateRoot, cloneNamespace, cloneFor } = createProfileWorkers(profile, { namespace: "prs", environment, now, ...seams });
 	const databaseWrites: DatabaseWritesStore = databaseWritesOf(profile, environment);
 	const claudeCode = createClaudeCodeAction<PrsDraw, WorkerCard>(roster, { requiresClean: true, onlyIsolated: true, runnerFor: profile.execution.commands, environment });
 	const stationId = profile.state.stationId("prs");
@@ -148,7 +149,16 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		lane: { type: "string", optional: true, description: "The worker to read: fix, review, self-review… Omit for the PR's current worker." },
 		...pageInput,
 	} as const;
-	const lead = prsLead(stationId);
+	const prFacts = async (ids: readonly string[]) => {
+		const standing = await storeOf();
+		const rows = standing.rows();
+		return new Map(ids.map((id) => {
+			const subject = standing.listed().find((pr) => `${pr.gh.number}` === id.replace(/^#/, ""));
+			const row = rows.find((candidate) => candidate.number === subject?.gh.number);
+			return [id, subject === undefined || row === undefined ? UNLISTED_PR : prFactsOf({ fixer: subject.memory.sessions.fix, gaveUp: hasGivenUp(subject), plate: row.plate })] as const;
+		}));
+	};
+	const lead = prsLead(stationId, { root: stateRoot, facts: { subject: "pull request", facts: PR_FACTS, read: prFacts }, now: () => new Date(now()).toISOString(), newId: profile.execution.newId });
 	const leadRepository = settings.workspaceRepo === "" ? profile.repositories.default : settings.workspaceRepo;
 	const stationClone = async (tend: PrsTend, use: "lead" | "squash") => {
 		if (leadRepository === undefined) throw new Error(`The PRs ${use} has no repository to clone: set the PRs workspace repository.`);
@@ -210,6 +220,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				});
 				await quietly(refuseUnread({ tend, ctx }, [...BABYSIT_KINDS, GITHUB_REQUEST], "Pull Requests"));
 				await quietly(lead.tick(tend, ctx.sessions));
+				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[prs] the lead's watch ${failure.id} could not mail: ${failure.message}`);
 				const { monitor: reading } = await tickStation(standing, monitor, now());
 				void reading.then(async (failures) => {
 					for (const failure of failures) console.warn(`[prs] the old checks card on session ${failure.session} could not be taken off its board: ${failure.why}`);
@@ -349,6 +360,8 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 				input: {}, title: "Refresh pull requests", access: "user", delegable: true,
 				run: pressing(async (standing) => { standing.quicken(); await standing.tick(); }),
 			},
+			watch: { ...lead.watches.actions.watch, run: (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => within({ tend: tend as PrsTend, ctx }, () => lead.watches.actions.watch.run(tend, input, ctx)) },
+			unwatch: lead.watches.actions.unwatch,
 			lead: {
 				description: "Open the PRs lead: one conversation beside the page that sees every pull request and its workers, proposes an order to close them, and presses for you on your word.",
 				input: {}, access: "user", delegable: true,

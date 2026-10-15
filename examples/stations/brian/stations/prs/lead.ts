@@ -1,4 +1,5 @@
-import { createLead, type LeadSkill, type Subject } from "./lib/lead";
+import { createLead, type LeadSkill, type LeadWatchConfig, type Subject } from "./lib/lead";
+import { PLATES } from "./view-presentation";
 import { sessionsOf, type Memory } from "./memory";
 import { attentionOf } from "./page";
 import type { Row } from "./view";
@@ -39,7 +40,28 @@ export const leadSkill = (station: string): LeadSkill => ({
 	],
 });
 
-export const prsLead = (station: string) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station) });
+export const prsLead = (station: string, watch: LeadWatchConfig) => createLead({ station, name: LEAD_NAME, ref: LEAD_REF, actions: LEAD_ACTIONS, extraActions: [BACKLOG_COLLABORATE], skill: leadSkill(station), watch });
+
+const OFF_THE_PAGE = "none";
+
+/** What the PRs lead may watch on a pull request, by its number. */
+export const PR_FACTS = {
+	fixer: { means: "its fixer: none stands, working on a turn, or resting with its turn done", values: ["none", "working", "resting"] },
+	gaveUp: { means: "whether Pull Requests gave up fixing it", values: ["yes", "no"] },
+	plate: { means: "where its row stands on the page, or none once it left the page", values: [...PLATES, OFF_THE_PAGE] },
+	listed: { means: "whether it is still on the page: merged and closed pull requests leave it", values: ["yes", "no"] },
+} as const;
+
+export const UNLISTED_PR: Readonly<Record<keyof typeof PR_FACTS, string>> = { fixer: "none", gaveUp: "no", plate: OFF_THE_PAGE, listed: "no" };
+
+const fixerOf = (fixer: { running: boolean } | undefined): string => {
+	if (fixer === undefined) return "none";
+	return fixer.running ? "working" : "resting";
+};
+
+/** A listed pull request's facts, as the page and its memory show them. */
+export const prFactsOf = (standing: { fixer: { running: boolean } | undefined; gaveUp: boolean; plate: string }): Readonly<Record<keyof typeof PR_FACTS, string>> =>
+	({ fixer: fixerOf(standing.fixer), gaveUp: standing.gaveUp ? "yes" : "no", plate: standing.plate, listed: "yes" });
 
 export const prSubject = (pr: { number: number; isAdr: boolean; callsigns: readonly string[] }): Subject => ({
 	label: `#${pr.number}`,
