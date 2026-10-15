@@ -11,7 +11,7 @@ import { GATEWAY_BUSY_CODE, GATEWAY_BUSY_SENTENCE, GATEWAY_BUSY_STATUS, gatewayB
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
 import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, phoneHello, PLAIN_CHUNK_HEADER_BYTES, sealFingerprint } from "./seal"
-import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, type SealedDoorLimits } from "./sealed-door"
+import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_OPEN_DEADLINE_MS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, SEAL_SILENT_CODE, type SealedDoorLimits } from "./sealed-door"
 import { sealedSocketPair } from "../test-support/sealed-sockets"
 import { BUSY_RETRY_MS, createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
 import { sameBuild } from "../../../../packages/protocol/src/build-version"
@@ -905,5 +905,32 @@ describe("the door's admission", () => {
   test("the shipped door admits sixteen requests at once, keeping a stalled connection's held answers under three hundred megabytes", () => {
     expect(SEALED_DOOR_LIMITS.requestsInFlight).toBe(16)
     expect(SEALED_DOOR_LIMITS.requestsInFlight * (ANSWER_SEND_CEILING_BYTES + SEALED_DOOR_LIMITS.frameBytes)).toBeLessThan(300 * 1024 * 1024)
+  })
+})
+
+describe("a pipe that never seals", () => {
+  test("is closed once SEAL_OPEN_DEADLINE_MS passes without a hello, and a sealed one is not", async () => {
+    const key = await mintSealKey(subtle)
+    const clock = testClock({ startsAt: 0 })
+    const closes: Array<{ code: number; reason: string }> = []
+    openSealedDoor({ timers: clock.timers, now: clock.now, scope: fixtureScope(), key,
+      answer: answerLikeTheArm, send: () => true, close: (code, reason) => { closes.push({ code, reason }) } })
+    await clock.advance(SEAL_OPEN_DEADLINE_MS - 1)
+    expect(closes).toEqual([])
+    await clock.advance(1)
+    expect(closes).toEqual([{ code: SEAL_SILENT_CODE, reason: "the pipe did not seal in time" }])
+
+    const pair = sealedSocketPair()
+    const sealedClock = testClock({ startsAt: 0 })
+    const sealedCloses: number[] = []
+    const door = openSealedDoor({ timers: sealedClock.timers, now: sealedClock.now, scope: fixtureScope(), key,
+      answer: answerLikeTheArm,
+      send: (bytes) => { pair.home.socket.send(bytes); return true },
+      close: (code) => { sealedCloses.push(code) } })
+    pair.home.socket.addEventListener("message", (event) => door.receive(new Uint8Array(event.data as ArrayBuffer)))
+    const line = await openSealedLine({ timers: sealedClock.timers, socket: pair.phone.socket, fingerprint: await sealFingerprint(subtle, key.publicJwk) })
+    await sealedClock.advance(SEAL_OPEN_DEADLINE_MS * 2)
+    expect(sealedCloses).toEqual([])
+    line.close()
   })
 })

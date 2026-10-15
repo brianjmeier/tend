@@ -14,6 +14,8 @@ import { reporterOf } from "../runtime/report"
 export const SEAL_REFUSED_CODE = 4403
 export const SEAL_BROKEN_CODE = 4400
 export const SEAL_OVERLOADED_CODE = 1013
+export const SEAL_SILENT_CODE = 4408
+export const SEAL_OPEN_DEADLINE_MS = 10_000
 const CARRIER_HEADERS = ["x-forwarded-proto", "x-forwarded-host", "x-forwarded-for", "x-tend-base"] as const
 const BUSY_HEADERS = { "cache-control": "no-store", "content-type": "application/json" } as const
 const BUSY_BODY = new TextEncoder().encode(gatewayBusyBody())
@@ -99,6 +101,10 @@ export const openSealedDoor = (options: {
   let owed = 0
   let staged = 0
   let preseal = 0
+  const opening = options.timers.setTimeout(() => {
+    if (seal === undefined) finish(SEAL_SILENT_CODE, "the pipe did not seal in time")
+  }, SEAL_OPEN_DEADLINE_MS)
+  scope.own(async () => { options.timers.clearTimeout(opening) })
 
   const give = (plain: Uint8Array): boolean => {
     if (gone || !scope.accepting || seal === undefined) return false
@@ -215,6 +221,7 @@ export const openSealedDoor = (options: {
         return
       }
       seal = outcome.seal
+      options.timers.clearTimeout(opening)
       if (!options.send(outcome.welcome)) finish(1011, "the carrier stopped accepting frames")
       return
     }
