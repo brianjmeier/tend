@@ -1,7 +1,7 @@
 
 import { describe, expect, test } from "bun:test"
 
-import { backlogCommandCenter, chosen, type CommandCenterOptions } from "./command-center"
+import { backlogCommandCenter, chosen, ticketRows, type CommandCenterOptions } from "./command-center"
 import { NOT_DONE } from "./presentation"
 import { drawOf } from "./testing/board"
 import { NOW, type World } from "./testing/world"
@@ -220,5 +220,15 @@ describe("filter-focused entry", () => {
     const choices = project.search("").find((section) => section.label === "Project")!.rows
     expect(choices.slice(0, 2).map((row) => row.title)).toEqual(["Relay", "Any"])
     expect(choices[0]!.checked).toBe(true)
+  })
+})
+
+describe("a ticket whose spec worker could not leave", () => {
+  test("its Retry presses the station's retry with no ticket, as the row's press does", () => {
+    const dispatched: { action: string; input: object }[] = []
+    const row = { ...drawOf(world).rows.find((each) => each.id === "THE-1")!, press: "retry" as const }
+    const hands = { dispatch: (action: string, input: object) => { dispatched.push({ action, input }) }, open: () => {}, openPr: () => {}, openOutside: () => {}, copy: () => {} }
+    ticketRows(row, [], hands).find((each) => each.id === "verb:retry")!.onSelect()
+    expect(dispatched).toEqual([{ action: "retry", input: {} }])
   })
 })

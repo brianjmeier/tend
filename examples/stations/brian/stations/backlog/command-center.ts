@@ -2,7 +2,7 @@
 import type { CommandCenterItem, CommandCenterMode, CommandCenterSection, IconName } from "tend/kit"
 
 import { searchTerms, searchText } from "./lib/search-fields"
-import { assigneeWord, capitalized, FACETS, NOT_DONE, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
+import { assigneeWord, capitalized, FACETS, NOT_DONE, pressInputOf, PRIORITY_WORD, prRefOf, RAIL, statusWordsOf, STATUS_OF_PLATE, STATUS_WORD, ticketName, type BacklogDrawLike, type DrawnRow, type Facet, type FilterChoices, type FilterClause, type FilterState } from "./presentation"
 import { PLATE_LABEL, PRESS_LABEL } from "./view-presentation"
 import { stepOf } from "./priority"
 import { PRIORITIES, STATUSES, type Priority, type Status } from "./sources/contract"
@@ -215,7 +215,7 @@ export const ticketRows = (row: DrawnRow, terms: readonly string[], hands: Ticke
   const pr = prRefOf(row)
   const step = (direction: "up" | "down"): Priority | null => stepOf(row.priority, direction)
   const rows: CommandCenterItem[] = [
-    ...(row.press === null || row.press === "answer" ? [] : [{ id: `verb:${row.press}`, title: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], onSelect: () => { dispatch(row.press as string, { id: row.id }) } }]),
+    ...(row.press === null || row.press === "answer" ? [] : [{ id: `verb:${row.press}`, title: PRESS_LABEL[row.press], icon: PRESS_ICON[row.press], onSelect: () => { dispatch(row.press as string, pressInputOf(row)) } }]),
     ...(row.press === "answer" ? [{ id: "verb:answer", title: "Answer", subtitle: "On the desk", icon: "send" as const, onSelect: () => open(row.id) }] : []),
     ...(row.press !== "spec" && row.plate !== "notNow" ? [{ id: "verb:spec", title: row.isSpecced ? "Spec again" : "Spec", icon: "pencil" as const, onSelect: () => { dispatch("spec", { id: row.id }) } }] : []),
     ...(row.press !== "start" && row.whyNot.start.length === 0 && row.plate !== "notNow" ? [{ id: "verb:start", title: "Start", icon: "bolt" as const, onSelect: () => { dispatch("start", { id: row.id }) } }] : []),
