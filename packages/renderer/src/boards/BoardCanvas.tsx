@@ -6,7 +6,7 @@ import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutline
 import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
-import { createCommentOutbox } from "./comment-outbox"
+import { commentOutboxOf } from "./comment-outbox"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
@@ -1840,17 +1840,12 @@ export function BoardCanvas({
   const [recipientChoice, setRecipientChoice] = useState<string>()
   const [commentList, setCommentList] = useState(false)
   const now = useNow()
-  const nowHeld = useRef(now)
-  nowHeld.current = now
-  const outboxKeys = useRef(0)
-  const outbox = useMemo(() => createCommentOutbox({
-    port: client.boardComments,
-    mintKey: () => `outgoing-${++outboxKeys.current}`,
-    now: () => new Date(nowHeld.current).toISOString(),
-    report: (error) => setCommentError(error instanceof Error ? error.message : String(error)),
-  }), [client])
+  const outbox = commentOutboxOf(client.boardComments)
   const [, setOutboxTick] = useState(0)
-  useEffect(() => outbox.subscribe(() => setOutboxTick((tick) => tick + 1)), [outbox])
+  useEffect(() => outbox.subscribe({
+    changed: () => setOutboxTick((tick) => tick + 1),
+    failed: (error) => setCommentError(error instanceof Error ? error.message : String(error)),
+  }), [outbox])
   const [heldBack, setHeldBack] = useState<ReadonlySet<string>>(() => new Set())
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
@@ -3462,7 +3457,7 @@ export function BoardCanvas({
   const addDraft = (target: BoardCommentTarget, body: string, boardId = activeId ?? "") => {
     if (activeId === undefined) return
     const onBoard = boardFrom(boards, boardId)
-    outbox.add(commentHolder(boardId), { ...commentAddress(boardId), target, body }, onBoard?.revision ?? 0)
+    outbox.add(commentHolder(boardId), { ...commentAddress(boardId), target, body }, onBoard?.revision ?? 0, new Date(now).toISOString())
     setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))
   }
   const rewriteDraft = (id: string, body: string, boardId = activeId ?? "") => {
@@ -3474,7 +3469,7 @@ export function BoardCanvas({
     closeOpen(id)
   }
   const replyComment = (id: string, body: string, landed: () => void) => {
-    outbox.reply(commentHolder(), { ...commentAddress(), comment: id, body }, standingComments)
+    outbox.reply(commentHolder(), { ...commentAddress(), comment: id, body }, standingComments, new Date(now).toISOString())
     landed()
   }
   const resolveComment = (id: string, resolved: boolean) => {
@@ -3485,7 +3480,7 @@ export function BoardCanvas({
     const to = recipientTo
     if (to === undefined || ids.length === 0) return
     setSendWord(undefined)
-    outbox.send(commentHolder(), { ...commentAddress(), to, comments: [...ids] })
+    outbox.send(commentHolder(), { ...commentAddress(), to, comments: [...ids] }, new Date(now).toISOString())
       .then((sent) => setSendWord(`Sent ${sent.length} to ${sessionName(to)}`), () => setSendWord(undefined))
   }
   const holdBack = (id: string, held: boolean) =>

@@ -29,18 +29,23 @@ export type ShownComments = {
   readonly sendFailure?: OutgoingMark
 }
 
+export type OutboxWatcher = {
+  readonly changed: () => void
+  readonly failed: (error: unknown) => void
+}
+
 export type CommentOutbox = {
-  add(holder: string, input: Omit<Add["input"], "id">, revision: number): string
+  add(holder: string, input: Omit<Add["input"], "id">, revision: number, at: string): string
   rewrite(holder: string, input: Rewrite["input"]): string
-  reply(holder: string, input: Reply["input"], standing: readonly BoardComment[]): string
-  send(holder: string, input: Send["input"]): Promise<readonly string[]>
+  reply(holder: string, input: Reply["input"], standing: readonly BoardComment[], at: string): string
+  send(holder: string, input: Send["input"], at: string): Promise<readonly string[]>
   resolve(holder: string, input: Resolve["input"]): string
   remove(holder: string, input: Delete["input"]): string
   retry(key: string): void
   discard(key: string): void
   reconcile(holder: string, comments: readonly BoardComment[]): void
   shown(holder: string, comments: readonly BoardComment[]): ShownComments
-  subscribe(listener: () => void): () => void
+  subscribe(watcher: OutboxWatcher): () => void
 }
 
 const isLandedIn = (work: Outgoing, comments: readonly BoardComment[]): boolean => {
@@ -72,13 +77,11 @@ const strongerOf = (held: OutgoingMark | undefined, next: OutgoingMark): Outgoin
 export const createCommentOutbox = (io: {
   readonly port: TendBoardCommentsClient
   readonly mintKey: () => string
-  readonly now: () => string
-  readonly report: (error: unknown) => void
 }): CommentOutbox => {
   let works: readonly Outgoing[] = []
   const latest = new Map<string, readonly BoardComment[]>()
-  const listeners = new Set<() => void>()
-  const changed = (): void => { for (const listener of listeners) listener() }
+  const watchers = new Set<OutboxWatcher>()
+  const changed = (): void => { for (const watcher of watchers) watcher.changed() }
   const find = (key: string): Outgoing | undefined => works.find((work) => work.key === key)
   const replace = (key: string, next: (work: Outgoing) => Outgoing | undefined): void => {
     const standing = find(key)
@@ -109,7 +112,7 @@ export const createCommentOutbox = (io: {
       (error: unknown) => fail(work.key, error),
     )
   const own = (running: Promise<void>): void => {
-    running.catch(io.report)
+    running.catch((error: unknown) => { for (const watcher of watchers) watcher.failed(error) })
   }
   const start = (holder: string, work: OutgoingWork): Outgoing => {
     const outgoing: Outgoing = { ...work, key: io.mintKey(), holder, status: { phase: "going" }, isAnswered: false }
@@ -123,13 +126,13 @@ export const createCommentOutbox = (io: {
     return outgoing.key
   }
   return {
-    add: (holder, input, revision) =>
-      fire(holder, { kind: "add", input: { ...input, id: io.port.mintCommentId() }, at: io.now(), revision }),
+    add: (holder, input, revision, at) =>
+      fire(holder, { kind: "add", input: { ...input, id: io.port.mintCommentId() }, at, revision }),
     rewrite: (holder, input) => fire(holder, { kind: "rewrite", input }),
-    reply: (holder, input, standing) =>
-      fire(holder, { kind: "reply", input, known: standing.find((comment) => comment.id === input.comment)?.replies?.length ?? 0, at: io.now() }),
-    send: async (holder, input) => {
-      const outgoing = start(holder, { kind: "send", input, at: io.now() })
+    reply: (holder, input, standing, at) =>
+      fire(holder, { kind: "reply", input, known: standing.find((comment) => comment.id === input.comment)?.replies?.length ?? 0, at }),
+    send: async (holder, input, at) => {
+      const outgoing = start(holder, { kind: "send", input, at })
       try {
         const answer = await io.port.send(input)
         settleLanded(outgoing.key)
@@ -193,9 +196,20 @@ export const createCommentOutbox = (io: {
       }
       return { comments, marks, replyMarks, ...(sendFailure === undefined ? {} : { sendFailure }) }
     },
-    subscribe: (listener) => {
-      listeners.add(listener)
-      return () => { listeners.delete(listener) }
+    subscribe: (watcher) => {
+      watchers.add(watcher)
+      return () => { watchers.delete(watcher) }
     },
   }
+}
+
+const outboxes = new WeakMap<TendBoardCommentsClient, CommentOutbox>()
+
+export const commentOutboxOf = (port: TendBoardCommentsClient): CommentOutbox => {
+  const standing = outboxes.get(port)
+  if (standing !== undefined) return standing
+  let keys = 0
+  const outbox = createCommentOutbox({ port, mintKey: () => `outgoing-${++keys}` })
+  outboxes.set(port, outbox)
+  return outbox
 }

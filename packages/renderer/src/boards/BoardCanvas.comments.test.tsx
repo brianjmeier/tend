@@ -376,6 +376,21 @@ describe("a comment shows before the machine answers", () => {
     expect(opened.view.getAllByRole("button", { name: /^Comment 1 \(draft\)/ })).toHaveLength(1)
   })
 
+  test("a comment added just before the board is left keeps its words: opened again, the board shows it, and its refusal stands with Retry", async () => {
+    const it = heldWorld()
+    const first = open(it, drawing([]))
+    fireEvent.keyDown(window, { key: "n" })
+    addAt(first, 110, "Before I go")
+    first.view.unmount()
+    await act(async () => { it.answers[0]!.answer.reject(new Error('The machine "brian_theoai_ai@dev-brian" is unreachable.')) })
+    const again = open(it, drawing([]))
+    await waitFor(() => expect(pinsOf(again.view).map((pin) => pin.getAttribute("data-outgoing"))).toEqual(["failed"]))
+    fireEvent.click(pinsOf(again.view)[0]!)
+    expect(again.view.getByRole("alert").textContent).toContain("Comment not delivered")
+    fireEvent.click(again.view.getByRole("button", { name: "Retry" }))
+    expect(it.answers.map((held) => [held.verb, (held.input as { body: string }).body])).toEqual([["draft", "Before I go"], ["draft", "Before I go"]])
+  })
+
   test("a delete hides the comment at once and brings it back, with Retry, only when it really failed", async () => {
     const it = heldWorld()
     const opened = open(it)

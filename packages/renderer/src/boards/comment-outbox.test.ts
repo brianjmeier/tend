@@ -38,17 +38,17 @@ const heldPort = (mintPrefix = "bc") => {
 
 const outboxOver = (port: TendBoardCommentsClient) => {
   let keys = 0
-  const reports: unknown[] = []
-  const outbox = createCommentOutbox({ port, mintKey: () => `pending-${++keys}`, now: () => "2026-10-15T15:35:00.000Z", report: (error) => { reports.push(error) } })
-  return { outbox, reports }
+  return { outbox: createCommentOutbox({ port, mintKey: () => `pending-${++keys}` }) }
 }
+
+const AT = "2026-10-15T15:35:00.000Z"
 
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 test("a new comment shows the instant it is added, under the id its client chose, marked as going, before the daemon answers", () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  const key = outbox.add(HOLDER, { ...at, target, body: "Rename it" }, 3)
+  const key = outbox.add(HOLDER, { ...at, target, body: "Rename it" }, 3, AT)
   const shown = outbox.shown(HOLDER, [])
   expect(shown.comments.map((comment) => [comment.id, comment.body, comment.state])).toEqual([["bc-1", "Rename it", "draft"]])
   expect(shown.marks.get("bc-1")).toEqual({ phase: "going", key, kind: "add" })
@@ -58,7 +58,7 @@ test("a new comment shows the instant it is added, under the id its client chose
 test("the daemon's comment takes the new comment's place by its id with no duplicate, whether the board or the answer arrives first", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  outbox.add(HOLDER, { ...at, target, body: "Board first" }, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Board first" }, 3, AT)
   const real = [landed("bc-1", "Board first")]
   outbox.reconcile(HOLDER, real)
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
@@ -66,7 +66,7 @@ test("the daemon's comment takes the new comment's place by its id with no dupli
   await settle()
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
 
-  outbox.add(HOLDER, { ...at, target, body: "Answer first" }, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Answer first" }, 3, AT)
   calls[1]!.answer.resolve({ comment: "bc-2" })
   await settle()
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1", "bc-2"])
@@ -81,8 +81,8 @@ test("two clients making the same comment on the same shape at once never take e
   const pad = heldPort("bc-pad")
   const fromDesk = outboxOver(desk.port).outbox
   const fromPad = outboxOver(pad.port).outbox
-  fromDesk.add(HOLDER, { ...at, target, body: "Same words" }, 3)
-  fromPad.add(HOLDER, { ...at, target, body: "Same words" }, 3)
+  fromDesk.add(HOLDER, { ...at, target, body: "Same words" }, 3, AT)
+  fromPad.add(HOLDER, { ...at, target, body: "Same words" }, 3, AT)
   const onlyPad = [landed("bc-pad-1", "Same words")]
   fromDesk.reconcile(HOLDER, onlyPad)
   fromPad.reconcile(HOLDER, onlyPad)
@@ -98,8 +98,8 @@ test("two clients making the same comment on the same shape at once never take e
 test("a slow first comment does not hold the second: both go at once and each lands on its own", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  outbox.add(HOLDER, { ...at, target, body: "Slow" }, 3)
-  outbox.add(HOLDER, { ...at, target, body: "Quick" }, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Slow" }, 3, AT)
+  outbox.add(HOLDER, { ...at, target, body: "Quick" }, 3, AT)
   expect(calls.map((call) => (call.input as { body: string }).body)).toEqual(["Slow", "Quick"])
   calls[1]!.answer.resolve({ comment: "bc-2" })
   await settle()
@@ -114,7 +114,7 @@ test("a slow first comment does not hold the second: both go at once and each la
 test("a failed comment stays shown with its error, and Retry sends the same words under the same id", async () => {
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
-  const key = outbox.add(HOLDER, { ...at, target, body: "Stays" }, 3)
+  const key = outbox.add(HOLDER, { ...at, target, body: "Stays" }, 3, AT)
   calls[0]!.answer.reject(new Error('The machine "brian_theoai_ai@dev-brian" is unreachable.'))
   await settle()
   expect(outbox.shown(HOLDER, []).marks.get("bc-1")).toEqual({ phase: "failed", error: 'The machine "brian_theoai_ai@dev-brian" is unreachable.', key, kind: "add" })
@@ -139,7 +139,7 @@ test("a comment that failed while its first attempt landed late is shown once, a
   }
   const ports = wireVerbs(call, createRideOut({ clock, mintInvocationId: () => `inv-${++minted}` }))
   const { outbox } = outboxOver({ ...ports.boardComments, mintCommentId: () => `bc-${++comments}` })
-  const key = outbox.add(HOLDER, { ...at, target, body: "Late" }, 3)
+  const key = outbox.add(HOLDER, { ...at, target, body: "Late" }, 3, AT)
   for (let rung = 0; rung < 40 && outbox.shown(HOLDER, []).marks.get("bc-1")?.phase === "going"; rung += 1) {
     await clock.next()
     await settle()
@@ -154,7 +154,7 @@ test("a comment that failed while its first attempt landed late is shown once, a
   outbox.reconcile(HOLDER, real)
   expect(outbox.shown(HOLDER, real).comments.map((comment) => comment.id)).toEqual(["bc-1"])
 
-  outbox.add(HOLDER, { ...at, target, body: "Landed while away" }, 3)
+  outbox.add(HOLDER, { ...at, target, body: "Landed while away" }, 3, AT)
   isAway = true
   for (let rung = 0; rung < 40 && outbox.shown(HOLDER, real).marks.get("bc-2")?.phase === "going"; rung += 1) {
     await clock.next()
@@ -190,7 +190,7 @@ test("a reply shows under its comment at once; the thread's own reply replaces i
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
   const sent = landed("bc-1", "Shorter", { state: "sent", to: "sess-plan", sentAt: "2026-10-15T15:30:00.000Z" })
-  outbox.reply(HOLDER, { ...at, comment: "bc-1", body: "The heading." }, [sent])
+  outbox.reply(HOLDER, { ...at, comment: "bc-1", body: "The heading." }, [sent], AT)
   expect(outbox.shown(HOLDER, [sent]).comments[0]!.replies?.map((reply) => reply.body)).toEqual(["The heading."])
   expect(outbox.shown(HOLDER, [sent]).replyMarks.get("bc-1")?.map((mark) => mark.phase)).toEqual(["going"])
   calls[0]!.answer.resolve(undefined)
@@ -205,7 +205,7 @@ test("sending flips the drafts to sent at once; a refused send puts them back as
   const { port, calls } = heldPort()
   const { outbox } = outboxOver(port)
   const drafts = [landed("bc-1", "One"), landed("bc-2", "Two")]
-  const sending = outbox.send(HOLDER, { ...at, to: "sess-plan", comments: ["bc-1"] })
+  const sending = outbox.send(HOLDER, { ...at, to: "sess-plan", comments: ["bc-1"] }, AT)
   expect(outbox.shown(HOLDER, drafts).comments.map((comment) => comment.state)).toEqual(["sent", "draft"])
   calls[0]!.answer.reject(new Error("The session \"sess-plan\" is archived."))
   await expect(sending).rejects.toThrow("archived")
