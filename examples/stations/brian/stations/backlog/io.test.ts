@@ -79,3 +79,32 @@ test("a spec worker waiting on its sub-Worker stands as running and held by it; 
   expect(await rosterOf([worker({}), child])).toMatchObject([{ id: "sess-spec", running: true, heldBy: "sess-child" }, { id: "sess-child", heldBy: null }])
   expect(await rosterOf([worker({}), { ...child, state: "archived" }])).toMatchObject([{ id: "sess-spec", running: false, heldBy: null }])
 })
+
+test("a spec worker Backlog retires leaves through the batch archive, as the person's, and a refusal is not swallowed", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "tend-backlog-retire-"))
+  try {
+    const asked: unknown[] = []
+    let refusing = false
+    const delegation = {
+      archiveMany: async (_tend: unknown, _ctx: unknown, input: unknown, by: unknown) => {
+        asked.push({ input, by })
+        return refusing ? { accepted: [], refused: [{ workerId: "sess-spec", reason: "That session is not a Worker this station can archive." }] } : { accepted: [{ slot: "spec", sessionId: "sess-spec", role: "background", reach: "worker" }], refused: [] }
+      },
+    } as unknown as WorkerDelegation
+    const ctx = { sessions: [] } as unknown as StationProps
+    const world = {
+      settings: { me: "me", capacity: 5, statePath: join(dir, "backlog.json"), branch: "brian", team: "THE", workspaceRepo: "monorepo", productChannel: "product" },
+      now: () => NOW,
+      current: () => ({ tend: {} as BacklogTend, ctx }),
+      builders: { roster: async () => [] },
+      delegation,
+    } as unknown as IoWorld
+    const session = { id: "sess-spec", running: false, heldBy: null, checkout: "", startedAt: 0, lastActiveAt: 0 }
+    await backlogIo(world).workers.retire(session)
+    expect(asked).toEqual([{ input: { workers: [{ by: "sessionId", id: "sess-spec", reach: "worker" }] }, by: { kind: "user" } }])
+    refusing = true
+    await expect(backlogIo(world).workers.retire(session)).rejects.toThrow("not a Worker this station can archive")
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+})

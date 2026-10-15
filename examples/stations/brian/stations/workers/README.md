@@ -46,10 +46,12 @@ rest it is drawn as *returned* and keeps its card, mail, and outcome until then.
 
 A parent can call `actions.workers.clearSettled({})` to clear all its returned
 background children and failed launches at once. The authenticated caller determines the parent identity; an agent
-cannot name a different parent. Completed child trees archive through the same
-lifecycle hook, preserving their history and reclaiming clean managed clones. Trees
-with any unfinished background Worker stay visible. The result names cleared
-Worker ids, skipped trees, and cleanup failures; repeating the call is safe.
+cannot name a different parent. Completed child trees are marked leaving and
+archived in the background by the same drain as every other archive, preserving
+their history and reclaiming clean managed clones; an archive that fails stays
+leaving, is retried on the next pass, and mails the parent. Trees with any
+unfinished background Worker stay visible. The result names the Worker ids now
+leaving, skipped trees, and refusals; repeating the call is safe.
 The user can target a parent with `{ parentSessionId }`.
 
 `archive` is also available to Workers, but agent authority is narrow: a

@@ -92,19 +92,6 @@ export const createWorkerRetirement = ({
 		}
 	};
 
-	const archive = async (
-		tend: WorkerTend,
-		ctx: WorkerStation,
-		input: ArchiveName,
-		requestedBy: Extract<WorkerOrigin, { kind: "user" | "session" }>,
-		standing?: WorkersProjection,
-	): Promise<{ slot: string; sessionId: string | null; role: WorkerRole }> => {
-		const worker = await workerNamed(tend, ctx, input, requestedBy, standing);
-		refuseIfNotAllowed(worker, requestedBy, input);
-		await end(tend, descendantOf(worker), "archive");
-		return { slot: worker.slot, sessionId: worker.sessionId, role: worker.role };
-	};
-
 	const descendantsIn = (workers: readonly WorkerSummary[], root: WorkerSummary): WorkerSummary[] => {
 		if (root.slot === root.root) return workers.filter((worker) => grouped(worker.state) && worker.root === root.root);
 		const bySupervisor = groupBy(workers.filter((worker) => grouped(worker.state)), (worker) => worker.supervisor);
@@ -274,15 +261,14 @@ export const createWorkerRetirement = ({
 		for (const worker of own.filter((child) => !isSettledTree(child))) {
 			skipped.push({ workerId: worker.slot, reason: "The Worker or one of its background descendants has not returned." });
 		}
-		for (const worker of own.filter((child) => isSettledTree(child))) {
-			try {
-				await archive(tend, ctx, worker.sessionId === null ? { slot: worker.slot } : { sessionId: worker.sessionId }, requestedBy, projection);
-				cleared.push(worker.slot);
-			} catch (error) {
-				failures.push({ workerId: worker.slot, message: messageOf(error) });
-			}
-		}
-		return { cleared, skipped, failures };
+		const settled = own.filter((child) => isSettledTree(child)).map((worker): ArchiveRequest =>
+			worker.sessionId === null ? { by: "slot", id: worker.slot, reach: "worker" } : { by: "sessionId", id: worker.sessionId, reach: "worker" });
+		const answered = settled.length === 0 ? { accepted: [], refused: [] } : await archiveMany(tend, ctx, { workers: settled }, requestedBy, projection);
+		return {
+			cleared: answered.accepted.map((worker) => worker.slot),
+			skipped,
+			failures: answered.refused.map((refusal) => ({ workerId: refusal.workerId, message: refusal.reason })),
+		};
 	};
 
 	const stopTree = async (
@@ -320,5 +306,5 @@ export const createWorkerRetirement = ({
 			failures,
 		};
 	};
-	return { archive, archiveMany, drainLeaving, startDraining, done, closeDone, clearSettled, stopTree };
+	return { archiveMany, drainLeaving, startDraining, done, closeDone, clearSettled, stopTree };
 };

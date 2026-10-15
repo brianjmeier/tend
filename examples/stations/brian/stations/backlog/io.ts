@@ -148,7 +148,8 @@ export const backlogIo = (world: IoWorld): Io => {
       stop: (session) => current().tend.sessions.archive(session.id),
       retire: async (session) => {
         const { tend, ctx } = current()
-        await delegation.archive(tend, ctx, { sessionId: session.id }, { kind: "user" })
+        const { refused } = await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: session.id, reach: "worker" }] }, { kind: "user" })
+        if (refused.length > 0) throw new Error(refused.map((refusal) => refusal.reason).join("; "))
       },
     },
     reports: {

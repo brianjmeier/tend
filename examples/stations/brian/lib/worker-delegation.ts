@@ -194,6 +194,7 @@ export const createWorkerDelegation = ({
 	};
 	const reconcile = async (tend: WorkerTend, ctx: WorkerStation): Promise<WorkersProjection> => {
 		const projection = await settle(tend, ctx);
+		if (projection.summary.leaving > 0) retirement.startDraining(tend, ctx);
 		const failure = namingFailure;
 		namingFailure = undefined;
 		nameBeside(tend, ctx);
@@ -231,7 +232,6 @@ export const createWorkerDelegation = ({
 		leadRelays: { note: talkBack.note },
 		settle,
 		capabilitiesFor,
-		archive: retirement.archive,
 		archiveMany: retirement.archiveMany,
 		drainLeaving: retirement.drainLeaving,
 		startDraining: retirement.startDraining,

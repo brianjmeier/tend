@@ -352,7 +352,8 @@ test("archiving a Worker takes its background subworker along through the lifecy
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		worker("c", "sess-c"),
 	])
-	await delegation.archive(tend, ctx, { sessionId: "sess-a" }, { kind: "user" })
+	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker" }] }, { kind: "user" })
+	await delegation.drainLeaving(tend, ctx)
 	expect(discarded).toEqual([])
 	const after = read()
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
@@ -720,7 +721,8 @@ test("archiving a Worker discards its background children that have not landed y
 		{ slot: "p", role: "background", origin: { kind: "session", sessionId: "sess-a" }, supervisor: "sess-a", root: "a", goal: "Do p", launch: { workspace: { mode: "conversation" } } },
 		{ slot: "q", role: "background", origin: { kind: "session", sessionId: "sess-c" }, supervisor: "sess-c", root: "c", goal: "Do q", launch: { workspace: { mode: "conversation" } } },
 	])
-	await delegation.archive(tend, ctx, { sessionId: "sess-a" }, { kind: "user" })
+	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker" }] }, { kind: "user" })
+	await delegation.drainLeaving(tend, ctx)
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "p"])
 	expect(retired).toEqual(["p"])
 })
@@ -793,7 +795,10 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 	delegation.onLanded(async (_tend, _ctx, launched) => { landed.push(launched.slot) })
 	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
 	const start = () => delegation.enqueue(tend, ctx, { role: "frontline", goal: "Land late", origin: { kind: "user" }, workspace: { mode: "isolated", repository: "tend" } })
-	const archive = (slot: string) => delegation.archive(tend, ctx, { slot }, { kind: "user" })
+	const archive = async (slot: string) => {
+		await delegation.archiveMany(tend, ctx, { workers: [{ by: "slot", id: slot, reach: "worker" }] }, { kind: "user" })
+		await delegation.drainLeaving(tend, ctx)
+	}
 	const settled = async () => { await Promise.allSettled(launches) }
 	return { start, archive, settled, read, onDisk, prepared, spawned, archived, landed, retired }
 }
@@ -964,3 +969,16 @@ test("a running Worker's projection drops a stale result and lastError; a restin
   expect(atRest.lastError).toEqual(error)
 })
 
+
+test("a reconcile that finds a Worker leaving starts the drain itself, so every station that archives through the batch retries it", async () => {
+	const at = "2026-10-15T12:00:00.000Z"
+	const { delegation, tend, ctx } = standing([worker("a", "sess-a", { leaving: { at, reach: "worker" } }), worker("b", "sess-b")])
+	const managed: unknown[] = []
+	const managing = { ...tend, manage: (start: unknown) => { managed.push(start); return new Promise(() => {}) } } as unknown as WorkerTend
+	await delegation.reconcile(managing, ctx)
+	expect(managed).toHaveLength(1)
+	const quiet = standing([worker("b", "sess-b")])
+	const unmanaged: unknown[] = []
+	await quiet.delegation.reconcile({ ...quiet.tend, manage: (start: unknown) => { unmanaged.push(start); return new Promise(() => {}) } } as unknown as WorkerTend, quiet.ctx)
+	expect(unmanaged).toEqual([])
+})

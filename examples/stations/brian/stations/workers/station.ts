@@ -563,7 +563,6 @@ export const createWorkersStation = (
 				await quietly(workerController.drafts.reap(tend, ctx));
 				if (profile.repositories.default !== undefined) await quietly(workerController.warmSpare(tend, profile.repositories.default));
 				const projection = await workerController.reconcile(tend, ctx);
-				if (projection.summary.leaving > 0) workerController.startDraining(tend, ctx);
 				await quietly(workflows.settle(tend, ctx));
 				if (profile.providers.pantry) {
 					await quietly(installSupabaseShim(shimDirectoryOf(environment)));
