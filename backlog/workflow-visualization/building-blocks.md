@@ -30,10 +30,10 @@ instead of reinventing them.
 | **Sub-worker** | A background Worker with a supervisor. It is grouped under that supervisor, capped by `depthLimit`, and its supervisor is mailed when it settles. |
 | **Workflow** | Not a thing Tend knows. An orchestrator Worker, the nodes it owns, and its board. |
 | **Node** | An owned station inside a workflow: **the thing that holds 0..n Workers**, with defaults (prompt, program, model, effort) and optional actions of its own. |
-| **Box** | A node's drawing on the orchestrator's board. Its label is the node's title. |
-| **Edge** | An arrow between boxes: `move` (the same Worker goes on) or `spawn` (a new sub-worker starts there; the one that took it stays, done). An edge can carry a handoff. |
-| **Task** | Any piece of work an orchestrator plans: a goal, the node it starts in, and a card on the workflow board. Its Worker may go through several nodes; its `leave` outcome makes it done or failed. No tracker ref. |
-| **Task arrow** | An arrow between task cards: the task it reaches waits until the one it leaves is done, then `move` (that same Worker goes on into the task's node) or `spawn` (a new Worker starts on the upstream's pushed branch). A failed upstream holds the task and mails the orchestrator. |
+| **Box** | A node's stage box, drawn by Workers on the orchestrator's board from the node's title (2026-10-15). |
+| **Edge** | A declared way into or between nodes, from a node or from `"orchestrator"`, the root: `move` (the same Worker goes on) or `spawn` (a new sub-worker starts there; the one that took it stays, done). An edge can carry a handoff. |
+| **Task** | Any piece of work an orchestrator plans: a goal, the node it starts in, and the tasks it waits on; Workers draws it as a label on its Worker's chip. Its Worker may go through several nodes; its `leave` outcome makes it done or failed. No tracker ref. |
+| **Task arrow** | A task's `after` entry, drawn chip to chip: the task it reaches waits until the one it leaves is done, then `move` (that same Worker goes on into the task's node) or `spawn` (a new Worker starts on the upstream's pushed branch). A failed upstream holds the task and mails the orchestrator. |
 | **Handoff** | A named, typed artefact (text, file or files) carried along an edge. |
 | **Orchestrator** | The Worker that owns a workflow's nodes. Any program can orchestrate. |
 
@@ -182,3 +182,41 @@ Follow-up (Brian, 2026-10-01, D5): attach files to a message sent with `sessions
 2. Core 3 (station link), then boxes show every Worker and tapping opens a conversation. Retire the desk diagram.
 3. Core 2 (`owned` access), then delete the kit and inbox. Move the verbs into Workers.
 4. The visual pass on the board at desktop and phone widths.
+
+## 8. Connected by construction (Brian's rulings, 2026-10-15)
+
+A workflow board whose nodes are not all connected is now impossible to
+build. The `rls-build` board showed why: agents drew stage boxes, arrows,
+task cards and headings at free coordinates, Workers only recoloured them,
+the orchestrator card sat below the frame with no edge, root tasks and
+`delegate { node }` entered stages from nowhere, and task cards duplicated
+Workers already drawn as chips.
+
+- **The agent gives structure; Workers draws.** `defineWorkflow { board,
+  name?, nodes: [{ id, title, prompt, program?, model?, thinkingLevel?,
+  produces? }], edges: [{ from, to, kind, handoff? }] }` and
+  `planTasks { tasks: [{ id, node, goal, after: [{ task, kind }] }] }` take
+  no shape ids or coordinates.
+- **The power relationship.** The orchestrator stays the owner of its board.
+  It asks Workers' workflow tool to draw the workflow for it, lending it that
+  part of the board; the station does not take the board over. The one core
+  change is provenance, not ownership: a shape may carry `drawnBy`, a record
+  of who drew it that Tend never refuses on. Workers recognises and redraws
+  its own drawing from it and from its id prefix, and says in its next answer
+  when it drew back shapes changed by hand. See
+  [ADR 2026-10-15](../../docs/adr/2026-10-15-a-tool-draws-for-its-agent.md).
+- **The orchestrator is the root.** Entering a stage is a declared `spawn`
+  edge from `"orchestrator"`; every node must be reachable from it; `delegate`,
+  `enter` and a task that waits on nothing are refused without that edge; a
+  re-define that would strand a node is refused.
+- **One drawing per Worker.** A task is a label on its Worker's chip; a
+  queued task is a muted chip at the top of its node's column; task arrows run
+  chip to chip. Every Worker who stood in a stage keeps its chip, in stay
+  order.
+- **Layout is pure.** `layoutWorkflow(record, at)`: root card top-left, stages
+  in a row by longest path, columns under stages, fixed gutters, a channel
+  above the stage row for back edges and one below it for the rest; arrows
+  only in gutters and channels; the frame holds everything. Property-tested.
+
+How it is built, and how version-4 records are adopted:
+`examples/stations/brian/stations/workers/workflows/README.md`.

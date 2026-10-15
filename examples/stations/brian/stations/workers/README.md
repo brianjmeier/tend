@@ -255,11 +255,12 @@ siblings (the delegation itself is `lib/worker-delegation.ts`, the surface over
   pi's extensions, and the generic dev-shell wrapper preserves them.
 - `controller.ts` — the draw's types (`WorkersDraw`, `WorkerRegion`).
 
-The six folders beneath these: `workflows/` (a Worker's workflow: stage
-boxes on its board, each a station it owns that its sub-Workers work in, on
-any program; the `worker-collaboration` skill teaches it), `replacement/` (a
-Worker changing the station that runs it), `desk/` (a
-row's life word), `monitors/` (a Worker's monitors), `folders/`
+The six folders beneath these: `workflows/` (a Worker's workflow:
+stages, each a station it owns that its sub-Workers work in, on any
+program; the Worker gives the structure and Workers draws it on the
+Worker's board as its delegate, see `workflows/README.md`; the
+`worker-collaboration` skill teaches it), `replacement/` (a Worker changing
+the station that runs it), `desk/` (a row's life word), `monitors/` (a Worker's monitors), `folders/`
 (the folders and who may file). `mail-relations.ts` is the station's
 `mail.relations`: the tags it declares on mail between its sessions.
 

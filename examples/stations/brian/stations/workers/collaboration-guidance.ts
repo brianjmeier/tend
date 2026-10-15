@@ -44,33 +44,43 @@ Split work only when stages need different briefs or programs, or the person
 benefits from seeing them separately. One prompt is not a workflow; two to
 four stages are common, and more than six usually adds overhead.
 
-Draw the stages on the board first, then define one workflow node per box.
-Use short stage labels, with no status or completion text; Workers owns the
-live colours and session chips. Set each node's standing brief and optional
-program, model and effort. List every arrow you drew as an edge with its
-kind: \`move\` (the same Worker goes on, keeping its conversation and checkout)
-or \`spawn\` (a new background Worker of yours starts in the next node; the one
-that took the arrow stays, done, and ends its turn). Declare artefacts on the
-node that produces them and name them on the edge that carries them. Read the
-board again before defining if the person moved or renamed shapes.
+To create or change a workflow, use Workers' workflow tool. You give it the
+structure; it draws for you. \`defineWorkflow\` takes your board, the nodes
+(an id, a short title with no status text, the standing brief, and optional
+program, model and effort) and the edges. You are the root, \`orchestrator\`:
+list an edge from \`orchestrator\` into each node where you start work, and
+make every node reachable from you. Each edge has a kind: \`move\` (the same
+Worker goes on, keeping its conversation and checkout) or \`spawn\` (a new
+background Worker of yours starts in the next node; the one that took the edge
+stays, done, and ends its turn). An edge from \`orchestrator\` always spawns.
+Declare artefacts on the node that produces them and name them on the edge that
+carries them. A structure that leaves a node hanging off nothing is refused.
 
-Delegate a background Worker into a node to start there, or enter an existing
-Worker. Inside a node, \`next\` takes an arrow out of it, by its kind; a node no
-arrow reaches is refused. \`delegate\` from inside a node follows a \`spawn\`
-arrow only; \`leave\` returns to Workers with an outcome. A failed outcome marks that stage as failed. Deliver each
-declared handoff and nothing else. Moving between stages uses those workflow
-actions, not messages. Nodes and handoffs end when the orchestrating session
-is archived.
+The board stays yours. Workers lays the workflow out on it as your delegate —
+your card at the root, stages in a row, a chip under a stage for every Worker
+that stood there, tasks as labels on their Workers' chips — and keeps that
+drawing true as Workers move. Its shapes say \`drawnBy: "workers"\`. Draw
+anything else you like beside it, but change the workflow itself through the
+tool: a workflow shape moved or erased by hand is drawn back, and the tool's
+next answer says so.
+
+Delegate a background Worker into a node, or enter an existing Worker, where an
+edge from \`orchestrator\` leads. Inside a node, \`next\` takes an edge out of
+it, by its kind; a node no edge reaches is refused. \`delegate\` from inside a
+node follows a \`spawn\` edge only; \`leave\` returns to Workers with an
+outcome. A failed outcome marks that stage as failed. Deliver each declared
+handoff and nothing else. Moving between stages uses those workflow actions,
+not messages. Nodes and handoffs end when the orchestrating session is
+archived.
 
 When work has an order — one piece waits for another — plan it as tasks instead
-of waking yourself to delegate. A task is any piece of work with a goal and the
-node it starts in; its Worker may go on through other nodes before it leaves.
-Draw one card per task on the workflow board and an arrow from each task to
-every task that waits on it, then call \`planTasks\` with the cards and the
-arrows, each arrow with its kind: \`move\` (the Worker of the task before goes
-on into the waiting task's node once it rests) or \`spawn\` (a new Worker starts
-on the pushed branch of the task before). A task waits until every task before
-it is done, done meaning its Worker left with an outcome, not merged. When one
-fails, the waiting task holds and you are mailed: \`startTask\` starts it now,
-\`cancelTask\` drops it.
+of waking yourself to delegate. A task is any piece of work with a goal, the
+node it starts in, and \`after\`: the tasks it waits on, each with its kind —
+\`move\` (the Worker of the task before goes on into this task's node once it
+rests) or \`spawn\` (a new Worker starts on the pushed branch of the task
+before). A task after nothing starts at once where an edge from
+\`orchestrator\` leads. Call \`planTasks\` with them; Workers draws them. A
+task waits until every task before it is done, done meaning its Worker left
+with an outcome, not merged. When one fails, the waiting task holds and you are
+mailed: \`startTask\` starts it now, \`cancelTask\` drops it.
 `;

@@ -252,3 +252,23 @@ includes the backlog and prs actions that Workers grants to its Workers
 - Chips of Workers who stood in a stage stack under their own box and never
   overlap another shape on the board.
 
+
+## Superseded drawing (Brian, 2026-10-15)
+
+The semantics above stand: every arrow is `move` or `spawn`, typed handoffs,
+a dependent task waits for done (not merged), and a failed or gone upstream
+holds the task and mails the orchestrator. What changed is who draws.
+
+- The orchestrator no longer draws boxes, arrows or cards. It gives
+  `defineWorkflow` nodes and edges and `planTasks` tasks with `after: [{ task,
+  kind }]`; Workers draws them on the orchestrator's board as its delegate,
+  marking its shapes `drawnBy`. "An unlisted drawn arrow refuses the define"
+  and "draw one card per task" are gone.
+- Stage edges may start at `"orchestrator"`, the root. That edge always
+  spawns and is the only way in from Workers: `delegate { node }`, `enter` and
+  a task that waits on nothing need it.
+- A task is a label on its Worker's chip, not a card; task arrows run chip to
+  chip.
+
+See `building-blocks.md` §8 and
+`examples/stations/brian/stations/workers/workflows/README.md`.

@@ -1,0 +1,75 @@
+# Workflows
+
+A Worker (the orchestrator) runs a workflow: stages, each a station it owns
+(a node) that its sub-Workers work in, and tasks that wait on each other.
+Workers offers the workflow tool; the orchestrator lends it the drawing.
+
+## Who owns what
+
+- **The orchestrator owns its board.** Workers draws the workflow on it as
+  the orchestrator's delegate, and only because the orchestrator asked
+  through `defineWorkflow` or `planTasks`. Core locks nothing: the agent may
+  move, edit or remove any shape, and draw whatever else it likes beside the
+  workflow.
+- **Workers owns the workflow's drawing.** It marks every shape it draws
+  `drawnBy: "workers"` and puts them in one group (`wf-<owner hash>`), so a
+  drag moves the whole drawing. Each draw reconciles the board with the
+  record: a workflow shape changed or erased by hand is drawn back, and the
+  next `defineWorkflow` or `planTasks` answer says how many (`redrew`).
+  Moving the frame moves the drawing: the frame's position is adopted as the
+  workflow's place.
+- **The record owns the structure** (`workflow-record.ts`, version 5): nodes,
+  edges, tasks and task arrows, with no shape ids or coordinates, plus the
+  drawing's place and a fingerprint of each shape as last drawn.
+
+## Connected by construction
+
+The orchestrator is the root, `"orchestrator"` in edges.
+
+- Entering a stage is a declared `spawn` edge from `"orchestrator"`.
+  `delegate { node }` and `enter` from Workers are refused without one, and
+  so is a task that waits on nothing in a node without one.
+- `defineWorkflow` refuses any node that no path of edges from
+  `"orchestrator"` reaches (`Node "x" would hang off nothing`), including a
+  re-define that drops the last edge into it.
+- `planTasks` refuses unknown nodes or tasks, a task waiting on itself, more
+  than one `move` into a task, and cycles.
+
+## Layout
+
+`layoutWorkflow(record, at)` in `workflow-layout.ts` is pure and
+deterministic:
+
+- The orchestrator's card, headed by the workflow's name and linked to the
+  orchestrator, sits top-left inside the frame.
+- Stages sit in a row, ordered by longest path from the root
+  (`stageOrder` in `workflow-graph.ts`; a back edge counts for nothing).
+- Under each stage hangs its column: a muted chip for each task not yet on a
+  Worker, then one chip per Worker that stood there, in stay order, kept for
+  good. A chip links its Worker and carries its task's id as its label; a
+  `move` gives the Worker a chip in the next column.
+- Columns are separated by fixed gutters. A channel above the stage row
+  carries back edges (review → build); one below it carries forward edges
+  that skip a column and task arrows that cross columns. Arrows run only
+  through gutters and channels, with corners padded so smoothing stays
+  there, so they never cross a card.
+- The frame contains everything.
+
+`workflow-layout.test.ts` holds these as properties over 300 generated
+workflows.
+
+## Records drawn by an agent (version 4)
+
+A version-4 record named the agent's own boxes, arrows and cards. It is read
+as version 5:
+
+- nodes, edges and tasks are kept;
+- a `spawn` edge from `"orchestrator"` is inferred into each node a Worker
+  entered without a recorded edge (delegated, entered, or a task that waited
+  on nothing), and into any node still unreachable;
+- the shape ids it named are removed on the next draw, which `settle` runs
+  for every record not yet placed, and the old frame's place is kept when
+  the new drawing fits there;
+- the orchestrator is mailed once with what was inferred.
+
+Shapes the record never named (a "Tasks" heading, notes) are left alone.
