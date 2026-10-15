@@ -1109,21 +1109,20 @@ describe("POST /v1/rpc/<name>", () => {
       "actions.workers.archive": async () => {
         entered.resolve()
         await retired.promise
-        throw new Error("The station \"workers\" was reloaded; this handle belongs to a retired activation.")
+        throw new Error("retired")
       },
     }, undefined, {}, undefined, { clock, report: (message, error) => { reports.push({ message, error }) } })
     const answered = rpc(socketPath, "actions.workers.archive").then(() => "answered", () => "closed")
     await entered.promise
 
     const stopping = runtime.shutdown(clock.timers).then(() => "clean", (error: unknown) => (error as Error).message)
-    await Bun.sleep(0)
     await clock.advance(OWNER_STOP_BOUND_MS - 1)
     expect(runtime.drainProgress().draining).toEqual(["services"])
     expect(reports).toEqual([])
 
     await clock.advance(1)
     expect(await stopping).toBe("clean")
-    expect(await answered).toBeOneOf(["answered", "closed"])
+    expect(await answered).toBe("closed")
     expect(reports).toEqual([{
       message: "[tend] a call ignored the stop and was let go:",
       error: expect.objectContaining({ message: `The actions.workers.archive call did not end within ${OWNER_STOP_BOUND_MS} ms of its cancellation.` }),

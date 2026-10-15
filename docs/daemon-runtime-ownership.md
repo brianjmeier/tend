@@ -146,16 +146,19 @@ activation, so authors pass the signal on only to their own `fetch`, timers
 and subprocesses. A pass that ignores it is let go at `OWNER_STOP_BOUND_MS`
 and logged as `a loop pass ignored its stop signal and was let go: The
 <station> loop run did not end within … of its cancellation.` Letting it go is
-not a failure: the stop goes on, and the shutdown still exits 0. An admitted
-RPC call is held the same way: the server joins it on an ordinary stop, but
-in a shutdown it answers a call still running at `OWNER_STOP_BOUND_MS` as the
-daemon stopping and logs `a call ignored the stop and was let go`. The call's
-work stays with its owner — on a remote daemon a station action ends only when
-the hosting phase retires its activation, after the services phase that holds
-the server. The
+not a failure: the stop goes on, and the shutdown still exits 0. The
 `foreignPromise` join says which it is — `overrun: "released"` (with the work's
 name and a report) for authored work the daemon may abandon, `overrun:
 "fails"` for owned work whose overrun makes the stop unclean.
+
+An admitted RPC call is let go the same way. An ordinary stop of the server
+joins it; a shutdown answers a call still running at `OWNER_STOP_BOUND_MS` as
+the daemon unavailable and logs `a call ignored the stop and was let go`. The
+server owns the answer, not the work: a station action belongs to its
+activation, which on a remote daemon retires in the hosting phase, after the
+services phase that holds the server. Work that ends later still writes
+through the state writer until the writer phase closes it; a call with an
+`invocationId` keeps the answer it stored, so the client's retry reads it.
 
 ## The synchronous-admission contract
 

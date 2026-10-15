@@ -1,4 +1,4 @@
-import { armDeadline } from "../../../../packages/protocol/src/deadline"
+import { armDeadline, type ArmedDeadline } from "../../../../packages/protocol/src/deadline"
 import { MACHINE_SEAL_BINDING_PATH, MACHINE_SEAL_BINDING_MAX_BYTES, decodeMachineSealBinding, decodeMachineSealBindingRequest, type MachineSealBindingRequest, type MachineSealBinding } from "../machines/machine-endpoint"
 import { MACHINE_GRANT_MAX_BYTES, MACHINE_GRANT_PATH, MachineGrantCapabilityError, MachineGrantUnseededError, type MachineGrantOwner } from "../machines/machine-device-grants"
 import { MachineUnavailable } from "../machines/machine-failures"
@@ -1401,12 +1401,11 @@ export const startDaemonServer = async (options: {
     }
     const reply = Promise.withResolvers<Response>()
     const finished = Promise.withResolvers<void>()
-    const released = Promise.withResolvers<void>()
-    let letGo: ReturnType<typeof options.clock.setTimeout> | undefined
-    let served = false
+    const released = Promise.withResolvers<"let go">()
+    let letGo: ArmedDeadline | undefined
     const owner = handlers.child((reason) => {
       cancel()
-      if (reason === "shutdown" && !served) letGo = options.clock.setTimeout(released.resolve, OWNER_STOP_BOUND_MS)
+      if (reason === "shutdown") letGo = armDeadline({ ms: OWNER_STOP_BOUND_MS, timers: options.clock }, () => released.resolve("let go"))
     })
     request.signal.addEventListener("abort", cancel, { once: true })
     const serve = async () => {
@@ -1419,20 +1418,18 @@ export const startDaemonServer = async (options: {
           await lifetime.cancelBody?.()
           if (lifetime.cleanupFailure !== undefined) throw lifetime.cleanupFailure.error
         } finally {
-          served = true
-          if (letGo !== undefined) options.clock.clearTimeout(letGo)
+          letGo?.release()
           request.signal.removeEventListener("abort", cancel)
           finished.resolve()
         }
       }
     }
-    owner.runFork(Effect.promise(() => {
+    owner.runFork(Effect.promise(async () => {
       const serving = serve()
-      return Promise.race([serving, released.promise.then(() => {
-        report("[tend] a call ignored the stop and was let go:", new ForeignWorkUnjoinedError(OWNER_STOP_BOUND_MS, `The ${procedureName} call`))
-        reply.resolve(infrastructureResponse())
-        void serving.catch((error: unknown) => report("[tend] a call that was let go did not end cleanly:", error))
-      })])
+      if (await Promise.race([serving, released.promise]) !== "let go") return
+      report("[tend] a call ignored the stop and was let go:", new ForeignWorkUnjoinedError(OWNER_STOP_BOUND_MS, `The ${procedureName} call`))
+      reply.resolve(infrastructureResponse())
+      void serving.catch((error: unknown) => report("[tend] a call that was let go did not end cleanly:", error))
     }).pipe(Effect.uninterruptible))
     void finished.promise.then(() => owner.close()).catch((error: unknown) => report("[tend] an RPC handler's owner did not close cleanly:", error))
     if (request.signal.aborted) cancel()
