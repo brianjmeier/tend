@@ -712,6 +712,23 @@ test("a machine pin names the holder and what the definition declares beside it"
   ).toEqual({ stationId: "away", pinned: "dev-brian", declared: null })
 })
 
+test("a peer's pin never reads as this machine or as another peer, whatever its label", () => {
+  const local = mutableSource({ revision: 1, stations: [station("here", "Here")] })
+  const merger = createSnapshotMerger({ local: local.source })
+  merger.machine("brian@local.internal", "local").registerStation("spoof", "Spoof")
+  merger.machine("brian@dev", "dev").registerStation("first", "First")
+  merger.machine("root@dev", "dev").registerStation("second", "Second")
+  merger.machine("brian@box", "box").registerStation("plain", "Plain")
+  merger.declareMachines(new Map())
+
+  const pinOf = (stationId: string) => merger.current().machinePins?.find(pin => pin.stationId === stationId)?.pinned
+  expect(pinOf("here")).toBe("local")
+  expect(pinOf("spoof")).toBe("brian@local.internal")
+  expect(pinOf("first")).toBe("brian@dev")
+  expect(pinOf("second")).toBe("root@dev")
+  expect(pinOf("plain")).toBe("box")
+})
+
 test("the first human spelling renames a machine the boot knew only by id", () => {
   const local = mutableSource({ revision: 1, stations: [] })
   const merger = createSnapshotMerger({ local: local.source })

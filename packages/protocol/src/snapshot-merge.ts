@@ -467,6 +467,14 @@ export const createSnapshotMerger = (options: {
     )
   }
 
+  const pinOf = (owner: string): string => {
+    if (owner === "local") return "local"
+    const label = machines.get(owner)?.label ?? owner
+    const isShared = label === "local" || [...machines.values()].some((machine) =>
+      machine.id !== owner && (machine.id === label || machine.label === label))
+    return isShared ? owner : label
+  }
+
   const projectMachinePins = (
     stations: readonly WireStation[],
   ): WireMachinePin[] =>
@@ -474,8 +482,7 @@ export const createSnapshotMerger = (options: {
       const owners = stationMachines(station.id)
       if (owners.size !== 1) return []
       const owner = [...owners][0]!
-      const pinned =
-        owner === "local" ? "local" : machines.get(owner)?.label ?? owner
+      const pinned = pinOf(owner)
       const declared = declaredMachines.get(station.id) ?? null
       const ownerHost = owner.slice(owner.indexOf("@") + 1)
       const agrees =
