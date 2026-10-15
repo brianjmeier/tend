@@ -161,7 +161,7 @@ const keysFor = async (
     : { send: await rawAead(subtle, phoneToHome, "encrypt"), hear: await rawAead(subtle, homeToPhone, "decrypt") }
 }
 
-const createSeal = (subtle: Subtle, keys: { readonly send: CryptoKey; readonly hear: CryptoKey }, frameBytes: number = SEAL_FRAME_BOUND): Seal => {
+const createSeal = (subtle: Subtle, keys: { readonly send: CryptoKey; readonly hear: CryptoKey }, frameBytes: number): Seal => {
   let sent = 0n
   let heard = 0n
   return {
@@ -192,7 +192,7 @@ export type HomeSealOutcome =
   | { readonly kind: "opened"; readonly welcome: Uint8Array; readonly seal: Seal }
   | { readonly kind: "refused"; readonly why: string }
 
-export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array, frameBytes: number = SEAL_FRAME_BOUND): Promise<HomeSealOutcome> => {
+export const homeSeal = async (subtle: Subtle, key: SealKey, hello: Uint8Array, frameBytes: number): Promise<HomeSealOutcome> => {
   if (hello.byteLength !== HELLO_BYTES || hello[0] !== SEAL_VERSION) {
     return { kind: "refused", why: "not a hello this seal knows" }
   }
@@ -269,7 +269,7 @@ export const phoneHello = async (subtle: Subtle, fingerprint: string): Promise<P
         await agree(subtle, ephemeral.privateKey, homeEphemeral),
       ]
       const transcript = concat(hello, staticPoint, ephemeralPoint)
-      const seal = createSeal(subtle, await keysFor(subtle, "phone", agreements, transcript))
+      const seal = createSeal(subtle, await keysFor(subtle, "phone", agreements, transcript), SEAL_FRAME_BOUND)
       const opened = await seal.open(proof)
       if (opened.byteLength !== 0) throw new SealBroken("the welcome's proof is not empty")
       return seal

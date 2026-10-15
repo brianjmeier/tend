@@ -1,3 +1,4 @@
+import { dialWebSocket } from "../phone/relay-link"
 import { createRemoteUpdateLine, createUpdateLine } from "../transport/update-status"
 import { agentToolInputsOf } from "../sessions/agent-tool-inputs"
 import { secureRandom } from "../runtime/random"
@@ -500,6 +501,7 @@ const boot = bootDaemonWithRollback({
       linuxDaemonBundlePath !== undefined && linuxArtifactDescriptorPath !== undefined &&
       mergedSnapshots !== undefined
         ? createSshMachineGateway({
+            environment: process.env,
             now: realClock.now, timers: realTimers, runtime,
             linuxRuntimePath, linuxDaemonBundlePath, linuxArtifactDescriptorPath,
             stateDirectory, heartbeat, endpointLedgers,
@@ -672,7 +674,7 @@ const boot = bootDaemonWithRollback({
                <state>/relay.url. */
             ...(admittedPhoneHome === "off"
               ? {}
-              : { relay: { timers: realTimers, url: await relayUrlForStateDirectory(stateDirectory, process.env), onRelayConnected: rearmMachinePhoneAccess } }),
+              : { relay: { timers: realTimers, dial: dialWebSocket, log: daemonLog, url: await relayUrlForStateDirectory(stateDirectory, process.env), onRelayConnected: rearmMachinePhoneAccess } }),
             ...(machineId !== "local" ? {} : { machineLines: async () => {
               const document = await gatewayDocumentAt(stateDirectory).load()
               const home = document.home
@@ -915,6 +917,8 @@ const boot = bootDaemonWithRollback({
             clock: realClock,
             scope: runtime.scope("services"),
             relayUrl: await relayUrlForStateDirectory(stateDirectory, process.env),
+            dial: dialWebSocket,
+            log: daemonLog,
             answer: gateway.answerFromAway,
             openSealedPipe: gateway.openSealedPipe,
             key: machineKey,

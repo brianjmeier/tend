@@ -84,6 +84,7 @@ export type RouteRelayCoreOptions = {
   readonly origin: (request: Request) => string
   readonly claimHost: (request: Request) => string
   readonly remember: (socket: RouteSocket, facts: RouteSocketFacts) => void
+  readonly report: (line: string) => void
 }
 
 export type EndpointSession = {
@@ -167,55 +168,70 @@ type Endpoint = {
   lastHeard: number
 }
 
-const tellEndpoint = (endpoint: Endpoint, control: Parameters<typeof encodeRouteControl>[0]): void => {
-  try {
-    endpoint.socket.send(encodeRouteControl(control))
-  } catch {
-  }
-}
-
-const dropPipe = (endpoint: Endpoint, id: number, pipe: Pipe, code: number, reason: string, endpointReason: string): void => {
-  endpoint.pipes.delete(id)
-  try {
-    pipe.socket.close(code, reason)
-  } catch {
-  }
-  tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: endpointReason })
-}
-
-const pipeSession = (endpoint: Endpoint, id: number, pipe: Pipe): PipeSession => ({
-  bytes: (message) => {
-    if (endpoint.pipes.get(id) !== pipe) return
-    if (pipe.toEndpoint + message.byteLength > ROUTE_PIPE_BACKLOG_BOUND) {
-      dropPipe(endpoint, id, pipe, ROUTE_PIPE_BACKLOG_CODE, "the endpoint stopped reading", "the endpoint stopped reading")
-      return
-    }
-    pipe.toEndpoint += message.byteLength
-    try {
-      endpoint.socket.send(encodeChunk(id, message))
-    } catch {
-    }
-  },
-  text: (message) => {
-    if (endpoint.pipes.get(id) !== pipe) return
-    const acknowledged = parsePipeAck(message)
-    if (acknowledged === undefined) {
-      dropPipe(endpoint, id, pipe, ROUTE_MALFORMED_CODE, "a route pipe carries bytes and acknowledgements", "the phone spoke out of turn")
-      return
-    }
-    pipe.toPhone = Math.max(0, pipe.toPhone - acknowledged)
-    tellEndpoint(endpoint, { t: "pipe-ack", id, bytes: acknowledged })
-  },
-  closed: () => {
-    if (endpoint.pipes.get(id) !== pipe) return
-    endpoint.pipes.delete(id)
-    tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
-  },
-})
-
 export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelayCore => {
   const endpoints = new Map<string, Endpoint>()
   const claimTimers = new Set<unknown>()
+
+  const describe = (error: unknown): string => error instanceof Error ? error.message : String(error)
+
+  const hangUp = (socket: RouteSocket, code: number, reason: string): void => {
+    try {
+      socket.close(code, reason)
+    } catch (error) {
+      options.report(`a route socket was already gone when it was closed ${code} (${reason}): ${describe(error)}`)
+    }
+  }
+
+  const deliver = (socket: RouteSocket, frame: string | Uint8Array, lost: () => void): void => {
+    try {
+      socket.send(frame)
+    } catch (error) {
+      options.report(`a route socket stopped taking frames: ${describe(error)}`)
+      lost()
+    }
+  }
+
+  const loseEndpoint = (endpoint: Endpoint): void => {
+    hangUp(endpoint.socket, ROUTE_STOP_CODE, "the endpoint stopped taking frames")
+    dropEndpoint(endpoint)
+  }
+
+  const tellEndpoint = (endpoint: Endpoint, control: Parameters<typeof encodeRouteControl>[0]): void => {
+    deliver(endpoint.socket, encodeRouteControl(control), () => loseEndpoint(endpoint))
+  }
+
+  const dropPipe = (endpoint: Endpoint, id: number, pipe: Pipe, code: number, reason: string, endpointReason: string): void => {
+    endpoint.pipes.delete(id)
+    hangUp(pipe.socket, code, reason)
+    tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: endpointReason })
+  }
+
+  const pipeSession = (endpoint: Endpoint, id: number, pipe: Pipe): PipeSession => ({
+    bytes: (message) => {
+      if (endpoint.pipes.get(id) !== pipe) return
+      if (pipe.toEndpoint + message.byteLength > ROUTE_PIPE_BACKLOG_BOUND) {
+        dropPipe(endpoint, id, pipe, ROUTE_PIPE_BACKLOG_CODE, "the endpoint stopped reading", "the endpoint stopped reading")
+        return
+      }
+      pipe.toEndpoint += message.byteLength
+      deliver(endpoint.socket, encodeChunk(id, message), () => loseEndpoint(endpoint))
+    },
+    text: (message) => {
+      if (endpoint.pipes.get(id) !== pipe) return
+      const acknowledged = parsePipeAck(message)
+      if (acknowledged === undefined) {
+        dropPipe(endpoint, id, pipe, ROUTE_MALFORMED_CODE, "a route pipe carries bytes and acknowledgements", "the phone spoke out of turn")
+        return
+      }
+      pipe.toPhone = Math.max(0, pipe.toPhone - acknowledged)
+      tellEndpoint(endpoint, { t: "pipe-ack", id, bytes: acknowledged })
+    },
+    closed: () => {
+      if (endpoint.pipes.get(id) !== pipe) return
+      endpoint.pipes.delete(id)
+      tellEndpoint(endpoint, { t: "pipe-close", id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
+    },
+  })
 
   const classify: RouteRelayCore["classify"] = (request) => {
     const place = parseRoutePath(new URL(request.url).pathname)
@@ -226,13 +242,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
 
   const dropEndpoint = (endpoint: Endpoint) => {
     if (endpoints.get(endpoint.route) === endpoint) endpoints.delete(endpoint.route)
-    for (const pipe of endpoint.pipes.values()) {
-      try {
-        pipe.socket.close(ROUTE_ENDPOINT_AWAY_CODE, "the endpoint left")
-      } catch {
-      }
-    }
+    const pipes = [...endpoint.pipes.values()]
     endpoint.pipes.clear()
+    for (const pipe of pipes) hangUp(pipe.socket, ROUTE_ENDPOINT_AWAY_CODE, "the endpoint left")
     options.remember(endpoint.socket, { role: "retired" })
   }
 
@@ -256,7 +268,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
   ): EndpointSession => {
     let pending: { readonly nonce: string; readonly host: string } | undefined
     let endpoint: Endpoint | undefined
-    let ended = false
+    let isEnded = false
     let queue: Promise<void> = Promise.resolve()
     let handle: unknown
     let hasClaimTimer = false
@@ -269,12 +281,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       handle = options.timers.setTimeout(() => {
         claimTimers.delete(handle)
         hasClaimTimer = false
-        if (ended || endpoint !== undefined) return
-        ended = true
-        try {
-          socket.close(ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
-        } catch {
-        }
+        if (isEnded || endpoint !== undefined) return
+        isEnded = true
+        hangUp(socket, ROUTE_CLAIM_TIMEOUT_CODE, "the claim took too long")
       }, delayMs)
       hasClaimTimer = true
       claimTimers.add(handle)
@@ -289,7 +298,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
 
     if (start.phase === "challenged") {
       pending = { nonce: start.nonce, host: start.host }
-      if (start.announce) socket.send(encodeRouteControl({ t: "challenge", nonce: start.nonce }))
+      if (start.announce) deliver(socket, encodeRouteControl({ t: "challenge", nonce: start.nonce }), () => malformed("the endpoint stopped taking frames"))
       rememberFacts({ role: "endpoint", route, phase: "challenged", nonce: start.nonce, deadline: start.deadline, host: start.host })
       armClaim(Math.max(0, start.deadline - options.now()))
     } else {
@@ -299,49 +308,36 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     }
 
     const refuse = (reason: string, code: number) => {
-      if (ended) return
-      ended = true
+      if (isEnded) return
+      isEnded = true
       clearClaim()
-      try {
-        socket.send(encodeRouteControl({ t: "refused", reason }))
-      } catch {
-      }
-      try {
-        socket.close(code, reason)
-      } catch {
-      }
+      deliver(socket, encodeRouteControl({ t: "refused", reason }), () => {})
+      hangUp(socket, code, reason)
     }
 
-    const malformed = (reason: string) => {
-      if (ended) return
-      ended = true
+    function malformed(reason: string): void {
+      if (isEnded) return
+      isEnded = true
       clearClaim()
-      try {
-        socket.close(ROUTE_MALFORMED_CODE, reason)
-      } catch {
-      }
+      hangUp(socket, ROUTE_MALFORMED_CODE, reason)
     }
 
     const register = () => {
       const standing = endpoints.get(route)
       if (standing !== undefined) {
-        try {
-          standing.socket.send(encodeRouteControl({ t: "refused", reason: "replaced by a newer claim" }))
-        } catch {
-        }
-        try {
-          standing.socket.close(ROUTE_REPLACED_CODE, "replaced by a newer claim")
-        } catch {
-        }
+        deliver(standing.socket, encodeRouteControl({ t: "refused", reason: "replaced by a newer claim" }), () => {})
+        hangUp(standing.socket, ROUTE_REPLACED_CODE, "replaced by a newer claim")
         dropEndpoint(standing)
       }
-      endpoint = { route, socket, pipes: new Map(), nextPipe: 1, lastHeard: options.now() }
-      endpoints.set(route, endpoint)
-      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
+      const registered: Endpoint = { route, socket, pipes: new Map(), nextPipe: 1, lastHeard: options.now() }
+      endpoint = registered
+      endpoints.set(route, registered)
+      rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: registered.nextPipe, heardAt: registered.lastHeard })
+      return registered
     }
 
     const receiveText = async (message: string): Promise<void> => {
-      if (ended) return
+      if (isEnded) return
       if (message.length > ROUTE_CONTROL_FRAME_BOUND) {
         malformed("a route frame is too large")
         return
@@ -359,26 +355,21 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           malformed("the endpoint must claim first")
           return
         }
-        const owns = await verifyClaim(options.subtle, presented.host, route, presented.nonce, control)
-        if (ended) return
-        if (!owns) {
+        const isOwner = await verifyClaim(options.subtle, presented.host, route, presented.nonce, control)
+        if (isEnded) return
+        if (!isOwner) {
           refuse("the claim does not own this route", ROUTE_REFUSED_CODE)
           return
         }
         clearClaim()
-        register()
-        try {
-          socket.send(
-            encodeRouteControl({
-              t: "hello",
-              origin: options.origin(request),
-              base: routeBase(route),
-              version: options.build,
-              doors: ["pipe"],
-            }),
-          )
-        } catch {
-        }
+        const registered = register()
+        deliver(socket, encodeRouteControl({
+          t: "hello",
+          origin: options.origin(request),
+          base: routeBase(route),
+          version: options.build,
+          doors: ["pipe"],
+        }), () => loseEndpoint(registered))
         return
       }
 
@@ -390,20 +381,14 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       }
       if (control.t === "ping") {
         rememberFacts({ role: "endpoint", route, phase: "claimed", nextPipeId: current.nextPipe, heardAt: current.lastHeard })
-        try {
-          socket.send(encodeRouteControl({ t: "pong", nonce: control.nonce }))
-        } catch {
-        }
+        tellEndpoint(current, { t: "pong", nonce: control.nonce })
         return
       }
       if (control.t === "pipe-close") {
         const pipe = current.pipes.get(control.id)
         if (pipe === undefined) return
         current.pipes.delete(control.id)
-        try {
-          pipe.socket.close(control.code, control.reason)
-        } catch {
-        }
+        hangUp(pipe.socket, control.code, control.reason)
         return
       }
       if (control.t === "pipe-sealed") {
@@ -427,7 +412,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
         return queue
       },
       bytes: (message) => {
-        if (ended) return
+        if (isEnded) return
         const current = endpoint
         if (current === undefined) {
           malformed("the endpoint must claim first")
@@ -443,17 +428,18 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           return
         }
         pipe.toPhone += chunk.data.byteLength
-        try {
-          pipe.socket.send(chunk.data)
-        } catch {
-        }
+        deliver(pipe.socket, chunk.data, () => {
+          if (current.pipes.get(chunk.id) !== pipe) return
+          current.pipes.delete(chunk.id)
+          tellEndpoint(current, { t: "pipe-close", id: chunk.id, code: ROUTE_PIPE_CLOSED_CODE, reason: "the phone left" })
+        })
       },
       heard: () => {
         const current = endpoint
         if (current !== undefined) current.lastHeard = options.now()
       },
       closed: () => {
-        ended = true
+        isEnded = true
         clearClaim()
         if (endpoint !== undefined) dropEndpoint(endpoint)
         endpoint = undefined
@@ -514,10 +500,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
     endpoint.pipes.set(id, pipe)
     options.remember(socket, { role: "pipe", route, id, sealed: false })
     options.remember(endpoint.socket, { role: "endpoint", route, phase: "claimed", nextPipeId: endpoint.nextPipe, heardAt: endpoint.lastHeard })
-    try {
-      endpoint.socket.send(encodeRouteControl({ t: "pipe-open", id }))
-    } catch {
-    }
+    tellEndpoint(endpoint, { t: "pipe-open", id })
     return pipeSession(endpoint, id, pipe)
   }
 
@@ -531,15 +514,14 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       const at = options.now()
       for (const endpoint of [...endpoints.values()]) {
         if (at - endpoint.lastHeard > ROUTE_PONG_GRACE_MS) {
-          try {
-            endpoint.socket.close(ROUTE_SILENT_CODE, "silent")
-          } catch {
-          }
+          hangUp(endpoint.socket, ROUTE_SILENT_CODE, "silent")
           dropEndpoint(endpoint)
         } else {
           try {
             endpoint.socket.ping?.()
-          } catch {
+          } catch (error) {
+            options.report(`a route endpoint could not be pinged: ${describe(error)}`)
+            loseEndpoint(endpoint)
           }
         }
       }
@@ -549,17 +531,9 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
       for (const handle of claimTimers) options.timers.clearTimeout(handle)
       claimTimers.clear()
       for (const endpoint of [...endpoints.values()]) {
-        for (const pipe of endpoint.pipes.values()) {
-          try {
-            pipe.socket.close(ROUTE_STOP_CODE, "relay stopping")
-          } catch {
-          }
-        }
+        for (const pipe of endpoint.pipes.values()) hangUp(pipe.socket, ROUTE_STOP_CODE, "relay stopping")
         endpoint.pipes.clear()
-        try {
-          endpoint.socket.close(ROUTE_STOP_CODE, "relay stopping")
-        } catch {
-        }
+        hangUp(endpoint.socket, ROUTE_STOP_CODE, "relay stopping")
       }
       endpoints.clear()
     },

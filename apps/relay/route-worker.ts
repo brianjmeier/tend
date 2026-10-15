@@ -54,6 +54,9 @@ export class TendRouteDoor extends DurableObject<Env> {
       remember: (socket, facts) => {
         this.remembered(socket, facts)
       },
+      report: (line) => {
+        console.error(`[tend relay] ${line}`)
+      },
     })
     this.restore(ctx)
     this.schedulePing()

@@ -1,3 +1,5 @@
+import { daemonLog } from "../runtime/daemon-log"
+import { dialWebSocket } from "../phone/relay-link"
 import { realClock } from "../runtime/timers"
 /** One bounded, phone-only machine-route probe. This module never imports
  * station hosting, state writers, session hosts, or boot revival. Its paired
@@ -181,7 +183,7 @@ export const openPhoneOnlyProbe = async (
     const endpoint = await (dependencies.openEndpoint ?? openMachineEndpoint)({
       clock: realClock,
       scope,
-      relayUrl: authorization.intent.relay.trimEnd(), answer: gateway.answerFromAway,
+      relayUrl: authorization.intent.relay.trimEnd(), dial: dialWebSocket, log: daemonLog, answer: gateway.answerFromAway,
       openSealedPipe: gateway.openSealedPipe, key: authorization.key, subtle: input.subtle,
     })
     if (endpoint === undefined) throw refused()

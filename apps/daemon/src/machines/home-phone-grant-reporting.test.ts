@@ -20,7 +20,7 @@ test("an older enrolled endpoint without a managed grant token still appears pen
   await endpoints.ensure("old@linux")
   await endpoints.recordRoute("old@linux", "b".repeat(26))
   const runtime = createDaemonRuntime()
-  const gateway = createSshMachineGateway({ leaseOpen: () => false, timers: realClock, now: realClock.now,  runtime, stateDirectory,
+  const gateway = createSshMachineGateway({ leaseOpen: () => false, environment: {}, timers: realClock, now: realClock.now,  runtime, stateDirectory,
     linuxRuntimePath: "/missing/runtime", linuxDaemonBundlePath: "/missing/daemon", linuxArtifactDescriptorPath: "/missing/descriptor",
   })
   try {

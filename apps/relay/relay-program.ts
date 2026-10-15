@@ -17,5 +17,8 @@ export const startRelayProgram = (environment: RelayProgramEnvironment): Relay =
     build: relayBuildOf(environment.TEND_RELAY_BUILD),
     publicUrl: environment.TEND_RELAY_PUBLIC_URL ?? null,
     wait: Bun.sleep,
+    report: (line) => {
+      console.error(`[tend relay] ${line}`)
+    },
   })
 }

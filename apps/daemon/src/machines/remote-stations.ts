@@ -352,6 +352,7 @@ export const createSshMachineGateway = (options: {
   readonly canActivateMachinePhone?: () => boolean
   readonly probePhoneEndpoint?: typeof probePhoneEndpoint
   readonly leaseOpen: () => boolean
+  readonly environment: Readonly<Record<string, string | undefined>>
 }): RemoteMachineGateway & PhoneGrantConvergence & ManagedSshMachinePhonePorts & MachineDeploys => {
   const readArtifactDescriptor = createPackagedLinuxArtifactDescriptorReader(
     options.linuxArtifactDescriptorPath,
@@ -557,7 +558,7 @@ export const createSshMachineGateway = (options: {
         const intent = (await endpointLedgers.forInstallation(home.home.id)).entries().find(entry => entry.machineId === connection.id)
         if (intent === undefined || intent.route.kind !== "recorded") return undefined
         const route = intent.route
-        return { intent, relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(options.stateDirectory, process.env),
+        return { intent, relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(options.stateDirectory, options.environment),
           ...(route.fingerprint === undefined ? {} : { savedFingerprint: route.fingerprint }) }
       },
       ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
@@ -638,11 +639,11 @@ export const createSshMachineGateway = (options: {
           const proof = existingMachinePhoneRouteProofCommand({ runtimePath: prepared.service.daemon.active.runtimePath,
             stateDirectory: prepared.service.daemon.stateDirectory, ownerUid: prepared.service.owner.uid,
             machineRouteId: route.machineRouteId,
-            relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env), savedFingerprint: route.fingerprint })
+            relayUrl: home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, options.environment), savedFingerprint: route.fingerprint })
           const answer = await connection.runRemote(proof.argv, { stdin: proof.stdin, signal })
           if (answer.exitCode !== 0 || answer.stdout !== `existing-phone-route-proved-v1 ${route.fingerprint}\n`) throw new Error("The pending pinned route files were refused.")
           await proveManagedMachinePhoneRoute({ machineId: connection.id, endpointLedgers, transitionGate: phoneTransitions,
-            readHome: async () => home, readRelay: async () => home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, process.env),
+            readHome: async () => home, readRelay: async () => home.relayUrl ?? await relayUrlForStateDirectory(stateDirectory, options.environment),
             withHomeGrantLease: (expected, work) => homeGrantLease!(expected, work), prepare: async () => ({ ...prepared, phoneState: "existing" }),
             synchronize: synchronize.synchronize, activate: async () => { throw new Error("A pinned route cannot run first activation.") },
             refreshClient: async () => {}, readBinding: (request, signal) => privateClient.readMachineSealBinding!(request, { signal }),
@@ -671,7 +672,7 @@ export const createSshMachineGateway = (options: {
         automaticPhoneActivation: options.automaticPhoneActivation === true && options.canActivateMachinePhone?.() === true,
         activationCommitted: activatedMachines.has(connection.id),
         readHome: async () => { signal.throwIfAborted(); const home = await gatewayDocumentAt(stateDirectory).load(); signal.throwIfAborted(); return home },
-        readRelay: home => home.relayUrl === undefined ? relayUrlForStateDirectory(stateDirectory, process.env) : Promise.resolve(home.relayUrl),
+        readRelay: home => home.relayUrl === undefined ? relayUrlForStateDirectory(stateDirectory, options.environment) : Promise.resolve(home.relayUrl),
         withHomeGrantLease: (expected, work) => homeGrantLease!(expected, leased => work(AbortSignal.any([leased, signal]))),
         prepare: async () => { signal.throwIfAborted(); const prepared = await provisioner.prepareManagedPhone(); signal.throwIfAborted(); return prepared },
         synchronize: async () => { if (grantSync === undefined) throw new Error("The managed machine grant channel is unavailable."); return grantSync.synchronize() },

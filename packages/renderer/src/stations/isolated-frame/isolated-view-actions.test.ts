@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test"
 
 import { testClock } from "../../../../protocol/src/test-clock"
-import { createIsolatedViewActions } from "./isolated-view-actions"
+import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolated-view-actions"
 
 const channel = () => {
   const posted: unknown[] = []
@@ -9,6 +9,7 @@ const channel = () => {
   const actions = createIsolatedViewActions({
     post: message => { posted.push(message); return true },
     timers: clock.timers,
+    timeoutMs: ISOLATED_ACTION_TIMEOUT_MS,
   })
   return { actions, posted, clock }
 }
@@ -96,6 +97,7 @@ test("a channel with no port refuses a press and sends nothing", async () => {
   const actions = createIsolatedViewActions({
     post: message => { if (blocked) return false; posted.push(message); return true },
     timers: clock.timers,
+    timeoutMs: ISOLATED_ACTION_TIMEOUT_MS,
   })
   await expect(actions.dispatch("refresh", {})).rejects.toThrow("The isolated view action channel is unavailable.")
   expect(posted).toHaveLength(0)

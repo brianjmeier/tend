@@ -95,7 +95,7 @@ export const runPairedFixture = async (inputs: Inputs, signal: AbortSignal, depe
   let relay: ReturnType<typeof startRelay> | undefined
   let primary: unknown
   try {
-    relay = dependencies.startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
+    relay = dependencies.startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
     report.relayOrigin = relay.url
     await record(join(root, "fixture.json"), report)
     await dependencies.runStage(native, "prepare", { signal, log: join(root, "prepare.log"), args: [

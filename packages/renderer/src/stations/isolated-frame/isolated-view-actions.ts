@@ -8,6 +8,8 @@ export type IsolatedViewActions = {
   readonly receive: (message: unknown) => boolean
 }
 
+export const ISOLATED_ACTION_TIMEOUT_MS = 30_000
+
 type Held = {
   resolve(value: object): void
   reject(reason: Error): void
@@ -16,9 +18,9 @@ type Held = {
 export const createIsolatedViewActions = (options: {
   post: (message: unknown) => boolean
   timers: Timers
-  timeoutMs?: number
+  timeoutMs: number
 }): IsolatedViewActions => {
-  const timeoutMs = options.timeoutMs ?? 30_000
+  const timeoutMs = options.timeoutMs
   const waiting = new Map<number, Held>()
   let nextActionId = 1
 

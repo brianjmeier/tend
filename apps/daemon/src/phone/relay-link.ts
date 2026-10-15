@@ -14,7 +14,7 @@ import {
 import type { DaemonScope } from "../runtime/daemon-runtime"
 import type { SealKey } from "./seal"
 import type { Timers } from "../runtime/timers"
-import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
+import { openSealedDoor, SEALED_DOOR_LIMITS, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 
 export const DEFAULT_RELAY_URL = "wss://tend-door.tend-relay.workers.dev"
 export const RETIRED_RELAY_ORIGIN = "wss://tend-relay.tend-relay.workers.dev"
@@ -36,7 +36,7 @@ import {
   type ConnectionState,
 } from "../../../../packages/protocol/src/connection-state"
 import { armDeadline, type ArmedDeadline } from "../runtime/deadline"
-import { daemonLog, type DaemonLog } from "../runtime/daemon-log"
+import type { DaemonLog } from "../runtime/daemon-log"
 import { reporterOf } from "../runtime/report"
 
 const RELAY_ORIGIN_PATHS: readonly string[] = ["/", "/hosts"]
@@ -67,6 +67,12 @@ export const relayOriginOf = (text: string): string => {
 }
 
 export type RelayLinkLog = Pick<DaemonLog, "info">
+
+const bytesOf = (data: unknown): Uint8Array | undefined => {
+  if (data instanceof ArrayBuffer) return new Uint8Array(data)
+  if (data instanceof Uint8Array) return data
+  return undefined
+}
 
 export type RelayFacts = { readonly build?: string; readonly doors?: readonly RelayDoor[] }
 
@@ -115,16 +121,18 @@ export type SealedPipeFactory = (carrier: PipeCarrier) => SealedDoor
 
 type PipeFlow = { toPhone: number; unacknowledged: number }
 
+export const dialWebSocket = (url: string): LinkSocket => new WebSocket(url) as unknown as LinkSocket
+
 const createRelayLink = (options: {
   scope: DaemonScope
-  relayUrl?: string
+  relayUrl: string
   greeting: RelayLinkGreeting
   answer: (request: Request) => Promise<Response>
-  dial?: (url: string) => LinkSocket
+  dial: (url: string) => LinkSocket
   timers: Timers
   now: () => number
   report?: (message: string) => void
-  log?: RelayLinkLog
+  log: RelayLinkLog
   sealKey?: SealKey
   openSealedPipe?: SealedPipeFactory
   subtle?: SubtleCrypto
@@ -135,17 +143,12 @@ const createRelayLink = (options: {
   missesBeforeDead?: number
 }): RelayLink => {
   const missesBeforeDead = options.missesBeforeDead ?? HEARTBEAT_MISSES_BEFORE_DEAD
-  const relayUrl = options.relayUrl ?? DEFAULT_RELAY_URL
+  const relayUrl = options.relayUrl
   const now = options.now
   const report = reporterOf(options.report)
-  const log: RelayLinkLog = options.log ?? daemonLog
+  const log = options.log
   const timers: Timers = options.timers
-  const dial =
-    options.dial ??
-    ((url: string) => {
-      const socket = new WebSocket(url)
-      return socket as unknown as LinkSocket
-    })
+  const dial = options.dial
 
   let wanted = false
   let state: HomeLinkState = "off"
@@ -170,9 +173,9 @@ const createRelayLink = (options: {
     requestClose(code: number, reason: string): void
   }
   let generation: Generation | undefined
-  let stopped = false
+  let isStopped = false
   const scope = options.scope.child(() => {
-    stopped = true
+    isStopped = true
     disconnect(1001, "the daemon is stopping")
   })
 
@@ -326,6 +329,7 @@ const createRelayLink = (options: {
       },
     }
     const door = options.openSealedPipe === undefined ? openSealedDoor({
+      limits: SEALED_DOOR_LIMITS,
       scope: current.owner,
       key: options.sealKey!,
       ...(options.subtle === undefined ? {} : { subtle: options.subtle }),
@@ -339,7 +343,7 @@ const createRelayLink = (options: {
   }
 
   const open = () => {
-    if (stopped || !scope.accepting || !wanted || socket !== undefined) return
+    if (isStopped || !scope.accepting || !wanted || socket !== undefined) return
     state = "connecting"
     const dialOrigin = relayOriginOf(relayUrl)
     const dialUrl = `${dialOrigin}${routePath(options.greeting.route, "endpoint")}`
@@ -464,12 +468,7 @@ const createRelayLink = (options: {
             return
         }
       }
-      const bytes =
-        event.data instanceof ArrayBuffer
-          ? new Uint8Array(event.data)
-          : event.data instanceof Uint8Array
-            ? event.data
-            : undefined
+      const bytes = bytesOf(event.data)
       if (bytes === undefined) return
       const chunk = decodeChunk(bytes)
       if (chunk === undefined) return
@@ -532,7 +531,7 @@ const createRelayLink = (options: {
       ...(detail === undefined || state === "connected" ? {} : { detail }),
     }),
     connect: () => {
-      if (stopped || !scope.accepting) return
+      if (isStopped || !scope.accepting) return
       if (wanted && terminal === undefined) return
       wanted = true
       failures = 0
@@ -543,7 +542,7 @@ const createRelayLink = (options: {
     },
     disconnect: () => disconnect(1000, options.disconnectReason),
     rearm: () => {
-      if (stopped || !scope.accepting || !wanted || terminal !== undefined) return
+      if (isStopped || !scope.accepting || !wanted || terminal !== undefined) return
       if (socket === undefined) {
         failures = 0
         clearRedial()
@@ -569,11 +568,11 @@ export type RouteLinkOptions = {
   answer: (request: Request) => Promise<Response>
   sealKey?: SealKey
   openSealedPipe?: SealedPipeFactory
-  dial?: (url: string) => LinkSocket
+  dial: (url: string) => LinkSocket
   timers: Timers
   now: () => number
   report?: (message: string) => void
-  log?: RelayLinkLog
+  log: RelayLinkLog
   onRelayConnected?: () => void
   endpointKind: "home" | "machine"
 }
@@ -588,10 +587,10 @@ export const createRouteLink = (options: RouteLinkOptions): RelayLink =>
     answer: options.answer,
     ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
     ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
-    ...(options.dial === undefined ? {} : { dial: options.dial }),
+    dial: options.dial,
     timers: options.timers,
     now: options.now,
     ...(options.report === undefined ? {} : { report: options.report }),
-    ...(options.log === undefined ? {} : { log: options.log }),
+    log: options.log,
     afterHello: () => options.onRelayConnected?.(),
   })

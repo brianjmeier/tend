@@ -5,7 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createMachineGrantOwner } from "../machines/machine-device-grants"
 import { createDaemonRuntime } from "../runtime/daemon-runtime"
-import { realClock } from "../runtime/timers"
+import { testClock } from "../../../../packages/protocol/src/test-clock"
 import { createPhoneGateway, type GatewayDocument } from "./phone-gateway"
 import { mintSealKey } from "./seal"
 import { sessionProofMessage } from "../../../../packages/protocol/src/phone-gateway-wire"
@@ -13,6 +13,7 @@ import type { MachineGrantProjection } from "../machines/machine-device-grants"
 import { writeOwnerFile } from "../state/owner-file"
 
 test("a surviving machine device touch cannot restore a revoked key from legacy gateway state", async () => {
+  const clock = testClock({ startsAt: Date.UTC(2026, 9, 15) })
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
   const exported = await crypto.subtle.exportKey("jwk", pair.publicKey)
   const jwk = { kty: "EC" as const, crv: "P-256" as const, x: exported.x!, y: exported.y! }
@@ -27,7 +28,7 @@ test("a surviving machine device touch cannot restore a revoked key from legacy 
   const open = async () => {
     const runtime = createDaemonRuntime()
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on",
-      scope: runtime.scope("services"), timers: realClock, now: realClock.now,
+      scope: runtime.scope("services"), timers: clock.timers, now: clock.now,
       random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
       placement: "relay-only", machineRoute: route,
       document: { load: async () => saved, save: async next => { saves++; saved = next } },
@@ -40,7 +41,7 @@ test("a surviving machine device touch cannot restore a revoked key from legacy 
     const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" }
     const nonceResponse = await gateway.answerFromAway(new Request("http://home/v1/session/nonce", { headers }))
     const { nonce } = await nonceResponse.json() as { nonce: string }
-    const ts = realClock.now(), fingerprint = gateway.status().fingerprint!, proofRoute = "home"
+    const ts = clock.now(), fingerprint = gateway.status().fingerprint!, proofRoute = "home"
     const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(sessionProofMessage(nonce, id, ts, { route: proofRoute, fingerprint })))).toString("base64url")
     return gateway.answerFromAway(new Request("http://home/v1/session", { method: "POST", headers, body: JSON.stringify({ deviceId: id, proof: { kind: "signature", version: 2, nonce, ts, route: proofRoute, fingerprint, signature } }) }))
   }
@@ -68,6 +69,7 @@ test("a surviving machine device touch cannot restore a revoked key from legacy 
 })
 
 test("a phone revoked at the machine with HOME off loses its session at once and cannot open another", async () => {
+  const clock = testClock({ startsAt: Date.UTC(2026, 9, 15) })
   const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"])
   const exported = await crypto.subtle.exportKey("jwk", pair.publicKey)
   const jwk = { kty: "EC" as const, crv: "P-256" as const, x: exported.x!, y: exported.y! }
@@ -76,7 +78,7 @@ test("a phone revoked at the machine with HOME off loses its session at once and
   const stateDirectory = await mkdtemp(join(tmpdir(), "tend-machine-revoke-"))
   const runtime = createDaemonRuntime()
   const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on",
-    scope: runtime.scope("services"), timers: realClock, now: realClock.now,
+    scope: runtime.scope("services"), timers: clock.timers, now: clock.now,
     random: bytes => crypto.getRandomValues(new Uint8Array(bytes)), randomId: () => crypto.randomUUID(),
     placement: "relay-only", machineRoute: route,
     document: { load: async () => saved, save: async next => { saved = next } },
@@ -88,7 +90,7 @@ test("a phone revoked at the machine with HOME off loses its session at once and
   const headers = { "sec-fetch-site": "same-origin", "content-type": "application/json", "x-forwarded-host": "relay.test", "x-forwarded-proto": "https" }
   const session = async () => {
     const { nonce } = await (await gateway.answerFromAway(new Request("http://home/v1/session/nonce", { headers }))).json() as { nonce: string }
-    const ts = realClock.now(), fingerprint = gateway.status().fingerprint!
+    const ts = clock.now(), fingerprint = gateway.status().fingerprint!
     const signature = Buffer.from(await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, pair.privateKey, new TextEncoder().encode(sessionProofMessage(nonce, "device-a", ts, { route: "home", fingerprint })))).toString("base64url")
     return gateway.answerFromAway(new Request("http://home/v1/session", { method: "POST", headers, body: JSON.stringify({ deviceId: "device-a", proof: { kind: "signature", version: 2, nonce, ts, route: "home", fingerprint, signature } }) }))
   }

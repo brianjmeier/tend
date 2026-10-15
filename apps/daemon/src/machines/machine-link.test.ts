@@ -10,6 +10,7 @@ import { mintRelayKey, routeIdOf, ROUTE_ENDPOINT_AWAY_CODE } from "../../../../p
 import { openSealedLine, type SealSocket } from "../phone/seal-client"
 import { mintSealKey, sealFingerprint } from "../phone/seal"
 import { SEAL_REFUSED_CODE } from "../phone/sealed-door"
+import { dialWebSocket } from "../phone/relay-link"
 
 const running: Array<Relay | RelayLink> = []
 const runtimes: ReturnType<typeof createDaemonRuntime>[] = []
@@ -119,7 +120,8 @@ const machineLink = (options: {
     answer: options.answer,
     ...(options.sealKey === undefined ? {} : { sealKey: options.sealKey }),
     ...(options.openSealedPipe === undefined ? {} : { openSealedPipe: options.openSealedPipe }),
-    ...(options.dial === undefined ? {} : { dial: options.dial }),
+    dial: options.dial ?? dialWebSocket,
+    log: { info: () => {} },
   })
 
 const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
@@ -132,7 +134,7 @@ const routePipeClose = async (relay: Relay, route: string): Promise<number> => {
 }
 
 test("a machine claims its route with its own key and serves a sealed pipe with HOME absent", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+machine-link", publicUrl: null, wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "0.0.1-test+machine-link", publicUrl: null, wait: Bun.sleep, report: () => {} })
   running.push(relay)
   const sealKey = await mintSealKey(crypto.subtle)
   const seen: string[] = []
@@ -184,7 +186,7 @@ test("a machine claims its route with its own key and serves a sealed pipe with 
 })
 
 test("a machine's key cannot claim another machine's route", async () => {
-  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
+  const relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   running.push(relay)
   const link = machineLink({
     timers: testClock({ startsAt: 0 }).timers,

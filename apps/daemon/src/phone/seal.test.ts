@@ -11,6 +11,7 @@ import {
   mintSealKey,
   phoneHello,
   SEAL_FINGERPRINT_PATTERN,
+  SEAL_FRAME_BOUND,
   SealBroken,
   sealFingerprint,
 } from "./seal"
@@ -23,7 +24,7 @@ const openLine = async () => {
   const key = await mintSealKey(subtle)
   const fingerprint = await sealFingerprint(subtle, key.publicJwk)
   const phone = await phoneHello(subtle, fingerprint)
-  const home = await homeSeal(subtle, key, phone.hello)
+  const home = await homeSeal(subtle, key, phone.hello, SEAL_FRAME_BOUND)
   if (home.kind !== "opened") throw new Error(`refused: ${home.why}`)
   const phoneSeal = await phone.finish(home.welcome)
   return { key, fingerprint, phoneSeal, homeSeal: home.seal }
@@ -78,7 +79,7 @@ describe("the handshake", () => {
     const key = await mintSealKey(subtle)
     const other = await mintSealKey(subtle)
     const phone = await phoneHello(subtle, await sealFingerprint(subtle, other.publicJwk))
-    const outcome = await homeSeal(subtle, key, phone.hello)
+    const outcome = await homeSeal(subtle, key, phone.hello, SEAL_FRAME_BOUND)
     expect(outcome).toEqual({ kind: "refused", why: "the phone expects another home" })
   })
 
@@ -88,7 +89,7 @@ describe("the handshake", () => {
     const fingerprint = await sealFingerprint(subtle, key.publicJwk)
     const phone = await phoneHello(subtle, fingerprint)
     const forged = await phoneHello(subtle, await sealFingerprint(subtle, impostor.publicJwk))
-    const answer = await homeSeal(subtle, impostor, forged.hello)
+    const answer = await homeSeal(subtle, impostor, forged.hello, SEAL_FRAME_BOUND)
     if (answer.kind !== "opened") throw new Error("the impostor could not even open its own line")
     await expect(phone.finish(answer.welcome)).rejects.toThrow("the welcome is another home's")
   })
@@ -97,7 +98,7 @@ describe("the handshake", () => {
     const key = await mintSealKey(subtle)
     const fingerprint = await sealFingerprint(subtle, key.publicJwk)
     const phone = await phoneHello(subtle, fingerprint)
-    const home = await homeSeal(subtle, key, phone.hello)
+    const home = await homeSeal(subtle, key, phone.hello, SEAL_FRAME_BOUND)
     if (home.kind !== "opened") throw new Error("refused")
     const tampered = new Uint8Array(home.welcome)
     tampered[70] ^= 1
@@ -106,14 +107,14 @@ describe("the handshake", () => {
 
   test("a hello that is not one, or is the wrong size, is refused with a sentence", async () => {
     const key = await mintSealKey(subtle)
-    expect(await homeSeal(subtle, key, new Uint8Array([2, 3, 4]))).toEqual({
+    expect(await homeSeal(subtle, key, new Uint8Array([2, 3, 4]), SEAL_FRAME_BOUND)).toEqual({
       kind: "refused",
       why: "not a hello this seal knows",
     })
     const phone = await phoneHello(subtle, await sealFingerprint(subtle, key.publicJwk))
     const offCurve = new Uint8Array(phone.hello)
     offCurve[5] ^= 0xff
-    expect(await homeSeal(subtle, key, offCurve)).toEqual({
+    expect(await homeSeal(subtle, key, offCurve, SEAL_FRAME_BOUND)).toEqual({
       kind: "refused",
       why: "the hello's point is not on the curve",
     })
@@ -123,7 +124,7 @@ describe("the handshake", () => {
     await expect(phoneHello(subtle, "short")).rejects.toThrow("not a home's fingerprint")
     const { key } = await openLine()
     const phone = await phoneHello(subtle, await sealFingerprint(subtle, key.publicJwk))
-    const home = await homeSeal(subtle, key, phone.hello)
+    const home = await homeSeal(subtle, key, phone.hello, SEAL_FRAME_BOUND)
     if (home.kind !== "opened") throw new Error("refused")
     await phone.finish(home.welcome)
     await expect(phone.finish(home.welcome)).rejects.toThrow("already finished")

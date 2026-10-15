@@ -1,5 +1,5 @@
 import { REQUEST_FRAME_BOUND } from "../../packages/protocol/src/request-limits"
-import { ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
+import { ROUTE_MALFORMED_CODE, ROUTE_PING_INTERVAL_MS } from "../../packages/protocol/src/route-relay-wire"
 import type { Timers } from "../../packages/protocol/src/timers"
 import {
   createRouteRelayCore,
@@ -23,6 +23,7 @@ export type RelayOptions = {
   readonly build: string
   readonly publicUrl: string | null
   readonly wait: (ms: number) => Promise<void>
+  readonly report: (line: string) => void
 }
 
 export const RELAY_STOP_GOODBYE_MS = 20
@@ -55,6 +56,7 @@ export const startRelay = (options: RelayOptions): Relay => {
     claimHost: (request) => publicHost === null ? hostOfRequest(request) : publicHost,
     remember: () => {
     },
+    report: options.report,
   })
   const routeSocket = (ws: Bun.ServerWebSocket<SocketData>): RouteSocket => ({
     send: (data) => {
@@ -119,8 +121,12 @@ export const startRelay = (options: RelayOptions): Relay => {
         }
         const session = data.session
         if (session === undefined) return
-        if (typeof message === "string") void session.text(message)
-        else session.bytes(new Uint8Array(message))
+        if (typeof message === "string") {
+          session.text(message).catch((error: unknown) => {
+            options.report(`a route endpoint's control could not be read: ${error instanceof Error ? error.message : String(error)}`)
+            ws.close(ROUTE_MALFORMED_CODE, "the relay could not read that control")
+          })
+        } else session.bytes(new Uint8Array(message))
       },
       pong(ws) {
         const data = ws.data

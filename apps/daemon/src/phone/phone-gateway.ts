@@ -24,6 +24,7 @@ import {
   sessionCookieOf,
 } from "./device-sessions"
 import { createHomeLink, type HomeLink, type LinkSocket } from "./home-link"
+import type { RelayLinkLog } from "./relay-link"
 import { isRetiredRelayOrigin, relayOriginOf } from "./relay-url"
 import type { Timers } from "../runtime/timers"
 import { writeOwnerFile } from "../state/owner-file"
@@ -38,7 +39,7 @@ import {
   type RelayKey,
 } from "../../../../packages/protocol/src/route-relay-wire"
 import { isHomeId, mintInstallationId } from "../../../../packages/protocol/src/home-id"
-import { openSealedDoor, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
+import { openSealedDoor, SEALED_DOOR_LIMITS, SEAL_REFUSED_CODE, type SealedDoor } from "./sealed-door"
 import {
   DEVICE_UNPAIRED_CODE,
   HOME_ROUTE,
@@ -514,7 +515,7 @@ export const createPhoneGateway = async (options: {
   document: GatewayDocumentFile
   addresses?: () => readonly GatewayAddress[]
   bind?: string
-  relay?: { url: string; dial?: (url: string) => LinkSocket; timers: Timers; onRelayConnected?: () => void }
+  relay?: { url: string; dial: (url: string) => LinkSocket; log: RelayLinkLog; timers: Timers; onRelayConnected?: () => void }
   machineRoute?: string
   /** The home-authored routes and seals of enrolled machines. A machine door
    *  receives none of this catalog. */
@@ -616,7 +617,8 @@ export const createPhoneGateway = async (options: {
       ...(relay.onRelayConnected === undefined ? {} : { onRelayConnected: relay.onRelayConnected }),
       ...(sealKey === undefined ? {} : { sealKey }),
       answer: (request) => answer(request, homeDoor),
-      ...(relay.dial === undefined ? {} : { dial: relay.dial }),
+      dial: relay.dial,
+      log: relay.log,
       timers: relay.timers,
       now,
     })
@@ -767,6 +769,7 @@ export const createPhoneGateway = async (options: {
       return { receive: () => {}, close: () => {}, sealed: false }
     }
     return openSealedDoor({
+      limits: SEALED_DOOR_LIMITS,
       scope: sealedDoors,
       key: sealKey,
       answer: (request) => answer(request, homeDoor),
@@ -1378,7 +1381,7 @@ export const createPhoneGateway = async (options: {
         return { receive() {}, close: async () => {}, sealed: false }
       }
       let door: SealedDoor
-      door = openSealedDoor({ scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, timers: options.timers, now,
+      door = openSealedDoor({ limits: SEALED_DOOR_LIMITS, scope: sealedDoors, key: sealKey, answer: (request) => answer(request, machineDoor), ...carrier, timers: options.timers, now,
         close: (code, reason) => { carriedDoors.delete(door); carrier.close(code, reason) },
       })
       carriedDoors.set(door, carrier.close)

@@ -6,7 +6,7 @@ import type { TendBoardStation } from "../../../../protocol/src/client"
 import { publishStationViewRuntime } from "../tend-view-runtime"
 import { viewPayloadFits } from "../isolated-view-bridge"
 import { appearanceFromMessage } from "./isolated-view-appearance"
-import { createIsolatedViewActions } from "./isolated-view-actions"
+import { createIsolatedViewActions, ISOLATED_ACTION_TIMEOUT_MS } from "./isolated-view-actions"
 
 const rootElement = document.querySelector("#root")
 if (!(rootElement instanceof HTMLElement)) throw new Error("The isolated view has no root.")
@@ -16,6 +16,7 @@ let port: MessagePort | null = null
 const actions = createIsolatedViewActions({
   post: message => { if (port === null) return false; port.postMessage(message); return true },
   timers: io.timers,
+  timeoutMs: ISOLATED_ACTION_TIMEOUT_MS,
 })
 const stage: RegionStage = { key: null, open: () => {}, close: () => {}, dispatchStation: actions.dispatchStation }
 const dispatch: RegionProps["dispatch"] = actions.dispatch

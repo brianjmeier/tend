@@ -49,6 +49,7 @@ import {
   PAIRING_CODE_TTL_MS,
   parseGatewayDocument,
 } from "./phone-gateway"
+import { dialWebSocket } from "./relay-link"
 
 const fixedRandom = (fill: number) => (bytes: number) =>
   new Uint8Array(bytes).fill(fill)
@@ -641,7 +642,7 @@ describe("the host", () => {
         }
         return sockets.listen(binding)
       },
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
       report: () => {},
     })
     await gateway.open(fakeRoutes())
@@ -884,7 +885,7 @@ describe("the home link on the host", () => {
     const gateway = await createPhoneGateway({ subtle: crypto.subtle, lan: "on", now: testClock({ startsAt: 0 }).now, random: testRandom(0), randomId: testIds(0), timers: testClock({ startsAt: 0 }).timers,
     scope: fixtureScope(),
       placement: "relay-only",
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts" },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: dialWebSocket },
       document: store,
     })
     const identity = gateway.home()
@@ -973,7 +974,7 @@ describe("the home link on the host", () => {
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       random: fixedRandom(3),
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     expect(again.home()).toEqual(identity)
     await again.open(fakeRoutes())
@@ -1027,6 +1028,7 @@ describe("the home link on the host", () => {
         throw new Error("relay-only tried to listen")
       },
       relay: { timers: testClock({ startsAt: 0 }).timers,
+        log: { info: () => {} },
         url: "wss://relay.test",
         dial: relay.dial,
       },
@@ -1082,7 +1084,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
     })
     await gateway.open(fakeRoutes())
     await gateway.setEnabled(true)
@@ -1103,7 +1105,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: fakeRelay(calls).dial },
     })
     await again.open(fakeRoutes())
     await settled()
@@ -1142,7 +1144,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test/hosts", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test/hosts", dial: relay.dial },
     })
     await gateway.open(fakeRoutes())
     const on = await gateway.setEnabled(true)
@@ -1181,7 +1183,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     await first.open(fakeRoutes())
     await first.setEnabled(true)
@@ -1199,7 +1201,7 @@ describe("the home link on the host", () => {
       document: gatewayDocumentAt(directory),
       addresses: () => [{ kind: "lan", address: "192.168.0.217" }],
       listen: fakeSockets().listen,
-      relay: { timers: testClock({ startsAt: 0 }).timers, url: "wss://relay.test", dial: relay.dial },
+      relay: { timers: testClock({ startsAt: 0 }).timers, log: { info: () => {} }, url: "wss://relay.test", dial: relay.dial },
     })
     await second.open(fakeRoutes())
     await second.setEnabled(true)

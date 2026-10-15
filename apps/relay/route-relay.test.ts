@@ -87,6 +87,7 @@ const coreWith = (clock: TestClock, remember: RouteRelayCoreOptions["remember"])
     origin: () => "https://relay.test",
     claimHost: hostOfRequest,
     remember,
+    report: () => {},
   })
 
 const coreFor = (clock: TestClock): Core => coreWith(clock, () => {})
@@ -607,7 +608,7 @@ test("a ping is answered once", async () => {
   expect(controls(endpoint.socket).filter((control) => control.t === "pong")).toEqual([{ t: "pong", nonce: 9 }])
 })
 
-test("a socket that dies before hello is not thrown at", async () => {
+test("a socket that dies before hello is let go: the failure is reported, never thrown, and its route is dropped", async () => {
   const clock = testClock({ startsAt: 0 })
   const core = coreFor(clock)
   const machine = await mintRelayKey(subtle)
@@ -629,7 +630,8 @@ test("a socket that dies before hello is not thrown at", async () => {
 
   await session.text(await claimText(machine, route, nonce))
 
-  expect(socket.closes).toEqual([])
+  expect(core.liveRoutes()).toEqual([])
+  expect(socket.closes.map((close) => close.code)).toEqual([1001])
 })
 
 test("a restored pipe whose endpoint is gone is refused", () => {
@@ -803,6 +805,7 @@ const routeRelayOptions = () => ({
   build: "test",
   publicUrl: null,
   wait: Bun.sleep,
+  report: () => {},
 })
 
 test("the Bun relay answers only route doors and health", async () => {

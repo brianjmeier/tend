@@ -19,6 +19,7 @@ import {
   type StoredDevice,
 } from "../../../packages/renderer/src/shell/device-credential"
 import type { FetchLike } from "../../../packages/renderer/src/shell/pairing"
+import { dialWebSocket } from "../../../apps/daemon/src/phone/relay-link"
 
 const AUDIENCE_HEADER = "tend-line-audience"
 const OUTDATED_CODE = "session-proof-outdated"
@@ -99,7 +100,7 @@ beforeAll(async () => {
     credential: { kind: "publicKey" as const, jwk: enrolment.publicKey! },
     pairedAt: new Date(clock.now()).toISOString(),
   }
-  relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep })
+  relay = startRelay({ hostname: "127.0.0.1", port: 0, now: realClock.now, timers: realClock, random: (count) => crypto.getRandomValues(new Uint8Array(count)), build: "test", publicUrl: null, wait: Bun.sleep, report: () => {} })
   const relayUrl = `ws://127.0.0.1:${relay.port}/hosts`
 
   const start = async (name: Route["name"]): Promise<Route> => {
@@ -120,13 +121,13 @@ beforeAll(async () => {
       scope,
       placement: "relay-only",
       document: { load: async () => document, save: async (next) => { document = next } },
-      ...(isHome ? { relay: { timers: clock.timers, url: relayUrl } } : { machineRoute: route }),
+      ...(isHome ? { relay: { timers: clock.timers, log: { info: () => {} }, url: relayUrl, dial: dialWebSocket } } : { machineRoute: route }),
     })
     await gateway.open(routesNamed(name))
     if (isHome) {
       await eventually(() => gateway.status().away?.state === "connected")
     } else {
-      const link = createRouteLink({ subtle: crypto.subtle, timers: clock.timers, now: clock.now,
+      const link = createRouteLink({ dial: dialWebSocket, log: { info: () => {} },  subtle: crypto.subtle, timers: clock.timers, now: clock.now,
         scope,
         relayUrl,
         key: machineKey!,

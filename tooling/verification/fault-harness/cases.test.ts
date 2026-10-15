@@ -276,6 +276,7 @@ const relayOn = (): Relay => {
     build: "test",
     publicUrl: "https://relay.test",
     wait: Bun.sleep,
+    report: () => {},
   })
   running.push(relay)
   return relay

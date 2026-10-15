@@ -34,17 +34,6 @@ export type SealedDoorLimits = {
   readonly frameBytes: number
 }
 
-/** The custody one connection is given, each bound sized by the traffic that justifies it.
- *
- * Requests: sixteen at once. Ordinary phone traffic is a handful of streams, polls
- * and parked `sessions.await` waits — each parked for up to two hours without sending
- * bytes, which is why this counts requests rather than bytes — and a stalled
- * connection's worst case is every slot holding the answer ceiling plus one frame not
- * yet sealed: sixteen keeps that under three hundred megabytes, where thirty-two was
- * nearly six hundred. Staged frames: two upload pieces, so one piece can be decoded
- * while the next waits, with the frame count covering floods too small to reach the
- * byte bound. The frame bound is one request body as the wire carries it.
- */
 export const SEALED_DOOR_LIMITS: SealedDoorLimits = {
   requestsInFlight: 16,
   presealFrames: 1,
@@ -56,7 +45,7 @@ export const SEALED_DOOR_LIMITS: SealedDoorLimits = {
 export const openSealedDoor = (options: {
   scope: DaemonScope
   key: SealKey
-  limits?: SealedDoorLimits
+  limits: SealedDoorLimits
   subtle?: SubtleCrypto
   answer: (request: Request) => Promise<Response>
   send: (bytes: Uint8Array) => boolean
@@ -68,7 +57,7 @@ export const openSealedDoor = (options: {
   now: () => number
   report?: (message: string) => void
 }): SealedDoor => {
-  const limits = options.limits ?? SEALED_DOOR_LIMITS
+  const limits = options.limits
   if (limits.requestsInFlight < 1 || limits.presealFrames < 1 || limits.stagedFrames < 1 || limits.stagedBytes < 1 ||
       limits.frameBytes <= PLAIN_CHUNK_HEADER_BYTES) {
     throw new Error("Every sealed door limit must be at least one, and the frame bound must be larger than a frame's header.")
