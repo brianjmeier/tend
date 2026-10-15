@@ -13,6 +13,8 @@ import { LineClosed, openSealedLine, type SealSocket } from "./seal-client"
 import { mintSealKey, phoneHello, PLAIN_CHUNK_HEADER_BYTES, sealFingerprint } from "./seal"
 import { openSealedDoor, SEAL_BROKEN_CODE, SEALED_DOOR_LIMITS, SEAL_OVERLOADED_CODE, SEAL_REFUSED_CODE, type SealedDoorLimits } from "./sealed-door"
 import { sealedSocketPair } from "../test-support/sealed-sockets"
+import { BUSY_RETRY_MS, createPageTendClient } from "../../../../packages/renderer/src/client/page-client"
+import { sameBuild } from "../../../../packages/protocol/src/build-version"
 
 const running: Array<{ stop(): Promise<void> | void }> = []
 afterEach(async () => {
@@ -658,6 +660,45 @@ describe("the door's admission", () => {
     expect(await first.text()).toBe("held")
     expect(await second.text()).toBe("held")
     expect((await line.fetch("/v1/health")).status).toBe(200)
+    line.close()
+  })
+
+  test("parked waits holding every slot leave the phone's ordinary request answered by its busy retry once a wait ends, never failed", async () => {
+    const key = await mintSealKey(subtle)
+    const pair = sealedSocketPair()
+    const { gate, answer } = heldAnswers()
+    let refusedBusy = 0
+    admittedDoor({
+      pair,
+      key,
+      limits: { ...SEALED_DOOR_LIMITS, requestsInFlight: 2 },
+      answer: async (request) => new URL(request.url).pathname === "/v1/rpc/sessions.archive" ? Response.json({ archived: true }) : answer(request),
+    })
+    const line = await phoneAt(pair, key)
+    const parked = [await line.fetch("/v1/held"), await line.fetch("/v1/held")]
+    const clock = testClock({ startsAt: 0 })
+    const client = createPageTendClient({
+      buildRule: sameBuild,
+      isolatedViews: null,
+      fetch: async (path, init) => {
+        const response = await line.fetch(path, init as Parameters<typeof line.fetch>[1])
+        if (response.status === GATEWAY_BUSY_STATUS) refusedBusy += 1
+        return response
+      },
+      timers: clock.timers,
+      now: clock.now,
+      leaseId: () => "lease",
+      report: () => {},
+    })
+    const asked = client.rpc("sessions.archive", { id: "s-1" })
+    await clock.whenPending((pending) => pending.includes(BUSY_RETRY_MS[0]!))
+    expect(refusedBusy).toBe(1)
+    gate.resolve()
+    expect(await Promise.all(parked.map((response) => response.text()))).toEqual(["held", "held"])
+    await clock.advance(BUSY_RETRY_MS[0]!)
+    expect(await asked).toEqual({ archived: true })
+    expect(refusedBusy).toBe(1)
+    await client.stop()
     line.close()
   })
 

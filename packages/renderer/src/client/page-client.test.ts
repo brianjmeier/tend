@@ -10,6 +10,7 @@ import { isIdentityRevisionMoved, type IdentityRevisionMoved } from "../../../te
 import { isTransientFailure } from "../../../protocol/src/connection-state"
 import type { TendGatewayStatus } from "../../../protocol/src/client"
 import {
+  BUSY_RETRY_MS,
   REOPEN_HEAL_MS,
   REOPEN_LADDER_MS,
   createPageTendClient,
@@ -316,21 +317,97 @@ test("a session answering 403 session-refused reports the unpaired issue once an
   } finally { await client.stop() }
 })
 
-test("a busy answer refuses one request and never costs the key", async () => {
-  const { world, clock, client, credential, device } = await retainedKeyWorld()
-  world.busyPath = "/v1/rpc/sessions.archive"
-  try {
+const busyPasses = (clock: { pending: () => number[] }): number[] =>
+  clock.pending().filter((ms) => (BUSY_RETRY_MS as readonly number[]).includes(ms))
+
+describe("a door that answers busy", () => {
+  test("a request refused busy is asked again when the pass fires 250 ms later, and the caller receives the answer, never the busy sentence", async () => {
+    const { world, clock, client, credential, device, calls } = await retainedKeyWorld()
+    try {
+      await client.start()
+      await until(() => client.connected())
+      const before = rungs(clock).filter((ms) => !BUSY_RETRY_MS.includes(ms))
+      world.busyPath = "/v1/rpc/sessions.archive"
+      const asked = client.rpc("sessions.archive", { id: "s-1" })
+      await until(() => busyPasses(clock).length === 1)
+      expect(busyPasses(clock)).toEqual([BUSY_RETRY_MS[0]!])
+      world.busyPath = null
+      await clock.advance(BUSY_RETRY_MS[0]!)
+      expect(await asked).toEqual({})
+      expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(2)
+      expect(credential.remembered()).toEqual(device)
+      expect(rungs(clock).filter((ms) => !BUSY_RETRY_MS.includes(ms))).toEqual(before)
+      expect(client.connected()).toBe(true)
+    } finally { await client.stop() }
+  })
+
+  test("busy refusals that arrive together share one retry pass on the injected clock, not one timer each", async () => {
+    const { world, clock, client, calls } = await retainedKeyWorld()
+    try {
+      await client.start()
+      await until(() => client.connected())
+      world.busyPath = "/v1/rpc/sessions.archive"
+      const asks = [client.rpc("sessions.archive", { id: "a" }), client.rpc("sessions.archive", { id: "b" }), client.rpc("sessions.archive", { id: "c" })]
+      await until(() => calls.filter((call) => call.path === "/v1/rpc/sessions.archive").length === 3)
+      await settle()
+      expect(busyPasses(clock)).toEqual([BUSY_RETRY_MS[0]!])
+      world.busyPath = null
+      await clock.advance(BUSY_RETRY_MS[0]!)
+      expect(await Promise.all(asks)).toEqual([{}, {}, {}])
+      expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(6)
+    } finally { await client.stop() }
+  })
+
+  test("a door still busy after three passes 250 ms, 1 s and 4 s apart fails the request as transient with the daemon's sentence, and never costs the key or moves the reconnect ladder", async () => {
+    const { world, clock, client, credential, device, calls } = await retainedKeyWorld()
+    try {
+      await client.start()
+      await until(() => client.connected())
+      const before = rungs(clock)
+      world.busyPath = "/v1/rpc/sessions.archive"
+      const refused = client.rpc("sessions.archive", { id: "s-1" }).catch((error: unknown) => error)
+      for (const delay of BUSY_RETRY_MS) {
+        await until(() => busyPasses(clock).length === 1)
+        expect(busyPasses(clock)).toEqual([delay])
+        await clock.advance(delay)
+      }
+      const failure = await refused
+      expect(isTransientFailure(failure)).toBe(true)
+      expect(failure).toMatchObject({ message: GATEWAY_BUSY_SENTENCE })
+      expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(1 + BUSY_RETRY_MS.length)
+      expect(credential.remembered()).toEqual(device)
+      expect(client.getState()).not.toMatchObject({ issue: { code: DEVICE_UNPAIRED_CODE } })
+      expect(rungs(clock)).toEqual(before)
+      expect(client.connected()).toBe(true)
+    } finally { await client.stop() }
+  })
+
+  test("a board stream refused busy opens on the retry pass without moving the reconnect ladder", async () => {
+    const { world, clock, client, calls } = await retainedKeyWorld()
+    world.busyPath = "/v1/board/stream"
+    try {
+      await client.start()
+      await until(() => busyPasses(clock).length === 1)
+      world.busyPath = null
+      await clock.advance(BUSY_RETRY_MS[0]!)
+      await until(() => client.connected())
+      expect(calls.filter((call) => call.path === "/v1/board/stream")).toHaveLength(2)
+      expect(rungs(clock).filter((ms) => REOPEN_LADDER_MS.includes(ms))).toEqual([])
+    } finally { await client.stop() }
+  })
+
+  test("stopping the client ends a request waiting on a busy pass and leaves no timer behind", async () => {
+    const { world, clock, client, calls } = await retainedKeyWorld()
     await client.start()
     await until(() => client.connected())
-    const before = rungs(clock)
-    const refused = await client.sessions.archive("s-1").catch((error: unknown) => error)
-    expect(refused).toBeInstanceOf(Error)
-    expect(refused).toMatchObject({ message: GATEWAY_BUSY_SENTENCE })
-    expect(credential.remembered()).toEqual(device)
-    expect(client.getState()).not.toMatchObject({ issue: { code: DEVICE_UNPAIRED_CODE } })
-    expect(rungs(clock)).toEqual(before)
-    expect(client.connected()).toBe(true)
-  } finally { await client.stop() }
+    world.busyPath = "/v1/rpc/sessions.archive"
+    const refused = client.rpc("sessions.archive", { id: "s-1" }).catch((error: unknown) => error)
+    await until(() => busyPasses(clock).length === 1)
+    await client.stop()
+    expect(await refused).toBeInstanceOf(Error)
+    expect(busyPasses(clock)).toEqual([])
+    expect(calls.filter((call) => call.path === "/v1/rpc/sessions.archive")).toHaveLength(1)
+  })
 })
 
 test("concurrent protected refusals share one fresh key proof", async () => {

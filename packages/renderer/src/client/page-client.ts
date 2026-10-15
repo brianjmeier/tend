@@ -9,6 +9,8 @@ import { readBoundedResponseBytes } from "../../../protocol/src/bounded-response
 import { STATION_VIEW_ROUTE_PATTERN } from "../../../protocol/src/station-view-surface"
 import {
   DEVICE_UNPAIRED_CODE,
+  GATEWAY_BUSY_CODE,
+  GATEWAY_BUSY_STATUS,
   SESSION_EXPIRED_CODE,
   SESSION_PROOF_OUTDATED_CODE,
   SESSION_PROOF_OUTDATED_SENTENCE,
@@ -71,6 +73,8 @@ export { REOPEN_LADDER_MS }
 
 export const REOPEN_HEAL_MS = 30_000
 
+export const BUSY_RETRY_MS: readonly number[] = [250, 1_000, 4_000]
+
 export class DeviceUnpairedError extends Error {
   constructor(message = "This device is not paired with Tend.") {
     super(message)
@@ -91,6 +95,14 @@ const isDeviceUnpaired = (status: number, text: string): boolean =>
   refusalCode(status, text) === DEVICE_UNPAIRED_CODE
 const isSessionExpired = (status: number, text: string): boolean =>
   refusalCode(status, text) === SESSION_EXPIRED_CODE
+const isGatewayBusy = (status: number, text: string): boolean => {
+  if (status !== GATEWAY_BUSY_STATUS) return false
+  try {
+    return (JSON.parse(text) as { error?: { code?: string } }).error?.code === GATEWAY_BUSY_CODE
+  } catch {
+    return false
+  }
+}
 
 const pump = async (
   reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -185,7 +197,34 @@ export const createPageTendClient = (
     })
   }
 
-  const request = (
+  const timers = options.timers
+  let busyPass: { readonly ends: Promise<void>; readonly timer: unknown; readonly end: () => void } | undefined
+  const endBusyPass = (): void => {
+    const pass = busyPass
+    busyPass = undefined
+    if (pass === undefined) return
+    timers.clearTimeout(pass.timer)
+    pass.end()
+  }
+  const waitBusyPass = (attempt: number, signal: AbortSignal | undefined): Promise<void> => {
+    if (busyPass === undefined) {
+      const { promise, resolve } = Promise.withResolvers<void>()
+      busyPass = { ends: promise, end: resolve, timer: timers.setTimeout(endBusyPass, BUSY_RETRY_MS[attempt]!) }
+    }
+    const ends = busyPass.ends
+    if (signal === undefined) return ends
+    signal.throwIfAborted()
+    return new Promise<void>((resolve, reject) => {
+      const aborted = (): void => reject(signal.reason)
+      signal.addEventListener("abort", aborted, { once: true })
+      void ends.then(() => {
+        signal.removeEventListener("abort", aborted)
+        resolve()
+      })
+    })
+  }
+
+  const request = async (
     path: string,
     init: {
       readonly method?: "GET" | "POST"
@@ -193,9 +232,18 @@ export const createPageTendClient = (
       readonly body?: string
       readonly signal?: AbortSignal
     } = {},
-  ): Promise<Response> => doFetch(path, { ...init, credentials: "include" })
+    attempt = 0,
+  ): Promise<Response> => {
+    const response = await doFetch(path, { ...init, credentials: "include" })
+    if (response.status !== GATEWAY_BUSY_STATUS) return response
+    const text = await response.text()
+    const answered = new Response(text, { status: response.status, headers: response.headers })
+    if (attempt === BUSY_RETRY_MS.length || !isGatewayBusy(response.status, text)) return answered
+    await waitBusyPass(attempt, init.signal)
+    if (stopped) throw new Error("This Tend connection is closed.")
+    return request(path, init, attempt + 1)
+  }
 
-  const timers = options.timers
   let renewing: Promise<boolean> | undefined
   let renewTimer: unknown
   const scheduleRenewal = (expiresAt: number): void => {
@@ -304,7 +352,7 @@ export const createPageTendClient = (
         moved = parsed.error?.moved
       } catch {
       }
-      if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE) throw new TransientFailure(message)
+      if (response.status >= 500 || code === MACHINE_UNAVAILABLE_CODE || code === GATEWAY_BUSY_CODE) throw new TransientFailure(message)
       throw decodeIdentityRevisionMoved(code, moved) ?? decodeConversationReadFailure(code, message) ?? decodeStationRefusal(code, message) ?? new Error(message)
     }
     return text === "" ? {} : (JSON.parse(text) as unknown)
@@ -624,6 +672,7 @@ export const createPageTendClient = (
         generation += 1
         sessionAbort.abort()
         clearReopen()
+        endBusyPass()
         timers.clearTimeout(renewTimer)
         cancelBoardConsumer()
         boardAbort?.abort()
