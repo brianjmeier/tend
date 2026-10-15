@@ -280,6 +280,7 @@ const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
 }
 
 const OWN_MACHINE_PIN = "local"
+const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 const fetchViewBundleOverBridge = async (
   invoke: NativeInvoke,
@@ -966,7 +967,7 @@ export const createTauriTendClient = (
     return machine !== undefined && machine === machineOf(otherStationId)
   }
   const fetchOwnViewBundle = async (href: string): Promise<string> => {
-    const stationId = new RegExp(STATION_VIEW_ROUTE_PATTERN).exec(href)?.[1]
+    const stationId = VIEW_ROUTE.exec(href)?.[1]
     if (stationId === undefined || runsIsolated(stationId)) throw new Error("A view from another machine runs only in an isolated frame.")
     return fetchViewBundleOverBridge(invoke, href)
   }
