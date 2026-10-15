@@ -10,6 +10,7 @@ import * as tendTerminals from "../../../../packages/tend/src/terminals"
 import * as tendAgents from "../../../../packages/tend/src/agents"
 import * as kitBoardAuthoring from "../../../../packages/kit/src/board-authoring"
 import { NOTICE_HEADLINE_MAX, NOTICES_MAX } from "../../../../packages/protocol/src/presentation"
+import { BOARD_MAX_OPS_PER_PATCH } from "../../../../packages/boards/src/board-geometry"
 import { STATION_CONTROLLER_KIT_SPECIFIER } from "../../../../packages/protocol/src/station-view-surface"
 import type { Timers } from "../runtime/timers"
 import { withDeadline } from "../runtime/deadline"
@@ -23,7 +24,7 @@ const TEND_TERMINALS_SYMBOL_KEY = "tend.terminals"
 Reflect.set(globalThis, Symbol.for(TEND_TERMINALS_SYMBOL_KEY), tendTerminals)
 const TEND_AGENTS_SYMBOL_KEY = "tend.agents"
 Reflect.set(globalThis, Symbol.for(TEND_AGENTS_SYMBOL_KEY), tendAgents)
-const kitController = { ...kitBoardAuthoring, NOTICE_HEADLINE_MAX, NOTICES_MAX }
+const kitController = { ...kitBoardAuthoring, NOTICE_HEADLINE_MAX, NOTICES_MAX, BOARD_MAX_OPS_PER_PATCH }
 const TEND_KIT_SYMBOL_KEY = "tend.kit.controller"
 Reflect.set(globalThis, Symbol.for(TEND_KIT_SYMBOL_KEY), kitController)
 
