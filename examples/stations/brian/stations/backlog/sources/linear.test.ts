@@ -1,6 +1,7 @@
 
 import { describe, expect, test } from "bun:test"
 
+import { isRecord } from "../lib/decode"
 import type { ManagedCommandRunner } from "../lib/managed-command"
 import { DEFAULT_FILTER, TicketNotFound, type Filter, type Patch, type Ticket } from "./contract"
 import { filterOf } from "./linear-filter"
@@ -8,6 +9,7 @@ import { decodeTicket, INDEX_TTL_MS, linearSource, TEAM_FACTS_TTL_MS } from "./l
 import pages from "./fixtures/issues-page.json"
 import search from "./fixtures/search.json"
 import team from "./fixtures/team.json"
+import issueNotFound from "./fixtures/issue-not-found.json"
 
 type Node = Record<string, unknown> & { identifier: string; state: { name: string; type: string } }
 type Call = { op: string; variables: Record<string, unknown> }
@@ -26,6 +28,8 @@ const node = (identifier: string): Node => {
 
 const OP = /^(?:query|mutation) (\w+)/
 
+const exited = (exitCode: number, stdout: string, stderr: string) => ({ exited: { exitCode, stdout, stderr } })
+
 const linear = (answers: Partial<Record<string, (variables: Record<string, unknown>, call: number) => unknown>> = {}) => {
   const calls: Call[] = []
   let now = NOW
@@ -34,7 +38,7 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
     BacklogIssues: (variables) => (variables.after === null ? PAGES[0] : PAGES[PAGES.findIndex((page) => page.data.issues.pageInfo.endCursor === variables.after) + 1]),
     BacklogRead: (variables) => {
       const found = [...LISTED, ...FOUND].find((candidate) => candidate.identifier === variables.id)
-      return found === undefined ? { errors: [{ message: "Entity not found: Issue" }], data: null } : { data: { issue: found } }
+      return found === undefined ? exited(1, JSON.stringify(issueNotFound), "") : { data: { issue: found } }
     },
     BacklogSearch: () => search,
     BacklogComment: () => ({ data: { commentCreate: { success: true, comment: { id: "comment-new-1" } } } }),
@@ -47,6 +51,7 @@ const linear = (answers: Partial<Record<string, (variables: Record<string, unkno
       const variables = JSON.parse(argv[4] ?? "{}") as Record<string, unknown>
       calls.push({ op, variables })
       const answer = (answers[op] ?? stock[op] ?? (() => ({ errors: [{ message: `no ${op}` }] })))(variables, calls.filter((call) => call.op === op).length)
+      if (isRecord(answer) && isRecord(answer.exited)) return answer.exited as { exitCode: number; stdout: string; stderr: string }
       return { exitCode: 0, stdout: JSON.stringify(answer), stderr: "" }
     },
   }
@@ -217,6 +222,16 @@ describe("the reads the verbs need", () => {
     const world = linear({ BacklogRead: () => ({ data: { issue: { ...node("THE-20"), trashed: true } } }) })
     expect(await world.source.read("THE-20")).toMatchObject({ id: "THE-20", isGone: true })
     await expect(linear().source.read("THE-20")).resolves.toMatchObject({ isGone: false })
+  })
+
+  test("a read Linear refuses for any other reason is not a ticket that does not exist, whether the CLI exits 1 or 0", async () => {
+    const unauthenticated = '{"errors":[{"message":"Authentication required, not authenticated","extensions":{"type":"authentication error","code":"AUTHENTICATION_ERROR","statusCode":401}}]}'
+    const world = linear({ BacklogRead: () => exited(1, unauthenticated, "") })
+    const refused = await world.source.read("THE-20").catch((error: unknown) => error)
+    expect((refused as Error).message).toContain("Authentication required")
+    expect(refused).not.toBeInstanceOf(TicketNotFound)
+    const exitZero = linear({ BacklogRead: () => ({ errors: [{ message: "Rate limit exceeded" }], data: null }) })
+    await expect(exitZero.source.read("THE-20")).rejects.toThrow("Linear refused: Rate limit exceeded")
   })
 
   test("a search covers every state of the team, done and canceled included, twenty at most", async () => {

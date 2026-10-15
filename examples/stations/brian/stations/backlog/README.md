@@ -36,6 +36,11 @@ sources/contract ← memory ← rules ← briefs ← lanes ← view ← store �
   Workers file a ticket key under its project. Each published ticket item
   names, as `prs`, the pull request numbers its builders reported (its `pr`
   refs), so PRs files a PR on a bare branch under its builder's ticket.
+  `linear api` exits 1 when Linear answers with `errors`, printing that
+  answer on stdout (a missing issue: `Entity not found: Issue`, code
+  `INPUT_ERROR`, `data: null`; `issue-not-found.json` is the live answer), so
+  the source reads that answer as Linear's refusal; a missing ticket is told
+  by its message, since `INPUT_ERROR` covers any bad input.
   Not Linear's to hold: a mute, `specced`, refs, asks, the band-then-age order.
   Dropped on purpose: estimates, labels, sub-issue sort order, Triage-vs-Backlog
   as anything but `later`. Fixtures under `sources/fixtures` are recorded from

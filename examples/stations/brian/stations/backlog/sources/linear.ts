@@ -268,6 +268,15 @@ export const stateFor = (states: readonly TeamState[], status: Status, team: str
   return state
 }
 
+const refusedErrorsOf = (stdout: string): unknown[] | null => {
+  try {
+    const parsed: unknown = JSON.parse(stdout)
+    return isRecord(parsed) && Array.isArray(parsed.errors) ? parsed.errors : null
+  } catch {
+    return null
+  }
+}
+
 const messageOf = (errors: unknown[]): string =>
   errors.map((error) => (isRecord(error) && typeof error.message === "string" ? error.message : "an unnamed error")).join("; ")
 const isNotFound = (error: unknown) => isRecord(error) && typeof error.message === "string" && error.message.startsWith("Entity not found")
@@ -280,7 +289,11 @@ export const linearSource = ({ runner, team, now }: LinearOptions): TicketSource
   let indexed: { readAt: number; index: TicketIndex } | null = null
 
   const api = async (query: string, variables: Record<string, unknown>): Promise<Record<string, unknown>> => {
-    const parsed = await runJson(runner, ["linear", "api", query, "--variables-json", JSON.stringify(variables)])
+    const argv = ["linear", "api", query, "--variables-json", JSON.stringify(variables)]
+    const run = await runner.run(argv)
+    const refused = run.exitCode === 0 ? null : refusedErrorsOf(run.stdout)
+    if (refused !== null) throw refusalOf(refused)
+    const parsed = await runJson({ run: async () => run }, argv)
     if (!isRecord(parsed)) return invalid()
     if (Array.isArray(parsed.errors)) throw refusalOf(parsed.errors)
     return isRecord(parsed.data) ? parsed.data : invalid()
