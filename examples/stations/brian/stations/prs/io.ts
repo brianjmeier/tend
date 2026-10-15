@@ -12,6 +12,7 @@ import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
+import { stampTickets } from "./lib/projects/stamp";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
@@ -107,8 +108,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 		backlogStation: world.backlogStationId,
 		sessions: {
 			list: async () => current().ctx.sessions,
-			identity: (id) => current().tend.sessions.identity(id),
-			rename: (id, identity) => current().tend.sessions.rename(id, identity),
+			stamp: (onBoard, index, ticketOf) => stampTickets(current().tend.sessions, onBoard, index, world.backlogStationId, ticketOf),
 		},
 		file: {
 			read: async (path) => {

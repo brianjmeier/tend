@@ -13,6 +13,8 @@ import { pageOf } from "../page"
 import { SELF_REVIEW_APPROVED } from "../policy"
 import type { LedgerRecord } from "../lib/ledger"
 import { findOrCreateSession } from "../lib/find-or-create-session"
+import { stampTickets } from "../lib/projects/stamp"
+import type { Renaming } from "../lib/session-identity"
 import { memoryBoard } from "./memory-board"
 import type { TicketRequestOutcome } from "../filings"
 import { prMonitor, tickStation } from "../checks"
@@ -391,6 +393,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     }
   }
   const ticketRequests = new Map<string, TicketRequestOutcome>()
+  const renaming: Renaming = {
+    identity: async (id) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [...(worn.get(id) ?? [])] }),
+    rename: async (id, identity) => {
+      renamed.push(id)
+      worn.set(id, identity.refs ?? [])
+    },
+  }
   const io: Io = {
     settings: { me: dev, reviewBot: world.reviewBot ?? "coderabbitai", owner: "acme", repo: "repo", workspaceRepo: "monorepo", capacity: world.capacity ?? 30, statePath, flakyTickets: FLAKY_TICKETS, guided: world.guided ?? null, ...(world.selfReview === undefined ? {} : { selfReview: world.selfReview }), ...(world.holdApprovalsFrom === undefined ? {} : { holdApprovalsFrom: world.holdApprovalsFrom }) },
     now: () => nowMs,
@@ -407,11 +416,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     backlogStation: "backlog",
     sessions: {
       list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
-      identity: async (id) => ({ identityRevision: 0, displayName: id, subtitle: null, refs: [...(worn.get(id) ?? [])] }),
-      rename: async (id, identity) => {
-        renamed.push(id)
-        worn.set(id, identity.refs ?? [])
-      },
+      stamp: (onBoard, index, ticketOf) => stampTickets(renaming, onBoard, index, "backlog", ticketOf),
     },
     file: {
       read: async (path) => files.get(path) ?? null,

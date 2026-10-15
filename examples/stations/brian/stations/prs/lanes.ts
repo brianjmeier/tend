@@ -11,7 +11,7 @@ import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type 
 import type { Assignment } from "./lib/rules-engine"
 import { failedWhyOf, type Ref } from "./lib/lanes/memory"
 import { quietly } from "./lib/errors"
-import type { Renaming } from "./lib/session-identity"
+import type { ProjectIndex, TicketKey } from "./lib/projects"
 import { EJECTION, ejectionEventOf as eventOfEjection, FLAKY, openSelfReviewOf, REAL, refusedRebaseAt } from "./obligations"
 import type { Execution } from "./lib/lanes/bridge"
 import { SettlementNotApplied, type Filed } from "./lib/lanes/store"
@@ -30,11 +30,11 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
-  /** This station's sessions as the daemon has them, and their renaming. */
+  /** This station's sessions as the daemon has them, and their stamping
+   *  with the refs of the ticket each is on (`lib/projects/stamp`). */
   sessions: {
     list: () => Promise<readonly BoardSession[]>
-    identity: Renaming["identity"]
-    rename: Renaming["rename"]
+    stamp: (onBoard: readonly BoardSession[], index: ProjectIndex, ticketOf: (session: BoardSession) => TicketKey | null) => Promise<void>
   }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
