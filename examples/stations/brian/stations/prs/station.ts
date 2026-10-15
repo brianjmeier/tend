@@ -10,8 +10,8 @@ import { messageOf, quietly } from "./lib/errors";
 import { subWorkerActions } from "./lib/sub-worker-actions";
 import { boardActions } from "tend/kit";
 import { createProfileWorkers, defineWorkerStation, type ProfileWorkersOptions } from "./lib/profile-workers";
-import { projectIndexOf, stampArrival, type ProjectIndex } from "./lib/projects";
-import { itemsPath, readItems } from "./lib/published-items";
+import { projectIndexOf, stampProjects, ticketRefOf, type ProjectIndex } from "./lib/projects";
+import { readBacklogItems } from "./lib/published-items";
 import { databaseWritesOf, putClonesBack, type DatabaseWritesStore } from "./lib/database-writes";
 import type { WorkerCard } from "./lib/worker-delegation";
 import type { WorkflowProfile } from "./lib/workflow-profile";
@@ -116,7 +116,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		}
 		return { kind: "readable", store };
 	};
-	const projectIndexNow = async (): Promise<ProjectIndex> => store?.projectIndex() ?? projectIndexOf(await readItems(itemsPath(environment, "backlog")));
+	const projectIndexNow = async (): Promise<ProjectIndex> => store?.projectIndex() ?? projectIndexOf(await readBacklogItems(environment));
 	const storeOf = async (): Promise<Store> => {
 		const standing = await standingOf();
 		if (standing.kind === "unreadable") throw new Error(standing.why);
@@ -243,7 +243,7 @@ export const createPrsStation = (profile: WorkflowProfile, settings: Settings, {
 		},
 		arrival: {
 			run: async (tend, session) => {
-				await quietly(projectIndexNow().then((index) => stampArrival(tend.sessions, session, index, backlogStationId)));
+				await quietly(projectIndexNow().then((index) => stampProjects(tend.sessions, [session], index, backlogStationId, ticketRefOf)));
 			},
 		},
 		sessionLifecycle: {

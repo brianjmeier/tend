@@ -1259,3 +1259,13 @@ test("a session moved into Backlog wearing a ticket of a project is stamped with
   expect(await arrive([{ kind: "ticket", id: "THE-1" }, DEADLINES])).toEqual([{ kind: "ticket", id: "THE-1" }, DEADLINES])
   expect(await arrive([{ kind: "pr", id: "#7" }])).toEqual([{ kind: "pr", id: "#7" }])
 })
+
+test("a session on Backlog's board whose ticket ref a project holds wears it on the next pass, once; a ticket in no project joins none", async () => {
+  const f = await fixture([{ id: "THE-1", title: "Emit Deadline events" }, { id: "THE-2", title: "Loose end", project: null }])
+  const late = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-80", refs: [{ kind: "ticket", id: "THE-80" }], conversation: {} })
+  const loose = await f.kit.sessions.spawn({ displayName: "Spec ticket THE-2", refs: [{ kind: "ticket", id: "THE-2" }], conversation: {} })
+  await f.loop()
+  await f.loop()
+  expect(f.kit.get(late.id).refs).toEqual([{ kind: "ticket", id: "THE-80" }, { kind: "project", id: "p0", target: { station: "backlog", desk: "project:p0" } }])
+  expect(f.kit.get(loose.id).refs).toEqual([{ kind: "ticket", id: "THE-2" }])
+})

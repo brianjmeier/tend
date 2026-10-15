@@ -5,7 +5,7 @@ import { lines, fixBrief, rereviewBrief, reviewBrief, selfReviewBrief, verdictBr
 import { claimMarker, closeMarker, heldMarker, isStacked, reviewBotLoginOf, short } from "./facts"
 import type { Head } from "./facts"
 import type { Items } from "./lib/published-items"
-import type { SessionPeerRef } from "tend"
+import type { SessionRef } from "tend"
 import type { Settings } from "./lib/prs-settings"
 import { fresh, othersWords, startWorker as startLaneWorker, type Handoff, type Lane as LaneOf, type LaneIo, type Said } from "./lib/lanes/lane"
 import type { Assignment } from "./lib/rules-engine"
@@ -30,8 +30,11 @@ export type Io = LaneIo<Report> & {
   tickets: { fileAndSpec: (id: string, request: FileAndSpec) => Promise<void>; standing: () => Promise<readonly TicketRequest[]>; forget: (id: string) => Promise<void> }
   /** Backlog's station id: the desk a PR's project ref opens. */
   backlogStation: string
-  /** The refs each of the daemon's sessions wears, by session id. */
-  sessionRefs: () => Promise<ReadonlyMap<string, readonly SessionPeerRef[]>>
+  /** This station's sessions as the daemon has them, and their renaming. */
+  sessions: {
+    list: () => Promise<readonly BoardSession[]>
+    rename: (id: string, identity: { displayName: string; refs: SessionRef[] }) => Promise<void>
+  }
   github: {
     graphql: (query: string, variables: Record<string, unknown>) => Promise<unknown>
     head: (number: number) => Promise<{ head: Head; isDraft: boolean; baseRef: string }>
@@ -57,6 +60,8 @@ export type Io = LaneIo<Report> & {
   /** Sends a session of this station's to Workers and answers whether it went: one already there goes as it is, one in the archive is restored first, and one the daemon no longer has anywhere answers `gone`, so the PR lets it go rather than holding it. */
   toWorkers: (session: Session) => Promise<HandoffSent>
 }
+
+export type BoardSession = { readonly id: string; readonly displayName: string; readonly refs?: readonly SessionRef[] }
 
 export type Rebased = { kind: "rebased" } | { kind: "conflict" }
 

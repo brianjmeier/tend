@@ -29,7 +29,7 @@ import { createSharedCheckouts, type SharedCheckouts } from "./lib/shared-checko
 import { APPLY_REPORT, applyReport, decodeApplyReport } from "./report-apply"
 import { isStillPending, refuseUnread, settleOnce, type Answer, type RequestPass } from "./lib/request-pass"
 import { createProfileWorkers, type ProfileWorkersOptions } from "./lib/profile-workers"
-import { projectIndexOf, stampArrival, type ProjectIndex } from "./lib/projects"
+import { projectIndexOf, stampProjects, ticketRefOf, type ProjectIndex } from "./lib/projects"
 import type { WorkerCard } from "./lib/worker-delegation"
 import { createWorkerRoster, defaultRosterRoot, type RosterEntry } from "./lib/worker-roster"
 import type { WorkflowProfile } from "./lib/workflow-profile"
@@ -364,6 +364,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
           await standing.tick()
           await standing.pruneIntents()
           await publish(standing, ctx)
+          await quietly(projectIndexNow().then((projects) => stampProjects(tend.sessions, ctx.sessions, projects, stationId, ticketRefOf)))
           const pass: RequestPass = { tend, ctx }
           const carried = (await quietly(answerCarried(pass, legacyQueue(stationId, legacyRequestsRoot(environment)), [RESOLVE_NAME, FILE_TICKET]))) ?? new Set<string>()
           await settleResolves(standing, pass, carried)
@@ -379,7 +380,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
     sessionCapabilities: { forSession: (session, ctx) => (isSpecConversation(session) ? conversationGrants(session.id, stationId) : delegation.capabilitiesFor(session, ctx)) },
     arrival: {
       run: async (tend, session) => {
-        await quietly(projectIndexNow().then((projects) => stampArrival(tend.sessions, session, projects, stationId)))
+        await quietly(projectIndexNow().then((projects) => stampProjects(tend.sessions, [session], projects, stationId, ticketRefOf)))
       },
     },
     sessionLifecycle: {

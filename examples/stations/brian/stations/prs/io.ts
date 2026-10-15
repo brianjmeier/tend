@@ -8,7 +8,7 @@ import type { StationProps, StationRequest, StationRequestOutcome, Tend } from "
 import type { TicketRequest, TicketRequestOutcome } from "./filings";
 
 import { appendLedger, ledgerPath } from "./lib/ledger";
-import { FILE_AND_SPEC, fileAndSpecOf, itemsPath, readItems } from "./lib/published-items";
+import { FILE_AND_SPEC, fileAndSpecOf, readBacklogItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
@@ -98,14 +98,17 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 	return {
 		settings,
 		now: world.now,
-		backlog: () => readItems(itemsPath(world.environment, "backlog")),
+		backlog: () => readBacklogItems(world.environment),
 		tickets: {
 			fileAndSpec: async (id, request) => { await current().tend.requests.open({ to: world.backlogStationId, kind: FILE_AND_SPEC, input: fileAndSpecOf(request), id }); },
 			standing: async () => current().ctx.asked.filter((request) => request.to === world.backlogStationId && request.kind === FILE_AND_SPEC).map(ticketRequestOf),
 			forget: async (id) => { await current().tend.requests.forget({ id }); },
 		},
 		backlogStation: world.backlogStationId,
-		sessionRefs: async () => new Map(current().ctx.sessions.map((session) => [session.id, session.refs ?? []])),
+		sessions: {
+			list: async () => current().ctx.sessions,
+			rename: (id, identity) => current().tend.sessions.rename(id, identity),
+		},
 		file: {
 			read: async (path) => {
 				try { return await readFile(path, "utf8"); } catch { return null; }

@@ -85,8 +85,8 @@ import { workersScreen } from "./view-model";
 import { topRowsOf } from "./view-model-rows";
 import type { ActionEffect } from "tend";
 import { titled } from "./lib/action-titles";
-import { projectIndexOf, projectRefOf, stampArrival, ticketKeyOf, ticketOfRefs, wearingProject, type ProjectIndex } from "./lib/projects";
-import { itemsPath, readItems } from "./lib/published-items";
+import { projectIndexOf, projectRefOf, stampProjects, ticketKeyOf, ticketOfRefs, ticketRefOf, wearingProject, type ProjectIndex } from "./lib/projects";
+import { readBacklogItems } from "./lib/published-items";
 import { workersFiled } from "./worker-filing";
 
 const WORKERS_EFFECTS: Readonly<Record<string, ActionEffect>> = {
@@ -171,7 +171,7 @@ const needOf = (needs: unknown): Need => {
 	if (!isNeed(needs)) throw new Error("Choose what the database needs: db, auth or full.");
 	return needs;
 };
-const branchOf = (workspace: WorkspaceChoice | undefined): string | undefined =>
+const branchOf = (workspace: WorkspaceChoice | RosterEntry["workspace"] | undefined): string | undefined =>
 	workspace !== undefined && "branch" in workspace ? workspace.branch : undefined;
 
 const babysitterOf = (caller: Caller, named: string | undefined): string => {
@@ -245,7 +245,7 @@ export const createWorkersStation = (
 	const backlogId = profile.state.stationId("backlog");
 	let standingIndex: ProjectIndex | null = null;
 	const readIndex = async (): Promise<ProjectIndex> => {
-		standingIndex = projectIndexOf(await readItems(itemsPath(environment, profile.state.namespace("backlog"))));
+		standingIndex = projectIndexOf(await readBacklogItems(environment));
 		return standingIndex;
 	};
 	const indexNow = async (): Promise<ProjectIndex> => standingIndex ?? readIndex();
@@ -253,9 +253,14 @@ export const createWorkersStation = (
 		if (input.role === "background" && input.origin.kind === "session") return input;
 		const index = await indexNow();
 		const refs = input.refs ?? [];
-		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace), input.goal);
+		const ticket = ticketOfRefs(refs) ?? ticketKeyOf(index.prefixes, branchOf(input.workspace));
 		const worn = wearingProject<WorkerLaunchRef>(refs, ticket === null ? null : projectRefOf(index, ticket, backlogId));
 		return worn.length === refs.length ? input : { ...input, refs: worn };
+	};
+	const stampWorkers = async (tend: Tend<WorkerRegion, WorkerCard>, sessions: StationProps["sessions"]) => {
+		const index = await readIndex();
+		const branches = new Map((await roster.entries()).flatMap((entry) => (entry.sessionId === undefined ? [] : [[entry.sessionId, branchOf(entry.workspace)] as const])));
+		await stampProjects(tend.sessions, sessions, index, backlogId, (session) => ticketRefOf(session) ?? ticketKeyOf(index.prefixes, branches.get(session.id)));
 	};
 	const enqueue = async (tend: Tend<WorkerRegion, WorkerCard>, ctx: StationProps, input: DelegateWorkerInput, selected?: Parameters<typeof workerController.enqueue>[3]) =>
 		workerController.enqueue(tend, ctx, await withTicketProject(input), selected);
@@ -571,6 +576,7 @@ export const createWorkersStation = (
 		loop: {
 			every: "30s",
 			run: async (tend, ctx) => {
+				await quietly(stampWorkers(tend, ctx.sessions));
 				await quietly(recoverGitHubRequests(tend.requests, prsId));
 				const handoffs = await babysitting.advance({
 					pass: { tend, ctx },
@@ -620,7 +626,7 @@ export const createWorkersStation = (
 		},
 		arrival: {
 			run: async (tend, session, ctx) => {
-				await quietly(indexNow().then((index) => stampArrival(tend.sessions, session, index, backlogId)));
+				await quietly(indexNow().then((index) => stampProjects(tend.sessions, [session], index, backlogId, ticketRefOf)));
 				const arrived = await quietly(peers().then((siblings) => registerArrival(roster, siblings, session.id)));
 				await workerController.adopt(session);
 				if (arrived != null) await quietly(tend.sessions.send({ id: session.id, body: arrivalBrief({ workers: id, prs: prsId }, arrived.goal), delivery: "queue", tags: ["moved-in"], requestId: `moved-in-${session.id}-${stamp()}` }));

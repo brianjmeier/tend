@@ -18,6 +18,8 @@ export const readItems = async (path: string): Promise<Items> => {
 	return loaded.ok ? loaded.value : NO_ITEMS;
 };
 
+export const readBacklogItems = (environment: Readonly<Record<string, string | undefined>>): Promise<Items> => readItems(itemsPath(environment, "backlog"));
+
 export const specsPath = (environment: Readonly<Record<string, string | undefined>>, publisher: string): string => join(stateRoot(environment, publisher), SPECS_FILE);
 
 export const publishSpecs = (path: string, specs: Specs): Promise<void> => saveDurableFile(path, boundedSpecs(specs));

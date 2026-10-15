@@ -20,7 +20,7 @@ import type { PrsDraw } from "../view"
 import { sessionOfProvided } from "../lib/lane-session"
 import type { Ref } from "../lib/lanes/memory"
 import type { Speaker } from "../lib/lanes/lane"
-import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput } from "tend"
+import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput, SessionRef } from "tend"
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
@@ -365,6 +365,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
   }
 
   const spawnedRefs = new Map<string, readonly Ref[]>()
+  const worn = new Map<string, readonly SessionRef[]>(Object.entries(world.refs ?? {}))
+  const renamed: string[] = []
   const rememberBrief = (session: string, brief: string) => {
     const assignmentId = /assignmentId: "([^"]+)"/.exec(brief)?.[1]
     if (assignmentId !== undefined) assignmentBySession.set(session, assignmentId)
@@ -403,7 +405,13 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
       forget: async (id) => { ticketRequests.delete(id) },
     },
     backlogStation: "backlog",
-    sessionRefs: async () => new Map(Object.entries(world.refs ?? {})),
+    sessions: {
+      list: async () => [...worn].map(([id, refs]) => ({ id, displayName: id, refs })),
+      rename: async (id, identity) => {
+        renamed.push(id)
+        worn.set(id, identity.refs)
+      },
+    },
     file: {
       read: async (path) => files.get(path) ?? null,
       write: async (path, text) => {
@@ -542,6 +550,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
           const session: Session = { id: `sess-${spawns}`, running: true, heldBy: null, checkout: checkout === undefined || checkout === "" ? `/clones/${branch}` : checkout, startedAt: nowMs, lastActiveAt: nowMs }
           roster.set(session.id, session)
           spawnedRefs.set(session.id, refs)
+          worn.set(session.id, refs)
           rememberBrief(session.id, goal)
           happened.push({ kind: "started", pr: Number(/#(\d+)/.exec(goal)?.[1] ?? 0), session: session.id, checkout: session.checkout, goal, ...(model === undefined ? {} : { model }), ...(thinkingLevel === undefined ? {} : { thinkingLevel }) })
           return { id: session.id }
@@ -709,6 +718,8 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
     backlogAnswers: (id: string, outcome: TicketRequestOutcome) => { ticketRequests.set(id, outcome) },
     ticketRequests: () => [...ticketRequests.keys()],
     spawnedRefs: (session: string) => spawnedRefs.get(session),
+    wornRefs: (session: string) => worn.get(session),
+    renamed: () => [...renamed],
     githubQueries,
     ledger,
     now: () => nowMs,

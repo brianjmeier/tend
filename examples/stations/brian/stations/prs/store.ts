@@ -1,7 +1,7 @@
 
 import { messageOf, quietly } from "./lib/errors"
 import { isRecord } from "./lib/decode"
-import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, type Project, type ProjectIndex, type ProjectRef } from "./lib/projects"
+import { builtTicketsOf, projectIndexOf, projectRefOf, projectsNamed, stampProjects, ticketRefOf, type Project, type ProjectIndex, type ProjectRef, type TicketKey } from "./lib/projects"
 import { factsOf, mergedFactsOf, NESTED_QUERY, PULLS_QUERY, reviewBotLoginOf, short, type BackwardPage, type ForwardPage, type GitHubFacts, type Head, type PullNode } from "./facts"
 import { escalationWords, guidedBrief, reviewBrief, reviewForAuthor } from "./briefs"
 import { draftedReviewOutcomeOf, ejectionEventOfRun, fixLane, flakeTicketOf, heldComment, lanes, giveUpComment, postedReviewOutcomeOf, reviewBodyOf, reviewEffectOf, routeOf, routeOfLane, settle, stackOrder, startReviewer, startWorker, type HandoffSent, type Io, type LaneWorld, type ReviewLanding, type ReviewRoute } from "./lanes"
@@ -16,7 +16,7 @@ import { reportIdentityOf, reportRefusalOf } from "./report"
 import { admitReport, bindExecution, type Execution } from "./lib/lanes/bridge"
 import { generationOf } from "./lib/rules-engine"
 import { isAuthor, isClaimedByUs } from "./rules"
-import { explainRow, NO_FILING, prTicketOf, rowOf, type PrFiling, type Row } from "./view"
+import { explainRow, NO_FILING, prWornTicketOf, rowOf, type PrFiling, type Row } from "./view"
 
 const PROVIDER_WALL_MS = 60 * 60_000
 
@@ -343,7 +343,7 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   }
 
   const projectOf = (pr: PullRequest): ProjectRef | null => {
-    const ticket = prTicketOf(filing, pr.gh)
+    const ticket = prWornTicketOf(filing, pr.gh)
     return ticket === null ? null : projectRefOf(filing.index, ticket, outer.backlogStation)
   }
   const stamped = (acting: Acting<number>): LaneWorld => ({ ...outer, projectOf, github: { ...outer.github, comment: acting(outer.github.comment), post: acting(outer.github.post), autoMerge: acting(outer.github.autoMerge), updateBranch: acting(outer.github.updateBranch), setDraft: outer.github.setDraft && acting(outer.github.setDraft), close: outer.github.close && acting(outer.github.close) }, git: { ...outer.git, squash: acting(outer.git.squash) } })
@@ -634,9 +634,10 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const projectIndex = (): ProjectIndex | null => (hasReadBacklog ? filing.index : null)
   const tick = async () => {
     await reconcileSelfReviews()
-    const [published, refs] = await Promise.all([io.backlog(), io.sessionRefs()])
-    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs }
+    const [published, sessions] = await Promise.all([io.backlog(), io.sessions.list()])
+    filing = { index: projectIndexOf(published), builtTicketOf: builtTicketsOf(published, io.settings.workspaceRepo), refs: new Map(sessions.map((session) => [session.id, session.refs ?? []])) }
     hasReadBacklog = true
+    await stampProjects(io.sessions, sessions, filing.index, io.backlogStation, (session) => ticketRefOf(session) ?? laneTicketOf(session.id))
     await settleDepartures()
     await syncFilings()
     try { await core.tick() }
@@ -651,6 +652,11 @@ export const makeStore = (outer: Io, initial: Partial<StoreState> = {}) => {
   const subjectOfSession = (sessionId: string): { pr: number; lane: LaneName } | null => {
     const owner = core.sessionOwnerOf(sessionId)
     return owner === null ? null : { pr: owner.key, lane: owner.lane }
+  }
+  const laneTicketOf = (sessionId: string): TicketKey | null => {
+    const owner = core.sessionOwnerOf(sessionId)
+    const pr = owner === null ? undefined : core.subjectOf(owner.key)
+    return pr === undefined ? null : prWornTicketOf(filing, pr.gh)
   }
   const reportAdmission = (sessionId: string, report: Report) => {
     const owner = core.reportOfSession(sessionId, report)
