@@ -4,6 +4,7 @@ import { defineConfig } from "vite"
 
 import { buildMetadataDefine } from "../../tooling/build/build-id"
 import { codeSplitting } from "../../tooling/build/vite-chunks"
+import { isolatedFrameFilesPlugin } from "../../tooling/build/isolated-frame-files"
 
 export default defineConfig({
   root: new URL("./", import.meta.url).pathname,
@@ -31,7 +32,7 @@ export default defineConfig({
       },
     },
   },
-  plugins: [tailwindcss(), react()],
+  plugins: [tailwindcss(), react(), isolatedFrameFilesPlugin()],
   resolve: {
     alias: {
       "tend/kit": new URL("../../packages/kit/src/index.ts", import.meta.url).pathname,

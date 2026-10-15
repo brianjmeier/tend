@@ -969,7 +969,9 @@ pub fn run() {
             rearm::spawn_rearm_watch(native_state.socket_path.clone());
             app.manage(native_state);
             let resolver = app.asset_resolver();
-            let frame_files = isolated_frame::IsolatedFrameFiles::read(|path| resolver.get(path.to_owned()).map(|asset| asset.bytes));
+            let frame_files = isolated_frame::IsolatedFrameFiles::listed(
+                resolver.get(isolated_frame::ISOLATED_FRAME_FILES_PATH.to_owned()).map(|asset| asset.bytes).as_deref(),
+            );
             app.manage(frame_files.clone());
             let main = app.config().app.windows.iter().find(|window| window.label == "main").cloned()
                 .ok_or_else(|| std::io::Error::other("tauri.conf.json declares no main window."))?;

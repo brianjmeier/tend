@@ -4,30 +4,18 @@ use std::collections::BTreeSet;
 use tauri::http::{header, HeaderValue, Request, Response};
 
 pub(crate) const ISOLATED_VIEW_PATH: &str = "/isolated-view.html";
-
-const ASSETS: &str = "/assets/";
+pub(crate) const ISOLATED_FRAME_FILES_PATH: &str = "/isolated-frame-files.json";
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct IsolatedFrameFiles(BTreeSet<String>);
 
 impl IsolatedFrameFiles {
-    pub(crate) fn read(read: impl Fn(&str) -> Option<Vec<u8>>) -> Self {
-        let mut files = BTreeSet::new();
-        let mut waiting = vec![ISOLATED_VIEW_PATH.to_owned()];
-        while let Some(path) = waiting.pop() {
-            if files.contains(&path) {
-                continue;
-            }
-            if ![".html", ".css", ".js"].iter().any(|kind| path.ends_with(kind)) {
-                files.insert(path);
-                continue;
-            }
-            let Some(bytes) = read(&path) else { continue };
-            let text = String::from_utf8_lossy(&bytes);
-            waiting.extend(references_of(&path, &text));
-            files.insert(path);
-        }
-        Self(files)
+    pub(crate) fn listed(list: Option<&[u8]>) -> Self {
+        let files: Vec<String> = list.and_then(|bytes| serde_json::from_slice(bytes).ok()).unwrap_or_else(|| {
+            eprintln!("[tend shell] the bundle names no isolated frame files ({ISOLATED_FRAME_FILES_PATH}); a peer's view cannot load");
+            Vec::new()
+        });
+        Self(files.into_iter().filter(|path| path.starts_with('/')).collect())
     }
 
     pub(crate) fn serves(&self, path: &str) -> bool {
@@ -56,74 +44,14 @@ fn self_named(policy: &str, origin: &str) -> String {
     policy.replace("'self'", &format!("'self' {origin}"))
 }
 
-fn quoted_after<'a>(text: &'a str, marker: &str) -> Vec<&'a str> {
-    text.match_indices(marker)
-        .filter_map(|(at, _)| {
-            let rest = &text[at + marker.len()..];
-            rest.find('"').map(|end| &rest[..end])
-        })
-        .collect()
-}
-
-fn references_of(path: &str, text: &str) -> Vec<String> {
-    if path.ends_with(".html") {
-        return ["src=\"", "href=\""]
-            .iter()
-            .flat_map(|marker| quoted_after(text, marker))
-            .filter(|reference| reference.starts_with(ASSETS))
-            .map(str::to_owned)
-            .collect();
-    }
-    if path.ends_with(".css") {
-        return text
-            .match_indices("url(")
-            .filter_map(|(at, _)| {
-                let rest = &text[at + 4..];
-                rest.find(')').map(|end| rest[..end].trim_matches(|c| c == '"' || c == '\''))
-            })
-            .filter(|reference| reference.starts_with('/') && !reference.starts_with("//"))
-            .map(str::to_owned)
-            .collect();
-    }
-    if path.ends_with(".js") {
-        return ["\"./", "'./", "`./"]
-            .iter()
-            .flat_map(|marker| {
-                let close = &marker[..1];
-                text.match_indices(marker).filter_map(move |(at, _)| {
-                    let rest = &text[at + marker.len()..];
-                    rest.find(close).map(|end| &rest[..end])
-                })
-            })
-            .filter(|name| (name.ends_with(".js") || name.ends_with(".css")) && !name.contains('/'))
-            .map(|name| format!("{ASSETS}{name}"))
-            .collect();
-    }
-    Vec::new()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::HashMap;
 
-    fn bundle() -> HashMap<&'static str, &'static str> {
-        HashMap::from([
-            (ISOLATED_VIEW_PATH, r#"<script type="module" crossorigin src="/assets/isolatedView-a.js"></script><link rel="modulepreload" crossorigin href="/assets/dist-b.js"><link rel="stylesheet" crossorigin href="/assets/design-c.css"><link rel="icon" href="/favicon.svg">"#),
-            ("/assets/isolatedView-a.js", r#"import{a}from"./dist-b.js";const lazy=()=>import("./lazy-d.js");"#),
-            ("/assets/dist-b.js", r#"export const a=1"#),
-            ("/assets/lazy-d.js", r#"export default 2"#),
-            ("/assets/design-c.css", r#"@font-face{src:url(/fonts/hand.woff2)}body{background:url("/assets/paper-e.png")}"#),
-            ("/fonts/hand.woff2", "font"),
-            ("/assets/paper-e.png", "png"),
-            ("/assets/app-main.js", r#"import{a}from"./dist-b.js""#),
-            ("/index.html", r#"<script src="/assets/app-main.js"></script>"#),
-        ])
-    }
+    const LIST: &str = r#"["/assets/design-c.css", "/assets/dist-b.js", "/assets/isolatedView-a.js", "/assets/lazy-d.js", "/assets/paper-e.png", "/fonts/hand.woff2", "/isolated-view.html"]"#;
 
     fn files() -> IsolatedFrameFiles {
-        let bundle = bundle();
-        IsolatedFrameFiles::read(|path| bundle.get(path).map(|text| text.as_bytes().to_vec()))
+        IsolatedFrameFiles::listed(Some(LIST.as_bytes()))
     }
 
     fn served(path: &str, policy: Option<&str>) -> Response<Cow<'static, [u8]>> {
@@ -142,6 +70,14 @@ mod tests {
         for path in [ISOLATED_VIEW_PATH, "/assets/isolatedView-a.js", "/assets/dist-b.js", "/assets/lazy-d.js", "/assets/design-c.css", "/fonts/hand.woff2", "/assets/paper-e.png"] {
             assert!(files().serves(path), "{path}");
             assert_eq!(served(path, None).headers()[header::ACCESS_CONTROL_ALLOW_ORIGIN], "*", "{path}");
+        }
+    }
+
+    #[test]
+    fn a_bundle_without_the_build_s_list_opens_nothing_to_the_frame() {
+        for list in [None, Some(&b"not json"[..])] {
+            let files = IsolatedFrameFiles::listed(list);
+            assert!(!files.serves(ISOLATED_VIEW_PATH));
         }
     }
 
