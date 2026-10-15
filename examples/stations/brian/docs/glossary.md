@@ -188,10 +188,10 @@ still different questions asked at different moments.
   `by` one of `person`, `agent` or `filing`: once the ticket's spec lands, a
   builder starts on it even with Starting off, and a failed builder is asked
   again. A `file-and-spec` request in the build flow (a flake filing) sets
-  it; Brian turns it on or off from the row (wrench / x), an agent through
-  the `buildOnceSpecced` action. The row carries a wrench beside the title,
-  and ⌘K lists the tickets under **Builds once specced**. It drops once the
-  ticket is done or gone.
+  it; Brian turns it on or off from the row (wrench / x), and an agent he
+  grants it to (as with Start) through the `buildOnceSpecced` action. The
+  row carries a wrench beside the title, and ⌘K lists the tickets under
+  **Builds once specced**. It drops once the ticket is done or gone.
 - **Turn end** (`TurnEnd`, core: `packages/protocol/src/wire-vocabulary.ts`;
   read by `lib/lanes/memory.ts`) — how a conversation's last turn ended, on
   its glance: `ended` (by itself), `interrupted` with `by: "person"` (the

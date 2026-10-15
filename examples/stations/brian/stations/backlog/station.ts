@@ -424,7 +424,7 @@ export const createBacklogStation = (profile: WorkflowProfile, settings: Setting
       },
       buildOnceSpecced: {
         description: "Whether the ticket builds once specced: on, a builder starts on it as soon as its spec lands, even with Starting off; off, it waits for Start like any other.",
-        input: buildOnceSpeccedInput, access: "all",
+        input: buildOnceSpeccedInput, access: "user", delegable: true,
         run: press<InferActionInput<typeof buildOnceSpeccedInput>>((standing, input, ctx) => standing.actions.buildOnceSpecced(input.id, input.on, ctx.caller.kind === "agent" ? "agent" : "person")),
       },
       retry: {

@@ -180,7 +180,8 @@ test("who may call what: Brian's presses are his; every verb an agent uses reach
   const f = await fixture()
   const actions = f.station.actions ?? {}
   const accessOf = (names: string[]) => names.map((name) => actions[name]?.access ?? "missing")
-  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "retry", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer"])).toEqual(Array(16).fill("user"))
+  expect(accessOf(["spec", "start", "open", "post", "keep", "discard", "stop", "notNow", "unmute", "setSwitch", "filters", "saveFilters", "resetFilters", "refresh", "answer", "buildOnceSpecced", "retry"])).toEqual(Array(17).fill("user"))
+  expect([actions.start?.delegable, actions.buildOnceSpecced?.delegable]).toEqual([true, true])
   expect(Object.fromEntries(["read", "search", "comment", "create", "collaborate", "split", "update", "report", "ask"].map((name) => [name, actions[name]?.access ?? "missing"]))).toEqual({ read: "all", search: "all", comment: "all", create: "all", collaborate: "all", split: "all", update: "all", report: "all", ask: "all" })
   expect(Object.entries(actions).filter(([, action]) => (action.access === "all" || action.delegable === true) && action.title === undefined).map(([name]) => name)).toEqual([])
   expect(f.station.id).toBe("backlog")
