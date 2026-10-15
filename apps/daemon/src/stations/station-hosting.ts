@@ -530,6 +530,10 @@ export type StationHost = {
     stationId: string,
     session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean },
   ): Promise<void>
+  runPrompted(
+    stationId: string,
+    event: { session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }; words: string },
+  ): Promise<void>
   declaresSessionLifecycle(stationId: string): boolean
   runSessionRemoval(
     stationId: string,
@@ -1054,6 +1058,16 @@ export const startStationHosting = (options: {
         ),
       )
     }
+  }
+
+  const runPrompted = async (
+    stationId: string,
+    event: { session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }; words: string },
+  ): Promise<void> => {
+    const activation = stopped ? undefined : activationOf(stationId)
+    const prompted = activation?.config.prompted
+    if (activation === undefined || prompted === undefined) return
+    await prompted.run(activation.handle, event, propsOf(activation))
   }
 
   const sessionCapabilityGeneration = (stationId: string): string | undefined => {
@@ -4198,6 +4212,7 @@ export const startStationHosting = (options: {
     catalogGeneration,
     catalogReadScope,
     runArrival,
+    runPrompted,
     declaresSessionLifecycle,
     runSessionRemoval,
     runSessionRestore,

@@ -60,6 +60,9 @@ export type StationConfig<Region = unknown, Card = unknown> = {
   /** Runs after a session is moved in (a spawn is not an arrival); its
    *  failure lands on the frame, never on the mover. */
   arrival?: ArrivalSection<Region, Card>
+  /** Runs after the person's prompt to a session this station holds is
+   *  accepted; its failure is logged, never refuses the prompt. */
+  prompted?: PromptedSection<Region, Card>
   sessionLifecycle?: SessionLifecycleSection<Region, Card>
   /** Handoff strategies this station supplies while it runs: the daemon's
    *  agent policy names one by `id` (Settings › Agents) to move a
@@ -142,6 +145,11 @@ export type StationMailSection = {
 export type ArrivalSection<Region, Card> = {
   /** Hears the moved session after the move commits. */
   run(tend: Tend<Region, Card>, session: SessionSummary, ctx: StationProps): Promise<void> | void
+}
+
+export type PromptedSection<Region, Card> = {
+  /** Hears the session and the words the person's prompt carried. */
+  run(tend: Tend<Region, Card>, event: { session: SessionSummary; words: string }, ctx: StationProps): Promise<void> | void
 }
 
 export type SessionCapabilityScope = { resources: string[]; operations: string[] }

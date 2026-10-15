@@ -50,6 +50,7 @@ const hostingPort = (overrides: Partial<HostingPort> = {}): HostingPort => ({
   agentPrograms: () => [],
   catalogGeneration: () => fixtureGeneration,
   runArrival: async () => {},
+  runPrompted: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},

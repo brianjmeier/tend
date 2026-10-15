@@ -6279,6 +6279,20 @@ export default defineStation({
     expect(stationsOf(writer)[0].conditions).toEqual([])
   })
 
+  test("the station holding a session hears the person's prompt to it with its words; another station does not", async () => {
+    const { stationsRoot, writer, host, sessions } = await openWorld()
+    const hearing = (id: string) => stationSource(id, id, "quiet").replace("  loop: {", `
+      prompted: { async run(tend, { session, words }) { await tend.draw({ heard: [session.displayName, words] }) } },
+      loop: {`)
+    await writeStationDirectory(stationsRoot, "holder", hearing("holder"))
+    await writeStationDirectory(stationsRoot, "bystander", hearing("bystander"))
+    await host.tick()
+    const spawn = await sessions.verbsFor("holder").spawn({ displayName: "Draft", launch: { executable: "sh" } })
+    sessions.personPrompted(spawn.id, "Fix the flaky test")
+    await eventually(() => expect(stationsOf(writer).find((station) => station.id === "holder")?.draw).toEqual({ heard: ["Draft", "Fix the flaky test"] }))
+    expect(stationsOf(writer).find((station) => station.id === "bystander")?.draw).toBeNull()
+  })
+
   test("a view-only reload retains the current activation's arrival failure", async () => {
     const { stationsRoot, writer, host } = await openWorld()
     const directory = await writeStationDirectory(stationsRoot, "greeting", stationSource("greeting", "Greeting", "same loop").replace("  loop: {", `

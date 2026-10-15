@@ -1022,7 +1022,7 @@ const retryMailWorld = async (overrides: Partial<HostingPort> = {}) => {
     declaredFacts: () => ({ machine: "local", terminal: "fake" }),
     sessionCapabilityGeneration: () => "same-activation",
     runSessionCapabilities: async () => [], runSessionMailPolicy: async () => "base",
-    agentProgram: () => undefined, agentPrograms: () => [], runArrival: async () => {},
+    agentProgram: () => undefined, agentPrograms: () => [], runArrival: async () => {}, runPrompted: async () => {},
     declaresSessionLifecycle: () => false, runSessionRemoval: async () => {}, runSessionRestore: async () => {},
     mailRelations: () => [], ...overrides,
   })
@@ -1810,6 +1810,7 @@ describe("the hosting procedures", () => {
       agentProgram: () => pi as never,
       agentPrograms: () => [pi, program("codex")] as never,
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
@@ -1847,7 +1848,7 @@ describe("the hosting procedures", () => {
       modelCatalog: async () => { reads++; return { rows: [{ value: "sonnet", name: "Sonnet", apiKey: "private" }], updatedAt: "2026-09-25T18:00:00.000Z", stale: false } },
     }
     sessions.wireHosting({ declaredFacts: () => ({ machine: "local", terminal: "fake" }), agentProgram: () => program as never,
-      agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, declaresSessionLifecycle: () => false,
+      agentPrograms: () => [program] as never, catalogGeneration: () => program, runArrival: async () => {}, runPrompted: async () => {}, declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {}, runSessionRestore: async () => {}, mailRelations: () => [] })
     const input = { stationId: "workers", program: "claude-code" }
     expect(await procedures["stations.models"]!(input)).toMatchObject({ status: "ok", models: { models: [{ value: "sonnet" }] } })

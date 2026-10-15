@@ -1234,6 +1234,7 @@ const hostingPort = (
     return program === undefined ? [] : [program]
   },
   runArrival: async () => {},
+  runPrompted: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},
@@ -2499,6 +2500,7 @@ describe("the agent's direct self reach", () => {
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
+        runPrompted: async () => {},
       }),
     )
     return world
@@ -3247,6 +3249,7 @@ describe("the arc-B review pins", () => {
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
+        runPrompted: async () => {},
       }),
     )
     const { id } = await host.verbsFor("workers").spawn({
@@ -3272,6 +3275,7 @@ describe("the arc-B review pins", () => {
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
+        runPrompted: async () => {},
       }),
     )
     const { id } = await host.verbsFor("workers").spawn({
@@ -3301,6 +3305,7 @@ describe("the arc-B review pins", () => {
               ? { machine: "local", terminal: plannerTerminal }
               : undefined,
         runArrival: async () => {},
+        runPrompted: async () => {},
       }),
     )
     const { id } = await host.verbsFor("workers").spawn({
@@ -3571,6 +3576,7 @@ describe("the arc-C review pins — CAS width", () => {
             ? { machine: "local", terminal: "fake" }
             : undefined,
         runArrival: async () => {},
+        runPrompted: async () => {},
       }),
     )
     const { id } = await host.verbsFor("workers").spawn({

@@ -119,6 +119,7 @@ const hostingWith = (mailRelations: HostingPort["mailRelations"]): HostingPort =
   agentProgram: () => undefined,
   agentPrograms: () => [],
   runArrival: async () => {},
+  runPrompted: async () => {},
   declaresSessionLifecycle: () => false,
   runSessionRemoval: async () => {},
   runSessionRestore: async () => {},

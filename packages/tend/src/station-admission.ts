@@ -8,6 +8,7 @@ import type {
   ActionPolicy,
   ActionSection,
   ArrivalSection,
+  PromptedSection,
   LoopSection,
   SessionLifecycleSection,
   SessionCapabilitiesSection,
@@ -46,6 +47,7 @@ const CONFIG_KEYS = Object.keys({
   grantReview: true,
   checker: true,
   arrival: true,
+  prompted: true,
   sessionLifecycle: true,
   handoffs: true,
   mail: true,
@@ -69,6 +71,7 @@ const ACTION_MAIL_KEYS = Object.keys({ tags: true } satisfies Record<keyof Actio
 const ACTION_POLICY_KEYS = Object.keys({ callerRef: true, words: true } satisfies Record<keyof ActionPolicy, true>)
 const STATION_MAIL_KEYS = Object.keys({ relations: true } satisfies Record<keyof StationMailSection, true>)
 const ARRIVAL_KEYS = Object.keys({ run: true } satisfies Record<keyof ArrivalSection<unknown, unknown>, true>)
+const PROMPTED_KEYS = Object.keys({ run: true } satisfies Record<keyof PromptedSection<unknown, unknown>, true>)
 const SESSION_LIFECYCLE_KEYS = Object.keys({
   remove: true,
   restore: true,
@@ -246,6 +249,13 @@ const expectArrivalSection = (arrival: unknown): void => {
   refuseUnknownKeys(arrival, ARRIVAL_KEYS, "arrival")
 }
 
+const expectPromptedSection = (prompted: unknown): void => {
+  if (!isNonNullObject(prompted) || typeof prompted.run !== "function") {
+    speakably("prompted must be an object with a run(tend, event, ctx) closure.")
+  }
+  refuseUnknownKeys(prompted, PROMPTED_KEYS, "prompted")
+}
+
 const expectSessionCapabilitiesSection = (section: unknown): void => {
   if (!isNonNullObject(section) || typeof section.forSession !== "function") {
     speakably("sessionCapabilities must be an object with a forSession(session, ctx) closure.")
@@ -345,6 +355,7 @@ export const admitStation = (config: unknown): void => {
   if (config.grantReview !== undefined) expectGrantReviewSection(config.grantReview)
   if (config.checker !== undefined) expectCheckerSection(config.checker)
   if (config.arrival !== undefined) expectArrivalSection(config.arrival)
+  if (config.prompted !== undefined) expectPromptedSection(config.prompted)
   if (config.sessionLifecycle !== undefined) {
     expectSessionLifecycleSection(config.sessionLifecycle)
   }

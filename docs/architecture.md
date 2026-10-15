@@ -18,7 +18,7 @@ Lifecycle registration through `manage` stays local to an activation.
 
 | Layer | Where | Language | Owns |
 |---|---|---|---|
-| Trusted station code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, draws |
+| Trusted station code | inside its owning daemon | author's TypeScript | workflow loops, actions, arrivals, heard prompts, draws |
 | Daemon (`apps/daemon/`) | one long-lived process per machine | TypeScript (Bun), Effect only internally | state, wire, hosting, sessions, remote machines, phone gateway and home end of the seal |
 | Native shell (`native/tend-shell/`) | desktop or mobile app process | Rust | platform lifecycle and capabilities; shared sealed connection, line keeper, and local proxy |
 | Platform entry points (`apps/desktop/`, `apps/mobile/`) | the respective webview | TypeScript | client and capability adapters, platform bootstrap and packaging |

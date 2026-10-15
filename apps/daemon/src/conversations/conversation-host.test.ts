@@ -397,6 +397,7 @@ const world = async (fileOptions: {
   files: MachineFileStore
   faults: WriterFaults
   turns: string[]
+  prompted: { sessionId: string; words: string }[]
 }> => {
   const directory = fixtureDirectory("tend-conversation-")
   const runtime = createDaemonRuntime()
@@ -424,9 +425,11 @@ const world = async (fileOptions: {
   const owner = runtime.scope("services")
   const faults: WriterFaults = {}
   const turns: string[] = []
+  const prompted: { sessionId: string; words: string }[] = []
   const host = createConversationHost({ memory: fileOptions.memory ?? plentyOfMemory, randomId: fileOptions.randomId ?? TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: owner,
     turnBegan: (id) => { turns.push(id) },
+    personPrompted: (sessionId, words) => { prompted.push({ sessionId, words }) },
     gated: fileOptions.gate?.gated ?? (() => false),
     judgeCall: fileOptions.gate?.judgeCall ?? (async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false })),
     spawnProcess: fileOptions.spawnProcess,
@@ -447,7 +450,7 @@ const world = async (fileOptions: {
     writer: faultable(writer, faults),
   })
   worlds.push({ host, writer, runtime, ...(fileOptions.cleanupClock === undefined ? {} : { cleanupClock: fileOptions.cleanupClock }) })
-  return { host, writer, runtime, owner, directory, files, faults, turns }
+  return { host, writer, runtime, owner, directory, files, faults, turns, prompted }
 }
 
 const HOST_BOOT = 1_000_000
@@ -465,7 +468,7 @@ const rebootedWorld = async (
   })
   const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT,
     scope: runtime.scope("services"),
-    turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
+    turnBegan: () => {}, personPrompted: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }),
     writer,
     timers: realTimers,
     clock: realClock,
@@ -1032,7 +1035,7 @@ describe("the conversation host", () => {
         async () => { throw new Error("directory sync failed") }),
     })
     const uncertainWriter: StateWriter = { ...writer, current: durable.current, write: durable.update, writeIfChanged: durable.update, close: durable.close }
-    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
+    const host = createConversationHost({ memory: plentyOfMemory, randomId: TEST_IDS, environment: () => TEST_ENVIRONMENT, scope: runtime.scope("services"), turnBegan: () => {}, personPrompted: () => {}, gated: () => false, judgeCall: async () => ({ verdict: "allowed", reason: "ungated", text: "", stopsTurn: false }), writer: uncertainWriter, timers: realTimers, clock: realClock, boot: HOST_BOOT, files, socketPath: join(directory, "uncertain.sock"), conversationsDirectory: join(directory, "conversations") })
     let source = ""
     await expect(host.spawnInto("workers", { by: "person",
       displayName: "Uncertain source",
@@ -1316,6 +1319,7 @@ describe("the conversation host", () => {
       agentProgram: () => program,
       agentPrograms: () => [program],
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
@@ -2086,6 +2090,23 @@ describe("the conversation host", () => {
     const { id: refusedId } = await denied.host.spawnInto("workers", { by: "person", displayName: "Refused", program: fakeProgram })
     await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "do not stamp", recall: null }, PERSON)).rejects.toThrow(/refused the command/)
     expect(recordOf(denied.writer, refusedId)?.lastPromptAt).toBeUndefined()
+  })
+
+  test("the person's accepted prompt is heard with its words; a station's prompt, mail and a refused prompt are not", async () => {
+    const { host, writer, prompted } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Heard", program: fakeProgram })
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Push it.", recall: null }, spokenByStation("workers")), "You said: Push it.")
+    await settledTurn(host, writer, id, () => host.deliverMail(id, `${MAIL_DELIVERY_HEADER} Coordination messages.\n\nfrom the user · message 1\nreview the PR`, "queue"), "review the PR")
+    expect(prompted).toEqual([])
+    await settledTurn(host, writer, id, () => host.prompt(id, { delivery: "queue", message: "Fix the flaky test", recall: "Fix the flaky test" }, PERSON), "You said: Fix the flaky test")
+    expect(prompted).toEqual([{ sessionId: id, words: "Fix the flaky test" }])
+    await host.rest(id)
+
+    const refusing = handDrivenPiChild(command => command === "prompt")
+    const denied = await world({ spawnProcess: () => refusing.process as never })
+    const { id: refusedId } = await denied.host.spawnInto("workers", { by: "person", displayName: "Refused", program: fakeProgram })
+    await expect(denied.host.prompt(refusedId, { delivery: "queue", message: "unheard", recall: null }, PERSON)).rejects.toThrow(/refused the command/)
+    expect(denied.prompted).toEqual([])
   })
 
   test("mail spoken into a conversation is not the person's prompt: no prompt stamp, no recall history", async () => {
@@ -3735,6 +3756,7 @@ describe("conversation scope ownership", () => {
       agentProgram: () => agent,
       agentPrograms: () => [agent],
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
@@ -3780,6 +3802,7 @@ describe("conversation scope ownership", () => {
       agentProgram: () => agent,
       agentPrograms: () => [agent],
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
@@ -8700,6 +8723,7 @@ describe("a conversation moves as it is (Brian 2026-09-23)", () => {
       agentProgram: stationId => programs[declared[stationId]!],
       agentPrograms: stationId => (offered[stationId] ?? []).map(id => programs[id]),
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},
@@ -10027,6 +10051,7 @@ describe("mail held behind a turn is never lost", () => {
       agentProgram: () => program,
       agentPrograms: () => [program],
       runArrival: async () => {},
+      runPrompted: async () => {},
       declaresSessionLifecycle: () => false,
       runSessionRemoval: async () => {},
       runSessionRestore: async () => {},

@@ -399,6 +399,10 @@ export type HostingPort = {
     stationId: string,
     session: { id: string; displayName: string; alive: boolean },
   ): Promise<void>
+  runPrompted(
+    stationId: string,
+    event: { session: { id: string; displayName: string; subtitle?: string; refs?: SessionRef[]; alive: boolean }; words: string },
+  ): Promise<void>
   declaresSessionLifecycle(stationId: string): boolean
   runSessionRemoval(
     stationId: string,
@@ -533,6 +537,8 @@ export type SessionHost = {
   admitGrantedCall<T>(use: GrantUse & { input: unknown; for: "user" | "session"; policy: ActionPolicy | null; via?: CallVia }, run: (checked: CheckedCall | null) => Promise<T>): Promise<T>
   checkGrantedCall(use: GrantUse & { for: "user" | "session" }): Promise<string | null>
   readonly gate: CallGate
+  /** The person's prompt to a session was accepted: its holding station hears it. */
+  personPrompted(sessionId: string, words: string): void
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
@@ -3599,6 +3605,21 @@ const decodeAnswer = (value: unknown): ConversationAnswer => {
     admitGrantedCall,
     checkGrantedCall,
     gate,
+    personPrompted: (sessionId, words) => {
+      const owner = writer.current().stations.find((station) => station.sessions.some((session) => session.id === sessionId))
+      const session = owner?.sessions.find((candidate) => candidate.id === sessionId)
+      if (owner === undefined || session === undefined || hostingPort === undefined) return
+      void hostingPort.runPrompted(owner.id, {
+        session: {
+          id: session.id,
+          displayName: session.displayName,
+          ...(session.subtitle === undefined ? {} : { subtitle: session.subtitle }),
+          ...(session.refs === undefined ? {} : { refs: cloneRefs(session.refs) }),
+          alive: session.alive,
+        },
+        words,
+      }).catch((error: unknown) => report(`[tend] "${owner.id}" could not hear the prompt to "${sessionId}":`, messageOf(error)))
+    },
     judgeProgramCall,
     judgeMappedCall: (sessionId, door, call) => judgeMappedCall(sessionId, door, call, call.subject, null),
     recordPersonCall,

@@ -1126,6 +1126,8 @@ export const createConversationHost = (options: {
   policy?: ConversationPolicy
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
   turnBegan: (sessionId: string) => void
+  /** The person's prompt was accepted, with the words it carried. */
+  personPrompted: (sessionId: string, words: string) => void
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it. */
@@ -3291,10 +3293,13 @@ export const createConversationHost = (options: {
     }
     if (outcome.kind === "accepted") {
       if (hasStartedTurn(outcome) || ("disposition" in outcome && outcome.disposition === "queued")) consumeStoppedTurnIfCurrent(entry, stopped)
-      if (voice.kind === "person") void writer.writeIfChanged(document => {
-        const { document: next, changed } = mapRecord(document, entry.sessionId, session => ({ ...session, lastPromptAt: new Date(now()).toISOString() }))
-        return changed ? next : undefined
-      }).catch(error => diagnose(`[tend] the prompt stamp could not be recorded for "${entry.sessionId}":`, error))
+      if (voice.kind === "person") {
+        options.personPrompted(entry.sessionId, request.message)
+        void writer.writeIfChanged(document => {
+          const { document: next, changed } = mapRecord(document, entry.sessionId, session => ({ ...session, lastPromptAt: new Date(now()).toISOString() }))
+          return changed ? next : undefined
+        }).catch(error => diagnose(`[tend] the prompt stamp could not be recorded for "${entry.sessionId}":`, error))
+      }
       const hasOldInterruption = writer.current().stations.some(station =>
         station.sessions.some(session =>
           session.id === entry.sessionId &&

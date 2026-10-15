@@ -879,6 +879,12 @@ describe("defineStation", () => {
     expect(typeof station.arrival?.run).toBe("function")
   })
 
+  test("a prompted section is an object with a run and nothing else", () => {
+    expect(() => defineStation({ ...minimalConfig(), prompted: (async () => {}) as never })).toThrow("prompted must be an object with a run(tend, event, ctx) closure.")
+    expect(() => defineStation({ ...minimalConfig(), prompted: { run: async () => {}, first: true } as never })).toThrow('prompted does not know the key "first".')
+    expect(typeof defineStation({ ...minimalConfig(), prompted: { run: async () => {} } }).prompted?.run).toBe("function")
+  })
+
   test("a station supplies handoff strategies by id, each once, never under Tend's own id", () => {
     const writeAFile = { id: "write-a-file", handOff: async () => "moved" as const }
     expect(defineStation({ ...minimalConfig(), handoffs: [writeAFile] }).handoffs).toEqual([writeAFile])
