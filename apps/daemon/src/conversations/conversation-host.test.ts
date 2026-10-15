@@ -10208,3 +10208,110 @@ describe("sessions.prompt answers what became of the words", () => {
     expect(await sessions.userVerbs().prompt({ id, message: "say it once", delivery: "queue", recall: null, requestId: "retry-one" })).toEqual({ turn: "repeated" })
   })
 })
+
+describe("a restart continues every turn it cut off, whoever started it", () => {
+  const CONTINUED = "You said: Continue the interrupted work."
+
+  const restart = async (directory: string) => {
+    for (const entry of worlds.splice(0)) {
+      await entry.host.stop()
+      await entry.writer.close()
+      await entry.runtime.dispose()
+    }
+    const rebooted = await rebootedWorld(directory)
+    await rebooted.host.bootReconcile()
+    const swept = await reviveRestedByDaemon({
+      document: rebooted.writer.current(), machineId: "local",
+      revive: revived => rebooted.host.revive(revived, { by: "automatic", then: "continue", program: fakeProgram }),
+      stopped: () => false, concurrency: 1, gapMs: 0, clock: testClock({ startsAt: 0 }),
+    })
+    return { ...rebooted, swept }
+  }
+
+  const cutOff: ReadonlyArray<{ started: string; start: (host: ConversationHost) => Promise<string> }> = [
+    {
+      started: "the person",
+      start: async host => (await host.spawnInto("workers", { by: "person", displayName: "Person", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })).id,
+    },
+    {
+      started: "mail from another agent that woke it",
+      start: async host => {
+        const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Mailed", program: fakeProgram })
+        await host.rest(id)
+        await host.revive(id, { by: "automatic", then: "continue", program: fakeProgram })
+        await (await host.deliverMail(id, "from session called-lead: sleep", "queue")).spoken
+        return id
+      },
+    },
+    {
+      started: "a Lead relaying the person's words",
+      start: async host => {
+        const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Relayed", program: fakeProgram })
+        await host.prompt(id, { delivery: "queue", recall: "sleep (via PRs lead)", message: "sleep (via PRs lead)" }, PERSON)
+        return id
+      },
+    },
+    {
+      started: "a station",
+      start: async host => (await host.spawnInto("workers", { by: "automatic", displayName: "Station", program: fakeProgram, prompt: { message: "sleep", voice: spokenByStation("workers") } })).id,
+    },
+  ]
+
+  for (const { started, start } of cutOff) {
+    test(`a turn ${started} started that the restart cut off continues`, async () => {
+      const { host, writer, directory } = await world()
+      const id = await start(host)
+      await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
+      const rebooted = await restart(directory)
+      expect(rebooted.swept).toEqual({ attempted: [id], failed: [] })
+      await until(() => said(rebooted.host, id).includes(CONTINUED) ? true : undefined, "the cut-off turn continued")
+      await until(() => runOf(rebooted.writer, id).interruptedTurn === undefined ? true : undefined, "the mark cleared")
+    })
+  }
+
+  test("a turn the person stopped does not continue after a restart", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopped", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
+    await host.abort(id)
+    await until(() => host.transcript(id)?.status === "idle" ? true : undefined, "the stopped turn")
+    const rebooted = await restart(directory)
+    expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
+    expect(runOf(rebooted.writer, id).interruptedTurn).toBeUndefined()
+  })
+
+  test("a turn the person stopped whose program had not yet settled when the daemon stopped is not marked cut off", async () => {
+    const child = controlledPiChild("abort")
+    const { host, writer } = await world({ spawnProcess: () => child.process as never })
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Stopping", program: fakeProgram })
+    child.speak({ type: "agent_start" })
+    await until(() => host.transcript(id)?.status === "running" ? true : undefined, "the turn running")
+    const stopped = host.abort(id)
+    await until(() => child.written.some(frame => frame.type === "abort") ? true : undefined, "the stop sent")
+    child.release()
+    await stopped
+    expect(host.transcript(id)?.status).toBe("running")
+    await host.stop()
+    expect(runOf(writer, id).restedByDaemon).toBe(true)
+    expect(runOf(writer, id).interruptedTurn).toBeUndefined()
+  })
+
+  test("a turn the person put to rest mid-turn does not continue after a restart", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { by: "person", displayName: "Rested", program: fakeProgram, prompt: { message: "sleep", voice: PERSON } })
+    await until(() => runOf(writer, id).summary.status === "running" ? true : undefined, "the turn running")
+    await host.rest(id)
+    const rebooted = await restart(directory)
+    expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
+    expect(recordOf(rebooted.writer, id)?.alive).toBe(false)
+  })
+
+  test("a turn that finished before the restart does not continue", async () => {
+    const { host, writer, directory } = await world()
+    const { id } = await host.spawnInto("workers", { by: "automatic", displayName: "Finished", program: fakeProgram, prompt: { message: "hello", voice: spokenByStation("workers") } })
+    await until(() => said(host, id).includes("You said: hello") && runOf(writer, id).summary.status === "idle" ? true : undefined, "the finished turn")
+    const rebooted = await restart(directory)
+    expect(rebooted.swept).toEqual({ attempted: [], failed: [] })
+    expect(runOf(rebooted.writer, id).interruptedTurn).toBeUndefined()
+  })
+})

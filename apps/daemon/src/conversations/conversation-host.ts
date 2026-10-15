@@ -1225,7 +1225,7 @@ export const createConversationHost = (options: {
     updateLease = undefined
     for (const [id, entry] of running) {
       const status = summarizeConversation(entry.state).status
-      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: status === "running" || status === "waiting" })
+      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: (status === "running" || status === "waiting") && entry.stop !== "turn" })
     }
     running.clear()
   })
