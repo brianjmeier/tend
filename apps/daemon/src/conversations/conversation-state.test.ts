@@ -130,8 +130,8 @@ describe("the run pill", () => {
 
   test("a turn stop asked of a failed turn leaves its glance alone", () => {
     const failed = fold([{ kind: "item", item: { role: "note", parts: [{ kind: "note", text: "boom", note: "error" }] } }, { kind: "status", status: "idle" }])
-    expect(withStop(summarizeConversation(failed), "turn").status).toBe("failed")
-    expect(withStop(summarizeConversation(failed), "child").status).toBe("stopping")
+    expect(withStop(summarizeConversation(failed), { kind: "turn", by: "tend" }).status).toBe("failed")
+    expect(withStop(summarizeConversation(failed), { kind: "child", by: "tend" }).status).toBe("stopping")
   })
 
   test("settled, deltas, pages, cursors and stray outcomes are paint: the revision moves, the snapshot stays", () => {

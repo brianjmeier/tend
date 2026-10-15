@@ -110,6 +110,7 @@ import {
   stationTitlesOf,
   type SaidReading,
   withStop,
+  NO_STOP,
   type ConversationKeptFacts,
   type HeardEvent,
   type KeptTurns,
@@ -1030,7 +1031,6 @@ type Running = {
   claimed: Map<string, number>
   transcriptReadGeneration: number
   stop: ConversationStop
-  stoppedBy: TurnStopper
   turnSequence: number
   activity: number
   isTurnOver: boolean
@@ -1051,7 +1051,7 @@ type Running = {
   diagnosticReportedAt?: number
 }
 
-const turnEndOf = (entry: Pick<Running, "stop" | "stoppedBy">, ended: TurnEnd): TurnEnd => entry.stop === "none" ? ended : { kind: "interrupted", by: entry.stoppedBy }
+const turnEndOf = (entry: Pick<Running, "stop">, ended: TurnEnd): TurnEnd => entry.stop.kind === "none" ? ended : { kind: "interrupted", by: entry.stop.by }
 
 type HeldForAgent = { readonly limit: UsageLimit; readonly failedPrompt: HandoffPrompt | undefined; readonly until: string | null }
 
@@ -1237,7 +1237,7 @@ export const createConversationHost = (options: {
   const scope = options.scope.child(() => {
     updateLease = undefined
     for (const [id, entry] of running) {
-      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: isTurnActive(entry.state) && entry.stop !== "turn" })
+      takenAtShutdown.set(id, { epoch: entry.epoch, activeTurn: isTurnActive(entry.state) && entry.stop.kind !== "turn" })
     }
     running.clear()
   })
@@ -1874,7 +1874,7 @@ export const createConversationHost = (options: {
 
   const passTurnEdge = (entry: Running, status: ConversationState["status"]): void => {
     if (status === "running" && entry.state.status !== "running") {
-      entry.stop = "none"
+      entry.stop = NO_STOP
       entry.state = { ...entry.state, turnEnd: null }
     }
     if (status !== "running" && entry.state.status === "running") entry.state = { ...entry.state, turnEnd: turnEndOf(entry, { kind: "ended" }) }
@@ -1925,7 +1925,7 @@ export const createConversationHost = (options: {
       if (event.kind === "status" && event.status === "running" && entry.state.status !== "running") options.turnBegan(entry.sessionId)
       if (event.kind === "item" || (event.kind === "status" && event.status === "running")) invalidateTranscriptReads(entry)
       if (event.kind === "status") passTurnEdge(entry, event.status)
-      if (event.kind === "status" && event.status !== "running") entry.stop = "none"
+      if (event.kind === "status" && event.status !== "running") entry.stop = NO_STOP
       if (event.kind === "settled") settled = true
       if (event.kind === "settled" || event.kind === "status") entry.isTurnOver = event.kind === "settled" || event.status !== "running"
       if (event.kind === "settled" || event.kind === "status") statusesHeard.set(entry, (statusesHeard.get(entry) ?? 0) + 1)
@@ -2047,8 +2047,7 @@ export const createConversationHost = (options: {
       turns,
       claimed: new Map(),
       transcriptReadGeneration: 0,
-      stop: "none",
-      stoppedBy: "tend",
+      stop: NO_STOP,
       turnSequence: 0,
       activity: 0,
       isTurnOver: true,
@@ -2374,8 +2373,7 @@ export const createConversationHost = (options: {
     const isTurnCut = entry.state.status === "running"
     running.delete(id)
     dropHeld(id, "it was put to rest")
-    entry.stop = "child"
-    entry.stoppedBy = cause === "person" ? "person" : "tend"
+    entry.stop = { kind: "child", by: cause === "person" ? "person" : "tend" }
     await writeSummary(entry)
     await takeChild(entry)
     entry.state = isTurnCut ? { ...withRest(entry.state), turnEnd: turnEndOf(entry, { kind: "ended" }) } : withRest(entry.state)
@@ -2669,7 +2667,7 @@ export const createConversationHost = (options: {
           return next
         })
         running.delete(id)
-        entry.stop = "child"
+        entry.stop = { kind: "child", by: "tend" }
         const stopFailures: unknown[] = []
         try {
           await writeSummary(entry)
@@ -4567,11 +4565,7 @@ export const createConversationHost = (options: {
       : undefined
     if (stopped !== undefined) entry.continuationStop = stopped
     const previousStop = entry.stop
-    const previousStoppedBy = entry.stoppedBy
-    if (isTurnActive(entry.state)) {
-      entry.stop = "turn"
-      entry.stoppedBy = by
-    }
+    if (isTurnActive(entry.state)) entry.stop = { kind: "turn", by }
     await writeSummary(entry)
     try {
       await request(entry, { kind: "abort" })
@@ -4579,7 +4573,6 @@ export const createConversationHost = (options: {
       publishContinuation(entry)
     } catch (error) {
       entry.stop = previousStop
-      entry.stoppedBy = previousStoppedBy
       if (entry.continuationStop === stopped && stopped?.accepted === false) entry.continuationStop = undefined
       publishContinuation(entry)
       await writeSummary(entry)

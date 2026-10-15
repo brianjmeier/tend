@@ -1,5 +1,5 @@
 
-import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus, type TurnEnd } from "../../../../packages/protocol/src/wire-vocabulary"
+import { CONVERSATION_SENT_MAX, GLANCE_LINE_MAX, type ConversationAsk, type ConversationQuestion, type ConversationStatus, type TurnEnd, type TurnStopper } from "../../../../packages/protocol/src/wire-vocabulary"
 import {
   CONVERSATION_WIDGET_KEY_MAX_BYTES,
   CONVERSATION_WIDGET_LINE_MAX_BYTES,
@@ -468,11 +468,16 @@ export const baseStatusOf = (status: ConversationStatus): ConversationState["sta
   return status
 }
 
-export type ConversationStop = "none" | "turn" | "child"
+export type ConversationStop =
+  | { readonly kind: "none" }
+  | { readonly kind: "turn"; readonly by: TurnStopper }
+  | { readonly kind: "child"; readonly by: TurnStopper }
+
+export const NO_STOP: ConversationStop = { kind: "none" }
 
 export const withStop = (summary: ConversationSummary, stop: ConversationStop): ConversationSummary => {
-  if (stop === "none" || summary.status === "exited") return summary
-  if (stop === "turn" && (summary.status === "idle" || summary.status === "failed")) return summary
+  if (stop.kind === "none" || summary.status === "exited") return summary
+  if (stop.kind === "turn" && (summary.status === "idle" || summary.status === "failed")) return summary
   return { ...summary, status: "stopping" }
 }
 
