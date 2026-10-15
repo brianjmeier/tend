@@ -1021,6 +1021,7 @@ type Running = {
   client: TransportClient
   readonly transport: ConversationTransport
   readonly effort: ProgramEffort
+  readonly toolsListed: Promise<void>
   wornEffort: string | undefined
   state: ConversationState
   turns: KeptTurns
@@ -1127,9 +1128,10 @@ export const createConversationHost = (options: {
   startingAgentLifecycle?: ConversationStartingAgentLifecycle
   turnBegan: (sessionId: string) => void
   personPrompted: (sessionId: string, words: string) => void
-  /** Settles once the session's Tend tools are listed, or its wait for them
-   *  is given up; it never rejects. A fresh conversation's first prompt waits on it. */
-  toolsListed: (sessionId: string) => Promise<void>
+  /** Asked as each child starts: settles once that child lists its Tend
+   *  tools, when its wait is given up, or when `abandon` aborts; it never
+   *  rejects. Every prompt to the child waits on it. */
+  toolsListed: (sessionId: string, abandon: AbortSignal) => Promise<void>
   gated: (door: string) => boolean
   judgeCall: (sessionId: string, door: string, call: ProgramCall) => Promise<ProgramJudgment>
   /** The machine's memory line: every program start waits in it. */
@@ -1984,6 +1986,9 @@ export const createConversationHost = (options: {
     })
     const childScope = incarnations.child()
     const ledgerId = ledgerIdOf(input.sessionId, input.epoch)
+    const abandon = new AbortController()
+    childScope.own(() => abandon.abort())
+    const toolsListed = options.toolsListed(input.sessionId, abandon.signal)
     let client: TransportClient
     try {
       client = await spawnTransport({
@@ -2017,6 +2022,7 @@ export const createConversationHost = (options: {
       client,
       transport: input.transport,
       effort: input.effort,
+      toolsListed,
       wornEffort: input.wornEffort,
       state: {
         ...initialConversationState(input.epoch, input.draft, input.transport.deliveries, input.sent),
@@ -2315,7 +2321,6 @@ export const createConversationHost = (options: {
         await seed(entry)
         writeSummaryReported(entry)
         if (input.prompt !== undefined && input.prompt.message !== "") {
-          await options.toolsListed(id)
           const outcome = await sendPrompt(entry, { kind: "prompt", message: input.prompt.message, delivery: "start" }, input.prompt.voice)
           if (outcome.kind === "refused") speakably(`The conversation refused its first prompt: ${outcome.message}.`)
         }
@@ -3274,6 +3279,7 @@ export const createConversationHost = (options: {
   /** The one place a prompt goes to the program, as one turn of the words
    *  its echo will read. */
   const sendPrompt = async (entry: Running, request: Extract<ConversationRequest, { kind: "prompt" }>, voice: Voice): Promise<CommandOutcome> => {
+    await entry.toolsListed
     const echoes = entry.transport.liveHistory === "events"
     const echo = echoOf(entry, request)
     const claim = await claimTurn(entry, echoes ? textOfItem(echo) : heardWordsOf(entry, request.message), voice)

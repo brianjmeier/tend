@@ -1259,34 +1259,46 @@ test("a terminal session's identity comes from the host's injected id source", a
 })
 
 describe("a session's Tend tools before its first turn", () => {
-  test("the wait ends when the session lists its tools, whether it listed them before or after the wait began", async () => {
+  test("the wait ends when the child lists its tools; a listing heard before that child's wait began does not count", async () => {
     const clock = testClock({ startsAt: 0 })
     const { host } = await openWorld({ clock })
-    let early = false
-    host.noteToolsListed("sess-early")
-    await host.whenToolsListed("sess-early").then(() => { early = true })
-    expect(early).toBe(true)
-    let late = false
-    const waiting = host.whenToolsListed("sess-late").then(() => { late = true })
+    host.noteToolsListed("sess-1")
+    let listed = false
+    const waiting = host.whenToolsListed("sess-1", new AbortController().signal).then(() => { listed = true })
     await clock.whenPending((pending) => pending.includes(FIRST_TURN_TOOLS_MS))
-    expect(late).toBe(false)
-    host.noteToolsListed("sess-late")
+    expect(listed).toBe(false)
+    host.noteToolsListed("sess-1")
     await waiting
-    expect(late).toBe(true)
+    expect(listed).toBe(true)
   })
 
-  test("a session that never lists its tools is waited for no longer than the deadline, and the give-up is reported", async () => {
+  test("a child abandoned before it lists ends its wait quietly, and a newer child's wait ends the older one", async () => {
+    const clock = testClock({ startsAt: 0 })
+    const { host, reports } = await openWorld({ clock })
+    const abandon = new AbortController()
+    const abandoned = host.whenToolsListed("sess-1", abandon.signal)
+    abandon.abort()
+    await abandoned
+    const older = host.whenToolsListed("sess-2", new AbortController().signal)
+    const newer = host.whenToolsListed("sess-2", new AbortController().signal)
+    await older
+    host.noteToolsListed("sess-2")
+    await newer
+    expect(reports.lines).toEqual([])
+  })
+
+  test("a child that never lists its tools is waited for no longer than the deadline, and the give-up is reported", async () => {
     const clock = testClock({ startsAt: 0 })
     const { host, reports } = await openWorld({ clock })
     let done = false
-    const waiting = host.whenToolsListed("sess-silent").then(() => { done = true })
+    const waiting = host.whenToolsListed("sess-silent", new AbortController().signal).then(() => { done = true })
     await clock.whenPending((pending) => pending.includes(FIRST_TURN_TOOLS_MS))
     await clock.advance(FIRST_TURN_TOOLS_MS - 1)
     expect(done).toBe(false)
     await clock.advance(1)
     await waiting
     expect(done).toBe(true)
-    expect(reports.lines.map(([message]) => message)).toContain(`[tend] the session "sess-silent" had not listed its Tend tools after ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds; its first turn starts without waiting longer.`)
+    expect(reports.lines.map(([message]) => message)).toContain(`[tend] the session "sess-silent" had not listed its Tend tools ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds after its program started; its prompts no longer wait for them.`)
   })
 })
 

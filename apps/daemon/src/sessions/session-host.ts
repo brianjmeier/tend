@@ -137,7 +137,6 @@ const LIFECYCLE_HOOK_TIMEOUT_MESSAGE =
   "the hook did not answer within 60 seconds"
 export const GRANT_REVIEW_TIMEOUT_MS = 120_000
 export const FIRST_TURN_TOOLS_MS = 20_000
-const TOOLS_LISTED_KEPT = 1_000
 const GRANT_REVIEW_TIMEOUT_MESSAGE = "The review did not answer within 2 minutes."
 const MALFORMED_GRANT_REVIEW = "The review answered neither { allow: true } nor { allow: false, reason }."
 const clampReviewReason = (reason: string): string =>
@@ -542,7 +541,7 @@ export type SessionHost = {
   personPrompted(sessionId: string, words: string): void
   judgeProgramCall(sessionId: string, request: ProgramCallRequest): Promise<ProgramCallAnswer>
   noteToolsListed(sessionId: string): void
-  whenToolsListed(sessionId: string): Promise<void>
+  whenToolsListed(sessionId: string, abandon: AbortSignal): Promise<void>
   judgeMappedCall(sessionId: string, door: string, call: ProgramCall): Promise<ProgramCallAnswer>
   readStationCalls(stationId: string, input?: GrantCallsInput): Promise<{ calls: StationCallSummary[]; next: string | null }>
   recordPersonCall<T>(use: { operation: string; input: unknown }, run: () => Promise<T>): Promise<T>
@@ -1181,27 +1180,24 @@ export const createSessionHost = (options: {
     return judgeMappedCall(sessionId, request.door, programCallOf(request.door, request.tool, request.input), request.input, request.cwd)
   }
 
-  const toolsListed = new Set<string>()
-  const toolListingWaiters = new Map<string, (isListed: boolean) => void>()
+  const toolListingWaiters = new Map<string, (listing: "listed" | "abandoned") => void>()
   const noteToolsListed = (sessionId: string): void => {
-    const waiter = toolListingWaiters.get(sessionId)
-    if (waiter !== undefined) {
-      waiter(true)
-      return
-    }
-    toolsListed.add(sessionId)
-    const [oldest] = toolsListed
-    if (toolsListed.size > TOOLS_LISTED_KEPT && oldest !== undefined) toolsListed.delete(oldest)
+    toolListingWaiters.get(sessionId)?.("listed")
   }
-  const whenToolsListed = async (sessionId: string): Promise<void> => {
-    if (toolsListed.delete(sessionId)) return
-    const listed = Promise.withResolvers<boolean>()
-    toolListingWaiters.set(sessionId, listed.resolve)
+  const whenToolsListed = async (sessionId: string, abandon: AbortSignal): Promise<void> => {
+    toolListingWaiters.get(sessionId)?.("abandoned")
+    const heard = Promise.withResolvers<"listed" | "abandoned">()
+    const settle = heard.resolve
+    const onAbandon = () => settle("abandoned")
+    toolListingWaiters.set(sessionId, settle)
+    abandon.addEventListener("abort", onAbandon, { once: true })
+    if (abandon.aborted) settle("abandoned")
     try {
-      const isListed = await withDeadline(listed.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => false })
-      if (!isListed) report(`[tend] the session "${sessionId}" had not listed its Tend tools after ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds; its first turn starts without waiting longer.`)
+      const listing = await withDeadline<"listed" | "abandoned" | "given-up">(heard.promise, { ms: FIRST_TURN_TOOLS_MS, timers: options.clock, expired: () => "given-up" })
+      if (listing === "given-up") report(`[tend] the session "${sessionId}" had not listed its Tend tools ${String(FIRST_TURN_TOOLS_MS / 1000)} seconds after its program started; its prompts no longer wait for them.`)
     } finally {
-      toolListingWaiters.delete(sessionId)
+      abandon.removeEventListener("abort", onAbandon)
+      if (toolListingWaiters.get(sessionId) === settle) toolListingWaiters.delete(sessionId)
     }
   }
 

@@ -634,6 +634,29 @@ test("a fresh conversation's first prompt waits until its Tend tools are listed"
   await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first prompt")
 })
 
+test("every child of a conversation holds its first prompt until that child lists its Tend tools, whichever path sends it", async () => {
+  const waits: { readonly sessionId: string; readonly listed: ReturnType<typeof Promise.withResolvers<void>> }[] = []
+  const { host } = await world({ toolsListed: (sessionId) => { const listed = Promise.withResolvers<void>(); waits.push({ sessionId, listed }); return listed.promise } })
+  const { id } = await host.spawnInto("workers", { by: "person", displayName: "Later", program: fakeProgram })
+  expect(waits.map((wait) => wait.sessionId)).toEqual([id])
+  const first = host.prompt(id, { delivery: "queue", message: "hello", recall: null }, PERSON)
+  await Bun.sleep(50)
+  expect(said(host, id)).not.toContain("You said: hello")
+  waits[0]!.listed.resolve()
+  await first
+  await until(() => said(host, id).includes("You said: hello") ? true : undefined, "the first prompt")
+  await host.rest(id)
+  const revived = host.revive(id, { by: "person", then: "continue", program: fakeProgram })
+  await until(() => waits[1], "the revived child's wait for its tools")
+  const again = host.prompt(id, { delivery: "queue", message: "again", recall: null }, PERSON)
+  await Bun.sleep(50)
+  expect(said(host, id)).not.toContain("You said: again")
+  waits[1]!.listed.resolve()
+  await Promise.all([revived, again])
+  await until(() => said(host, id).includes("You said: again") ? true : undefined, "the revived child's prompt")
+  expect(waits.map((wait) => wait.sessionId)).toEqual([id, id])
+})
+
 test("every prompt that starts a turn on a settled conversation tells the host a turn began", async () => {
   const { host, turns } = await world()
   const { id } = await host.spawnInto("workers", { by: "person", displayName: "Turns", program: fakeProgram, prompt: { message: "hello", voice: PERSON } })
