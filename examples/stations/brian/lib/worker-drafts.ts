@@ -14,6 +14,10 @@ import type { WorkerSession, WorkerStation } from "./worker-tend";
 
 export const DRAFT_GOAL = "New worker";
 
+const LOCK_RETRY_MS = [1_000, 4_000, 15_000] as const;
+
+type LockWait = (ms: number, signal: AbortSignal) => Promise<void>;
+
 export interface DraftTend {
 	sessions: {
 		delete(id: string): Promise<void>;
@@ -102,6 +106,19 @@ export const createWorkerDrafts = ({
 
 	const lock = (tend: DraftTend, sessionId: string, words: string): Promise<boolean> => locking(() => lockNow(tend, sessionId, words));
 
+	const lockHeard = async (tend: DraftTend, sessionId: string, words: string, wait: LockWait, signal: AbortSignal): Promise<boolean> => {
+		for (const delay of LOCK_RETRY_MS) {
+			try {
+				return await lock(tend, sessionId, words);
+			} catch (error) {
+				if (signal.aborted) throw error;
+				console.error(`[workers] the draft ${sessionId} could not become a Worker under its first words; trying again in ${delay / 1000}s:`, error);
+				await wait(delay, signal);
+			}
+		}
+		return lock(tend, sessionId, words);
+	};
+
 	const lockNow = async (tend: DraftTend, sessionId: string, words: string): Promise<boolean> => {
 		const entry = await draftOf(sessionId);
 		if (entry === undefined) return false;
@@ -137,7 +154,7 @@ export const createWorkerDrafts = ({
 		await Promise.all(unlisted.filter((session) => !isOwned(session)).map((session) => quietly(tend.sessions.delete(session.id))));
 	};
 
-	return { discard, lock, lockSpoken, reap, reopen, rest, revive };
+	return { discard, lock, lockHeard, lockSpoken, reap, reopen, rest, revive };
 };
 
 export type WorkerDrafts = ReturnType<typeof createWorkerDrafts>;

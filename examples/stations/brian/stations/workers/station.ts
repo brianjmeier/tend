@@ -594,7 +594,7 @@ export const createWorkersStation = (
 		prompted: {
 			run: async (tend, { session, words }, ctx) => {
 				if (!ctx.sessions.some((held) => held.id === session.id && held.unlisted === true)) return;
-				if (await workerController.drafts.lock(tend, session.id, words)) await drafted(tend, ctx);
+				if (await workerController.drafts.lockHeard(tend, session.id, words, sleep, ctx.signal)) await drafted(tend, ctx);
 			},
 		},
 		arrival: {

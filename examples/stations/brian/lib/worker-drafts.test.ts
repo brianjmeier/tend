@@ -155,3 +155,27 @@ test("two prompts heard at once lock the draft once, under the first words", asy
 	expect(w.calls).toEqual(["rename sess-a worker:a · Fix the flaky test | Fix the flaky test", "show sess-a"]);
 	expect(w.entries()[0]!.goal).toBe("Fix the flaky test");
 });
+
+test("a heard prompt whose lock fails tries again after a wait, and stops after its last try", async () => {
+	const waits: number[] = [];
+	const wait = async (ms: number) => { waits.push(ms); };
+	const w = world([draft("a", "sess-a")]);
+	let refusals = 1;
+	const flaky: DraftTend = { sessions: { ...w.tend.sessions, rename: async (id, identity) => {
+		if (refusals > 0) {
+			refusals -= 1;
+			throw new Error("the daemon is restarting");
+		}
+		return w.tend.sessions.rename(id, identity);
+	} } };
+	expect(await w.drafts.lockHeard(flaky, "sess-a", "Fix the flaky test", wait, new AbortController().signal)).toBe(true);
+	expect(waits).toEqual([1_000]);
+	expect(w.entries()[0]!.goal).toBe("Fix the flaky test");
+
+	waits.length = 0;
+	const down = world([draft("b", "sess-b")]);
+	const refusing: DraftTend = { sessions: { ...down.tend.sessions, rename: async () => { throw new Error("gone"); } } };
+	await expect(down.drafts.lockHeard(refusing, "sess-b", "Fix it", wait, new AbortController().signal)).rejects.toThrow("gone");
+	expect(waits).toEqual([1_000, 4_000, 15_000]);
+	expect(down.entries()[0]!.provisional).toBe(true);
+});
