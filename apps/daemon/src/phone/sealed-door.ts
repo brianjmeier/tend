@@ -1,3 +1,4 @@
+import { messageOf } from "../../../../packages/protocol/src/errors"
 
 import { parseControl, type RelayControl } from "../../../../packages/protocol/src/frames"
 import { MACHINE_UPLOAD_REQUEST_BODY_BOUND } from "../../../../packages/protocol/src/request-limits"
@@ -74,15 +75,14 @@ export const openSealedDoor = (options: {
     report,
   })
   let seal: Seal | undefined
-  type Staged = { readonly bytes: Uint8Array; readonly overBudget: boolean }
+  type Staged = { readonly bytes: Uint8Array; readonly isOverBudget: boolean }
   let receiving!: Queue.Queue<Staged>
   let sending!: Queue.Queue<Uint8Array>
 
-  const describe = (error: unknown) => error instanceof Error ? error.message : String(error)
   const finish = (code: number, reason: string) => {
     if (gone || !scope.accepting) return
     gone = true
-    void scope.close().catch((error: unknown) => report(`[tend] the sealed door did not close cleanly: ${describe(error)}`))
+    void scope.close().catch((error: unknown) => report(`[tend] the sealed door did not close cleanly: ${messageOf(error)}`))
     try {
       options.close(code, reason)
     } catch {
@@ -91,7 +91,7 @@ export const openSealedDoor = (options: {
 
   let owed = 0
   let staged = 0
-  let overBudget = 0
+  let holdsOverBudgetFrame = false
   let preseal = 0
   const opening = options.timers.setTimeout(() => {
     if (seal === undefined) finish(SEAL_SILENT_CODE, "the pipe did not seal in time")
@@ -116,7 +116,7 @@ export const openSealedDoor = (options: {
         try {
           sealed = await line.seal(plain)
         } catch (error) {
-          report(`[tend seal] a frame could not be sealed: ${error instanceof Error ? error.message : String(error)}`)
+          report(`[tend seal] a frame could not be sealed: ${messageOf(error)}`)
           finish(SEAL_BROKEN_CODE, "the seal is broken")
           return
         }
@@ -189,13 +189,13 @@ export const openSealedDoor = (options: {
         }
         Object.assign(headers, options.headers ?? {})
         void answerer.serve({ ...control, headers }, out).catch((error: unknown) =>
-          report(`[tend] the sealed door could not answer request ${String(control.id)}: ${describe(error)}`))
+          report(`[tend] the sealed door could not answer request ${String(control.id)}: ${messageOf(error)}`))
         return
       }
       case "abort":
         if (typeof control.id === "number") {
           void answerer.abort(control.id).catch((error: unknown) =>
-            report(`[tend] the sealed door could not abort request ${String(control.id)}: ${describe(error)}`))
+            report(`[tend] the sealed door could not abort request ${String(control.id)}: ${messageOf(error)}`))
         }
         return
       default:
@@ -239,14 +239,14 @@ export const openSealedDoor = (options: {
 
   scope.runFork(Effect.gen(function*() {
     receiving = yield* Queue.bounded<Staged>(limits.stagedFrames)
-    yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(({ bytes, overBudget: isOverBudget }) => Effect.promise(async () => {
+    yield* Effect.forever(Queue.take(receiving).pipe(Effect.flatMap(({ bytes, isOverBudget }) => Effect.promise(async () => {
       if (!isOverBudget) staged -= bytes.byteLength
       try { await open(bytes, isOverBudget) }
       catch (error) {
-        report(`[tend seal] a frame failed: ${error instanceof Error ? error.message : String(error)}`)
+        report(`[tend seal] a frame failed: ${messageOf(error)}`)
         finish(SEAL_BROKEN_CODE, "the seal is broken")
       } finally {
-        if (isOverBudget) overBudget -= 1
+        if (isOverBudget) holdsOverBudgetFrame = false
       }
     }).pipe(Effect.uninterruptible)))).pipe(Effect.ensuring(Queue.shutdown(receiving)))
   }))
@@ -264,12 +264,12 @@ export const openSealedDoor = (options: {
         return
       }
       const isOverBudget = staged + bytes.byteLength > limits.stagedBytes
-      if ((isOverBudget && overBudget > 0) || !Queue.unsafeOffer(receiving, { bytes, overBudget: isOverBudget })) {
+      if ((isOverBudget && holdsOverBudgetFrame) || !Queue.unsafeOffer(receiving, { bytes, isOverBudget })) {
         finish(SEAL_OVERLOADED_CODE, "the door is holding all the frames it will")
         return
       }
       if (seal === undefined) preseal += 1
-      if (isOverBudget) overBudget += 1
+      if (isOverBudget) holdsOverBudgetFrame = true
       else staged += bytes.byteLength
     },
     close: () => scope.close(),
