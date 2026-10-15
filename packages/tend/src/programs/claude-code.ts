@@ -1,6 +1,6 @@
 import type { AgentProgram, AgentWear, ProgramEffort } from "../machines"
 import { claudeCodeTransport, claudeConfigDirOf, claudeProjectDirOf, claudeResumeOf, hasClaudeHome } from "../claude-code-transport"
-import { TEND_PRESENCE } from "../agent-guidance"
+import { CLAUDE_CODE_MODE, presenceFor, tendSkillFor } from "../agent-guidance"
 import { claudeCodeMcpConfig } from "../mcp-registration"
 import { speakably } from "../refusals"
 import { skillsOf } from "./instructions"
@@ -81,9 +81,9 @@ export const claudeCode = (options?: {
   if (effort !== undefined && (typeof effort !== "string" || !CLAUDE_EFFORTS.includes(effort))) speakably('claudeCode(...) effort takes "low", "medium", "high", "xhigh" or "max".')
   const bare = options?.bare ?? false
   if (typeof bare !== "boolean") speakably("claudeCode(...) bare must be a boolean.")
-  const skills = Object.freeze(skillsOf("claudeCode", options?.guidance))
+  const skills = Object.freeze(skillsOf("claudeCode", options?.guidance, tendSkillFor(CLAUDE_CODE_MODE)))
   const modeArgs = permissionMode === undefined ? [] : ["--permission-mode", permissionMode]
-  const files = Object.freeze({ "tend-claude-code.md": TEND_PRESENCE })
+  const files = Object.freeze({ "tend-claude-code.md": presenceFor(CLAUDE_CODE_MODE) })
   return Object.freeze({
     id: "claude-code",
     label: "Claude Code",

@@ -1,10 +1,11 @@
-import { TEND_PAGES_SKILL, TEND_PAGES_SKILL_NAME, TEND_SKILL, TEND_SKILL_NAME } from "../agent-guidance"
+import { TEND_PAGES_SKILL, TEND_PAGES_SKILL_NAME, TEND_SKILL_NAME } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillNameOf, validSkill, type Skills } from "../skills"
 
-/** The required Tend skills plus an optional authored program skill. */
-export const skillsOf = (program: string, selection: unknown): Skills => {
-  const skills: Record<string, string> = { [TEND_SKILL_NAME]: TEND_SKILL, [TEND_PAGES_SKILL_NAME]: TEND_PAGES_SKILL }
+/** The required Tend skills, Tend's in the program's code mode dialect, plus an
+ *  optional authored program skill. */
+export const skillsOf = (program: string, selection: unknown, tendSkill: string): Skills => {
+  const skills: Record<string, string> = { [TEND_SKILL_NAME]: tendSkill, [TEND_PAGES_SKILL_NAME]: TEND_PAGES_SKILL }
   if (selection === undefined || selection === false) return Object.freeze(skills)
   const selected = typeof selection === "object" && selection !== null && Object.keys(selection).every((key) => key === "source")
     ? (selection as { source?: unknown }).source : undefined

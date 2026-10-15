@@ -3,6 +3,10 @@ import { validSkills } from "./skills"
 import { TEND_BOARD_SKILL, TEND_CLI_BOARD_SKILL, TEND_CLI_GUIDANCE, TEND_CLI_PAIRING, TEND_CLI_PRESENCE, TEND_CLI_SKILL, TEND_PAIRING_SKILL } from "./agents"
 
 import {
+  CLAUDE_CODE_MODE,
+  PI_CODE_MODE,
+  presenceFor,
+  tendSkillFor,
   TEND_BOARD_COMMENTS_HEADER,
   TEND_BOARD_DELTA_HEADER,
   TEND_PRESENCE,
@@ -135,6 +139,53 @@ describe("Tend agent guidance", () => {
     expect(TEND_PRESENCE).toContain("gather, transform, and publish")
     expect(TEND_PRESENCE).toContain("server name is not a callable tool")
     expect(TEND_PRESENCE).not.toMatch(/CLI|shell|command|skill/i)
+  })
+
+  it("gives every program that offers code mode the one rule: several calls go in one program that returns only what is needed", () => {
+    for (const codeMode of [PI_CODE_MODE, CLAUDE_CODE_MODE]) {
+      const plain = tendSkillFor(codeMode).replace(/\s+/g, " ")
+      expect(plain).toContain(`When work takes several tool calls, Tend's or any other, and \`${codeMode.tool}\` is offered, make them in one \`${codeMode.tool}\` program and return only what you need`)
+      expect(presenceFor(codeMode).replace(/\s+/g, " ")).toContain(`make them in one \`${codeMode.tool}\` program and return only what you need`)
+      expect(presenceFor(codeMode)).toStartWith(TEND_PRESENCE)
+      expect(presenceFor(codeMode)).not.toMatch(/CLI|shell|command|skill/i)
+    }
+    expect(tendSkillFor(PI_CODE_MODE)).toBe(TEND_SKILL)
+  })
+
+  it("teaches a Claude Code session the codemode mod's own program: tool, listTools, ToolDenied and return, never pi's members", () => {
+    const skill = tendSkillFor(CLAUDE_CODE_MODE)
+    expect(CLAUDE_CODE_MODE.tool).toBe("mcp__codemode__run")
+    expect(validSkills({ [TEND_SKILL_NAME]: skill })).toEqual({ [TEND_SKILL_NAME]: skill })
+    for (const phrase of ["mcp__tend__sessions_messages", "await listTools()", "await tool(name, args)", "{ text, result, isError }", "ToolDenied", "{ command, input }", "Promise.allSettled", "not a transaction", "preserve work", "Board comments belong to the person", "expectedRevision"]) {
+      expect(skill).toContain(phrase)
+    }
+    expect(skill).not.toMatch(/describeNamespace|searchTools|describeTool|store\/load|\btext\(|In Pi/)
+    expect(skill.length).toBeLessThan(7_200)
+  })
+
+  it("the Claude overview program returns the reduced reads, a refusal's words and a denied call's reason", async () => {
+    const scripts = [...tendSkillFor(CLAUDE_CODE_MODE).matchAll(/```js\n([\s\S]*?)\n```/g)].map(match => match[1])
+    expect(scripts).toHaveLength(1)
+    const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor
+    const program = new AsyncFunction("tool", scripts[0])
+    const answered = (value: unknown) => ({ text: JSON.stringify(value), result: [], isError: false })
+    const messages = answered({ messages: [{ body: "a long message" }], nextRevision: 4 })
+    const run = (board: () => Promise<unknown>) => program(async (name: string, args: unknown) => {
+      expect(args).toEqual({})
+      if (name === "mcp__tend__sessions_messages") return messages
+      expect(name).toBe("mcp__tend__board_read")
+      return board()
+    })
+    expect(await run(async () => answered({ boards: { notes: { name: "Notes", revision: 7, shapes: [{ id: "a", kind: "text" }] } } }))).toEqual([
+      { name: "messages", revision: 4, count: 1 },
+      { name: "boards", boards: [{ id: "notes", name: "Notes", revision: 7, shapeCount: 1 }] },
+    ])
+    expect(await run(async () => ({ text: "This board is unavailable.", result: [], isError: true }))).toEqual([
+      { name: "messages", revision: 4, count: 1 }, { name: "boards", refused: "This board is unavailable." },
+    ])
+    expect(await run(async () => { throw new Error("mcp__tend__board_read was denied: not now") })).toEqual([
+      { name: "messages", revision: 4, count: 1 }, { name: "boards", error: "Error: mcp__tend__board_read was denied: not now" },
+    ])
   })
 
   it("retains the board event headers used by message delivery", () => {

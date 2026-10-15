@@ -1,6 +1,6 @@
 import type { AgentProgram, ProgramEffort } from "../machines"
 import { opencodeTransport } from "../opencode-transport"
-import { TEND_PRESENCE } from "../agent-guidance"
+import { TEND_PRESENCE, TEND_SKILL } from "../agent-guidance"
 import { speakably } from "../refusals"
 import { skillsFolderOf, type LaunchSkills } from "../skills"
 import { skillsOf } from "./instructions"
@@ -127,7 +127,7 @@ export const opencode = (options?: {
     effort: { kind: "none" } satisfies ProgramEffort,
     launchWear: { ...(model === undefined ? {} : { model }) },
     files,
-    skills: Object.freeze(skillsOf("opencode", options?.guidance)),
+    skills: Object.freeze(skillsOf("opencode", options?.guidance, TEND_SKILL)),
     transport: opencodeTransport(),
     modelDiscovery: extra.length === 0 ? {
       protocol: "opencode-models" as const,

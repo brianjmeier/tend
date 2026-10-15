@@ -1,4 +1,5 @@
 import type { AgentProgram, ProgramEffort } from "../machines"
+import { TEND_SKILL } from "../agent-guidance"
 import { skillsOf } from "./instructions"
 import { piSessionFileOf, piTransport } from "../pi-transport"
 import { speakably } from "../refusals"
@@ -45,7 +46,7 @@ export const pi = (options?: {
   if (typeof extensions !== "object" || extensions === null || Object.entries(extensions).some(([name, source]) => !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}$/.test(name) || typeof source !== "string")) {
     speakably("pi(...) extensions are TypeScript sources by simple file name.")
   }
-  const skills = skillsOf("pi", given.guidance)
+  const skills = skillsOf("pi", given.guidance, TEND_SKILL)
   return Object.freeze({
     id: "pi",
     label: "Pi",

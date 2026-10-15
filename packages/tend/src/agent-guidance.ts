@@ -13,15 +13,33 @@ If tools are deferred behind codemode, discover Tend there and call the exact
 tools member it lists. The Tend server name is not a callable tool.
 `
 
-export const TEND_SKILL = `---
-name: ${TEND_SKILL_NAME}
-description: Work with the person and their sessions through Tend's MCP. Read when a conversation is running in Tend.
----
+/** A program's code mode: the one tool the model writes a program into, and
+ *  how such a program finds Tend's tools, calls them and gives back an answer. */
+export type CodeMode = {
+  readonly tool: string
+  readonly section: string
+}
 
-# Tend
+const CATALOGUE = `Use the Tend MCP server for Tend operations. Its catalogue is the source of
+truth for the current toolset, names, arguments and session scope.`
 
-Use the Tend MCP server for Tend operations. Its catalogue is the source of
-truth for the current toolset, names, arguments and session scope. Discover
+const STATION_ACTIONS = `Each station action is its own tool; pass arguments
+directly, never a \`{ command, input }\` wrapper. There is no generic dispatcher.`
+
+const BOUNDED = "Keep cursor loops and fanout bounded; use waits instead of busy polling."
+
+const NOT_A_TRANSACTION = `A script is not a transaction: earlier writes may have committed before a
+failure. Inspect current state before retrying. Read before changing shared
+state and preserve work you did not create. Report changes and uncertainties.`
+
+const codeModeRule = (tool: string): string => `When work takes several tool calls, Tend's or any other, and \`${tool}\` is
+offered, make them in one \`${tool}\` program and return only what you need.
+Call a tool directly for one or two calls, or when you must judge each result
+yourself.`
+
+export const PI_CODE_MODE: CodeMode = Object.freeze({
+  tool: "codemode",
+  section: `${CATALOGUE} Discover
 inside codemode when offered; Pi has deferred tools even when they are absent
 from the initial list. Start with:
 
@@ -31,9 +49,10 @@ text(await searchTools("read my messages", { namespace: "tend" }));
 \`\`\`
 
 Read the schema with \`text(await describeTool(name))\`, then await
-\`tools[name](args)\`. Each station action is its own tool; pass arguments
-directly, never a \`{ command, input }\` wrapper. There is no generic dispatcher.
+\`tools[name](args)\`. ${STATION_ACTIONS}
 Use the exact discovered member, such as \`tools.mcp__tend__sessions_messages({})\`.
+
+${codeModeRule("codemode")}
 
 Use codemode to gather, transform, and publish coherent work. Await every call
 and inspect content, structuredContent and isError: a resolved refusal is a
@@ -61,12 +80,66 @@ results.forEach((result, i) => text(result.status === "fulfilled"
   ? result.value : { name: reads[i][0], error: String(result.reason) }));
 \`\`\`
 
-Keep cursor loops and fanout bounded; use waits instead of busy polling.
+${BOUNDED}
 In Pi, store/load keeps scratch IDs and cursors; re-read before acting.
 If a member is missing, discover again. "No tool calls" means no Tend change.
-A script is not a transaction: earlier writes may have committed before a
-failure. Inspect current state before retrying. Read before changing shared
-state and preserve work you did not create. Report changes and uncertainties.
+${NOT_A_TRANSACTION}`,
+})
+
+export const CLAUDE_CODE_MODE: CodeMode = Object.freeze({
+  tool: "mcp__codemode__run",
+  section: `${CATALOGUE} Each
+operation is a tool named \`mcp__tend__\` and its name with dots as underscores:
+\`sessions.messages\` is \`mcp__tend__sessions_messages\`. They may wait behind
+tool search. ${STATION_ACTIONS}
+
+${codeModeRule("mcp__codemode__run")}
+
+Inside a program, \`await listTools()\` lists what it can call and
+\`await tool(name, args)\` calls one, resolving \`{ text, result, isError }\`.
+A Tend answer's \`text\` is its JSON; \`isError: true\` is a refusal: stop
+dependent calls and relay it. A call the permission gate refuses throws
+\`ToolDenied\`. Run independent reads with Promise.allSettled and inspect every
+outcome; keep dependent calls and writes sequential. Messages and boards in
+one program:
+
+\`\`\`js
+const reads = [
+  ["messages", () => tool("mcp__tend__sessions_messages", {})],
+  ["boards", () => tool("mcp__tend__board_read", {})],
+];
+const results = await Promise.allSettled(reads.map(async ([name, run]) => {
+  const answer = await run();
+  if (answer.isError) return { name, refused: answer.text };
+  const data = JSON.parse(answer.text);
+  return name === "messages"
+    ? { name, revision: data.nextRevision, count: data.messages.length }
+    : { name, boards: Object.entries(data.boards).map(([id, board]) => ({
+        id, name: board.name, revision: board.revision, shapeCount: board.shapes.length,
+      })) };
+}));
+return results.map((result, i) => result.status === "fulfilled"
+  ? result.value : { name: reads[i][0], error: String(result.reason) });
+\`\`\`
+
+${BOUNDED}
+${NOT_A_TRANSACTION}`,
+})
+
+/** The presence a program's launch carries: Tend's, then its code mode rule. */
+export const presenceFor = (codeMode: CodeMode): string => `${TEND_PRESENCE}
+${codeModeRule(codeMode.tool)}
+`
+
+/** Tend's skill, in the dialect of the program's code mode. */
+export const tendSkillFor = (codeMode: CodeMode): string => `---
+name: ${TEND_SKILL_NAME}
+description: Work with the person and their sessions through Tend's MCP. Read when a conversation is running in Tend.
+---
+
+# Tend
+
+${codeMode.section}
 
 Read any [tend board] block and selection, then board.read as needed.
 Use the person's current board; create only when asked or none exists.
@@ -83,6 +156,8 @@ Board comments belong to the person. On a [tend board comments]
 message, read the named comments, re-check a shape if the comment's revision
 is stale, reply under each comment with what you changed, and resolve it only
 when addressed. Never create or remove the person's comments.\n`
+
+export const TEND_SKILL = tendSkillFor(PI_CODE_MODE)
 
 
 export const TEND_PAGES_SKILL = `---
