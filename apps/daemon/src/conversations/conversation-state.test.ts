@@ -16,10 +16,31 @@ import {
   withRest,
   withStop,
   RESERVED_SETTINGS,
+  stationTitlesOf,
   type ConversationState,
 } from "./conversation-state"
+import { emptyStateDocument } from "../state/state-document"
 import type { ConversationAskRequest, ConversationEvent } from "../../../../packages/tend/src/index"
 import { CONVERSATION_SENT_MAX } from "../../../../packages/protocol/src/wire-vocabulary"
+
+describe("the titles a transcript reads stations and their actions by", () => {
+  const document = {
+    ...emptyStateDocument(),
+    stations: [{ id: "prs", title: "Pull Requests", updatedRevision: 0, draw: null, view: null, conditions: [], sessions: [], actions: [{ name: "squash", title: "Squash", takesInput: true }] }],
+  }
+  const titles = stationTitlesOf(() => document)
+
+  test("a station and a titled action read by their titles", () => {
+    expect(titles.station("prs")).toBe("Pull Requests")
+    expect(titles.action("prs", "squash")).toBe("Squash")
+  })
+
+  test("an untitled action, or one the station no longer names, reads as its name; a gone station as its id", () => {
+    expect(titles.action("prs", "report")).toBe("report")
+    expect(titles.station("gone")).toBe("gone")
+    expect(titles.action("gone", "fix")).toBe("fix")
+  })
+})
 
 const fold = (events: readonly ConversationEvent[], from: ConversationState = initialConversationState(1)) =>
   events.reduce((state, event) => reduceConversationEvent(state, event).state, from)

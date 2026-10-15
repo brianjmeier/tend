@@ -40,6 +40,22 @@ describe("the carried rows' file", () => {
     expect(existsSync(join(directory, HANDOFF_HISTORY_FILE))).toBe(false)
   })
 
+  test("a letter carried before presses were stamped reads back as sent on no press", async () => {
+    const directory = stateDir()
+    const kept = [{ item: { role: "user", parts: [{ kind: "text", text: "mail" }] }, said: { letters: [{
+      from: { kind: "station", stationId: "prs", title: "Pull Requests" },
+      mail: { via: "prs/squash", tags: [], revision: 2 },
+      content: { kind: "words", body: "Squash #3902." },
+    }] } }]
+    const text = JSON.stringify(kept)
+    writeFileSync(join(directory, HANDOFF_PREFIX_FILE), text, { mode: 0o600 })
+    const reference = { file: HANDOFF_PREFIX_FILE, sha256: createHash("sha256").update(text).digest("hex"), rows: 1, bytes: Buffer.byteLength(text) }
+
+    const [row] = await readHandoffRows(directory, reference)
+
+    expect(row!.said!.letters[0]!.mail).toEqual({ via: "prs/squash", press: null, tags: [], revision: 2 })
+  })
+
   test("a history too long to inline is also written whole as plain text, owner-only", async () => {
     const directory = stateDir()
     const long = Array.from({ length: 400 }, (_, index): ConversationPrefixRow => ({ item: { role: "user", parts: [{ kind: "text", text: `row ${String(index)} ${"x".repeat(1_000)}` }] } }))

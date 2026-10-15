@@ -44,6 +44,7 @@ const headerOf = (message: SessionMessage, callsignOf: (sessionId: string) => st
   return {
     from: spokenAuthor(message.from, callsignOf),
     via: via === undefined ? null : via.action === undefined ? via.stationId : `${via.stationId}/${via.action}`,
+    pressedBy: via?.pressedBy === undefined ? null : spokenAuthor(via.pressedBy, callsignOf),
     tags: via === undefined ? [] : (message.meta.tags ?? []).map((tag) => `${via.stationId}/${tag}`),
     revision: message.revision,
   }

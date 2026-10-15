@@ -1288,7 +1288,7 @@ describe("the chat controller", () => {
 
   test("what somebody else said into the conversation is its own entry and never a fork point", () => {
     const w = world()
-    const mail = { letters: [{ from: { kind: "station" as const, stationId: "prs", title: "Pull Requests" }, mail: { via: null, tags: [], revision: 4 }, content: { kind: "words" as const, body: "PR #12 is green." } }] }
+    const mail = { letters: [{ from: { kind: "station" as const, stationId: "prs", title: "Pull Requests" }, mail: { via: null, press: null, tags: [], revision: 4 }, content: { kind: "words" as const, body: "PR #12 is green." } }] }
     w.emit({ kind: "hello", epoch: 1 })
     w.emit(snapshotOf(1, [{ item: user("[tend mail] Coordination messages.\n\nfrom station prs · message 4\nPR #12 is green."), cursor: "entry-1", said: mail }, { item: user("try this"), cursor: "entry-2" }]))
     w.flush()

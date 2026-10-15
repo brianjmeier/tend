@@ -4,7 +4,7 @@ import { createContext, memo, useContext, useEffect, useId, useRef, useState, ty
 import { splitBoardDelta } from "../boards/board-delta"
 import { Markdown, ProseLinks } from "../chat/chat-markdown"
 import type { ConversationAnswer, ConversationAskRequest } from "../../../tend/src/index"
-import type { ConversationContentRef, Letter, MailStamp, SentBlock, SentTurn, Speaker } from "../../../protocol/src/conversation-pages"
+import type { ConversationContentRef, Letter, MailPress, MailStamp, SentBlock, SentTurn, Speaker } from "../../../protocol/src/conversation-pages"
 import type { CommentBoard, LetterComment } from "../../../protocol/src/board-comment-letters"
 import type { ChatEntry, LiveTail, QueuedMessage, ToolCallView } from "../chat/chat-session"
 import { AnnotatableDiff } from "../chat/DiffAnnotation"
@@ -34,9 +34,24 @@ function Party({ from }: { readonly from: Speaker }) {
   }
 }
 
-const provenanceOf = (stamp: MailStamp | null): string | null =>
+const pressPhrase = ({ action, by }: MailPress): string =>
+  by.kind === "user" ? `on your ${action}` : `on ${by.name}'s ${action}`
+
+/** The press a station's own mail was sent on; null for anyone else's. */
+const stationPressOf = (letter: Letter): MailPress | null =>
+  letter.from.kind === "station" ? letter.mail?.press ?? null : null
+
+/** A station's mail sent on a press reads as the station on that press;
+ *  everyone else's as who sent it. */
+function LetterParty({ letter }: { readonly letter: Letter }) {
+  const press = stationPressOf(letter)
+  if (letter.from.kind !== "station" || press === null) return <Party from={letter.from} />
+  return <span className="truncate text-ink" data-said-party="">{`${letter.from.title} · ${pressPhrase(press)}`}</span>
+}
+
+const provenanceOf = (stamp: MailStamp | null, pressShown: boolean): string | null =>
   stamp === null ? null : [
-    ...(stamp.via === null ? [] : [`via ${stamp.via}`]),
+    ...(stamp.via === null || pressShown ? [] : [`via ${stamp.via}`]),
     ...stamp.tags,
     `message ${stamp.revision}`,
   ].join(" · ")
@@ -79,13 +94,13 @@ function LetterRow({ letter, waiting }: { readonly letter: Letter; readonly wait
   const [open, setOpen] = useState(false)
   const toggle = () => setOpen((held) => !held)
   const word = waiting ? "waiting" : null
-  const provenance = provenanceOf(letter.mail)
+  const provenance = provenanceOf(letter.mail, stationPressOf(letter) !== null)
   const stamp = provenance === null ? null : <p className="my-1 font-mono text-fact text-faint" data-said-provenance="">{provenance}</p>
   const content = letter.content
   switch (content.kind) {
     case "words":
       return (
-        <FoldedTurn icon="inbox" verb="Message from" party={<Party from={letter.from} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
+        <FoldedTurn icon="inbox" verb="Message from" party={<LetterParty letter={letter} />} gist={gistOf(content.body)} word={word} open={open} onToggle={toggle}>
           <Markdown text={content.body} />
           {stamp}
         </FoldedTurn>

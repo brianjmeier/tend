@@ -56,10 +56,16 @@ export type SaidReading = {
 export const saidReadingIn = (turns: KeptTurns, handoff: ConversationHandoffRecord | undefined, titles: StationTitles): SaidReading =>
   ({ turns, history: handoff?.nonce ?? "", titles })
 
-/** Each station's title as the state names it now; a station it no longer
- *  names reads as its id. */
-export const stationTitlesOf = (current: () => StateDocument): StationTitles => (stationId) =>
-  current().stations.find((station) => station.id === stationId)?.title ?? stationId
+/** Each station's title, and its actions', as the state names them now; a
+ *  station or action it no longer names, or an untitled action, reads as
+ *  its id. */
+export const stationTitlesOf = (current: () => StateDocument): StationTitles => {
+  const stationOf = (stationId: string) => current().stations.find((station) => station.id === stationId)
+  return {
+    station: (stationId) => stationOf(stationId)?.title ?? stationId,
+    action: (stationId, action) => stationOf(stationId)?.actions?.find((entry) => entry.name === action)?.title ?? action,
+  }
+}
 
 /** Who spoke the `occurrence`-th turn of these words, as kept by the turn;
  *  a record by the words alone was written before turns were kept. */
