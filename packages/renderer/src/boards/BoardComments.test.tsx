@@ -110,6 +110,8 @@ describe("the composer", () => {
         onReply: (body: string) => { it.replied.push(body) },
         onDelete: () => { it.deleted += 1 },
         onResolve: (on: boolean) => it.resolved.push(on),
+        onRetry: () => {},
+        onDiscard: () => {},
         onClose: () => { it.closed += 1 },
       },
     }
@@ -321,6 +323,8 @@ describe("the panel", () => {
         onExclude: (id: string, held: boolean) => { it.held.push([id, held]) },
         onOpen: (id: string) => it.opened.push(id),
         onDelete: (id: string) => it.deleted.push(id),
+        onRetry: () => {},
+        onDiscard: () => {},
         onClose: () => { it.closed += 1 },
       },
     }

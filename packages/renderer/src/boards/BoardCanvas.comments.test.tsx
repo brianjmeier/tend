@@ -71,6 +71,24 @@ const world = (refuse?: string) => {
   return { client, calls }
 }
 
+const heldWorld = () => {
+  const answers: Array<{ readonly verb: string; readonly input: object; readonly answer: ReturnType<typeof Promise.withResolvers<unknown>> }> = []
+  const held = <T,>(verb: string, input: object): Promise<T> => {
+    const answer = Promise.withResolvers<unknown>()
+    answers.push({ verb, input, answer })
+    return answer.promise as Promise<T>
+  }
+  const boardComments: TendBoardCommentsPort = {
+    draft: (input) => held("draft", input),
+    send: (input) => held("send", input),
+    reply: (input) => held("reply", input),
+    resolve: (input) => held("resolve", input),
+    delete: (input) => held("delete", input),
+  }
+  const client = createFakeTendClient({ status: "ready" } as never, { boardComments, patchBoard: () => Promise.resolve() })
+  return { client, answers, calls: { drafts: [], sends: [], replies: [], resolves: [], deletes: [], patches: [] } as Calls }
+}
+
 const headingAbove = (y: number): PageLayout => ({ height: 0, elementAt: (doc, at) => (at.y < y ? doc.querySelector("#t") : doc.body) })
 
 const open = (it: ReturnType<typeof world>, board = drawing(), extra: Partial<Parameters<typeof BoardCanvas>[0]> = {}) => {
@@ -202,7 +220,7 @@ describe("the Comment tool and the pins", () => {
 })
 
 describe("writing a comment", () => {
-  test("a press on a shape opens the composer beside the point; Add sends the draft verb with the target and the words, and the composer closes; a refusal stays in it", async () => {
+  test("a press on a shape opens the composer beside the point; Add sends the draft verb with the target and the words, and the composer closes; a refusal stays on the comment's pin with Retry", async () => {
     const it = world()
     const { view, svg } = open(it)
     fireEvent.click(view.getByRole("button", { name: "Comment" }))
@@ -228,8 +246,13 @@ describe("writing a comment", () => {
     fireEvent.pointerDown(again.svg, { clientX: 150, clientY: 250, button: 0, pointerId: 1 })
     fireEvent.change(again.view.getByRole("textbox", { name: "Comment" }), { target: { value: "One more" } })
     fireEvent.click(again.view.getByRole("button", { name: "Add" }))
+    expect(again.view.queryByRole("dialog")).toBeNull()
+    const failedPin = await waitFor(() => again.view.getByRole("button", { name: /\(draft · not delivered\): Rename it$/ }))
+    fireEvent.click(failedPin)
     await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain("already holds 200 comments"))
-    expect(again.view.getByRole("dialog", { name: "New comment" })).toBeDefined()
+    fireEvent.click(again.view.getByRole("button", { name: "Retry" }))
+    expect(refused.calls.drafts).toHaveLength(2)
+    expect(refused.calls.drafts[1]).toEqual(refused.calls.drafts[0]!)
   })
 
   test("words half typed are never lost: a press on the sheet, or on another shape, while writing puts them down as a draft on what they were about", async () => {
@@ -321,6 +344,49 @@ describe("writing a comment", () => {
   })
 })
 
+describe("a comment shows before the machine answers", () => {
+  const addAt = (it: { view: ReturnType<typeof render>; svg: HTMLElement }, x: number, words: string) => {
+    fireEvent.pointerDown(it.svg, { clientX: x, clientY: 250, button: 0, pointerId: 1 })
+    fireEvent.pointerUp(it.svg, { clientX: x, clientY: 250, pointerId: 1 })
+    fireEvent.change(it.view.getByRole("textbox", { name: "Comment" }), { target: { value: words } })
+    fireEvent.click(it.view.getByRole("button", { name: "Add" }))
+  }
+
+  test("an added comment stands at once as a sending pin, a slow one holds no other, and the board's comment takes its place with no duplicate", async () => {
+    const it = heldWorld()
+    const opened = open(it, drawing([]))
+    fireEvent.keyDown(window, { key: "n" })
+    addAt(opened, 110, "Slow one")
+    expect(opened.view.queryByRole("dialog")).toBeNull()
+    expect(opened.view.getByRole("img", { name: "Comment 1 (draft · sending): Rename it" })).toBeDefined()
+    addAt(opened, 150, "Quick one")
+    expect(it.answers.map((held) => (held.input as { body: string }).body)).toEqual(["Slow one", "Quick one"])
+    await act(async () => { it.answers[1]!.answer.resolve({ comment: "bc-quick" }) })
+    const quick: BoardComment = { ...draft, id: "bc-quick", body: "Quick one", target: { shape: "note", at: { x: 150, y: 250 }, box: { x: 100, y: 200, w: 200, h: 100 } } }
+    const session = planner(drawing([quick]))
+    opened.view.rerender(<BoardCanvas {...CANVAS_TEST_PROPS} client={it.client} session={session} initialCamera={{ x: 0, y: 0, scale: 1 }} resolveSession={() => session} pageFrames={bridgedPages(headingAbove(30)).frames} />)
+    await waitFor(() => expect(pinsOf(opened.view)).toHaveLength(2))
+    expect(pinsOf(opened.view).map((pin) => pin.getAttribute("data-outgoing"))).toEqual([null, "going"])
+    expect(opened.view.getAllByRole("button", { name: /^Comment 1 \(draft\)/ })).toHaveLength(1)
+  })
+
+  test("a delete hides the comment at once and brings it back, with Retry, only when it really failed", async () => {
+    const it = heldWorld()
+    const opened = open(it)
+    fireEvent.click(pinsOf(opened.view)[0]!)
+    fireEvent.click(opened.view.getByRole("button", { name: "Delete draft" }))
+    expect(opened.view.queryByRole("dialog")).toBeNull()
+    expect(pinsOf(opened.view).map((pin) => pin.getAttribute("data-comment-pin"))).toEqual(["bc-2"])
+    await act(async () => { it.answers[0]!.answer.reject(new Error('The machine "brian_theoai_ai@dev-brian" is unreachable.')) })
+    await waitFor(() => expect(pinsOf(opened.view).map((pin) => pin.getAttribute("data-comment-pin"))).toEqual(["bc-1", "bc-2"]))
+    expect(pinsOf(opened.view)[0]!.getAttribute("data-outgoing")).toBe("failed")
+    fireEvent.click(pinsOf(opened.view)[0]!)
+    expect(opened.view.getByRole("alert").textContent).toContain("Delete not delivered")
+    fireEvent.click(opened.view.getByRole("button", { name: "Retry" }))
+    expect(it.answers.map((held) => [held.verb, held.input])).toEqual([["delete", { session: "sess-plan", board: "plan", comment: "bc-1" }], ["delete", { session: "sess-plan", board: "plan", comment: "bc-1" }]])
+  })
+})
+
 describe("sending the batch", () => {
   test("the panel sends every draft to the board's session as one message and prints the word; a refusal prints and nothing else changes", async () => {
     const it = world()
@@ -387,7 +453,7 @@ describe("a sent comment's thread", () => {
 })
 
 describe("answering in a thread", () => {
-  test("the person replies under a sent comment: Reply sends the reply verb, and the field empties once it landed; a refusal keeps the words", async () => {
+  test("the person replies under a sent comment: Reply sends the reply verb and the field empties at once; a refusal keeps the reply under the thread with Retry", async () => {
     const it = world()
     const { view } = open(it)
     fireEvent.click(pinsOf(view)[1]!)
@@ -411,7 +477,9 @@ describe("answering in a thread", () => {
     fireEvent.change(box, { target: { value: "Still there?" } })
     fireEvent.click(again.view.getByRole("button", { name: "Reply" }))
     await waitFor(() => expect(again.view.getByRole("alert").textContent).toContain("full mailbox"))
-    expect(box.value).toBe("Still there?")
+    expect(within(again.view.getByRole("list", { name: "Replies" })).getAllByRole("listitem").at(-1)!.textContent).toContain("Still there?")
+    fireEvent.click(again.view.getByRole("button", { name: "Retry" }))
+    expect(refused.calls.replies.map((reply) => reply.body)).toEqual(["Still there?", "Still there?"])
   })
 
   test("an answer half written is back in the field when the thread is opened again, after another pin was looked at", async () => {

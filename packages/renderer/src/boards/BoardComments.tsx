@@ -7,6 +7,7 @@ import { FOCUS_RING, IconButton, Press } from "../../../kit/src/primitives"
 import { useDismiss } from "../../../kit/src/use-dismiss"
 import { Switch } from "../../../kit/src/view"
 import { ageWord, authorWord, PIN_PX, placeBeside } from "./board-comment-layout"
+import type { OutgoingMark } from "./comment-outbox"
 
 export type CommentNames = { session: (id: string) => string; station: (id: string) => string }
 
@@ -22,6 +23,7 @@ export type PinView = {
   stale?: boolean
   provisional?: boolean
   small?: boolean
+  outgoing?: OutgoingMark["phase"]
 }
 
 export const PIN_SMALL_PX = 12
@@ -34,12 +36,21 @@ const pinName = (pin: PinView): string => {
     ...(pin.replies > 0 ? [repliesWord(pin.replies)] : []),
     ...(pin.stale === true ? ["element changed"] : []),
     ...(pin.removed ? ["shape removed"] : []),
+    ...(pin.outgoing === "going" ? ["sending"] : []),
+    ...(pin.outgoing === "failed" ? ["not delivered"] : []),
   ]
   return `${pin.provisional === true ? "New comment" : `Comment ${pin.number}`} (${facts.join(" · ")}): ${pin.label}`
 }
 
 const pinTitle = (pin: PinView): string =>
   pin.removed ? `${pin.label} — the shape was removed` : pin.stale === true ? `${pin.label} — the page's element has changed since` : pin.label
+
+const OUTGOING_LOOK: Readonly<Record<OutgoingMark["phase"], string>> = {
+  going: "opacity-60",
+  failed: "ring-2 ring-red ring-offset-1 ring-offset-surface",
+}
+
+const outgoingLook = (phase: OutgoingMark["phase"] | undefined): string => (phase === undefined ? "" : OUTGOING_LOOK[phase])
 
 const PIN_LOOK: Readonly<Record<BoardCommentState, string>> = {
   draft: "border border-dashed border-accent bg-surface text-accent-text",
@@ -64,12 +75,12 @@ export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: 
     <div data-comment-pins="" className="pointer-events-none absolute inset-y-0 left-0 z-[3] overflow-hidden" style={{ right: reserve }}>
       {pins.map((pin) => {
         const px = pin.small === true ? PIN_SMALL_PX : PIN_PX
-        const look = `${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : ""}`
+        const look = `${PIN_LOOK[pin.state]} ${open === pin.id ? "ring-2 ring-accent ring-offset-1 ring-offset-surface" : outgoingLook(pin.outgoing)}`
         const shape = pin.small === true ? "rounded-full" : "rounded-full rounded-bl-[3px]"
         const place = { left: pin.left, top: pin.top - px, width: px, height: px }
-        if (pin.provisional === true) {
+        if (pin.provisional === true || pin.outgoing === "going") {
           return (
-            <span key={pin.id} role="img" data-comment-pin={pin.id} data-state={pin.state} data-provisional="" aria-label={pinName(pin)} title={pin.label}
+            <span key={pin.id} role="img" data-comment-pin={pin.id} data-state={pin.state} {...(pin.provisional === true ? { "data-provisional": "" } : { "data-outgoing": "going" })} aria-label={pinName(pin)} title={pin.label}
               className={`absolute flex items-center justify-center p-0 font-mono text-fact shadow-card ${shape} ${look}`} style={place}>
               {pin.small === true ? null : pin.number}
             </span>
@@ -83,6 +94,7 @@ export function CommentPins({ pins, open, reserve = 0, touch = false, onOpen }: 
             data-state={pin.state}
             {...(pin.stale === true ? { "data-stale": "" } : {})}
             {...(pin.small === true ? { "data-small": "" } : {})}
+            {...(pin.outgoing === undefined ? {} : { "data-outgoing": pin.outgoing })}
             aria-label={pinName(pin)}
             aria-pressed={open === pin.id}
             title={pinTitle(pin)}
@@ -126,7 +138,31 @@ const Number_ = ({ number, state }: { readonly number: number; readonly state: B
   </span>
 )
 
-export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onClose }: {
+const NotDelivered = ({ mark, what, onRetry, onDiscard }: {
+  readonly mark: OutgoingMark & { readonly phase: "failed" }
+  readonly what: string
+  readonly onRetry: (key: string) => void
+  readonly onDiscard: (key: string) => void
+}) => (
+  <div data-not-delivered={mark.key} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+    <p role="alert" className="m-0 min-w-0 flex-1 text-meta text-red">{what} not delivered: {mark.error}</p>
+    <Press size="sm" kind="quiet" icon="refresh" onClick={() => onRetry(mark.key)}>Retry</Press>
+    <IconButton name="x" label={`Discard ${what.toLowerCase()}`} size={12} box={24} tone="faint" onClick={() => onDiscard(mark.key)} />
+  </div>
+)
+
+const isFailed = (mark: OutgoingMark | undefined): mark is OutgoingMark & { readonly phase: "failed" } => mark?.phase === "failed"
+
+const OUTGOING_WHAT: Readonly<Record<OutgoingMark["kind"], string>> = {
+  add: "Comment",
+  rewrite: "Change",
+  reply: "Reply",
+  send: "Send",
+  resolve: "Resolve",
+  delete: "Delete",
+}
+
+export function CommentComposer({ place, number, label, detail, comment, names, now, busy, error, outgoing, replyMarks = [], unsent, onUnsent, onAdd, onRewrite, onReply, onDelete, onResolve, onRetry, onDiscard, onClose }: {
   readonly place: ComposerPlace
   readonly number: number
   readonly label: string
@@ -136,6 +172,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   readonly now: number
   readonly busy: boolean
   readonly error?: string
+  readonly outgoing?: OutgoingMark
+  readonly replyMarks?: readonly OutgoingMark[]
   readonly unsent?: string
   readonly onUnsent?: (words: string) => void
   readonly onAdd: (body: string) => void
@@ -143,6 +181,8 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
   readonly onReply: (body: string, landed: () => void) => void
   readonly onDelete: () => void
   readonly onResolve: (resolved: boolean) => void
+  readonly onRetry: (key: string) => void
+  readonly onDiscard: (key: string) => void
   readonly onClose: () => void
 }) {
   const root = useRef<HTMLElement | null>(null)
@@ -223,12 +263,45 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
     ? "absolute z-[7] min-h-0 w-[304px] max-w-[calc(100%-16px)] rounded-pane"
     : "fixed inset-x-0 bottom-0 z-[calc(var(--z-menu)+1)] max-h-[calc(100dvh-56px)] rounded-t-[16px] pb-[calc(12px+env(safe-area-inset-bottom))]"
   const bound = place.kind === "beside" ? { ...at, maxHeight: Math.max(COMPOSER_MIN_PX, Math.min(COMPOSER_MAX_PX, place.room.height - 2 * COMPOSER_MARGIN_PX)) } : undefined
-  const meta: ReactNode = comment === undefined || comment.state === "draft"
-    ? <span className="text-fact text-muted">Draft · not sent</span>
-    : <span className="text-fact text-muted">
+  const failedReplies = replyMarks.filter(isFailed)
+  const isOwnedByOutbox = outgoing?.kind === "add"
+  const metaOf = (): ReactNode => {
+    if (outgoing?.phase === "going") {
+      return <span data-outgoing="going" className="flex items-center gap-1 text-fact text-muted"><Icon name="clock" size={11} />Sending</span>
+    }
+    if (comment === undefined || comment.state === "draft") return <span className="text-fact text-muted">Draft · not sent</span>
+    return (
+      <span className="text-fact text-muted">
         sent to {comment.to === undefined ? "?" : names.session(comment.to)} · {comment.sentAt === undefined ? "" : ageWord(comment.sentAt, now)}
         {comment.state === "resolved" && comment.resolvedBy !== undefined ? ` · resolved by ${authorWord(comment.resolvedBy, names)}${comment.resolvedAt === undefined ? "" : ` ${ageWord(comment.resolvedAt, now)}`}` : ""}
       </span>
+    )
+  }
+  const actionsOf = (): ReactNode => {
+    if (isOwnedByOutbox) return null
+    if (comment === undefined) {
+      return <Press size="sm" kind="primary" icon="plus" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Add</Press>
+    }
+    if (comment.state === "draft") {
+      return (
+        <>
+          <IconButton name="trash" label="Delete draft" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
+          <Press size="sm" kind="primary" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Save</Press>
+        </>
+      )
+    }
+    return (
+      <>
+        <IconButton name="trash" label="Delete comment" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
+        {comment.state === "resolved"
+          ? <Press size="sm" kind="quiet" disabled={busy} busy={busy} onClick={() => onResolve(false)}>Reopen</Press>
+          : <>
+              <Press size="sm" kind="quiet" icon="check" disabled={busy} busy={busy} onClick={() => onResolve(true)}>Resolve</Press>
+              <Press size="sm" kind="primary" icon="send" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Reply</Press>
+            </>}
+      </>
+    )
+  }
   return (
     <>
       {place.kind === "sheet" ? SHEET_SCRIM : null}
@@ -293,29 +366,18 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
           />
         ) : null}
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-x-0 border-b-0 border-t border-solid border-line px-3 py-2">
-          {meta}
+          {metaOf()}
           <span className="ml-auto flex items-center gap-1">
-            {comment === undefined ? (
-              <Press size="sm" kind="primary" icon="plus" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Add</Press>
-            ) : comment.state === "draft" ? (
-              <>
-                <IconButton name="trash" label="Delete draft" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
-                <Press size="sm" kind="primary" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Save</Press>
-              </>
-            ) : (
-              <>
-                <IconButton name="trash" label="Delete comment" size={14} box={24} tone="faint" disabled={busy} onClick={onDelete} />
-                {comment.state === "resolved"
-                  ? <Press size="sm" kind="quiet" disabled={busy} busy={busy} onClick={() => onResolve(false)}>Reopen</Press>
-                  : <>
-                      <Press size="sm" kind="quiet" icon="check" disabled={busy} busy={busy} onClick={() => onResolve(true)}>Resolve</Press>
-                      <Press size="sm" kind="primary" icon="send" disabled={words.length === 0 || busy} busy={busy} onClick={commit} title="⌘↩">Reply</Press>
-                    </>}
-              </>
-            )}
+            {actionsOf()}
           </span>
         </div>
         {error === undefined ? null : <p role="alert" className="m-0 px-3 pb-2 text-meta text-red">{error}</p>}
+        {isFailed(outgoing) || failedReplies.length > 0 ? (
+          <div className="flex shrink-0 flex-col gap-1 px-3 pb-2">
+            {isFailed(outgoing) ? <NotDelivered mark={outgoing} what={OUTGOING_WHAT[outgoing.kind]} onRetry={onRetry} onDiscard={onDiscard} /> : null}
+            {failedReplies.map((mark) => <NotDelivered key={mark.key} mark={mark} what="Reply" onRetry={onRetry} onDiscard={onDiscard} />)}
+          </div>
+        ) : null}
       </section>
     </>
   )
@@ -324,7 +386,7 @@ export function CommentComposer({ place, number, label, detail, comment, names, 
 
 const EMPTY_SET: ReadonlySet<string> = new Set()
 
-export type PanelRow = { readonly comment: BoardComment; readonly number: number; readonly label: string }
+export type PanelRow = { readonly comment: BoardComment; readonly number: number; readonly label: string; readonly outgoing?: OutgoingMark }
 
 export type Recipient = {
   readonly to?: string
@@ -332,13 +394,19 @@ export type Recipient = {
   readonly onChoose?: (id: string) => void
 }
 
-const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete }: {
+const RowMark = ({ mark, onRetry }: { readonly mark: OutgoingMark; readonly onRetry: (key: string) => void }) =>
+  mark.phase === "going"
+    ? <span data-outgoing="going" role="img" aria-label="Sending" title="Sending" className="mt-1 flex shrink-0 text-muted"><Icon name="clock" size={12} /></span>
+    : <IconButton name="refresh" label={`Retry: ${mark.error}`} size={12} box={24} tone="faint" onClick={() => onRetry(mark.key)} />
+
+const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete, onRetry }: {
   readonly row: PanelRow
   readonly held: boolean
   readonly sending: boolean
   readonly onExclude?: (id: string, held: boolean) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
+  readonly onRetry: (key: string) => void
 }) => (
   <li className="group flex items-start gap-2 py-1">
     {row.comment.state === "draft" ? (
@@ -365,9 +433,11 @@ const PanelRowView = ({ row, held, sending, onExclude, onOpen, onDelete }: {
           {row.comment.state !== "draft" && (row.comment.replies?.length ?? 0) > 0 ? ` · ${repliesWord(row.comment.replies!.length)}` : ""}
         </span>
         <span className="block truncate text-ui leading-relaxed text-ink">{row.comment.body}</span>
+        {row.outgoing?.phase === "failed" ? <span data-not-delivered={row.outgoing.key} className="block truncate text-fact text-red">Not delivered: {row.outgoing.error}</span> : null}
       </span>
     </button>
-    {row.comment.state === "draft" ? (
+    {row.outgoing === undefined ? null : <RowMark mark={row.outgoing} onRetry={onRetry} />}
+    {row.comment.state === "draft" && row.outgoing?.kind !== "add" ? (
       <IconButton name="x" label={`Remove draft ${row.number}`} size={12} box={24} tone="faint" disabled={sending} onClick={() => onDelete(row.comment.id)} />
     ) : null}
   </li>
@@ -382,7 +452,7 @@ const PanelGroup = ({ title, count, children }: { readonly title: string; readon
 
 export const PANEL_FLOAT_PX = 360
 
-export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onClose }: {
+export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowResolved, recipient, names, sending = false, sent, error, sendFailure, excluded = EMPTY_SET, onExclude, onSend, onOpen, onDelete, onRetry, onDiscard, onClose }: {
   readonly layout: "side" | "float" | "sheet"
   readonly bottom?: number
   readonly rows: readonly PanelRow[]
@@ -393,11 +463,14 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   readonly sending?: boolean
   readonly sent?: string
   readonly error?: string
+  readonly sendFailure?: OutgoingMark
   readonly excluded?: ReadonlySet<string>
   readonly onExclude?: (id: string, held: boolean) => void
   readonly onSend: (ids: readonly string[]) => void
   readonly onOpen: (id: string) => void
   readonly onDelete: (id: string) => void
+  readonly onRetry: (key: string) => void
+  readonly onDiscard: (key: string) => void
   readonly onClose: () => void
 }) {
   const drafts = rows.filter((row) => row.comment.state === "draft")
@@ -414,7 +487,7 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
   const bound = layout === "float" ? { width: PANEL_FLOAT_PX, bottom, maxHeight: `calc(100% - ${bottom + 60}px)` } : undefined
   const list = (group: readonly PanelRow[]) => (
     <ol className="m-0 flex list-none flex-col p-0">
-      {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} sending={sending} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} />)}
+      {group.map((row) => <PanelRowView key={row.comment.id} row={row} held={excluded.has(row.comment.id)} sending={sending} {...(onExclude === undefined ? {} : { onExclude })} onOpen={onOpen} onDelete={onDelete} onRetry={onRetry} />)}
     </ol>
   )
   return (
@@ -478,7 +551,8 @@ export function CommentPanel({ layout, bottom = 0, rows, showResolved, onShowRes
             </Press>
           </div>
           {error === undefined ? null : <p role="alert" className="m-0 text-meta text-red">{error}</p>}
-          {sent === undefined || error !== undefined ? null : <p role="status" className="m-0 flex items-center gap-1.5 text-meta text-green"><Icon name="check" size={12} />{sent}</p>}
+          {isFailed(sendFailure) ? <NotDelivered mark={sendFailure} what="Send" onRetry={onRetry} onDiscard={onDiscard} /> : null}
+          {sent === undefined || error !== undefined || sendFailure !== undefined ? null : <p role="status" className="m-0 flex items-center gap-1.5 text-meta text-green"><Icon name="check" size={12} />{sent}</p>}
         </div>
       </aside>
     </>

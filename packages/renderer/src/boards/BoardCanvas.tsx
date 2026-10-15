@@ -6,6 +6,7 @@ import { elementBoxIn, HtmlPageStandIn, HtmlShape, NO_PAGE_DIAGRAMS, pageOutline
 import { browserPageFrames, type PageFrames, type PageRegion, type PageLabelEdit } from "./page-bridge"
 import { wheelPixels, ZOOM_PER_100PX } from "./board-wheel"
 import { CommentBar, CommentComposer, CommentPanel, CommentPins, panelReserveOf, type CommentNames, type PinView } from "./BoardComments"
+import { createCommentOutbox } from "./comment-outbox"
 import { boxOf, PIN_PX, PIN_STEP_PX, PIN_STEP_TOUCH_PX, pinAnchor, spreadPins, targetDetail, targetLabel } from "./board-comment-layout"
 import { strokeHaloOf } from "./bind-halo"
 import type { BoardComment, BoardCommentState, BoardCommentTarget } from "../../../boards/src/board-comments"
@@ -1834,12 +1835,22 @@ export function BoardCanvas({
   )
   const [composer, setComposer] = useState<Composer>()
   const [showResolved, setShowResolved] = useState(false)
-  const [commentBusy, setCommentBusy] = useState(false)
   const [commentError, setCommentError] = useState<string>()
   const [sendWord, setSendWord] = useState<string>()
   const [recipientChoice, setRecipientChoice] = useState<string>()
   const [commentList, setCommentList] = useState(false)
   const now = useNow()
+  const nowHeld = useRef(now)
+  nowHeld.current = now
+  const outboxKeys = useRef(0)
+  const outbox = useMemo(() => createCommentOutbox({
+    port: client.boardComments,
+    mintKey: () => `outgoing-${++outboxKeys.current}`,
+    now: () => new Date(nowHeld.current).toISOString(),
+    report: (error) => setCommentError(error instanceof Error ? error.message : String(error)),
+  }), [client])
+  const [, setOutboxTick] = useState(0)
+  useEffect(() => outbox.subscribe(() => setOutboxTick((tick) => tick + 1)), [outbox])
   const [heldBack, setHeldBack] = useState<ReadonlySet<string>>(() => new Set())
   const composerOpener = useRef<string | undefined>(undefined)
   const composerStood = useRef(false)
@@ -3361,7 +3372,12 @@ export function BoardCanvas({
     { label: "200%", onSelect: () => { setZoomMenu(false); moveCamera((held) => ({ ...held, scale: 2 })) } },
   ]
 
-  const comments: readonly BoardComment[] = board?.comments ?? []
+  const standingComments: readonly BoardComment[] = board?.comments ?? []
+  const commentHolder = (boardId = activeId ?? "") => JSON.stringify([selector, boardId])
+  const activeHolder = commentHolder()
+  useEffect(() => { outbox.reconcile(activeHolder, standingComments) }, [outbox, standingComments, activeHolder])
+  const shownComments = outbox.shown(activeHolder, standingComments)
+  const comments: readonly BoardComment[] = shownComments.comments
   const numbered = comments.map((comment, index) => ({ comment, number: index + 1 }))
   const drafts = numbered.filter((entry) => entry.comment.state === "draft")
   const commenting = tool === "comment"
@@ -3409,7 +3425,8 @@ export function BoardCanvas({
   }
   const pinOf = (id: string, number: number, target: BoardCommentTarget, state: BoardCommentState, replies: number): PinView => {
     const place = pinPlace(target)
-    return { id, number, left: place.left, top: place.top, state, replies, label: targetLabel(target, place.now), removed: place.removed, stale: place.stale, small: place.small }
+    const outgoing = shownComments.marks.get(id)?.phase
+    return { id, number, left: place.left, top: place.top, state, replies, label: targetLabel(target, place.now), removed: place.removed, stale: place.stale, small: place.small, ...(outgoing === undefined ? {} : { outgoing }) }
   }
   const pins: PinView[] = board === undefined ? [] : spreadPins([
     ...numbered
@@ -3420,6 +3437,7 @@ export function BoardCanvas({
       : []),
   ], touchUi ? PIN_STEP_TOUCH_PX : PIN_STEP_PX)
   const openComment = composer?.kind === "open" ? numbered.find((entry) => entry.comment.id === composer.id) : undefined
+  const openOutgoing = openComment === undefined ? undefined : shownComments.marks.get(openComment.comment.id)
   const composerView = (() => {
     if (composer === undefined || board === undefined) return undefined
     const about = composer.kind === "new"
@@ -3439,32 +3457,36 @@ export function BoardCanvas({
     return [...new Set([...hosted.map((held) => held.id), ...linked])].map((id) => ({ id, name: sessionName(id) }))
   })()
   const recipientTo = "session" in address ? address.session : recipientChoice ?? (recipientOptions.length === 1 ? recipientOptions[0]!.id : undefined)
-  const runComment = (work: () => Promise<void>) => {
-    if (activeId === undefined || commentBusy) return
-    setCommentBusy(true)
-    setCommentError(undefined)
-    work()
-      .catch((error: unknown) => setCommentError(error instanceof Error && error.message.length > 0 ? error.message : "refused"))
-      .finally(() => setCommentBusy(false))
-  }
   const commentAddress = (board = activeId ?? "") => ({ ...selector, board })
   const closeOpen = (id: string) => setComposer((held) => (held?.kind === "open" && held.id === id ? undefined : held))
-  const addDraft = (target: BoardCommentTarget, body: string, board?: string) =>
-    runComment(() => client.boardComments.draft({ ...commentAddress(board), target, body }).then(() => setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))))
-  const rewriteDraft = (id: string, body: string, board?: string) =>
-    runComment(() => client.boardComments.draft({ ...commentAddress(board), comment: id, body }).then(() => closeOpen(id)))
-  const deleteComment = (id: string) =>
-    runComment(() => client.boardComments.delete({ ...commentAddress(), comment: id }).then(() => closeOpen(id)))
-  const replyComment = (id: string, body: string, landed: () => void) =>
-    runComment(() => client.boardComments.reply({ ...commentAddress(), comment: id, body }).then(landed))
-  const resolveComment = (id: string, resolved: boolean) =>
-    runComment(() => client.boardComments.resolve({ ...commentAddress(), comment: id, resolved }))
-  const going = drafts.filter((entry) => !heldBack.has(entry.comment.id)).map((entry) => entry.comment.id)
+  const addDraft = (target: BoardCommentTarget, body: string, boardId = activeId ?? "") => {
+    if (activeId === undefined) return
+    const onBoard = boardFrom(boards, boardId)
+    outbox.add(commentHolder(boardId), { ...commentAddress(boardId), target, body }, onBoard?.comments ?? [], onBoard?.revision ?? 0)
+    setComposer((held) => (held?.kind === "new" && held.target === target ? undefined : held))
+  }
+  const rewriteDraft = (id: string, body: string, boardId = activeId ?? "") => {
+    outbox.rewrite(commentHolder(boardId), { ...commentAddress(boardId), comment: id, body })
+    closeOpen(id)
+  }
+  const deleteComment = (id: string) => {
+    outbox.remove(commentHolder(), { ...commentAddress(), comment: id })
+    closeOpen(id)
+  }
+  const replyComment = (id: string, body: string, landed: () => void) => {
+    outbox.reply(commentHolder(), { ...commentAddress(), comment: id, body }, standingComments)
+    landed()
+  }
+  const resolveComment = (id: string, resolved: boolean) => {
+    outbox.resolve(commentHolder(), { ...commentAddress(), comment: id, resolved })
+  }
+  const going = drafts.filter((entry) => !heldBack.has(entry.comment.id) && !shownComments.marks.has(entry.comment.id)).map((entry) => entry.comment.id)
   const sendDrafts = (ids: readonly string[]) => {
     const to = recipientTo
     if (to === undefined || ids.length === 0) return
     setSendWord(undefined)
-    runComment(() => client.boardComments.send({ ...commentAddress(), to, comments: [...ids] }).then((answer) => setSendWord(`Sent ${answer.sent.length} to ${sessionName(to)}`)))
+    outbox.send(commentHolder(), { ...commentAddress(), to, comments: [...ids] })
+      .then((sent) => setSendWord(`Sent ${sent.length} to ${sessionName(to)}`), () => setSendWord(undefined))
   }
   const holdBack = (id: string, held: boolean) =>
     setHeldBack((standing) => {
@@ -3588,7 +3610,10 @@ export function BoardCanvas({
     htmlHooksHeld.current.set(id, hooks)
     return hooks
   }
-  const panelRows = numbered.map(({ comment, number }) => ({ comment, number, label: targetLabel(comment.target, paintedById.get(comment.target.shape)) }))
+  const panelRows = numbered.map(({ comment, number }) => {
+    const outgoing = shownComments.marks.get(comment.id)
+    return { comment, number, label: targetLabel(comment.target, paintedById.get(comment.target.shape)), ...(outgoing === undefined ? {} : { outgoing }) }
+  })
 
   const paintShape = (standing: BoardShape) => {
     const following = live?.touched.has(standing.id) === true
@@ -3880,8 +3905,10 @@ export function BoardCanvas({
             {...(openComment === undefined ? {} : { comment: openComment.comment })}
             names={commentNames}
             now={now}
-            busy={commentBusy}
+            busy={openOutgoing?.phase === "going"}
             {...(commentError === undefined ? {} : { error: commentError })}
+            {...(openOutgoing === undefined ? {} : { outgoing: openOutgoing })}
+            replyMarks={openComment === undefined ? [] : shownComments.replyMarks.get(openComment.comment.id) ?? []}
             {...(openComment === undefined ? {} : { unsent: unsentAnswers.current.get(openComment.comment.id) ?? "" })}
             onUnsent={(words) => {
               if (composer.kind !== "open") return
@@ -3893,6 +3920,8 @@ export function BoardCanvas({
             onDelete={() => { if (composer.kind === "open") deleteComment(composer.id) }}
             onReply={(body, landed) => { if (composer.kind === "open") replyComment(composer.id, body, landed) }}
             onResolve={(resolved) => { if (composer.kind === "open") resolveComment(composer.id, resolved) }}
+            onRetry={outbox.retry}
+            onDiscard={(key) => { outbox.discard(key); if (openOutgoing?.key === key && openOutgoing.kind === "add") setComposer(undefined) }}
             onClose={() => setComposer(undefined)}
           />
         )}
@@ -3909,14 +3938,16 @@ export function BoardCanvas({
               ...("session" in address ? {} : { onChoose: (id: string) => setRecipientChoice(id === "" ? undefined : id) }),
             }}
             names={commentNames}
-            sending={commentBusy}
             {...(sendWord === undefined ? {} : { sent: sendWord })}
             {...(commentError === undefined || composer !== undefined ? {} : { error: commentError })}
+            {...(shownComments.sendFailure === undefined ? {} : { sendFailure: shownComments.sendFailure })}
             excluded={heldBack}
             onExclude={holdBack}
             onSend={sendDrafts}
             onOpen={(id) => { setCommentList(false); openPin(id) }}
             onDelete={deleteComment}
+            onRetry={outbox.retry}
+            onDiscard={outbox.discard}
             onClose={docked ? closeComments : () => setCommentList(false)}
           />
         ) : null}
@@ -3924,7 +3955,6 @@ export function BoardCanvas({
           <CommentBar
             drafts={going.length}
             {...(recipientTo === undefined ? {} : { toName: sessionName(recipientTo) })}
-            sending={commentBusy}
             bottom={barBottom}
             onSend={() => sendDrafts(going)}
             onList={() => setCommentList(true)}
