@@ -151,3 +151,7 @@ reach; the procedure admits only the peers `sessions.peers` lists for a ref
 the caller carries (equal kind and id, archived ones included, unlisted ones
 never), and no grant widens either. See
 [peers by shared ref](2026-10-15-peers-by-shared-ref.md).
+
+The same agents read the mail those sessions sent one another
+(`sessions.mailAmong`), as base reach under the same rule. See
+[mail among a ref](2026-10-15-mail-among-a-ref.md).

@@ -986,6 +986,10 @@ grant. An agent asks only with a ref it carries; station code with a ref one of
 its sessions carries. `apps/daemon/src/sessions/session-peers.ts` owns the
 equality and the reach; core never reads a kind
 ([peers by shared ref](adr/2026-10-15-peers-by-shared-ref.md)).
+`sessions.mailAmong({ref, before, limit})`, with the same reach, pages the
+mail those sessions sent one another, read from their mailboxes: both ends
+carrying the ref, newest page first, oldest first within it, at most 32 to a
+page ([mail among a ref](adr/2026-10-15-mail-among-a-ref.md)).
 
 **Messages in the transcript.** A delivered coordination message rides the
 program's transcript as words, because words are the only thing an agent hears;
