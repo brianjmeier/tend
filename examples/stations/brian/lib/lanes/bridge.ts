@@ -14,6 +14,7 @@ export type Accounting<S, D, L extends string, C extends string, R> =
         | { kind: "complete"; scope: string }
         | { kind: "retain"; phase: "ready" | "drafted" | "running" }
         | { kind: "reopen"; routes: readonly string[]; nextLane: L }
+        | { kind: "redo" }
         | { kind: "none" }
     }
 

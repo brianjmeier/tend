@@ -220,6 +220,7 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
       if (assignment !== null && spec.accounting.kind === "obligations" && outcome.kind !== "noted") {
         if (subject === undefined) throw new Error(`Cannot settle ${source.label(key)} without its subject`)
         const decision = spec.accounting.outcome(subject, outcome, assignment)
+        if (decision.kind === "redo") engine = reopen(engine, assignment.route)
         const newHold = decision.kind === "retain" && (decision.phase === "ready" || decision.phase === "drafted")
         const landedOther = decision.kind === "complete" && outcome.kind === "handled" && outcome.landing !== undefined
         if (previousHeld !== undefined && previousHeld.assignmentId !== assignment.id && (newHold || landedOther)) {

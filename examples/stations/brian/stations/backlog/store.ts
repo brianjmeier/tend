@@ -95,6 +95,7 @@ export const makeStore = (outer: Io) => {
         if (outcome.kind === "handled" && assignment.route === routeOf(subject, "start") && outcome.landing?.land === false) return { kind: "retain", phase: "ready" }
         if (outcome.kind === "handled" || (outcome.kind === "started" && assignment.route === routeOf(subject, "start"))) return { kind: "complete", scope: assignment.scope }
         if (outcome.kind === "drafted") return { kind: "retain", phase: "drafted" }
+        if (outcome.kind === "failed" && assignment.route === routeOf(subject, "start") && subject.buildsOnceSpecced === true) return { kind: "redo" }
         return { kind: "none" }
       },
     },
