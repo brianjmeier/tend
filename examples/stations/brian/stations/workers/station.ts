@@ -483,10 +483,13 @@ export const createWorkersStation = (
 
 	const shelf = folderActions({ roster, folders, steward, redrawn, redrawing, now, newId: profile.execution.newId });
 
+	const workerKeyed = (workers: readonly WorkerSummary[], key: string): WorkerSummary | undefined =>
+		workers.find((candidate) => candidate.sessionId === key || candidate.slot === key || candidate.workerId === key);
 	const workerFacts = async (ids: readonly string[]) => {
-		const workers = standing?.workers ?? [];
+		if (standing === undefined) throw new Error("Workers has not read its Workers yet.");
+		const { workers } = standing;
 		return new Map(ids.map((key) => {
-			const worker = workers.find((candidate) => candidate.sessionId === key || candidate.slot === key || candidate.workerId === key);
+			const worker = workerKeyed(workers, key);
 			return [key, worker === undefined ? GONE_WORKER : workerFactsOf(worker)] as const;
 		}));
 	};
@@ -499,7 +502,7 @@ export const createWorkersStation = (
 	const isLeadSession = (ctx: StationProps, sessionId: string): boolean => ctx.sessions.some((session) => session.id === sessionId && lead.isLead(session));
 	const projectionNow = async (ctx: StationProps): Promise<WorkersProjection> => standing ?? projectWorkers(await roster.entries(), ctx.sessions);
 	const sessionOfWorker = async (ctx: StationProps, key: string) => {
-		const worker = (await projectionNow(ctx)).workers.find((candidate) => candidate.sessionId === key || candidate.slot === key || candidate.workerId === key);
+		const worker = workerKeyed((await projectionNow(ctx)).workers, key);
 		return { worker, session: ctx.sessions.find((candidate) => candidate.id === (worker?.sessionId ?? key)) };
 	};
 	const subjectFor = async (key: string, ctx: ActionProps): Promise<Subject> => {
@@ -575,10 +578,10 @@ export const createWorkersStation = (
 				await quietly(refuseUnread({ tend, ctx: uncarried }, workersReads(profile), "Workers"));
 				await quietly(shelf.sweep());
 				await quietly(lead.tick(tend, ctx.sessions));
-				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[${id}] the Lead Worker's watch ${failure.id} could not mail: ${failure.message}`);
 				standingMonitors = (await quietly(monitorRunner.tick(tend, ctx.signal))) ?? {};
 				await wearChips(tend, ctx, projection, standingMonitors, new Map([...(profile.providers.pantry ? await databases.chips(ctx.asked) : []), ...handoffs]));
-				return publish(tend, ctx, projection);
+				await publish(tend, ctx, projection);
+				for (const failure of await lead.watches.pass((input) => tend.sessions.send(input))) console.warn(`[${id}] the Lead Worker's watch ${failure.id} could not mail: ${failure.message}`);
 			},
 		},
 		arrival: {
@@ -841,7 +844,13 @@ export const createWorkersStation = (
 					monitorActions.remove(input, callerOf(ctx.caller)),
 			},
 
-			watch: lead.watches.actions.watch,
+			watch: {
+				...lead.watches.actions.watch,
+				run: async (tend, input: InferActionInput<typeof lead.watches.actions.watch.input>, ctx: ActionProps) => {
+					standing ??= projectWorkers(await roster.entries(), ctx.sessions);
+					return lead.watches.actions.watch.run(tend, input, ctx);
+				},
+			},
 			unwatch: lead.watches.actions.unwatch,
 			lead: {
 				description: "Open the Lead Worker: one conversation beside the page that sees every Worker, maps them on its board, proposes what to finish first, and presses for you on your word.",

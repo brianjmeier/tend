@@ -1454,3 +1454,11 @@ test("Delete is Tend's delete as an action: a live Worker goes too, its record a
   expect(await f.invoke("delete", { workerId: "iso", confirmed: true })).toEqual({ slot: "iso", sessionId: f.isolated.id })
   expect(f.kit.props().some((session) => session.id === f.isolated.id)).toBe(false)
 })
+
+test("the Lead Worker's watch for a Worker to be gone stays quiet on a reloaded station's first pass, while the Worker still stands", async () => {
+  const f = await fixture()
+  const lead = await leadOf(f)
+  expect(await f.invoke("watch", { subjects: [f.isolated.id], when: [{ fact: "state", in: ["gone", "archived"] }] }, lead.caller)).toMatchObject({ met: false })
+  await requestPass(f, requestTestKit({ stations: ["workers"] }), createWorkersStation(work(), io()))
+  expect(f.mail.filter((sent) => (sent as { tags?: string[] }).tags?.includes("watch"))).toEqual([])
+})
