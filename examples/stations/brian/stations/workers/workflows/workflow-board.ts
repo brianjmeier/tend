@@ -4,7 +4,7 @@ import type { BoardOp, Tend } from "tend";
 import { readWholeBoard } from "tend/kit";
 
 import { quietly } from "../lib/errors";
-import { frameShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
+import { frameShapeId, frameSideShapeId, layoutWorkflow, shapePrefix, type BoardShape, type Box } from "./workflow-layout";
 import type { Placement, WorkflowRecord, WorkflowRecords } from "./workflow-record";
 
 export type Board = Awaited<ReturnType<typeof readWholeBoard>>;
@@ -33,8 +33,8 @@ const isOurs = (record: Pick<WorkflowRecord, "owner">) => (shape: BoardShape): b
 
 const freshPlace = (record: WorkflowRecord, board: Board): Point => {
 	const others = board.shapes.filter((shape) => isBox(shape) && !isOurs(record)(shape) && !record.drawing.replaced.includes(shape.id)) as (BoardShape & Box)[];
-	const held = board.shapes.find((shape) => shape.id === frameShapeId(record));
-	const wasAt = held !== undefined && isBox(held) ? { x: held.x, y: held.y } : null;
+	const held = adoptedFrame(record, board);
+	const wasAt = held === null ? null : { x: held.x, y: held.y };
 	if (wasAt !== null && !others.some((other) => overlaps(other, layoutWorkflow(record, wasAt).frame))) return wasAt;
 	if (others.length === 0) return wasAt ?? { x: 0, y: 0 };
 	return { x: wasAt?.x ?? Math.min(...others.map((other) => other.x)), y: Math.max(...others.map((other) => other.y + other.h)) + FRESH_GAP };
@@ -43,9 +43,16 @@ const freshPlace = (record: WorkflowRecord, board: Board): Point => {
 const placeOf = (record: WorkflowRecord, board: Board): Point => {
 	const place: Placement = record.drawing.place;
 	if (place.kind === "unplaced") return freshPlace(record, board);
-	const frame = board.shapes.find((shape) => shape.id === frameShapeId(record));
-	if (frame !== undefined && isBox(frame) && (frame.x !== place.x || frame.y !== place.y)) return { x: frame.x, y: frame.y };
+	const top = board.shapes.find((shape) => shape.id === frameSideShapeId(record, "top"));
+	const corner = top?.kind === "line" && typeof top.from === "object" ? top.from : null;
+	if (corner !== null && (corner.x !== place.x || corner.y !== place.y)) return { x: corner.x, y: corner.y };
 	return { x: place.x, y: place.y };
+};
+
+const adoptedFrame = (record: WorkflowRecord, board: Board): Box | null => {
+	if (record.drawing.replaced.length === 0) return null;
+	const held = board.shapes.find((shape) => shape.id === frameShapeId(record));
+	return held !== undefined && isBox(held) ? held : null;
 };
 
 const wantedShapes = (record: WorkflowRecord, at: Point, drawnBy: string): BoardShape[] =>
@@ -75,7 +82,8 @@ type Plan = { readonly ops: BoardOp[]; readonly redrew: number };
 const reconcile = (record: WorkflowRecord, board: Board, wanted: readonly BoardShape[]): Plan => {
 	const held = new Map(board.shapes.map((shape) => [shape.id, shape]));
 	const wantedIds = new Set(wanted.map((shape) => shape.id));
-	const removed: BoardOp[] = board.shapes.filter((shape) => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id)).map((shape) => ({ op: "remove", id: shape.id }));
+	const isGone = (shape: BoardShape): boolean => (isOurs(record)(shape) && !wantedIds.has(shape.id)) || record.drawing.replaced.includes(shape.id);
+	const removed: BoardOp[] = board.shapes.filter(isGone).map((shape) => ({ op: "remove", id: shape.id }));
 	let redrew = 0;
 	const drawn = wanted.flatMap((want, index): BoardOp[] => {
 		const standing = held.get(want.id);

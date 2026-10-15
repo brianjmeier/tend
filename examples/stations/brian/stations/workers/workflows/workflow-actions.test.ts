@@ -14,7 +14,7 @@ import type { RosterEntry } from "../lib/roster-entry";
 import { workflowActions } from "./workflow-actions";
 import type { NodeSpawn, SpawnLaunch } from "./workflow-launch";
 import { handoffStore } from "./workflow-handoff";
-import { chipShapeId, edgeShapeId, frameShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape } from "./workflow-layout";
+import { chipShapeId, edgeShapeId, frameShapeId, frameSideShapeId, queuedShapeId, rootShapeId, shapePrefix, stageShapeId, taskArrowShapeId, type BoardShape } from "./workflow-layout";
 import { nodeStationId, workflowRecords, type WorkflowRecord } from "./workflow-record";
 
 const temps: string[] = [];
@@ -165,7 +165,8 @@ test("defineWorkflow takes structure only, hosts one station per node for its or
 
 	const record = await f.record();
 	expect(record.edges.map((edge) => [edge.from, edge.to, edge.kind, edge.handoff?.name])).toEqual([["research", "build", "move", "findings"], ["build", "review", "move", undefined], ["orchestrator", "research", "spawn", undefined], ["orchestrator", "build", "spawn", undefined], ["orchestrator", "review", "spawn", undefined]]);
-	expect(f.shapes[0]!.id).toBe(frameShapeId(record));
+	expect(f.shapes[0]!.id).toBe(frameSideShapeId(record, "top"));
+	expect(["top", "right", "bottom", "left"].map((side) => f.shape(frameSideShapeId(record, side as "top"))?.kind)).toEqual(["line", "line", "line", "line"]);
 	expect(f.shape(rootShapeId(record))).toMatchObject({ text: "wheel fix", link: { session: OWNER } });
 	expect(["research", "build", "review"].map((id) => stageShape(f, id))).toMatchObject([{ text: "Research", color: "muted" }, { text: "Build", color: "muted" }, { text: "Review", color: "muted" }]);
 	expect(["research", "build", "review"].map((id) => stageShape(f, id)?.link)).toEqual([undefined, undefined, undefined]);
@@ -211,9 +212,9 @@ test("the drawing goes below what is already on the board and never touches it; 
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	for (const index of [1, 2, 3, 4]) await land(f, `slot-r${index}`, `sess-r${index}`, "research");
 	const record = await f.record();
-	const frame = f.shape(frameShapeId(record)) as unknown as { x: number; y: number; w: number; h: number };
-	expect(frame.y).toBeGreaterThanOrEqual(160 + 72);
-	expect(frame.x).toBe(40);
+	const corner = (f.shape(frameSideShapeId(record, "top")) as unknown as { from: { x: number; y: number } }).from;
+	expect(corner.y).toBeGreaterThanOrEqual(160 + 72);
+	expect(corner.x).toBe(40);
 	expect(f.shape("note")).toEqual(note);
 
 	const stage = stageShape(f, "build") as unknown as { x: number; y: number };
@@ -237,9 +238,10 @@ test("moving the workflow's frame moves the whole drawing there, and an unchange
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
 	expect(f.patches.length).toBe(patched);
 
-	f.shapes.splice(0, 1, { ...f.shapes[0]!, x: 300, y: 200 } as BoardShape);
+	const top = f.shape(frameSideShapeId(record, "top"))!;
+	f.shapes.splice(f.shapes.indexOf(top), 1, { ...top, from: { x: 300, y: 200 } } as BoardShape);
 	await f.actions.defineWorkflow.run(f.tend, stages as never, props(OWNER));
-	expect(f.shape(frameShapeId(record))).toMatchObject({ x: 300, y: 200 });
+	expect(f.shape(frameSideShapeId(record, "top"))).toMatchObject({ from: { x: 300, y: 200 } });
 	expect(stageShape(f, "build")).toMatchObject({ x: before.x + 300, y: before.y + 200 });
 	expect((await f.record()).drawing.place).toEqual({ kind: "at", x: 300, y: 200 });
 });
@@ -952,13 +954,14 @@ test("a workflow drawn by its agent before Workers drew it is adopted on the nex
 	const old = (id: string) => `wf-${createHash("sha256").update(OWNER).digest("hex").slice(0, 8)}-${id}`;
 	const note = box("note", "Questions for Brian", 1400, 0);
 	const heading = { id: "tasks-heading", kind: "text", x: 0, y: 260, text: "Tasks" } as BoardShape;
+	const outsideLabel = { id: "aside", kind: "text", x: 0, y: 700, text: "Later" } as BoardShape;
 	const f = fixture([
 		{ id: old("frame"), kind: "rect", x: 0, y: 0, w: 800, h: 400, color: "muted" } as BoardShape,
 		{ id: old("caption"), kind: "text", x: 12, y: 6, text: "wheel fix" } as BoardShape,
 		box("b1", "Research"), box("b2", "Build", 240), arrow("a1", "b1", "b2"), box("c1", "Parse", 0, 300), box("c2", "Wire", 240, 300), arrow("t1", "c1", "c2"),
 		{ id: old("owner"), kind: "rect", x: 0, y: 420, w: 184, h: 64, text: "orchestrator" } as BoardShape,
 		{ id: old("build-1234abcd"), kind: "rect", x: 240, y: 80, w: 160, h: 56 } as BoardShape,
-		note, heading,
+		note, heading, outsideLabel,
 	]);
 	mkdirSync(f.records.root, { recursive: true });
 	const stay = (session: string) => ({ session, enteredAt: "2026-09-30T12:00:00.000Z" });
@@ -978,9 +981,10 @@ test("a workflow drawn by its agent before Workers drew it is adopted on the nex
 	expect(adopted.tasks.map((each) => each.id)).toEqual(["parse", "wire"]);
 
 	await settle(f);
-	expect(f.shapes.filter((shape) => shape.drawnBy !== "workers").map((shape) => shape.id)).toEqual(["note", "tasks-heading"]);
+	expect(f.shapes.filter((shape) => shape.drawnBy !== "workers").map((shape) => shape.id)).toEqual(["note", "tasks-heading", "aside"]);
 	expect(f.shape("note")).toEqual(note);
-	expect(f.shape(frameShapeId(adopted))).toMatchObject({ x: 0, y: 0, drawnBy: "workers" });
+	expect(f.shape(frameShapeId(adopted))).toBeUndefined();
+	expect(f.shape(frameSideShapeId(adopted, "top"))).toMatchObject({ from: { x: 0, y: 0 }, drawnBy: "workers" });
 	expect(f.shape(old("owner"))).toBeUndefined();
 	expect(stageShape(f, "build")).toMatchObject({ text: "Build" });
 	expect(edgeShape(f, "orchestrator", "build")).toMatchObject({ color: "green" });

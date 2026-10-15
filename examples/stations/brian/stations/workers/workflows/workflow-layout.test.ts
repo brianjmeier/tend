@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 
+import { boardArrowRoute, type BoardShape as CoreShape } from "../../../../../../packages/boards/src/board-geometry";
+import { boardArrowLabel } from "../../../../../../packages/boards/src/board-layout";
 import { ROOT } from "./workflow-graph";
 import { chipShapeId, layoutWorkflow, queuedShapeId, rootShapeId, stageShapeId, type Box, type WorkflowLayout } from "./workflow-layout";
 import { UNDRAWN, type EdgeKind, type Stay, type Task, type TaskState, type WorkflowEdge, type WorkflowNode, type WorkflowRecord } from "./workflow-record";
@@ -107,7 +109,7 @@ test("for any workflow, no two cards overlap, every shape and every arrow lies i
 		const cards = layout.cards;
 		const overlapping = cards.flatMap((a, index) => cards.slice(index + 1).filter((b) => overlaps(a, b)).map((b) => `${a.id} × ${b.id}`));
 		expect({ seed, overlapping }).toEqual({ seed, overlapping: [] });
-		const outside = layout.shapes.filter((shape) => shape.kind !== "arrow" && !inside(layout.frame, boundsOf(layout, shape.id))).map((shape) => shape.id);
+		const outside = layout.shapes.filter((shape) => shape.kind !== "arrow" && shape.kind !== "line" && !inside(layout.frame, boundsOf(layout, shape.id))).map((shape) => shape.id);
 		expect({ seed, outside }).toEqual({ seed, outside: [] });
 		for (const arrow of layout.arrows) {
 			const route = routeOf(layout, arrow);
@@ -171,4 +173,47 @@ test("the orchestrator's card sits top-left inside the frame, stages follow in a
 		[chipShapeId(record, "build", "sess-b"), "wire", "accent"],
 	]);
 	expect(column.map((card) => card.y)).toEqual([...column.map((card) => card.y)].sort((a, b) => a - b));
+});
+
+const segmentsOf = (route: readonly Point[]): [Point, Point][] => route.slice(1).map((point, index) => [route[index]!, point]);
+
+const sharedRun = ([a, b]: [Point, Point], [c, d]: [Point, Point]): number => {
+	if (a.y === b.y && c.y === d.y && a.y === c.y) return Math.min(Math.max(a.x, b.x), Math.max(c.x, d.x)) - Math.max(Math.min(a.x, b.x), Math.min(c.x, d.x));
+	if (a.x === b.x && c.x === d.x && a.x === c.x) return Math.min(Math.max(a.y, b.y), Math.max(c.y, d.y)) - Math.max(Math.min(a.y, b.y), Math.min(c.y, d.y));
+	return 0;
+};
+
+test("for any workflow, every arrow runs on its own tracks: no two arrows share a stretch of a lane, a gutter track or a port", () => {
+	for (const seed of SEEDS) {
+		const layout = layoutWorkflow(randomRecord(seed), { x: 0, y: 0 });
+		const routes = layout.arrows.map((arrow) => ({ id: arrow.id, segments: segmentsOf(routeOf(layout, arrow)) }));
+		const shared = routes.flatMap((a, index) => routes.slice(index + 1).filter((b) => a.segments.some((one) => b.segments.some((other) => sharedRun(one, other) > 0.5))).map((b) => `${a.id} = ${b.id}`));
+		expect({ seed, shared }).toEqual({ seed, shared: [] });
+	}
+});
+
+type Bounds = { x0: number; y0: number; x1: number; y1: number };
+
+const meets = (a: Bounds, b: Bounds): boolean => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+const crosses = (a: Point, b: Point, box: Bounds): boolean => segmentEnters(a, b, { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 });
+
+test("for any workflow, the board places every arrow's label clear of every other label, every card and every other arrow", () => {
+	for (const seed of SEEDS.slice(0, 120)) {
+		const layout = layoutWorkflow(randomRecord(seed), { x: 0, y: 0 });
+		const shapes = layout.shapes as unknown as CoreShape[];
+		const byId = new Map(shapes.map((shape) => [shape.id, shape]));
+		const lines = shapes.filter((shape): shape is Extract<CoreShape, { kind: "arrow" }> => shape.kind === "arrow");
+		const labels = lines.map((arrow) => {
+			const label = boardArrowLabel(arrow, { x: 0, y: 0 }, shapes);
+			return { id: arrow.id, bounds: { x0: label.x - label.width / 2, y0: label.y - label.height / 2, x1: label.x + label.width / 2, y1: label.y + label.height / 2 } };
+		});
+		const cards = layout.cards.map((card) => ({ id: card.id, bounds: { x0: card.x, y0: card.y, x1: card.x + card.w, y1: card.y + card.h } }));
+		const clashes = labels.flatMap((label, index) => [
+			...labels.slice(index + 1).filter((other) => meets(label.bounds, other.bounds)).map((other) => `${label.id} label × ${other.id} label`),
+			...cards.filter((card) => meets(label.bounds, card.bounds)).map((card) => `${label.id} label × ${card.id}`),
+			...lines.filter((other) => other.id !== label.id && segmentsOf(boardArrowRoute(other, byId)!).some(([a, b]) => crosses(a, b, label.bounds))).map((other) => `${label.id} label × ${other.id}`),
+		]);
+		expect({ seed, clashes }).toEqual({ seed, clashes: [] });
+	}
 });
