@@ -43,7 +43,12 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
    - mail from a station or from the person, and mail addressed to the person
      (`to: { kind: "user" }`);
    - mail from an unlisted session or to one, and mail from a deleted session;
-   - mail a session sent itself through a station action.
+   - mail a session sent itself through a station action (recipient and
+     sender the same session).
+
+   Mail a station's action sends while a member's call runs is that member's:
+   the mailbox records the calling agent as `from` and the action as `via`.
+   Delivered to another member it is in the thread like any other message.
 
    An archived member's mail is in, sent or received.
 
@@ -113,8 +118,13 @@ so no caller can gather the thread. Only the daemon holds every mailbox.
   every message not yet spoken, and of the spoken ones only the newest eight
   within 32 KiB (`mail-tail.ts`). Older mail falls out of the thread; the
   recipient's transcript still shows it.
-- Mail Backlog forwards for a `ticket-note` is sent by the station, so it is
-  not in the thread.
+- A `ticket-note` Backlog delivers while the sender's `ticketNote` call runs
+  is the sender's mail, `via` Backlog `ticketNote` (ruling, Brian,
+  2026-10-15): when sender and holder both carry the project ref it is in
+  the project's thread. A note Backlog holds and delivers from a later pass
+  of its loop has no call running, so it is station mail and is not in the
+  thread; carrying the sender's name across the hold needs a core seam that
+  does not exist yet.
 - Like `peers`, the read sees one daemon's sessions (R7).
 - Stamping a ref now also shares the mail between the sessions that carry
   it. A ref shared by accident shares that mail.

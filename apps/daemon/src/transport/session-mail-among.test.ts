@@ -90,6 +90,7 @@ const openWorld = async () => {
   const sessions = createSessionHost({ randomId: testIds(0), clock: testClock({ startsAt: 0 }), scope: runtime.scope("services"), writer, socketPath: join(directory, "x.sock") })
   sessions.wireConversations({
     deliverMail: async () => ({ spoken: new Promise<void>(() => {}) }),
+    canSteer: () => true,
   } as unknown as ConversationCustody)
   const procedures = buildProcedures({
     sessions,
@@ -107,7 +108,9 @@ const openWorld = async () => {
   type Page = { messages: Array<Record<string, unknown>>; older: string | null }
   const mailAmong = async (sessionId: string, stationId: string, input: { ref: { kind: string; id: string }; before: string | null; limit: number }) =>
     (await procedures["sessions.mailAmong"]!(input, agent(sessionId, stationId))) as Page
-  return { procedures, agent, tendOf, mailAmong }
+  const actionOf = (stationId: string, action: string, sessionId: string, callerStation: string) =>
+    makeTendHandle({ running: { kind: "action", action, caller: agent(sessionId, callerStation).caller, tags: [] }, stationId, writer, sessionVerbs: sessions.verbsFor(stationId) })
+  return { procedures, agent, tendOf, actionOf, mailAmong }
 }
 
 const ATLAS_ASK = { ref: { kind: "epic", id: "atlas" }, before: null, limit: 32 }
@@ -139,6 +142,19 @@ test("mail from a station, the person, a session without the ref or a deleted on
   for (const left of ["station-to-spec", "person-to-spec", "loner-to-spec", "gone-to-spec", "spec-to-loner", "builder-to-elsewhere", "spec-to-person", "builder-to-itself"]) {
     expect(heard).not.toContain(left)
   }
+})
+
+test("a note a member leaves through a station's action and the station delivers to another member is in the thread, in the sender's name, via that action", async () => {
+  const { actionOf, mailAmong } = await openWorld()
+  await actionOf("backlog", "ticketNote", "builder", "workers").sessions.send({ id: "spec", body: "called-builder left a note on THE-1", delivery: "steer", requestId: "note-1" })
+  const page = await mailAmong("spec", "backlog", ATLAS_ASK)
+  expect(page.messages.filter((message) => message.via !== null && (message.via as { action?: string }).action === "ticketNote")).toEqual([expect.objectContaining({
+    from: { id: "builder", callsign: "called-builder" },
+    to: { id: "spec", callsign: "called-spec" },
+    delivery: "steer",
+    body: "called-builder left a note on THE-1",
+    via: { stationId: "backlog", action: "ticketNote" },
+  })])
 })
 
 test("an archived member's mail is in, an unlisted member's is out both ways", async () => {
