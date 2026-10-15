@@ -321,12 +321,7 @@ export const createRouteRelayCore = (options: RouteRelayCoreOptions): RouteRelay
           malformed("the endpoint must claim first")
           return
         }
-        let owns = false
-        try {
-          owns = await verifyClaim(options.subtle, presented.host, route, presented.nonce, control)
-        } catch {
-          owns = false
-        }
+        const owns = await verifyClaim(options.subtle, presented.host, route, presented.nonce, control)
         if (ended) return
         if (!owns) {
           refuse("the claim does not own this route", ROUTE_REFUSED_CODE)

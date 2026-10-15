@@ -413,10 +413,7 @@ export const openMachineEndpointLedger = async (
         throw refused()
       }
       if (existing.route.phoneActivationPending === true) return cloneIntent(existing)
-      const route: MachineEndpointRoute =
-        existing.route.kind === "awaiting"
-          ? { kind: "awaiting", phoneActivationPending: true }
-          : { ...existing.route, phoneActivationPending: true }
+      const route: MachineEndpointRoute = { ...existing.route, phoneActivationPending: true }
       const pending: MachineEndpointIntent = { ...existing, route }
       return replace(machineId, pending)
     }),

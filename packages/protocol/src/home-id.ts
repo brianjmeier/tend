@@ -1,10 +1,8 @@
 export const HOME_ID_PATTERN = /^(?:[a-z2-7]{26}|h2-[a-z2-7]{51}[aq])$/
-export const MACHINE_ROUTE_ID_PATTERN = /^[a-z2-7]{26}$/
 const DOMAIN = "tend relay home id v2\0"
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567"
 
 export const isHomeId = (value: unknown): value is string => typeof value === "string" && HOME_ID_PATTERN.test(value)
-export const isMachineRouteId = (value: unknown): value is string => typeof value === "string" && MACHINE_ROUTE_ID_PATTERN.test(value)
 
 const digestOf = async (bytes: Uint8Array): Promise<Uint8Array> => {
   const domain = new TextEncoder().encode(DOMAIN)
