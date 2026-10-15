@@ -487,6 +487,31 @@ test("ordinary RPC and view deadlines do not retire an accepted silent channel",
   expect(transportFailures).toEqual([])
 })
 
+test("a long forwarded call is ended by its own deadline, never by the runtime's five-minute fetch clock", async () => {
+  const clock = testClock({ startsAt: 0 })
+  const runtimeClocks: unknown[] = []
+  const transportFailures: number[] = []
+  const client = createDaemonChannelClient({ now: clock.now, timers: clock.timers,
+    socketPath: "/tmp/long-call.sock", machineId: "brian@dev.internal",
+    transportFailure: { roundTrip: async () => {}, snapshot: () => 7, report: generation => { transportFailures.push(generation) } },
+    fetch: (_url, init) => {
+      runtimeClocks.push(init.timeout)
+      return new Promise((_resolve, reject) => {
+        init.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true })
+      })
+    },
+  })
+  let isSettled = false
+  const refresh = client.rpc("actions.prs.refresh", {}, { deadlineMs: 12 * 60_000 }).finally(() => { isSettled = true })
+  void refresh.catch(() => undefined)
+  await clock.advance(6 * 60_000)
+  expect(isSettled).toBe(false)
+  await clock.advance(6 * 60_000)
+  expect(await refresh.catch((error: unknown) => error)).toBeInstanceOf(MachineUnavailable)
+  expect(runtimeClocks).toEqual([false])
+  expect(transportFailures).toEqual([])
+})
+
 test("a real Unix socket reset still reports transport failure", async () => {
   const directory = await mkdtemp(join(tmpdir(), "tend-channel-reset-"))
   const socketPath = join(directory, "tend.sock")

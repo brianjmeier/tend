@@ -49,7 +49,7 @@ import { STATION_ID } from "../../../../packages/protocol/src/wire-vocabulary"
 
 type UnixFetch = (
   input: string | URL | Request,
-  init: RequestInit & { readonly unix: string },
+  init: RequestInit & { readonly unix: string; readonly timeout: false },
 ) => Promise<Response>
 
 const grantReceiptOf = (value: unknown): MachineGrantReceipt | undefined =>
@@ -484,6 +484,7 @@ export const createDaemonChannelClient = (options: {
       const response = await fetchUnix(`http://tend.local${path}`, {
         ...init,
         unix: options.socketPath,
+        timeout: false,
       })
       loggedFaults.clear()
       return response
