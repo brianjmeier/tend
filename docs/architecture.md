@@ -979,6 +979,14 @@ badge, or mailbox composer. The durable mailbox and its public
 available to trusted stations, agents, and authorized callers under their
 existing scopes. The optional `to: user` addressee remains durable metadata.
 
+**Peers by shared ref.** `sessions.peers({ref})` lists every session on the
+daemon carrying a ref with the same kind and id — standing anywhere or
+archived, never unlisted — and an agent reads a peer's transcript without a
+grant. An agent asks only with a ref it carries; station code with a ref one of
+its sessions carries. `apps/daemon/src/sessions/session-peers.ts` owns the
+equality and the reach; core never reads a kind
+([peers by shared ref](adr/2026-10-15-peers-by-shared-ref.md)).
+
 **Messages in the transcript.** A delivered coordination message rides the
 program's transcript as words, because words are the only thing an agent hears;
 it must not therefore read as ordinary human chat. The daemon preserves Tend's
