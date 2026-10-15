@@ -244,6 +244,11 @@ Tend's included, and only its returned value reaches the conversation.
   session's calls each reach Tend's gate under the session's credential. The
   program call itself raises no PreToolUse hook (verified against 2.1.301):
   the gate judges what a program does, call by call, not the program.
+- **The transcript.** A program's calls never enter Claude Code's transcript;
+  its result is the mod's report. The transport reads that report into the
+  tool part's `detail.codeMode`: the outcome (`returned` text or `failed`
+  reason), the log lines, and the calls counted by tool. The output text
+  stays as written.
 
 ## The provider home
 
