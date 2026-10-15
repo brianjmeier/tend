@@ -2,7 +2,7 @@
 import { activeWorkers, asSeenBy, candidates, doesOwnSessions, fresh, personsWords, sessionToWake, withinCapacity, type Handoff, type Lane, type LaneIo, type Said } from "./lane"
 import { abandonAssignment, admitReport, bindExecution, captureAssignment, creditAssignment, creditOrContinue, type Accounting, type Admission, type Execution } from "./bridge"
 import { emptyLedger, generationOf, reopen, type Assignment, type Ledger } from "../rules-engine"
-import { STALLED_WITHOUT_A_WORD, asReported, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
+import { STALLED_WITHOUT_A_WORD, asReported, endedTurn, hasEndedByItself, currentSession, decodeState, emptyMemory, encodeState, hasGivenUp, heard, heardBy, isBusy, isPastCeiling, isRunning, isStopping, isStalled, isUnresolvedEffect, landingOf, manualEffectKey, presses, refused, remember, sessionsOf, unstarted, without, type EffectIntent, type HeldBinding, type Key, type LedgerSubject, type Memory, type Mode, type Outcome, type Remembered, type Session, type Stamp, type Switches } from "./memory"
 import { quitsSince, withRoster } from "./roster"
 import { reasonsOf, stops } from "../rules-engine/rules"
 
@@ -505,7 +505,18 @@ export const makeLaneStore = <F, S extends Remembered<D, L, C>, D, L extends str
     const assignmentId = binding?.assignmentId ?? null
     const currentSession = memoryOf(key).sessions[lane]
     if ((currentSession !== undefined && currentSession.id !== stopped.session.id) || assignmentId !== stopped.assignmentId) return
+    if (hasEndedByItself(stopped.session)) { await settleEnded(key, lane, { ...stopped.session, running: false }); return }
     await remembered(key, { kind: "failed", session: { ...stopped.session, running: false }, stamp: source.stampOf(subject), error: stopped.session.error ?? null }, lane)
+  })
+  const settleEnded = (key: K, lane: L, session: Session) => commit((current) => {
+    const memory = memoryIn(current, key)
+    const binding = memory.bindings[lane]
+    const assignmentId = binding?.assignmentId ?? memory.reserved[lane]
+    const isHeld = memory.heldBindings[lane]?.assignmentId === assignmentId || binding?.phase === "ready" || binding?.phase === "drafted"
+    const standing = current.engine.assignments.find((entry) => entry.id === assignmentId && entry.status === "assigned")
+    const rested = endedTurn(memory, lane, session)
+    if (standing === undefined || isHeld) return { next: withSubjectMemory(current, key, rested), result: undefined }
+    return { next: withSubjectMemory({ ...current, engine: abandonAssignment(current.engine, standing) }, key, { ...rested, reserved: without(rested.reserved, lane) }), result: undefined }
   })
   const settleQuits = async () => {
     const quit = stoppedNow

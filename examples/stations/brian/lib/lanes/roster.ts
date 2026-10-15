@@ -22,7 +22,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
     if (binding !== undefined && binding.sessionId === session.id && live.id !== session.id) bindings[lane] = { ...binding, sessionId: live.id }
     const held = heldBindings[lane]
     if (held !== undefined && held.sessionId === session.id && live.id !== session.id) heldBindings[lane] = { ...held, sessionId: live.id }
-    const { offBoard: _, waitingForAgent: _waiting, waitingForMemory: _memory, ...onBoard } = session
+    const { offBoard: _, waitingForAgent: _waiting, waitingForMemory: _memory, turnEnd: _turnEnd, ...onBoard } = session
     const isWaiting = live.waitingForAgent === true || live.waitingForMemory === true
     const running = live.running || isWaiting
     const hasResumed = (session.waitingForAgent === true || session.waitingForMemory === true) && !isWaiting
@@ -37,6 +37,7 @@ export const withRoster = <D, L extends string, C extends string>(memory: Memory
       ...(live.inputRevision === undefined ? {} : { inputRevision: Math.max(live.inputRevision, session.inputRevision ?? 0) }),
       reported: !newWork && session.reported === true && running, seenLive: true,
       ...(live.error === undefined ? {} : { error: live.error }),
+      ...(live.turnEnd === undefined ? {} : { turnEnd: live.turnEnd }),
       ...(live.waitingForAgent === true ? { waitingForAgent: true } : {}),
       ...(live.waitingForMemory === true ? { waitingForMemory: true } : {}),
     }]]
@@ -52,7 +53,7 @@ const lanesVanished = <D, L extends string, C extends string>(before: Memory<D, 
   sessionsOf(before).flatMap(([lane, session]): [L, Session][] => {
     if (!isOwned(lane) || session.seenLive !== true || session.running !== true || session.reported === true) return []
     const still = sessionsOf(synced).some(([keptLane, kept]) => keptLane === lane && kept.id === session.id && kept.offBoard !== true)
-    return still ? [] : [[lane, { ...session, running: false }]]
+    return still ? [] : [[lane, { ...session, running: false, offBoard: true }]]
   })
 
 export const quitsSince = <D, L extends string, C extends string>(before: Memory<D, L, C> | undefined, synced: Memory<D, L, C>, isOwned: (lane: L) => boolean): [L, Session][] =>

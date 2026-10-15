@@ -1,4 +1,6 @@
 
+import type { TurnEnd } from "tend"
+
 import { decodeLedger, type Ledger } from "../rules-engine"
 import type { Said } from "./lane"
 
@@ -7,7 +9,7 @@ export type Key = string | number
 
 export type FailureError = { category: string; message: string; retryable: boolean; httpStatus?: number }
 
-export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
+export type Session = { id: string; running: boolean; checkout: string; startedAt: number; lastActiveAt: number; inputRevision?: number; heldBy: string | null; handle?: string; reported?: boolean; seenLive?: boolean; error?: FailureError; turnEnd?: TurnEnd; offBoard?: boolean; waitingForAgent?: boolean; waitingForMemory?: boolean }
 
 export type Ref = { kind: string; id: string; url?: string }
 
@@ -153,6 +155,9 @@ export const remember = <D, L extends string, C extends string>(memory: Memory<D
   }
 }
 
+export const endedTurn = <D, L extends string, C extends string>(memory: Memory<D, L, C>, lane: L, session: Session): Memory<D, L, C> =>
+  ({ ...memory, mode: "off", pending: null, actionError: null, sessions: withSession(memory.sessions, lane, { ...session, running: false }), released: releaseAfter(memory.released, lane) })
+
 export const asReported = <D, L extends string, C extends string>(outcome: Outcome<D, L, C>): Outcome<D, L, C> => {
   if (outcome.kind === "acted" || outcome.kind === "retired" || outcome.session === null) return outcome
   return { ...outcome, session: { ...outcome.session, reported: true } }
@@ -185,6 +190,9 @@ export const presses = {
 } as const
 
 export const isRunning = (session: Session | null | undefined) => session?.running === true
+export const hasEndedByItself = (session: Session): boolean =>
+  session.offBoard !== true && session.error === undefined &&
+  (session.turnEnd?.kind === "ended" || (session.turnEnd?.kind === "exited" && session.turnEnd.code === 0))
 export const sessionsOf = <D, L extends string, C extends string>(memory: Memory<D, L, C>): [L, Session][] => Object.entries(memory.sessions) as [L, Session][]
 export const currentSession = <D, L extends string, C extends string>(memory: Memory<D, L, C>): Session | null =>
   sessionsOf(memory).map(([, session]) => session).sort((a, b) => Number(b.running) - Number(a.running) || b.lastActiveAt - a.lastActiveAt)[0] ?? null

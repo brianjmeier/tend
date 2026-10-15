@@ -53,6 +53,13 @@ rules-engine ← memory ← lane ← store        tree (imports nothing; safe in
   without a word`; `failedWhyOf(memory)` is the row's word for it, and reads
   a memory from before reasons were kept as a quit. A retirement keeps only
   the stamps, the moments and the mute.
+- **A turn's end, not its report, decides failure.** A worker that stops
+  running is settled by the session's `turnEnd` (Tend's glance): a turn
+  that ended by itself, or a program that exited 0, is no failure — the
+  store lets its assignment go and the obligations table decides from the
+  facts whether work is still owed. An interrupted turn, a non-zero exit, an
+  error, a stall or a worker gone from the roster is a failure and counts
+  toward giving up. A report is the worker's word; it never decides this.
 - **lane.ts** — a lane is a name, a switch, rules and one way to work.
   `memoryRules(stampOf, source)` are the rules the memory answers
   (`isCaughtUp` — a wait: a read older than Tend's last act on the subject

@@ -175,31 +175,60 @@ describe("a pressed Fix", () => {
 		expect((await tend.remembered(3260)).session).toBe("sess-1");
 	});
 
-	test("a worker that quits without reporting is woken again, up to three times at a head; the fourth quit leaves the PR to him, and Fix re-arms one more try", async () => {
+	test("a worker whose turn ends by itself without a report failed nothing: while the facts still owe the fix it is woken as ordinary work, and it is never given up for it", async () => {
+		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
+		await tend.press.fix(3260);
+		await tend.tick();
+		for (let wakes = 1; wakes <= 5; wakes += 1) {
+			tend.worker("sess-1", "resting");
+			await tend.tick();
+			expect(spoken(tend)).toHaveLength(wakes);
+			expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
+		}
+		expect((await tend.remembered(3260)).failedAt).toBeNull();
+		expect(started(tend)).toHaveLength(1);
+	});
+
+	test("PR #3938 replayed: the fixer pushes, answers every thread and its turn ends without the report it could not reach — nothing counts as failed, nothing more is owed, so it is not woken and the PR is not given up", async () => {
+		const threads = Array.from({ length: 7 }, (_, index) => ({ id: `thread-${index}`, lastId: `comment-${index}`, by: "alanpog", in: "CHANGES_REQUESTED" as const }));
+		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3938, { remembered: { selfReviewedAtHead: true }, changeRequestsAtHead: [{ id: "alan-review", by: "alanpog" }], changesRequestedBy: ["alanpog"], threads })] });
+		await tend.tick();
+		expect(started(tend)).toMatchObject([{ pr: 3938, session: "sess-1" }]);
+		tend.github(3938, { head: PUSHED, lastCommitBy: ME, ci: "running", changeRequestsAtHead: [], changesRequestedBy: [], changesRequestedAtOlderHeadBy: ["alanpog"], threads: threads.map((thread) => ({ ...thread, lastId: `${thread.lastId}-reply`, lastBy: ME })) });
+		tend.worker("sess-1", "resting");
+		await tend.tick();
+		await tend.tick();
+		expect((await tend.remembered(3938)).failedAt).toBeNull();
+		expect(spoken(tend)).toEqual([]);
+		expect(started(tend)).toHaveLength(1);
+		expect(commented(tend).filter((event) => event.body.includes("the claim is withdrawn"))).toEqual([]);
+		expect(row(tend, 3938).plate).not.toBe("needsYou");
+	});
+
+	test("a worker whose program crashes is woken again, up to three times at a head; the fourth crash leaves the PR to him, and Fix re-arms one more try", async () => {
 		const tend = await standing({ prs: [red(3260, { remembered: { selfReviewedAtHead: true } })] });
 		await tend.press.fix(3260);
 		await tend.tick();
 		for (let wakes = 1; wakes <= 3; wakes += 1) {
-			tend.worker("sess-1", "resting");
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(wakes);
 		}
-		expect(spoken(tend)[0]).toMatchObject({ session: "sess-1", words: expect.stringContaining("Fix PR #3260") });
 		expect(row(tend, 3260)).toMatchObject({ plate: "working", press: "Stop" });
-		tend.worker("sess-1", "resting");
+		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting", tone: "bad" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · the program exited", tone: "bad" });
 		await tend.press.fix(3260);
 		await tend.tick();
 		expect(started(tend)).toHaveLength(1);
 		expect(spoken(tend)).toHaveLength(4);
 		expect(row(tend, 3260)).toMatchObject({ plate: "working" });
-		tend.worker("sess-1", "resting");
+		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(4);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "failed 5 times at this head · quit without reporting" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", headline: "failed 5 times at this head · the program exited" });
 	});
 
 	test("a worker that fails is woken again too, in its checkout; a new head starts the count over", async () => {
@@ -253,29 +282,29 @@ describe("a pressed Fix", () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		for (let wakes = 1; wakes <= 3; wakes += 1) {
-			tend.worker("sess-1", "resting");
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(wakes);
 		}
-		tend.worker("sess-1", "resting");
+		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
 		await tend.tick();
 		expect(spoken(tend)).toHaveLength(3);
-		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
+		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: "Fix", headline: "failed 4 times at this head · the program exited" });
 	});
 
-	test("a fixer given up on at a head the reviewer then approves leaves the fix loop: no wake, no failure on the row, Merge at the top", async () => {
+	test("a fixer that crashed four times at a head the reviewer then approves leaves the fix loop: no wake, no failure on the row, Merge at the top", async () => {
 		const afterHead = Date.parse(NOW) - 5 * 60_000;
 		const gateSummary = { id: "gate-summary", at: afterHead, by: "github-actions", words: "## Observability Gate\n**Decision:** PASS" };
 		const tend = await standing({ switches: { fixing: "on" }, prs: [mine(3938, { reviewBot: "reviewedHead", changesRequestedBy: ["alanpog"], comments: [gateSummary], remembered: { selfReviewedAtHead: true } }), { number: 3473, requestedReviewers: [ME], waitingHours: 3473 }] });
 		await tend.tick();
 		for (let wakes = 1; wakes <= 3; wakes += 1) {
-			tend.worker("sess-1", "resting");
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
-		tend.worker("sess-1", "resting");
+		tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 		await tend.tick();
-		expect(row(tend, 3938)).toMatchObject({ press: "Fix", headline: "failed 4 times at this head · quit without reporting" });
+		expect(row(tend, 3938)).toMatchObject({ press: "Fix", headline: "failed 4 times at this head · the program exited" });
 		tend.github(3938, { changesRequestedBy: [], isApproved: true, comments: [gateSummary, { id: "claim", at: afterHead, by: "alanpog", words: `<!-- prra:claim head=${headOf(3938)} -->` }] });
 		await tend.tick();
 		await tend.tick();
@@ -638,13 +667,15 @@ describe("a fix worker's report", () => {
 		expect(spoken(tend)).toEqual([{ kind: "spoken", session: "sess-1", words: "keep both", from: "agent" }]);
 	});
 
-	test("a worker that stops after an answer without reporting quit: the answer told it to go on", async () => {
+	test("a worker whose turn ends by itself after an answer, without reporting, failed nothing: the fix is still owed, so it is woken as ordinary work", async () => {
 		const tend = await reported({ pr: 3260, verdict: "needs-brian", questions: ["keep both columns?"] });
 		await tend.press.answer(3260, "keep both");
 		await tend.tick();
+		const answered = spoken(tend).length;
 		tend.worker("sess-1", "resting");
 		await tend.tick();
-		expect(await tend.remembered(3260)).toMatchObject({ failedAt: expect.any(String) });
+		expect(await tend.remembered(3260)).toMatchObject({ failedAt: null });
+		expect(spoken(tend).slice(answered)).toMatchObject([{ session: "sess-1", words: expect.stringContaining("Fix PR #3260") }]);
 	});
 
 	test("a question filed while the worker is still saying its last words survives the rest that follows: the row keeps asking with Answer, no failure is counted, and the answer reaches the same worker", async () => {
@@ -853,7 +884,7 @@ describe("a fix worker's report", () => {
 });
 
 describe("a report the station could not read", () => {
-	test("is said on the row at once under Needs you and stays through what follows — the quit, the wakes, the give-up — until the worker files a report that reads", async () => {
+	test("is said on the row at once under Needs you and stays through what follows — the turns that end, the wakes — until the worker files a report that reads; a turn that ended by itself counts no failure", async () => {
 		const tend = await standing({ switches: { fixing: "on" }, prs: [red(3260)] });
 		await tend.tick();
 		await tend.reports.refused("sess-1", "needs `why`");
@@ -866,7 +897,7 @@ describe("a report the station could not read", () => {
 		await tend.tick();
 		await tend.tick();
 		expect(row(tend, 3260)).toMatchObject({ plate: "needsYou", press: null, headline: "report refused · needs `why`" });
-		expect((await tend.remembered(3260)).failedAt).toBe(headOf(3260));
+		expect((await tend.remembered(3260)).failedAt).toBeNull();
 		await tend.reports.fix("sess-1", { pr: 3260, verdict: "fixed", pushed: PUSHED, head: PUSHED, why: "one-line fix, tests green" });
 		tend.worker("sess-1", "resting");
 		tend.github(3260, { head: PUSHED, lastCommitBy: ME, ci: "running" });
@@ -1560,24 +1591,24 @@ describe("Reviewing on", () => {
 			expect(started(tend)).toMatchObject([{ pr: 7 }]);
 		});
 
-		test("a reviewer that quits without reporting is woken again up to three times; the fourth quit closes the claim on the PR with the reason and leaves the row to him", async () => {
+		test("a reviewer whose program crashes is woken again up to three times; the fourth crash closes the claim on the PR with the reason and leaves the row to him", async () => {
 			const tend = await standing({ switches: { reviewing: "on" }, prs: [asked(7)] });
 			await tend.tick();
 			expect(commented(tend).map((event) => event.body.split("\n")[0])).toEqual([`<!-- tend:claim head=${headOf(7)} -->`]);
 			for (let wakes = 1; wakes <= 3; wakes += 1) {
-				tend.worker("sess-1", "resting");
+				tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 				await tend.tick();
 				expect(spoken(tend)).toHaveLength(wakes);
 			}
 			expect(commented(tend)).toHaveLength(1);
-			tend.worker("sess-1", "resting");
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(3);
 			const closes = () => commented(tend).filter((event) => event.body.startsWith(`<!-- tend:close head=${headOf(7)} -->`));
 			expect(closes()).toHaveLength(1);
 			expect(closes()[0]!.body).toContain("failed 4 times at this head");
 			expect(closes()[0]!.body).toContain("the claim is withdrawn");
-			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed 4 times at this head · quit without reporting", tone: "bad" });
+			expect(row(tend, 7)).toMatchObject({ plate: "needsYou", press: "Review", headline: "failed 4 times at this head · the program exited", tone: "bad" });
 			await tend.tick();
 			expect(spoken(tend)).toHaveLength(3);
 			expect(closes()).toHaveLength(1);
@@ -2124,11 +2155,11 @@ describe("self review runs to completion on its own", () => {
 		expect(row(tend, 9).plate).not.toBe("needsYou");
 	});
 
-	test("a self-reviewer that quits is woken again in the same conversation; four quits give up without a word on the PR: there is no claim to withdraw", async () => {
+	test("a self-reviewer whose program crashes is woken again in the same conversation; four crashes give up without a word on the PR: there is no claim to withdraw", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
-		for (let quits = 1; quits <= 4; quits += 1) {
-			tend.worker("sess-1", "resting");
+		for (let crashes = 1; crashes <= 4; crashes += 1) {
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
 		expect(spoken(tend)).toHaveLength(3);
@@ -2141,8 +2172,8 @@ describe("self review runs to completion on its own", () => {
 	test("Review on a draft of mine whose self-review gave up starts a new reviewer at the same head", async () => {
 		const tend = await standing({ prs: [handedOver(9)] });
 		await tend.tick();
-		for (let quits = 1; quits <= 4; quits += 1) {
-			tend.worker("sess-1", "resting");
+		for (let crashes = 1; crashes <= 4; crashes += 1) {
+			tend.worker("sess-1", "failed", { category: "crash", message: "the program exited", retryable: true });
 			await tend.tick();
 		}
 		expect(started(tend)).toHaveLength(1);

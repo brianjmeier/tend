@@ -22,6 +22,12 @@ import type { InferActionInput, SessionAwaitAnswer, SessionAwaitInput } from "te
 import { DEV, headOf, loginOf, myVerdictStateOf, NOW, type Happened, type HeldFor, type Memory, type Mode, type Pull, type Seen, type WorkerState, type World, type WorldPull } from "./world"
 
 const OLDER_HEAD = "f".repeat(40)
+const TURN_ENDS: Record<Exclude<WorkerState, "archived">, Pick<Session, "turnEnd">> = {
+  running: {},
+  resting: { turnEnd: { kind: "ended" } },
+  failed: { turnEnd: { kind: "exited", code: 1 } },
+}
+const atWork = ({ turnEnd: _turnEnd, ...session }: Session): Session => ({ ...session, running: true })
 const MINUTE_MS = 60_000
 export const FLAKY_TICKETS = { team: "THE", project: "Flaky tests" }
 export const AN_AGENT = "amber-otter"
@@ -539,7 +545,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         rememberBrief(session.id, body)
         happened.push({ kind: "spoken", session: session.id, words: body, from: "station" })
         const live = roster.get(session.id)
-        if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
+        if (live !== undefined) roster.set(session.id, { ...atWork(live), lastActiveAt: nowMs })
       },
       relay: async (session, said) => {
         if (lost.has(session.id)) throw new Error(`The session "${session.id}" does not exist.`)
@@ -547,7 +553,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         if (shelved.has(session.id)) throw new Error(`The session "${session.id}" is archived; words reach only a session on the board.`)
         happened.push({ kind: "spoken", session: session.id, words: said.text, from: said.by })
         const live = roster.get(session.id)
-        if (live !== undefined) roster.set(session.id, { ...live, running: true, lastActiveAt: nowMs })
+        if (live !== undefined) roster.set(session.id, { ...atWork(live), lastActiveAt: nowMs })
       },
       stop: async (session) => {
         happened.push({ kind: "stopped", session: session.id })
@@ -558,7 +564,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         happened.push({ kind: "aborted", session: session.id })
         if (abortHeld !== null) await abortHeld
         const live = roster.get(session.id)
-        if (live !== undefined) roster.set(session.id, { ...live, running: false })
+        if (live !== undefined) roster.set(session.id, { ...atWork(live), running: false, turnEnd: { kind: "interrupted" } })
       },
       compact: async (session) => {
         happened.push({ kind: "compacted", session: session.id })
@@ -756,7 +762,7 @@ export const tendOf = async (world: World, options: TendFixtureOptions = {}) => 
         shelved.add(session)
         return
       }
-      roster.set(session, { ...live, running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...(error === undefined ? {} : { error }) })
+      roster.set(session, { ...atWork(live), running: state === "running", lastActiveAt: state === "running" ? nowMs : live.lastActiveAt, ...TURN_ENDS[state], ...(error === undefined ? {} : { error }) })
     },
     waitsForMemory: (session: string, waiting: boolean) => {
       const live = roster.get(session)

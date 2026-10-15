@@ -25,6 +25,7 @@ export {
   type IconName,
   type QuestionKind,
   type SecretAsk,
+  type TurnEnd,
 } from "../../protocol/src/wire-vocabulary"
 export type {
   ActionInputSchema,

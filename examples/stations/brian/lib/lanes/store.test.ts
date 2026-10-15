@@ -707,6 +707,49 @@ describe("lane runtime commits and assignments", () => {
     expect(store.read().engine.receipts).toMatchObject([{ scope: "head-a", id: "A" }, { scope: "head-b", id: "A" }])
   })
 
+  test("a worker whose turn ends by itself without a report is no failure: its assignment is let go and the facts decide whether it is woken", async () => {
+    const owed = fixture()
+    const { store, assignment } = await start(owed)
+    owed.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "ended" } }])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(store.read().engine.assignments.map(({ id, status }) => [id, status])).toEqual([[assignment.id, "abandoned"], [expect.any(String), "assigned"]])
+    expect(store.memoryOf("one").sessions.fix?.running).toBe(true)
+
+    const done = fixture()
+    const finished = await start(done)
+    done.setFacts([{ id: "one", scope: "head-a", ids: [] }])
+    done.setRoster([{ ...session("worker"), running: false, turnEnd: { kind: "exited", code: 0 } }])
+    await finished.store.refresh()
+    await finished.store.tick()
+    expect(finished.store.memoryOf("one")).toMatchObject({ failedAt: null, failedCount: 0 })
+    expect(finished.store.read().engine.assignments.map(({ status }) => status)).toEqual(["abandoned"])
+    expect(done.starts()).toBe(1)
+  })
+
+  test.each([
+    ["interrupted", { kind: "interrupted" as const }],
+    ["crashed", { kind: "exited" as const, code: 2 }],
+  ])("a worker whose turn was %s counts toward giving up", async (_how, turnEnd) => {
+    const setup = fixture()
+    const { store } = await start(setup)
+    setup.setRoster([{ ...session("worker"), running: false, turnEnd }])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "quit without reporting" })
+  })
+
+  test("a worker that leaves the roster without a word still counts as a failure", async () => {
+    const setup = fixture(defaultAccounting, true)
+    const { store } = await start(setup)
+    await store.refresh()
+    setup.setRoster([])
+    await store.refresh()
+    await store.tick()
+    expect(store.memoryOf("one")).toMatchObject({ failedAt: "head-a", failedCount: 1, failedWhy: "quit without reporting" })
+  })
+
   test("four reports of failure remain bound to one worker assignment until it gives up", async () => {
     const setup = fixture()
     const { store, assignment } = await start(setup)

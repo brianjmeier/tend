@@ -309,9 +309,10 @@ the gates, the stack tree, the claims, the budget, Post and Auto merge.
   answers), posted after my last review, asks me like GitHub's re-request
   button does; a review of mine after it answers it. Like the button, it
   does not reopen a head I already reviewed — Review does.
-  A worker that fails, quits without a report, or leaves the board without
-  a word — archived from outside — is a failure at the head it was on, the
-  reason kept with it. A failure waking can fix is retried three times, on
+  A worker whose turn was interrupted, whose program crashed, or that leaves
+  the board without a word — archived from outside — is a failure at the
+  head it was on, the reason kept with it. A turn that ended by itself is
+  no failure, report or not: the obligations decide whether it is woken. A failure waking can fix is retried three times, on
   the same conversation: a stall has its turn aborted, and one archived from
   outside is restored. An error waking
   cannot fix — the provider's budget cap or broken credentials, read off

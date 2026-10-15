@@ -55,7 +55,7 @@ test("held A cannot publish a moved-head continuation while newer B is working",
   await tend.tick()
   expect(posted(tend)).toEqual([])
   expect((await tend.remembered(n)).draft?.head).toBe(head)
-  expect(tend.explain(n).lanes.review.assigned.some((item) => item.assignmentIds.includes(newer!))).toBe(true)
+  expect(tend.explain(n).lanes.review.assigned.some((item) => item.assignmentIds.some((id) => id !== held))).toBe(true)
 })
 
 test("moved-head Post captures B, whose initial reviewed report may land without spending held A", async () => {
