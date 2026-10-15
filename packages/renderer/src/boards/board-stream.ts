@@ -365,9 +365,12 @@ const decodeMachinePin = (
 ): TendBoardMachinePin => {
   if (!isRecord(value)) refuse(`${where} must be an object`)
   const record = value
-  expectExactKeys(record, ["stationId", "pinned", "declared"], where)
+  expectExactKeys(record, ["stationId", "machineId", "isThisMachine", "pinned", "declared"], where)
+  if (typeof record.isThisMachine !== "boolean") refuse(`${where}.isThisMachine must be a boolean`)
   return {
     stationId: expectString(record.stationId, `${where}.stationId`),
+    machineId: expectString(record.machineId, `${where}.machineId`),
+    isThisMachine: record.isThisMachine,
     pinned: expectString(record.pinned, `${where}.pinned`),
     declared:
       record.declared === null

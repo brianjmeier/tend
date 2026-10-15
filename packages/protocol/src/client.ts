@@ -250,6 +250,8 @@ export type BoardPatchRequest = BoardPatchInput & { readonly station?: string }
  *  Absent for a station two machines claim — the frame carries that. */
 export interface TendBoardMachinePin {
   readonly stationId: string
+  readonly machineId: string
+  readonly isThisMachine: boolean
   readonly pinned: string
   readonly declared: string | null
 }

@@ -70,7 +70,7 @@ test("sidebar rows carry subtitles only from verified session targets", () => {
 })
 
 describe("a machine away reads once in the sidebar", () => {
-  const pin = (stationId: string, pinned: string) => [stationId, { stationId, pinned, declared: pinned }] as const
+  const pin = (stationId: string, pinned: string) => [stationId, { stationId, machineId: pinned, isThisMachine: false, pinned, declared: pinned }] as const
   const reconnecting = { kind: "reconnecting", detail: "Reconnecting to dev-brian." } as const
 
   test("only the first station of the machine carries its state; its other stations carry none", () => {
@@ -222,7 +222,7 @@ describe("sections", () => {
   test("rows are sessions, ordered needs you · live · resting, with a board glyph", () => {
     const [section] = sidebarSections({ ...sidebarInputs,
       stations: [workers],
-      machinePins: new Map([["workers", { stationId: "workers", pinned: "dev-brian", declared: null }]]),
+      machinePins: new Map([["workers", { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: null }]]),
       folded: new Set(),
       expanded: new Set(),
     })

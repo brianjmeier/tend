@@ -202,7 +202,7 @@ describe("the states themselves", () => {
     const workers = stations.find((entry) => entry.id === "workers")
 
     expect(stations.map((entry) => entry.id)).toEqual(["workers", "prs", "planner", "shells", "toolwrights"])
-    expect(state.snapshot?.machinePins?.find((pin) => pin.stationId === "workers")).toEqual({ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" })
+    expect(state.snapshot?.machinePins?.find((pin) => pin.stationId === "workers")).toEqual({ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })
     expect(workers?.view?.href).toBe("/fixture-views/brian-workers.js")
     for (const name of ["desk-workers", "desk-workers-remembered", "desk-workers-dropped", "workers-mixed"]) {
       const sessions = getVisualState(name).snapshot?.stations.find((entry) => entry.id === "workers")?.sessions ?? []

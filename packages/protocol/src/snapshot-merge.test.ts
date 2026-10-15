@@ -680,7 +680,7 @@ test("a machine pin names the holder and what the definition declares beside it"
   const merger = createSnapshotMerger({ local: local.source })
   merger.declareMachines(new Map([["here", "local"]]))
   expect(merger.current().machinePins).toEqual([
-    { stationId: "here", pinned: "local", declared: "local" },
+    { stationId: "here", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
   ])
 
   const machine = merger.machine("brian@dev", "dev-brian")
@@ -692,8 +692,8 @@ test("a machine pin names the holder and what the definition declares beside it"
     ]),
   )
   expect(merger.current().machinePins).toEqual([
-    { stationId: "here", pinned: "local", declared: "local" },
-    { stationId: "away", pinned: "dev-brian", declared: "dev-brian" },
+    { stationId: "here", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
+    { stationId: "away", machineId: "brian@dev", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
   ])
 
   merger.declareMachines(
@@ -704,29 +704,27 @@ test("a machine pin names the holder and what the definition declares beside it"
   )
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
-  ).toEqual({ stationId: "away", pinned: "dev-brian", declared: "local" })
+  ).toEqual({ stationId: "away", machineId: "brian@dev", isThisMachine: false, pinned: "dev-brian", declared: "local" })
 
   merger.declareMachines(new Map([["here", "local"]]))
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
-  ).toEqual({ stationId: "away", pinned: "dev-brian", declared: null })
+  ).toEqual({ stationId: "away", machineId: "brian@dev", isThisMachine: false, pinned: "dev-brian", declared: null })
 })
 
-test("a peer's pin never reads as this machine or as another peer, whatever its label", () => {
+test("a peer's pin carries its machine id and is never this machine, whatever its label", () => {
   const local = mutableSource({ revision: 1, stations: [station("here", "Here")] })
   const merger = createSnapshotMerger({ local: local.source })
   merger.machine("brian@local.internal", "local").registerStation("spoof", "Spoof")
   merger.machine("brian@dev", "dev").registerStation("first", "First")
   merger.machine("root@dev", "dev").registerStation("second", "Second")
-  merger.machine("brian@box", "box").registerStation("plain", "Plain")
   merger.declareMachines(new Map())
 
-  const pinOf = (stationId: string) => merger.current().machinePins?.find(pin => pin.stationId === stationId)?.pinned
-  expect(pinOf("here")).toBe("local")
-  expect(pinOf("spoof")).toBe("brian@local.internal")
-  expect(pinOf("first")).toBe("brian@dev")
-  expect(pinOf("second")).toBe("root@dev")
-  expect(pinOf("plain")).toBe("box")
+  const pinOf = (stationId: string) => merger.current().machinePins?.find(pin => pin.stationId === stationId)
+  expect(pinOf("here")).toMatchObject({ machineId: "local", isThisMachine: true, pinned: "local" })
+  expect(pinOf("spoof")).toMatchObject({ machineId: "brian@local.internal", isThisMachine: false, pinned: "local" })
+  expect(pinOf("first")).toMatchObject({ machineId: "brian@dev", isThisMachine: false, pinned: "dev" })
+  expect(pinOf("second")).toMatchObject({ machineId: "root@dev", isThisMachine: false, pinned: "dev" })
 })
 
 test("the first human spelling renames a machine the boot knew only by id", () => {
@@ -740,12 +738,12 @@ test("the first human spelling renames a machine the boot knew only by id", () =
   merger.machine("brian@dev.internal", "dev-brian")
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
-  ).toEqual({ stationId: "away", pinned: "dev-brian", declared: "dev-brian" })
+  ).toEqual({ stationId: "away", machineId: "brian@dev.internal", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })
 
   merger.machine("brian@dev.internal", "brian@dev.internal")
   expect(
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
-  ).toEqual({ stationId: "away", pinned: "dev-brian", declared: "dev-brian" })
+  ).toEqual({ stationId: "away", machineId: "brian@dev.internal", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" })
 })
 
 test("one machine under two spellings is agreement, not drift", () => {
@@ -761,6 +759,8 @@ test("one machine under two spellings is agreement, not drift", () => {
     merger.current().machinePins?.find(({ stationId }) => stationId === "away"),
   ).toEqual({
     stationId: "away",
+    machineId: "brian@dev.internal",
+    isThisMachine: false,
     pinned: "brian@dev.internal",
     declared: "brian@dev.internal",
   })

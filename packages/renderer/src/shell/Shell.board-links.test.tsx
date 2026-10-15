@@ -62,7 +62,7 @@ const worldWith = (leadIndex: BoardRecord): TendClientState => ({
         sessions: [session("w1", "Lead", { index: leadIndex }), session("w2", "Explainer worker", { other, explainer })],
       }),
     ],
-    machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+    machinePins: [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" }],
   },
 })
 

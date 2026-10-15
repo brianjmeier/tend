@@ -279,7 +279,6 @@ const decodeReloadReceipt = (value: unknown): TendReloadReceipt => {
   }
 }
 
-const OWN_MACHINE_PIN = "local"
 const VIEW_ROUTE = new RegExp(STATION_VIEW_ROUTE_PATTERN)
 
 const fetchViewBundleOverBridge = async (
@@ -959,12 +958,12 @@ export const createTauriTendClient = (
     },
   }
 
-  const machineOf = (stationId: string): string | undefined =>
-    state.snapshot?.machinePins?.find((pin) => pin.stationId === stationId)?.pinned
-  const runsIsolated = (stationId: string): boolean => machineOf(stationId) !== OWN_MACHINE_PIN
+  const pinOf = (stationId: string) =>
+    state.snapshot?.machinePins?.find((pin) => pin.stationId === stationId)
+  const runsIsolated = (stationId: string): boolean => pinOf(stationId)?.isThisMachine !== true
   const sharesMachine = (stationId: string, otherStationId: string): boolean => {
-    const machine = machineOf(stationId)
-    return machine !== undefined && machine === machineOf(otherStationId)
+    const machineId = pinOf(stationId)?.machineId
+    return machineId !== undefined && machineId === pinOf(otherStationId)?.machineId
   }
   const fetchOwnViewBundle = async (href: string): Promise<string> => {
     const stationId = VIEW_ROUTE.exec(href)?.[1]

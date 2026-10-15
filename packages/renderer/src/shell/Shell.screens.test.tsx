@@ -57,7 +57,7 @@ const world = (): TendClientState => ({
   snapshot: {
     revision: 1,
     stations: [station("workers", "Workers", [session("w1", "Extract Sprint"), session("w2", "Assess Deadline")]), station("planner", "Planner")],
-    machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "dev-brian" }],
+    machinePins: [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" }],
   },
 })
 
@@ -173,7 +173,7 @@ describe("the phone (390px)", () => {
         snapshot: {
           ...base.snapshot!,
           stations: [station("workers", "Workers", [{ ...session("w1", "Extract Sprint"), machine: "brian@10.0.0.7" }])],
-          machinePins: [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
+          machinePins: [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" }],
         },
       },
       { chat: wordsChat("[worker](/home/brian/tend/src/worker.ts:42)") },

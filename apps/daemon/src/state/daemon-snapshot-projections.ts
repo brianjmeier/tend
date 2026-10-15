@@ -78,6 +78,8 @@ export const createDaemonSnapshotProjections = (options: {
         (station) =>
           authority.machinePins?.find((pin) => pin.stationId === station.id) ?? {
             stationId: station.id,
+            machineId: options.machineId,
+            isThisMachine: true,
             pinned: options.machineId,
             declared: null,
           },

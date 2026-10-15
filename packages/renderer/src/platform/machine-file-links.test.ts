@@ -10,6 +10,8 @@ import {
 
 const pin = (pinned: string, declared: string | null): TendBoardMachinePin => ({
   stationId: "workers",
+  machineId: pinned,
+  isThisMachine: pinned === "local",
   pinned,
   declared,
 })

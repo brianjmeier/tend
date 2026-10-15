@@ -1690,11 +1690,11 @@ const lostAttachment: TendAttachmentPort = {
 }
 
 const s2Pins: readonly TendBoardMachinePin[] = [
-  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "prs", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "planner", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "shells", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "toolwrights", pinned: "local", declared: "local" },
+  { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "prs", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "planner", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "shells", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "toolwrights", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
 ]
 
 const DEV_BRIAN_AWAY = 'The machine "brian_theoai_ai@dev-brian" is unreachable. Reconnecting (the connection went silent past its deadline).'
@@ -2311,13 +2311,13 @@ const machineStations: readonly TendBoardStation[] = [
 ]
 
 const machinePins: readonly TendBoardMachinePin[] = [
-  { stationId: "pr-babysitters", pinned: "local", declared: "local" },
-  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "planner", pinned: "dev-brian", declared: "local" },
-  { stationId: "builders", pinned: "dev-cloud", declared: "dev-cloud" },
-  { stationId: "toolwrights", pinned: "dev-cloud", declared: "dev-cloud" },
-  { stationId: "pr-medics", pinned: "dev-cloud", declared: "local" },
-  { stationId: "reviewers", pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "pr-babysitters", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
+  { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "planner", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
+  { stationId: "builders", machineId: "dev-cloud", isThisMachine: false, pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "toolwrights", machineId: "dev-cloud", isThisMachine: false, pinned: "dev-cloud", declared: "dev-cloud" },
+  { stationId: "pr-medics", machineId: "dev-cloud", isThisMachine: false, pinned: "dev-cloud", declared: "local" },
+  { stationId: "reviewers", machineId: "dev-cloud", isThisMachine: false, pinned: "dev-cloud", declared: "dev-cloud" },
 ]
 
 const unavailable = (

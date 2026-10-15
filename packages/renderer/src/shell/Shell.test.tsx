@@ -18,6 +18,7 @@ import { installExternalLinkPort } from "../platform/external-links"
 import { DOCS_HREF } from "./palette-index"
 import {
   createFakeTendClient,
+  type TendBoardMachinePin,
   type TendBoardStation,
   type TendBoardSession,
   type TendChatPort,
@@ -76,8 +77,8 @@ const world = (): TendClientState => ({
       boardStation("planner", "Planner"),
     ],
     machinePins: [
-      { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-      { stationId: "prs", pinned: "dev-brian", declared: "local" },
+      { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+      { stationId: "prs", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
     ],
   },
 })
@@ -1350,7 +1351,7 @@ describe("the sidebar and the panes", () => {
 })
 
 describe("the resting stage", () => {
-  const withStations = (stations: readonly TendBoardStation[], pins: readonly { stationId: string; pinned: string; declared: string | null }[] = []): TendClientState => {
+  const withStations = (stations: readonly TendBoardStation[], pins: readonly TendBoardMachinePin[] = []): TendClientState => {
     const state = world()
     return { ...state, snapshot: { ...state.snapshot!, stations, machinePins: pins } }
   }

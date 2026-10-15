@@ -3318,7 +3318,7 @@ describe("the machine pin", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aStation("workers", "Workers")],
-            [{ stationId: "workers", pinned: "local", declared: "local" }],
+            [{ stationId: "workers", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" }],
         ),
       ),
     )
@@ -3333,7 +3333,7 @@ describe("the machine pin", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aStation("workers", "Workers")],
-            [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
+            [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" }],
         ),
       ),
     )
@@ -3350,7 +3350,7 @@ describe("the machine pin", () => {
     const client = createFakeTendClient(
       pinnedBoard(
         [aStation("workers", "Workers")],
-        [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
+        [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" }],
       ),
       {
         releaseStation: async (stationId) => {
@@ -3384,7 +3384,7 @@ describe("the machine pin", () => {
     const view = renderBoard(createFakeTendClient(
           pinnedBoard(
             [aStation("workers", "Workers", [aSession("s-1", "Worker 1")])],
-            [{ stationId: "workers", pinned: "dev-brian", declared: "local" }],
+            [{ stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" }],
         ),
       ),
     )

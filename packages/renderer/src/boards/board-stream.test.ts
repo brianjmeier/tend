@@ -507,6 +507,8 @@ describe("createBoardStreamConsumer", () => {
           machinePins: [
             {
               stationId: "pr-babysitters",
+              machineId: "dev-brian",
+              isThisMachine: false,
               pinned: "dev-brian",
               declared: "local",
             },
@@ -517,7 +519,7 @@ describe("createBoardStreamConsumer", () => {
     )
     expect(world.failures).toEqual([])
     expect(world.snapshots[0].machinePins).toEqual([
-      { stationId: "pr-babysitters", pinned: "dev-brian", declared: "local" },
+      { stationId: "pr-babysitters", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
     ])
 
     consumer.receive(snapshotLine({ revision: 2, stations: [wireStation()] }, 3))
@@ -566,6 +568,8 @@ describe("createBoardStreamConsumer", () => {
           machinePins: [
             {
               stationId: "pr-babysitters",
+              machineId: "dev-brian",
+              isThisMachine: false,
               pinned: "dev-brian",
               declared: "local",
               since: "yesterday",

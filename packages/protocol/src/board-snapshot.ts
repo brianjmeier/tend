@@ -95,6 +95,8 @@ export type WireStation = {
 
 export type WireMachinePin = {
   stationId: string
+  machineId: string
+  isThisMachine: boolean
   pinned: string
   declared: string | null
 }

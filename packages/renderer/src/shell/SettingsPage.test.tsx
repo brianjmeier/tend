@@ -75,10 +75,10 @@ const boardStations: readonly TendBoardStation[] = [
 ]
 
 const pins: readonly TendBoardMachinePin[] = [
-  { stationId: "workers", pinned: "dev-brian", declared: "dev-brian" },
-  { stationId: "prs", pinned: "dev-brian", declared: "local" },
-  { stationId: "planner", pinned: "local", declared: "local" },
-  { stationId: "remote", pinned: "brian@devbox", declared: "brian@devbox" },
+  { stationId: "workers", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "dev-brian" },
+  { stationId: "prs", machineId: "dev-brian", isThisMachine: false, pinned: "dev-brian", declared: "local" },
+  { stationId: "planner", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
+  { stationId: "remote", machineId: "brian@devbox", isThisMachine: false, pinned: "brian@devbox", declared: "brian@devbox" },
 ]
 
 type Calls = {
@@ -354,7 +354,7 @@ describe("Machines (TDA-17)", () => {
     })
     const { view } = mount("machines", {
       boardStations: [boardStations[0]!, removed],
-      pins: [pins[0]!, { stationId: "gone-ctx", pinned: "local", declared: "local" }, { stationId: "vanished", pinned: "local", declared: "local" }],
+      pins: [pins[0]!, { stationId: "gone-ctx", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" }, { stationId: "vanished", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" }],
     })
     const local = view.container.querySelector("[data-machine-row='local']") as HTMLElement
     expect(local.firstElementChild?.textContent).toBe("local2 stations")

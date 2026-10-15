@@ -15,7 +15,7 @@ afterEach(cleanup)
 import { MachineRecoveryProvider, NO_MACHINE_RECOVERY, type MachineRecovery } from "./machine-recovery"
 const historyDate = (at: string) => new Date(at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })
 
-const pin: TendBoardMachinePin = { stationId: "prs", pinned: "brian@dev-brian", declared: "brian@dev-brian" }
+const pin: TendBoardMachinePin = { stationId: "prs", machineId: "brian@dev-brian", isThisMachine: false, pinned: "brian@dev-brian", declared: "brian@dev-brian" }
 
 const station = (extra: Partial<TendBoardStation>): TendBoardStation => ({
   id: "prs",

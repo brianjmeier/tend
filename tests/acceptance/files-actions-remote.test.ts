@@ -88,7 +88,7 @@ export default defineStation({ ...desk, machine: ssh({ host: ${JSON.stringify(PE
       const merged = await until("the reading daemon to merge the peer's session", async () =>
         (await board(world.socketPath)).stations.find((station: any) => station.id === "files")?.sessions.find((record: any) => record.id === session.id))
       expect(merged.machine).toBe(PEER.machineId)
-      expect((await board(world.socketPath)).machinePins).toContainEqual({ stationId: "files", pinned: PEER.host, declared: PEER.host })
+      expect((await board(world.socketPath)).machinePins).toContainEqual({ stationId: "files", machineId: PEER.host, isThisMachine: false, pinned: PEER.host, declared: PEER.host })
 
       const file = { sessionId: session.id, machine: PEER.machineId, root: "project", path: "a.ts" }
       const listed = await peerOk(peerSocket, "actions.files.filesList", { sessionId: session.id, root: "project", path: "" })

@@ -59,7 +59,7 @@ test("a Mac desktop sees remote stations without publishing them through the Mac
   ])
 
   expect(projections.phone.current().machinePins).toEqual([
-    { stationId: "on-the-mac", pinned: "local", declared: null },
+    { stationId: "on-the-mac", machineId: "local", isThisMachine: true, pinned: "local", declared: null },
   ])
   projections.mergedSnapshots?.declareMachines(new Map([["on-the-mac", "local"]]))
   expect(projections.phone.current().machinePins?.[0]?.declared).toBe("local")
@@ -118,7 +118,7 @@ test("a hosting daemon's phone pins name its machine without adding pins to the 
   const projections = projectionsFor("brian@dev.internal", "owned")
 
   expect(projections.phone.current().machinePins).toEqual([
-    { stationId: "owned", pinned: "brian@dev.internal", declared: null },
+    { stationId: "owned", machineId: "brian@dev.internal", isThisMachine: true, pinned: "brian@dev.internal", declared: null },
   ])
   expect(projections.desktop.current().machinePins).toBeUndefined()
 })
@@ -132,7 +132,7 @@ test("phone pin updates preserve local views and omit an ambiguous owner", () =>
 
   projections.mergedSnapshots!.declareMachines(new Map([["shared", "local"]]))
   expect(updates.at(-1)).toEqual([
-    { stationId: "shared", pinned: "local", declared: "local" },
+    { stationId: "shared", machineId: "local", isThisMachine: true, pinned: "local", declared: "local" },
   ])
 
   const remote = projections.mergedSnapshots!.machine("brian@dev.internal", "dev")
@@ -150,7 +150,7 @@ test("the first phone snapshot identifies local ownership before discovery publi
   const projections = projectionsFor("local", "owned")
 
   expect(projections.phone.current().machinePins).toEqual([
-    { stationId: "owned", pinned: "local", declared: null },
+    { stationId: "owned", machineId: "local", isThisMachine: true, pinned: "local", declared: null },
   ])
   projections.mergedSnapshots!.stop()
 })
