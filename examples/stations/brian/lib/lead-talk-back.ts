@@ -6,6 +6,7 @@ import { finalMessageOf } from "./worker-diagnostics";
 import { laneAtRest, reconciledEntries } from "./worker-projection";
 import type { RosterEntry, WorkerRoster } from "./worker-roster";
 import type { Seen, WorkerStation, WorkerTend } from "./worker-tend";
+import type { RelayTarget } from "./lead";
 
 export type TalkBackFailure = { slot: string; message: string };
 
@@ -21,7 +22,9 @@ type Carry = {
 
 type Claimed = Carry & { carriedAt: string };
 
-type Relayed = RosterEntry & { sessionId: string; leadRelayAt: string };
+type Relayed = RosterEntry & { sessionId: string; leadRelay: { at: string; revision: number } };
+
+type Read = { revision: number; finalMessage: string | null };
 
 /** Which session is the standing lead among these, by the ref it wears. */
 export const standingLead = (ref: string, sessions: Iterable<{ id: string; refs?: readonly { kind: string }[] }>): string | null =>
@@ -29,7 +32,7 @@ export const standingLead = (ref: string, sessions: Iterable<{ id: string; refs?
 
 const isOwed = (entry: RosterEntry, sessions: Seen): entry is Relayed =>
 	entry.sessionId !== undefined &&
-	entry.leadRelayAt !== undefined &&
+	entry.leadRelay !== undefined &&
 	entry.leadCarriedAt === undefined &&
 	(entry.archived === true || laneAtRest(sessions.get(entry.sessionId)));
 
@@ -49,20 +52,27 @@ const bodyOf = (carry: Carry): string => {
  *  once per relay. The record is durable, so a restart between the relay and
  *  the rest still carries it. */
 export const createLeadTalkBack = ({ roster, now, leadRef }: { roster: WorkerRoster; now: () => string; leadRef: string | null }) => {
-	const lastMessageOf = async (tend: WorkerTend, sessionId: string): Promise<string | null> => {
+	const readOf = async (tend: WorkerTend, sessionId: string): Promise<Read | null> => {
 		try {
-			return finalMessageOf(await tend.sessions.transcript({ id: sessionId }));
+			const snapshot = await tend.sessions.transcript({ id: sessionId });
+			if (snapshot.revision === undefined) return null;
+			return { revision: snapshot.revision, finalMessage: finalMessageOf(snapshot) };
 		} catch {
 			return null;
 		}
 	};
+
+	const replyOf = (entry: Relayed, read: Read | null): string | null =>
+		read !== null && read.revision > entry.leadRelay.revision ? read.finalMessage : null;
 
 	const scan = async (tend: WorkerTend, sessions: Seen, entries: readonly RosterEntry[]): Promise<Carry[]> => {
 		const lead = leadRef === null ? null : standingLead(leadRef, sessions.values());
 		if (lead === null) return [];
 		const carries: Carry[] = [];
 		for (const entry of entries.filter((candidate) => isOwed(candidate, sessions))) {
-			carries.push({ slot: entry.slot, ended: entry.archived === true ? "was archived" : "rested", sessionId: entry.sessionId, title: titleOf(entry, sessions), lead, relayAt: entry.leadRelayAt, finalMessage: await lastMessageOf(tend, entry.sessionId) });
+			const reply = replyOf(entry, await readOf(tend, entry.sessionId));
+			const isArchived = entry.archived === true;
+			if (isArchived || reply !== null) carries.push({ slot: entry.slot, ended: isArchived ? "was archived" : "rested", sessionId: entry.sessionId, title: titleOf(entry, sessions), lead, relayAt: entry.leadRelay.at, finalMessage: reply });
 		}
 		return carries;
 	};
@@ -73,7 +83,7 @@ export const createLeadTalkBack = ({ roster, now, leadRef }: { roster: WorkerRos
 			const claimed: Claimed[] = [];
 			const entries = reconciledEntries(current, ctx.sessions).map((entry): RosterEntry => {
 				const carry = bySlot.get(entry.slot);
-				if (carry === undefined || !isOwed(entry, sessions) || entry.leadRelayAt !== carry.relayAt) return entry;
+				if (carry === undefined || !isOwed(entry, sessions) || entry.leadRelay.at !== carry.relayAt) return entry;
 				const carriedAt = now();
 				claimed.push({ ...carry, carriedAt });
 				return { ...entry, leadCarriedAt: carriedAt };
@@ -101,11 +111,12 @@ export const createLeadTalkBack = ({ roster, now, leadRef }: { roster: WorkerRos
 	};
 
 	return {
-		/** Records that the lead spoke to this Worker, by slot or session id. */
-		note: (workerId: string): Promise<void> =>
+		/** Records that the lead spoke to this Worker (by slot or session id)
+		 *  at its current conversation revision. */
+		note: (target: RelayTarget): Promise<void> =>
 			roster.mutate((current) => {
-				const relayed = current.find((entry) => entry.slot === workerId || entry.sessionId === workerId);
-				const entries = current.map((entry) => (entry === relayed ? { ...omit(entry, "leadCarriedAt"), leadRelayAt: now() } : entry));
+				const relayed = current.find((entry) => entry.slot === target.id || entry.sessionId === target.id);
+				const entries = current.map((entry) => (entry === relayed ? { ...omit(entry, "leadCarriedAt"), leadRelay: { at: now(), revision: target.revision } } : entry));
 				return { entries, result: undefined };
 			}),
 		/** One rest pass: every relayed Worker now at rest mails the lead. */

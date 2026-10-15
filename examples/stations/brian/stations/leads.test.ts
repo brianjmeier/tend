@@ -47,6 +47,7 @@ const standing = (configured: Configured, entries: RosterEntry[]) => {
   const leadSession = { id: "sess-lead", displayName: probe.spec.name, alive: true, refs: probe.refs() } as WorkerSession
   const sessions = {
     transcript: async ({ id }: { id: string }) => ({
+      revision: 2,
       items: [{ item: id === "sess-lead" ? { role: "user", parts: [{ kind: "text", text: configured.word }] } : { role: "agent", parts: [{ kind: "text", text: LAST_WORDS }] } }],
     }),
     send: async (input: { id: string; body: string; delivery: "queue"; tags?: string[] }) => {

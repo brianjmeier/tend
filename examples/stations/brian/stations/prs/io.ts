@@ -11,7 +11,7 @@ import { itemsPath, readItems } from "./lib/published-items";
 import type { Mailbox } from "./lib/lanes/mailbox";
 import { budgetedRunner, type RateLimitGate } from "./lib/github-budget";
 import { findOrCreateSession } from "./lib/find-or-create-session";
-import type { Lead } from "./lib/lead";
+import { relayTargetOf, type Lead } from "./lib/lead";
 import { compactIfWorthIt } from "./lib/cold-compaction";
 import { continueSession, relaySaid, sessionOfProvided } from "./lib/lane-session";
 import { messageOf } from "./lib/errors";
@@ -221,7 +221,7 @@ export const tendIoOf = (settings: Settings, delegation: WorkerDelegation, mailb
 				const { tend, ctx, lead } = current();
 				if (session.offBoard === true) await tend.sessions.restore(session.id);
 				if (lead !== null) {
-					await world.lead.deliver(tend.sessions, session.id, said.text);
+					await world.lead.deliver(tend.sessions, relayTargetOf(ctx.sessions, session.id), said.text);
 					return;
 				}
 				const isAlive = session.offBoard !== true && ctx.sessions.some((entry) => entry.id === session.id && entry.alive);

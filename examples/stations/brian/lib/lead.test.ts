@@ -253,7 +253,7 @@ describe("the lead speaks to a Worker by mail, as itself", () => {
 	const world = (...words: string[]) => {
 		const sent: { id: string; body: string; delivery: string }[] = [];
 		const noted: string[] = [];
-		const relaying = createLead({ ...DESK, relays: { note: async (workerId) => { noted.push(workerId); } } });
+		const relaying = createLead({ ...DESK, relays: { note: async (target) => { noted.push(target.id); } } });
 		const sessions = {
 			transcript: async () => ({ items: words.map((word) => said("user", word)) }),
 			send: async (input: { id: string; body: string; delivery: "queue" }) => { sent.push(input); return { delivery: "queue" as const }; },
@@ -291,8 +291,8 @@ describe("the lead speaks to a Worker by mail, as itself", () => {
 
 	test("words past the station's own fence are delivered and recorded; empty words are refused", async () => {
 		const w = world();
-		await w.relaying.deliver(w.sessions, "worker", "rebase onto main");
+		await w.relaying.deliver(w.sessions, { id: "worker", revision: 0 }, "rebase onto main");
 		expect(w.noted).toEqual(["worker"]);
-		await expect(w.relaying.deliver(w.sessions, "worker", "  ")).rejects.toThrow("need words");
+		await expect(w.relaying.deliver(w.sessions, { id: "worker", revision: 0 }, "  ")).rejects.toThrow("need words");
 	});
 });

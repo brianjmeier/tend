@@ -233,6 +233,11 @@ const exactLeaving = (value: unknown): NonNullable<RosterEntry["leaving"]> => {
 	return { at: text(leaving.at), reach: leaving.reach, ...optional(leaving, "by", exactLeavingBy) };
 };
 
+const exactLeadRelay = (value: unknown): NonNullable<RosterEntry["leadRelay"]> => {
+	const relay = exactly(value, ["at", "revision"], []);
+	return { at: text(relay.at), revision: count(relay.revision) };
+};
+
 const isPrNumber = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 const exactDone = (value: unknown): NonNullable<RosterEntry["done"]> => {
@@ -268,7 +273,6 @@ const TEXT_FIELDS = [
 	"cancelRequestedAt",
 	"restNotifiedAt",
 	"completionMailedAt",
-	"leadRelayAt",
 	"leadCarriedAt",
 ] as const;
 const RETIRED_FIELDS = [
@@ -277,6 +281,7 @@ const RETIRED_FIELDS = [
 	"wakeFailedAt",
 	"discardClone",
 	"reportedToSupervisorAt",
+	"leadRelayAt",
 ] as const;
 const COUNT_FIELDS = ["restNotifiedRevision"] as const;
 const FLAG_FIELDS = ["completionReported", "departed", "archived", "provisional"] as const;
@@ -293,6 +298,7 @@ const NESTED_FIELDS = [
 	"serviceData",
 	"done",
 	"leaving",
+	"leadRelay",
 ] as const;
 
 const isRole = (value: unknown): value is WorkerRole => value === "frontline" || value === "background";
@@ -326,6 +332,7 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 		...optional(record, "serviceData", (projects) => (Array.isArray(projects) ? projects.map(text) : shape())),
 		...optional(record, "done", exactDone),
 		...optional(record, "leaving", exactLeaving),
+		...optional(record, "leadRelay", exactLeadRelay),
 		...optional(record, "named", exactNamed),
 	};
 };

@@ -684,7 +684,7 @@ test("the Lead's words to a Worker travel as a coordinated message, not as Brian
   await f.invoke("messageWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)
   expect(f.kit.get(f.isolated.id).sends).toEqual([{ body: "Keep the existing name.", delivery: "queue" }])
   expect(f.kit.get(f.isolated.id).prompts).toEqual([])
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeDefined()
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelay).toBeDefined()
   f.heard.set(lead.id, "tell the other one to stop")
   await expect(f.invoke("messageWorker", { workerId: f.isolated.id, text: "Stop." }, lead.caller)).rejects.toThrow("Brian has not named")
   expect(f.kit.get(f.isolated.id).sends).toHaveLength(1)
@@ -696,14 +696,14 @@ test("a coordinated message the Worker cannot receive is refused and records no 
   Object.assign(f.tend.sessions, { send: async () => { throw new Error("The Worker could not receive the message.") } })
   f.heard.set(lead.id, `tell @called-${f.isolated.id} to keep the name`)
   await expect(f.invoke("messageWorker", { workerId: f.isolated.id, text: "Keep the existing name." }, lead.caller)).rejects.toThrow("The Worker could not receive the message.")
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelay).toBeUndefined()
 })
 
 test("the person's own reply records no relay mark", async () => {
   const f = await fixture()
   Object.assign(f.tend.sessions, { prompt: async () => ({ turn: "started" }) })
   await f.invoke("replyToWorker", { workerId: f.isolated.id, text: "Let's discuss it." })
-  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelayAt).toBeUndefined()
+  expect((await f.roster.entries()).find((entry) => entry.slot === "iso")?.leadRelay).toBeUndefined()
 })
 
 test("the Lead Worker archives a batch only when Brian named every Worker in it", async () => {

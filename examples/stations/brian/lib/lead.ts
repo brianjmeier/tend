@@ -16,7 +16,10 @@ export type LeadSkill = { who: string; reads: readonly string[]; presses: readon
 
 /** Where the lead's relays are recorded, so a Worker it spoke to talks back
  *  when it rests. */
-export type LeadRelays = { note(workerId: string): Promise<void> };
+/** A Worker the lead spoke to, with its conversation revision when it did. */
+export type RelayTarget = { id: string; revision: number };
+
+export type LeadRelays = { note(target: RelayTarget): Promise<void> };
 
 /** A lead is the same code on every station: this is all a station gives it. */
 export type LeadConfig = {
@@ -29,7 +32,12 @@ export type LeadConfig = {
 	relays: LeadRelays;
 };
 
-type Worn = { id: string; refs?: readonly { kind: string }[] };
+type Worn = { id: string; refs?: readonly { kind: string }[]; conversation?: { revision: number } };
+
+/** The Worker as the board shows it now: a session with no conversation
+ *  glance has said nothing yet, so any later reply counts. */
+export const relayTargetOf = (sessions: readonly Worn[], workerId: string): RelayTarget =>
+	({ id: workerId, revision: sessions.find((session) => session.id === workerId)?.conversation?.revision ?? 0 });
 
 type Reader = { transcript(input: { id: string }): Promise<{ items: readonly ConversationTranscriptRow[] }> };
 
@@ -118,10 +126,10 @@ export const createLead = (spec: LeadConfig) => {
 	};
 	const spawn = async (tend: LeadTend, cloneOf: () => Promise<string>): Promise<{ id: string }> =>
 		tend.sessions.spawn({ displayName: spec.name, refs: [{ kind: spec.ref, id: "lead" }], conversation: { cwd: await cloneOf(), skills: { [spec.ref]: skill } } });
-	const deliver = async (sessions: Sender, workerId: string, text: string): Promise<SessionSendAnswer> => {
+	const deliver = async (sessions: Sender, target: RelayTarget, text: string): Promise<SessionSendAnswer> => {
 		if (text.trim() === "") throw new Error("Words to a Worker need words.");
-		const answer = await sessions.send({ id: workerId, body: text, delivery: "queue" });
-		await spec.relays.note(workerId);
+		const answer = await sessions.send({ id: target.id, body: text, delivery: "queue" });
+		await spec.relays.note(target);
 		return answer;
 	};
 	return {
@@ -139,7 +147,7 @@ export const createLead = (spec: LeadConfig) => {
 		message: async (tend: { sessions: Reader & Sender }, ctx: Called, subject: Subject, workerId: string, text: string): Promise<SessionSendAnswer> => {
 			const lead = leadOf(ctx.caller, ctx.sessions);
 			if (lead === null) return tend.sessions.send({ id: workerId, body: text, delivery: "queue" });
-			return deliver(tend.sessions, workerId, speakable(await handOfLead(tend.sessions, lead, ctx.checked, subject), text));
+			return deliver(tend.sessions, relayTargetOf(ctx.sessions, workerId), speakable(await handOfLead(tend.sessions, lead, ctx.checked, subject), text));
 		},
 		policed: <Region, Card>(actions: Record<string, ActionSection<Region, Card>>): Record<string, ActionSection<Region, Card>> =>
 			Object.fromEntries(Object.entries(actions).map(([name, action]) => [name, spec.actions.includes(name) ? { ...action, policy: { callerRef: spec.ref, words: leadPolicyOf(spec.name) } } : action])),

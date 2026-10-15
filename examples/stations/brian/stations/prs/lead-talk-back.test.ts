@@ -51,6 +51,7 @@ const standing = async () => {
   }))
   const requests = requestTestKit({ stations: ["prs", "workers"], now: () => NOW })
   const transcript = async ({ id }: { id: string }) => ({
+    revision: 99,
     items: id === lead.id
       ? [{ item: { role: "user", parts: [{ kind: "text", text: "tell #1 to rebase onto main" }] } }]
       : [{ item: { role: "agent", parts: [{ kind: "text", text: LAST_WORDS }] } }],
