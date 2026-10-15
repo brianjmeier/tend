@@ -50,7 +50,6 @@ export interface ManagedWorkspaces {
 	}): Promise<PreparedWorkspace>;
 	remove(slot: string, options?: { discardLocalWork: true }): Promise<void>;
 	inspectCleanup?(slot: string): Promise<WorkspaceCleanupAssessment>;
-	size?(slot: string): Promise<number>;
 	stopServices?(slot: string): Promise<string[]>;
 	dropServiceData?(projects: readonly string[]): Promise<void>;
 	list(): Promise<string[]>;
@@ -238,13 +237,6 @@ export const createManagedWorkspaces = ({
 		}
 	};
 
-	const size = async (slotInput: string): Promise<number> => {
-		const owned = await ownedRoot();
-		const destination = inside(owned.path, join(owned.path, validSlot(slotInput)));
-		const usage = await runChecked(runner, ["du", "-sk", destination], { cwd: owned.path, timeoutMs: 5_000, source: "workers.clone-size" });
-		return Number.parseInt(usage, 10) * 1024;
-	};
-
 	const stopServices = async (slotInput: string): Promise<string[]> => {
 		if (!UUID_SLOT.test(slotInput)) return [];
 		const owned = await ownedRoot();
@@ -254,7 +246,6 @@ export const createManagedWorkspaces = ({
 	return {
 		prepare,
 		inspectCleanup,
-		size,
 		stopServices,
 		dropServiceData: (projects) => dropServiceData(runner, projects),
 		pruneSpares: async (keep) => {

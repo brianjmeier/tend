@@ -62,7 +62,7 @@ Worker or pending slot; `stopTree` remains user-only. The verb wears the same
 word everywhere: a returned Worker is a resting row wearing it, and the kit's
 Archive on that row is this action. Every archive goes
 through Tend's one `sessions.archive` path, so the Workers
-`sessionLifecycle.remove` hook is what reclaims a Tend-managed isolated clone:
+`sessionLifecycle.remove` hook is where a Tend-managed isolated clone is let go:
 
 1. the hook writes a durable cleanup intent (slot plus managed path) beside the
    roster, before any side effect;
@@ -70,8 +70,15 @@ through Tend's one `sessions.archive` path, so the Workers
    public verb — a Worker that moved away detaches from the cascade, and
    frontline Workers are peers that are never swept by ancestry. A background
    child that has not landed yet is archived by slot, as below;
-3. it checks this Worker's clone in the validated managed root, removes it unless
-   it holds work nothing else does, and drops the intent after recording removal or retention.
+3. it marks the record archived and answers. The daemon waits at most 60
+   seconds for the hook, and a clone's teardown (its containers, Git's word on
+   what it holds, deleting gigabytes) has no bound that fits under that, least
+   of all for a batch of Workers at once. So the clone is never touched inside
+   the hook: once the session has left the board, the next reconcile hands the
+   intent to one background run that checks each clone in the validated managed
+   root, removes it unless it holds work nothing else does, and drops the
+   intent after recording removal or retention. A run that fails names the
+   Worker on the board and the next reconcile tries again.
 
 A Worker's processes end with it. The daemon starts each conversation's
 agent in a process group of its own, so a shell, test runner or browser the
@@ -107,16 +114,17 @@ kept clones.
   `REBUILDABLE` in `lib/managed-workspaces.ts`). A commit only the reflog
   reaches is one the checkout already let go of. It also keeps a clone whose
   origin changed, that has files outside the checkout, or that Git cannot
-  prove clean. A kept clone stays with the archived record: the record's
-  subtitle reads `Clone kept · 1.4 GB · <reason>` on the Archive page, the size measured at archive time (the fragments are
-  `lib/clone-retention.ts`), and the roster records the controller's sentence.
-  No network fetch or force-delete is part of an archive.
+  prove clean. A kept clone stays with the archived record, and the roster
+  records why (the fragments are `lib/clone-retention.ts`). No network fetch
+  or force-delete is part of an archive.
 - **Restore** brings the Worker back onto the clone it kept, contents as they
-  were, or reprovisions a missing one; the subtitle goes back to its goal.
+  were, or reprovisions a missing one, and forgets a cleanup the background run
+  has not reached yet.
 - **Delete** from the Archive dispatches the `remove` hook with reason
-  `delete`: the clone goes with the record, local work included. The record is
-  what is being deleted, so the clone's fate never blocks it, and a removal
-  that fails is recorded and the record still goes.
+  `delete`: the clone goes with the record, local work included, through the
+  same background run. The record is what is being deleted, so the clone's fate
+  never blocks it, and a removal that fails is recorded and the record still
+  goes.
 
 **A clone has exactly one owner record**
 (`docs/adr/2026-10-01-one-owner-per-clone.md`). A record owns the clone it
@@ -129,8 +137,8 @@ Worker leaves this roster — dropped, not archived. Archive, delete and restore
 of that session then run PRs' hooks, which dispose of the clone where it
 lives, its services with it.
 
-What a Worker started in its clone ends with it. Before either verb touches
-the clone, the hook finds the Docker containers that bind-mount something
+What a Worker started in its clone ends with it. Before either verb's
+background run touches the clone, it finds the Docker containers that bind-mount something
 inside the slot (a `supabase start`, a `docker compose up`). A project label
 is not an owner: Supabase's `project_id` and Compose's default name
 (`checkout`) repeat across clones. So a project goes whole (containers,
@@ -146,8 +154,9 @@ Delete drops what was recorded along with the clone.
 Docker runs outside the Worker's
 process group, so archiving never reached these; left running, they re-created
 their mount points as root once the clone was gone. Services follow the clone:
-whoever owns the clone stops them. A teardown that fails refuses the archive,
-which can then be retried; a delete goes ahead regardless.
+whoever owns the clone stops them. A teardown that fails leaves the clone and
+its stack where they are, names the failure on the board, and is tried again
+on the next reconcile; a delete goes ahead regardless.
 
 A Worker whose session moved into a station that declares no
 `sessionLifecycle` — a workflow node — keeps this station as its lifecycle

@@ -290,6 +290,16 @@ const rosterOf = (initial: any[]) => {
 		},
 	}
 }
+const cleanupOf = () => {
+	let intents: any[] = []
+	return { intents: async () => intents, mutate: async (change: (current: any[]) => { intents: any[]; result: unknown }) => { const next = change(intents); intents = next.intents; return next.result } }
+}
+const cleaning = async (delegation: ReturnType<typeof createWorkerDelegation>, tend: WorkerTend, sessions: never[]) => {
+	const runs: Promise<unknown>[] = []
+	const running = { ...tend, manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); runs.push(result); return result } } as unknown as WorkerTend
+	await delegation.reconcile(running, { sessions })
+	await Promise.allSettled(runs)
+}
 const clonesOf = (slots: string[]) => {
 	const onDisk = new Set(slots)
 	const discarded: string[] = []
@@ -330,7 +340,7 @@ const standing = (entries: any[]) => {
 	const clones = clonesOf(entries.map((entry) => entry.slot))
 	const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
 		roster: roster as never,
-		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
 		settleHandovers: async () => {},
@@ -348,17 +358,19 @@ const standing = (entries: any[]) => {
 	const tend = { sessions, manage: () => new Promise(() => {}) } as unknown as WorkerTend
 	const retired: string[] = []
 	delegation.onSlotRetired(async (_tend, slot) => { retired.push(slot) })
-	return { delegation, tend, ctx, read, retired, deleted, discarded: clones.discarded }
+	const cleanedUp = () => cleaning(delegation, tend, read().filter(isOnBoard).map((entry) => glance(entry.sessionId)) as never[])
+	return { delegation, tend, ctx, read, retired, deleted, discarded: clones.discarded, cleanedUp }
 }
 
 test("archiving a Worker takes its background subworker along through the lifecycle path; a clone with work of its own stays with each archived record, and nothing is discarded", async () => {
-	const { delegation, tend, ctx, read, discarded } = standing([
+	const { delegation, tend, ctx, read, discarded, cleanedUp } = standing([
 		worker("a", "sess-a"),
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		worker("c", "sess-c"),
 	])
 	await delegation.archiveMany(tend, ctx, { workers: [{ by: "sessionId", id: "sess-a", reach: "worker" }] }, { kind: "user" })
 	await delegation.drainLeaving(tend, ctx)
+	await cleanedUp()
 	expect(discarded).toEqual([])
 	const after = read()
 	expect(after.filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b"])
@@ -492,7 +504,7 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 	} as unknown as WorkerTend;
 	delegation = createWorkerDelegation({ monitors: async () => [], createSlot: fixture.io.newId,
 		roster: roster as never,
-		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		cleanup: cleanupOf() as never,
 		workspacesFor: () => clones.workspaces as never,
 		workspacesAt: () => clones.workspaces as never,
 		settleHandovers: async () => {},
@@ -506,6 +518,7 @@ test("a leaving mark whose archive fails keeps its mark, records the failure, an
 	expect(failed?.leaving).toEqual({ at, reach: "worker" });
 	expect(failed?.leavingFailure).toEqual({ at: new Date(fixture.clock.now()).toISOString(), message: "the clone was busy" });
 	expect(read().find((entry) => entry.slot === "a")?.archived).toBe(true);
+	await cleaning(delegation, tend, ctx.sessions.filter((session: { id: string }) => session.id !== "sess-a"));
 	expect(clones.onDisk.has("b")).toBe(true);
 	expect(clones.removed).toEqual(["a"]);
 })
@@ -767,10 +780,11 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 			return { checkout: `/clones/${slot}`, repository, branch, created: true }
 		},
 		remove: async (slot: string) => { onDisk.delete(slot) },
+		stopServices: async () => [],
 	}, fallback)
 	const delegation = createWorkerDelegation({ monitors: async () => [], createSlot: () => "slot-late",
 		roster: roster as never,
-		cleanup: { intents: async () => [], mutate: async (change: (current: any[]) => { entries: any[]; result: unknown }) => change([]).result } as never,
+		cleanup: cleanupOf() as never,
 		workspacesFor: () => workspaces as never,
 		workspacesAt: () => workspaces as never,
 		settleHandovers: async () => {},
@@ -808,7 +822,10 @@ const pendingLaunch = (gates: { schedule: Step; prepare: Step; spawn: Step }) =>
 		await delegation.archiveMany(tend, ctx, { workers: [{ by: "slot", id: slot, reach: "worker" }] }, { kind: "user" })
 		await delegation.drainLeaving(tend, ctx)
 	}
-	const settled = async () => { await Promise.allSettled(launches) }
+	const settled = async () => {
+		await Promise.allSettled(launches)
+		await cleaning(delegation, tend, [])
+	}
 	return { start, archive, settled, read, onDisk, prepared, spawned, archived, landed, retired }
 }
 
@@ -866,13 +883,14 @@ const pendingChild = (slot: string, supervisor: string, root: string, over: Reco
 })
 
 test("deleting a Worker deletes its live background children the way a Worker is deleted, and discards the ones that have not landed", async () => {
-	const { delegation, tend, ctx, read, retired, deleted, discarded } = standing([
+	const { delegation, tend, ctx, read, retired, deleted, discarded, cleanedUp } = standing([
 		worker("a", "sess-a"),
 		worker("b", "sess-b", { role: "background", supervisor: "sess-a", root: "a" }),
 		pendingChild("p", "sess-a", "a"),
 		worker("c", "sess-c"),
 	])
 	await delegation.remove(tend, { reason: "delete", session: { id: "sess-a", displayName: "sess-a", alive: true } }, ctx)
+	await cleanedUp()
 	expect(deleted).toEqual(["sess-b"])
 	expect(discarded.sort()).toEqual(["a", "b"])
 	expect(read().filter((entry) => entry.archived === true).map((entry) => entry.slot).sort()).toEqual(["a", "b", "p"])

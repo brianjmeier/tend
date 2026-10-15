@@ -1,9 +1,9 @@
 import { createCloneDisposal } from "./clone-disposal";
-import { diskSize } from "./clone-retention";
 import { omit } from "./decode";
 import { messageOf } from "./errors";
+import type { ManagedCommandHost } from "./managed-command";
 import { isManagedRepository, type ManagedRepositories, type ManagedRepository, type ManagedWorkspaces } from "./managed-workspaces";
-import type { RosterEntry } from "./roster-entry";
+import type { CleanupIntent, RosterEntry } from "./roster-entry";
 import { endLanded, isLanded, supervisedDescendants } from "./supervised-descendants";
 import { slotFromDisplayName, type CleanupQueue, type WorkerRoster } from "./worker-roster";
 
@@ -37,7 +37,7 @@ export type LifecycleSession = {
 
 type RemovalReason = "archive" | "delete";
 
-interface LifecycleTend {
+interface LifecycleTend extends ManagedCommandHost {
 	sessions: {
 		archive(id: string): Promise<void>;
 		delete(id: string): Promise<void>;
@@ -92,6 +92,19 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		now,
 	});
 
+	const intentOf = (entry: RosterEntry, reason: CleanupIntent["reason"], sessionId?: string): CleanupIntent | undefined =>
+		entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited"
+			? { slot: entry.slot, reason, cwd: entry.workspace.cwd, at: now(), ...(sessionId === undefined ? {} : { sessionId }) }
+			: undefined;
+
+	const leaveForDisposal = async (entry: RosterEntry, intent: CleanupIntent | undefined): Promise<void> => {
+		if (intent === undefined) {
+			await settle(entry.slot);
+			return;
+		}
+		await roster.patch(entry.slot, (current) => ({ ...current, archived: true }));
+	};
+
 	const remove = async (
 		tend: Handle,
 		event: { reason: RemovalReason; session: LifecycleSession },
@@ -100,62 +113,23 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 		const entries = await roster.entries();
 		const entry = entryFor(entries, event.session);
 		if (entry === undefined) return;
-
-		if (event.reason === "delete") {
-			for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
-				await endLanded(tend, child, "delete");
-			}
-			await discardOrKeep(tend, entry);
-			return;
-		}
-
-		if (entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited") {
-			await queue({
-				slot: entry.slot,
-				sessionId: event.session.id,
-				reason: event.reason,
-				cwd: entry.workspace.cwd,
-				at: now(),
-			});
-		}
-
+		const intent = intentOf(entry, event.reason, event.session.id);
+		if (intent !== undefined) await queue(intent);
 		for (const child of supervisedDescendants(entries, event.session.id, ctx.sessions).filter(isLanded)) {
-			await endLanded(tend, child, "archive");
+			await endLanded(tend, child, event.reason);
 		}
-
-		const [clone] = ownedClonesOf(tend, entry);
-		if (clone === undefined) {
-			await settle(entry.slot);
-			return;
-		}
-		const serviceData = await stopServices(tend, entry);
-		const kept = await reclaimOrRetain(tend, entry);
-		if (kept === undefined) {
-			await clone.workspaces.dropServiceData?.(serviceData);
-			return;
-		}
-		if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
-		if (!ctx.sessions.some((session) => session.id === event.session.id)) return;
-		const bytes = await clone.workspaces.size?.(clone.slot).catch(() => undefined);
-		const subtitle = [CLONE_KEPT, ...(bytes === undefined ? [] : [diskSize(bytes)]), kept.fragment].join(" · ");
-		await tend.sessions.rename(event.session.id, { displayName: event.session.displayName, subtitle });
+		await leaveForDisposal(entry, intent);
 	};
 
-	const discardPending = async (tend: Handle, slot: string): Promise<void> => {
+	const discardPending = async (_tend: Handle, slot: string): Promise<void> => {
 		const entry = (await roster.entries()).find((candidate) => candidate.slot === slot);
 		if (entry === undefined) throw new Error(`No Worker holds the slot ${slot}.`);
 		if (entry.sessionId !== undefined) {
 			throw new Error(`Worker ${slot} has a session; archive it instead.`);
 		}
-		if (entry.workspace?.mode === "isolated" || entry.workspace?.mode === "inherited") {
-			await queue({
-				slot: entry.slot,
-				reason: "archive",
-				cwd: entry.workspace.cwd,
-				at: now(),
-			});
-			await reclaimOrRetain(tend, entry);
-		} else await settle(entry.slot);
+		const intent = intentOf(entry, "archive");
+		if (intent !== undefined) await queue(intent);
+		await leaveForDisposal(entry, intent);
 	};
 
 	const restore = async (
@@ -185,52 +159,91 @@ export const createWorkerLifecycle = <Handle extends LifecycleTend>({
 	};
 
 	const provenGone = new Set<string>();
+	const failures = new Map<string, CleanupFailure>();
+	let isDisposing = false;
+
+	type Disposal = { entry: RosterEntry; how: "discard" | "release" | "reclaim" };
+	const howOf = (intent: CleanupIntent): Disposal["how"] => {
+		if (intent.reason === "delete") return "discard";
+		return intent.sessionId === undefined ? "reclaim" : "release";
+	};
+	const pendingDisposals = async (tend: Handle, onBoard: ReadonlySet<string>): Promise<Disposal[]> => {
+		const entries = await roster.entries();
+		const bySlot = new Map(entries.map((entry) => [entry.slot, entry]));
+		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && onBoard.has(entry.sessionId);
+		const isDisposable = (entry: RosterEntry, reason: CleanupIntent["reason"]): boolean =>
+			reason === "delete" ? ownsClone(entry) : hasUnretainedClone(entry) && (entry.archived === true || entry.departed !== true);
+		const queued = await cleanup.intents();
+		const asked = queued.flatMap((intent): Disposal[] => {
+			const entry = bySlot.get(intent.slot);
+			return entry !== undefined && !isOnBoard(entry) && isDisposable(entry, intent.reason) ? [{ entry, how: howOf(intent) }] : [];
+		});
+		const queuedSlots = new Set(queued.map((intent) => intent.slot));
+		const stale: Disposal[] = [];
+		for (const entry of entries.filter((each) => each.archived === true && hasUnretainedClone(each) && !provenGone.has(each.slot) && !queuedSlots.has(each.slot))) {
+			for (const clone of ownedClonesOf(tend, entry)) {
+				if ((await clone.workspaces.list()).includes(clone.slot)) stale.push({ entry, how: "reclaim" });
+				else provenGone.add(entry.slot);
+			}
+		}
+		return [...asked, ...stale];
+	};
+
+	const dispose = async (tend: Handle, { entry, how }: Disposal): Promise<void> => {
+		if (how === "discard") {
+			await discardOrKeep(tend, entry);
+			return;
+		}
+		if (how === "reclaim") {
+			await reclaimOrRetain(tend, entry);
+			return;
+		}
+		const [clone] = ownedClonesOf(tend, entry);
+		const serviceData = await stopServices(tend, entry);
+		const kept = await reclaimOrRetain(tend, entry);
+		if (kept === undefined) await clone?.workspaces.dropServiceData?.(serviceData);
+		else if (serviceData.length > 0) await roster.patch(entry.slot, (current) => ({ ...current, serviceData }));
+	};
+
+	const disposeAll = async (tend: Handle, onBoard: ReadonlySet<string>, signal: AbortSignal): Promise<void> => {
+		const tried = new Set<string>();
+		while (!signal.aborted) {
+			const next = (await pendingDisposals(tend, onBoard)).find((disposal) => !tried.has(disposal.entry.slot));
+			if (next === undefined) return;
+			tried.add(next.entry.slot);
+			try {
+				await dispose(tend, next);
+				failures.delete(next.entry.slot);
+				provenGone.add(next.entry.slot);
+			} catch (error) {
+				failures.set(next.entry.slot, { slot: next.entry.slot, message: messageOf(error) });
+			}
+		}
+	};
+
+	const startDisposing = async (tend: Handle, sessions: readonly LifecycleSession[]): Promise<void> => {
+		if (isDisposing) return;
+		const onBoard = new Set(sessions.map((session) => session.id));
+		const waiting = new Set((await pendingDisposals(tend, onBoard)).map((disposal) => disposal.entry.slot));
+		for (const slot of failures.keys()) if (!waiting.has(slot)) failures.delete(slot);
+		if (waiting.size === 0 || isDisposing) return;
+		isDisposing = true;
+		const controller = new AbortController();
+		const finished = () => { isDisposing = false; };
+		void Promise.resolve(tend.manage(() => ({ result: disposeAll(tend, onBoard, controller.signal).finally(finished), teardown: () => controller.abort() }))).catch(finished);
+	};
+
 	const reconcileCleanup = async (
 		tend: Handle,
 		sessions: readonly LifecycleSession[],
 		entries: readonly RosterEntry[],
 	): Promise<CleanupFailure[]> => {
-		const failures: CleanupFailure[] = [];
-		const attempt = async (entry: RosterEntry): Promise<void> => {
-			try {
-				await reclaimOrRetain(tend, entry);
-				provenGone.add(entry.slot);
-			} catch (error) {
-				failures.push({ slot: entry.slot, message: messageOf(error) });
-			}
-		};
-		const visible = new Set(sessions.map((session) => session.id));
-		const bySlot = new Map(entries.map((entry) => [entry.slot, entry]));
-		const isOnBoard = (entry: RosterEntry): boolean => entry.sessionId !== undefined && visible.has(entry.sessionId);
-		const isReclaimable = (entry: RosterEntry): boolean =>
-			hasUnretainedClone(entry) && !isOnBoard(entry) && (entry.archived === true || entry.departed !== true);
-
-		const queued = await cleanup.intents();
-		for (const intent of queued) {
-			const entry = bySlot.get(intent.slot);
-			if (entry !== undefined && isReclaimable(entry)) await attempt(entry);
-		}
-
-		const queuedSlots = new Set(queued.map((intent) => intent.slot));
-		const stale = entries.filter(
-			(entry) =>
-				entry.archived === true &&
-				hasUnretainedClone(entry) &&
-				!provenGone.has(entry.slot) &&
-				!queuedSlots.has(entry.slot),
-		);
-		for (const entry of stale) {
-			for (const clone of ownedClonesOf(tend, entry)) {
-				if ((await clone.workspaces.list()).includes(clone.slot)) await attempt(entry);
-				else provenGone.add(entry.slot);
-			}
-		}
-
+		await startDisposing(tend, sessions);
 		for (const session of sessions.filter((each) => each.subtitle?.startsWith(`${CLONE_KEPT} · `) === true)) {
 			const entry = entries.find((candidate) => candidate.sessionId === session.id && candidate.archived !== true);
 			if (entry !== undefined) await tend.sessions.rename(session.id, { displayName: session.displayName, subtitle: entry.goal });
 		}
-		return failures;
+		return [...failures.values()];
 	};
 
 	return { remove, restore, reconcileCleanup, discardPending };

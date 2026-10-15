@@ -169,7 +169,12 @@ test("a PRs lane that leased a database, archived, leaves no Pantry keys and its
 	const station = createPrsStation(profile, settingsOf(environment, profile.identity.login, catalog, null), { workspacesFor: () => workspaces, now: clock.now, environment, sleep: clock.wait, random: () => 0 });
 	const tend = { manage: (start: () => { result: Promise<unknown> }) => start().result, sessions: { archive: async () => {}, rename: async () => ({}) } };
 	await station.sessionLifecycle!.remove(tend as never, { reason: "archive", session: { id: "reviewer", displayName: "Review it", alive: false } }, { sessions: [] } as never);
+	expect(await readFile(join(checkout, ".env"), "utf8").catch(() => "")).not.toContain("# tend pantry lease l-1");
 
+	const runs: Promise<unknown>[] = [];
+	const passing = new Proxy({ manage: (start: () => { result: Promise<unknown> }) => { const { result } = start(); runs.push(result); return result } }, { get: (target, key) => key in target ? target[key as keyof typeof target] : new Proxy({}, { get: () => async () => ({}) }) });
+	await createProfileWorkers(profile, { namespace: "prs", environment, now: clock.now, workspacesFor: () => workspaces }).delegation.reconcile(passing as never, { sessions: [] });
+	await Promise.all(runs);
 	expect(await stat(checkout).then(() => "kept", () => "reclaimed")).toBe("reclaimed");
 	expect(await writes.of(checkout)).toMatchObject({ lease: "l-1", isLeased: true });
 

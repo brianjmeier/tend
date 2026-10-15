@@ -355,14 +355,14 @@ export const exactEntry = (value: unknown, catalog: ManagedRepositories): Roster
 	};
 };
 
-const isCleanupReason = (value: unknown): boolean => value === "archive" || value === "kill";
+const isCleanupReason = (value: unknown): boolean => value === "archive" || value === "kill" || value === "delete";
 
 export const exactIntent = (value: unknown): CleanupIntent => {
 	const record = exactly(value, ["slot", "reason", "cwd", "at"], ["sessionId"]);
 	if (!isCleanupReason(record.reason)) return shape();
 	return {
 		slot: text(record.slot),
-		reason: "archive",
+		reason: record.reason === "delete" ? "delete" : "archive",
 		cwd: text(record.cwd),
 		at: text(record.at),
 		...optional(record, "sessionId", text),

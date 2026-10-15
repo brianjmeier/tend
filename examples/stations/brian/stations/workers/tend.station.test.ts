@@ -23,7 +23,7 @@ import { toJsonPaint } from "../../../../../apps/daemon/src/sessions/tend-handle
 import { publicModelChoices } from "../../../../../apps/daemon/src/conversations/program-palette"
 import { configureClone, databaseWritesOf } from "./lib/database-writes"
 import { monorepo } from "./lib/database-adapters/monorepo"
-import { leaseRequestId } from "./lib/pantry-protocol"
+import { leaseRequestId, PANTRY_RELEASE } from "./lib/pantry-protocol"
 import { DATABASE_WAIT_MS } from "./database"
 import type { ManagedCommandRunner } from "./lib/managed-command"
 import type { ManagedWorkspaces } from "./lib/managed-workspaces"
@@ -993,6 +993,57 @@ test("a batch archive redraws the board once, however many Workers it takes", as
   expect(outcome.refused).toEqual([])
   expect(outcome.accepted.map((worker) => worker.slot).sort()).toEqual(["iso", "shr"])
   await f.awaitManaged()
+})
+
+test("a batch archive's removal hooks answer inside the daemon's 60 seconds however long the clones take to go, release each Worker's database, and the loop takes the clones once the Workers are off the board", async () => {
+  const clock = testClock({ startsAt: START })
+  const onDisk = new Set(["a", "b", "c"])
+  const removing: string[] = []
+  const workspaces = {
+    list: async () => [...onDisk],
+    stopServices: async () => [],
+    dropServiceData: async () => {},
+    remove: async (slot: string) => { removing.push(slot); await clock.wait(90_000); onDisk.delete(slot) },
+  } as unknown as ManagedWorkspaces
+  const base = work()
+  const f = await fixture({ ...base, providers: { ...base.providers, pantry: true } }, undefined, undefined, { workspacesFor: () => workspaces })
+  const requests = requestTestKit({ stations: ["workers", "pantry"], now: () => new Date(START).toISOString() })
+  f.tend.requests = requests.handle("workers")
+  const lanes = await Promise.all(["a", "b", "c"].map((slot) => f.kit.sessions.spawn({ displayName: `worker:${slot} · Build ${slot}`, conversation: {} })))
+  await f.roster.mutate((entries) => ({
+    entries: [...entries, ...lanes.map((lane, index) => f.entry("abc"[index]!, lane.id, { mode: "isolated", cwd: temp("tend-clone-"), repository: "tend", branch: "main" }))],
+    result: undefined,
+  }))
+  const unanswered: string[] = []
+  const handle = f.tend as unknown as Record<string, Record<string, unknown>>
+  handle.sessions!.archive = async (id: string) => {
+    const lane = f.kit.get(id)
+    const ctx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), requests: [], asked: [], fallback: null, signal: new AbortController().signal }
+    let timer: unknown
+    const bound = new Promise<never>((_, reject) => {
+      timer = clock.timers.setTimeout(() => { unanswered.push(id); reject(new Error("the hook did not answer within 60 seconds")) }, 60_000)
+    })
+    const hook = f.station.sessionLifecycle!.remove(f.tend, { reason: "archive", session: { id, displayName: lane.displayName, alive: lane.alive } }, ctx as never)
+    try { await Promise.race([hook, bound]) } finally { clock.timers.clearTimeout(timer) }
+    await f.kit.sessions.archive(id)
+  }
+  const drive = async (done: Promise<boolean>, step: number) => {
+    for (let turn = 0; turn < 10 && !(await Promise.race([done, clock.whenPending((pending) => pending.includes(90_000)).then(() => false)])); turn++) await clock.advance(step)
+  }
+  await f.invoke("archive", { workers: lanes.map((lane) => ({ by: "sessionId", id: lane.id, reach: "worker" })) })
+  await drive(f.awaitManaged().then(() => true), 60_000)
+  expect(unanswered).toEqual([])
+  expect((await f.roster.entries()).filter((entry) => entry.leavingFailure !== undefined)).toEqual([])
+  expect(f.kit.props().filter((session) => lanes.some((lane) => lane.id === session.id))).toEqual([])
+  expect(requests.props("pantry").requests.filter((request) => request.kind === PANTRY_RELEASE).map((request) => (request.input as { holder: string }).holder).sort()).toEqual(lanes.map((lane) => lane.id).sort())
+  expect(removing).toEqual([])
+
+  const loopCtx = { machine: f.machine, id: "workers", title: "Workers", sessions: f.kit.props().map((session) => ({ ...session, machine: f.sessionMachine })), ...requests.props("workers"), fallback: null, signal: new AbortController().signal }
+  await f.station.loop!.run(f.tend, loopCtx as never)
+  await drive(f.awaitManaged().then(() => true), 90_000)
+  expect(removing.sort()).toEqual(["a", "b", "c"])
+  expect([...onDisk]).toEqual([])
+  expect((await f.roster.entries()).filter((entry) => "abc".includes(entry.slot) && entry.slot.length === 1).map((entry) => [entry.slot, entry.archived, entry.cloneRetention])).toEqual([["a", true, undefined], ["b", true, undefined], ["c", true, undefined]])
 })
 
 test("the archive mark remembers who asked", async () => {

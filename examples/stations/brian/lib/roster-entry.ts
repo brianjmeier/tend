@@ -105,7 +105,7 @@ export type RosterEntry = {
 
 export type CleanupIntent = {
 	slot: string;
-	reason: "archive";
+	reason: "archive" | "delete";
 	cwd: string;
 	at: string;
 	sessionId?: string;
