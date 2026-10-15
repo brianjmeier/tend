@@ -9681,7 +9681,7 @@ describe("a usage limit", () => {
       await until(() => notesOf(host.transcript(id)?.items).find(text => text.includes("waits for one to come back")), "the held note")
       await clock.whenPending(pending => pending.includes(HOUR))
       await clock.advance(HOUR)
-      const lines = await sessionLinesOf(writer, id, "fake-a", 4)
+      const lines = await sessionLinesOf(writer, id, "fake-a", 5)
       expect(lines.filter(line => line.who === "user").map(line => line.text)).toEqual(["first attempt", "the first cue", "the first cue"])
       expect(runOf(writer, id).program).toBe("fake-a")
       await host.rest(id)
