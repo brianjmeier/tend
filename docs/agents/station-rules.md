@@ -75,6 +75,17 @@ reads. PRs uses depth 2 for its declared switch changes and presses.
    plate, headline, press and Why, or a worker started or not. Never ledger
    internals or rule names.
 
+## An agent's own space
+
+A station assists the agent; it never takes over what the agent owns (its
+board, its files). When a station must keep something true there, it offers a
+tool the agent delegates to, and the agent stays the owner. Workers' workflow
+tool is the model (`stations/workers/workflows/README.md`): the agent calls
+`defineWorkflow` or `planTasks` with the structure, Workers draws it marked
+`drawnBy: "workers"`, and its next draw puts back a shape the agent changed
+by hand and says so. Nothing refuses the agent's own edits, and guidance says
+"use X's tool; it does Y for you", never "draw this yourself".
+
 ## Registries: plates and presses
 
 PRs keeps one registry each in `stations/prs/view-presentation.ts`:
