@@ -114,7 +114,7 @@ and a `tend` key Pi ignores holds the other kinds. Then:
   checker leaves the daemon, its calls are refused as unavailable until it is
   revived under its program's own permissions.
 
-## Amendment 2026-10-15: reads skip the checker; a late verdict still counts
+## Amendment 2026-10-15: a late verdict still counts
 
 On 2026-10-15 the PRs lead's `actions.prs.overview` reached the reviewer, a
 cold reviewer took 43 seconds, and its allow arrived 200 ms after Safety's
@@ -122,12 +122,9 @@ cold reviewer took 43 seconds, and its allow arrived 200 ms after Safety's
 Forty seconds earlier the same deadline had fired while the reviewer was still
 starting, a rejection nobody awaited, and the daemon exited on it.
 
-- **Reads are decided in code.** Every action declares `effect: "read" |
-  "write" | "outside" | "deletes"` (required; `defineStation` refuses an action
-  without one). An agent's call to a `"read"` action is admitted on its grant
-  alone: `admitGrantedCall` never asks the gate, nothing is journalled, and
-  `ctx.checked` is null. Every other effect, and every SDK tool, is judged as
-  before.
+- **No call skips the checker for being a read.** A read reaches the gate like
+  any other call: what an agent reads is what it can carry elsewhere, and a
+  station's word that an action only reads is not checked by anything.
 - **A check outlives the agent's wait.** The gate still answers within 45
   seconds. A checker still deciding then yields `PERMISSION_PENDING` — not a
   refusal, not counted, not "the checker is down" — while the check runs on
@@ -137,7 +134,12 @@ starting, a rejection nobody awaited, and the daemon exited on it.
 - **The late verdict reaches the agent as mail from the checker station.** An
   allow becomes a pass for one run of that exact call within `LATE_PASS_MS`
   (three minutes on the gate's clock), journalled when used and gone after
-  one use or once the window passes; a deny is journalled and told as `PERMISSION_DENIED`;
+  one use or once the window passes. The pass matches the call as judged: its
+  door, tool, subject, input, folder and policy words. A deny is a refusal
+  like one heard in time: journalled, counted toward the turn's `warnAfter`
+  and `stopAfter` (the one that reaches the limit stops the turn and is told
+  as `PERMISSION_BLOCK`), and the same call made again that turn is refused as
+  a repeat; it is told as `PERMISSION_DENIED`;
   a checker silent past the patience is journalled and told as unavailable.
   Nothing else is kept: the in-flight entry ends with its verdict.
 
