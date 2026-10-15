@@ -594,13 +594,14 @@ const countedCallOf = (words: string): CodeModeRun["calls"][number] => {
 const codeModeRunOf = (report: string, isError: boolean): CodeModeRun => {
   const text = TOOL_ERROR.exec(report)?.[1] ?? report
   const callsAt = text.lastIndexOf(CALLS)
-  const listed = callsAt === -1 ? "\n" : text.slice(callsAt + CALLS.length)
-  const hasCalls = !listed.includes("\n")
+  const listed = text.slice(callsAt + CALLS.length)
+  const hasCalls = callsAt !== -1 && !listed.includes("\n")
   const logged = hasCalls ? text.slice(0, callsAt) : text
   const logAt = logged.lastIndexOf(LOG)
   const head = logAt === -1 ? logged : logged.slice(0, logAt)
+  const reason = head.startsWith(FAILED) ? head.slice(FAILED.length) : head
   return {
-    outcome: isError ? { kind: "failed", reason: head.startsWith(FAILED) ? head.slice(FAILED.length) : head } : { kind: "returned", text: head },
+    outcome: isError ? { kind: "failed", reason } : { kind: "returned", text: head },
     logs: logAt === -1 ? [] : logged.slice(logAt + LOG.length).split("\n"),
     calls: hasCalls ? listed.split(", ").map(countedCallOf) : [],
   }
